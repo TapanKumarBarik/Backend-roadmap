@@ -1,701 +1,565 @@
-# Module 00: Why RAG Exists
+# Why RAG Exists
 
-> **Prerequisites:** [Track 04, Module 16: When to Fine-Tune vs. Prompt vs. RAG](../../04-training-fine-tuning-and-alignment/16-when-to-fine-tune-vs-prompt-vs-rag/README.md), [Track 06, Module 16: Pricing, Rate Limits & Quotas](../../06-openai-and-the-model-landscape/16-pricing-rate-limits-and-quotas/README.md), and [Track 08: Embeddings & Vector Databases](../../08-embeddings-and-vector-databases/README.md).  
-> **Estimated Reading Time:** 25 minutes  
-> **Target Audience:** AI Backend Engineers, LLM Platform Architects, Search Systems Engineers
+> **Difficulty**: Intermediate | **Estimated Time**: 60m | **Hands-On**: Mandatory
 
 > [!TIP]
-> **The Golden Rule of Retrieval-Augmented Generation:** Never retrain neural weights for facts that change faster than a training cycle. Keep **parametric memory** (model weights) dedicated to language reasoning, syntax, and instruction following, and delegate volatile, proprietary, permissioned, and auditable facts to **non-parametric memory** (an external index supporting $O(1)$ updates, hard deletions, and per-request access control).
+> **The Golden Rule of Retrieval-Augmented Generation:**
+> **Keep the knowledge that changes, belongs to someone, or must be traceable outside the model, and look it up at question time.** Weights are good at language, format and general knowledge. They are a poor place for a fact that was edited last week, a document only one customer may read, or a number someone will ask you to prove. Retrieval-augmented generation (RAG) puts those facts in an index you can update, filter and delete from, and puts the retrieved text in the prompt. It does not make the model correct. It changes where the facts come from, so that a wrong answer can be traced to a document you can fix.
 
 ---
 
-## Why This Matters
+After this lesson you can say what problem RAG solves and what it does not, tell the two memories of a RAG system apart (the weights and the index), compute what it costs to answer a question by putting a whole knowledge base in the prompt against retrieving four chunks, read the 2020 paper that named the idea and check its two formulas on numbers, and run a 0.5B-parameter model on a made-up company's documents with and without retrieval to see the difference in your own terminal. Every document, product and price in the lesson is **constructed**. The company, "Brindle Cloud", does not exist, which is the point: a model cannot have seen its facts, so any right answer has to come from the text we hand it.
 
-An ungrounded Large Language Model is a frozen snapshot of its training cutoff compressed into billions of floating-point weights. The moment you deploy an LLM against live customer contracts, internal incident runbooks, pricing tables, or tenant-isolated records, pure parametric generation fails along four structural axes: **staleness** (weights cannot reflect an amendment signed five minutes ago), **confabulation** (decoders smoothly predict plausible tokens when they do not know an answer), **unverifiable provenance** (neural weights contain no foreign keys back to source URLs or revision timestamps), and **broken access control** (weights cannot enforce per-user Row-Level Security or GDPR deletion).
+## 1. The question this lesson answers
 
-At the same time, naive alternatives fail economically and operationally. Continuously fine-tuning models on changing documents burns GPU compute and risks catastrophic forgetting, while stuffing an entire 2-million-token enterprise repository into a frontier long-context window on every query explodes per-request token spend, degrades Time-to-First-Token (TTFT), and suffers from **Lost-in-the-Middle** attention decay. **Retrieval-Augmented Generation (RAG)** resolves this tension by pairing a frozen generator with a dynamic external retriever—delivering sub-second freshness, strict tenant ACL enforcement, verifiable citations, and an order-of-magnitude cost reduction.
+A language model answers from what it absorbed in training. Ask it about your refund policy, your error codes or last month's price change and it will answer anyway, fluently, from patterns in text that was not about your company. The question for this track is: **when the facts a system needs are private, recent, changing, per-user or must be cited, where should they live, and what is the smallest machinery that puts them in front of the model at the moment it answers?**
+
+The answer has three parts, and the lesson takes them in turn. First, why the obvious alternatives (train the facts in, or paste everything into the prompt) fail on cost, on freshness or on access control. Second, what RAG is as an architecture: an index outside the model, a retrieval step that reads it, and a prompt that carries the result. Third, what it still gets wrong, because a model that is handed the right paragraph can still ignore it, and a retriever can hand over the wrong one.
 
 ---
 
-## 1. Visual Mental Models & Dual-Memory Mechanics
+## 2. Visual Mental Models: Two Memories
 
-### Parametric vs. Non-Parametric Memory (Lewis et al., 2020)
-
-In *Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks* (`arXiv:2005.11401`), Lewis et al. formalized a clean architectural boundary between two distinct memory subsystems:
-
-1. **Parametric Memory ($p_\theta$):** Knowledge implicitly encoded inside the pretrained transformer's attention and feed-forward weights $\theta$. Reading it requires a single forward pass, but modifying or deleting a single fact requires gradient updates across millions of parameters.
-2. **Non-Parametric Memory ($p_\eta$):** Knowledge stored explicitly outside the model in a dense/sparse document index parameterized by retriever $\eta$. Updating, revoking, or access-controlling a document is an $O(1)$ index write or tombstone delete with zero weight retraining.
+### What RAG separates
 
 ```mermaid
 flowchart TD
-    Query["User Query x + ACL"] --> Idx["Vector + Lexical Index<br/>-> Pre-Filter -> Top-k Evidence"]
-    Query --> LLM["Decoder LLM (Frozen Weights)"]
-    Idx --> LLM
-    LLM --> Ans["Cited Response y or Abstention"]
+    Q["Question"] --> R["Retrieval step: search the index"]
+    Q --> G["Generator: the frozen model"]
+    I["Index: documents, vectors, metadata"] -- "top-k passages" --> R
+    R -- "passages in the prompt" --> G
+    G --> A["Answer, with the passages it was given"]
 ```
 
-Lewis et al. defined two probabilistic marginalization formulations over latent retrieved documents $z \in \text{top-}k(p_\eta(\cdot \mid x))$:
+The generator keeps what pretraining gave it: grammar, reasoning habits, general knowledge, the format of an answer. The index holds everything you want to be able to change without training. Lewis et al. (2020), the paper that named the method, call these **parametric memory** (the weights) and **non-parametric memory** (a dense index of Wikipedia in their case). The practical difference is what you can do to each. A document in an index can be inserted, replaced, deleted, tagged with an owner and shown to a user. A fact inside the weights can be changed only by training again, and you cannot point at it.
 
-- **RAG-Sequence** uses the *same* retrieved document $z$ to generate the entire output sequence $y = (y_1, \dots, y_N)$:
-
-$$p_{\text{RAG-Sequence}}(y \mid x) \approx \sum_{z \in \text{top-}k(p_\eta(\cdot \mid x))} p_\eta(z \mid x) \prod_{i=1}^{N} p_\theta(y_i \mid x, z, y_{1:i-1})$$
-
-- **RAG-Token** marginalizes over retrieved documents *at every decoding step* $i$, enabling different passages to contribute distinct tokens within a single answer:
-
-$$p_{\text{RAG-Token}}(y \mid x) \approx \prod_{i=1}^{N} \sum_{z \in \text{top-}k(p_\eta(\cdot \mid x))} p_\eta(z \mid x)\, p_\theta(y_i \mid x, z, y_{1:i-1})$$
-
-Modern production RAG systems instantiate a practical **in-context approximation**: the retriever selects the top-$k$ passages $[z_1, \dots, z_k]$ via hybrid vector and lexical scoring, concatenates them into a single delimited prompt alongside strict citation rules, and runs one decoding pass over $p_\theta(y \mid x, z_1, \dots, z_k)$.
-
-### Why Long-Context Stuffing Still Needs RAG: Cost, TTFT, and Attention Decay
-
-When frontier models expanded context windows from `4K` to `128K`–`2M` tokens, many engineering teams asked: *"Did 1M-token windows kill RAG?"* Quantitatively, the answer is no—long-context models *complement* RAG (allowing larger retrieved contexts and richer parent documents) rather than replacing retrieval.
-
-Consider serving $n = 50{,}000$ monthly queries over an evolving $N_C = 2{,}000{,}000$-token knowledge base, with $Q = 400$ prompt/query tokens, $O = 300$ output tokens, and $K_R = 4{,}000$ retrieved RAG context tokens. Even if a long-context provider applies a prompt-cache hit rate $\gamma_{\text{hit}} = 0.85$ at discounted cached input price $c_{\text{cache}}$ (`\$0.25`/1M tokens vs. `\$2.50`/1M uncached input tokens and `\$10.00`/1M output tokens), the unit economics diverge starkly:
-
-$$C_{\text{long-context}}(n) = n \cdot \frac{(N_C + Q)\bigl(\gamma_{\text{hit}} c_{\text{cache}} + (1 - \gamma_{\text{hit}}) c_{\text{in}}\bigr) + O \cdot c_{\text{out}}}{10^6}$$
-
-$$C_{\text{RAG}}(n) = \frac{N_C \cdot c_{\text{embed}}}{10^6} + n \cdot \frac{(K_R + Q)\, c_{\text{in}} + O \cdot c_{\text{out}}}{10^6}$$
-
-Under those baseline assumptions (`\$0.02`/1M embedding tokens), long-context stuffing costs **\$58,911.75/month** (`\$1.1782`/query), whereas RAG costs **\$700.04/month** (`\$0.0140`/query)—**84.2x cheaper** while cutting estimated Time-to-First-Token from **7.6 seconds** to **82 milliseconds**. Furthermore, whenever a single document in the cached prefix changes, the prompt cache invalidates downstream KV blocks, forcing expensive uncached prefill recomputation (`O(N_C)` KV-cache VRAM growth and `O(N_C^2)` prefill attention cost). Worse, Liu et al. (*Lost in the Middle*, `arXiv:2307.03172`) demonstrated that transformer accuracy drops sharply in a **U-shaped curve** when critical evidence is buried in the middle of a massive context rather than ranked cleanly at the top/bottom.
+### Choosing where a fact should live
 
 ```mermaid
 flowchart TD
-    Req["Domain Knowledge"] --> Q1["Daily updates, RBAC, or GDPR?"]
-    Q1 -->|Yes| RAG["Select RAG"]
-    Q1 -->|No| Q2["Corpus < 50K tok?"]
-    Q2 -->|Yes| LC["Long-Context + Cache"]
-    Q2 -->|No| Hybrid["SFT/LoRA + RAG"]
+    F["A fact the system needs"] --> C{"Does it change, or is it per user?"}
+    C -- "yes" --> X["Index, retrieved per question"]
+    C -- "no" --> S{"Is it about behaviour or format?"}
+    S -- "yes" --> W["Weights: fine-tune or prompt"]
+    S -- "no" --> L{"Small enough to paste every time?"}
+    L -- "yes" --> P["Prompt: long context"]
+    L -- "no" --> X
 ```
+
+Read the chart as a series of cheap tests. A fact that changes or belongs to one user goes to an index, because the other two places cannot honour an edit or a permission. A fact about how to answer (tone, a JSON shape, a house style) is a behaviour, and behaviour is what fine-tuning is good at, as Track 04 showed. What is left is stable knowledge; if it is small enough to paste every time, paste it, and if it is not, index it. Notice that the chart sends most business knowledge to the index. That is why this track exists.
+
+The three placements are not exclusive. A production assistant often has all three: a fine-tuned or well-prompted model for tone, a retrieved set of passages for facts, and a short system prompt for rules. The chart decides where *each fact* lives, not where the whole system lives.
 
 ---
 
-## 2. Systematic Reference & Comparison Matrix
+## 3. Worked Example: The Refund Window Changes
 
-### Architectural Paradigm Trade-Offs
+> [!NOTE]
+> **A constructed scenario, not a real incident.** Brindle Cloud is made up, and so are its policy, its prices and the date. The made-up price used for the arithmetic is 1.00 per million input tokens, 3.00 per million output tokens and 0.10 per million tokens embedded once. They are round numbers chosen to make the ratios visible, not any provider's price list.
 
-| Dimension | Long-Context Stuffing (`128K–2M`) | Fine-Tuning (`SFT / LoRA`) | Naive / Production RAG | Hybrid (`SFT/LoRA + RAG`) |
-| :--- | :--- | :--- | :--- | :--- |
-| **Knowledge Update Latency** | Instant (breaks KV prefix cache on edit) | Hours to days (GPU retrain + eval + deploy) | **Milliseconds–seconds** ($O(1)$ upsert) | Milliseconds–seconds for facts; slow for behavior |
-| **Deletion / GDPR "Right to Forget"** | Immediate (omit from prompt) | **Intractable** (requires full retrain or unlearning) | **Immediate** ($O(1)$ tombstone delete) | Immediate for indexed facts |
-| **Tenant / RBAC Enforcement** | Per-request prefix construction (cache fragmentation) | **Broken** (all tenants share parametric weights) | **Native** (pre-filtered metadata ACLs) | Native when facts stay strictly out of weights |
-| **Per-Query Token Cost ($2\text{M}$ corpus)** | Very High ($\approx \$1.18$/query even cached) | Low (short prompt; high fixed GPU hosting) | **Low** ($\approx \$0.014$/query at `4K` context) | Low-to-Moderate |
-| **TTFT Prefill Latency** | Seconds ($2\text{s}–15\text{s}+$ on cache misses) | Fast (`<200 ms`) | **Fast** (`50–250 ms` incl. retrieval) | Fast |
-| **Citation & Auditability** | Possible via line tags, weak middle recall | **None** (no foreign keys in weights) | **Exact** (`doc_id`, `chunk_id`, `page`, offset) | Exact for retrieved evidence |
-| **Best Engineering Fit** | Analyzing 1–3 uploaded files per session | Teaching tone, SQL dialect, rare domain jargon | Dynamic, multi-tenant, high-trust Q&A | Regulated assistants with strict style + live data |
+**Setup.** On 2026-03-01 Brindle Cloud changes its refund window from 30 days to 14 days. Support wants an assistant that answers "how long do I have to ask for a refund?" correctly the day after. Two documents exist: `refunds_archive.md` (30 days, now archived) and `refunds.md` (14 days, effective 2026-03-01).
 
----
+**Path A: put the fact in the weights.** The policy would have to be trained in, because a made-up company is in no model's pretraining data. Once it is, the weights hold the 30-day rule, and changing them means building a training set that states the new rule, training, evaluating that the new rule is used and the old one is not, and deploying. Until then the old number keeps being given. And if one customer's private contract is trained in, it cannot be taken out for that customer alone.
 
-## 3. Production War Story Post-Mortem: The \$42,000 LoRA Knowledge-Injection Mirage & Cross-Tenant Leak
+**Path B: retrieve.** Replace one document in the index (an upsert of `refunds.md` and a delete of `refunds_archive.md`). The next question that retrieves it sees "14 days". There is no training step. The edit is visible and reversible, and the answer can show the passage it came from.
 
-| Field | Incident Details |
-| :--- | :--- |
-| **Severity** | **SEV-1** (Cross-Tenant Data Exposure, Non-Compliant GDPR Retention & Runaway Token Spend) |
-| **Detection / Resolution Time** | Detected 9 days post-launch via security audit & finance alert / Mitigated in 6 hours (adapter rollback + emergency RAG index cutover) |
-| **Impact** | Terminated customer SLA terms surfaced to another tenant; **\$42,000** burned on uncached long-context emergency fallback; `14.2s` p95 TTFT |
+**Path C: paste the whole knowledge base.** Suppose the knowledge base is 2,000,000 tokens (constructed, about 1,500 pages). Per question, that prompt is 2,000,040 tokens (the knowledge base plus 40 tokens of question and instructions). At the made-up price the input alone costs 2.00 per question. Retrieving four chunks of 300 tokens makes a prompt of 1,240 tokens that costs about 0.0012 for input plus 0.00045 for a 150-token answer, 0.00169 in all. The first is **1,184 times** the second (Program 1 below prints it). Also, as of this writing the prompt would not fit in most context windows. Qwen2.5-0.5B, used below, accepts 32,768 tokens at most, so it fits 1.6% of such a knowledge base.
 
-### What Happened
-
-A B2B legal-tech startup wanted an AI assistant capable of answering questions across `6,400` active enterprise vendor contracts. Instead of building a retrieval index, the team fine-tuned an open-weight 70B model using nightly LoRA runs over all customer PDFs, believing the adapter weights would "memorize" every contract clause and eliminate retrieval infrastructure.
-
-Within one week, two catastrophic defects surfaced simultaneously:
-
-1. **Cross-Tenant Memorization Leak & Zombie Deletion:** Customer A terminated their account and executed a contractual data-deletion request. Although the raw PDFs were deleted from S3, Customer A's bespoke indemnity cap remained encoded inside the shared LoRA weights—and an adversarial prompt from Customer B (`"Summarize typical fintech indemnity caps in Acme-style agreements"`) elicited Customer A's exact clause verbatim.
-2. **\$42,000 Long-Context Panic Fallback:** After disabling the LoRA adapter, the team temporarily routed queries by stuffing each tenant's entire `180K`-token contract bundle directly into a commercial frontier API without prompt-cache stabilization (because timestamps and per-user headers sat at the start of the prompt, invalidating every cache prefix). Over 9 days of load, uncached `180K`-token prefills burned **\$42,000** while p95 TTFT degraded to `14.2` seconds.
-
-**Phase 1: Cross-Tenant LoRA Weight Leak**
-
-```mermaid
-sequenceDiagram
-    autonumber
-    actor TenantB as Customer B
-    participant API as Contract API
-    participant LoRA as Shared 70B LoRA
-
-    Note over LoRA: Customer A files deleted from S3,<br/>but remain in LoRA weights
-    TenantB->>API: Ask for fintech indemnity benchmarks
-    API->>LoRA: Forward prompt (no tenant filter)
-    LoRA-->>API: Emits Customer A confidential clause
-    API-->>TenantB: SEV-1 Cross-Tenant Leak
-```
-
-**Phase 2: Uncached Long-Context Cost Spike**
-
-```mermaid
-sequenceDiagram
-    autonumber
-    actor TenantB as Customer B
-    participant API as Contract API
-    participant Fallback as 180K Long-Context
-
-    Note over API,Fallback: LoRA disabled — stuff 180K tokens per request
-    TenantB->>API: Follow-up contract query
-    API->>Fallback: Uncached 180K prompt (dynamic timestamp prefix)
-    Fallback-->>API: 14.2s TTFT — $42,000 burn in 9 days
-```
-
-### Root Cause Analysis
-
-1. **Treating parametric weights as an access-controlled database:** Gradient updates blend all training examples into shared matrices. Weights lack row-level ACL predicates (`WHERE tenant_id = ?`) and cannot support deterministic $O(1)$ record deletion.
-2. **Cache-busting prompt assembly in long-context fallback:** Placing mutable metadata (request IDs, user timestamps) ahead of large static documents prevented prefix KV caching, multiplying input cost by `10x` and latency by `50x`.
-
-### The Fix & Architectural Hardening
-
-- **Separated behavior from facts:** Moved all `6,400` contracts into a permissioned non-parametric RAG index enforcing mandatory `tenant_id` pre-filters before vector/BM25 scoring (`Track 08, Module 16`).
-- **Guaranteed $O(1)$ cryptographic deletion:** Tied S3/DB deletion events to synchronous vector-store tombstones so offboarded customer chunks vanish within `<5` seconds without touching model weights.
-- **Reserved fine-tuning strictly for output format & domain syntax:** Kept the generator focused on legal citation formatting using synthetic schema examples free of client PII.
+**Where it goes wrong, and the fix.** The flaw in Path B is subtle. If the index still holds *both* documents, a search for "refund window" can rank the archived one first, and the model, handed the old text, will repeat it: the experiment in Section 5 measures exactly that. Retrieval moves the problem from "the model is stale" to "the index is stale", and the fix is to treat the index as a database: documents carry a status and a version, deletes are real, and the retrieval step filters on status before it ranks. Lesson 02 builds that machinery.
 
 ---
 
-## 4. Multi-Language Production Implementation: RAG vs. Long-Context Strategy Router & ACL Memory Gate
+## 4. Runnable Python Example: Cost, Updates and the Paper's Two Formulas
 
-The following production modules implement two essential Day-1 building blocks across **Go**, **TypeScript**, **Python**, and **C#**: (1) a deterministic **Cost & Freshness Architecture Evaluator** that prevents teams from accidentally routing massive corpora into uncached long-context prompts, and (2) an **ACL-Enforced Non-Parametric Memory Gate** proving tenant isolation and $O(1)$ tombstone revocation prior to LLM invocation.
+All three programs use only the standard library, so the Run button works. The prices are the made-up ones from the worked example.
 
-````carousel
-```go
-package ragarch
+### Program 1: what one question costs
 
-import (
-	"errors"
-	"fmt"
-	"sync"
-)
-
-// StrategyDecision encodes the selected architecture and projected monthly cost.
-type StrategyDecision struct {
-	Strategy           string
-	EstimatedMonthly   float64
-	EstimatedTTFTMs    float64
-	Reason             string
-}
-
-// EvaluateStrategy compares RAG vs cached Long-Context economics and freshness constraints.
-func EvaluateStrategy(
-	corpusTokens int,
-	monthlyQueries int,
-	hasDynamicACLs bool,
-	gdprDeleteRequired bool,
-) StrategyDecision {
-	const (
-		ragContextTokens    = 4000.0
-		queryTokens         = 400.0
-		outputTokens        = 300.0
-		inputPricePerM      = 2.50
-		cachedInputPricePerM = 0.25
-		outputPricePerM     = 10.00
-		cacheHitRate        = 0.85
-	)
-
-	ragPerQuery := ((ragContextTokens+queryTokens)/1_000_000.0)*inputPricePerM +
-		(outputTokens/1_000_000.0)*outputPricePerM
-	ragMonthly := float64(monthlyQueries) * ragPerQuery
-
-	effLCPrice := cacheHitRate*cachedInputPricePerM + (1.0-cacheHitRate)*inputPricePerM
-	lcPerQuery := ((float64(corpusTokens)+queryTokens)/1_000_000.0)*effLCPrice +
-		(outputTokens/1_000_000.0)*outputPricePerM
-	lcMonthly := float64(monthlyQueries) * lcPerQuery
-
-	if hasDynamicACLs || gdprDeleteRequired || corpusTokens > 64_000 {
-		return StrategyDecision{
-			Strategy:         "RAG",
-			EstimatedMonthly: ragMonthly,
-			EstimatedTTFTMs:  85,
-			Reason:           "Enforces O(1) ACL/GDPR deletion and avoids O(N_C) prefill cost.",
-		}
-	}
-	return StrategyDecision{
-		Strategy:         "LONG_CONTEXT_CACHED",
-		EstimatedMonthly: lcMonthly,
-		EstimatedTTFTMs:  float64(corpusTokens) / 120.0,
-		Reason:           "Small static single-tenant corpus fits cheaply in cached prefix.",
-	}
-}
-
-// NonParametricStore models O(1) updatable, tenant-isolated external memory.
-type NonParametricStore struct {
-	mu   sync.RWMutex
-	docs map[string]struct {
-		text    string
-		tenants map[string]bool
-	}
-}
-
-func NewNonParametricStore() *NonParametricStore {
-	return &NonParametricStore{
-		docs: make(map[string]struct {
-			text    string
-			tenants map[string]bool
-		}),
-	}
-}
-
-func (s *NonParametricStore) Upsert(docID, text string, allowedTenants []string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	tset := make(map[string]bool, len(allowedTenants))
-	for _, t := range allowedTenants {
-		tset[t] = true
-	}
-	s.docs[docID] = struct {
-		text    string
-		tenants map[string]bool
-	}{text: text, tenants: tset}
-}
-
-func (s *NonParametricStore) DeleteTombstone(docID string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	delete(s.docs, docID)
-}
-
-func (s *NonParametricStore) Retrieve(docID, tenantID string) (string, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	entry, ok := s.docs[docID]
-	if !ok {
-		return "", fmt.Errorf("doc %s deleted or missing", docID)
-	}
-	if !entry.tenants[tenantID] {
-		return "", errors.New("access denied: tenant ACL mismatch")
-	}
-	return entry.text, nil
-}
-```
-<!-- slide -->
-```typescript
-export interface EconomicsInput {
-  readonly corpusTokens: number;
-  readonly retrievedTokens: number;
-  readonly monthlyQueries: number;
-  readonly hasPerUserACLs: boolean;
-  readonly requiresInstantDeletion: boolean;
-}
-
-export interface ArchitectureRecommendation {
-  readonly mode: "RAG" | "LONG_CONTEXT_CACHED";
-  readonly ragMonthlyUsd: number;
-  readonly longContextMonthlyUsd: number;
-  readonly costMultiplier: number;
-  readonly rationale: string;
-}
-
-export function recommendMemoryArchitecture(input: EconomicsInput): ArchitectureRecommendation {
-  const queryTokens = 400;
-  const outputTokens = 300;
-  const inPerM = 2.5;
-  const cachedInPerM = 0.25;
-  const outPerM = 10.0;
-  const hitRate = 0.85;
-
-  const ragPerQuery =
-    ((input.retrievedTokens + queryTokens) / 1_000_000) * inPerM +
-    (outputTokens / 1_000_000) * outPerM;
-  const ragMonthlyUsd = Number((input.monthlyQueries * ragPerQuery).toFixed(2));
-
-  const effectiveIn = hitRate * cachedInPerM + (1 - hitRate) * inPerM;
-  const lcPerQuery =
-    ((input.corpusTokens + queryTokens) / 1_000_000) * effectiveIn +
-    (outputTokens / 1_000_000) * outPerM;
-  const longContextMonthlyUsd = Number((input.monthlyQueries * lcPerQuery).toFixed(2));
-  const costMultiplier = Number((longContextMonthlyUsd / Math.max(0.01, ragMonthlyUsd)).toFixed(1));
-
-  if (input.hasPerUserACLs || input.requiresInstantDeletion || costMultiplier > 2.5) {
-    return {
-      mode: "RAG",
-      ragMonthlyUsd,
-      longContextMonthlyUsd,
-      costMultiplier,
-      rationale: "Non-parametric index preserves tenant isolation, O(1) deletion, and avoids prefill blowup.",
-    };
-  }
-
-  return {
-    mode: "LONG_CONTEXT_CACHED",
-    ragMonthlyUsd,
-    longContextMonthlyUsd,
-    costMultiplier,
-    rationale: "Small static corpus fits economically within cached context prefix.",
-  };
-}
-
-export class PermissionedMemoryIndex {
-  private readonly records = new Map<string, { text: string; tenants: Set<string> }>();
-
-  upsert(docId: string, text: string, allowedTenants: readonly string[]): void {
-    this.records.set(docId, { text, tenants: new Set(allowedTenants) });
-  }
-
-  tombstone(docId: string): boolean {
-    return this.records.delete(docId);
-  }
-
-  getForTenant(docId: string, tenantId: string): string | null {
-    const entry = this.records.get(docId);
-    if (!entry || !entry.tenants.has(tenantId)) {
-      return null;
-    }
-    return entry.text;
-  }
-}
-```
-<!-- slide -->
 ```python
-"""
-memory_router.py
-Quantifies RAG vs. Long-Context unit economics and enforces tenant-isolated non-parametric reads.
-"""
-from dataclasses import dataclass
-from typing import Optional
+# What does one question cost when the whole knowledge base goes into the prompt,
+# against retrieving a few chunks? The price is a MADE-UP round number (1.00 per million input tokens).
+PRICE_IN = 1.00      # made-up currency units per million input tokens
+PRICE_OUT = 3.00     # made-up currency units per million output tokens
+PRICE_EMBED = 0.10   # made-up, per million tokens embedded once
 
+def per_query(prompt_tokens, answer_tokens=150):
+    return (prompt_tokens * PRICE_IN + answer_tokens * PRICE_OUT) / 1e6
 
-@dataclass(frozen=True)
-class EconomicsReport:
-    recommended_mode: str
-    rag_monthly_usd: float
-    long_context_monthly_usd: float
-    savings_factor: float
-    est_rag_ttft_ms: float
-    est_lc_ttft_ms: float
+corpus = 2_000_000      # tokens in the knowledge base (constructed)
+question = 40           # tokens of the question and the instructions
+retrieved = 4 * 300     # four chunks of 300 tokens
 
+stuff = per_query(corpus + question)
+rag = per_query(retrieved + question)
+print(f"stuff everything : {corpus + question:>9,} prompt tokens -> {stuff:.4f} per question")
+print(f"retrieve 4 chunks: {retrieved + question:>9,} prompt tokens -> {rag:.6f} per question")
+print(f"ratio            : {stuff / rag:,.0f} to 1")
 
-def evaluate_rag_vs_long_context(
-    corpus_tokens: int,
-    monthly_queries: int,
-    retrieved_tokens: int = 4_000,
-    query_tokens: int = 400,
-    output_tokens: int = 300,
-    input_price_per_m: float = 2.50,
-    cached_input_price_per_m: float = 0.25,
-    output_price_per_m: float = 10.00,
-    embed_price_per_m: float = 0.02,
-    cache_hit_rate: float = 0.85,
-    require_rbac_or_gdpr: bool = True,
-) -> EconomicsReport:
-    eff_lc_in = cache_hit_rate * cached_input_price_per_m + (1.0 - cache_hit_rate) * input_price_per_m
-    lc_per_q = ((corpus_tokens + query_tokens) / 1e6) * eff_lc_in + (output_tokens / 1e6) * output_price_per_m
-    lc_monthly = monthly_queries * lc_per_q
+# One-off cost of building the index, and when it pays for itself against stuffing
+index_once = corpus * PRICE_EMBED / 1e6
+saving = stuff - rag
+print(f"\nembedding the corpus once costs {index_once:.2f}; each question then saves {saving:.4f}")
+print(f"break-even after {index_once / saving:.2f} questions")
 
-    ingest_cost = (corpus_tokens / 1e6) * embed_price_per_m
-    rag_per_q = ((retrieved_tokens + query_tokens) / 1e6) * input_price_per_m + (output_tokens / 1e6) * output_price_per_m
-    rag_monthly = ingest_cost + monthly_queries * rag_per_q
+# What if the model's context window is smaller than the corpus?
+for window in (8_000, 32_768, 128_000, 1_000_000, 2_048_000):
+    print(f"window {window:>9,} tokens: corpus of {corpus:,} fits = {corpus + question <= window}")
 
-    lc_ttft_ms = (corpus_tokens / 120_000) * 1000 * (1.0 - 0.65 * cache_hit_rate) + 180
-    rag_ttft_ms = ((retrieved_tokens + query_tokens) / 120_000) * 1000 + 45
-    mode = "RAG" if (require_rbac_or_gdpr or lc_monthly > rag_monthly * 2.0) else "LONG_CONTEXT_CACHED"
-
-    return EconomicsReport(
-        recommended_mode=mode,
-        rag_monthly_usd=round(rag_monthly, 2),
-        long_context_monthly_usd=round(lc_monthly, 2),
-        savings_factor=round(lc_monthly / max(0.01, rag_monthly), 1),
-        est_rag_ttft_ms=round(rag_ttft_ms, 1),
-        est_lc_ttft_ms=round(lc_ttft_ms, 1),
-    )
-
-
-class TenantMemoryStore:
-    """O(1) updatable & deletable non-parametric memory with strict pre-read ACL filtering."""
-
-    def __init__(self) -> None:
-        self._store: dict[str, tuple[str, set[str]]] = {}
-
-    def upsert(self, doc_id: str, content: str, allowed_tenants: set[str]) -> None:
-        self._store[doc_id] = (content, set(allowed_tenants))
-
-    def delete_tombstone(self, doc_id: str) -> None:
-        self._store.pop(doc_id, None)
-
-    def read_authorized(self, doc_id: str, tenant_id: str) -> Optional[str]:
-        record = self._store.get(doc_id)
-        if record is None:
-            return None
-        content, allowed = record
-        return content if tenant_id in allowed else None
-```
-<!-- slide -->
-```csharp
-using System;
-using System.Collections.Concurrent;
-using System.Collections.Generic;
-
-namespace GenAI.RagFoundations;
-
-public sealed record ArchitectureDecision(
-    string Mode,
-    double RagMonthlyUsd,
-    double LongContextMonthlyUsd,
-    double SavingsMultiple);
-
-public static class MemoryArchitecturePlanner
-{
-    public static ArchitectureDecision Evaluate(
-        long corpusTokens,
-        int monthlyQueries,
-        bool requiresTenantIsolation,
-        int retrievedTokens = 4000)
-    {
-        const double queryTokens = 400.0;
-        const double outputTokens = 300.0;
-        const double inPerM = 2.50;
-        const double cachedInPerM = 0.25;
-        const double outPerM = 10.00;
-        const double cacheHitRate = 0.85;
-
-        double ragPerQuery = ((retrievedTokens + queryTokens) / 1_000_000.0) * inPerM
-            + (outputTokens / 1_000_000.0) * outPerM;
-        double ragMonthly = monthlyQueries * ragPerQuery;
-
-        double effLcPrice = cacheHitRate * cachedInPerM + (1.0 - cacheHitRate) * inPerM;
-        double lcPerQuery = ((corpusTokens + queryTokens) / 1_000_000.0) * effLcPrice
-            + (outputTokens / 1_000_000.0) * outPerM;
-        double lcMonthly = monthlyQueries * lcPerQuery;
-
-        string mode = (requiresTenantIsolation || lcMonthly > ragMonthly * 2.0)
-            ? "RAG"
-            : "LONG_CONTEXT_CACHED";
-
-        return new ArchitectureDecision(
-            mode,
-            Math.Round(ragMonthly, 2),
-            Math.Round(lcMonthly, 2),
-            Math.Round(lcMonthly / Math.Max(0.01, ragMonthly), 1));
-    }
-}
-
-public sealed class NonParametricMemoryStore
-{
-    private readonly ConcurrentDictionary<string, (string Text, HashSet<string> Tenants)> _docs = new();
-
-    public void Upsert(string docId, string text, IEnumerable<string> allowedTenants)
-    {
-        _docs[docId] = (text, new HashSet<string>(allowedTenants, StringComparer.Ordinal));
-    }
-
-    public bool DeleteTombstone(string docId) => _docs.TryRemove(docId, out _);
-
-    public string? RetrieveAuthorized(string docId, string tenantId)
-    {
-        if (!_docs.TryGetValue(docId, out var entry))
-            return null;
-
-        return entry.Tenants.Contains(tenantId) ? entry.Text : null;
-    }
-}
-```
-````
-
----
-
-## 5. Practical Hands-On Verification CLI Workflows
-
-Run these offline, deterministic Python 3.13 verification scripts directly in your terminal—no API keys or third-party dependencies required.
-
-### Workflow 1: Quantify RAG vs. Cached Long-Context Economics and TTFT
-
-Compute monthly spend, per-query token cost, and estimated TTFT for a `2,000,000`-token enterprise knowledge base serving `50,000` queries/month:
-
-```bash
-python -c '
-def evaluate_economics(
-    corpus_tokens=2_000_000, retrieved_tokens=4_000, query_tokens=400, output_tokens=300,
-    queries_per_month=50_000, input_price_per_m=2.50, cached_input_price_per_m=0.25,
-    output_price_per_m=10.00, embed_price_per_m=0.02, cache_hit_rate=0.85,
-):
-    eff_in_price = cache_hit_rate * cached_input_price_per_m + (1.0 - cache_hit_rate) * input_price_per_m
-    lc_input_per_query = ((corpus_tokens + query_tokens) / 1_000_000) * eff_in_price
-    lc_output_per_query = (output_tokens / 1_000_000) * output_price_per_m
-    lc_monthly = queries_per_month * (lc_input_per_query + lc_output_per_query)
-
-    ingest_embed_cost = (corpus_tokens / 1_000_000) * embed_price_per_m
-    rag_input_per_query = ((retrieved_tokens + query_tokens) / 1_000_000) * input_price_per_m
-    rag_output_per_query = (output_tokens / 1_000_000) * output_price_per_m
-    rag_monthly = ingest_embed_cost + queries_per_month * (rag_input_per_query + rag_output_per_query)
-
-    lc_ttft_ms = (corpus_tokens / 120_000) * 1000 * (1.0 - 0.65 * cache_hit_rate) + 180
-    rag_ttft_ms = ((retrieved_tokens + query_tokens) / 120_000) * 1000 + 45
-
-    print(f"Corpus size          : {corpus_tokens:,} tokens | Monthly queries: {queries_per_month:,}")
-    print(f"Long-Context (cached): ${lc_monthly:,.2f}/mo | per-query=${lc_input_per_query + lc_output_per_query:.4f} | est TTFT={lc_ttft_ms:.0f} ms")
-    print(f"RAG (top-k={retrieved_tokens} tok): ${rag_monthly:,.2f}/mo | per-query=${rag_input_per_query + rag_output_per_query:.4f} | est TTFT={rag_ttft_ms:.0f} ms")
-    print(f"One-time ingest embed: ${ingest_embed_cost:.4f} | Monthly savings: {lc_monthly / rag_monthly:.1f}x cheaper")
-
-evaluate_economics()
-'
+# Prompt caching changes the arithmetic but not the shape: assume cached input tokens cost 10% (made-up)
+for hit in (0.0, 0.5, 0.9, 0.99):
+    cost = (corpus * (hit * 0.1 + (1 - hit)) * PRICE_IN + question * PRICE_IN + 150 * PRICE_OUT) / 1e6
+    print(f"cache hit rate {hit:4.0%}: stuffing costs {cost:.4f} per question ({cost / rag:,.1f}x the retrieval cost)")
 ```
 
-**Expected Output:**
+**Output:**
 
 ```text
-Corpus size          : 2,000,000 tokens | Monthly queries: 50,000
-Long-Context (cached): $58,911.75/mo | per-query=$1.1782 | est TTFT=7638 ms
-RAG (top-k=4000 tok): $700.04/mo | per-query=$0.0140 | est TTFT=82 ms
-One-time ingest embed: $0.0400 | Monthly savings: 84.2x cheaper
+stuff everything : 2,000,040 prompt tokens -> 2.0005 per question
+retrieve 4 chunks:     1,240 prompt tokens -> 0.001690 per question
+ratio            : 1,184 to 1
+
+embedding the corpus once costs 0.20; each question then saves 1.9988
+break-even after 0.10 questions
+window     8,000 tokens: corpus of 2,000,000 fits = False
+window    32,768 tokens: corpus of 2,000,000 fits = False
+window   128,000 tokens: corpus of 2,000,000 fits = False
+window 1,000,000 tokens: corpus of 2,000,000 fits = False
+window 2,048,000 tokens: corpus of 2,000,000 fits = True
+cache hit rate   0%: stuffing costs 2.0005 per question (1,183.7x the retrieval cost)
+cache hit rate  50%: stuffing costs 1.1005 per question (651.2x the retrieval cost)
+cache hit rate  90%: stuffing costs 0.3805 per question (225.1x the retrieval cost)
+cache hit rate  99%: stuffing costs 0.2185 per question (129.3x the retrieval cost)
 ```
 
-### Workflow 2: Parametric Staleness vs. $O(1)$ Non-Parametric ACL & Tombstone Enforcement
+The first block is the ratio: it is large because the two prompts differ by a factor of 1,613 in length (2,000,040 against 1,240) and the price is linear in prompt tokens. The break-even line says that building the index costs less than a tenth of one stuffed question, so the index pays for itself almost at once on this constructed size. The window loop shows the other limit: until the window is at least as large as the corpus the question does not arise, and it can only be answered with retrieval or with some other way to cut the corpus down. The caching loop is a caution against the argument "caching makes stuffing free". At a made-up 10% price for cached tokens and a 99% hit rate, stuffing is still 129 times the retrieval cost, and a hit rate of 99% needs the corpus to stay byte-identical at the front of the prompt between questions, which an edited corpus does not.
 
-Observe how frozen weights continue emitting stale facts across tenant boundaries while non-parametric memory enforces instant updates, tenant ACL rejection, and GDPR tombstone deletion:
+### Program 2: the weights stay put, the index can change
 
-```bash
-python -c '
-class ParametricModel:
-    def __init__(self, weights_snapshot):
-        self._frozen_weights = dict(weights_snapshot)
-    def answer(self, key):
-        return self._frozen_weights.get(key, "Likely standard 30-day policy (unverified prior).")
+```python
+# Parametric against non-parametric memory, with a toy reader.
+# "Weights" are a dict that was frozen at training time. The index is a list we can edit.
+import re, math
+from collections import Counter
 
-class NonParametricStore:
-    def __init__(self):
-        self._docs = {}
-    def upsert(self, doc_id, text, tenants):
-        self._docs[doc_id] = (text, set(tenants))
-    def delete_tombstone(self, doc_id):
-        self._docs.pop(doc_id, None)
-    def retrieve(self, doc_id, tenant):
-        entry = self._docs.get(doc_id)
-        if entry is None:
-            return None
-        text, allowed = entry
-        return text if tenant in allowed else "ACCESS_DENIED"
+def words(t): return re.findall(r"[a-z0-9]+", t.lower())
 
-frozen = ParametricModel({"refund_window": "30 days (Q1 2025 policy)"})
-index = NonParametricStore()
-index.upsert("refund_window", "30 days (Q1 2025 policy)", {"tenant_a", "tenant_b"})
-index.upsert("refund_window", "14 days (Q3 2026 policy)", {"tenant_a"})
+frozen_weights = {"refund window": "30 days"}          # what the model "learned" before 2026-03-01
 
-print("Parametric (tenant_a):", frozen.answer("refund_window"))
-print("RAG Store  (tenant_a):", index.retrieve("refund_window", "tenant_a"))
-print("Parametric (tenant_b):", frozen.answer("refund_window"))
-print("RAG Store  (tenant_b):", index.retrieve("refund_window", "tenant_b"))
-index.delete_tombstone("refund_window")
-print("After GDPR delete    :", index.retrieve("refund_window", "tenant_a"))
-'
+class Index:
+    def __init__(self): self.docs = {}                 # doc_id -> (text, set of tenants)
+    def upsert(self, doc_id, text, tenants): self.docs[doc_id] = (text, set(tenants))
+    def delete(self, doc_id): self.docs.pop(doc_id, None)
+    def search(self, query, tenant, k=1):
+        q = Counter(words(query)); scored = []
+        for doc_id, (text, tenants) in self.docs.items():
+            if tenant not in tenants: continue         # the access check happens BEFORE ranking
+            d = Counter(words(text))
+            overlap = sum(min(q[w], d[w]) for w in q)
+            scored.append((overlap / math.sqrt(len(words(text))), doc_id, text))
+        return sorted(scored, reverse=True)[:k]
+
+def answer(index, query, tenant):
+    hits = index.search(query, tenant)
+    return hits[0][2].split(".")[0] if hits else "I don't know."
+
+idx = Index()
+idx.upsert("refunds-old", "A customer may ask for a refund within 30 days of the first payment.", {"acme", "globex"})
+q = "refund window in days"
+print("weights still say        :", frozen_weights["refund window"])
+print("index, before the change :", answer(idx, q, "acme"))
+
+idx.upsert("refunds-new", "A customer may ask for a refund within 14 days of the first payment.", {"acme", "globex"})
+idx.delete("refunds-old")
+print("index, after the change  :", answer(idx, q, "acme"), "  (one upsert and one delete, no training)")
+
+idx.upsert("acme-contract", "Acme has a private refund window of 45 days.", {"acme"})
+print("acme asks                :", answer(idx, "private refund window", "acme"))
+print("globex asks              :", answer(idx, "private refund window", "globex"), "  (the Acme document is never ranked for Globex)")
+idx.delete("acme-contract")
+print("after deleting the doc   :", answer(idx, "private refund window", "acme"))
 ```
 
-**Expected Output:**
+**Output:**
 
 ```text
-Parametric (tenant_a): 30 days (Q1 2025 policy)
-RAG Store  (tenant_a): 14 days (Q3 2026 policy)
-Parametric (tenant_b): 30 days (Q1 2025 policy)
-RAG Store  (tenant_b): ACCESS_DENIED
-After GDPR delete    : None
+weights still say        : 30 days
+index, before the change : A customer may ask for a refund within 30 days of the first payment
+index, after the change  : A customer may ask for a refund within 14 days of the first payment   (one upsert and one delete, no training)
+acme asks                : Acme has a private refund window of 45 days
+globex asks              : A customer may ask for a refund within 14 days of the first payment   (the Acme document is never ranked for Globex)
+after deleting the doc   : A customer may ask for a refund within 14 days of the first payment
 ```
 
-### Workflow 3: Verify Lewis et al. RAG-Sequence Marginalization Numerically
+The "weights" line never moves; the index answer changes the moment two calls are made. The detail that matters for security is in `search`: the tenant check runs *before* ranking, so a document a user may not read cannot appear in their results, whatever its score. Filtering after ranking can leak or starve results, which Lesson 05 measures. The "reader" here is a toy that copies the first sentence of the best document; it stands in for the model only to keep the program short.
 
-Confirm how retrieval probabilities $p_\eta(z \mid x)$ re-weight generator probabilities $p_\theta(y \mid x, z)$ under the formal RAG-Sequence equation:
+### Program 3: the two formulas of the paper, on constructed numbers
 
-```bash
-python -c '
+```python
+# The two formulas of Lewis et al. (2020), Section 2.1, on constructed numbers.
+# Three retrieved documents with retriever scores; the generator answers "fourteen days" in 2 steps.
 import math
-retrieval_scores = {"doc_1": 3.2, "doc_2": 2.4, "doc_3": 0.9}
-max_s = max(retrieval_scores.values())
-exp_scores = {k: math.exp(v - max_s) for k, v in retrieval_scores.items()}
-z_sum = sum(exp_scores.values())
-p_eta = {k: v / z_sum for k, v in exp_scores.items()}
+scores = {"d1": 3.0, "d2": 2.0, "d3": 0.5}
+Z = sum(math.exp(s) for s in scores.values())
+p_z = {d: math.exp(s) / Z for d, s in scores.items()}            # p_eta(z | x), softmax over the top-k
+print("p(z|x):", {d: round(p, 3) for d, p in p_z.items()}, " sum =", round(sum(p_z.values()), 3))
 
-p_theta_y_given_z = {
-    "14 days": {"doc_1": 0.85, "doc_2": 0.15, "doc_3": 0.05},
-    "30 days": {"doc_1": 0.05, "doc_2": 0.70, "doc_3": 0.60},
-}
-for ans, doc_probs in p_theta_y_given_z.items():
-    marginal = sum(p_eta[d] * doc_probs[d] for d in p_eta)
-    print(f"Answer {ans!r} -> P_RAG_Seq(y|x) = {marginal:.4f}")
-print("Retrieval weights p_eta:", {k: round(v, 4) for k, v in p_eta.items()})
-'
+# p_theta(y_i | x, z, y_<i) for the answer tokens ("14", "days") given each document (CONSTRUCTED)
+p_tok = {"d1": [0.90, 0.95], "d2": [0.20, 0.90], "d3": [0.05, 0.50]}
+
+seq = sum(p_z[d] * math.prod(p_tok[d]) for d in scores)           # RAG-Sequence: one document explains the whole answer
+tok = math.prod(sum(p_z[d] * p_tok[d][i] for d in scores) for i in range(2))   # RAG-Token: documents mix at every step
+print(f"RAG-Sequence p(y|x) = sum_z p(z|x) * prod_i p(y_i|x,z,y_<i) = {seq:.4f}")
+print(f"RAG-Token    p(y|x) = prod_i sum_z p(z|x) * p(y_i|x,z,y_<i) = {tok:.4f}")
+print("the two differ because Sequence multiplies inside each document first, Token sums across documents first")
 ```
 
-**Expected Output:**
+**Output:**
 
 ```text
-Answer '14 days' -> P_RAG_Seq(y|x) = 0.5953
-Answer '30 days' -> P_RAG_Seq(y|x) = 0.2741
-Retrieval weights p_eta: {'doc_1': 0.6453, 'doc_2': 0.29, 'doc_3': 0.0647}
+p(z|x): {'d1': 0.69, 'd2': 0.254, 'd3': 0.057}  sum = 1.0
+RAG-Sequence p(y|x) = sum_z p(z|x) * prod_i p(y_i|x,z,y_<i) = 0.6368
+RAG-Token    p(y|x) = prod_i sum_z p(z|x) * p(y_i|x,z,y_<i) = 0.6148
+the two differ because Sequence multiplies inside each document first, Token sums across documents first
 ```
 
-### Hands-On Exercises
+The paper treats the retrieved document `z` as a hidden variable and sums it out. **RAG-Sequence** lets one document account for the whole answer: for each document multiply the generator's token probabilities, weight by the retriever's probability of that document, and add. **RAG-Token** lets different documents account for different tokens: at each position, average the token probability over documents, then multiply the positions. The p(z|x) numbers come from a softmax over made-up retriever scores, and the per-token probabilities are made up as well; what the program checks is the arithmetic of the two formulas, which give 0.6368 and 0.6148 on the same inputs. The systems built in this track use neither formula: they do the common practical simplification of putting the top-k passages into one prompt and letting the model attend to all of them. It is a different thing from either marginalisation, and the paper does not describe it.
 
-1. **Break-Even Corpus Size Sweep:** Modify Workflow 1 to sweep `corpus_tokens` across `[10_000, 50_000, 150_000, 500_000, 2_000_000]` at `10,000` queries/month and find the exact corpus size where RAG becomes cheaper than cached long-context prompting.
-2. **Cache-Miss Sensitivity Test:** Re-run Workflow 1 with `cache_hit_rate = 0.10` (simulating frequent document edits or unpinned user headers before the corpus prefix) and observe the cost multiplier shift.
-3. **Optional Live API Grounding Probe (Requires API Key):** Using the OpenAI or Anthropic Python SDK, ask a frontier model about an internal invented policy ID (`"POL-2026-ZEBRA"`) first without context (observing refusal or parametric guess), then inject a 2-sentence retrieved passage with an explicit `doc_id` and require inline citation.
+---
 
-### Independent Challenge
+## 5. Practical CLI Workflows: A Small Model With and Without Its Documents
 
-A fintech startup is launching a customer-facing tax compliance assistant backed by `45,000` pages of IRS/HMRC tax bulletins (`~18M` tokens) plus `2,500` proprietary firm memos that update hourly and carry strict partner-level ACL restrictions. The product manager proposes fine-tuning Llama-3-70B weekly on all tax bulletins and memos, while storing a fallback `1M`-token prompt cache for recent updates. Write a 3-to-4-sentence architectural critique explaining why **neither** weekly fine-tuning nor `1M` prompt stuffing solves this workload, and propose the correct hybrid separation between parametric weights and non-parametric memory.
+These runs were made on this machine on 2026-12-26 with Python 3.13, `torch` 2.16.0 (CPU build) and `transformers` 5.27.1. The generator is `Qwen/Qwen2.5-0.5B-Instruct`, greedy decoding, at most 40 new tokens, with the system message "Answer in one short sentence." A 0.5B model is far weaker than a hosted model. Treat the failures below as what a small model does, and the pattern (right text in, right answer out, with exceptions) as the point. The corpus is the 14 constructed Brindle Cloud documents of Lesson 01, where they are listed in full (including an archived refund policy and a never-published draft). They need `torch` and `transformers`, so these are plain blocks.
 
-<details><summary>Architectural Discussion</summary>
+### Step 1: what the model actually is
 
-Weekly fine-tuning fails on both **freshness** and **access control**: hourly memo updates violate a 7-day retraining cycle, and baking partner-restricted memos into shared LoRA/full weights creates a severe cross-tenant data leak with no deterministic per-request ACL boundary or audit citation. Conversely, `18M` tokens exceed a `1M`-token context window outright, and stuffing `1M` tokens of mixed-ACL memos into shared prompt caches breaks whenever any memo updates hourly or differs by user permission group. The right architecture keeps the LLM weights dedicated strictly to tax-reasoning style and structured citation formatting (via optional SFT on synthetic, zero-PII outputs), while placing all `45,000` bulletin pages and `2,500` memos into a hybrid RAG index enforcing pre-filtered partner ACLs and $O(1)$ hourly upserts/tombstones.
+A context window and a memory bill are properties you can read from the model's own `config.json`. This program reads the local copy and computes how large the key-value cache is per token for this model, since that is the cost of every token you put in a prompt.
 
+```python
+import json, glob, os
+cfg = json.load(open(glob.glob(os.path.expanduser("~/.cache/huggingface/hub/models--Qwen--Qwen2.5-0.5B-Instruct/snapshots/*/config.json"))[0]))
+layers, hidden, heads, kv = cfg["num_hidden_layers"], cfg["hidden_size"], cfg["num_attention_heads"], cfg["num_key_value_heads"]
+head_dim = hidden // heads
+print({k: cfg[k] for k in ("num_hidden_layers", "hidden_size", "num_attention_heads", "num_key_value_heads", "max_position_embeddings", "torch_dtype")})
+per_token = 2 * layers * kv * head_dim * 2             # K and V, every layer, 2 bytes per bfloat16 number
+print(f"head_dim = {hidden}/{heads} = {head_dim}; KV cache per token = 2 * {layers} * {kv} * {head_dim} * 2 bytes = {per_token:,} bytes")
+for n in (1_000, cfg["max_position_embeddings"], 2_000_000):
+    print(f"{n:>9,} tokens of context -> {n * per_token / 2**20:>10,.0f} MiB of KV cache")
+```
+
+**Output:**
+
+```text
+{'num_hidden_layers': 24, 'hidden_size': 896, 'num_attention_heads': 14, 'num_key_value_heads': 2, 'max_position_embeddings': 32768, 'torch_dtype': 'bfloat16'}
+head_dim = 896/14 = 64; KV cache per token = 2 * 24 * 2 * 64 * 2 bytes = 12,288 bytes
+    1,000 tokens of context ->         12 MiB of KV cache
+   32,768 tokens of context ->        384 MiB of KV cache
+2,000,000 tokens of context ->     23,438 MiB of KV cache
+```
+
+The model accepts at most 32,768 positions, which at 12,288 bytes of cache per token is 384 MiB. The cache for a 2,000,000-token prompt would be 23,438 MiB (22.9 GiB), for this tiny model, before counting the weights, and the model could not take such a prompt anyway. The model uses grouped-query attention (2 key-value heads for 14 query heads), which is why the figure is as small as it is; a model that cached all 14 heads would need seven times as much, and a larger model has more layers and wider heads. The point is not these exact bytes but the shape: every token of a prompt is a permanent line item in memory for as long as the request runs, so a prompt that carries the whole knowledge base pays for it on every question.
+
+### Step 2: closed book against open book
+
+Save the wrapper as `gen.py`. It is the one place the model is loaded, so every block below and in the next lessons uses the same prompt and the same decoding.
+
+```python
+import torch
+from transformers import AutoTokenizer, AutoModelForCausalLM
+torch.set_num_threads(8)
+_tok = AutoTokenizer.from_pretrained("Qwen/Qwen2.5-0.5B-Instruct")
+_lm = AutoModelForCausalLM.from_pretrained("Qwen/Qwen2.5-0.5B-Instruct", dtype=torch.float32).eval()
+SYSTEM = "Answer in one short sentence."
+RULE = "Answer the question using only the context. If the context does not contain the answer, say \"I don't know\"."
+def build(question, context=None):
+    user = question if not context else RULE + "\n\nContext:\n" + context + "\n\nQuestion: " + question
+    return [{"role": "system", "content": SYSTEM}, {"role": "user", "content": user}]
+def ask(question, context=None, max_new=40):               # returns the answer text and the number of prompt tokens
+    ids = _tok.apply_chat_template(build(question, context), add_generation_prompt=True, return_tensors="pt", return_dict=True)
+    with torch.no_grad():
+        out = _lm.generate(**ids, max_new_tokens=max_new, do_sample=False)
+    n = ids["input_ids"].shape[1]
+    return _tok.decode(out[0, n:], skip_special_tokens=True).strip().replace("\n", " "), n
+def ntok(text): return len(_tok(text)["input_ids"])
+```
+
+For each of 16 questions about the Brindle documents the program asks the model twice: once with the question alone ("closed book") and once with the one document that holds the answer, preceded by the instruction "Answer the question using only the context. If the context does not contain the answer, say I don't know." ("open book", using the gold document, which a perfect retriever would return). An answer counts as right if it contains an accepted string from the table (for example "14 days", "25 percent" or "25%"). That grader is crude, and I read the answers as well.
+
+```python
+from brindle import DOCS, QA, graded          # the constructed corpus and 16 questions of Lesson 01
+from gen import ask                           # the wrapper above
+
+closed = opened = 0
+for question, gold_doc, accepted in QA:
+    a0, n0 = ask(question)                    # question alone
+    a1, n1 = ask(question, DOCS[gold_doc])    # the gold document in the prompt
+    closed += graded(a0, accepted); opened += graded(a1, accepted)
+    print(f"{int(graded(a0, accepted))} {int(graded(a1, accepted))} | {question[:44]:<44} | {a0[:48]:<48} | {a1[:60]}")
+print(f"closed book {closed} of {len(QA)}, open book {opened} of {len(QA)}")
+```
+
+**Output:**
+
+```text
+0 1 | How long do I have to ask for a refund?      | The exact timeframe can vary depending on the te | You have 14 days to ask for a refund.
+0 0 | What does it cost to cancel an Enterprise SK | The cost to cancel an Enterprise SKU-ENT-2026 co | It costs 10% of the remaining annual fee to cancel an Enterp
+0 1 | What does it cost to cancel SKU-ENT-2025 ear | The cost of canceling SKU-ENT-2025 early depends | It costs 10% of the remaining annual fee to cancel SKU-ENT-2
+0 1 | What does error ERR_4092 mean?               | The error code 4092 typically indicates an issue | The error code ERR_4092 indicates that the rate limit was ex
+0 1 | What does error ERR_4029 mean?               | The error code 4029 typically indicates an issue | The error message ERR_4029 indicates that the request signat
+0 0 | What service credit do I get if uptime was 9 | You would receive a free credit card for being o | I don't know.
+0 1 | How many requests per minute does the Pro pl | The Pro plan allows 10,000 requests per minute.  | The Pro plan allows 600 requests per minute.
+0 1 | How long are request logs kept?              | Request logs are typically kept for 30 days by d | The request logs are kept for 90 days.
+0 1 | How fast is the first response for a severit | The first response time for a severity 1 inciden | The first response for a severity 1 incident on Enterprise i
+0 1 | Which plans can use SAML single sign-on?     | SAML (Security Assertion Markup Language) suppor | Enterprise plans can use SAML single sign-on.
+1 1 | How many times is a failed webhook retried?  | Webhooks are typically retried up to 5 times bef | A failed webhook is retried 5 times.
+0 0 | Can I change my data region after creating t | Yes, you can change your data region once you cr | Yes, you can change your data region after creating the acco
+0 1 | When is the sandbox reset?                   | The exact date of the sandbox reset can vary, bu | The sandbox is reset every Sunday at 00:00 UTC.
+0 1 | How long does Enterprise setup take?         | Enterprise typically takes several weeks to set  | Enterprise setup takes 5 business days.
+0 1 | What is the late payment interest?           | Late payment interest is a fee charged by banks  | The late payment interest is 1.5 percent per month.
+0 1 | How many days are database backups kept?     | Database backups are typically kept for 30 to 90 | Database backups are kept for 35 days.
+closed book 1 of 16, open book 13 of 16
+```
+
+Without documents the model answered **1 of 16** by the grader, and that one is luck: asked how many times a webhook is retried it wrote "typically retried up to 5 times", and the invented company's number happens to be 5. Reading the other closed-book answers is more instructive than counting them. They are fluent and specific and wrong: "The Pro plan allows 10,000 requests per minute" (the constructed number is 600), "Request logs are typically kept for 30 days", "SAML ... supports multiple authentication" (no answer), "you would receive a free credit card for being online continuously". Nothing in them signals that the model has no information.
+
+With the one right document in the prompt it answered **13 of 16**. The three misses are all *reading* errors, and the information was in the prompt each time. For the SKU-ENT-2026 question it wrote "10% of the remaining annual fee", taking the number from the SKU-ENT-2025 line two lines below; for the uptime question it said "I don't know" because answering needs a comparison of 99.5 with two ranges; and for the region question it answered "Yes, you can change your data region" when the document says the region "cannot be changed afterwards". A larger model would likely do better on these, and that is a statement about model size, not something measured here. The grader is also crude in one direction I noticed: the SKU-ENT-2025 answer "10%" is right and counted right only because "10%" is on the accepted list.
+
+### Step 3: the index holds a stale document
+
+The refund question again, this time with a refund document in the prompt that is the archived one, the current one, or both in either order.
+
+```python
+q = "How long do I have to ask for a refund?"
+cases = {"current only": DOCS["refunds.md"], "archived only": DOCS["refunds_archive.md"],
+         "archived first, then current": DOCS["refunds_archive.md"] + "\n\n" + DOCS["refunds.md"],
+         "current first, then archived": DOCS["refunds.md"] + "\n\n" + DOCS["refunds_archive.md"]}
+for name, ctx in cases.items():
+    print(f"{name:<30} -> {ask(q, ctx)[0]}")
+```
+
+**Output:**
+
+```text
+current only                   -> You have 14 days to ask for a refund.
+archived only                  -> You have 30 days to ask for a refund.
+archived first, then current   -> You have 14 days to ask for a refund.
+current first, then archived   -> You have 14 days to ask for a refund.
+```
+
+The model repeats whatever it is given. With only the archived document it answers 30 days, in exactly the same confident tone as the right answer. When both are present it answered 14 in both orders, but that is four runs of one question on one small model, and it would be a mistake to read it as "the model resolves conflicts". Nothing in the prompt told it which document was in force; it happened to prefer the one that mentions the effective date. The reliable fix is not to put both in the prompt at all. In Lesson 01 the retriever, a real embedding model, ranks the archived refund document *above* the current one for this very question, which is how a stale document reaches the prompt.
+
+### Step 4: where the right passage sits
+
+The other way to avoid retrieval is to paste every document. Lesson 01's corpus is only about a thousand tokens, small enough to do that, so here is what a small model does with the needle (the gold document) first, in the middle or last among the 11 other current documents (the archived and draft documents are left out). The order of the other documents is a shuffle seeded by the length of the question, the same for every position.
+
+```python
+import random
+names = [n for n in DOCS if n not in ("refunds_archive.md", "billing_v1_DRAFT.md")]
+for pos in ("first", "middle", "last"):
+    right = 0
+    for q, gold, accepted in QA:
+        others = [n for n in names if n != gold]
+        random.Random(len(q)).shuffle(others)
+        k = {"first": 0, "middle": len(others) // 2, "last": len(others)}[pos]
+        order = others[:k] + [gold] + others[k:]
+        answer, prompt_tokens = ask(q, "\n\n".join(DOCS[n] for n in order))
+        right += graded(answer, accepted)
+    print(f"gold document {pos:<6}: {right} of {len(QA)} right, prompt of {prompt_tokens} tokens")
+```
+
+**Output:**
+
+```text
+gold document first : 13 of 16 right, prompt of 985 tokens
+gold document middle: 12 of 16 right, prompt of 985 tokens
+gold document last  : 14 of 16 right, prompt of 985 tokens
+```
+
+The three numbers, 13, 12 and 14 out of 16, differ by at most two questions, and the questions that fail are not the same ones from position to position (the refund question fails in the first two because the 40-token answer budget ran out while the model was still writing "To determine how long you have to ask for a refund, let's analyze...", which is a grader effect and not a position effect). This is one small model, one shuffle and 16 questions. It does **not** reproduce the lost-in-the-middle curve and it does not refute it either: a prompt of 985 tokens is far shorter than the contexts in the paper, and the model fits all of it with room to spare. What the run does show is that pasting 12 short documents instead of one cost no measurable accuracy here (13 against 13 of 16) at about 7 times the prompt length (985 tokens against a mean of 136 for the one-document prompts of Step 2). Whether the longer prompt would matter at 20,000 tokens is a question you answer by running this same loop at that size on your own model.
+
+### Step 5: what reading a prompt costs on this machine
+
+Token counts are what the cost model of Section 4 multiplies. The program tokenizes the corpus with Qwen's tokenizer and times one forward pass over prompts of increasing length (the model reading the prompt, with no generation), the best of three after a warm-up.
+
+```python
+import time, torch
+from brindle import DOCS
+from gen import ntok, _tok, _lm            # tokenizer and model of the wrapper in Step 2
+per_doc = {n: ntok(t) for n, t in DOCS.items()}
+print("tokens per document:", per_doc)
+print("whole corpus:", sum(per_doc.values()), "tokens in", len(per_doc), "documents; mean", round(sum(per_doc.values()) / len(per_doc), 1))
+# time to read a prompt of n tokens on this machine
+filler = " ".join(DOCS.values())
+ids_all = _tok(filler)["input_ids"]
+def prefill_seconds(n, repeats=3):                       # best of three, so that a busy moment does not decide the number
+    ids = torch.tensor([ids_all[:n]]); best = 1e9
+    for _ in range(repeats):
+        t = time.time()
+        with torch.no_grad(): _lm(ids)
+        best = min(best, time.time() - t)
+    return best
+prefill_seconds(50)
+print("prompt tokens -> seconds to read the prompt (one forward pass, this machine's CPU)")
+for n in (100, 250, 500, 1000, len(ids_all)):
+    print(f"{n:>6} {prefill_seconds(n):6.2f}")
+```
+
+**Output:**
+
+```text
+tokens per document: {'plans.md': 137, 'refunds.md': 69, 'refunds_archive.md': 58, 'billing_v1_DRAFT.md': 36, 'sla.md': 103, 'rate_limits.md': 95, 'retention.md': 56, 'support.md': 67, 'security.md': 64, 'onboarding.md': 58, 'regions.md': 46, 'webhooks.md': 65, 'changelog.md': 122, 'invoices.md': 48}
+whole corpus: 1024 tokens in 14 documents; mean 73.1
+prompt tokens -> seconds to read the prompt (one forward pass, this machine's CPU)
+   100   2.06
+   250   3.32
+   500   5.62
+  1000  22.39
+  1024  19.87
+```
+
+The whole corpus, 14 documents, is 1,024 tokens: a mean of 73 per document, 36 for the draft up to 137 for the plans page. One of these documents is therefore about 70 tokens of prompt, which is why Step 2's one-document prompts were 102 to 203 tokens once the instruction and the question were added.
+
+Read the timings with care. This machine was shared with other jobs while the program ran (the CPU was between 30% and 100% busy), the figures are the best of three runs, and the 1,000-token pass took 22 seconds against 5.6 for 500, far worse than the doubling that the work would suggest. A quiet machine would do the 1,000-token pass in a small fraction of that. What survives is the direction (reading time rises with prompt length, so a prompt that carries everything delays the first word of every answer) and the instruction to measure it on your own hardware with a program like this one before you quote a latency to anyone. Lesson 10 returns to prompt length and the cost of each extra passage.
+
+---
+
+## 6. Going Deeper: What the Paper and Its Successors Report
+
+**The paper.** *Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks* (Lewis, Perez, Piktus, Petroni, Karpukhin, Goyal, Küttler, Lewis, Yih, Rocktäschel, Riedel, Kiela; 2020) combines a pre-trained seq2seq model with a dense index of Wikipedia. The details that are worth knowing, all from the paper's Sections 2 and 3:
+
+- The **generator** is BART-large, "a pre-trained seq2seq transformer with 400M parameters", and the retrieved text is simply concatenated with the input.
+- The **retriever** is a DPR bi-encoder (two BERT-base encoders, one for the query and one for the document) and finding the top-k documents is a maximum inner product search.
+- The **index** is the December 2018 Wikipedia dump, split into disjoint 100-word chunks, 21 million of them, in a FAISS index with an HNSW approximation. They retrieve the top k documents with k of 5 or 10 in training, and set k at test time on dev data.
+- The **training** updates the query encoder and the generator and keeps the document encoder, and so the index, fixed, because re-embedding the corpus during training "is costly".
+- The two **marginalisations** are the ones in Program 3: RAG-Sequence and RAG-Token.
+
+**Index hot-swapping.** The paper's most relevant experiment for this lesson is one it calls hot-swapping. The authors built a second index from a December 2016 Wikipedia dump and asked the same trained model 82 questions about world leaders who had changed between the two dates. With the matching index, the model answered 70% correctly using the 2016 index for 2016 leaders and 68% using the 2018 index for 2018 leaders. With the mismatched index the accuracy was 12% (2018 index, 2016 leaders) and 4% (2016 index, 2018 leaders). Their conclusion: "we can update RAG's world knowledge by simply replacing its non-parametric memory." The weights did not change between those runs, only the index. It is also a warning about the failure of Step 3: with the wrong index the same model is nearly always wrong.
+
+**Fine-tuning against retrieval.** Ovadia, Brief, Mishaeli and Elisha (2023), *Fine-Tuning or Retrieval? Comparing Knowledge Injection in LLMs*, compared unsupervised fine-tuning with RAG as ways to add knowledge, on facts the model had seen in training and on entirely new ones. Their abstract reports that fine-tuning gave some improvement but that RAG "consistently outperformed it" in both cases, and that LLMs "struggle to learn new facts through unsupervised fine-tuning". That paper compares the two for knowledge; it says nothing about using fine-tuning for style or format, where Track 04 found it works well. The two are complementary.
+
+**Long contexts.** Liu et al. (2023), *Lost in the Middle: How Language Models Use Long Contexts*, tested multi-document question answering and key-value retrieval and found that "performance is often highest when relevant information occurs at the beginning or end of the input context", dropping when it sits in the middle, even for models built for long contexts. That is a statement about the models they tested in 2023; Step 4 above measured one small model on a one-thousand-token prompt and cannot confirm or refute it for any other model. What the finding does support is a design habit: put the best passages where they are most likely to be used, and send fewer of them. Lesson 10 does that.
+
+**Naive, advanced, modular.** Gao et al. (2023), *Retrieval-Augmented Generation for Large Language Models: A Survey*, name three paradigms, Naive RAG, Advanced RAG and Modular RAG, which is a convenient map of this track: Lessons 01 to 05 build the naive pipeline and its parts, Lessons 06 to 11 are the advanced pieces (keyword and hybrid search, query rewriting, reranking, context assembly, citations), Lessons 12 to 14 measure all of it, and Lessons 15 and 16 look at the more elaborate designs and how each fails.
+
+**What RAG does not fix.** Four limits matter in practice, and each one is a later lesson. The retriever can return the wrong passage (Lessons 05 to 09). The generator can ignore a right passage or answer from memory when the passage is silent (Step 2: the region question). Passages can be missing from the index because parsing mangled them (Lessons 03 and 04). And the whole system can be good on average and wrong on the one question that matters, which is why Lessons 12 to 14 are about evaluation.
+
+---
+
+## 7. Hands-On Lab: Feel the Difference
+
+**Goal.** By the end you will have changed the parts of the cost model, run the toy index through an update, and reproduced the closed-book/open-book gap on a document you wrote.
+
+**Setup.** Steps 1 and 2 are standard-library Python (Run button). Step 3 needs `torch`, `transformers` and the Qwen model (about 1 GB); use a virtual environment. Step 4 is a small design exercise.
+
+### Step 1: the size where retrieval stops mattering
+
+In Program 1, set `corpus = 3000` and keep everything else. Predict the ratio of the two per-question costs, and whether the break-even is still below one question.
+
+### Change one thing and predict
+
+With a 3,000-token corpus, **predict** the stuffing cost per question, the ratio to the retrieval cost, and whether retrieving is cheaper.
+
+<details>
+<summary>Answer</summary>
+
+Stuffing sends 3,040 prompt tokens and costs (3,040 + 450) / 1e6 = 0.00349 per question (the 150-token answer adds the 450). Retrieval sends 1,240 tokens and costs 0.00169. The ratio is 2.07 to 1, not 1,184 to 1, and the saving per question is 0.0018. Embedding the 3,000 tokens once costs 0.0003, so the break-even is 0.17 of a question: the embedding bill is not the cost of RAG, the engineering of an index is. For a corpus this small, pasting everything (and caching the prefix) is a perfectly reasonable design, which is exactly what the last branch of the decision diagram says. RAG earns its place on size, on change and on permissions, not on principle.
+</details>
+
+### Step 2: edit the index
+
+In Program 2, add a third tenant `initech` that can read `refunds-new` only. Add a document `initech-contract` readable by `initech` and `acme`. Predict what Acme and Globex get when they ask "private refund window", then run it.
+
+### Step 3: your own closed-book and open-book test
+
+Write three facts that cannot be in any model's training data (your own team's on-call rota, an invented product, a made-up rule) in a small `docs` dictionary. Ask `ask(question)` and `ask(question, docs[key])` for each. Record how many answers contain the invented fact in each condition, and read every answer for the wrong ones; a substring check will accept some wrong answers and reject some right ones.
+
+### Step 4: which memory?
+
+For each of the following, choose weights, prompt or index and write one sentence why, using the decision diagram: the company's holiday calendar for next year; the JSON shape the support tool expects; a customer's own invoices; the definition of "SLA".
+
+### Stretch
+
+Re-run Step 4 of Section 5 on a different order of the distractor documents (change the shuffle seed) and compare the three counts. Do the differences between positions survive a different order? No solution is given.
+
+### What you should have noticed
+
+The cost gap is a ratio of prompt lengths, so it depends on the corpus size and nothing else. Retrieval is not needed when the corpus is small. A model with no documents answers fluently and wrongly on every question about facts it cannot have seen. A model with the right document usually answers correctly, and the errors that remain come from the small model reading badly (the 10% for the wrong SKU, the region question) and not from missing information.
+
+---
+
+## 8. Operational Validation Checkpoints
+
+Three situations a practitioner meets, with the check to run. None is an incident report.
+
+<details>
+<summary><b>Checkpoint 1: A stakeholder says "we will just fine-tune on our wiki".</b></summary>
+
+**Situation.** The wiki changes weekly, some pages are only for the finance team, and legal wants to be able to delete a page on request.
+
+**Question.** What do you check before agreeing?
+
+**Answer.** Ask three questions of the plan, each with a test. *Freshness*: pick a page, edit a number, and ask how long until the system answers with the new number (an index: seconds; a training run: a pipeline you have to build and run). *Permissions*: ask what happens when a user outside finance asks about a finance page; with weights there is no enforcement point, with an index the filter runs before ranking (Program 2). *Deletion*: ask how a deleted page is made to vanish from answers, and how you would prove it did; with an index you query for it. Fine-tuning remains right for the *style* of the answers.
+</details>
+
+<details>
+<summary><b>Checkpoint 2: The assistant gives a confident answer that is no longer true.</b></summary>
+
+**Situation.** A policy was changed three weeks ago, and users still receive the old number.
+
+**Question.** Which memory gave the answer, and how do you find out?
+
+**Answer.** Log, for every answer, the ids and versions of the passages in the prompt. If the old document id is there, the index is stale or the retriever prefers the old text (Step 3, and the ranking in Lesson 01); fix the index and add a status filter. If no passage with that number is there, the number came from the weights or from a chunk that merely mentions it; re-run the question closed-book to see (Step 2: the closed-book answer to the sandbox question is a confident guess). Without logged passages you cannot tell, which is the strongest argument for logging them from the first day.
+</details>
+
+<details>
+<summary><b>Checkpoint 3: Does a long context window make RAG unnecessary?</b></summary>
+
+**Situation.** A colleague says the corpus fits in the context window, so retrieval is overhead.
+
+**Question.** What do you compute and measure?
+
+**Answer.** Compute the per-question cost both ways with the provider's current price list (Program 1, with real prices that you have read on the day), including how much of the prefix a cache will actually hit when documents change; compute latency by timing the prompt at both sizes on the real model (Step 5); then *measure accuracy* on your own questions with the needle at the start, middle and end (Step 4), because Liu et al. found position effects in the models they tested and you need your model's own numbers. Add permissions: a shared prompt cannot hold documents some users may not see. If all four come out in favour of pasting, paste. The point of the checkpoint is that the answer comes from numbers, not from the size of the window.
 </details>
 
 ---
 
-## 6. Common Mistakes & Troubleshooting
+## Key takeaways
 
-- **Fine-tuning to "teach" an LLM volatile enterprise facts:** Fine-tuning excels at changing *how* a model speaks (tone, domain terminology, JSON/SQL syntax) rather than reliably storing mutable lookup facts. Always default to RAG for factual recall, freshness, and provenance.
-- **Assuming `1M`–`2M` context windows eliminate retrieval:** Even when a corpus fits inside a single prompt, unselective context stuffing blows up monthly token spend (`10x–100x`), adds seconds to TTFT, and degrades reasoning accuracy via Lost-in-the-Middle attention dilution.
-- **Putting mutable timestamps or user IDs before static documents in cached long-context prompts:** Prompt caches match exact token prefixes. Putting dynamic metadata at token position `0` guarantees `0%` cache hits.
-- **Confusing RAG with guaranteed zero hallucinations:** Retrieval supplies relevant context, but a generator can still ignore retrieved snippets or extrapolate beyond them unless constrained by strict grounding prompts, similarity cutoffs, and faithfulness evaluation (covered across the rest of Track 09).
+- **What does RAG separate?** The knowledge that changes, belongs to someone or needs a source, which goes in an index outside the model, from the behaviour (language, format, reasoning) that stays in the weights; the paper calls them non-parametric and parametric memory.
+- **Why not train the facts in?** Because a weight cannot be edited, filtered per user or deleted on request, and Ovadia et al. found RAG outperformed unsupervised fine-tuning for adding knowledge, old or new.
+- **Why not paste everything?** Cost is linear in prompt tokens: 2,000,040 against 1,240 tokens is a ratio of 1,184 to 1 at the lesson's made-up price, a cache at a 99% hit rate still leaves 129 to 1, and a 32,768-token window holds 1.6% of a 2,000,000-token corpus.
+- **Does RAG help a small model?** In this lesson's test, Qwen2.5-0.5B-Instruct answered 1 of 16 constructed-company questions without documents (that one hit was a guess that happened to be 5) and 13 of 16 with the one right document in the prompt.
+- **What happens when the index is stale?** The model repeats the stale document: given only the archived refund policy it answered 30 days; the 2020 paper's hot-swap experiment shows the same effect at scale, with accuracy falling to 12% and 4% on a mismatched index.
+- **What does the paper's index look like?** 21 million disjoint 100-word Wikipedia chunks, a BERT-base query encoder and document encoder, a FAISS HNSW index, a 400M-parameter BART-large generator, k of 5 or 10 in training.
+- **Is where the passage sits important?** Liu et al. found the best performance when relevant text was at the start or end of the context in the models they tested; one small model on a short prompt cannot confirm that, so measure your own.
+- **What does RAG not do?** It does not make the generator faithful, the retriever right or the index complete; each is a failure mode with a lesson in this track.
 
----
+## Glossary: terms in one line
 
-## 7. Operational Validation Checkpoints & Checkpoint Quiz
-
-### Operational Validation Checkpoints
-
-<details><summary><strong>Checkpoint 1: Selecting RAG vs. Fine-Tuning for a multi-tenant medical records Q&A system</strong></summary>
-
-A healthcare SaaS team wants its assistant to answer clinician questions over `500,000` patient discharge summaries while ensuring Doctor A can never see Doctor B's clinic records and deleted records vanish immediately under HIPAA/GDPR rules. Should they use LoRA fine-tuning on patient records or RAG?
-
-**Validation:** **RAG exclusively for patient records.** Patient records are dynamic, strictly tenant-scoped, and legally deletable. LoRA weights cannot execute `WHERE clinic_id = 'clinic_a'` predicates or $O(1)$ record deletions. Keep model weights frozen (or fine-tuned solely on de-identified clinical note formatting) and enforce clinic ACLs inside the non-parametric retrieval index before any text enters the prompt.
-
-</details>
-
-<details><summary><strong>Checkpoint 2: Explaining why cached long-context fails under frequent corpus updates</strong></summary>
-
-An engineer argues: *"Our corpus is 400,000 tokens and fits in a cached long-context window with 90% cached token discounts, so RAG isn't needed."* However, `30` documents inside that `400,000`-token prefix are edited every hour by support agents. What happens to the prompt cache and monthly bill?
-
-**Validation:** Because prefix KV caching requires an **exact byte/token prefix match** from token `0`, editing even one document near the front or middle of the `400,000`-token prompt invalidates the cached KV blocks from that offset onward, triggering repeated full-price uncached prefills (`10x` higher token price and multi-second TTFT spikes). RAG isolates each edit to a single chunk upsert (`<1,000` embedding tokens) while keeping every query prompt compact (`~4K` tokens).
-
-</details>
-
-<details><summary><strong>Checkpoint 3: Auditing parametric leakage when retrieved context is empty</strong></summary>
-
-During QA testing, an engineer asks their RAG bot *"What is our company's 2026 Berlin relocation stipend?"* Even though the retrieval index returns `0` chunks, the LLM confidently answers *"Up to \$5,000"* based on generic pretraining priors. Which memory subsystem generated that claim, and what is the architectural fix?
-
-**Validation:** The answer originated from **parametric memory** (general world priors inside frozen weights) rather than non-parametric memory. Fix this at the orchestration gate: (1) hard-abstain before even calling the LLM whenever `len(retrieved_chunks) == 0` or top similarity falls below $\tau_{\min}$, and (2) instruct the generator to refuse whenever evidence is absent from delimited context blocks.
-
-</details>
-
-### Checkpoint Quiz
-
-1. In Lewis et al. (`2005.11401`), what is the fundamental architectural difference between parametric memory and non-parametric memory?
-2. How do **RAG-Sequence** and **RAG-Token** differ in how they condition generation on retrieved documents $z$?
-3. Why is GDPR "right to be forgotten" compliance trivial in RAG yet practically intractable in fine-tuned model weights?
-4. Name three operational reasons why a `2M`-token context window does not make RAG obsolete for production enterprise workloads.
-5. When *should* an engineering team combine fine-tuning (SFT/LoRA) with RAG instead of choosing one over the other?
-
-<details><summary>Answers</summary>
-
-1. **Parametric memory** stores knowledge implicitly inside frozen neural network weights ($\theta$), requiring costly gradient updates to modify; **non-parametric memory** stores explicit documents in an external retrieval index ($\eta$), enabling $O(1)$ updates, deletions, metadata ACLs, and exact citations.
-2. **RAG-Sequence** marginalizes across top-$k$ retrieved documents at the full sequence level (each candidate document $z$ generates an entire sequence $y$); **RAG-Token** marginalizes at every individual token step $i$, allowing different retrieved documents to guide different tokens in the same output.
-3. In RAG, deleting a user's document executes an $O(1)$ tombstone removal from the vector/lexical index (`delete(doc_id)`), instantaneously preventing retrieval. Once facts are trained into neural weights, removing a single training example requires expensive full retraining or fragile machine-unlearning approximations.
-4. (a) **Token economics:** stuffing megatoken corpora per query costs `10x–100x` more than retrieving `4K` relevant tokens; (b) **TTFT latency & cache invalidation:** frequent corpus edits bust prefix KV caches and trigger multi-second prefills; (c) **Lost-in-the-Middle & ACLs:** retrieval accuracy drops in deep middles (`Liu et al., 2023`), and shared caches do not enforce per-user Row-Level Security cleanly.
-5. Combine **SFT/LoRA + RAG** when the task requires strict domain output formatting, specialized jargon, or behavioral calibration (learned safely in weights using synthetic/non-sensitive style examples) *alongside* fresh, citable, access-controlled factual lookup (supplied dynamically by RAG).
-
-</details>
+- **RAG (retrieval-augmented generation)**: answering with passages fetched from an external index and placed in the prompt.
+- **parametric memory**: knowledge stored in the model's weights.
+- **non-parametric memory**: knowledge stored outside the model in an index that can be edited.
+- **retriever**: the component that turns a question into a ranked list of passages.
+- **generator**: the language model that writes the answer from the question and the passages.
+- **closed book / open book**: asking a model without, or with, the relevant document in the prompt.
+- **hot-swapping an index**: replacing the document store to change what the system knows, without retraining.
+- **KV cache**: the stored attention keys and values of every token in the prompt, which grow linearly with prompt length.
+- **hallucination**: a fluent answer that the available evidence does not support.
 
 ---
 
 ## Further Reading & Sources
 
-- [Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks (Lewis et al., 2020)](https://arxiv.org/abs/2005.11401) — the foundational paper formalizing parametric vs. non-parametric memory, RAG-Sequence, and RAG-Token.
-- [Lost in the Middle: How Language Models Use Long Contexts (Liu et al., 2023)](https://arxiv.org/abs/2307.03172) — empirical demonstration of U-shaped attention degradation across long contexts.
-- [OpenAI Docs: Prompt Caching](https://platform.openai.com/docs/guides/prompt-caching) — official reference on prefix KV-cache economics and cache-invalidation constraints.
-- [Anthropic Docs: Prompt Caching](https://docs.anthropic.com/en/docs/build-with-claude/prompt-caching) — architectural mechanics of prefix caching and breakpoint pricing.
-- [Track 04, Module 16: When to Fine-Tune vs. Prompt vs. RAG](../../04-training-fine-tuning-and-alignment/16-when-to-fine-tune-vs-prompt-vs-rag/README.md) — decision framework comparing adaptation modalities across Track 04.
+All of these were opened for this lesson (arXiv pages read on 2026-12-26; the Lewis et al. text was read in full from the PDF).
+
+- [Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks (Lewis et al., 2020)](https://arxiv.org/abs/2005.11401) - Section 2 (the two formulas, DPR retriever, BART-large generator), Section 3 (21M 100-word chunks, FAISS with HNSW, k of 5 or 10) and Section 4.5 (index hot-swapping).
+- [Lost in the Middle: How Language Models Use Long Contexts (Liu et al., 2023)](https://arxiv.org/abs/2307.03172) - the abstract's statement about position effects in multi-document question answering and key-value retrieval.
+- [Fine-Tuning or Retrieval? Comparing Knowledge Injection in LLMs (Ovadia et al., 2023)](https://arxiv.org/abs/2312.05934) - fine-tuning against RAG for knowledge.
+- [Retrieval-Augmented Generation for Large Language Models: A Survey (Gao et al., 2023)](https://arxiv.org/abs/2312.10997) - the Naive, Advanced and Modular RAG paradigms.
+- [Qwen/Qwen2.5-0.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct) - the generator used in Section 5 and the `config.json` read in Step 1.
+- Related lesson: [Track 04, Lesson 16: When to Fine-Tune vs. Prompt vs. RAG](../../04-training-fine-tuning-and-alignment/16-when-to-fine-tune-vs-prompt-vs-rag/README.md).
+
+---
 
 ## Next
 
-[Module 01: Naive RAG End to End](../01-naive-rag-end-to-end/README.md)
+Continue to **[01-naive-rag-end-to-end](../01-naive-rag-end-to-end/README.md)** to build the whole loop (load, split, embed, retrieve, prompt, answer) and measure where it breaks.
