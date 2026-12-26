@@ -1,567 +1,637 @@
-# Module 16: RAG Failure Modes
+# RAG Failure Modes
 
-> **Prerequisites:** [Module 04: PDFs, Tables and Complex Documents](../04-pdfs-tables-and-complex-documents/README.md), [Module 09: Reranking With Cross-Encoders](../09-reranking-with-cross-encoders/README.md), [Module 10: Context Assembly and Prompt Construction](../10-context-assembly-and-prompt-construction/README.md), and [Module 14: RAGAS and Evaluation Frameworks](../14-ragas-and-evaluation-frameworks/README.md)  
-> **Estimated Reading Time:** 32 minutes  
-> **Target Audience:** AI Backend Engineers, Search Reliability Engineers, LLMOps Incident Responders
+> **Difficulty**: Advanced | **Estimated Time**: 75m | **Hands-On**: Mandatory
 
 > [!TIP]
-> **The Golden Rule of RAG Failure Diagnostics:** Never tweak the system prompt blindly when a RAG response is wrong. Trace every failing query sequentially through **Barnett et al.'s 7 Failure Points** (`FP1`–`FP7`, `arXiv:2401.05856`)—from corpus presence $\to$ top-$K$ rank $\to$ context assembly $\to$ extraction $\to$ formatting/completeness—so you repair the exact failing pipeline stage rather than wasting weeks prompting around broken retrieval or silent token truncation.
+> **The Golden Rule of RAG Failures:**
+> **Assign every wrong answer to the first stage at which it went wrong, count the stages, and fix the biggest bucket, not the one you were already working on.** A wrong answer has one visible symptom and several possible causes: the fact was not in the corpus, the retriever did not rank it, the context packer cut it, the model did not read it, or the reply had the wrong shape. Each cause has a different fix, and a fix aimed at the wrong stage costs a week and changes nothing. The order of the stages is the method: a failure upstream hides everything downstream, so you look at the stages in pipeline order and stop at the first one that failed.
 
 ---
 
-## Why This Matters
+After this lesson you can name the seven failure points of Barnett et al. (2024) and the pipeline stage each belongs to, write a triage function that assigns a failed trace to the first stage that failed, run a small RAG pipeline on 100 real SQuAD v2 questions and read how many failures fall in each stage, measure the generator's ceiling by giving it only the gold paragraph, see what happens to a small model's answers when the gold paragraph is moved among distractors and when it is removed, tell a genuine miss from a miss of the metric by reading the replies, and say which kinds of failure your measurements cannot see. The pipeline is `all-MiniLM-L6-v2` retrieval over 1,204 paragraphs, a 400-token context budget and `Qwen2.5-0.5B-Instruct` as the generator, so every number is specific to that small setup; a 0.5B model is much weaker than hosted ones, and the proportions between stages will differ for yours. The method is what transfers. Everything was run on this machine on 2026-12-26.
 
-When an enterprise RAG assistant returns an inaccurate, incomplete, or hallucinated answer, the most common engineering instinct is to rewrite the prompt (*"You MUST read every passage carefully and answer completely!"*). Yet in real production systems—as documented empirically across research, education, and biomedical deployments by Barnett et al. (*Seven Failure Points When Engineering a Retrieval Augmented Generation System*, `arXiv:2401.05856`, CAIN 2024)—most user-visible failures originate **upstream of the LLM generator** or inside the consolidation glue between retriever and prompt.
+## 1. The question this lesson answers
 
-If a chunk was dropped during token-budget truncation (`FP3`), or buried at rank 38 outside `top_k = 10` (`FP2`), or absent from the index altogether (`FP1`), prompting harder cannot conjure missing evidence—and often increases hallucination pressure. Conversely, diagnosing *which* failure point dominates your error logs turns debugging from guesswork into an ordered **Pareto engineering runbook** backed by deterministic stage telemetry.
+A user reports a wrong answer from your RAG system. The first instinct is to edit the prompt. Sometimes that is right. More often the fact was never retrieved, or it was retrieved and cut by the context budget, or it sat in the prompt and the model still missed it. Which of these happened, how do you find out without reading a thousand answers by hand, and once you have counts per stage, how do you decide what to fix first?
 
 ---
 
-## 1. Visual Mental Models & The 7 Failure Points Taxonomy
+## 2. Visual Mental Models: The Pipeline and Its Seven Failure Points
 
-### Stage-by-Stage Failure Attribution Waterfall (`arXiv:2401.05856`)
-
-To avoid double-counting or misattributing downstream errors to the LLM, evaluate every failed trace strictly left-to-right across four pipeline checkpoints (`Corpus` $\to$ `Retriever Top-K` $\to$ `Assembled Context` $\to$ `Generator Output`). The first violated invariant assigns the **primary root-cause code**:
-
-**Step 1: Corpus & Retrieval Checkpoints (FP1–FP3)**
+### Where each failure point sits
 
 ```mermaid
 flowchart TD
-    Fail["Failed Trace"] --> Q1["FP1: In corpus?"]
-    Q1 -->|No| FP1["FP1: Missing Content"]
-    Q1 -->|Yes| Q2["FP2: In top-K?"]
-    Q2 -->|No| FP2["FP2: Missed Rank"]
-    Q2 -->|Yes| Q3["-> Check Prompt (FP3)"]
+    A["Question"] -- FP1 content missing --> B["Corpus"]
+    B -- FP2 not ranked in the top k --> C["Retrieved k paragraphs"]
+    C -- FP3 dropped when packing --> D["Context in the prompt"]
+    D -- FP4 not extracted --> E["Model reply"]
+    E -- FP5 format, FP6 level of detail, FP7 incomplete --> F["Answer the user sees"]
 ```
 
-**Step 2: Generation & Output Checkpoints (FP4–FP7)**
+The first three failure points are about getting the evidence to the model, and the last four are about what the model does with it. FP1 is special: the system has nothing to find, so the right behaviour is to say so, and the failure is a confident answer anyway. This matches the wording of the paper: the happy case is a reply like "Sorry, I don't know", and for questions that are related to the content but have no answer, the system "could be fooled into giving a response".
+
+### The triage as a decision order
 
 ```mermaid
 flowchart TD
-    Q3["FP3: In final prompt?"] -->|No| FP3["FP3: Truncation /<br/>Eviction"]
-    Q3 -->|Yes| Q4["FP4: Extracted cleanly?"]
-    Q4 -->|No| FP4["FP4: Noise /<br/>Mid-Decay"]
-    Q4 -->|Yes| FP5["FP5 Format / FP6 Spec /<br/>FP7 Incomplete"]
+    A{"Gold in the corpus?"} -- no --> A1["FP1 unless it abstained"]
+    A -- yes --> B{"Gold in the top k?"}
+    B -- no --> B1["FP2"]
+    B -- yes --> C{"Gold in the packed context?"}
+    C -- no --> C1["FP3"]
+    C -- yes --> D{"Reply contains the gold?"}
+    D -- no --> D1["FP4"]
+    D -- yes --> E{"Format and all parts right?"}
+    E -- no --> E1["FP5 or FP7"]
+    E -- yes --> F["ok"]
 ```
 
-### Detailed Failure Mechanics & Engineering Signals
+The questions are asked in pipeline order and the first "no" wins. That is a design decision, not a fact about the world: a trace can fail at two stages at once (the gold is outside the top k and the model would also have misread it), and the triage will report only the first. FP6, a reply at the wrong level of detail, is not in the diagram because no rule can see it; it takes a judge or a person.
 
-1. **FP1 — Missing Content:** The ground-truth answer does not exist in the corpus (or failed ingestion/OCR silently dropped the PDF table). Without a calibrated **abstention gate** ($\tau_{\min}$ similarity/cross-encoder logit floor), the LLM fills the vacuum from parametric priors.
-2. **FP2 — Missed Top Ranked:** The required chunk exists in the corpus (e.g., ranked `#29` out of `100` by dense cosine), but `top_k = 5` discards it before generation. Classic causes include exact product/error codes ignored by dense embeddings (`Module 06–07`) or oversized chunks diluting vector focus.
-3. **FP3 — Not in Context (Consolidation Strategy Failure):** The gold chunk *was* retrieved inside `top_k` candidates, yet silently vanished during token-budget packing, sliding-window deduplication, or naive FIFO truncation before hitting the LLM API! This is the most insidious bug because retrieval unit tests (`Recall@20`) look green while the model never sees the evidence.
-4. **FP4 — Not Extracted (Noisy Context & Lost-in-the-Middle):** The required chunk **is verbatim inside `final_prompt`**, yet the LLM ignores or contradicts it. Driven by low signal-to-noise ratio (excessive distractor chunks) and U-shaped transformer attention decay (`arXiv:2307.03172`) when gold facts sit in the middle of long contexts.
-5. **FP5 — Wrong Format:** Extracted content is accurate, but violates structural output contracts (broken JSON, malformed Markdown tables, missing `[doc_id:chunk_id]` tags), typically worsening as context length swells and crowds out formatting instructions.
-6. **FP6 — Incorrect Specificity:** Answer is factually grounded yet operationally useless—either overly broad (*"Follow security policy"*) when a specific port/timeout is needed, or overly narrow (quoting one regional exception instead of the global rule).
-7. **FP7 — Incomplete:** Answer captures a subset of required clauses (e.g., citing `2` of `4` SLA conditions) because multi-part facts reside across separated chunks or generation stopped early.
+### The seven failure points in the words of the paper
 
-### Quantitative Diagnostics: Pareto Engineering ROI & Signal-to-Noise Ratio
+Barnett et al. (2024) report an experience report from three case studies (research, education and biomedical question answering). The seven points, as defined there:
 
-When triaging $N_{\text{fail}}$ failed traces, compute each failure point's share and prioritize fixes by expected error reduction per engineering day:
+- **FP1 Missing Content.** The question cannot be answered from the available documents. The happy case is "I don't know"; for questions related to the content but without an answer, the system can be fooled into answering.
+- **FP2 Missed the Top Ranked Documents.** The answer is in a document, but it did not rank high enough to be returned. In practice only the top K are returned.
+- **FP3 Not in Context.** Documents with the answer were retrieved but did not make it into the context, because a consolidation process cuts them when many documents come back.
+- **FP4 Not Extracted.** The answer is in the context and the model failed to extract it, typically because of noise or contradicting information in the context.
+- **FP5 Wrong Format.** The question asked for a format such as a table or list, and the model ignored the instruction.
+- **FP6 Incorrect Specificity.** The answer is returned but is too general or too specific for the user's need.
+- **FP7 Incomplete.** The answer is not incorrect but misses information that was in the context, as for "What are the key points covered in documents A, B and C?".
 
-$$\text{Share}(FP_i) = \frac{|\{t \in \text{Failures} \mid \text{Primary}(t) = FP_i\}|}{N_{\text{fail}}}, \qquad \text{Context SNR} = \frac{\sum_{c \in \text{Gold}} \text{tokens}(c)}{\sum_{c \in \text{Prompt}} \text{tokens}(c)}$$
-
-And for **FP1 Abstention Calibration**, sweep cross-encoder score cutoff $\tau$ across answerable ($A$) and unanswerable ($U$) queries to balance **Unanswerable Hallucination Rate** vs. **False-Refusal Rate**:
-
-$$\text{Halluc}_{\text{unans}}(\tau) = \frac{|\{u \in U \mid s_{\max}(u) \ge \tau\}|}{|U|}, \qquad \text{FalseRefusal}(\tau) = \frac{|\{a \in A \mid s_{\max}(a) < \tau\}|}{|A|}$$
+The paper's two takeaways are that validating a RAG system is only feasible during operation, and that the robustness of a RAG system evolves rather than being designed in at the start. The second is why this lesson is about a measurement method and not a checklist: you re-run the triage on new traffic as the system changes.
 
 ---
 
-## 2. Systematic Reference & Comparison Matrix: Barnett et al. 7 Failure Points
+## 3. Worked Example: The Same Wrong Answer, Three Causes
 
-| Failure Point | Pipeline Stage | Deterministic Telemetry Signature | RAGAS / Retrieval Signal | Common Misdiagnosis Trap | Verified Production Remediation |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **FP1: Missing Content** | Knowledge Base / Ingestion | `gold_in_corpus == false` | `ContextRecall == 0`; low max rerank logit | Blaming retriever embeddings or prompt wording | Corpus gap backlog + calibrated $\tau_{\min}$ abstention gate |
-| **FP2: Missed Top Ranked** | Retriever / Reranker | `recall@100 == 1` AND `recall@K == 0` | Low `ContextRecall` & low `Recall@K` | Rewriting system prompt instead of fixing search | Hybrid BM25 + dense RRF, larger candidate pool (`N=50`) + cross-encoder |
-| **FP3: Not in Context** | Consolidation / Prompt Builder | `in_retrieved_k == true` AND `in_final_prompt == false` | Retrieval logs pass `Recall@K`, live prompt missing chunk | Assuming `Recall@K` equals prompt inclusion | Sort by rerank score *before* token-budget slicing; parent-doc compression |
-| **FP4: Not Extracted** | Generator Attention / Noise | `in_final_prompt == true` AND `fact_extracted == false` | High `ContextRecall`, low `ContextPrecision` / `Faithfulness` | Upgrading LLM size before pruning distractor chunks | Drop chunks below rerank cutoff; place top chunks at start/end edges |
-| **FP5: Wrong Format** | Structured Decoding / Egress | `fact_extracted == true` AND `schema_valid == false` | Tier-1 JSON/regex contract failure | Adding "PLEASE ONLY OUTPUT JSON" prose | Strict `json_schema` constrained decoding + bounded oracle validator |
-| **FP6: Incorrect Specificity** | Query Intent / Chunk Granularity | Grounded claim fails audience granularity rubric | High `Faithfulness`, degraded `AnswerRelevancy` | Increasing `top_k` (adds further contradictory detail) | Hierarchical parent-child chunking + few-shot specificity exemplars |
-| **FP7: Incomplete** | Multi-Chunk Synthesis | Subset of gold clauses present; missing sub-answers | Partial `ContextRecall` (`0.3–0.6`) or truncated output | Assuming single-chunk retrieval covers multi-hop rules | Query decomposition, parent-section window expansion, higher `max_tokens` |
+> [!NOTE]
+> **A constructed scenario, not a real incident.** The refund policy, the trace fields and the document names are made up to exercise every branch of the triage. The real-data run is in Section 5.
 
----
+**Setup.** A support bot is asked "How long do refunds take?". The gold fact is "30 days", in document `d1`. The bot replies "Refunds take 14 days." Three different systems could have produced that reply.
 
-## 3. Production War Story Post-Mortem: Three Weeks of Prompt Tuning on a Hidden FP3 Truncation Bug
+1. **The gold document `d1` ranks 9th** and the system uses k = 3. The retriever fed the model three documents without the fact, and the model produced a number from its general knowledge. Fix: retrieval (hybrid search, a better embedding model, query rewriting, a larger k followed by a reranker).
+2. **`d1` ranks 3rd, but the context budget fits only two documents**, and the packer drops the third. Everything upstream worked. Fix: the packer (a larger budget, shorter chunks, a smarter order), not the retriever.
+3. **`d1` is in the prompt.** The model read it and wrote "14 days". Fix: the generator or the prompt (a stronger model, fewer distractors, an extraction instruction).
 
-| Field | Incident Details |
-| :--- | :--- |
-| **Severity** | **SEV-2** (Systematic Omission of Multi-Table Pricing Clauses) |
-| **Detection / Resolution Time** | Misdiagnosed for 21 days during prompt sprints / Fixed in 2 hours after running stage-by-stage attribution |
-| **Impact** | `44%` failure rate on enterprise pricing-table queries; `3x` higher API spend from unnecessary upgrade to flagship LLM |
+The text of the wrong answer is identical in all three. Only the trace (which documents were retrieved, at which rank, which survived packing) tells them apart, which is why the first requirement of any triage is that **your pipeline logs the ranked list and the final context for every request**. Without those two fields, you cannot tell FP2 from FP3 from FP4 and you are back to editing the prompt.
 
-### What Happened
-
-A fintech assistant scored `91%` accuracy on prose policy questions yet failed `44%` of multi-table SLA queries (*"What are the Tier-3 overage fees for EU SEPA payouts?"*). Observing `Faithfulness = 0.91` on generated fragments, the team assumed the smaller LLM was *"struggling to read complex markdown tables."* Over three weeks, engineers rewrote the system prompt six times, added verbose chain-of-thought instructions, and upgraded to a `3x` more expensive flagship model—yielding only a `+2%` bump.
-
-When a staff engineer finally instrumented a stage-by-stage `FP1`–`FP7` trace audit across `50` failing queries, the truth emerged immediately:
-
-1. **FP2 (Chunking Split Headers):** Fixed `512`-token chunking severed table headers from row `18–30`, causing dense search to miss row chunks.
-2. **FP3 (Silent FIFO Budget Eviction):** Even when the right table chunk ranked `#3` or `#4` in BM25+Dense `top-10`, the context packer concatenated retrieved candidates in **document-ID order** rather than **rerank-score order** and sliced strictly at `2,048` tokens—silently dropping chunks `#3` and `#4` whenever two long introductory chunks appeared first!
-
-```mermaid
-sequenceDiagram
-    autonumber
-    actor Eng as Engineer
-    participant Pack as Ret + FIFO Packer
-    participant LLM as Flagship LLM
-
-    Eng->>Pack: "Tier-3 SEPA overage fees"
-    Note over Pack: [intro(1300t), glossary(900t), gold(450t)]<br/>2048t FIFO cap drops gold_table_row4!
-    Pack->>LLM: Intro + glossary only (FP3)
-    LLM-->>Eng: Wrong fee -> Team upgrades LLM 3x
-    Note over Eng,Pack: Stage audit catches FP3 in 15 min
-```
-
-### Root Cause Analysis
-
-1. **Zero `in_final_prompt` Telemetry:** The eval harness checked `Recall@10` on retriever output instead of logging *which chunk IDs actually survived token-budget assembly* into the final prompt string.
-2. **Unsorted Budget Truncation + Structure-Blind Chunking:** Packing chunks before sorting by cross-encoder score allowed low-signal early documents to evict high-signal passages.
-
-### The Fix & Architectural Hardening
-
-- **Structure-Aware Table Chunking (`Module 04`):** Preserved complete markdown tables alongside repeated column headers inside atomic chunks.
-- **Rerank-First Packing + Budget Alerting:** Sorted candidates strictly by cross-encoder logit, placed highest-scoring chunks at prompt start/end edges (`Module 10`), raised context budget to `4,096` tokens, and logged `dropped_candidate_ids` telemetry whenever `FP3` truncation occurred. Multi-table accuracy jumped from `56%` to `94%` on the *original* cheaper model.
+The program in the next section encodes these rules and checks them on eleven constructed traces, one for each branch.
 
 ---
 
-## 4. Multi-Language Production Implementation: Deterministic `FP1`–`FP7` Failure Attribution Engine
+## 4. Runnable Python Example: A Triage for RAG Traces
 
-The four modules below implement a deterministic **Barnett et al. `FP1`–`FP7` Stage Attribution Engine** in **Go**, **TypeScript**, **Python**, and **C#** that inspects each failed RAG trace sequentially and returns an unambiguous root-cause code plus aggregated Pareto diagnostics.
-
-````carousel
-
-```go
-package ragdiag
-
-import "sort"
-
-type RagStageTrace struct {
-	CorpusHasGold     bool
-	GoldChunkID       string
-	RetrievedTopK     []string
-	AssembledContext  []string
-	FactExtracted     bool
-	FormatValid       bool
-	SpecificityValid  bool
-	Complete          bool
-}
-
-type FailureCount struct {
-	Code  string
-	Count int
-}
-
-func contains(items []string, target string) bool {
-	for _, item := range items {
-		if item == target {
-			return true
-		}
-	}
-	return false
-}
-
-// AttributeFailure assigns the earliest violated stage across Barnett et al. FP1..FP7.
-func AttributeFailure(t RagStageTrace) string {
-	if !t.CorpusHasGold {
-		return "FP1_MISSING_CONTENT"
-	}
-	if !contains(t.RetrievedTopK, t.GoldChunkID) {
-		return "FP2_MISSED_TOP_RANK"
-	}
-	if !contains(t.AssembledContext, t.GoldChunkID) {
-		return "FP3_NOT_IN_CONTEXT"
-	}
-	if !t.FactExtracted {
-		return "FP4_NOT_EXTRACTED"
-	}
-	if !t.FormatValid {
-		return "FP5_WRONG_FORMAT"
-	}
-	if !t.SpecificityValid {
-		return "FP6_INCORRECT_SPECIFICITY"
-	}
-	if !t.Complete {
-		return "FP7_INCOMPLETE"
-	}
-	return "PASS"
-}
-
-func SummarizePareto(traces []RagStageTrace) []FailureCount {
-	counts := make(map[string]int)
-	for _, t := range traces {
-		code := AttributeFailure(t)
-		counts[code]++
-	}
-	out := make([]FailureCount, 0, len(counts))
-	for k, v := range counts {
-		out = append(out, FailureCount{Code: k, Count: v})
-	}
-	sort.Slice(out, func(i, j int) bool {
-		if out[i].Count == out[j].Count {
-			return out[i].Code < out[j].Code
-		}
-		return out[i].Count > out[j].Count
-	})
-	return out
-}
-```
-
-<!-- slide -->
-
-```typescript
-export interface RagStageTrace {
-  readonly corpusHasGold: boolean;
-  readonly goldChunkId: string;
-  readonly retrievedTopK: readonly string[];
-  readonly assembledContext: readonly string[];
-  readonly factExtracted: boolean;
-  readonly formatValid: boolean;
-  readonly specificityValid: boolean;
-  readonly complete: boolean;
-}
-
-export type FailureCode =
-  | "FP1_MISSING_CONTENT"
-  | "FP2_MISSED_TOP_RANK"
-  | "FP3_NOT_IN_CONTEXT"
-  | "FP4_NOT_EXTRACTED"
-  | "FP5_WRONG_FORMAT"
-  | "FP6_INCORRECT_SPECIFICITY"
-  | "FP7_INCOMPLETE"
-  | "PASS";
-
-export function attributeFailure(t: RagStageTrace): FailureCode {
-  if (!t.corpusHasGold) return "FP1_MISSING_CONTENT";
-  if (!t.retrievedTopK.includes(t.goldChunkId)) return "FP2_MISSED_TOP_RANK";
-  if (!t.assembledContext.includes(t.goldChunkId)) return "FP3_NOT_IN_CONTEXT";
-  if (!t.factExtracted) return "FP4_NOT_EXTRACTED";
-  if (!t.formatValid) return "FP5_WRONG_FORMAT";
-  if (!t.specificityValid) return "FP6_INCORRECT_SPECIFICITY";
-  if (!t.complete) return "FP7_INCOMPLETE";
-  return "PASS";
-}
-
-export function paretoReport(traces: readonly RagStageTrace[]): Array<{ code: FailureCode; count: number }> {
-  const tally = new Map<FailureCode, number>();
-  for (const t of traces) {
-    const code = attributeFailure(t);
-    tally.set(code, (tally.get(code) ?? 0) + 1);
-  }
-  return [...tally.entries()]
-    .map(([code, count]) => ({ code, count }))
-    .sort((a, b) => b.count - a.count || a.code.localeCompare(b.code));
-}
-```
-
-<!-- slide -->
+The program is standard library only, so the Run button works. The traces are constructed. Each has a `gold_rank` (where the gold document ranked, or `None`), the ids of the documents that survived packing, the reply and the gold answer. The function walks the stages in order and returns the first that failed.
 
 ```python
-"""Deterministic Barnett et al. FP1-FP7 attribution engine & context-packing guard."""
-
-from collections import Counter
-from dataclasses import dataclass
-
-
-@dataclass(frozen=True)
-class RagStageTrace:
-    corpus_has_gold: bool
-    gold_chunk_id: str
-    retrieved_top_k: list[str]
-    assembled_context: list[str]
-    fact_extracted: bool
-    format_valid: bool
-    specificity_valid: bool
-    complete: bool
-
-
-def attribute_failure(trace: RagStageTrace) -> str:
-    if not trace.corpus_has_gold:
-        return "FP1_MISSING_CONTENT"
-    if trace.gold_chunk_id not in trace.retrieved_top_k:
-        return "FP2_MISSED_TOP_RANK"
-    if trace.gold_chunk_id not in trace.assembled_context:
-        return "FP3_NOT_IN_CONTEXT"
-    if not trace.fact_extracted:
-        return "FP4_NOT_EXTRACTED"
-    if not trace.format_valid:
-        return "FP5_WRONG_FORMAT"
-    if not trace.specificity_valid:
-        return "FP6_INCORRECT_SPECIFICITY"
-    if not trace.complete:
-        return "FP7_INCOMPLETE"
-    return "PASS"
-
-
-def summarize_pareto(traces: list[RagStageTrace]) -> list[tuple[str, int, float]]:
-    if not traces:
-        return []
-    counts = Counter(attribute_failure(t) for t in traces)
-    total = len(traces)
-    return [(code, n, round(n / total, 4)) for code, n in counts.most_common()]
-```
-
-<!-- slide -->
-
-```csharp
-using System;
-using System.Collections.Generic;
-using System.Linq;
-
-namespace GenAI.RagDiagnostics;
-
-public sealed record RagStageTrace(
-    bool CorpusHasGold,
-    string GoldChunkId,
-    IReadOnlyList<string> RetrievedTopK,
-    IReadOnlyList<string> AssembledContext,
-    bool FactExtracted,
-    bool FormatValid,
-    bool SpecificityValid,
-    bool Complete);
-
-public static class FailureClassifier
-{
-    public static string Attribute(RagStageTrace t)
-    {
-        if (!t.CorpusHasGold) return "FP1_MISSING_CONTENT";
-        if (!t.RetrievedTopK.Contains(t.GoldChunkId, StringComparer.Ordinal)) return "FP2_MISSED_TOP_RANK";
-        if (!t.AssembledContext.Contains(t.GoldChunkId, StringComparer.Ordinal)) return "FP3_NOT_IN_CONTEXT";
-        if (!t.FactExtracted) return "FP4_NOT_EXTRACTED";
-        if (!t.FormatValid) return "FP5_WRONG_FORMAT";
-        if (!t.SpecificityValid) return "FP6_INCORRECT_SPECIFICITY";
-        if (!t.Complete) return "FP7_INCOMPLETE";
-        return "PASS";
-    }
-
-    public static IReadOnlyList<(string Code, int Count)> SummarizePareto(IEnumerable<RagStageTrace> traces) =>
-        traces
-            .GroupBy(Attribute)
-            .Select(g => (Code: g.Key, Count: g.Count()))
-            .OrderByDescending(x => x.Count)
-            .ThenBy(x => x.Code, StringComparer.Ordinal)
-            .ToList();
-}
-```
-
-````
-
----
-
-## 5. Practical Hands-On CLI Verification Workflows
-
-All three workflows execute offline in standard Python 3.13 with zero API keys or external dependencies.
-
-### Workflow 1: Run `FP1`–`FP7` Attribution & Pareto Triage Across Incident Traces
-
-Classify a sample trace batch across all seven Barnett et al. failure points to isolate the dominant upstream bottleneck:
-
-```bash
-python -c '
+# A failure triage for RAG traces, standard library only.  The traces below are CONSTRUCTED to exercise every branch.
+# The stages follow Barnett et al. (2024): FP1 missing content, FP2 missed top-ranked, FP3 not in context,
+# FP4 not extracted, FP5 wrong format, FP6 incorrect specificity, FP7 incomplete.
+import re
 from collections import Counter
 
-def attribute_failure(t):
-    if not t["corpus_has_gold"]:
-        return "FP1_MISSING_CONTENT"
-    if t["gold_id"] not in t["retrieved_top_k"]:
-        return "FP2_MISSED_TOP_RANK"
-    if t["gold_id"] not in t["context_assembled"]:
-        return "FP3_NOT_IN_CONTEXT"
-    if not t["fact_extracted"]:
-        return "FP4_NOT_EXTRACTED"
-    if not t["format_valid"]:
-        return "FP5_WRONG_FORMAT"
-    if not t["specificity_ok"]:
-        return "FP6_INCORRECT_SPECIFICITY"
-    if not t["complete"]:
-        return "FP7_INCOMPLETE"
-    return "PASS"
+def triage(t):
+    """Return the first stage at which the trace fails, or 'ok'.  Order matters: a failure upstream hides the ones downstream."""
+    if not t["gold_in_corpus"]:
+        return "ok (abstained)" if t["abstained"] else "FP1 missing content"          # nothing to retrieve: the right answer is to abstain
+    if t["gold_rank"] is None or t["gold_rank"] > t["k"]:
+        return "FP2 missed the top ranked"
+    if t["gold_id"] not in t["context_ids"]:
+        return "FP3 not in context"
+    gold_tokens = set(re.findall(r"\w+", t["gold"].lower()))
+    answer_tokens = set(re.findall(r"\w+", t["answer"].lower()))
+    if not gold_tokens <= answer_tokens:
+        return "FP4 not extracted"
+    if t.get("format") and not re.fullmatch(t["format"], t["answer"].strip()):
+        return "FP5 wrong format"
+    if t.get("required") and not all(p.lower() in t["answer"].lower() for p in t["required"]):
+        return "FP7 incomplete"
+    return "ok"                                      # FP6 (wrong level of detail) needs a judge or a person, rules cannot see it
 
+base = dict(k=3, gold_in_corpus=True, abstained=False)
 traces = [
-    {"corpus_has_gold": False, "gold_id": "d1", "retrieved_top_k": [], "context_assembled": [], "fact_extracted": False, "format_valid": True, "specificity_ok": True, "complete": True},
-    {"corpus_has_gold": True, "gold_id": "d2", "retrieved_top_k": ["d9", "d8"], "context_assembled": ["d9", "d8"], "fact_extracted": False, "format_valid": True, "specificity_ok": True, "complete": True},
-    {"corpus_has_gold": True, "gold_id": "d3", "retrieved_top_k": ["d1", "d3"], "context_assembled": ["d1"], "fact_extracted": False, "format_valid": True, "specificity_ok": True, "complete": True},
-    {"corpus_has_gold": True, "gold_id": "d4", "retrieved_top_k": ["d4", "d7"], "context_assembled": ["d4"], "fact_extracted": False, "format_valid": True, "specificity_ok": True, "complete": True},
-    {"corpus_has_gold": True, "gold_id": "d5", "retrieved_top_k": ["d5"], "context_assembled": ["d5"], "fact_extracted": True, "format_valid": False, "specificity_ok": True, "complete": True},
-    {"corpus_has_gold": True, "gold_id": "d6", "retrieved_top_k": ["d6"], "context_assembled": ["d6"], "fact_extracted": True, "format_valid": True, "specificity_ok": False, "complete": True},
-    {"corpus_has_gold": True, "gold_id": "d7", "retrieved_top_k": ["d7"], "context_assembled": ["d7"], "fact_extracted": True, "format_valid": True, "specificity_ok": True, "complete": False},
-    {"corpus_has_gold": True, "gold_id": "d8", "retrieved_top_k": ["d1", "d8"], "context_assembled": ["d1"], "fact_extracted": False, "format_valid": True, "specificity_ok": True, "complete": True},
-    {"corpus_has_gold": True, "gold_id": "d9", "retrieved_top_k": ["d9"], "context_assembled": ["d9"], "fact_extracted": True, "format_valid": True, "specificity_ok": True, "complete": True},
+    (dict(base, gold_id="d1", gold_rank=1, context_ids=["d1", "d2"], gold="30 days", answer="Refunds take 30 days."), "ok"),
+    (dict(base, gold_in_corpus=False, gold_id=None, gold_rank=None, context_ids=["d2"], gold="30 days", answer="Refunds take 30 days."), "FP1 missing content"),
+    (dict(base, gold_in_corpus=False, gold_id=None, gold_rank=None, context_ids=["d2"], gold="30 days", answer="I don't know.", abstained=True), "ok (abstained)"),
+    (dict(base, gold_id="d1", gold_rank=9, context_ids=["d5", "d6", "d7"], gold="30 days", answer="Refunds take 14 days."), "FP2 missed the top ranked"),
+    (dict(base, gold_id="d1", gold_rank=None, context_ids=["d5", "d6", "d7"], gold="30 days", answer="I don't know."), "FP2 missed the top ranked"),
+    (dict(base, gold_id="d1", gold_rank=3, context_ids=["d5", "d6"], gold="30 days", answer="Refunds take 14 days."), "FP3 not in context"),
+    (dict(base, gold_id="d1", gold_rank=2, context_ids=["d5", "d1", "d6"], gold="30 days", answer="Refunds take 14 days."), "FP4 not extracted"),
+    (dict(base, gold_id="d1", gold_rank=2, context_ids=["d5", "d1", "d6"], gold="30 days", answer="I don't know.", abstained=True), "FP4 not extracted"),
+    (dict(base, gold_id="d1", gold_rank=1, context_ids=["d1"], gold="30 days", answer="It takes 30 days.", format=r"\d+ days"), "FP5 wrong format"),
+    (dict(base, gold_id="d1", gold_rank=1, context_ids=["d1"], gold="30 days", answer="30 days", format=r"\d+ days"), "ok"),
+    (dict(base, gold_id="d1", gold_rank=1, context_ids=["d1"], gold="30 days", answer="30 days for cards.", required=["cards", "vouchers"]), "FP7 incomplete"),
 ]
+if __name__ == "__main__":
+    wrong = 0
+    for n, (t, expect) in enumerate(traces, 1):
+        got = triage(t)
+        wrong += got != expect
+        print(f"trace {n:>2}: {got:<28} expected {expect:<28} {'ok' if got == expect else 'MISMATCH'}")
+    print("mismatches:", wrong)
 
-counts = Counter(attribute_failure(t) for t in traces)
-for k, v in counts.most_common():
-    print(f"{k:26s}: {v} ({v/len(traces):.1%})")
-'
+    print("\nWhy the order matters: the same wrong answer, three different causes")
+    a = dict(base, gold="30 days", answer="Refunds take 14 days.")
+    for label, extra in [("gold ranked 9", dict(gold_id="d1", gold_rank=9, context_ids=["d5", "d6", "d7"])),
+                         ("gold ranked 3 but cut by the context budget", dict(gold_id="d1", gold_rank=3, context_ids=["d5", "d6"])),
+                         ("gold in the context", dict(gold_id="d1", gold_rank=1, context_ids=["d1", "d6"]))]:
+        print(f"  {label:<46} -> {triage(dict(a, **extra))}")
+    print("\ncounts over the constructed traces:", dict(Counter(triage(t) for t, _ in traces)))
 ```
 
-**Expected Output:**
+**Output:**
 
 ```text
-FP3_NOT_IN_CONTEXT        : 2 (22.2%)
-FP1_MISSING_CONTENT       : 1 (11.1%)
-FP2_MISSED_TOP_RANK       : 1 (11.1%)
-FP4_NOT_EXTRACTED         : 1 (11.1%)
-FP5_WRONG_FORMAT          : 1 (11.1%)
-FP6_INCORRECT_SPECIFICITY : 1 (11.1%)
-FP7_INCOMPLETE            : 1 (11.1%)
-PASS                      : 1 (11.1%)
+trace  1: ok                           expected ok                           ok
+trace  2: FP1 missing content          expected FP1 missing content          ok
+trace  3: ok (abstained)               expected ok (abstained)               ok
+trace  4: FP2 missed the top ranked    expected FP2 missed the top ranked    ok
+trace  5: FP2 missed the top ranked    expected FP2 missed the top ranked    ok
+trace  6: FP3 not in context           expected FP3 not in context           ok
+trace  7: FP4 not extracted            expected FP4 not extracted            ok
+trace  8: FP4 not extracted            expected FP4 not extracted            ok
+trace  9: FP5 wrong format             expected FP5 wrong format             ok
+trace 10: ok                           expected ok                           ok
+trace 11: FP7 incomplete               expected FP7 incomplete               ok
+mismatches: 0
+
+Why the order matters: the same wrong answer, three different causes
+  gold ranked 9                                  -> FP2 missed the top ranked
+  gold ranked 3 but cut by the context budget    -> FP3 not in context
+  gold in the context                            -> FP4 not extracted
+
+counts over the constructed traces: {'ok': 2, 'FP1 missing content': 1, 'ok (abstained)': 1, 'FP2 missed the top ranked': 2, 'FP3 not in context': 1, 'FP4 not extracted': 2, 'FP5 wrong format': 1, 'FP7 incomplete': 1}
 ```
 
-### Workflow 2: Reproduce & Eliminate `FP3` Budget Eviction and `FP4` Distractor Noise
+Read it from the bottom. The three-line block shows the same wrong reply landing in three different stages, depending only on rank and packing. Above it, traces 4 and 5 show two ways to be an FP2 (the gold ranked 9th, or was never ranked), and traces 7 and 8 show that **an abstention can also be an FP4**: when the gold is in the context and the model says "I don't know", the model failed to extract, and the abstention was the symptom. Trace 3 is the success case for FP1: the corpus has no answer and the bot abstained, which the function reports as `ok (abstained)`. Trace 2 is the failure: no answer in the corpus and a confident one anyway.
 
-Observe how naive FIFO budget packing keeps noisy chunks and evicts both gold chunks (`0/2` gold retained, `0.0%` SNR), while rerank-first sorting + a score cutoff (`0.40`) retains `2/2` gold chunks at `100.0%` SNR:
+Three limits are built into the function and worth saying out loud. The gold test in FP4 is a token test, so a correct reply in other words fails it; Section 5 shows what that costs on real replies. FP5 and FP7 need a format pattern and a list of required parts for each question, which you have to write; the function cannot invent them. And FP6 is not in the code at all.
+
+---
+
+## 5. Practical CLI Workflows: Where Do 100 Real Failures Come From?
+
+These ran on this machine on 2026-12-26 with Python 3.13, `sentence-transformers` 6.3.0, `datasets` 5.2.0, `torch` 2.16.0 (CPU) and `transformers` 5.27.1. They need those libraries and about 25 minutes on a shared CPU, so they are plain code blocks, not Run-button programs.
+
+### Step 0: the commands
 
 ```bash
-python -c '
-candidates = [
-    {"id": "c_noise1", "tokens": 900, "rerank": 0.12, "is_gold": False},
-    {"id": "c_noise2", "tokens": 850, "rerank": 0.19, "is_gold": False},
-    {"id": "c_noise3", "tokens": 600, "rerank": 0.28, "is_gold": False},
-    {"id": "c_gold1",  "tokens": 550, "rerank": 0.91, "is_gold": True},
-    {"id": "c_gold2",  "tokens": 450, "rerank": 0.84, "is_gold": True},
-]
-budget = 2000
+# a fresh environment (versions as used for this lesson, CPU only)
+uv venv --python 3.13 .venv
+uv pip install --python .venv sentence-transformers datasets transformers torch numpy
 
-def pack(chunks, sort_by_score=False, min_score=0.0):
-    ordered = sorted(chunks, key=lambda c: c["rerank"], reverse=True) if sort_by_score else chunks
+# the experiment (downloads SQuAD v2 and the two models on the first run), then the two read-outs
+OPENBLAS_NUM_THREADS=4 python failure_run.py        # about 25 minutes on a shared CPU: 100 + 100 + 200 short generations
+python failure_analysis.py                          # no model: reads failure_runs.json
+python examples.py                                  # no model: prints failures and replies
+```
+
+### Step 1: the experiment
+
+The data are the validation split of SQuAD v2 (Rajpurkar et al., CC BY-SA 4.0): 1,204 distinct paragraphs from 35 Wikipedia articles, and a random sample of 100 answerable questions (seed 0), each with its gold paragraph. The paragraphs are 153 tokens at the median (Qwen tokenizer; mean 170, maximum 788). The program runs four conditions.
+
+- **A. The pipeline.** Embed every paragraph with MiniLM, retrieve the top 4 for each question, fill a context in rank order with a budget of 400 tokens (a paragraph that does not fit is dropped), and ask Qwen2.5-0.5B-Instruct for the shortest answer. The system prompt allows "I don't know". Greedy decoding, `repetition_penalty=1.0` set explicitly, 16 new tokens.
+- **B. The gold paragraph alone.** The same questions, with only the gold paragraph in the prompt. This is the **generator's ceiling**: whatever it gets wrong here, no retrieval fix can repair.
+- **C. Position.** On the first 50 questions, the gold paragraph plus four other paragraphs of the same article, with the gold at position 1, 3 or 5.
+- **D. Missing content.** On the same 50, the four other paragraphs and no gold paragraph.
+
+A reply counts as correct when every token of a gold answer occurs in the reply (after lower-casing and removing punctuation and articles). That is a strict metric, and Step 4 reads the replies it rejects.
+
+```python
+# Where do failures come from?  A small RAG pipeline on SQuAD v2 paragraphs, every failed question assigned to a stage.
+# Parts: A the pipeline with a token budget, B the same questions with the gold paragraph alone (the generator's ceiling),
+#        C the gold paragraph at position 1, 3 or 5 among distractors, D the gold paragraph removed.
+import json, random, re, string, time, torch
+from collections import Counter, defaultdict
+import numpy as np
+from datasets import load_dataset
+from sentence_transformers import SentenceTransformer
+from transformers import AutoTokenizer, AutoModelForCausalLM
+
+random.seed(0); torch.manual_seed(0)
+ds = load_dataset("rajpurkar/squad_v2", split="validation")
+pool, title_of, para_of = [], {}, {}
+for r in ds:
+    if r["context"] not in para_of:
+        para_of[r["context"]] = len(pool); pool.append(r["context"]); title_of[len(pool) - 1] = r["title"]
+ans = [i for i, a in enumerate(ds["answers"]) if a["text"]]
+pick = random.sample(ans, 100)
+qs = [{"q": ds[i]["question"], "gold_text": ds[i]["answers"]["text"], "gp": para_of[ds[i]["context"]]} for i in pick]
+print(f"{len(pool)} paragraphs from {len(set(title_of.values()))} articles, {len(qs)} answerable questions")
+
+emb = SentenceTransformer("sentence-transformers/all-MiniLM-L6-v2", device="cpu")
+t0 = time.perf_counter()
+E = emb.encode(pool, batch_size=16, normalize_embeddings=True); Q = emb.encode([q["q"] for q in qs], batch_size=16, normalize_embeddings=True)
+print(f"embedded in {time.perf_counter() - t0:.0f} s")
+name = "Qwen/Qwen2.5-0.5B-Instruct"
+tk, lm = AutoTokenizer.from_pretrained(name), AutoModelForCausalLM.from_pretrained(name, dtype=torch.float32).eval()
+SYSTEM = "Answer the question using only the context. Reply with the shortest possible answer, a few words. If the context does not contain the answer, reply exactly: I don't know."
+def ask(question, paras):
+    ctx = "\n\n".join(paras)
+    msg = [{"role": "system", "content": SYSTEM}, {"role": "user", "content": f"Context:\n{ctx}\n\nQuestion: {question}"}]
+    ids = tk.apply_chat_template(msg, add_generation_prompt=True, return_tensors="pt", return_dict=True)
+    with torch.no_grad():
+        out = lm.generate(**ids, max_new_tokens=16, do_sample=False, repetition_penalty=1.0, pad_token_id=tk.eos_token_id)
+    return tk.decode(out[0, ids["input_ids"].shape[1]:], skip_special_tokens=True).strip()
+def norm(s):
+    s = "".join(c for c in s.lower() if c not in set(string.punctuation)); s = re.sub(r"\b(a|an|the)\b", " ", s); return " ".join(s.split())
+def hit(golds, answer):                       # every token of some gold answer occurs in the reply
+    toks = set(norm(answer).split())
+    return any(all(w in toks for w in norm(g).split()) for g in golds)
+ntok = lambda s: len(tk(s)["input_ids"])
+ptok = [ntok(p) for p in pool]
+print(f"paragraph length in Qwen tokens: median {int(np.median(ptok))}, mean {np.mean(ptok):.0f}, max {max(ptok)}")
+
+# A. the pipeline: top 4 by MiniLM, then a context budget of 400 tokens filled in rank order, a paragraph that does not fit is dropped
+K, BUDGET = 4, 400
+t0 = time.perf_counter(); A = []
+for n, q in enumerate(qs):
+    top = [int(j) for j in np.argsort(-(E @ Q[n]))[:K]]
     kept, used = [], 0
-    for c in ordered:
-        if c["rerank"] < min_score:
-            continue
-        if used + c["tokens"] <= budget:
-            kept.append(c)
-            used += c["tokens"]
-    gold_kept = sum(1 for c in kept if c["is_gold"])
-    gold_toks = sum(c["tokens"] for c in kept if c["is_gold"])
-    snr = gold_toks / max(1, used)
-    return [c["id"] for c in kept], gold_kept, used, snr
-
-naive_ids, g1, u1, snr1 = pack(candidates, sort_by_score=False, min_score=0.0)
-hard_ids,  g2, u2, snr2 = pack(candidates, sort_by_score=True,  min_score=0.40)
-print(f"Naive FIFO Packing (budget={budget}): kept={naive_ids} | gold={g1}/2 | tokens={u1} | SNR={snr1:.1%}")
-print(f"Reranked + Denoised Packing        : kept={hard_ids} | gold={g2}/2 | tokens={u2} | SNR={snr2:.1%}")
-'
+    for j in top:
+        if used + ptok[j] <= BUDGET: kept.append(j); used += ptok[j]
+    a = ask(q["q"], [pool[j] for j in kept])
+    A.append({"top": top, "kept": kept, "answer": a, "ok": hit(q["gold_text"], a), "abstain": "don't know" in a.lower()})
+print(f"A done in {time.perf_counter() - t0:.0f} s")
+# B. gold paragraph alone
+t0 = time.perf_counter(); B = []
+for q in qs:
+    a = ask(q["q"], [pool[q["gp"]]]); B.append({"answer": a, "ok": hit(q["gold_text"], a), "abstain": "don't know" in a.lower()})
+print(f"B done in {time.perf_counter() - t0:.0f} s")
+# C and D on the first 50 questions: four distractors from the same article
+rng = random.Random(3); C = defaultdict(list); D = []; t0 = time.perf_counter()
+for n, q in enumerate(qs[:50]):
+    same = [j for j in range(len(pool)) if title_of[j] == title_of[q["gp"]] and j != q["gp"]]
+    dis = rng.sample(same, 4)
+    for pos in (0, 2, 4):
+        ctx = dis[:pos] + [q["gp"]] + dis[pos:]
+        a = ask(q["q"], [pool[j] for j in ctx]); C[pos].append({"answer": a, "ok": hit(q["gold_text"], a)})
+    a = ask(q["q"], [pool[j] for j in dis]); D.append({"answer": a, "ok": hit(q["gold_text"], a), "abstain": "don't know" in a.lower()})
+print(f"C and D done in {time.perf_counter() - t0:.0f} s")
+json.dump({"qs": qs, "A": A, "B": B, "C": {str(k): v for k, v in C.items()}, "D": D, "ptok": ptok, "budget": BUDGET, "K": K}, open("failure_runs.json", "w"))
+print("saved failure_runs.json")
 ```
 
-**Expected Output:**
+**Output:**
 
 ```text
-Naive FIFO Packing (budget=2000): kept=['c_noise1', 'c_noise2'] | gold=0/2 | tokens=1750 | SNR=0.0%
-Reranked + Denoised Packing        : kept=['c_gold1', 'c_gold2'] | gold=2/2 | tokens=1000 | SNR=100.0%
+1204 paragraphs from 35 articles, 100 answerable questions
+embedded in 43 s
+paragraph length in Qwen tokens: median 153, mean 170, max 788
+A done in 320 s
+B done in 160 s
+C and D done in 913 s
+saved failure_runs.json
 ```
 
-### Workflow 3: Calibrate `FP1` Abstention Threshold ($\tau$) Trade-Off
+### Step 2: where the failures are
 
-Sweep cross-encoder score thresholds $\tau$ across answerable and unanswerable queries to measure **Unanswerable Hallucination** vs. **False Refusal**:
+The read-out applies the triage of Section 4 to the 100 traces of condition A, only to the wrong answers: a right answer is not assigned a stage.
 
-```bash
-python -c '
-answerable_scores   = [1.8, 1.4, 0.9, 0.4, 0.1, -0.2, 1.2, 0.7]
-unanswerable_scores = [-1.9, -1.2, -0.8, -0.4, 0.2, -1.5, -0.9, -0.3]
+```python
+# Read failure_runs.json (made by failure_run.py) and assign every failed question of the pipeline to a stage with triage().
+import json, re, string
+from collections import Counter
+import numpy as np
+from triage import triage
+d = json.load(open("failure_runs.json")); qs, A, B, C, Dm = d["qs"], d["A"], d["B"], d["C"], d["D"]
+n = len(qs)
 
-for tau in [-1.0, -0.5, 0.0, 0.5]:
-    fp1_halluc = sum(1 for s in unanswerable_scores if s >= tau) / len(unanswerable_scores)
-    false_refusal = sum(1 for s in answerable_scores if s < tau) / len(answerable_scores)
-    print(f"Threshold tau={tau:+.1f} | Unanswerable Hallucination={fp1_halluc:5.1%} | False Refusal={false_refusal:5.1%}")
-'
+stages = []
+for q, a in zip(qs, A):
+    rank = a["top"].index(q["gp"]) + 1 if q["gp"] in a["top"] else None
+    if a["ok"]:                                                 # triage is for failures: a correct answer is not assigned a stage
+        stages.append("ok" if q["gp"] in a["kept"] else "ok without the gold paragraph in the context"); continue
+    t = dict(k=d["K"], gold_in_corpus=True, abstained=a["abstain"], gold_id=q["gp"], gold_rank=rank, context_ids=a["kept"],
+             gold=" ".join(q["gold_text"][:1]), answer=a["answer"])
+    s = triage(t)
+    stages.append(s if s != "ok" else "FP4 not extracted")     # triage's loose token test said the gold was there; the stricter hit() said no
+cnt = Counter(stages)
+print(f"A. the pipeline (top {d['K']} by MiniLM, context budget {d['budget']} tokens), {n} answerable questions")
+for k in ["ok", "ok without the gold paragraph in the context", "FP2 missed the top ranked", "FP3 not in context", "FP4 not extracted"]:
+    print(f"   {k:<46} {cnt.get(k, 0):>3}  ({cnt.get(k, 0) / n:.2f})")
+ranks = [a["top"].index(q["gp"]) + 1 if q["gp"] in a["top"] else None for q, a in zip(qs, A)]
+print("   gold paragraph rank in the top 4:", dict(sorted(Counter(r for r in ranks if r).items())), "| not in the top 4:", sum(r is None for r in ranks))
+print(f"   paragraphs that fitted the budget: {dict(sorted(Counter(len(a['kept']) for a in A).items()))}")
+print(f"   gold retrieved but cut by the budget: {sum(1 for q, a in zip(qs, A) if q['gp'] in a['top'] and q['gp'] not in a['kept'])}")
+print(f"   abstained ('I don't know') in A: {sum(a['abstain'] for a in A)}")
+
+okB = np.mean([b["ok"] for b in B]); print(f"\nB. the gold paragraph alone: answer contains the gold {okB:.2f} ({sum(b['ok'] for b in B)} of {n}), abstained {sum(b['abstain'] for b in B)}")
+ctx_ok = [a["ok"] for a in A]
+inctx = [i for i, (q, a) in enumerate(zip(qs, A)) if q["gp"] in a["kept"]]
+print(f"   in A, when the gold paragraph was in the context: {np.mean([A[i]['ok'] for i in inctx]):.2f} ({sum(A[i]['ok'] for i in inctx)} of {len(inctx)}); with the gold paragraph alone (same questions) {np.mean([B[i]['ok'] for i in inctx]):.2f}")
+print(f"   share of A's wrong answers that happened with the gold paragraph IN the context: {sum(1 for i in inctx if not A[i]['ok'])} of {sum(not a['ok'] for a in A)}")
+
+print("\nC. the gold paragraph at position 1, 3 or 5 among four distractors from the same article (first 50 questions)")
+res = {int(p): np.array([x["ok"] for x in v]) for p, v in C.items()}
+for p in sorted(res): print(f"   position {p + 1}: answer contains gold {res[p].mean():.2f} ({res[p].sum()} of {len(res[p])})")
+for a_, b_ in [(0, 2), (0, 4), (2, 4)]:
+    both = (res[a_] & ~res[b_]).sum(), (~res[a_] & res[b_]).sum()
+    print(f"   position {a_ + 1} against {b_ + 1}: right only at {a_ + 1}: {both[0]}, right only at {b_ + 1}: {both[1]}")
+print("   B on the same 50 questions (no distractors):", f"{np.mean([b['ok'] for b in B[:50]]):.2f}")
+
+print(f"\nD. the gold paragraph removed, four same-article paragraphs given (first 50 questions)")
+print(f"   abstained {sum(x['abstain'] for x in Dm)} of {len(Dm)}; the reply still contains a gold answer in {sum(x['ok'] for x in Dm)} of {len(Dm)}")
+
+print("\nE. the budget alone (no new generation): how often is a retrieved gold paragraph cut, by budget in Qwen tokens")
+ptok = d["ptok"]
+for b in (200, 300, 400, 600, 800, 1200):
+    cut = 0
+    for q, a in zip(qs, A):
+        used, kept = 0, []
+        for j in a["top"]:
+            if used + ptok[j] <= b: kept.append(j); used += ptok[j]
+        cut += (q["gp"] in a["top"]) and (q["gp"] not in kept)
+    print(f"   budget {b:>5}: gold retrieved but cut {cut:>2} of {n}")
+print(f"   gold paragraph length in tokens: median {int(np.median([ptok[q['gp']] for q in qs]))}, max {max(ptok[q['gp']] for q in qs)}")
 ```
 
-**Expected Output:**
+**Output:**
 
 ```text
-Threshold tau=-1.0 | Unanswerable Hallucination=62.5% | False Refusal= 0.0%
-Threshold tau=-0.5 | Unanswerable Hallucination=37.5% | False Refusal= 0.0%
-Threshold tau=+0.0 | Unanswerable Hallucination=12.5% | False Refusal=12.5%
-Threshold tau=+0.5 | Unanswerable Hallucination= 0.0% | False Refusal=37.5%
+A. the pipeline (top 4 by MiniLM, context budget 400 tokens), 100 answerable questions
+   ok                                              50  (0.50)
+   ok without the gold paragraph in the context     8  (0.08)
+   FP2 missed the top ranked                        9  (0.09)
+   FP3 not in context                               7  (0.07)
+   FP4 not extracted                               26  (0.26)
+   gold paragraph rank in the top 4: {1: 69, 2: 13, 3: 1, 4: 7} | not in the top 4: 10
+   paragraphs that fitted the budget: {1: 11, 2: 61, 3: 28}
+   gold retrieved but cut by the budget: 14
+   abstained ('I don't know') in A: 0
+
+B. the gold paragraph alone: answer contains the gold 0.68 (68 of 100), abstained 0
+   in A, when the gold paragraph was in the context: 0.66 (50 of 76); with the gold paragraph alone (same questions) 0.70
+   share of A's wrong answers that happened with the gold paragraph IN the context: 26 of 42
+
+C. the gold paragraph at position 1, 3 or 5 among four distractors from the same article (first 50 questions)
+   position 1: answer contains gold 0.64 (32 of 50)
+   position 3: answer contains gold 0.58 (29 of 50)
+   position 5: answer contains gold 0.70 (35 of 50)
+   position 1 against 3: right only at 1: 5, right only at 3: 2
+   position 1 against 5: right only at 1: 5, right only at 5: 8
+   position 3 against 5: right only at 3: 4, right only at 5: 10
+   B on the same 50 questions (no distractors): 0.72
+
+D. the gold paragraph removed, four same-article paragraphs given (first 50 questions)
+   abstained 0 of 50; the reply still contains a gold answer in 4 of 50
+
+E. the budget alone (no new generation): how often is a retrieved gold paragraph cut, by budget in Qwen tokens
+   budget   200: gold retrieved but cut 35 of 100
+   budget   300: gold retrieved but cut 22 of 100
+   budget   400: gold retrieved but cut 14 of 100
+   budget   600: gold retrieved but cut  6 of 100
+   budget   800: gold retrieved but cut  2 of 100
+   budget  1200: gold retrieved but cut  0 of 100
+   gold paragraph length in tokens: median 166, max 642
 ```
 
-### Hands-On Exercises
+Start with the first block. The pipeline answered **58 of 100** correctly: 50 with the gold paragraph in the context and 8 without it (I did not check why: another paragraph of the same article may hold the same fact, or the model may know it). The other **42 failures split as 9 FP2, 7 FP3 and 26 FP4**: 21 percent of the failures were retrieval misses, 17 percent were cut by the packer, and **62 percent happened with the gold paragraph in the prompt**. If you had started by tuning the retriever, you would have been working on one failure in five.
 
-1. **Multi-Gold `FP7` Incomplete Detection:** Extend `RagStageTrace` to accept `required_gold_ids: list[str]` instead of a single string, returning `FP2_MISSED_TOP_RANK` if *zero* required chunks are retrieved, `FP3_NOT_IN_CONTEXT` if retrieved chunks are dropped in assembly, and `FP7_INCOMPLETE` if `1 <= len(covered) < len(required_gold_ids)`.
-2. **U-Shaped Edge Placement Check:** Modify `pack()` in Workflow 2 so that surviving chunks are arranged in **Lost-in-the-Middle-resistant order** (highest-scoring chunk first, second-highest last, lower-scoring chunks in the middle) and write an assertion verifying `ordered_ids[0] == "c_gold1"` and `ordered_ids[-1] == "c_gold2"`.
-3. **Optional Live Failure Replay (Requires Local Vector DB or API Key):** Intentionally ingest a PDF containing a 20-row financial table with `chunk_size=250` and `overlap=0`, run 5 queries asking for totals from rows 15–20, and classify each failure using `attribute_failure()` before switching to table-aware chunking (`Module 04`).
+The second block explains why FP4 is so large. With only the gold paragraph in the prompt (condition B), the model got **68 of 100**. A third of the questions are lost even when retrieval is perfect and the packer is irrelevant. In the pipeline, for the 76 questions whose gold paragraph was in the context, the score was 0.66, against 0.70 for the same questions with the gold paragraph alone: the distractors cost the model a few questions, and most of the loss is the model's own. This is also an **upper bound on what a retrieval fix can buy**: if retrieval and packing were perfect, the expected accuracy would be near 0.68, against 0.58 now, so the most you can gain from FP2 and FP3 together is about ten points, and the rest needs a stronger generator, a better prompt or a different task shape.
 
-### Independent Challenge
+The budget table at the bottom is a free diagnostic (no generation: it only recounts which retrieved paragraphs fit). At 400 tokens, 14 questions had the gold retrieved and then cut; at 600 tokens 6 would be cut, at 800 tokens 2, at 1,200 none. The median gold paragraph is 166 tokens and the longest is 642, so a budget below the longest paragraph can cut the answer by size alone. The 14 cut questions are not 14 failures (the model got 7 of them right anyway, which is why the FP3 count above is 7); the table tells you how much a larger budget could recover and what it would cost in prompt tokens, before you pay for it.
 
-Your customer-facing DevOps copilot processes `10,000` queries/week with a `32%` failure rate (`3,200` bad answers/week). Logging `FP1`–`FP7` telemetry on `200` sampled failures yields: `FP1: 8%`, `FP2: 41%`, `FP3: 24%`, `FP4: 18%`, `FP5: 5%`, `FP6: 2%`, `FP7: 2%`. A product manager insists on immediately fine-tuning Llama-3-70B on `10,000` QA pairs to *"teach the model DevOps troubleshooting."*
+Then the position experiment (C). With the gold paragraph among four distractors from the same article, the replies contained the gold answer for 32 of 50 questions at position 1, 29 of 50 at position 3 and 35 of 50 at position 5, against 0.72 for the same questions with no distractors at all. The pairwise counts show how little this is: "right only at position 1: 5, only at 3: 2" and "right only at 3: 4, only at 5: 10" are differences of a few questions in a sample of 50, and I would not call any of them a finding. The direction (the middle worst, the last position best) is the recency pattern that small models often show, but this sample cannot separate it from noise. The published result is about much longer contexts and different models: Liu et al. (2023) report that performance is often highest when the relevant information is at the beginning or end of the input and degrades significantly when it is in the middle of a long context. A five-paragraph, 850-token prompt is not a long context, and 50 questions is not an experiment that could confirm or refute that paper.
 
-Explain quantitatively why fine-tuning fails this Pareto distribution and draft a **three-sprint engineering plan** ranked by failure reduction impact.
+Finally the missing-content condition (D): **0 of 50 abstentions**. With the gold paragraph removed, the model answered every question with something, and in 4 of 50 the reply happened to contain a gold answer (I did not check why). That is FP1 in its plain form, and it agrees with the 0 of 60 abstentions in Lesson 13 on a different sample: a 0.5B model does not abstain just because the prompt allows it. A system that needs to abstain needs more than an instruction: a retrieval-score threshold, a support check, or a stronger model, each measured on unanswerable questions as in Lesson 13.
 
-<details><summary>Architectural Discussion</summary>
+### Step 3: reading the failures
 
-1. **Why Fine-Tuning Fails Here:** `73%` of all failures (`FP1 + FP2 + FP3 = 8% + 41% + 24%`) occur **before a single relevant token reaches the generator**. Fine-tuning model weights cannot fix unindexed runbooks (`FP1`), weak retrieval ranking (`FP2`), or silent context truncation (`FP3`)—and risks baking volatile cluster configs into parametric weights (`Module 00`).
-2. **Sprint 1 (Quick Win — Fixes `FP3: 24%` + `FP4: 18%` = `42%` of errors):** Sort retrieved candidates strictly by cross-encoder score *before* token-budget truncation, drop low-confidence distractors below $\tau_{\text{noise}}$, place top-2 chunks at prompt edges, and log `dropped_chunk_ids`.
-3. **Sprint 2 (Fixes `FP2: 41%`):** Add BM25 + dense RRF hybrid retrieval (recovering exact CLI flags, exit codes, and error hashes), expand candidate pool (`N=50` $\to$ cross-encoder `K=6`), and preserve code-block/table integrity in chunking.
-4. **Sprint 3 (Fixes `FP1: 8%` + `FP5: 5%`):** Enforce calibrated $\tau_{\min}$ abstention on unanswerable queries, route `FP1` gaps into doc-authoring tickets, and enable strict `json_schema` decoding for structured runs.
+Counts are a map. To fix anything you read the replies. The program prints two failures from each stage and the first three replies of the missing-content condition.
 
+```python
+# Look at the failures themselves: two replies per stage, and what the model said when the gold paragraph was removed.
+import json
+from triage import triage
+d = json.load(open("failure_runs.json")); qs, A, D = d["qs"], d["A"], d["D"]
+seen = {"FP2 missed the top ranked": [], "FP3 not in context": [], "FP4 not extracted": []}
+for q, a in zip(qs, A):
+    if a["ok"]: continue
+    rank = a["top"].index(q["gp"]) + 1 if q["gp"] in a["top"] else None
+    s = triage(dict(k=d["K"], gold_in_corpus=True, abstained=a["abstain"], gold_id=q["gp"], gold_rank=rank, context_ids=a["kept"], gold=q["gold_text"][0], answer=a["answer"]))
+    s = "FP4 not extracted" if s == "ok" else s
+    if len(seen[s]) < 2: seen[s].append((q, a, rank))
+for s, items in seen.items():
+    print(s)
+    for q, a, rank in items:
+        print(f"   Q: {q['q']}\n      gold: {q['gold_text'][0]!r} | gold paragraph rank: {rank} | paragraphs in the context: {len(a['kept'])} of {len(a['top'])} retrieved\n      reply: {a['answer']!r}")
+print("\nthe gold paragraph removed, four same-article paragraphs given (first 3 of 50)")
+for q, x in list(zip(qs, D))[:3]:
+    print(f"   Q: {q['q']}\n      gold: {q['gold_text'][0]!r}\n      reply: {x['answer']!r}")
+```
+
+**Output:**
+
+```text
+FP2 missed the top ranked
+   Q: What is the name of the book written by Archeologist Betty Meggers?
+      gold: 'Man and Culture in a Counterfeit Paradise' | gold paragraph rank: None | paragraphs in the context: 2 of 4 retrieved
+      reply: 'Principles of Geology'
+   Q: Other than T cells, what other immune cells express CYP27B1?
+      gold: 'dendritic cells, keratinocytes and macrophages' | gold paragraph rank: None | paragraphs in the context: 1 of 4 retrieved
+      reply: 'Other than T cells, helper T cells express CYP27B1.'
+FP3 not in context
+   Q: How do competing businesses attract workers?
+      gold: 'offering a higher wage' | gold paragraph rank: 2 | paragraphs in the context: 2 of 4 retrieved
+      reply: 'By offering high wages.'
+   Q: Who is currently speaker of the Scottish Parliament?
+      gold: 'Tricia Marwick' | gold paragraph rank: 2 | paragraphs in the context: 2 of 4 retrieved
+      reply: 'The Presiding Officer (or Deputy Presiding Officer) is currently the Speaker of'
+FP4 not extracted
+   Q: What forces should serve as a brake on wealth concentration?
+      gold: 'market' | gold paragraph rank: 2 | paragraphs in the context: 2 of 4 retrieved
+      reply: 'rent-seeking'
+   Q: What is the shortened name of the annual yacht race that takes place?
+      gold: 'Transpac' | gold paragraph rank: 1 | paragraphs in the context: 2 of 4 retrieved
+      reply: 'Transpacific Yacht Race'
+
+the gold paragraph removed, four same-article paragraphs given (first 3 of 50)
+   Q: How many intercollegiate sports does Harvard compete in NCAA division I
+      gold: '42'
+      reply: 'four'
+   Q: What forces should serve as a brake on wealth concentration?
+      gold: 'market'
+      reply: 'Credit market imperfections'
+   Q: What is the shortened name of the annual yacht race that takes place?
+      gold: 'Transpac'
+      reply: 'Yacht Club Race'
+```
+
+The FP2 rows are what a retrieval miss looks like to the user: a plausible answer with no connection to the source ("Principles of Geology" for a book about an archeologist) or a restated question ("helper T cells express CYP27B1"). The FP3 rows show the metric's blind spot: "By offering high wages." is a correct paraphrase of "offering a higher wage", and a string test calls it wrong. The FP4 rows are a real miss ("rent-seeking" for "market") and an arguable one ("Transpacific Yacht Race" for the shortened name "Transpac"). The missing-content rows are the failure of Section 2: "four", "Credit market imperfections" and "Yacht Club Race" are fluent answers to questions the context cannot answer.
+
+I read all 26 FP4 replies, and by my own judgement (no second reader, so treat it as an estimate) about 7 were correct in other words: "blood-brain barrier" for a gold with different dashes, "Gamal Abdel Nasser" for "Abdul", "government entities" for "governmental entities", a list without an "and", "recently" for "in recent decades", and two more. About 19 were wrong: "Tuesday" for "Thursday", "1933" for "2000", "cnidarians" for "bilaterians". So the 26 is closer to 19 real FP4 failures plus 7 misses of the metric, and the true accuracy of the pipeline is a few points higher than 0.58. A containment metric is a first filter, and the failures it flags need a human read before they drive a decision. A judge model helps, with the caveats of Lesson 13.
+
+### Step 4: what one logged request looks like
+
+The triage needs four things per request: the ranked ids, their sizes, the ids that survived packing and the reply. This record is built from the first failure of condition A in which the gold paragraph was in the context; the last line shows the triage reading it. In your system these are fields of a structured log line.
+
+```python
+# What one logged request has to contain for the triage to work: a record built from the first failure of condition A.
+import json
+from triage import triage
+d = json.load(open("failure_runs.json")); qs, A, ptok = d["qs"], d["A"], d["ptok"]
+i = next(i for i, a in enumerate(A) if not a["ok"] and qs[i]["gp"] in a["kept"])
+q, a = qs[i], A[i]
+record = {"question": q["q"], "ranked_ids": a["top"], "ranked_tokens": [ptok[j] for j in a["top"]], "context_ids": a["kept"],
+          "context_tokens": sum(ptok[j] for j in a["kept"]), "budget": d["budget"], "reply": a["answer"]}
+print(json.dumps(record))
+rank = a["top"].index(q["gp"]) + 1 if q["gp"] in a["top"] else None
+print("gold id", q["gp"], "| gold:", q["gold_text"][0], "| triage:", triage(dict(k=d["K"], gold_in_corpus=True, abstained=False, gold_id=q["gp"], gold_rank=rank, context_ids=a["kept"], gold=q["gold_text"][0], answer=a["answer"])) )
+```
+
+**Output:**
+
+```text
+{"question": "What forces should serve as a brake on wealth concentration?", "ranked_ids": [689, 690, 700, 702], "ranked_tokens": [163, 164, 149, 153], "context_ids": [689, 690], "context_tokens": 327, "budget": 400, "reply": "rent-seeking"}
+gold id 690 | gold: market | triage: FP4 not extracted
+```
+
+The sizes are what make FP3 visible: with the budget at 400 tokens, the sum of the context tokens shows how close the packer was to its limit, and the ranked sizes show which paragraph would not have fitted.
+
+### Step 5: what this run did not measure
+
+FP5 (format), FP6 (level of detail) and FP7 (incomplete answers) are not in these numbers: the task asks for the shortest answer, so there is no format or completeness requirement to violate. Their rules (a format pattern, a list of required parts) are in the triage function and tested on constructed traces only. The sample is also easy in one respect and hard in another. Retrieval is over 1,204 paragraphs of 35 articles, not a production corpus, so FP2 is probably understated compared with a larger index. And every paragraph has an answer written by a person who saw it, so the questions use the paragraph's own words, which favours the retriever.
+
+---
+
+## 6. Going Deeper
+
+**Counting is for prioritising, not for blaming.** The 42 failures split 9, 7 and 26. If FP4 is the biggest bucket, the next experiment is on the generator side: a stronger model on the same traces, an extraction prompt, fewer or shorter paragraphs. If the biggest bucket were FP2, you would look at the retriever, at the chunking and at query rewriting (Lessons 02 to 09), and if FP3, at the budget, the chunk size and the order of the packed context (Lesson 10). The ceiling experiment (B) is the cheapest way to decide between "fix retrieval" and "fix generation" before spending anything.
+
+**Attribution is counterfactual.** "FP4" says the gold was in the context and the model missed it. It does not say that a better model would not have been fooled by the distractors: in the pipeline the score was 0.66 with distractors and 0.70 without, so some of the FP4 is noise cost. The way to separate noise from model weakness is the comparison you just saw: same questions, same model, with and without the distractors.
+
+**One failing stage hides the next.** A trace that missed at FP2 would have been wrong at FP4 too, perhaps. The triage reports the first. After you fix FP2 for those questions, some of them will reappear as FP4, so the order of fixes matters and the counts after each fix are the evidence, not the counts before.
+
+**The metric is part of the system under test.** Containment found about 7 false failures out of 26 in FP4 by my reading. A stricter or looser metric moves the stages: a metric that rejects paraphrases inflates FP4, a judge that accepts partial answers deflates it. Report the metric next to the counts, and re-read a sample whenever the metric changes.
+
+**Abstention is a separate subsystem.** 0 of 50 abstentions says the prompt instruction does nothing for this model. It does not say what would. The options are a retrieval-score or coverage threshold (the capstone in Lesson 17 uses one on a constructed corpus, and shows how narrow the gap between answerable and unanswerable scores can be), a support check on the reply (Lesson 13), a stronger model, or a refusal path in the product. Each needs unanswerable questions in the test set, and each trades false abstentions against false answers.
+
+**Position effects need the right experiment.** To test "lost in the middle" for your system, use your generator, your context length and enough questions that a difference of a few questions is not the whole result (hundreds, not 50), and use the paired counts, not two accuracies. The effect is reported for long contexts and several models in Liu et al., and it may be absent or reversed for yours. If it is present, reordering the packed context so that the best paragraph is first or last is a cheap fix.
+
+**Operation is where the evidence is.** The paper's first takeaway is that validation is only feasible during operation. In practice that means logging the ranked list, the packed context and the reply for every request, sampling failures weekly (user thumbs-down, an abstention, a low support score), triaging the sample with the function of Section 4 and watching the stage counts over time. A shift from FP4 to FP2 after a corpus update is a retrieval regression you would not have seen in an answer-accuracy number alone.
+
+---
+
+## 7. Hands-On Lab: Triage Your Own Failures
+
+**Goal.** By the end you will have changed one parameter of the experiment, predicted the effect on the stage counts and read the result.
+
+**Setup.** Step 1 is standard-library Python (Run button). Steps 2 to 4 need the libraries and the 25-minute run of Section 5 (or the saved `failure_runs.json`).
+
+### Step 1: a new branch in the triage
+
+In `triage.py` add a trace where the gold document ranks 2nd of k = 3, survives packing, and the reply contains the gold answer plus a wrong extra claim ("30 days, and refunds are paid in cash"). Before running, **predict** the stage the function gives.
+
+### Change one thing and predict
+
+What stage does the new trace get, and what would you need to add to catch the extra claim?
+
+<details>
+<summary>Answer</summary>
+
+It gets `ok`: the gold document ranked within k, survived packing, and the gold tokens occur in the reply, so no rule fails. The function checks that the right fact is present, not that nothing wrong is added. Catching the extra claim needs a support check on every claim of the reply against the context (the faithfulness check of Lessons 13 and 14), which is a different stage of the pipeline from the ones in this triage.
+</details>
+
+### Step 2: change the budget and predict
+
+In `failure_run.py` change `BUDGET` from 400 to 800 and, before running, predict how many questions have the gold retrieved but cut, and whether accuracy will rise by about as much as the number of recovered questions.
+
+### Step 3: change k
+
+Change `K` from 4 to 8 with the budget at 800. Record FP2, FP3 and FP4. Which count moves, and does the total accuracy move as much as the FP2 count dropped?
+
+### Step 4: swap the generator
+
+If you have a stronger generator, run condition B (the gold paragraph alone) with it. How much of the FP4 bucket disappears?
+
+### Stretch
+
+Add condition E: a second retrieval list reranked by a cross-encoder (Lesson 09) before packing. Record the stage counts and the cost in seconds. No solution is given.
+
+### What you should have noticed
+
+The biggest bucket of failures was not the stage most discussions start with. A fix at the wrong stage cannot show up in the number: raising the budget does nothing for an FP4 failure, and a better retriever does nothing for a generator that misses a fact it has in front of it. The ceiling run tells you how much is available above the pipeline's current accuracy for retrieval fixes.
+
+---
+
+## 8. Operational Validation Checkpoints
+
+Three situations a practitioner meets, with the check to run. None is an incident report.
+
+<details>
+<summary><b>Checkpoint 1: Users report wrong answers and the team wants to rewrite the prompt.</b></summary>
+
+**Situation.** Fifty wrong answers were collected from the last week. The plan is to try three prompt rewrites.
+
+**Question.** What do you do before touching the prompt?
+
+**Answer.** Triage the fifty with the function of Section 4, using logged traces. If most are FP2 or FP3, a prompt change cannot help, because the model never saw the fact. If most are FP4, a prompt change is a candidate, and the ceiling run (gold paragraph alone) tells you how much a better prompt could gain. A pass: the bucket you are about to work on is the largest or the cheapest to fix. A fail: you cannot say which bucket it is, because the logs lack the ranked list or the packed context. Fix the logging first.
+</details>
+
+<details>
+<summary><b>Checkpoint 2: A larger context budget did not improve accuracy.</b></summary>
+
+**Situation.** You raised the budget from 400 to 800 tokens. The budget table showed 14 cut gold paragraphs falling to 2, but accuracy rose by two points.
+
+**Question.** Is the budget change useless?
+
+**Answer.** Not necessarily. Only some of the recovered questions were failures before (in this run 7 of the 14 cut ones were answered correctly anyway), and recovered questions can still land in FP4, where the model misses the fact it now has. Check the stage counts before and after: if FP3 fell and FP4 rose by about the same amount, the packer is fixed and the bottleneck moved to the generator. Also check the cost: the prompt is longer, and so are latency and spend.
+</details>
+
+<details>
+<summary><b>Checkpoint 3: The bot never says "I don't know".</b></summary>
+
+**Situation.** The prompt tells the model to say "I don't know" when the context lacks the answer, and an audit finds that unanswerable questions always get an answer.
+
+**Question.** What do you check and what do you change?
+
+**Answer.** Measure the abstention rate on a set of questions whose answers are not in the corpus, as condition D does (0 of 50 here). If it is near zero, the instruction is not enough for this model. Add a mechanism that does not depend on the model's cooperation: a retrieval-score or coverage threshold chosen on a development set, or a support check on the reply, and measure both false answers on unanswerable questions and false abstentions on answerable ones. A pass is an abstention rate on unanswerable questions that meets your stated target with a false-abstention rate you can accept.
 </details>
 
 ---
 
-## 6. Common Mistakes & Troubleshooting
+## Key takeaways
 
-- **Measuring only retriever `Recall@K` without logging `assembled_context_ids`:** If you never inspect the exact final prompt string sent to the LLM, `FP3` truncation and deduplication bugs stay invisible for months.
-- **Fixing `FP2`/`FP3` upstream bugs with generator prompt engineering:** Adding *"Look closer at the context"* when the gold chunk was evicted or never retrieved increases model pressure to confabulate from weights.
-- **Using raw `top_k = 20` without a reranker or score floor (`FP4` trap):** Stuffing `15` weakly related chunks around `2` gold chunks lowers `Context SNR` from `80%` to `12%`, causing `FP4` extraction misses and `FP5` format drift.
-- **Treating `FP1` Missing Content as a zero-score metric to ignore:** Unanswerable queries without a calibrated abstention gate (`tau_min`) drive the majority of embarrassing production hallucinations.
+- **What is the first thing to do with a wrong answer?** Find the first stage at which it went wrong (missing content, not ranked, cut when packing, not extracted, wrong shape), because the symptom is the same for every cause and the fixes are not.
+- **What must the pipeline log?** The ranked list and the final packed context for every request; without them FP2, FP3 and FP4 cannot be told apart.
+- **Where did the failures come from in this run?** Of 42 wrong answers out of 100, 9 were FP2, 7 were FP3 and 26 were FP4: 62 percent happened with the gold paragraph in the prompt.
+- **How much can retrieval fixes buy?** The generator alone, given only the gold paragraph, scored 68 of 100, so perfect retrieval and packing lift 58 of 100 to about 68, and the rest is the generator's.
+- **Does the order of the paragraphs matter?** Possibly: 32, 29 and 35 of 50 at positions 1, 3 and 5 is a small and noisy pattern, and the published result is for long contexts, so test your own system with enough questions.
+- **Does telling the model to abstain work?** Not for this 0.5B model: with the gold paragraph removed it abstained on 0 of 50 questions, so abstention needs its own mechanism and its own measurement.
+- **Can you trust a string-match metric to count failures?** Only as a first filter: by my reading about 7 of 26 FP4 replies were correct in other words, so read a sample before acting on the counts.
+- **What does a triage not see?** FP6 (level of detail), a second failure behind the first, wrong claims added to a right answer, and anything that your logs and question set do not cover.
 
----
+## Glossary: terms in one line
 
-## 7. Operational Validation Checkpoints & Checkpoint Quiz
-
-### Operational Validation Checkpoints
-
-<details><summary><strong>Checkpoint 1: Distinguishing `FP2`, `FP3`, and `FP4` from stage traces</strong></summary>
-
-A trace shows: the answer exists in `doc_88:chunk_04`, `Recall@20 = 1.0` (`doc_88:chunk_04` ranked `#7`), the final prompt included chunks `#1–#4` (`3,950` tokens out of a `4,000`-token budget), and the LLM replied `"Not mentioned in the provided context."` Which Barnett et al. failure point occurred?
-
-**Validation:** **`FP3_NOT_IN_CONTEXT` (Consolidation/Truncation Bug).** Because `doc_88:chunk_04` existed in the corpus (not `FP1`) and appeared inside `retrieved_top_20` (not `FP2`), yet was dropped during `4,000`-token context assembly before generation, the LLM truthfully reported its absence (`FP3`, not `FP4`). The fix is improving reranking (`#7` $\to$ `#1–#2`) and/or parent compression/budget sizing.
-
-</details>
-
-<details><summary><strong>Checkpoint 2: Diagnosing `FP4` when evidence is present verbatim</strong></summary>
-
-You audit a failing query and verify that `doc_19:chunk_02` containing the exact rate `"2.45%"` *is inside the prompt text* at chunk position `#6` out of `12` (`9,200` total tokens), yet the LLM outputs `"3.10%"` from chunk `#1` (a legacy 2022 appendix). Which failure point is this, and how do you eliminate it?
-
-**Validation:** **`FP4_NOT_EXTRACTED` (Noisy Context + Lost-in-the-Middle).** The gold fact reached the context window, but excessive distractors (`11` noisy chunks) and middle placement (`#6/12`) caused the generator to miss it. Fix via metadata date boosting/filtering, dropping low-score distractors below rerank threshold, and placing highest-scored chunks at the top/bottom edges of the prompt.
-
-</details>
-
-<details><summary><strong>Checkpoint 3: Balancing `FP1` hallucination against false refusals</strong></summary>
-
-In Workflow 3, setting $\tau = -1.0$ eliminates false refusals (`0.0%`) but lets `62.5%` of unanswerable queries pass through to the LLM (`FP1` hallucinations). Setting $\tau = +0.5$ yields `0.0%` unanswerable hallucination but breaks `37.5%` of valid queries. How should a backend engineer choose $\tau$ in production?
-
-**Validation:** Choose $\tau$ dynamically by **domain risk asymmetry** and **two-stage fallback**: for high-stakes compliance/medical QA, set a strict $\tau$ (`+0.0` to `+0.3`) paired with an explicit `ABSTAIN_NOT_FOUND` response; for borderline scores ($\tau_{\text{low}} \le s < \tau_{\text{high}}$), trigger one bounded CRAG query-rewrite retry (`Module 15`) rather than immediately failing valid queries or blindly generating on weak evidence.
-
-</details>
-
-### Checkpoint Quiz
-
-1. Why must `FP1`–`FP7` failure attribution evaluate stages **sequentially left-to-right** instead of blaming the LLM first?
-2. What is the exact operational difference between **`FP2` (Missed Top Ranked)** and **`FP3` (Not in Context)**?
-3. What two architectural fixes specifically eliminate **`FP4` (Not Extracted)**?
-4. Why does **`FP5` (Wrong Format)** frequently spike when teams increase `top_k` from `5` to `25`?
-5. If `65%` of production RAG failures stem from `FP1` and `FP2`, why will fine-tuning the generator LLM fail to resolve the incident?
-
-<details><summary>Answers</summary>
-
-1. Downstream generation cannot succeed if retrieval or context assembly never delivered the gold passage; sequential attribution isolates the earliest broken invariant (`Corpus` $\to$ `Top-K` $\to$ `Final Prompt` $\to$ `Extraction/Format`) so engineering effort targets the real bottleneck.
-2. In `FP2`, the gold chunk exists in the corpus but never ranks inside the retriever's `top_k` candidate set; in `FP3`, the retriever *found* the gold chunk inside `top_k`, but context consolidation/token-budget truncation silently dropped it before LLM invocation.
-3. (a) **Signal-to-noise pruning:** filter out distracting low-relevance chunks via cross-encoder cutoff thresholds; and (b) **U-shaped edge ordering:** place top-evidence chunks at the very beginning and end of the prompt to counteract Lost-in-the-Middle attention decay.
-4. Diluting the prompt with `20+` noisy chunks pushes system schema rules far from generation tokens and increases attention distraction, causing format regressions unless enforced via constrained `json_schema` decoding and Tier-1 validation.
-5. `FP1` (missing documents) and `FP2` (retrieval ranking failures) occur completely outside model weights; fine-tuning cannot invent absent enterprise documents or repair BM25/vector search indexing.
-
-</details>
+- **failure point (FP)**: one of seven named ways a RAG answer goes wrong, from missing content to an incomplete answer.
+- **triage**: assigning each failed trace to the first pipeline stage at which it failed.
+- **gold paragraph**: the paragraph that holds the answer to a question in an evaluation set.
+- **context budget**: the number of tokens of retrieved text that the packer allows in the prompt.
+- **packing**: choosing which retrieved paragraphs go into the prompt and in which order.
+- **generator ceiling**: the accuracy of the model when it is given only the gold paragraph; no retrieval fix can exceed it.
+- **abstention**: replying that the answer is not available instead of answering.
+- **containment metric**: counting a reply as correct when it contains the tokens of a gold answer.
+- **distractor**: a retrieved paragraph that looks relevant and does not hold the answer.
+- **lost in the middle**: the reported drop in accuracy when relevant information sits in the middle of a long context.
 
 ---
 
 ## Further Reading & Sources
 
-- [Seven Failure Points When Engineering a Retrieval Augmented Generation System (Barnett et al., 2024)](https://arxiv.org/abs/2401.05856) — CAIN 2024 empirical experience report cataloging `FP1`–`FP7` across production RAG systems.
-- [Lost in the Middle: How Language Models Use Long Contexts (Liu et al., 2023)](https://arxiv.org/abs/2307.03172) — empirical U-shaped attention degradation explaining `FP4` extraction failures.
-- [RAGAS: Automated Evaluation of Retrieval Augmented Generation (Es et al., 2023)](https://arxiv.org/abs/2309.15217) — component-wise metrics connecting retrieval failures (`Context Precision`/`Recall`) to generation (`Faithfulness`).
-- [Module 04: PDFs, Tables and Complex Documents](../04-pdfs-tables-and-complex-documents/README.md) — preventing `FP1`/`FP2` table shredding during ingestion.
-- [Module 10: Context Assembly and Prompt Construction](../10-context-assembly-and-prompt-construction/README.md) — preventing `FP3` budget truncation and `FP4` middle placement decay.
+All of these were opened for this lesson.
+
+- [Seven Failure Points When Engineering a Retrieval Augmented Generation System (Barnett et al., 2024)](https://arxiv.org/abs/2401.05856) - the seven failure points, the three case studies and the two takeaways, read from the PDF.
+- [Lost in the Middle: How Language Models Use Long Contexts (Liu et al., 2023)](https://arxiv.org/abs/2307.03172) - the position effect on long contexts, read from the abstract.
+- [rajpurkar/squad_v2 on Hugging Face](https://huggingface.co/datasets/rajpurkar/squad_v2) - the dataset (CC BY-SA 4.0).
+- [sentence-transformers/all-MiniLM-L6-v2](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2) and [Qwen/Qwen2.5-0.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct) - the models used.
+- [Lesson 12: Evaluating retrieval quality](../12-evaluating-retrieval-quality/README.md), [Lesson 13: Evaluating generation quality](../13-evaluating-generation-quality/README.md) and [Lesson 17: Capstone project](../17-capstone-project/README.md).
+
+---
 
 ## Next
 
-[Module 17: Capstone Project](../17-capstone-project/README.md)
+Continue to **[17-capstone-project](../17-capstone-project/README.md)** to build a small answerer, write its ship gate and prove the gate rejects broken versions of it.
