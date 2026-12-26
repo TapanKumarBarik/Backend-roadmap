@@ -1,0 +1,543 @@
+{
+  "title": "GenAI Models 01: Chat completions deep dive",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/06-openai-and-the-model-landscape/01-chat-completions-deep-dive/README.md",
+  "description": "The chat completions request one lever at a time: roles and the resent history (the quadratic ledger), budget trimming, finish_reason and cut-off JSON, stop and n, real GPT-2 probabilities under temperature, top_p and the documented penalty formula, seeds, and parameter deprecations.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why does the cost of a chat grow faster than the number of turns when you use Chat Completions?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Each reply is longer than the one before, because the model becomes more verbose as the session goes on"
+        },
+        {
+          "id": "b",
+          "text": "Every call resends all earlier messages, so each request's input grows"
+        },
+        {
+          "id": "c",
+          "text": "The provider charges a fixed fee per turn, and that fee rises with the length of the whole session"
+        },
+        {
+          "id": "d",
+          "text": "The model re-reads its own weights from disk on every turn, which adds to the compute billed to you"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The API is stateless. In the lesson's six-turn example 117 tokens of text became 428 billed input tokens, and the total grows roughly with the square of the number of turns."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the six-turn ledger, turn 6 sent 114 tokens for a 3-word user message. What explains the 114?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The user message was expanded by the stand-in with hidden instructions before it was counted"
+        },
+        {
+          "id": "b",
+          "text": "The 3-word message was padded by the client to the size of the previous turn"
+        },
+        {
+          "id": "c",
+          "text": "The system message and all earlier messages were sent again"
+        },
+        {
+          "id": "d",
+          "text": "Turn 6 included the model's hidden reasoning from turns 1 to 5 as extra input"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Each request carries the whole history. The sum for turn 6 is the 16-word system message, the ten earlier messages and the new user message."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "The history is trimmed to a budget with limit 90, 20 tokens reserved for the answer and a 16-token system message. How many tokens of history fit?",
+      "options": [
+        {
+          "id": "a",
+          "text": "90, since the limit is the budget"
+        },
+        {
+          "id": "b",
+          "text": "70, since only the reserve is subtracted"
+        },
+        {
+          "id": "c",
+          "text": "20, since the answer reserve is what is left"
+        },
+        {
+          "id": "d",
+          "text": "54, since the reserve and the system message are subtracted first"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "90 - 20 - 16 = 54. Walking from the newest message backwards, the lesson's program kept 6 messages (40 tokens) because the next one would have made 56."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "At a context limit of 60 the first message, which held the order number, was trimmed away. What does that show about trimming?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Trimming raises an error when it removes a fact, so that you notice the loss immediately"
+        },
+        {
+          "id": "b",
+          "text": "Trimming is silent: facts said once can vanish with no error"
+        },
+        {
+          "id": "c",
+          "text": "Trimming always removes the system message first, because it is the oldest message of all"
+        },
+        {
+          "id": "d",
+          "text": "Trimming is harmless because the model keeps its own memory of the dropped turns for the session"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Nothing in the API warns you. The model only answered correctly in the example because the assistant had repeated the order number in a later reply."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is `finish_reason` when generation stops because `max_completion_tokens` was reached?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`stop`"
+        },
+        {
+          "id": "b",
+          "text": "`content_filter`"
+        },
+        {
+          "id": "c",
+          "text": "`tool_calls`"
+        },
+        {
+          "id": "d",
+          "text": "`length`"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "`length` means the maximum number of tokens specified in the request was reached. The text may end mid-sentence, and JSON will not parse."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "A worker parses `content` with `json.loads` and sometimes fails with 'Expecting property name enclosed in double quotes'. What do you check first?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Whether `finish_reason` was `length`"
+        },
+        {
+          "id": "b",
+          "text": "Whether the system clock of the worker is out of sync with the provider's clock"
+        },
+        {
+          "id": "c",
+          "text": "Whether `temperature` was set to exactly 1.0 in the request"
+        },
+        {
+          "id": "d",
+          "text": "Whether the `Authorization` header contained a trailing space or a stray newline"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The lesson reproduces this error with a cap of 8 tokens: the text was `{\"invoice_id\": 9921, \"tax\": {` with `finish_reason` of `length`."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A request has `stop=[\"\\n\\nUser:\"]` and the text contains that sequence. What does the returned text contain?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The text before the sequence, and `stop`"
+        },
+        {
+          "id": "b",
+          "text": "The text including the sequence itself, and a `finish_reason` of `length`"
+        },
+        {
+          "id": "c",
+          "text": "Nothing at all, because a stop sequence found in the text causes a 400 error"
+        },
+        {
+          "id": "d",
+          "text": "The whole text, since stop sequences are applied only to streamed responses"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The reference says \"The returned text will not contain the stop sequence\", and the stop finish reason is used for a provided stop sequence."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How many stop sequences does the reference allow in one request?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1"
+        },
+        {
+          "id": "b",
+          "text": "4"
+        },
+        {
+          "id": "c",
+          "text": "16"
+        },
+        {
+          "id": "d",
+          "text": "As many as fit in the context window"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Up to 4. The lesson's curl call with five sequences was rejected by the stand-in with a 400 and `param` equal to `stop`."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "At temperature 1.0, GPT-2 gave ' coffee' 0.426 after 'I would like a cup of'. What happened to its probability at 0.5 and at 1.5?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.645 at 0.5 and 0.092 at 1.5"
+        },
+        {
+          "id": "b",
+          "text": "0.092 at 0.5 and 0.645 at 1.5, since a lower temperature spreads the mass"
+        },
+        {
+          "id": "c",
+          "text": "It stayed at 0.426 at both, because temperature only changes the length of the answer"
+        },
+        {
+          "id": "d",
+          "text": "It fell to 0 at 0.5 and rose to 1 at 1.5, since the top token is boosted"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Dividing the scores by a smaller T concentrates the probability on the leading tokens. At T = 1.5 the unlisted tail of 50,217 tokens held 0.711 of the mass."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does a higher temperature do to the mass of the very unlikely tokens in the lesson's GPT-2 example?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nothing, because the unlikely tokens are removed from the vocabulary before sampling"
+        },
+        {
+          "id": "b",
+          "text": "It shrinks it, since a high temperature makes the model more careful about rare tokens"
+        },
+        {
+          "id": "c",
+          "text": "It grows it: 0.142 at T = 1 and 0.908 at T = 2"
+        },
+        {
+          "id": "d",
+          "text": "It moves all of it onto the single most likely token"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "That is what 'more random' means: probability flows from the plausible tokens to the long tail."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the lesson, `top_p = 0.8` kept 2 tokens at T = 0.7 and 10 tokens at T = 1.0. What does this show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The nucleus size depends on the temperature, so both together are hard to attribute"
+        },
+        {
+          "id": "b",
+          "text": "top_p has no effect at all once the temperature is below 1, because the nucleus is already one token"
+        },
+        {
+          "id": "c",
+          "text": "top_p and temperature are the same parameter, written two different ways in the request"
+        },
+        {
+          "id": "d",
+          "text": "The nucleus always has the same number of tokens for a given top_p, whatever the distribution"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The reference says to alter temperature or top_p but not both. The nucleus is the smallest set reaching p, and its size depends on how peaked the distribution is."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does the documented penalty formula `mu[j] - c[j] * alpha_frequency - float(c[j] > 0) * alpha_presence` do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It rescales every probability by the length of the answer that has been generated so far"
+        },
+        {
+          "id": "b",
+          "text": "It subtracts from the raw score of token j: by count (frequency) and once if used (presence)"
+        },
+        {
+          "id": "c",
+          "text": "It adds a bonus to tokens that have not been used yet, in proportion to the vocabulary size"
+        },
+        {
+          "id": "d",
+          "text": "It removes every token with c[j] above zero from the vocabulary for the rest of the answer"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "It is an additive change to the raw scores before sampling. Frequency scales with the count c[j], presence only checks whether c[j] is above 0."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In the lesson, tea had been sampled twice and coffee once. With only a frequency penalty of 0.5, how did their probabilities move?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Coffee fell from 0.426 to 0.183 and tea rose from 0.315 to 0.408, since tea was used twice"
+        },
+        {
+          "id": "b",
+          "text": "Both fell by exactly the same amount, since a frequency penalty ignores the counts"
+        },
+        {
+          "id": "c",
+          "text": "Tea fell from 0.315 to 0.183, coffee from 0.426 to 0.408"
+        },
+        {
+          "id": "d",
+          "text": "Neither changed, because the frequency penalty needs counts above 5 before it applies"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Tea lost 2 x 0.5 = 1.0 in score and coffee 1 x 0.5 = 0.5, so tea fell more. With a presence penalty alone both lose 0.5."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "The advanced-usage guide suggests penalty coefficients 'around 0.1 to 1' to reduce repetition somewhat. What happened in the lesson with both set to 2.0?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Coffee and tea became nearly certain, with probabilities near 1 after the penalty"
+        },
+        {
+          "id": "b",
+          "text": "Nothing changed, since the server ignores penalty values above 1"
+        },
+        {
+          "id": "c",
+          "text": "The model refused to answer, which returned a null content and a refusal"
+        },
+        {
+          "id": "d",
+          "text": "They fell to 0.029 and 0.003 and water led the listed tokens"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A strong penalty cannot tell a repeated mistake from the repeated answer the user wanted, which is why the guide warns of degraded quality."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is a correct statement about the `seed` parameter in the reference pages read for this lesson?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It guarantees identical output for identical requests, now and in the future"
+        },
+        {
+          "id": "b",
+          "text": "It is best-effort, and `system_fingerprint` flags backend changes"
+        },
+        {
+          "id": "c",
+          "text": "It sets the temperature to 0 for the call"
+        },
+        {
+          "id": "d",
+          "text": "It only works when `n` is above 1 and `stop` is set"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The reference says determinism is not guaranteed. A different `system_fingerprint` means 'you may see different outputs due to changes we've made on our systems'."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "A request with `n=2` produces two choices of 6 completion tokens each. How many completion tokens are billed?",
+      "options": [
+        {
+          "id": "a",
+          "text": "6, since the second choice is only a copy of the first and is not billed again"
+        },
+        {
+          "id": "b",
+          "text": "12, since you are billed for tokens across all choices"
+        },
+        {
+          "id": "c",
+          "text": "2, one per choice"
+        },
+        {
+          "id": "d",
+          "text": "It depends on `top_p`, which decides which of the two choices is billed"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "In the stand-in run the usage line was 10 prompt plus 12 completion tokens. Newer models reject an explicit `n`, even `n=1`."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "A call to a model fails with a 400 whose `error.param` is `max_tokens`. What is the likely fix?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Increase the request timeout so that the server can finish the answer"
+        },
+        {
+          "id": "b",
+          "text": "Rotate the API key and retry the same request body"
+        },
+        {
+          "id": "c",
+          "text": "Replace it with `max_completion_tokens`"
+        },
+        {
+          "id": "d",
+          "text": "Set `n` to 2 so that the server can pick a shorter answer for you"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The reference says `max_tokens` is deprecated and that reasoning models reject it. `error.param` names the offending parameter."
+    },
+    {
+      "id": "q18",
+      "type": "multiple",
+      "text": "Which of these are checked on a 200 response before showing the text to a user? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "`finish_reason` is not `length`"
+        },
+        {
+          "id": "b",
+          "text": "`content` is not null (a refusal or a tool call leaves it null)"
+        },
+        {
+          "id": "c",
+          "text": "`usage` is recorded for cost tracking"
+        },
+        {
+          "id": "d",
+          "text": "`temperature` in the response equals the request"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "c"
+      ],
+      "explanation": "The response carries no `temperature` field to compare. The other three are the checks of the lesson."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "The lesson's order of operations from scores to a token is penalties, then temperature, then top_p. How certain is that for the hosted service?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is the documented order of the hosted service, stated in the reference"
+        },
+        {
+          "id": "b",
+          "text": "It is the order in Hugging Face's generate code. The hosted order is not stated in the pages read"
+        },
+        {
+          "id": "c",
+          "text": "It is certain, because the SDK applies the three steps on the client before sending"
+        },
+        {
+          "id": "d",
+          "text": "It is certain, because top_p must be applied last by the definition of nucleus sampling"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The lesson says so explicitly: the diagram is a way to reason about the levers, taken from the order of the processors in `transformers` 5.27.1, not a statement about the provider's service."
+    },
+    {
+      "id": "q20",
+      "type": "truefalse",
+      "text": "True or false: a `seed` and identical parameters let you assert exact text equality in a test that runs on different days.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Determinism is best-effort and the `system_fingerprint` can change. Tests are more robust when they assert structure and measured rates over many samples."
+    }
+  ]
+}
