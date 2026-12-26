@@ -1,0 +1,542 @@
+{
+  "title": "GenAI Embeddings 01: From word2vec to sentence embeddings",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/08-embeddings-and-vector-databases/01-from-word2vec-to-sentence-embeddings/README.md",
+  "description": "Skip-gram with negative sampling by hand and in code, one vector for two senses of a word, contextual BERT vectors by layer, raw BERT against a contrastive sentence model on STS-B, bi-encoder against cross-encoder cost, and where bi-encoders mislead (negation, numbers).",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does skip-gram with negative sampling optimise for one centre word?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It predicts the next word in the sentence using a softmax over the whole vocabulary"
+        },
+        {
+          "id": "b",
+          "text": "It raises the dot-product score of real neighbours and lowers it for random words"
+        },
+        {
+          "id": "c",
+          "text": "It minimises the distance between the centre word and every word in its sentence"
+        },
+        {
+          "id": "d",
+          "text": "It maximises the cosine between the word and its dictionary definition"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Each step scores a real (word, context) pair and a few random pairs with a dot product, then pushes the real score up and the random ones down. Negative sampling replaces the full softmax."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the worked step, the centre vector is (0.10, 0.20) and the positive context vector is (0.30, -0.10). What is the score of the real pair?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It raises scores of real neighbours and lowers those of random words"
+        },
+        {
+          "id": "b",
+          "text": "It predicts the next word of the sentence with a softmax over the whole vocabulary"
+        },
+        {
+          "id": "c",
+          "text": "It minimises the distance from the centre word to every other word in its sentence"
+        },
+        {
+          "id": "d",
+          "text": "It maximises the cosine between a word and the words of its dictionary definition"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "0.10 x 0.30 + 0.20 x (-0.10) = 0.03 - 0.02 = 0.010. The sigmoid of that is 0.5025, so the untrained model has no opinion."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "After one gradient step with a rate of 0.5, the positive score went from +0.010 to +0.055 and the loss from 2.1207 to 2.0548. What explains the first negative sample's fall from +0.100 to +0.057?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The step also changed the context vector of the positive word, which lowered the score"
+        },
+        {
+          "id": "b",
+          "text": "The sigmoid squeezes every score toward 0.5 after each update of the centre word"
+        },
+        {
+          "id": "c",
+          "text": "A step of the centre vector away from that random context vector"
+        },
+        {
+          "id": "d",
+          "text": "The random word was removed from the vocabulary after its first appearance"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "For random words the target label is 0, so the gradient moves the centre vector in the direction that lowers the dot product with them."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Mikolov et al. report that the noise distribution that worked best was",
+      "options": [
+        {
+          "id": "a",
+          "text": "A uniform distribution over every word of the vocabulary, with equal probability"
+        },
+        {
+          "id": "b",
+          "text": "The plain unigram distribution, in proportion to the raw counts of each word"
+        },
+        {
+          "id": "c",
+          "text": "The inverse of the word frequency, so that rare words are drawn most often"
+        },
+        {
+          "id": "d",
+          "text": "A unigram distribution raised to the power 3/4"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "They found U(w)^(3/4) beat both the unigram and the uniform distribution on every task they tried, for NCE and negative sampling."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In the lesson's toy skip-gram, the single vector for 'bank' had nearest words including loan (0.68) and flooded (0.65). What does that show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The model memorised the two senses in separate dimensions"
+        },
+        {
+          "id": "b",
+          "text": "One vector serves both senses, so it lands between them"
+        },
+        {
+          "id": "c",
+          "text": "The training corpus contained no sentence with 'bank' in a river sense"
+        },
+        {
+          "id": "d",
+          "text": "Negative sampling removes the second sense after enough epochs"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "'Loan' belongs to the money sentences and 'flooded' to the river ones. A static embedding has no way to keep the senses apart."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In the lesson's toy run, cosine(loan, river) = 0.562 was higher than cosine(loan, money) = 0.338. How should you read this?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Noise: 284 pairs and 8 numbers per word give rough vectors"
+        },
+        {
+          "id": "b",
+          "text": "As proof that loans and rivers are related in English"
+        },
+        {
+          "id": "c",
+          "text": "As a bug, since cosines of different senses must be negative"
+        },
+        {
+          "id": "d",
+          "text": "As evidence that the learning rate was too small to train at all"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The lesson says the point of the program is the mechanism and the one-vector limit, and that the tiny corpus makes the vectors noisy."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "For the word 'bank' in four sentences, what happened between layer 0 and layer 12 of bert-base-uncased?",
+      "options": [
+        {
+          "id": "a",
+          "text": "All four vectors became identical, with a cosine of 1.000 between every pair"
+        },
+        {
+          "id": "b",
+          "text": "Cross-sense pairs rose above same-sense pairs once the layers had read the sentence"
+        },
+        {
+          "id": "c",
+          "text": "Same-sense pairs stayed above 0.7, cross-sense fell to 0.417-0.542"
+        },
+        {
+          "id": "d",
+          "text": "The vectors stopped depending on the surrounding words and kept only position"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "At layer 0 the cross-sense mean was 0.986. At layer 12 the finance pair scored 0.803, the river pair 0.739 and the cross-sense pairs 0.417 to 0.542."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why was the cosine between the senses so high (0.986) at layer 0?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Layer 0 has read no context yet, so it is near the static vector"
+        },
+        {
+          "id": "b",
+          "text": "Layer 0 is the average of all twelve later layers, so it blurs every sense together"
+        },
+        {
+          "id": "c",
+          "text": "The tokenizer maps both senses of the word to the same sentence id at layer 0"
+        },
+        {
+          "id": "d",
+          "text": "Layer 0 normalises every vector to point in the same direction as the others"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "At layer 0 the vector is token, segment and position embeddings combined, with no attention yet. Only the position differs between the sentences."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "The BERT paper's footnote says the vector C (the final hidden state of [CLS]) is not a meaningful sentence representation without fine-tuning. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It stays zero until a classification layer is added during fine-tuning"
+        },
+        {
+          "id": "b",
+          "text": "It stores only the position of the first token, with no information about the text"
+        },
+        {
+          "id": "c",
+          "text": "It is overwritten by the vector of the [SEP] token at every layer of the model"
+        },
+        {
+          "id": "d",
+          "text": "It was trained for next-sentence prediction, not similarity"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "In pre-training, C feeds the next-sentence-prediction head. Nothing asks it to place similar sentences near each other."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "On STS-B validation (1,500 pairs), which ordering of Spearman scores did the lesson measure?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Static piece average 31.74, [CLS] 59.32, mean of last layer 66.95, MiniLM 86.72"
+        },
+        {
+          "id": "b",
+          "text": "[CLS] 31.74, mean of last layer 59.32, static piece average 66.95, MiniLM 86.72"
+        },
+        {
+          "id": "c",
+          "text": "[CLS] 86.72, mean of last layer 66.95, static piece average 59.32, MiniLM 31.74"
+        },
+        {
+          "id": "d",
+          "text": "[CLS] 59.32, static piece average 66.95, MiniLM 31.74, mean of last layer 86.72"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The contrastively trained model is best, raw BERT's [CLS] is worst, and the average of the static piece table beat the finished BERT's mean pooling."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why can the lesson's 86.72 for all-MiniLM-L6-v2 not be called a clean held-out result?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The lesson did not audit its training data for overlap with STS-B"
+        },
+        {
+          "id": "b",
+          "text": "STS-B is explicitly listed as a training set in the model card of the sentence model"
+        },
+        {
+          "id": "c",
+          "text": "Spearman correlation cannot be computed on a validation split of a dataset"
+        },
+        {
+          "id": "d",
+          "text": "The lesson fine-tuned the model on the same 1,500 pairs before measuring it"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The model card does not list STS-B, but the list is long (SNLI and MultiNLI among them), so the lesson calls the number an indication."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Finding the most similar pair among 10,000 sentences with a cross-encoder needs how many forward passes?",
+      "options": [
+        {
+          "id": "a",
+          "text": "10,000, because each of the sentences needs exactly one pass through the network"
+        },
+        {
+          "id": "b",
+          "text": "100,000,000, which is 10,000 squared, since every sentence meets every sentence"
+        },
+        {
+          "id": "c",
+          "text": "49,995,000, which is 10,000 x 9,999 / 2"
+        },
+        {
+          "id": "d",
+          "text": "499,500, which is 1,000 x 999 / 2, the count for a thousand sentences"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Every unordered pair needs a pass: n(n-1)/2. The Sentence-BERT paper rounds this to about 50 million, roughly 65 hours with BERT."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In the lesson's timing run, one document cost 10.31 ms to embed and one pair 12.61 ms to score. Why is the bi-encoder still far cheaper for search?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The bi-encoder model is far smaller than the cross-encoder"
+        },
+        {
+          "id": "b",
+          "text": "Documents are embedded once, pairs are repeated per query"
+        },
+        {
+          "id": "c",
+          "text": "The bi-encoder uses a GPU and the cross-encoder cannot"
+        },
+        {
+          "id": "d",
+          "text": "Cross-encoders cannot batch their inputs"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Both models have 6 layers and 384 numbers per token (22,713,216 and 22,713,601 parameters). The difference is when the cost is paid."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Per the lesson's extrapolation for 1,000,000 documents and 1,000 queries, how does the cross-encoder compare with the bi-encoder?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 3,502 hours, against 2.9 hours plus 374.8 seconds"
+        },
+        {
+          "id": "b",
+          "text": "About 3.5 hours against 2.9 hours, so the two approaches cost nearly the same"
+        },
+        {
+          "id": "c",
+          "text": "About 374.8 seconds for the cross-encoder against 3,502 hours for the bi-encoder"
+        },
+        {
+          "id": "d",
+          "text": "About 12.6 seconds for the cross-encoder against 10.3 seconds for the bi-encoder"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "These are linear estimates from per-item costs on a shared CPU, not measurements. Read the ratio, not the absolute hours."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "A cross-encoder reranks the top 100 candidates at 12.61 ms per pair on the lesson's CPU. What is the approximate cost per query?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 12.6 milliseconds, because a pair is scored in the time of one document"
+        },
+        {
+          "id": "b",
+          "text": "About 126 milliseconds, because only ten candidates are reranked per query"
+        },
+        {
+          "id": "c",
+          "text": "About 13 seconds, because every candidate must be re-embedded as well"
+        },
+        {
+          "id": "d",
+          "text": "About 1.3 seconds before batching gains"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "100 x 12.61 ms = 1.261 s. Reranking 1,000 candidates would take about 12.6 s."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the extra component of the cross-encoder compared with the MiniLM bi-encoder, going by the parameter counts?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A second transformer of 22 million parameters for the query"
+        },
+        {
+          "id": "b",
+          "text": "An embedding table of 30,522 rows per document"
+        },
+        {
+          "id": "c",
+          "text": "A 385-parameter head that outputs a single number"
+        },
+        {
+          "id": "d",
+          "text": "A pooling layer that stores one vector per document"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "22,713,601 minus 22,713,216 is 385: 384 weights plus 1 bias. num_labels is 1, so the model outputs a single score and has no vector to store."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "What did loading bert-base-uncased as a SentenceTransformer produce?",
+      "options": [
+        {
+          "id": "a",
+          "text": "An error saying that the model has no pooling configuration and cannot be loaded"
+        },
+        {
+          "id": "b",
+          "text": "Mean pooling added on top of the raw network, with no error"
+        },
+        {
+          "id": "c",
+          "text": "A cross-encoder with a single output score and a classification head on top"
+        },
+        {
+          "id": "d",
+          "text": "A normalised 384-number vector exactly like the one that MiniLM produces"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The library built a Transformer plus Pooling model (768 numbers, no Normalize step). It works, but the vectors are the weak raw-BERT kind."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "Which pairs scored highest in the lesson's probe?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A sentence and its negation, such as allergic and not allergic (0.907)"
+        },
+        {
+          "id": "b",
+          "text": "A real paraphrase, 'opens at nine' and 'starts trading at 9 am' (0.95)"
+        },
+        {
+          "id": "c",
+          "text": "'The test passed.' and 'The test failed.' with a cosine of 0.99"
+        },
+        {
+          "id": "d",
+          "text": "Two sentences about wholly unrelated topics, at about 0.85 on average"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Negations scored 0.848 to 0.907. A different opening time (0.727) beat a real paraphrase (0.650). The model measures topical closeness."
+    },
+    {
+      "id": "q19",
+      "type": "multiple",
+      "text": "Which statements are supported by the lesson's measurements and sources? Select two.",
+      "options": [
+        {
+          "id": "a",
+          "text": "A cross-encoder cannot precompute a vector per document, because it reads query and document together"
+        },
+        {
+          "id": "b",
+          "text": "Contrastive training makes bi-encoders reliable on negation"
+        },
+        {
+          "id": "c",
+          "text": "The Sentence-BERT paper reports the BERT [CLS] vector at 29.19 average, below averaged GloVe at 61.32"
+        },
+        {
+          "id": "d",
+          "text": "Bi-encoders and cross-encoders always agree on the top 10 of any query"
+        }
+      ],
+      "answer": [
+        "a",
+        "c"
+      ],
+      "explanation": "The cross-encoder needs both texts in one input. Table 1 of the paper gives 29.19 and 61.32. The lesson's probes show negation is not reliably handled, and the two top-10 lists overlapped in 9 of 10 for one query, not always."
+    },
+    {
+      "id": "q20",
+      "type": "truefalse",
+      "text": "A larger network under the pooling layer is enough to make sentence embeddings good.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Raw BERT base is bigger than MiniLM (109,482,240 against 22,713,216 parameters) yet scored 59.32 or lower on STS-B against 86.72, because its objective did not make cosine mean similarity."
+    }
+  ]
+}
