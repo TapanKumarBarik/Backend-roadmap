@@ -1,0 +1,522 @@
+{
+  "title": "GenAI Embeddings 15: IVF, product quantization and other indexes",
+  "topic": "genai",
+  "difficulty": "advanced",
+  "module": "genai/08-embeddings-and-vector-databases/15-ivf-product-quantization-and-other-indexes/README.md",
+  "description": "A hand-worked product quantizer with lookup tables, stdlib PQ, SQ8 and binary toys, FAISS and Qdrant measurements of bytes, recall, re-rank shortlists, IVF training size and centring on a 50,000-record corpus.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does nprobe control in an IVF index?",
+      "options": [
+        {
+          "id": "a",
+          "text": "How many centroids k-means trains when the index is built, before any vector is added"
+        },
+        {
+          "id": "b",
+          "text": "How many of the closest cells have their lists scanned for each query"
+        },
+        {
+          "id": "c",
+          "text": "How many vectors each list is allowed to hold before it is split in two"
+        },
+        {
+          "id": "d",
+          "text": "How many of the best candidates are re-ranked with the exact vectors afterwards"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "nlist is the number of cells; nprobe is how many of them a query scans. Recall and cost both rise with nprobe (0.757 at 8 and 0.914 at 32 for 1,024 lists)."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What happens to an IVF search when nprobe is set equal to nlist?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It scans every list, so the result is the same as an exact search"
+        },
+        {
+          "id": "b",
+          "text": "It skips the centroid comparison and picks the lists at random instead"
+        },
+        {
+          "id": "c",
+          "text": "It returns the same cell for every query because all centroids tie"
+        },
+        {
+          "id": "d",
+          "text": "It is limited to the lists nearest the query, as at any other nprobe value"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "With every cell probed nothing is skipped, so the answer is exact (and the cost is that of a full scan plus the centroid comparison)."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In the hand-built quantizer, vectors a and d got the same table sum (0.18) although their exact distances to the query were 0.04 and 0.24. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Both are the same distance from the query once rounded to one decimal"
+        },
+        {
+          "id": "b",
+          "text": "The tables are built from the stored vectors rather than from the query"
+        },
+        {
+          "id": "c",
+          "text": "The asymmetric distance only compares the first piece of each stored vector"
+        },
+        {
+          "id": "d",
+          "text": "Same code, and the score depends only on the code"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The table sum is a function of the code alone, so two vectors in the same cell cannot be ordered by it. Only a code that differs can separate them."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A 384-dimension float32 vector is cut into 48 pieces with 256 centroids per piece. How many bytes is its PQ code?",
+      "options": [
+        {
+          "id": "a",
+          "text": "48 bytes: one byte for the nearest centroid of each piece"
+        },
+        {
+          "id": "b",
+          "text": "8 bytes: one byte for each group of 48 dimensions in the whole vector"
+        },
+        {
+          "id": "c",
+          "text": "384 bytes: one byte for each original dimension of the vector"
+        },
+        {
+          "id": "d",
+          "text": "256 bytes: one byte for each centroid in a codebook of the index"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "256 centroids need 8 bits, so each of the 48 pieces costs one byte. The float32 vector was 1,536 bytes."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In asymmetric distance computation, what is kept at full precision?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The stored vectors, which are decoded again for every single query"
+        },
+        {
+          "id": "b",
+          "text": "The query, which is compared with the centroids through tables"
+        },
+        {
+          "id": "c",
+          "text": "Both the query and the codes, which are then compared directly"
+        },
+        {
+          "id": "d",
+          "text": "Neither: both sides are reduced to codes before they are compared by a table"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Only the stored side is compressed. The query builds one table per piece (distance to each centroid) and a code's score is a sum of lookups."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In the stdlib toy, recall from the codes alone was 0.516 and recall after re-ranking a shortlist of 50 with exact vectors was 1.000. What does this show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "That re-ranking changes the vectors in the index to match the query"
+        },
+        {
+          "id": "b",
+          "text": "That the codes were wrong and have to be retrained after each query"
+        },
+        {
+          "id": "c",
+          "text": "A coarse score finds a good shortlist, then exact distances order it"
+        },
+        {
+          "id": "d",
+          "text": "That a shortlist of 50 is enough for any collection and any k"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The compressed score is poor at the very top of the list but good at deciding which candidates deserve an exact look. The shortlist size still has to be measured on your data."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How many bytes per vector does an 8-bit scalar quantizer use for 384 dimensions, and what was its recall@10 on the corpus?",
+      "options": [
+        {
+          "id": "a",
+          "text": "96 bytes and a recall of 0.638, about a quarter of the flat size"
+        },
+        {
+          "id": "b",
+          "text": "384 bytes and a recall of 0.991, a quarter of the flat size"
+        },
+        {
+          "id": "c",
+          "text": "48 bytes and a recall of 0.485, one thirty-second of the flat size"
+        },
+        {
+          "id": "d",
+          "text": "768 bytes and a recall of 1.000, half the size of the flat index"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "One byte per dimension is 384 bytes against 1,536, and recall@10 was 0.991 (about a point lost)."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What does a flat float32 index of 100 million 1,536-dimension vectors need, by the formula 4d per vector?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 154 GB, since only the vectors are counted"
+        },
+        {
+          "id": "b",
+          "text": "About 20 GB, as for the IVF-PQ index of the same size"
+        },
+        {
+          "id": "c",
+          "text": "About 61 GB, as for ten million vectors of that size"
+        },
+        {
+          "id": "d",
+          "text": "About 614 GB, before the system or any other data"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "100,000,000 x 1,536 x 4 bytes = 614.4 GB. SQ8 is 153.6 GB and PQ with 192 bytes per vector is 19.2 GB."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "PQ codes for 100 million vectors fit in 19.2 GB. What does a plan that re-ranks the shortlist still have to provide?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nothing more, because the codes can be decoded back into the originals"
+        },
+        {
+          "id": "b",
+          "text": "A second copy of the codes with a different codebook for each query"
+        },
+        {
+          "id": "c",
+          "text": "Room for the exact vectors elsewhere, and a read per candidate"
+        },
+        {
+          "id": "d",
+          "text": "A larger nlist, since re-ranking only works with more cells in the index"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Compression reduces what must sit in RAM. Re-ranking needs the original vectors, so total storage does not fall and the reads per query are an extra cost."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "IVF with PQ codes at nprobe 32 plus a re-rank of 100 reached 0.911, while IVFFlat at nprobe 32 reached 0.914. What does this show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The IVF step limits recall: no neighbour can come from an unscanned list"
+        },
+        {
+          "id": "b",
+          "text": "PQ and flat storage lose the same amount of recall inside the lists"
+        },
+        {
+          "id": "c",
+          "text": "Re-ranking is useless once the lists are compressed with product quantization"
+        },
+        {
+          "id": "d",
+          "text": "A shortlist of 100 is always too small and 1,000 would reach 1.000"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The shortlist comes only from the probed lists. Once it is long enough, the remaining misses are neighbours in lists that were never scanned, so raise nprobe, not the shortlist."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How long a shortlist did the 48-byte PQ scan and the 48-byte sign-bit scan each need to reach recall of about 0.98 or more after re-ranking?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 10 for both, since the top ten are always in the first ten"
+        },
+        {
+          "id": "b",
+          "text": "About 400 for PQ and about 100 for the sign bits, which are more precise"
+        },
+        {
+          "id": "c",
+          "text": "About 100 for PQ (0.989) and about 400 for the sign bits (0.982)"
+        },
+        {
+          "id": "d",
+          "text": "About 1,000 for both, since the shortlist must hold 2% of the corpus"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "PQ climbs fast (0.956 at 50, 0.989 at 100, 0.998 at 200). The sign bits are slower: 0.908 at 100, 0.957 at 200, 0.982 at 400."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "The serialised PQ48 index was 55.9 bytes per vector, not 48. What explains the difference?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Each vector is stored twice, once as a code and once as an id"
+        },
+        {
+          "id": "b",
+          "text": "Shared codebooks of 393,216 bytes spread over the vectors"
+        },
+        {
+          "id": "c",
+          "text": "FAISS pads every code to a multiple of eight bytes in the file"
+        },
+        {
+          "id": "d",
+          "text": "The index keeps a copy of the first 10,000 float vectors for training"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "393,302 bytes of the file were shared tables (about 14% at this size). At 100 million vectors that part is negligible, which is why the per-vector formula is safe to plan with."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "IVF1024 trained on 2,048 sample vectors instead of all 50,000: what was measured?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Several lists stayed empty, so those queries returned nothing at all, and the rest were fine"
+        },
+        {
+          "id": "b",
+          "text": "Recall at nprobe 8 rose to 0.80 because the cells were coarser"
+        },
+        {
+          "id": "c",
+          "text": "The index could not be built, because FAISS needs 39,936 or more training points"
+        },
+        {
+          "id": "d",
+          "text": "Recall at nprobe 8 fell to 0.691 and the largest list grew from 175 to 533"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "FAISS printed a warning but trained anyway. No list was empty; the cost was uneven lists and 6.6 points of recall at nprobe 8, the kind of loss that goes unnoticed."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What precondition does binary (sign-bit) quantization have, and what did the lesson find on the real model?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Values balanced around zero; the model was balanced, and a 0.05 shift cut recall to 0.298"
+        },
+        {
+          "id": "b",
+          "text": "Unit-length vectors only; this model's vectors were not unit length"
+        },
+        {
+          "id": "c",
+          "text": "At least 1,536 dimensions; the 384-dimension model failed on that count"
+        },
+        {
+          "id": "d",
+          "text": "A trained codebook; the sign bits needed k-means with 256 centroids"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A sign bit carries information only if a dimension is positive for about half the vectors. Median share positive was 49.8%, and the 0.05 shift dropped recall from 0.485 to 0.298."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In Qdrant, what did scalar int8 quantization do to recall@10 with and without rescoring in the run of the lesson?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.975 with codes only and 0.995 rescored"
+        },
+        {
+          "id": "b",
+          "text": "0.488 with codes only and 0.855 with rescoring"
+        },
+        {
+          "id": "c",
+          "text": "0.807 with codes only and 0.990 with rescoring"
+        },
+        {
+          "id": "d",
+          "text": "0.995 with codes only and 0.975 with rescoring applied"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Scalar was the gentlest: 0.975 on the codes alone and 0.995 rescored. Binary gave 0.488 and 0.855 to 0.928, and product x16 gave 0.807 and 0.990 to 0.994."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Qdrant took 261 seconds to finish indexing the product-quantized collection against 3 or 4 seconds for the others. What should you take from that?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It trains codebooks, so the cost matters on collections rebuilt often"
+        },
+        {
+          "id": "b",
+          "text": "Product quantization makes the HNSW graph larger, which always slows every build"
+        },
+        {
+          "id": "c",
+          "text": "Scalar and binary quantization skipped the index and only stored the codes"
+        },
+        {
+          "id": "d",
+          "text": "The upload was slower, because product codes are longer than the float vectors"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "PQ needs k-means training over the vectors; scalar and binary only need per-dimension ranges or signs. It is a one-run observation on a busy machine, but the direction matches the 65 seconds FAISS took to train PQ48."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "The FAISS wiki's starting range for nlist is 4*sqrt(N) to 16*sqrt(N). What is it for one million vectors?",
+      "options": [
+        {
+          "id": "a",
+          "text": "250 to 1,000"
+        },
+        {
+          "id": "b",
+          "text": "4,000 to 16,000"
+        },
+        {
+          "id": "c",
+          "text": "40,000 to 160,000"
+        },
+        {
+          "id": "d",
+          "text": "894 to 3,578"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "sqrt(1,000,000) = 1,000, so 4,000 to 16,000. The 894 to 3,578 range is the one for the 50,000-vector corpus."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "Why does the lesson draw no speed ratios from the ms/query column of its FAISS table?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because the column was copied from a vendor benchmark the lesson could not rerun at all"
+        },
+        {
+          "id": "b",
+          "text": "Because timings in FAISS cannot be measured for compressed indexes at all"
+        },
+        {
+          "id": "c",
+          "text": "The machine was shared: the flat scan took 14.4 ms against 6.9 ms in Lesson 13"
+        },
+        {
+          "id": "d",
+          "text": "Because ms/query depends only on recall and not on the type of the index"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Same scan, two different times on a busy machine (and SQ8 came out slower than flat, unexplained), so the column is a rough guide at best. Recall and bytes are deterministic and can be trusted."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "What does the lesson say about the original product quantization paper?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It reproduces the paper's recall table for SIFT1M on this corpus using the same settings"
+        },
+        {
+          "id": "b",
+          "text": "It was read in full and the codebook sizes were taken as given from it"
+        },
+        {
+          "id": "c",
+          "text": "It only cites the paper by title and does not use any of its ideas"
+        },
+        {
+          "id": "d",
+          "text": "Only the citation is given, and the mechanism was checked by running it"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The paper (Jegou, Douze, Schmid, TPAMI 2011) was cited from its record; the pieces, tables and byte counts were verified by running code instead."
+    }
+  ]
+}
