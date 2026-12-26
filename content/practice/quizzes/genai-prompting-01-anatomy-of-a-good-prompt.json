@@ -1,0 +1,488 @@
+{
+  "title": "GenAI Prompting 01: Anatomy of a good prompt",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/07-prompt-engineering/01-anatomy-of-a-good-prompt/README.md",
+  "description": "The five parts of a prompt and the per-request input, a 36-ticket ladder measured on a small model (format rule, fallback, negative-only rule), label probabilities, a position test, token and cost arithmetic and a toy prompt linter.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which statement describes the order of the parts in the lesson's prompt layout?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The input comes first so that the model reads the ticket before the rules"
+        },
+        {
+          "id": "b",
+          "text": "The output format goes first because the first tokens carry the most weight in every model"
+        },
+        {
+          "id": "c",
+          "text": "Parts that are the same for every request come first and the per-request input comes last"
+        },
+        {
+          "id": "d",
+          "text": "The order does not matter because attention treats all positions equally"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Same-for-everyone first, different-per-request last. That order also lets a serving system reuse its stored state for the stable part (Lesson 00)."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the 36-ticket ladder, what did adding the output rule (variant C, 'exactly one of these words and nothing else') change?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Exactly-one-label answers went from 2 of 36 to 36 of 36"
+        },
+        {
+          "id": "b",
+          "text": "In-scope accuracy went from 1 of 24 to 24 of 24"
+        },
+        {
+          "id": "c",
+          "text": "The model began answering OTHER for every out-of-scope ticket"
+        },
+        {
+          "id": "d",
+          "text": "Nothing measurable, since the labels were already in the task line"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Variant B gave 2 of 36 exact labels and C gave 36 of 36. In-scope right was only 1 and then 9 of 24, and OTHER was never produced."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Variant D (output rule plus a fallback) scored 10 of 24 on in-scope tickets and answered LOGIN 34 times out of 36. How should you read the 10 of 24?",
+      "options": [
+        {
+          "id": "a",
+          "text": "As a 42% score, a sound classifier that just needs a larger test set to confirm it"
+        },
+        {
+          "id": "b",
+          "text": "As proof that the fallback sentence clearly improved accuracy over variant C"
+        },
+        {
+          "id": "c",
+          "text": "As evidence that the output rule made the content of the answers worse"
+        },
+        {
+          "id": "d",
+          "text": "Barely above the 8 of 24 of a constant LOGIN answer: the ticket is mostly ignored"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Eight of the 24 in-scope tickets are LOGIN tickets, so a constant LOGIN predictor scores 8 of 24. A format rule fixes the form and does not add capability."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "True or false: with the bare prompt 'Handle this ticket: ...', most of the model's answers were exactly one of the four labels.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "None of the 36 answers was a label (0 of 36). The model wrote apologies and, for the Berlin question, claimed to have an office there."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "With prompts C, D and E, the mean probability of the LOGIN token was 0.746 on out-of-scope tickets and 0.753 on in-scope tickets for prompt C. What does this show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The model is well calibrated because the two numbers are close"
+        },
+        {
+          "id": "b",
+          "text": "The model gives almost the same answer whatever the ticket says, so it is not reading it"
+        },
+        {
+          "id": "c",
+          "text": "The model is equally confident about LOGIN because both kinds of ticket are about login"
+        },
+        {
+          "id": "d",
+          "text": "The probabilities were measured on different models"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A model that read the ticket would put different probability on different labels for tickets of different classes."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What happened to the mean probability of the OTHER token on out-of-scope tickets between prompt C (no fallback) and prompt D (positive fallback)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It went from 0.033 to 0.746"
+        },
+        {
+          "id": "b",
+          "text": "It stayed at 0.000, so the fallback sentence had no effect at all"
+        },
+        {
+          "id": "c",
+          "text": "It went from 0.000 to 0.033"
+        },
+        {
+          "id": "d",
+          "text": "It went from 0.000 to 0.503"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The sentence made OTHER possible (0.033) but far too weak to win against LOGIN at about 0.70."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What did the negative-only rule 'Do not guess a category if the ticket fits none of the three' (prompt E) do to the probability of OTHER and of BILLING on out-of-scope tickets?",
+      "options": [
+        {
+          "id": "a",
+          "text": "OTHER stayed at 0.000 and BILLING rose from 0.156 to 0.241"
+        },
+        {
+          "id": "b",
+          "text": "OTHER rose to 0.5 and BILLING fell to 0.0"
+        },
+        {
+          "id": "c",
+          "text": "OTHER stayed at 0.000 and BILLING fell to 0.100"
+        },
+        {
+          "id": "d",
+          "text": "Both rose, with OTHER at 0.241"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A rule that names no alternative put nothing toward the fallback and, in this run, shifted mass between the real labels."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why does the lesson say to pair every 'do not' with a 'do this instead'?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because models cannot process negation in any prompt, however it is written"
+        },
+        {
+          "id": "b",
+          "text": "A fallback names a token to move toward, a bare prohibition names none"
+        },
+        {
+          "id": "c",
+          "text": "Because the pairing doubles the probability that the model assigns to every label"
+        },
+        {
+          "id": "d",
+          "text": "Because providers reject any prompt that contains a prohibition outright"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The measured effect was small and on one small model; the argument is that a named alternative puts that alternative's token into the prompt."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In the position test with 40 items (about 487 tokens), how many of 20 lists gave the exact code for the first, middle and last item?",
+      "options": [
+        {
+          "id": "a",
+          "text": "20, 20 and 20"
+        },
+        {
+          "id": "b",
+          "text": "10, 15 and 20"
+        },
+        {
+          "id": "c",
+          "text": "15, 18 and 20"
+        },
+        {
+          "id": "d",
+          "text": "20, 15 and 18"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The first item was found in 20 of 20 lists, the middle item (item 20) in 15 and the last in 18."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How does the lesson describe the position result relative to Liu et al. (2023)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Consistent in shape, but at a scale of 20 lists per cell too small to be sure"
+        },
+        {
+          "id": "b",
+          "text": "It replicates the paper exactly and proves the effect for every model"
+        },
+        {
+          "id": "c",
+          "text": "It contradicts the paper because the last item was found less often than the first"
+        },
+        {
+          "id": "d",
+          "text": "It is irrelevant, since the paper tested only short prompts"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The paper's abstract reports best performance at the beginning or end and a drop in the middle. One small model and 20 lists per position cannot confirm it."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Counting tokens with Qwen's tokenizer, the five text parts of the clean prompt came to 64 tokens and the templated prompt to 93. What explains the 29 extra?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The tokenizer adds one padding token after every single word of the prompt"
+        },
+        {
+          "id": "b",
+          "text": "The model adds hidden reasoning tokens to the prompt before it answers"
+        },
+        {
+          "id": "c",
+          "text": "The chat template: a default system prompt, role markers and joining newlines"
+        },
+        {
+          "id": "d",
+          "text": "The ticket text is counted twice by the tokenizer, as input and as output"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Lesson 00 showed that Qwen's template writes a default system prompt when none is given. The framework is part of the prompt."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "The bare prompt generated 76.7 tokens on average (5 of 12 hit the 120-token cap) and the contract prompt 2.1. With a made-up ratio of 4 input tokens per output token, what was the cost ratio, bare to contract?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 0.24, since the contract prompt is longer"
+        },
+        {
+          "id": "b",
+          "text": "About 36, since the answer is 36 times shorter"
+        },
+        {
+          "id": "c",
+          "text": "About 1.0, since both give a correct answer"
+        },
+        {
+          "id": "d",
+          "text": "About 4.12, and a lower bound because of the cap"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "(42.3 + 4 x 76.7) / (76.3 + 4 x 2.1) = 349.1 / 84.7 = 4.12. The bare answers were cut at 120 tokens, so the true bare cost is higher."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "A prompt part adds d input tokens. If one output token costs K input tokens, how many output tokens must it remove per request to pay for itself?",
+      "options": [
+        {
+          "id": "a",
+          "text": "d times K"
+        },
+        {
+          "id": "b",
+          "text": "d divided by K"
+        },
+        {
+          "id": "c",
+          "text": "K divided by d"
+        },
+        {
+          "id": "d",
+          "text": "d plus K"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Added cost is d input-token equivalents and each output token saved is worth K, so the break-even is d / K (34 / 4 = 8.5 for the lesson's prompt)."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "The toy linter flagged 'Do not guess.' and 'Never make things up.' in the messy prompt. Which rule did they break?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Every rule in a prompt must contain at least one number"
+        },
+        {
+          "id": "b",
+          "text": "Rules must be written in capital letters to be read by the model"
+        },
+        {
+          "id": "c",
+          "text": "A negative rule must name an alternative action to take instead"
+        },
+        {
+          "id": "d",
+          "text": "A prompt must never contain the word guess or any of its synonyms"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The linter looks for do not, don't or never without an 'if ... answer/reply/output/return/set/use' alternative on the same line."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "The linter flagged a timestamp in the constraints part of the messy prompt. Why is that a problem?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A value that changes per request near the front breaks stored-prefix reuse"
+        },
+        {
+          "id": "b",
+          "text": "Timestamps are not valid tokens and are dropped by the tokenizer"
+        },
+        {
+          "id": "c",
+          "text": "Models refuse to read any text that contains a date or a time"
+        },
+        {
+          "id": "d",
+          "text": "It makes every answer longer by about four tokens on average"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Lesson 00: reuse stops at the first differing block, so per-request values belong after the static parts."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "A team's prompt returns a clean label on every request, and 90% of the labels are the same. What is the first check from the lesson?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Lower the temperature to zero so that the answers become more varied"
+        },
+        {
+          "id": "b",
+          "text": "Add an extra role line"
+        },
+        {
+          "id": "c",
+          "text": "Shorten the labels to one letter"
+        },
+        {
+          "id": "d",
+          "text": "Compare the score with a constant predictor and the output spread with the gold spread"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Parsing proves the format, not the content. A constant predictor and the label distribution reveal a model that is not reading the input."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "What should happen before you keep a new sentence in a prompt, according to the lesson?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Ask colleagues whether the sentence reads well and sounds professional"
+        },
+        {
+          "id": "b",
+          "text": "Score a fixed labelled set with and without it, keep it if a number beats the noise"
+        },
+        {
+          "id": "c",
+          "text": "Check that it makes the prompt longer, because longer prompts always help"
+        },
+        {
+          "id": "d",
+          "text": "Confirm that it uses a polite tone, because politeness raises accuracy"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Every part is a hypothesis about a probability. Differences of a ticket or two out of 24 are within what the wording alone can move."
+    },
+    {
+      "id": "q18",
+      "type": "multiple",
+      "text": "Which statements are supported by the lesson's runs? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "The output rule changed how many answers were valid labels far more than any later part did"
+        },
+        {
+          "id": "b",
+          "text": "The fallback sentence made the model answer OTHER for most out-of-scope tickets"
+        },
+        {
+          "id": "c",
+          "text": "The positive fallback made the OTHER token more probable than the negative-only rule did"
+        },
+        {
+          "id": "d",
+          "text": "The measurements show that a role line improves accuracy"
+        }
+      ],
+      "answer": [
+        "a",
+        "c"
+      ],
+      "explanation": "C went from 2 to 36 of 36 valid labels. D raised OTHER from 0.000 to 0.033 while E left it at 0.000. OTHER was never the answer in 12 out-of-scope tickets, and no role-only variant was run."
+    }
+  ]
+}
