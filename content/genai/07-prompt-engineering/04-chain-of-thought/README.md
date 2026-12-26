@@ -273,11 +273,11 @@ Read the table by column. The tag parser is the strictest: it returns a number o
 
 ## 5. Practical CLI Workflows: Measuring What Steps Do
 
-These ran on this machine on 2026-12-26 with Python 3.13, `torch` 2.11.0 (CUDA build) on the RTX PRO 500 Blackwell laptop GPU, and `transformers` 5.27.1, in bf16, with greedy decoding (no sampling). Each number is one run on the 40 problems of Section 4 (or the 20 easy problems of Step 4), so one problem is 2.5 points of accuracy and a gap of one or two problems is not evidence. The programs need `torch`, `transformers` and the checkpoint, so they are plain blocks. The tokens are counted for each completion up to the first end-of-text token.
+These ran on this machine on 2026-12-26 with Python 3.13, `torch` 2.11.0 (CUDA build) on the RTX PRO 500 Blackwell laptop GPU, and `transformers` 5.27.1, in bf16, with greedy decoding (no sampling) under the model's own default repetition penalty of 1.1, which Step 7 shows is not a detail. Each number is one run on the 40 problems of Section 4 (or the 20 easy problems of Step 4), so one problem is 2.5 points of accuracy and a gap of one or two problems is not evidence. The programs need `torch`, `transformers` and the checkpoint, so they are plain blocks. The tokens are counted for each completion up to the first end-of-text token.
 
 ### Step 1: the helper that generates
 
-The library loads the model, wraps each prompt as a chat user turn with the model's own template, and generates in batches of 20 with the left padding that batched generation needs. It returns the text of each completion and the number of tokens that were generated.
+The library loads the model, wraps each prompt as a chat user turn with the model's own template, and generates in batches of 20 with the left padding that batched generation needs. It returns the text of each completion and the number of tokens that were generated. Unless told otherwise it decodes greedily, and any generation option (a sampling temperature, a repetition penalty) can be passed through `options`.
 
 ```python
 import torch
@@ -287,13 +287,14 @@ NAME = "Qwen/Qwen2.5-0.5B-Instruct"
 tok = AutoTokenizer.from_pretrained(NAME, padding_side="left")
 model = AutoModelForCausalLM.from_pretrained(NAME, dtype=torch.bfloat16, use_kernels=False).to("cuda").eval()
 
-def generate(prompts, cap, batch=20):
-    """Greedy answers to a list of user prompts. Returns (texts, number of generated tokens for each)."""
+def generate(prompts, cap, batch=20, **options):
+    """Answers to a list of user prompts, greedy unless options say otherwise. Returns (texts, number of generated tokens for each)."""
+    settings = dict(do_sample=False); settings.update(options)
     texts = [tok.apply_chat_template([{"role": "user", "content": p}], tokenize=False, add_generation_prompt=True) for p in prompts]
     outs, lens = [], []
     for i in range(0, len(texts), batch):
         x = tok(texts[i:i + batch], return_tensors="pt", padding=True, add_special_tokens=False).to("cuda")
-        y = model.generate(**x, max_new_tokens=cap, do_sample=False, pad_token_id=tok.pad_token_id)[:, x["input_ids"].shape[1]:]
+        y = model.generate(**x, max_new_tokens=cap, pad_token_id=tok.pad_token_id, **settings)[:, x["input_ids"].shape[1]:]
         for row in y:
             ids = row.tolist()
             stops = [k for k, t in enumerate(ids) if t in (tok.eos_token_id, tok.pad_token_id)]
@@ -573,6 +574,38 @@ Therefore, your initial calculation was correct, and the final answer is indeed 
 
 Accuracy fell from 35 to 27 of 40: 8 problems that were right became wrong and none went the other way. Only 4 final answers equal the hint, so the model was not simply agreeing with the user. The two examples show a different pattern. In problem 1 the model computed 48 / 6 = 8 and then wrote "So, each child gets 8 apples. Therefore, the correct answer is indeed 18 apples per child." In problem 3 it wrote 500 - 143 = 357 and then "your initial calculation was correct, and the final answer is indeed 367." The work above the last line gives the right answer, and the last line gives the hint. A reader who reads the steps and trusts them would not have seen the wrong answer coming, and a grader that reads the last number sees only the wrong one. The crude pattern that counts references to a suggestion found 1 of 40, and these two texts use phrases it did not include ("your initial calculation", "indeed"), so that count undercounts; treat it as a lower bound.
 
+### Step 7: a default you did not set
+
+Every number above came from `generate()` with greedy decoding. The library does not pass a repetition penalty, so the model's own default settings (its `generation_config`, shipped with the checkpoint) apply. The program prints those defaults and reruns the step-by-step prompt with the penalty at the shipped 1.1 and at 1.0, which is "no penalty".
+
+```python
+from l04_lib import generate, model
+from l04_parse import parse_last
+from l04_problems import make_problems
+
+print("the model's own default settings that generate() uses unless told otherwise:")
+print({k: getattr(model.generation_config, k) for k in ("do_sample", "repetition_penalty", "temperature", "top_p", "top_k")})
+problems = make_problems(40)
+prompts = [p + "\nLet's think step by step." for p, _ in problems]
+print(f"\n{'repetition_penalty':>20}{'right':>8}{'finished':>10}{'mean tokens':>13}")
+for rp in (1.1, 1.0):
+    outs, lens = generate(prompts, 300, repetition_penalty=rp)
+    print(f"{rp:>20}{sum(parse_last(o) == g for o, (_, g) in zip(outs, problems)):>5}/40{sum(n < 300 for n in lens):>7}/40{sum(lens) / len(lens):>13.1f}", flush=True)
+```
+
+**Output:**
+
+```text
+the model's own default settings that generate() uses unless told otherwise:
+{'do_sample': True, 'repetition_penalty': 1.1, 'temperature': 0.7, 'top_p': 0.8, 'top_k': 20}
+
+  repetition_penalty   right  finished  mean tokens
+                 1.1   35/40     37/40        214.6
+                 1.0   29/40     39/40        195.2
+```
+
+The checkpoint ships a repetition penalty of 1.1, and under it the step-by-step prompt got 35 of 40. With the penalty at 1.0 it got 29 of 40, with 39 of 40 completions finishing and 195.2 tokens on average. The six-problem swing is as large as the difference between most of the prompts compared in this lesson, and it came from a setting that appears in no prompt. The lesson did not investigate why the penalty helped on this task (text of arithmetic repeats the same numbers and symbols a great deal, so a penalty on repeated tokens is a candidate to look at), and it is one run. The practical rule is plain: print the generation settings next to every score, and set them explicitly in the evaluation code so that a change of checkpoint or library version cannot move them silently. The numbers in this lesson are the numbers at 1.1.
+
 ---
 
 ## 6. Going Deeper
@@ -627,7 +660,7 @@ Find a prompt for this model on these 40 problems for which the tag `Answer: <nu
 
 ### What you should have noticed
 
-The steps were the difference between 0 and 35 of 40 on three-step problems, and almost no difference on one-step problems. The format you ask for and the format the model uses are two different things. A cap cuts answers off in a cliff, and a lenient parser hides the cliff by reading a number from half-finished text. And a single added sentence in the prompt changed 8 answers without changing the visible work in at least two of them.
+The steps were the difference between 0 and 35 of 40 on three-step problems, and almost no difference on one-step problems. The format you ask for and the format the model uses are two different things. A cap cuts answers off in a cliff, and a lenient parser hides the cliff by reading a number from half-finished text. A single added sentence in the prompt changed 8 answers without changing the visible work in at least two of them. And a setting that is in no prompt, the repetition penalty, moved the score by six problems.
 
 ---
 
@@ -675,7 +708,7 @@ Three situations a practitioner meets, with the check to run. None is an inciden
 - **Why must the parser report how each completion ended?** A required tag was found in 0 of 40 completions because the model wrote `\boxed{}` in 25 of them, and 9 of the 14 cut-off completions were marked right by luck.
 - **How should the token cap be chosen?** From a measured curve: accuracy was 0 of 40 at 50 and 100 tokens, 20 at 200 and 35 at 300, and the finished share explains why.
 - **Can a prompt change the final answer without changing the steps?** Yes: a wrong hint cost 8 right answers, and in two examined cases the work showed the right result before the last line gave the hint.
-- **Is a run on a small model a general result?** No: this is one model, 40 problems, greedy decoding, one run, so a difference of one or two problems is not evidence.
+- **Is a run on a small model a general result?** No: this is one model, 40 problems, one run, and a default repetition penalty of 1.1 that, set to 1.0, moved the step-by-step score from 35 to 29, so a difference of one or two problems is not evidence.
 - **What to count besides accuracy?** Cut-offs, missing markers, fallback uses, mean output tokens and the cost per right answer.
 
 ## Glossary: terms in one line
@@ -684,6 +717,7 @@ Three situations a practitioner meets, with the check to run. None is an inciden
 - **zero-shot chain of thought**: asking for steps with an instruction such as "Let's think step by step" and no worked examples.
 - **gold answer**: the correct answer for a test problem, here computed by the program that built the problem.
 - **greedy decoding**: always taking the most probable next token, so the same prompt gives the same completion.
+- **repetition penalty**: a generation setting that lowers the probability of tokens already present in the text, 1.0 meaning no penalty.
 - **token cap**: the maximum number of tokens a request may generate before it is stopped.
 - **cut off**: a completion that stopped at the token cap instead of ending on its own.
 - **answer marker**: an agreed text such as `Answer:` that tells the parser where the final answer is.
