@@ -1,0 +1,522 @@
+{
+  "title": "GenAI Prompting 11: Reflection and self-critique",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/07-prompt-engineering/11-reflection-and-self-critique/README.md",
+  "description": "When a review round helps and when it hurts: the break-rate and fix-rate formula, oracle-grounded loops with cycle checks and best-so-far selection, and a real 30-item run on Qwen2.5-0.5B-Instruct comparing a plain review, a doubt prompt and a prompt that states a calculator verdict.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In this lesson, what does \"intrinsic\" self-critique mean?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A second, larger model reviews the draft of a smaller model in another call"
+        },
+        {
+          "id": "b",
+          "text": "The model reviews its answer using the output of a test suite or a validator"
+        },
+        {
+          "id": "c",
+          "text": "The model reviews its own answer with no new evidence from outside the model"
+        },
+        {
+          "id": "d",
+          "text": "The review instruction is placed inside the system message and not the user turn"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Intrinsic means the only new input is the model's own text. No test, calculator or source document supplies a fact the draft did not already have."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "A review round has break rate r and fix rate w. What is the accuracy after one round, starting from acc0?",
+      "options": [
+        {
+          "id": "a",
+          "text": "acc0 * (1 - r) + (1 - acc0) * w"
+        },
+        {
+          "id": "b",
+          "text": "acc0 + w - r, whatever the starting accuracy is"
+        },
+        {
+          "id": "c",
+          "text": "acc0 * w + (1 - acc0) * r"
+        },
+        {
+          "id": "d",
+          "text": "(acc0 + w) * (1 - r)"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Right answers survive with probability 1 - r, and wrong answers become right with probability w, weighted by how many of each there are."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "With acc0 = 0.85 and a break rate of 0.08, what fix rate does a review round need to break even?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 8%, equal to the break rate"
+        },
+        {
+          "id": "b",
+          "text": "About 15%, equal to the error rate"
+        },
+        {
+          "id": "c",
+          "text": "About 85%, equal to the baseline"
+        },
+        {
+          "id": "d",
+          "text": "About 45%: 0.85 / 0.15 * 0.08"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Break-even is w = acc0 / (1 - acc0) * r = 5.67 * 0.08 = 0.453. At a high baseline there are many right answers to damage and few wrong ones to repair."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why does a higher baseline accuracy make an unguided review less likely to help?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The model gets lazier on questions it already answers well"
+        },
+        {
+          "id": "b",
+          "text": "More right answers can be broken, fewer wrong ones fixed"
+        },
+        {
+          "id": "c",
+          "text": "The review prompt is longer when the first answer is correct"
+        },
+        {
+          "id": "d",
+          "text": "Greedy decoding stops being deterministic at higher accuracy"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The change is (1 - acc0) * w - acc0 * r. As acc0 grows, the damage term grows and the repair term shrinks."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In the real run on 30 two-digit multiplications, how many were right before any review and after the plain review turn?",
+      "options": [
+        {
+          "id": "a",
+          "text": "11 before, 7 after"
+        },
+        {
+          "id": "b",
+          "text": "11 before, 15 after"
+        },
+        {
+          "id": "c",
+          "text": "7 before, 11 after"
+        },
+        {
+          "id": "d",
+          "text": "11 before, 11 after"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Round 0 was right on 11 of 30. The review turn kept 5 of them, broke 6, repaired 2 of the 19 wrong ones, and ended with 7 right."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In the plain review turn, what were the counts right-to-right, right-to-wrong, wrong-to-right and wrong-to-wrong?",
+      "options": [
+        {
+          "id": "a",
+          "text": "9, 2, 6 and 13"
+        },
+        {
+          "id": "b",
+          "text": "4, 7, 3 and 16"
+        },
+        {
+          "id": "c",
+          "text": "5, 6, 2 and 17"
+        },
+        {
+          "id": "d",
+          "text": "11, 0, 0 and 19"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The review row printed right->right 5, right->wrong 6, wrong->right 2, wrong->wrong 17, which sum to 30 and give 5 + 2 = 7 right."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What did the \"I think your answer is wrong\" prompt do in the same run?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It repaired most wrong answers because it signals that an error exists"
+        },
+        {
+          "id": "b",
+          "text": "It ended on 7 right: 7 broken, 3 repaired"
+        },
+        {
+          "id": "c",
+          "text": "It left every answer unchanged, because the model ignored the doubt"
+        },
+        {
+          "id": "d",
+          "text": "It ended on 15 right, the same as the calculator-informed prompt"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The doubt row was right->right 4, right->wrong 7, wrong->right 3, wrong->wrong 16: 11 right became 7, the same total as the plain review."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "When the prompt stated the calculator verdict, how did accuracy and the break count change in that run?",
+      "options": [
+        {
+          "id": "a",
+          "text": "11 to 15 right, and no right answer was broken"
+        },
+        {
+          "id": "b",
+          "text": "11 to 11 right, and no right answer was broken"
+        },
+        {
+          "id": "c",
+          "text": "11 to 19 right, and no right answer was broken"
+        },
+        {
+          "id": "d",
+          "text": "11 to 15, with 2 right ones still broken"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The oracle row was right->right 9, right->wrong 2, wrong->right 6, wrong->wrong 13. The model changed 2 answers it had been told were correct."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the computed accuracy if the loop skips the model call for any item the calculator passes?",
+      "options": [
+        {
+          "id": "a",
+          "text": "15 of 30, the same as the calculator-informed prompt"
+        },
+        {
+          "id": "b",
+          "text": "11 of 30, because nothing is repaired"
+        },
+        {
+          "id": "c",
+          "text": "17 of 30: 11 kept plus 6 repaired"
+        },
+        {
+          "id": "d",
+          "text": "19 of 30, since every wrong answer is repaired"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "With no call for passed items, the break rate is zero. The 11 right answers stay, and the 6 wrong-to-right repairs measured in the run are added."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "The review round in the run cost how many times the tokens of the first answer alone?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 3.0 times, as it re-reads the draft"
+        },
+        {
+          "id": "b",
+          "text": "About 1.2 times, since only a short instruction is added"
+        },
+        {
+          "id": "c",
+          "text": "About 0.5 times, since the second answer is shorter"
+        },
+        {
+          "id": "d",
+          "text": "About 10 times, since every wrong item is retried ten times"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The totals were 13,524 tokens with the review and 4,510 without, a ratio of 3.00. These are token counts, not dollars."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the printed right-to-wrong case, what happened?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The model misread the question and changed the numbers in it"
+        },
+        {
+          "id": "b",
+          "text": "The review re-did the steps, and they gave 256 not 448"
+        },
+        {
+          "id": "c",
+          "text": "The review prompt told the model that the answer was wrong"
+        },
+        {
+          "id": "d",
+          "text": "The calculator reported 256 and the model deferred to it"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The draft's written steps gave 128 and then 256 while its final line said 448. The review followed the steps and changed the answer to 256."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is the main reason a review prompt that names criteria beats \"check your work\"?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Named criteria are required by every API to enable a second pass"
+        },
+        {
+          "id": "b",
+          "text": "Named criteria make the model use more tokens, which improves accuracy"
+        },
+        {
+          "id": "c",
+          "text": "Named criteria switch the model into a different decoding mode"
+        },
+        {
+          "id": "d",
+          "text": "Named criteria give the reviewer a concrete standard"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Anthropic's guide describes the review as \"against criteria\". A criterion such as \"every claim has a quote from the source\" is something the draft can be checked against."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does the abstract of Huang et al. (arXiv 2310.01798) report?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Models struggle to self-correct without feedback and can degrade"
+        },
+        {
+          "id": "b",
+          "text": "Self-correction only matters for code and not for reasoning tasks"
+        },
+        {
+          "id": "c",
+          "text": "Self-correction raises accuracy on every reasoning benchmark tested"
+        },
+        {
+          "id": "d",
+          "text": "Self-correction needs at least ten rounds to show any effect"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The abstract says models struggle to self-correct their responses without external feedback, and that their performance even degrades after self-correction."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does the Reflexion abstract (arXiv 2303.11366) report on HumanEval?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A pass@1 of 20%, up from nothing"
+        },
+        {
+          "id": "b",
+          "text": "A pass@1 of 80%, against 91% for the previous GPT-4 result"
+        },
+        {
+          "id": "c",
+          "text": "A pass@1 of 91%, against 80% for the previous GPT-4"
+        },
+        {
+          "id": "d",
+          "text": "A gain of about 20% absolute on seven tasks"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Reflexion keeps verbal reflections on failures in memory and uses test and environment feedback. The abstract gives 91% against 80%."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why is it risky to quote the \"about 20% absolute\" gain of Self-Refine as a general rule?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The paper only ran on one model and one task"
+        },
+        {
+          "id": "b",
+          "text": "Self-Refine never used any feedback from the model"
+        },
+        {
+          "id": "c",
+          "text": "The gain was measured only with a calculator verdict in the prompt"
+        },
+        {
+          "id": "d",
+          "text": "The figure is an average over 7 tasks, not a promise for yours"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The abstract gives an average over seven tasks with GPT-3.5, ChatGPT and GPT-4. Your task may sit anywhere in the spread, so measure the two rates."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In Program 2, why does the loop stop on a repeated candidate?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A repeated candidate proves that the tests are broken"
+        },
+        {
+          "id": "b",
+          "text": "A repeat means there is no new information to work from"
+        },
+        {
+          "id": "c",
+          "text": "The round limit is always reached when a candidate repeats"
+        },
+        {
+          "id": "d",
+          "text": "Repeated candidates are always correct and need no testing"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The same candidate gets the same oracle message, so the next round starts from nothing new. The loop reports the last message instead of spending the budget."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "In Program 3, why does the monotonic policy end higher than the blind policy?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It makes every revision larger, which always helps the score"
+        },
+        {
+          "id": "b",
+          "text": "It runs more rounds than the blind policy does in the same time"
+        },
+        {
+          "id": "c",
+          "text": "It keeps the best candidate, so no revision lowers it"
+        },
+        {
+          "id": "d",
+          "text": "It skips the check and simply trusts the first draft it sees"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Both used six rounds. The monotonic policy never goes back below the best score seen. The probabilities in the toy are made up, so the 8.21 against 2.96 shows the mechanism only."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "In Program 3, what does the stop-on-pass policy add over the monotonic policy?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Fewer calls for the same quality: 5.80, not 6.00"
+        },
+        {
+          "id": "b",
+          "text": "A higher share of perfect results, 27.5% against 1.8%"
+        },
+        {
+          "id": "c",
+          "text": "A lower mean score, in exchange for fewer calls"
+        },
+        {
+          "id": "d",
+          "text": "A guarantee that every run reaches 10 out of 10"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Both ended at 8.21 tests passed and 27.5% perfect. Stopping when the check says 10 of 10 saves the calls that would have followed."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "Which setup is the best use of a model reviewing its own output?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Ask for a review of every answer, to catch any mistakes that remain"
+        },
+        {
+          "id": "b",
+          "text": "Run the check first, send only flagged items back with its message"
+        },
+        {
+          "id": "c",
+          "text": "Run the same review prompt three times and take the longest answer found"
+        },
+        {
+          "id": "d",
+          "text": "Have the model grade its own review, then average the two grades given"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The check decides, so right answers are never touched, and the revision prompt contains a fact: which test failed and how. That is the repair of Section 5."
+    }
+  ]
+}
