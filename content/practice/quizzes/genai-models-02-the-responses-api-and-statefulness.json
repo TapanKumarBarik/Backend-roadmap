@@ -1,0 +1,516 @@
+{
+  "title": "GenAI Models 02: The Responses API and statefulness",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/06-openai-and-the-model-landscape/02-the-responses-api-and-statefulness/README.md",
+  "description": "Items instead of choices, the three ways to hold a conversation (client-held, previous_response_id, conversation objects) measured in tokens and bytes, instructions that are not carried over, the 30-day storage window and store false, truncation auto or disabled, incomplete responses and reasoning items, and a stand-in server with the official SDK.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In the lesson's four-turn conversation, how many input tokens did turn 4 report in client-held, chained and conversation modes?",
+      "options": [
+        {
+          "id": "a",
+          "text": "53 in all three modes, because the model reads the same context in each"
+        },
+        {
+          "id": "b",
+          "text": "53 client-held, but only 9 chained and 9 for the conversation, since the server already has the rest"
+        },
+        {
+          "id": "c",
+          "text": "9 in all three modes, since only the newest message is new text for the model"
+        },
+        {
+          "id": "d",
+          "text": "53 client-held, 29 chained and 11 for the conversation, since each mode trims differently"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The conversation-state guide says all previous input tokens in a chain are billed as input. Over four turns the three modes billed 11, 29, 42 and 53."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does `previous_response_id` change compared with client-held history?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It removes the earlier messages from the bill, which cuts the cost of long chats by a large factor"
+        },
+        {
+          "id": "b",
+          "text": "It makes the model remember earlier turns without reading them again, through a memory of its own"
+        },
+        {
+          "id": "c",
+          "text": "It guarantees that the conversation is kept for ever on the provider's servers, whatever `store` says"
+        },
+        {
+          "id": "d",
+          "text": "It shrinks the request and leaves the tokens unchanged"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "In the run, the chained body stayed near 100 bytes while the client-held body grew from 126 to 531 bytes. The tokens billed were identical."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Turn 1 was sent with `instructions` set to 'Reply in capitals.'. Turn 2 is chained with `previous_response_id` and has no instructions. How does the reply to turn 2 look?",
+      "options": [
+        {
+          "id": "a",
+          "text": "In capitals, because the instructions of the first response are inherited by the chain"
+        },
+        {
+          "id": "b",
+          "text": "In normal case, because instructions apply only to the request that includes them"
+        },
+        {
+          "id": "c",
+          "text": "It fails with a 400, because a chained request must repeat the instructions"
+        },
+        {
+          "id": "d",
+          "text": "In capitals only if the first response was stored with `store` set to true"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The SDK's description says the instructions of a previous response are not carried over. A `developer` message in the first input does stay in the chained history."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Where should a rule that must persist across a chained conversation go?",
+      "options": [
+        {
+          "id": "a",
+          "text": "In top-level `instructions` on the first request only, since the chain inherits them afterwards"
+        },
+        {
+          "id": "b",
+          "text": "In the `metadata` field of the first request, which the model reads on every later turn"
+        },
+        {
+          "id": "c",
+          "text": "In a `developer` message, or in `instructions` sent every time"
+        },
+        {
+          "id": "d",
+          "text": "In the `user` field of the request, which the provider stores together with the chain"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The guide says the developer message in the first input remains in the chained history, and the instructions apply only to the request that includes them."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is the default of `store` in the Responses API, according to the SDK's description?",
+      "options": [
+        {
+          "id": "a",
+          "text": "False, so that nothing is saved on the provider's side unless you ask for it explicitly"
+        },
+        {
+          "id": "b",
+          "text": "False for new organizations, which are opted out, and true for older ones"
+        },
+        {
+          "id": "c",
+          "text": "It has no default, and the request fails with a 400 when it is missing"
+        },
+        {
+          "id": "d",
+          "text": "True when omitted, kept for at least 30 days"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The migration guide also says that the Responses API stores responses by default, whereas Chat Completions depends on the project's logging setting."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "A stored response is chained from 45 days after it was created, in the lesson's stand-in. What should a real application have in place?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Its own transcript, to rebuild from"
+        },
+        {
+          "id": "b",
+          "text": "A larger `max_output_tokens`, so that the older context fits in the reply of the next turn"
+        },
+        {
+          "id": "c",
+          "text": "A longer API key lifetime, since the key of a chain expires together with the chain"
+        },
+        {
+          "id": "d",
+          "text": "A call to the cancel endpoint, which refreshes the stored response for another 30 days"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The guide says responses are saved for 30 days by default (at least 30 days per the SDK). The 404 and its code in the stand-in are its own choice, so the client should handle the status."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What happens when you chain from a response that was created with `store` set to false?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The chain works, because the context is still in the model's own cache"
+        },
+        {
+          "id": "b",
+          "text": "The chain works only within the first hour after the response was created"
+        },
+        {
+          "id": "c",
+          "text": "Nothing was saved, so there is no link to load"
+        },
+        {
+          "id": "d",
+          "text": "The provider asks for the full history to be resent as a 202 follow-up request"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A response that was not saved cannot be a link in a chain. The exact error code of a real service is not in the pages read for the lesson."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which statement about `previous_response_id` and `conversation` is correct?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They can be sent together if the ids come from the same chain of responses"
+        },
+        {
+          "id": "b",
+          "text": "`conversation` silently overrides `previous_response_id` whenever both are present"
+        },
+        {
+          "id": "c",
+          "text": "`previous_response_id` cannot be used with `conversation`"
+        },
+        {
+          "id": "d",
+          "text": "Either one makes `store` false for that request automatically, whatever you send"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The SDK's description of `previous_response_id` says it cannot be used together with `conversation`. The stand-in answers 400 with the `param` set to `previous_response_id`."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "On a small context window, `truncation` is `disabled` for turn 3 and fails, while `auto` gives 31 input tokens instead of 42. What was dropped?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The latest user message, because the newest item is trimmed first to make room"
+        },
+        {
+          "id": "b",
+          "text": "The system instructions, because they are always trimmed away before the history is"
+        },
+        {
+          "id": "c",
+          "text": "Nothing at all, since 31 is the exact token count of the whole conversation"
+        },
+        {
+          "id": "d",
+          "text": "The first user message, since the beginning goes first"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The SDK says `auto` drops items from the beginning of the conversation, and `disabled` fails with a 400. The 11 missing tokens were exactly the first user message."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does a reasoning model add to `output` that an ordinary model does not?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A `reasoning` item before the message"
+        },
+        {
+          "id": "b",
+          "text": "A second `message` item holding the model's own confidence score for the answer"
+        },
+        {
+          "id": "c",
+          "text": "A `choices` array that replaces `output` for every reasoning model"
+        },
+        {
+          "id": "d",
+          "text": "A separate response object that must be fetched afterwards with a GET"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "In the run the items were ['reasoning', 'message']. `output_text` still returns only the message text, and `output[0]` is no longer the message."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does the SDK's `output_text` helper do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It returns the first item of `output`, whatever its type, as a string"
+        },
+        {
+          "id": "b",
+          "text": "It joins the text of the message items, or returns an empty string"
+        },
+        {
+          "id": "c",
+          "text": "It calls the server again to render the answer as plain text without markup"
+        },
+        {
+          "id": "d",
+          "text": "It returns the reasoning summary whenever the model produced one"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "That is its implementation in the package read for the lesson. It is why the helper survives a reasoning item in front of the message."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "A response has status `incomplete` and `incomplete_details` with the reason `max_output_tokens`. What does that correspond to in Chat Completions?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A `finish_reason` of `stop`"
+        },
+        {
+          "id": "b",
+          "text": "A `finish_reason` of `length`"
+        },
+        {
+          "id": "c",
+          "text": "A 429 with `credit_balance_exhausted`"
+        },
+        {
+          "id": "d",
+          "text": "A `finish_reason` of `content_filter`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The cap was reached and the text is cut. The SDK says `max_output_tokens` includes reasoning tokens as well as visible output."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which parameter of Chat Completions has no counterpart in the Responses API, according to the migration guide?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`temperature`, which is dropped from the Responses API"
+        },
+        {
+          "id": "b",
+          "text": "`stop`"
+        },
+        {
+          "id": "c",
+          "text": "`n`, since only one generation is returned"
+        },
+        {
+          "id": "d",
+          "text": "`seed`"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The guide says the Responses API omits `n` and returns only one generation. The SDK signature printed in the lesson has neither `n` nor `messages`."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Where do structured-output settings go in the Responses API?",
+      "options": [
+        {
+          "id": "a",
+          "text": "In `response_format`, as in Chat Completions"
+        },
+        {
+          "id": "b",
+          "text": "In `text.format`, instead of `response_format`"
+        },
+        {
+          "id": "c",
+          "text": "In `instructions`, as a JSON schema string"
+        },
+        {
+          "id": "d",
+          "text": "In `metadata`, as a schema reference"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The migration guide says: instead of `response_format`, use `text.format` in Responses."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "A team sets `store` to false and keeps only the message text of each reasoning-model answer. Multi-turn quality drops. What does the lesson advise?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Raise `temperature`, since the lost reasoning is made up for by more randomness"
+        },
+        {
+          "id": "b",
+          "text": "Switch to `n` above 1, so that the model can reuse the other choices it made"
+        },
+        {
+          "id": "c",
+          "text": "Replay the full `output` array and request `reasoning.encrypted_content`"
+        },
+        {
+          "id": "d",
+          "text": "Set `truncation` to `auto`, so that the old reasoning is dropped from the input"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The guide says to preserve every item in the output array for reasoning models, and the SDK describes `reasoning.encrypted_content` as enabling reasoning items to be used statelessly."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which is the best reason to keep the conversation client-held in a new application?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is the only way to be billed fewer input tokens on a long conversation"
+        },
+        {
+          "id": "b",
+          "text": "It lets you edit and audit the history and switch providers"
+        },
+        {
+          "id": "c",
+          "text": "It is faster for every request, because the request body is smaller than the others"
+        },
+        {
+          "id": "d",
+          "text": "It is the only way to use reasoning models, which need the history on the client"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Client-held history is the largest request but the only copy that survives the retention window, a model change and a provider change. Billing is the same in all modes."
+    },
+    {
+      "id": "q17",
+      "type": "multiple",
+      "text": "Which of these are true of the Responses API's usage object in the lesson? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "It reports `input_tokens` and `output_tokens`, not `prompt_tokens` and `completion_tokens`"
+        },
+        {
+          "id": "b",
+          "text": "`output_tokens_details.reasoning_tokens` reports the tokens spent on reasoning"
+        },
+        {
+          "id": "c",
+          "text": "`input_tokens_details.cached_tokens` reports tokens retrieved from the cache"
+        },
+        {
+          "id": "d",
+          "text": "It reports a `cost_usd` field with the price of the call"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "c"
+      ],
+      "explanation": "The SDK's `ResponseUsage` has input, output and total tokens with details. It has no price field: cost is computed from a price table."
+    },
+    {
+      "id": "q18",
+      "type": "truefalse",
+      "text": "True or false: the migration guide says that Chat Completions is deprecated and will stop working.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "The guide says Chat Completions remains supported and that Responses is recommended for all new projects."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "In the lesson, what did the SDK-introspection step check, and why is it useful?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The price of each model, so that cost can be computed offline for the whole month"
+        },
+        {
+          "id": "b",
+          "text": "The latency of the stand-in server, so that realistic timeouts can be set"
+        },
+        {
+          "id": "c",
+          "text": "The installed version's parameters and statuses"
+        },
+        {
+          "id": "d",
+          "text": "The list of models your key can use, to pick a sensible default"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The program printed 35 parameters, the six status values and the state parameters, and showed that `n` and `messages` are not parameters."
+    }
+  ]
+}
