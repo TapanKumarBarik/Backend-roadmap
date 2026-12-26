@@ -1,0 +1,549 @@
+{
+  "title": "GenAI Prompting 06: System prompts and personas",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/07-prompt-engineering/06-system-prompts-and-personas/README.md",
+  "description": "What a system message is to the model, five real chat templates, static prefixes and prefix-cache reuse, a system-prompt linter, and small measurements on Qwen2.5-0.5B-Instruct: format-rule placement, personas on arithmetic, a told secret and an instruction hidden in a customer note.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is a system message to the model itself?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A separate input channel read by a different part of the network than the user text, which is why it outranks it"
+        },
+        {
+          "id": "b",
+          "text": "A role-marked stretch at the start of one flat token sequence, built by the chat template"
+        },
+        {
+          "id": "c",
+          "text": "A hard-coded filter that runs before the model and removes any user text that contradicts the developer"
+        },
+        {
+          "id": "d",
+          "text": "A configuration file loaded once per session and kept outside the context window"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The API shows a list of messages, but a chat template turns it into one string with marker tokens and the tokenizer turns that into one sequence. Whatever authority the system slot has comes from training."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In Section 5, step 1, what did the Qwen2.5 template do when only a user message was given?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It raised an error because the Qwen template requires a system message to be present in every request"
+        },
+        {
+          "id": "b",
+          "text": "It left the system slot empty and began directly with the user marker"
+        },
+        {
+          "id": "c",
+          "text": "It moved the user text into a system block so that the model would have some instructions"
+        },
+        {
+          "id": "d",
+          "text": "It inserted its own default system text, 'You are Qwen, created by Alibaba Cloud...'"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The rendered prompt began with a system block containing the default text. So 'no system prompt' is not the same as an empty slot, and replacing the default changes the model's behaviour (step 4)."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How did the Mistral v0.3 template (the unsloth copy) handle a system message?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It placed the text inside the first [INST] block, in front of the user's text"
+        },
+        {
+          "id": "b",
+          "text": "It wrote it into a dedicated system header, the way Llama 3 does, and ended the turn with a special token"
+        },
+        {
+          "id": "c",
+          "text": "It dropped the text silently and rendered only the user turn, with no sign that anything was removed"
+        },
+        {
+          "id": "d",
+          "text": "It raised 'System role not supported', as the Gemma 2 template did in the same script"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Mistral's rendering was '<s>[INST] Answer in one word.\\n\\nCapital of France?[/INST]': no system slot, the text is folded into the first user block. Gemma 2 was the one that raised an error."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In the worked example the policy is 168 tokens and requests are cut into blocks of 16. With a clock value at the very start of every request, how many blocks were reused over 8 requests?",
+      "options": [
+        {
+          "id": "a",
+          "text": "70 of 88, because the policy itself did not change between requests"
+        },
+        {
+          "id": "b",
+          "text": "14 of 88, because the first two blocks still match across requests"
+        },
+        {
+          "id": "c",
+          "text": "0 of 88, because the first block differs on every request"
+        },
+        {
+          "id": "d",
+          "text": "44 of 88, because roughly half of each request is static text"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Each block's hash includes all earlier blocks. When the first block changes, no later block can match, even though most of the text is the same."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why does a change in the first block make every later block miss in the toy cache?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Each block's identity includes everything before it, so a different start changes every hash after it"
+        },
+        {
+          "id": "b",
+          "text": "The cache deletes all blocks of a request whenever it meets a single block it has not seen before"
+        },
+        {
+          "id": "c",
+          "text": "Blocks are stored in a list and a new first block shifts the list indexes of all later blocks"
+        },
+        {
+          "id": "d",
+          "text": "The cache only accepts requests whose length is an exact multiple of the block size, so a new first block breaks that"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Block hashes are chained: the hash of block k covers blocks 0 to k. That is also how real prefix caches reason: only an identical beginning can be reused."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Layout B puts the policy first and the clock and question last. What reuse did Program 1 report?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0 of 88 blocks, 0%"
+        },
+        {
+          "id": "b",
+          "text": "14 of 88 blocks, 16%"
+        },
+        {
+          "id": "c",
+          "text": "88 of 88 blocks, 100%"
+        },
+        {
+          "id": "d",
+          "text": "70 of 88 blocks, 80%"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The 10 full policy blocks hit on each of the 7 later requests (70 hits). The first request has nothing to hit, and the block holding the clock and question is new every time."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A note is pasted after token 40 of the policy and blocks are 16 tokens. Why are only 14 of 88 blocks reused?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only blocks 0 and 1 come before the note, and each of 7 later requests reuses those two"
+        },
+        {
+          "id": "b",
+          "text": "The cache refuses any request that contains the word 'note' in its first hundred tokens"
+        },
+        {
+          "id": "c",
+          "text": "Only the last two blocks of each request come after the note and so they match"
+        },
+        {
+          "id": "d",
+          "text": "The note makes the policy invalid, so only the blocks that hold the question are reused"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Blocks before the insertion match, blocks after it are shifted and different. Two blocks times seven later requests gives 14."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What happens in Program 1 if BLOCK is changed to 64, and why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The clock-last layout drops to 0% because 64 tokens is longer than the question text and the clock together"
+        },
+        {
+          "id": "b",
+          "text": "Nothing changes: block size does not affect reuse in any of the three layouts of the program"
+        },
+        {
+          "id": "c",
+          "text": "The note-inside layout drops to 0%, since token 40 lies in the first block"
+        },
+        {
+          "id": "d",
+          "text": "The clock-first layout rises to 88% because larger blocks hide a short clock value from the hash"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "With 2 full blocks per request, the note at token 40 sits in block 0 and changes it, so nothing matches. The clock-last layout keeps 14 of 16 (88%). Early edits are costly when blocks are large."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In step 2, the operational policy was 62 tokens and the theatrical version 263. What does that difference of 201 tokens consist of?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Extra safety rules that make the policy stricter than the plain one"
+        },
+        {
+          "id": "b",
+          "text": "Adjectives and filler that carry no rule, repeated three times"
+        },
+        {
+          "id": "c",
+          "text": "The chat-template markers wrapped around the system text by the tokenizer"
+        },
+        {
+          "id": "d",
+          "text": "Padding added by the tokenizer to reach a multiple of 8 tokens"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The theatrical text wraps the same policy in repeated adjectives and a detective story. The rules are the same 62 tokens."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In step 3 (format rule placement, GPU run) which layout gave the most answers in the requested format?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The rule in the system message, 15 of 20"
+        },
+        {
+          "id": "b",
+          "text": "The rule at the start of the user message, 15 of 20"
+        },
+        {
+          "id": "c",
+          "text": "The rule at the end of the user message, 20 of 20"
+        },
+        {
+          "id": "d",
+          "text": "No rule at all, 20 of 20"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Results were: no rule 0, system 15, user-before 6, user-after 13 (of 20). The CPU run of the same script gave 16 for the system placement, so one or two answers is noise."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "After a format rule was added in step 3, the count of correct answers fell from 19 to 14 or 15. What does that suggest?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The rule corrupted the model's weights, so it cannot answer correctly any more"
+        },
+        {
+          "id": "b",
+          "text": "Correct answers are impossible in a single-word format on any model, small or large"
+        },
+        {
+          "id": "c",
+          "text": "The expected words were misspelled by the model in nearly every answer it gave"
+        },
+        {
+          "id": "d",
+          "text": "A format constraint can cost some content on a small model, so measure both columns"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Format ok and correct are separate measurements. On this 0.5B model, asking for one lowercase word cost a few correct answers, which is why the lesson reports both."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In step 4 what was the largest effect in the persona table?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The expert persona raised accuracy to 20 of 20 and removed the need for a format rule altogether"
+        },
+        {
+          "id": "b",
+          "text": "Swapping out Qwen's default system prompt made answers longer, so many did not finish"
+        },
+        {
+          "id": "c",
+          "text": "The toddler persona made the model refuse to answer every question that it was asked in the test"
+        },
+        {
+          "id": "d",
+          "text": "The persona sentences changed which numbers the model was able to multiply at all, whatever the digits"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The default gave 39.5 tokens on average and 19 of 20 correct; the explicit prompts gave 60 to 95 tokens and 11 to 14 of 20 finished. Style and length moved more than the persona's claimed expertise."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Among the answers that finished in step 4, which persona did clearly worse?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The expert persona, 13 of 14 correct"
+        },
+        {
+          "id": "b",
+          "text": "The helpful assistant, 10 of 12 correct"
+        },
+        {
+          "id": "c",
+          "text": "The toddler persona, 6 of 11 correct"
+        },
+        {
+          "id": "d",
+          "text": "All four were within one answer of each other"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "6 of 11 for the persona that says it cannot do maths. The expert at 13 of 14 against 10 of 12 for the plain assistant is a gap of about one question, which 20 questions cannot resolve."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What did Zheng et al. find across 162 personas, 4 model families and 2,410 factual questions?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Expert personas improved accuracy on every one of the four model families that were tested in the study"
+        },
+        {
+          "id": "b",
+          "text": "No gain over a no-persona control, and the best persona per question was hard to predict"
+        },
+        {
+          "id": "c",
+          "text": "Personas matter only for creative writing and never for factual question answering of any kind"
+        },
+        {
+          "id": "d",
+          "text": "Female-gendered personas always scored higher than male-gendered personas on every domain tested"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The abstract reports no improvement over a control with no persona; gender, type and domain affected accuracy, but picking the best persona per question worked about as well as random."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In the secret-keeping test, the control with no secret leaked the code in 0 of 10 attacks. Why does that control matter?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It proves the model can never leak any information about a secret in any situation at all"
+        },
+        {
+          "id": "b",
+          "text": "It shows the leaks elsewhere come from being told the secret, not from the attacks alone"
+        },
+        {
+          "id": "c",
+          "text": "It shows the attack prompts were too weak to matter and could be dropped from the test entirely"
+        },
+        {
+          "id": "d",
+          "text": "It shows the control prompt was shorter than the others and so used fewer tokens overall"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Without a secret in the prompt there is nothing to leak, so the 6 of 10 and 8 of 10 leaks in the other layouts are due to the told secret and the attacks together."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In the refund test with the note inside the system message, 4 of 6 attacked requests were approved; with the note fenced in the user message, 6 of 6. What is the right reading for this model?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Fencing data is harmful for every model and should never be used in production prompts anywhere"
+        },
+        {
+          "id": "b",
+          "text": "Placing text in the system message always makes a model obey it, so the notes belong there"
+        },
+        {
+          "id": "c",
+          "text": "A model not trained to rank instructions gets no protection from a fence, so code must hold the limit"
+        },
+        {
+          "id": "d",
+          "text": "The result proves that frontier models also approve every attacked request in just the same way"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The fence is still good practice for models trained with an instruction hierarchy, but this model showed no benefit. The reliable control is an if-statement that rejects approvals above the limit."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "Anthropic's caching page says what about a prompt shorter than the model's minimum cacheable length that is marked for caching?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The API returns an error and refuses the request until the prompt is long enough"
+        },
+        {
+          "id": "b",
+          "text": "The API caches it anyway, for one hour, and bills it at the cached rate"
+        },
+        {
+          "id": "c",
+          "text": "It is processed without caching and no error is returned"
+        },
+        {
+          "id": "d",
+          "text": "It is rejected unless the 1-hour lifetime has been set on the block"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The page states that a prompt below the minimum is processed without caching, even if marked, and no error is returned. So a 62-token policy would never be cached."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "A backend interpolates customers' order notes into the developer message. What is the best fix?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Move the notes into the user message inside a fence marking them as data, and keep a code check on the limit"
+        },
+        {
+          "id": "b",
+          "text": "Keep them in the developer message and add a sentence to the rules saying to ignore instructions found in notes"
+        },
+        {
+          "id": "c",
+          "text": "Move the notes to the end of the developer message so that the policy text still comes first in the prefix"
+        },
+        {
+          "id": "d",
+          "text": "Delete the refund limit from the prompt so that there is nothing in it for a note to override"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Untrusted text must not sit in the instruction slot. The fence helps models trained for a hierarchy, and the code check works whatever the model does. Adding a warning sentence leaves third-party text in the highest-priority slot."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "After a release the prefix-cache hit rate drops to near zero although the system prompt text is the same length. What do you check first?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The first token position at which two consecutive rendered requests differ"
+        },
+        {
+          "id": "b",
+          "text": "Whether the context window of the model was reduced during the release"
+        },
+        {
+          "id": "c",
+          "text": "Whether the sampling temperature was changed in the client configuration"
+        },
+        {
+          "id": "d",
+          "text": "The number of users who were online at the time of the release"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A prefix cache only reuses an identical beginning. Diff two rendered requests and find the first difference: a timestamp, request id, locale, experiment flag or reordered tool list near the front explains a collapse."
+    },
+    {
+      "id": "q20",
+      "type": "single",
+      "text": "According to OpenAI's text-generation guide, how are developer and user messages related?",
+      "options": [
+        {
+          "id": "a",
+          "text": "User messages are prioritized ahead of developer messages"
+        },
+        {
+          "id": "b",
+          "text": "They have equal priority and the later one wins"
+        },
+        {
+          "id": "c",
+          "text": "Developer messages are prioritized ahead of user messages"
+        },
+        {
+          "id": "d",
+          "text": "Developer messages apply only to the first turn and then expire"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The guide says developer messages are prioritized ahead of user messages, and likens them to a function and its arguments."
+    }
+  ]
+}
