@@ -1,0 +1,516 @@
+{
+  "title": "GenAI Models 07: Structured outputs and JSON schema",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/06-openai-and-the-model-landscape/07-structured-outputs-and-json-schema/README.md",
+  "description": "Prompted JSON, JSON mode and schema-constrained replies; how a logit mask makes invalid tokens impossible; the Chat Completions and Responses request shapes; the strict-mode rules and limits; refusals and truncation; and a real small model where the constraint fixed the shape but not the content.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which statement about JSON mode (json_object) matches the documentation read for the lesson?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It checks the reply against the schema you send in json_schema"
+        },
+        {
+          "id": "b",
+          "text": "It yields valid JSON but does not check it against any schema"
+        },
+        {
+          "id": "c",
+          "text": "It needs no instruction in the prompt, because the setting alone produces JSON"
+        },
+        {
+          "id": "d",
+          "text": "It is the recommended choice when the model supports Structured Outputs"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The guide's comparison: both modes output valid JSON, only Structured Outputs adheres to a schema, and the guide recommends Structured Outputs over JSON mode when possible. The reference adds that the model will not generate JSON without an instruction to do so."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In Chat Completions, where does the schema go for a structured reply?",
+      "options": [
+        {
+          "id": "a",
+          "text": "response_format of type json_schema, holding name, strict and schema"
+        },
+        {
+          "id": "b",
+          "text": "tools, as a function whose name is taken from the title of the schema"
+        },
+        {
+          "id": "c",
+          "text": "text.format, with the same keys written flat beside the type key"
+        },
+        {
+          "id": "d",
+          "text": "A top-level schema field that sits next to the messages list"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The stand-in log showed response_format: {type: json_schema, json_schema: {name, strict, schema}}. The flat text.format form belongs to the Responses API."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In the Responses API, where does the same schema go?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Under response_format.json_schema, written exactly as in Chat Completions"
+        },
+        {
+          "id": "b",
+          "text": "In the tools list, as a function whose strict setting is turned on"
+        },
+        {
+          "id": "c",
+          "text": "Under text.format, with type, name, strict and schema flat"
+        },
+        {
+          "id": "d",
+          "text": "In the instructions string, written out as a block of JSON text"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Step 2 printed text.format with type, strict, name and schema as sibling keys."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In the constructed example the forbidden tokens held 0.594 of the probability before masking. What is the chance that sampling at temperature 1 writes a forbidden word?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 59 in 100; greedy decoding would always pick urgent"
+        },
+        {
+          "id": "b",
+          "text": "About 0.5 in 100, since the legal tokens carry the largest scores in the table"
+        },
+        {
+          "id": "c",
+          "text": "About 3 in 100, which is the share held by the least likely token there"
+        },
+        {
+          "id": "d",
+          "text": "Zero, because the model has already been trained on the schema in the request"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The softmax gave urgent 0.428, the largest value, and the five forbidden tokens together 0.594. After masking the forbidden mass is exactly 0."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "After the mask, high had probability 0.524 and low 0.318. What does the ratio of high to low (1.649) tell you?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It grew, because the mask favours whichever legal token is the longest string"
+        },
+        {
+          "id": "b",
+          "text": "It shrank, because the mask flattens the probabilities of all the legal tokens"
+        },
+        {
+          "id": "c",
+          "text": "It is now random, since masked sampling ignores the scores of the legal tokens"
+        },
+        {
+          "id": "d",
+          "text": "It is unchanged, so the ranking among legal tokens is kept"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Masking removes terms from the denominator of the softmax and rescales all remaining probabilities by the same factor, so ratios among legal tokens do not change."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does a logit mask do technically?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Deletes the illegal tokens from the weights of the model for the rest of the run"
+        },
+        {
+          "id": "b",
+          "text": "Gives tokens that cannot continue a valid document a score of minus infinity"
+        },
+        {
+          "id": "c",
+          "text": "Rewrites the prompt text so that the model learns to avoid the illegal tokens"
+        },
+        {
+          "id": "d",
+          "text": "Re-runs the whole model many times until an answer happens to be valid"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Scores of illegal tokens become minus infinity before the softmax, so their probability is 0 and the next token is drawn from the legal ones."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What did the guide's text say about how OpenAI implements its constraint, as read for this lesson?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nothing about the mechanism; the lesson uses a local model instead"
+        },
+        {
+          "id": "b",
+          "text": "That it uses a finite-state machine built over the vocabulary of the model"
+        },
+        {
+          "id": "c",
+          "text": "That it re-samples the reply over and over until the reply validates"
+        },
+        {
+          "id": "d",
+          "text": "That a regular expression is compiled afresh for each request that arrives"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The finite-state-machine description is from Willard and Louf's paper on open-source guided generation. The lesson does not claim that any provider works that way."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the real-model run, 0 of 12 prompted replies parsed as JSON. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The model wrote plain prose instead of JSON in every one of the twelve cases"
+        },
+        {
+          "id": "b",
+          "text": "The model invented extra keys that were not part of the schema it was given"
+        },
+        {
+          "id": "c",
+          "text": "Every reply sat inside a markdown code fence, with valid JSON inside"
+        },
+        {
+          "id": "d",
+          "text": "The replies were cut off at the output limit before the closing brace"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "After the fence was stripped by hand 12 of 12 matched the schema and 10 of 12 equalled the labels. The failure was a formatting habit, not wrong content."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "With the grammar constraint on, the model preferred a forbidden token at 14 of 258 steps. What were most of those 14?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A digit where the grammar wanted the word null"
+        },
+        {
+          "id": "b",
+          "text": "A capital letter at the start of the customer name"
+        },
+        {
+          "id": "c",
+          "text": "The end-of-turn token arriving too early"
+        },
+        {
+          "id": "d",
+          "text": "The opening of a markdown fence, once per ticket"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The counter printed the fence 12 times and one each of the tokens \":\" and ' our'."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Exact match against the labels was 10 of 12 in both the stripped unconstrained run and the constrained run. What does that show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The constraint made the model more accurate by two tickets"
+        },
+        {
+          "id": "b",
+          "text": "The constraint fixed the shape but not the content"
+        },
+        {
+          "id": "c",
+          "text": "The labels were wrong for the last two tickets"
+        },
+        {
+          "id": "d",
+          "text": "Strict mode failed on two replies"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Both runs got the same count. The constrained replies for Dev and for the site-outage ticket were valid and wrong: a lowercase name, and a customer 'all' with an invented order_id of 0."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which reply passes a schema validator but is still wrong?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A reply wrapped in a markdown code fence"
+        },
+        {
+          "id": "b",
+          "text": "A reply with priority urgent when the enum allows three words"
+        },
+        {
+          "id": "c",
+          "text": "customer all, priority high, order_id 0 for a ticket that never named an order"
+        },
+        {
+          "id": "d",
+          "text": "A reply cut off after thirty characters"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Shape-valid content can be wrong. The other options fail a parser or a validator."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What order should a host check a chat completion choice in?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Refusal, then finish_reason, then parse, then validate"
+        },
+        {
+          "id": "b",
+          "text": "Parse first, then validate the object, and look for a refusal last of all"
+        },
+        {
+          "id": "c",
+          "text": "Validate first, then check finish_reason, and look for a refusal at the end"
+        },
+        {
+          "id": "d",
+          "text": "finish_reason first, then parse the text, and treat any refusal as noise"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A refusal leaves content empty so parsing first gives a confusing error; a length stop may leave a cut-off object; validation catches content problems last."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How does the Responses API signal that the output limit was reached?",
+      "options": [
+        {
+          "id": "a",
+          "text": "finish_reason equal to the value length, exactly as in Chat Completions"
+        },
+        {
+          "id": "b",
+          "text": "status incomplete, reason max_output_tokens"
+        },
+        {
+          "id": "c",
+          "text": "A refusal field that carries the word length as its text"
+        },
+        {
+          "id": "d",
+          "text": "An HTTP 413 status code returned for the request as a whole"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The guide checks status and incomplete_details.reason; Chat Completions uses finish_reason length."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which of these breaks the strict-mode rules in the guide?",
+      "options": [
+        {
+          "id": "a",
+          "text": "An allOf keyword, or a union at the root"
+        },
+        {
+          "id": "b",
+          "text": "An enum with three string values listed in it"
+        },
+        {
+          "id": "c",
+          "text": "An optional value declared as an integer or as null, kept in required"
+        },
+        {
+          "id": "d",
+          "text": "A nested object that has additionalProperties set to false"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "allOf, not, if, then, else, dependentRequired and dependentSchemas are unsupported, and the root must be an object and not an anyOf."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How is an optional key written in strict mode?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Leave it out of the required list and also omit it from properties"
+        },
+        {
+          "id": "b",
+          "text": "Set additionalProperties to true on the object that holds the key"
+        },
+        {
+          "id": "c",
+          "text": "Give the key a default value of an empty string in the schema text"
+        },
+        {
+          "id": "d",
+          "text": "Keep it in required and let its type include null"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The guide: all fields must be required; for an optional value, keep the key and allow null. Program 3's ticket used anyOf of integer and null."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "A schema exported with Pydantic's model_json_schema() accepted a reply with an extra key, while the SDK's version rejected it. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The SDK removes the extra key from the reply before validation runs"
+        },
+        {
+          "id": "b",
+          "text": "Pydantic's schema lacks additionalProperties false; the SDK adds it"
+        },
+        {
+          "id": "c",
+          "text": "jsonschema ignores extra keys unless a strict flag is set on the call"
+        },
+        {
+          "id": "d",
+          "text": "Pydantic marks every key of the class as optional by default in its output"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Step 3 printed additionalProperties as absent for Pydantic and False for the SDK, so the extra-key reply was valid under one and rejected under the other."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "What does the guide say about the first request with a new schema?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is rejected until the schema has been registered in the provider dashboard"
+        },
+        {
+          "id": "b",
+          "text": "It costs ten times the tokens that later requests with the schema cost"
+        },
+        {
+          "id": "c",
+          "text": "It has extra latency while the schema is processed; later ones with it do not"
+        },
+        {
+          "id": "d",
+          "text": "It always falls back to JSON mode for the first reply, and then switches"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "That is all the text says; it gives no figure and no mechanism, so the lesson makes no claim about either."
+    },
+    {
+      "id": "q18",
+      "type": "multiple",
+      "text": "Which statements are supported by the lesson? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "A refusal can come back with no content that follows the schema"
+        },
+        {
+          "id": "b",
+          "text": "The SDK's parse helper still validates the reply on your side"
+        },
+        {
+          "id": "c",
+          "text": "Strict mode guarantees that the extracted values are correct"
+        },
+        {
+          "id": "d",
+          "text": "A non-compliant schema sent with strict true is rejected"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "d"
+      ],
+      "explanation": "The guide says a refusal need not follow the schema; parse raised ValidationError and LengthFinishReasonError in the stand-in runs; the guide says non-compliant strict schemas are rejected. Shape is guaranteed, correctness is not."
+    },
+    {
+      "id": "q19",
+      "type": "truefalse",
+      "text": "True or false: if the schema narrows an enum from low, medium, high to low, high, a ticket whose label is medium can still be answered correctly.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "The grammar no longer contains medium, so the model cannot write it. A schema narrower than the real data loses accuracy silently, and no validity check shows it."
+    }
+  ]
+}
