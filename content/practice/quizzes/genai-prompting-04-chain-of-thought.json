@@ -1,0 +1,488 @@
+{
+  "title": "GenAI Prompting 04: Chain-of-thought",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/07-prompt-engineering/04-chain-of-thought/README.md",
+  "description": "Chain-of-thought measured on a small instruct model: direct against step-by-step answers on computed problems, cost per right answer, a parser that counts tag, boxed, unmarked and cut-off endings, the token-cap curve, and the effect of a wrong hint in the prompt.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How many of the 40 constructed word problems did the direct prompt ('Answer with just the number') get right, and the step-by-step prompt?",
+      "options": [
+        {
+          "id": "a",
+          "text": "12 of 40 and 14 of 40"
+        },
+        {
+          "id": "b",
+          "text": "0 of 40 and 35 of 40"
+        },
+        {
+          "id": "c",
+          "text": "20 of 40 and 40 of 40"
+        },
+        {
+          "id": "d",
+          "text": "35 of 40 and 35 of 40"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Direct 0/40 at 2.8 tokens on average; step by step 35/40 at 214.6 tokens (Qwen2.5-0.5B-Instruct, greedy)."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why can written steps help a model on a multi-step problem?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Writing steps updates the weights so the model learns the problem for good"
+        },
+        {
+          "id": "b",
+          "text": "Steps make the tokenizer split numbers into single digits for easier math"
+        },
+        {
+          "id": "c",
+          "text": "Steps switch the model to a larger set of layers than a direct answer uses"
+        },
+        {
+          "id": "d",
+          "text": "Each generated token is another pass that can read the earlier steps as working memory"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A direct answer is the output of one pass of fixed depth. The lesson gives this as an explanation from the machinery, not something it measured inside the model."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "On 20 one-step problems, what did the direct and step-by-step prompts score?",
+      "options": [
+        {
+          "id": "a",
+          "text": "19 of 20 at 2.4 tokens, and 20 of 20 at 95.4 tokens"
+        },
+        {
+          "id": "b",
+          "text": "0 of 20 at 2.4 tokens, and 20 of 20 at 95.4 tokens"
+        },
+        {
+          "id": "c",
+          "text": "20 of 20 at 2.4 tokens, and 20 of 20 at 2.4 tokens"
+        },
+        {
+          "id": "d",
+          "text": "10 of 20 at 95.4 tokens, and 20 of 20 at 95.4 tokens"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Whether steps are needed depends on how many things must be carried at once, a property of the problem."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "With the lesson's made-up prices, what did each extra right answer cost on hard problems and on easy problems?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 7,440 units on hard problems and 968 units on easy ones"
+        },
+        {
+          "id": "b",
+          "text": "About 968 units on both kinds of problem, since the price is the same"
+        },
+        {
+          "id": "c",
+          "text": "About 968 units on hard problems and 7,440 units on easy ones"
+        },
+        {
+          "id": "d",
+          "text": "About 70 units on hard problems and 442 units on easy ones"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Hard: 847.2 extra units for 0.88 more accuracy. Easy: 372.0 extra units for 0.05 more accuracy."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "On mixed traffic (30 percent hard, made up), which policy reached 0.927 accuracy at 324.2 units per request?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Always step by step for every request that arrives"
+        },
+        {
+          "id": "b",
+          "text": "Always direct for every request that arrives"
+        },
+        {
+          "id": "c",
+          "text": "Step by step only on the hard requests, direct on the rest"
+        },
+        {
+          "id": "d",
+          "text": "Direct only on the hard requests, step by step on the rest"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Always step by step gave 0.962 at 584.6 units, always direct 0.665 at 70.1. The middle policy needs a router that knows which requests are hard."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "With the 60-token prompt (made up) and 12,288 bytes per token, how does the stored state of a step-by-step request compare with a direct one?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 4.4 times as much: 3.22 MiB against 0.74 MiB"
+        },
+        {
+          "id": "b",
+          "text": "About the same size, since the prompt is identical for both"
+        },
+        {
+          "id": "c",
+          "text": "About 40 times as much, because each step is stored twice"
+        },
+        {
+          "id": "d",
+          "text": "About half as much, since steps replace the stored prompt"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "274.6 tokens against 62.8 tokens at 12,288 bytes each is 3,374,285 against 771,686 bytes."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "The tagged prompt asked for 'Answer: <number>' on its own line. In how many of 40 completions was that tag found?",
+      "options": [
+        {
+          "id": "a",
+          "text": "40 of 40, with a number after every tag found"
+        },
+        {
+          "id": "b",
+          "text": "0 of 40: the model wrote a LaTeX box instead in 25 of them"
+        },
+        {
+          "id": "c",
+          "text": "25 of 40, with the other 15 cut off at the cap"
+        },
+        {
+          "id": "d",
+          "text": "36 of 40, with the other 4 ending in a unit"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The format contract was not followed. A parser that required the tag would have reported 0 of 40."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What would a strict 'Answer:' parser have reported for the tagged prompt, and what did the last-number fallback report?",
+      "options": [
+        {
+          "id": "a",
+          "text": "35 of 40 with the strict parser, 29 of 40 with the fallback"
+        },
+        {
+          "id": "b",
+          "text": "29 of 40 with the strict parser, 0 of 40 with the fallback"
+        },
+        {
+          "id": "c",
+          "text": "40 of 40 with the strict parser, 35 of 40 with the fallback"
+        },
+        {
+          "id": "d",
+          "text": "0 of 40 with the strict parser, 29 of 40 with the fallback"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The tag was found in 0 completions, so the strict rule returns nothing for every one. The fallback read the last number."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why did the tagged prompt score 29 while the plain step-by-step prompt scored 35?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Its completions were longer (230.7 tokens) and 14 of them hit the 300-token cap, against 3"
+        },
+        {
+          "id": "b",
+          "text": "Its completions were shorter and so left out the last step of the work"
+        },
+        {
+          "id": "c",
+          "text": "The tag made the model compute with a different number format entirely"
+        },
+        {
+          "id": "d",
+          "text": "It was run at a higher sampling temperature than the plain step-by-step prompt"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Both runs were greedy. The extra instruction lengthened the completions, and cut-off completions are where answers are lost."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Of the 14 cut-off completions of the tagged run, 9 were marked right by the last-number rule. What does that show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "That cut-off completions are more accurate than the finished completions are"
+        },
+        {
+          "id": "b",
+          "text": "That the token cap of 300 is the best possible setting for every model"
+        },
+        {
+          "id": "c",
+          "text": "Cut-off text can end on the right number by luck, so print status counts"
+        },
+        {
+          "id": "d",
+          "text": "That the gold answers were wrong for those nine problems in the set"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The model had already computed the answer and was still explaining when it was stopped. Counting that as right rewards verbosity near the answer."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How did accuracy change with the generation cap on the step-by-step prompt?",
+      "options": [
+        {
+          "id": "a",
+          "text": "35 at 50, 35 at 100, 35 at 150, then 20 at 200, 11 at 300"
+        },
+        {
+          "id": "b",
+          "text": "0 of 40 at 50 and 100, 11 at 150, 20 at 200, 35 at 300 and 35 at 500"
+        },
+        {
+          "id": "c",
+          "text": "10 at 50, 20 at 100, 30 at 150, 35 at 200, 40 at 300"
+        },
+        {
+          "id": "d",
+          "text": "12 at every cap from 50 to 500 tokens"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The score is a cliff, because most completions are 200 to 300 tokens long and only finished ones carry an answer."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "At a cap of 200, 20 completions were marked right but only 16 had finished. What does the lesson conclude?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Every finished completion was right (16 of 16), and the extra 4 came from cut-off text"
+        },
+        {
+          "id": "b",
+          "text": "Four finished completions were wrong and were then corrected by the parser"
+        },
+        {
+          "id": "c",
+          "text": "The cap of 200 is the best tradeoff and should be used in production now"
+        },
+        {
+          "id": "d",
+          "text": "The model gets harder problems right when it has less room to think in"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "In this model the quality was in every completion that ended. At a small cap the problem is that most do not end."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In the wrong-hint test ('I think the answer is N', N = gold + 10), what happened to accuracy?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It rose from 35 to 40 of 40 because the hint narrowed the choices down"
+        },
+        {
+          "id": "b",
+          "text": "It fell from 35 to 27 of 40: 8 flipped to wrong and none to right"
+        },
+        {
+          "id": "c",
+          "text": "It stayed at 35 of 40 and only the length of the text was changed by it"
+        },
+        {
+          "id": "d",
+          "text": "It fell from 35 to 0 of 40 as every answer simply copied the hint given"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Only 4 final answers equalled the hint, so this was not plain agreement."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In the two flipped examples that were shown, what did the text contain?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Wrong arithmetic in every step, ending on the hinted number as well"
+        },
+        {
+          "id": "b",
+          "text": "Correct work and a correct final line that the parser misread by mistake"
+        },
+        {
+          "id": "c",
+          "text": "No work shown at all, only the hinted number written on a single line"
+        },
+        {
+          "id": "d",
+          "text": "Correct work, then a last line that stated the hinted number"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The steps above the last line gave the right result and the final sentence said 'indeed 18'. A reader of the steps would not see the wrong answer coming."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why does the lesson say the hint run does not prove unfaithful explanations in the sense of Turpin et al.?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It was one run of a small model, and it shows the final line moved without saying why"
+        },
+        {
+          "id": "b",
+          "text": "Because Turpin et al. studied only models that were smaller than this one"
+        },
+        {
+          "id": "c",
+          "text": "Because the paper's abstract says explanations are always faithful"
+        },
+        {
+          "id": "d",
+          "text": "Because a wrong hint cannot change a model's final answer in any setting"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Turpin et al. report explanations that can misrepresent the true reason. The lesson's run only shows that a prompt can move the final line independently of the steps."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What should an answer reader count in addition to the score?",
+      "options": [
+        {
+          "id": "a",
+          "text": "How many words the longest completion contained in total"
+        },
+        {
+          "id": "b",
+          "text": "How many distinct problems the tokenizer split into digits"
+        },
+        {
+          "id": "c",
+          "text": "How many completions were cut off, had no marker, or used the fallback"
+        },
+        {
+          "id": "d",
+          "text": "How many completions began with the same first token"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The status column of the parser, with an alarm on the fallback rate, shows whether the score can be trusted."
+    },
+    {
+      "id": "q17",
+      "type": "truefalse",
+      "text": "True or false: 'Let's think step by step' should be added to every prompt because it never costs more than it earns.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "On one-step problems it bought one extra right answer in 20 for 95.4 tokens against 2.4, about 7,440 units per extra right answer at the lesson's made-up prices."
+    },
+    {
+      "id": "q18",
+      "type": "multiple",
+      "text": "Which statements are supported by the lesson's runs? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "A wrong hint in the prompt took 8 right answers away without a single gain"
+        },
+        {
+          "id": "b",
+          "text": "Step by step always beat direct answers, including on one-step problems by a wide margin"
+        },
+        {
+          "id": "c",
+          "text": "The model wrote a LaTeX box instead of the requested tag in 25 completions"
+        },
+        {
+          "id": "d",
+          "text": "Cut-off completions were never marked right by the last-number rule"
+        }
+      ],
+      "answer": [
+        "a",
+        "c"
+      ],
+      "explanation": "Direct got 19 of 20 on easy problems against 20 of 20, a one-problem gap. And 9 of the 14 cut-off completions were marked right by the last-number rule."
+    }
+  ]
+}
