@@ -1,0 +1,542 @@
+{
+  "title": "GenAI Embeddings 00: What an embedding is",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/08-embeddings-and-vector-databases/00-what-an-embedding-is/README.md",
+  "description": "One-hot against dense vectors, a count-based embedding built from PPMI and a low-rank factorisation, a real 384-number sentence model read from its folder, why a coordinate means nothing, unit vectors and cosine, bags of word vectors, anisotropy, and the storage a million vectors need.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In the lesson's program, what is the dot product of the one-hot vectors for cat and dog, and for cat and truck?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1 for cat and dog, since both are animals, and 0 for cat and truck"
+        },
+        {
+          "id": "b",
+          "text": "0.93 for cat and dog and -0.09 for cat and truck, as in the dense vectors"
+        },
+        {
+          "id": "c",
+          "text": "0 for both, because every different word has its own axis"
+        },
+        {
+          "id": "d",
+          "text": "Both equal the size of the vocabulary, 30, since each vector has 30 positions"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The program prints dot(cat, dog) = 0 and dot(cat, truck) = 0. A one-hot vector says only which word it is, so no pair of different words can look alike."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "The worked example computes PPMI(cat, chased) = 0.990 and PPMI(cat, the) = 0.455 although 'cat' and 'the' co-occur 6 times and 'cat' and 'chased' once. Why is the rare pair scored higher?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The count is compared with chance, and 'the' is next to everything"
+        },
+        {
+          "id": "b",
+          "text": "Because the window of 2 words never includes 'the' on both sides of 'cat' in these sentences"
+        },
+        {
+          "id": "c",
+          "text": "Because PPMI discards every pair that occurs more than 5 times to remove frequent words"
+        },
+        {
+          "id": "d",
+          "text": "Because 'chased' is a longer word and PMI weights each pair by the length of its words"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "PMI is log of P(w,c) over P(w)P(c). A frequent context word raises the denominator, so a frequent pairing carries little surprise. The rare, specific pair carries more."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How many rows and columns does the PPMI matrix of the 12-sentence corpus have?",
+      "options": [
+        {
+          "id": "a",
+          "text": "88 by 88, with one row and one column for each of the tokens in the corpus"
+        },
+        {
+          "id": "b",
+          "text": "12 by 30, with one row for each sentence and one column per distinct word"
+        },
+        {
+          "id": "c",
+          "text": "4 by 30, with one row for each dimension that the factorisation keeps"
+        },
+        {
+          "id": "d",
+          "text": "30 by 30, one row and one column per distinct word"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The corpus has 88 tokens but 30 distinct words, and the matrix is indexed by distinct words on both sides. Four is the number of columns kept after the factorisation, not the matrix size."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In the toy run 'car' and 'truck' get a cosine of 1.000 to three decimals. What is the right reading?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The method has proven that cars and trucks are synonyms, because the cosine reached its maximum"
+        },
+        {
+          "id": "b",
+          "text": "The data cannot tell them apart: freight and passengers occur once each"
+        },
+        {
+          "id": "c",
+          "text": "Power iteration always returns identical vectors for any two words that occur in the same sentence frame"
+        },
+        {
+          "id": "d",
+          "text": "The window of 2 words guarantees that nouns following 'the' get exactly the same vector"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "With 88 tokens the evidence is thin. Two words in matching frames end up with nearly the same row of the PPMI matrix, and so the same compressed vector. It says nothing about the real world."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "The nearest neighbours of 'cat' in the toy run are purred, mouse, sofa and chased at 0.999 or more, and 'dog' is at 0.932. What does this show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Dog is unrelated to cat in this corpus, so the method has failed outright and should be discarded"
+        },
+        {
+          "id": "b",
+          "text": "Words next to 'cat' still outrank words used like 'cat' at this size"
+        },
+        {
+          "id": "c",
+          "text": "The words purred and sofa are synonyms of cat according to the corpus"
+        },
+        {
+          "id": "d",
+          "text": "Cosine similarity always ranks verbs above nouns when the corpus is this small"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "First-order co-occurrence (appears next to) dominates at this size. Large corpora give enough shared contexts for the second-order effect (used in the same places) to take over."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What shape and dtype does `SentenceTransformer('all-MiniLM-L6-v2').encode` give for a list of 6 sentences in the lesson run?",
+      "options": [
+        {
+          "id": "a",
+          "text": "(6, 30522) of int64, one entry per word piece"
+        },
+        {
+          "id": "b",
+          "text": "(6, 9, 384) of float32, one vector per token"
+        },
+        {
+          "id": "c",
+          "text": "(384,) of float32, one vector for the whole list"
+        },
+        {
+          "id": "d",
+          "text": "(6, 384) of float32"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "One 384-number vector per sentence, so 6 rows. The per-token vectors (batch, tokens, 384) exist inside the model, but pooling removes the token axis."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "After multiplying all vectors by a random orthogonal matrix, the largest change in any cosine was 2.55e-07, while coordinate 42 of the first sentence moved from -0.0067 to -0.1622. What follows?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Coordinates carry no fixed meaning: a rotation moves them, cosines stay"
+        },
+        {
+          "id": "b",
+          "text": "The model is unstable, since a correct rotation should not change any coordinate of a vector"
+        },
+        {
+          "id": "c",
+          "text": "Coordinate 42 encodes a feature of the sentence that the rotation then destroyed"
+        },
+        {
+          "id": "d",
+          "text": "Float32 rounding made the cosines differ, so cosines from this model are not reliable"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "An orthogonal matrix preserves dot products, so the geometry is unchanged up to float32 rounding. Filtering on one coordinate tests an accident of one training run."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "A random matrix that is not orthogonal, applied and then renormalised, changed a cosine by up to 0.0214 in the lesson run. Which statement is right?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Any matrix preserves cosines once the resulting vectors are renormalised to length 1"
+        },
+        {
+          "id": "b",
+          "text": "The change of 0.0214 is below float32 rounding and can safely be ignored in a ranking"
+        },
+        {
+          "id": "c",
+          "text": "Only rotations and reflections keep the geometry, other maps distort angles"
+        },
+        {
+          "id": "d",
+          "text": "Non-orthogonal maps preserve Euclidean distance but they change the cosine between vectors"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The orthogonal rotation changed cosines by about 2.55e-07, the random matrix by 0.0214, roughly 80,000 times more. A general matrix stretches the space."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Two unit vectors have cosine 0.6. What is their squared Euclidean distance?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.4, computed as 1 - 0.6, the distance of a cosine from its maximum"
+        },
+        {
+          "id": "b",
+          "text": "0.8, from 2 - 2 x 0.6"
+        },
+        {
+          "id": "c",
+          "text": "1.2, computed as 2 x 0.6, twice the cosine between the vectors"
+        },
+        {
+          "id": "d",
+          "text": "1.6, computed as 2 - 0.4, using the distance in place of the cosine"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "For unit vectors the squared distance is the sum of two squared lengths (1 + 1) minus twice the dot product, which is 2 - 2 cos. In the run both sides gave 1.84516 for one pair."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Averaging the input word-piece vectors of 'Dog bites man.' and 'Man bites dog.' gives a cosine of 1.0000, while the model gives 0.8812. What does the 1.0000 reveal?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The model's input table has identical rows for the word pieces dog and man"
+        },
+        {
+          "id": "b",
+          "text": "Averaging is exact for sentences of four tokens, so the full model must be wrong"
+        },
+        {
+          "id": "c",
+          "text": "A bag of vectors ignores word order, as both sentences hold the same pieces"
+        },
+        {
+          "id": "d",
+          "text": "The model treats the full stop as the most important token in both sentences"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The mean of the same set of vectors is the same vector whatever the order. The full model reacts to order a little (0.8812 is below 1) but still scores the two sentences as highly similar."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why must mean pooling use the attention mask?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The mask tells the model which tokens to normalise to a vector of length 1"
+        },
+        {
+          "id": "b",
+          "text": "The mask removes the CLS and SEP tokens, which carry no meaning for the sentence"
+        },
+        {
+          "id": "c",
+          "text": "Without the mask, the output would have a different number of dimensions per sentence"
+        },
+        {
+          "id": "d",
+          "text": "Padding is not text, and would make a vector depend on its batch"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The lesson's manual pipeline divides the sum over real positions by the mask count, and then matches the library's output exactly (difference 0.0). Padded positions would mix batch-dependent values into the vector."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In the lesson run, the cosine between the CLS-token vector and the mean-pooled vector of the same sentence was 0.659. What is the lesson?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The CLS vector is the better sentence embedding for every model and should always be used"
+        },
+        {
+          "id": "b",
+          "text": "Use the pooling the model was trained with, as CLS and mean differ"
+        },
+        {
+          "id": "c",
+          "text": "Mean pooling and CLS pooling are interchangeable, since both give vectors of 384 numbers"
+        },
+        {
+          "id": "d",
+          "text": "A cosine of 0.659 proves the two vectors came from two different input sentences"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "modules.json and 1_Pooling/config.json state that this model mean-pools. Changing the pooling changes the space the model was trained to produce."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "This model's sentence_bert_config.json says max_seq_length is 256. A document's key fact is in token 900. What happens?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The model reads all 900 tokens but gives the later tokens less weight in the average"
+        },
+        {
+          "id": "b",
+          "text": "The model raises an error that the calling code must catch before encoding"
+        },
+        {
+          "id": "c",
+          "text": "Tokens after 256 are cut before the network runs, so it cannot matter"
+        },
+        {
+          "id": "d",
+          "text": "The model splits the document into chunks of 256 and averages the chunk vectors"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Truncation is silent. The remedy is to chunk the document so each piece fits, embed each piece, and keep the document id as metadata."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In the lesson, a pair judged related scored 0.393 (stock market and earnings) while two cooking sentences chosen as unrelated reached 0.483. What does this say about a fixed cosine threshold?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Cosine is not calibrated, so any threshold must be measured on labelled data"
+        },
+        {
+          "id": "b",
+          "text": "A threshold of 0.4 separates related from unrelated text for every English sentence pair"
+        },
+        {
+          "id": "c",
+          "text": "Cosines above 0.5 are probabilities that the passage is relevant to the query"
+        },
+        {
+          "id": "d",
+          "text": "Thresholds are safe as long as the vectors were normalised to unit length first"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The same model gives different numbers for related pairs depending on topic and length, and the distribution shifts with the corpus. Use top-k or measure a threshold on held-out queries."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "A team re-embeds only new documents with a different embedding model and keeps the old vectors. Both models give 384 numbers. What happens?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The index detects the mismatch in vector source and refuses to answer the query"
+        },
+        {
+          "id": "b",
+          "text": "Queries meet vectors from an unrelated space, with no error as sizes match"
+        },
+        {
+          "id": "c",
+          "text": "The two spaces differ only by a rotation, so results stay correct apart from small drift"
+        },
+        {
+          "id": "d",
+          "text": "Only the old documents become unsearchable and the new ones work exactly as before"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Different models have different coordinate systems. Equal length does not make them comparable. Store the model name with each vector and re-embed everything on a change."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "How much storage do 2,000,000 vectors of 384 numbers take as float16, vectors only?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 1.43 GiB"
+        },
+        {
+          "id": "b",
+          "text": "About 0.72 GiB, which is the figure for one million vectors at float16"
+        },
+        {
+          "id": "c",
+          "text": "About 2.86 GiB, which is the figure for two million vectors at float32 and 768 numbers"
+        },
+        {
+          "id": "d",
+          "text": "About 5.72 GiB, which is the figure for one million vectors of 1,536 numbers at float32"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "2,000,000 x 384 x 2 bytes = 1.536e9 bytes, which is 1.43 GiB. One million at float16 is 0.72 GiB, so two million doubles it."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "The model has 22,713,216 parameters. How many bytes do the weights take in float32?",
+      "options": [
+        {
+          "id": "a",
+          "text": "45,426,432, which is 2 bytes per parameter"
+        },
+        {
+          "id": "b",
+          "text": "90,852,864, which is 4 bytes per parameter"
+        },
+        {
+          "id": "c",
+          "text": "22,713,216, which is 1 byte per parameter"
+        },
+        {
+          "id": "d",
+          "text": "181,705,728, which is 8 bytes per parameter"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The safetensors file on disk is 90,868,376 bytes, 15,512 more than 4 x 22,713,216, the difference being its header."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "According to the lesson's reading of modules.json, which steps does all-MiniLM-L6-v2 run, in order?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Mean pooling, then a transformer, then L2 normalisation"
+        },
+        {
+          "id": "b",
+          "text": "A tokenizer, then a lookup table, then cosine"
+        },
+        {
+          "id": "c",
+          "text": "A transformer, then L2 normalisation, then max pooling"
+        },
+        {
+          "id": "d",
+          "text": "A transformer, then mean pooling, then L2 normalisation"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "modules.json lists Transformer, Pooling, Normalize at indices 0, 1 and 2. The pooling configuration sets mean pooling."
+    },
+    {
+      "id": "q19",
+      "type": "multiple",
+      "text": "Which statements about the Levy and Goldberg result are supported by what the lesson cites? Select two.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Skip-gram with negative sampling implicitly factorises a word-context matrix of shifted PMI values"
+        },
+        {
+          "id": "b",
+          "text": "Skip-gram can only work with matrices that have more than 1,000 columns"
+        },
+        {
+          "id": "c",
+          "text": "A sparse shifted positive PMI matrix does well on word-similarity tasks"
+        },
+        {
+          "id": "d",
+          "text": "Factorising PMI matrices gives worse results than any neural method on every task"
+        }
+      ],
+      "answer": [
+        "a",
+        "c"
+      ],
+      "explanation": "The abstract says SGNS implicitly factorises a shifted PMI matrix and that a sparse shifted positive PMI matrix improves two word-similarity tasks and one of two analogy tasks. It does not claim superiority on every task."
+    },
+    {
+      "id": "q20",
+      "type": "truefalse",
+      "text": "A cosine similarity of 0.5 between two embeddings means the texts are 50 percent similar.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "A cosine is a score on a scale tied to one model and one corpus, not a percentage or probability. The lesson's own run gave 0.393 for a related pair and 0.483 for two cooking sentences."
+    }
+  ]
+}
