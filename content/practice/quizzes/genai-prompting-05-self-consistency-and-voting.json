@@ -1,0 +1,488 @@
+{
+  "title": "GenAI Prompting 05: Self-consistency and voting",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/07-prompt-engineering/05-self-consistency-and-voting/README.md",
+  "description": "Self-consistency measured on a small instruct model: sampled chains at four temperatures, plurality votes at several sizes, greedy copies, canonical answers, the cut-off rule, the ceiling of any-of-N, early stopping and cost per right answer, with binomial tables for scattered and concentrated wrong answers.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is self-consistency, as the lesson defines it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Running one greedy chain and checking its steps against each other"
+        },
+        {
+          "id": "b",
+          "text": "Asking the model to rate its own answer from one to ten afterwards"
+        },
+        {
+          "id": "c",
+          "text": "Sampling several chains of thought and choosing the answer reached most often"
+        },
+        {
+          "id": "d",
+          "text": "Training the model on its own correct chains to cut its error rate"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Wang et al. describe it as replacing greedy decoding with sampled diverse reasoning paths and selecting the most consistent answer."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why does a vote over greedy chains add nothing?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Greedy chains are identical, so every vote is the same answer"
+        },
+        {
+          "id": "b",
+          "text": "Greedy chains are always wrong, so voting cannot repair them at all"
+        },
+        {
+          "id": "c",
+          "text": "Greedy decoding cannot produce a number that a parser could read"
+        },
+        {
+          "id": "d",
+          "text": "The vote breaks every tie in favour of the first chain it received"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The greedy reference scored 0.725 (29 of 40) at every n, since n identical copies vote for one answer."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "With two possible answers and independent votes, what happens to a vote of 21 chains when each chain is right with probability 0.45?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It stays at 0.450, since the chains are independent of each other"
+        },
+        {
+          "id": "b",
+          "text": "It rises to 0.679 as the votes accumulate on the answer"
+        },
+        {
+          "id": "c",
+          "text": "It rises to 0.974 because 21 chains is an odd number of votes"
+        },
+        {
+          "id": "d",
+          "text": "It gets worse: 0.450 falls to 0.321"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Below one half, more chains drive a majority toward the wrong answer. At p = 0.55 the same vote rises from 0.550 to 0.679."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In the simulation where wrong answers spread over ten different values, p = 0.30 gives what at 21 chains?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 0.026, the same as in the two-answer case"
+        },
+        {
+          "id": "b",
+          "text": "About 0.849, against 0.299 for one chain"
+        },
+        {
+          "id": "c",
+          "text": "About 0.300, with no change from the single chain"
+        },
+        {
+          "id": "d",
+          "text": "About 0.500, the share of votes needed for a majority"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The right answer only has to beat the most common wrong value, not reach half of the votes."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "At p = 0.10 with ten wrong values, why does the vote do almost nothing (0.099 to 0.119)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Ten wrong values always cancel the votes of the right answer"
+        },
+        {
+          "id": "b",
+          "text": "Plurality voting only works for tasks that have two possible answers"
+        },
+        {
+          "id": "c",
+          "text": "The simulation stops counting votes after the first five chains"
+        },
+        {
+          "id": "d",
+          "text": "It is about as common as any one wrong value, so it has no edge"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Each wrong value has probability 0.09, close to the right answer's 0.10."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which assumption of the Section 3 tables is generous toward voting?",
+      "options": [
+        {
+          "id": "a",
+          "text": "That every chain finishes before the token cap on every problem"
+        },
+        {
+          "id": "b",
+          "text": "That the votes are independent of one another"
+        },
+        {
+          "id": "c",
+          "text": "That the gold answer of each problem is known in advance of voting"
+        },
+        {
+          "id": "d",
+          "text": "That the model is sampled at a temperature of exactly one"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Chains share the same weaknesses. At temperature 0.3 they agree closely, and the vote gained three or four points at most."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "The raw answers were 343 (three exact strings), 343 km, 343.0, $343 and four of 340. What did the raw-string vote and the canonical vote say?",
+      "options": [
+        {
+          "id": "a",
+          "text": "340 wins 4 to 3 on raw strings, and 343 wins 6 to 4 on canonical numbers"
+        },
+        {
+          "id": "b",
+          "text": "343 wins on both, because three exact strings is a plurality"
+        },
+        {
+          "id": "c",
+          "text": "340 wins on both, because four identical strings is a plurality"
+        },
+        {
+          "id": "d",
+          "text": "Both votes end in a tie that is broken at random"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Six chains agreed all along. String comparison split their votes, which is why the canonical form is part of the method."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What did temperature do to the score of a single chain, from 0.3 to 1.0 to 1.3?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.603, then 0.739, then 0.725: better as the temperature rose"
+        },
+        {
+          "id": "b",
+          "text": "0.725 at every temperature, since sampling does not change the model"
+        },
+        {
+          "id": "c",
+          "text": "0.739, then 0.603, then 0.196: worse as the temperature rose"
+        },
+        {
+          "id": "d",
+          "text": "0.196, then 0.603, then 0.739: better as the temperature rose"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Higher temperature made the single chain worse and longer. At 1.3, 609 of 800 chains were cut off."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "At temperature 0.7, what did the plurality vote score at n = 1, 5 and 20?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 0.833, 0.785 and 0.686"
+        },
+        {
+          "id": "b",
+          "text": "About 0.686, 0.785 and 0.833"
+        },
+        {
+          "id": "c",
+          "text": "About 0.725 at all three sizes of the vote"
+        },
+        {
+          "id": "d",
+          "text": "About 0.500, 0.700 and 0.900"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "That is 33 of 40 problems at n = 20, against 29 for the greedy chain, at 20 times the tokens."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "At temperature 0.3 the vote at n = 5 scored 0.775 and at n = 20 scored 0.738. How should this be read?",
+      "options": [
+        {
+          "id": "a",
+          "text": "As proof that more chains always lower the vote's accuracy of a low temperature"
+        },
+        {
+          "id": "b",
+          "text": "As an error in the sampling, since a vote cannot fall as n grows"
+        },
+        {
+          "id": "c",
+          "text": "As the vote overtaking the greedy chain by about thirty points"
+        },
+        {
+          "id": "d",
+          "text": "As a small gain at best, because the chains are too alike and one problem is 2.5 points"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The single chain scored 0.739, so the vote gained three to four points at best and nothing at 20. A difference of one or two problems on 40 is not evidence."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does the 'any of 20' column of the vote table measure?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The share of problems where some chain was right: a ceiling"
+        },
+        {
+          "id": "b",
+          "text": "The share of chains that finished before the token cap in the run"
+        },
+        {
+          "id": "c",
+          "text": "The average number of votes that the winning answer received"
+        },
+        {
+          "id": "d",
+          "text": "The share of problems for which all 20 chains agreed on one answer"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "It was 1.000 at 0.7 and 1.0, 0.950 at 0.3 and 0.700 at 1.3. A vote cannot pick an answer that was never drawn."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "At 0.7, six problems had only 30 to 45 percent of their chains right. How often was the vote right on them?",
+      "options": [
+        {
+          "id": "a",
+          "text": "On none of the 6, since less than half of the votes always loses"
+        },
+        {
+          "id": "b",
+          "text": "On all 6, as the vote is always right when any chain is"
+        },
+        {
+          "id": "c",
+          "text": "On 5 of the 6: a plurality can win with less than half of the votes"
+        },
+        {
+          "id": "d",
+          "text": "On 2 of the 6, the same share as the problems with few right chains"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "This is the scattered-wrong-answers case of Section 3. The lesson did not look at the wrong answers, so the match is consistent with the picture, not a proof."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What did the rule 'stop when the leader is four votes ahead, at most 20 chains' achieve at T = 0.7?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.644, as good as one chain, with 1.0 chains and 215 tokens"
+        },
+        {
+          "id": "b",
+          "text": "0.790, as good as five chains, with 5.0 chains and 1,074 tokens"
+        },
+        {
+          "id": "c",
+          "text": "0.834, as good as 20 chains, with 9.0 chains and 2,140 tokens on average"
+        },
+        {
+          "id": "d",
+          "text": "0.900, better than 20 chains, with 20 chains and 4,296 tokens"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Always drawing 20 chains scored 0.835 for 4,296 tokens. Easy problems stop early and hard ones spend the budget."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why did the 'always 1 sample' row score 0.644 when one sampled chain scored 0.686?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A cut-off single chain has no vote, so it counts as wrong"
+        },
+        {
+          "id": "b",
+          "text": "The adaptive table used a different temperature for its first chain"
+        },
+        {
+          "id": "c",
+          "text": "One chain cannot vote, so the table counts every one-chain case as wrong"
+        },
+        {
+          "id": "d",
+          "text": "The adaptive table skipped the hardest problems on purpose"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "In the vote tables a cut-off chain does not vote. With n = 1 and a cut-off chain there is no ballot."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "At made-up prices, what did the extra accuracy of the vote of 20 over the greedy chain cost per extra right answer?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 1,160 units, the same as the cost per right answer of greedy"
+        },
+        {
+          "id": "b",
+          "text": "About 20,788 units, the cost per right answer of the vote of 20"
+        },
+        {
+          "id": "c",
+          "text": "About 71,809 units, against about 150,156 for the early-stopping rule"
+        },
+        {
+          "id": "d",
+          "text": "About 150,156 units, against about 71,809 for the early-stopping rule"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The vote of 20 cost 17,358 units per problem and the early-stopping rule 8,668 for the same 0.834 or 0.835."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why must the cut-off rule be tested at high temperature?",
+      "options": [
+        {
+          "id": "a",
+          "text": "At 1.3 no chain was cut off, so the rule has no effect on the vote"
+        },
+        {
+          "id": "b",
+          "text": "At 1.3 three chains in four were cut off, so it decides who votes"
+        },
+        {
+          "id": "c",
+          "text": "At 1.3 the cut-off chains all agree, so they always win the vote"
+        },
+        {
+          "id": "d",
+          "text": "The rule only matters for the greedy chain and never for sampling"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "At 0.7 the choice made a difference of 0.004 (0.834 against 0.838). At 1.3, 609 of 800 chains were cut off."
+    },
+    {
+      "id": "q17",
+      "type": "truefalse",
+      "text": "True or false: raising the temperature from 0.7 to 1.3 gives the vote more diverse chains, so the 20-chain vote improves.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "The vote fell from 0.833 to 0.670, the one-chain score from 0.686 to 0.196, and the ceiling from 1.000 to 0.700."
+    },
+    {
+      "id": "q18",
+      "type": "multiple",
+      "text": "Which statements are supported by the lesson's runs? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "The vote at temperature 0.3 gained more than 15 points over one chain"
+        },
+        {
+          "id": "b",
+          "text": "At 0.7 every problem had at least one right chain among 20"
+        },
+        {
+          "id": "c",
+          "text": "Greedy decoding with n chains scored higher as n grew"
+        },
+        {
+          "id": "d",
+          "text": "The early-stopping rule matched the 20-chain score with about half the chains"
+        }
+      ],
+      "answer": [
+        "b",
+        "d"
+      ],
+      "explanation": "The ceiling at 0.7 was 1.000, and a lead of four used 9.0 chains for 0.834. At 0.3 the gain was three to four points at best, and greedy copies scored 0.725 at every n."
+    }
+  ]
+}
