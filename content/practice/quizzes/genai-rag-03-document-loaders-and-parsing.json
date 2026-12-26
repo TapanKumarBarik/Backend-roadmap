@@ -1,0 +1,524 @@
+{
+  "title": "GenAI RAG 03: Document Loaders and Parsing",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/09-retrieval-augmented-generation/03-document-loaders-and-parsing/README.md",
+  "description": "Check your grasp of loaders: HTML furniture, heading paths, encodings and normalisation, hidden text, tracked changes in Word, JSON flattening and measuring what boilerplate does to retrieval.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why can a chunker or an embedding model not repair a loader that indexed a site-wide menu?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They refuse to process text that contains links, so the menu is skipped before they run"
+        },
+        {
+          "id": "b",
+          "text": "They only see the text the loader emitted, and the markup that marked the menu is gone"
+        },
+        {
+          "id": "c",
+          "text": "They treat repeated text as a sign of quality and keep it on purpose in every chunk"
+        },
+        {
+          "id": "d",
+          "text": "They run before the loader, so the menu has already been indexed once by the time it arrives"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "After loading there is only text. 'Related: Plans, Refunds, Contact sales' looks like a sentence, and nothing says it was a sidebar."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In Program 1 the naive tag strip kept 423 characters and the structure-aware parser kept 138 in two blocks. What did the structure-aware parser use?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It skipped furniture subtrees and emitted only headings and paragraphs inside main"
+        },
+        {
+          "id": "b",
+          "text": "It deleted every sentence shorter than 40 characters and every line that began with a capital"
+        },
+        {
+          "id": "c",
+          "text": "It removed all anchor tags and then every word that appeared twice in the page"
+        },
+        {
+          "id": "d",
+          "text": "It asked an embedding model which sentences of the page were relevant to a question"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Two rules did the work: subtrees to skip, and collecting text only inside main. Each block carried its heading path."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the heading path of a paragraph under '# Webhooks' and '## Retries'?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Retries only, because the lowest heading replaces the others"
+        },
+        {
+          "id": "b",
+          "text": "Webhooks and Retries as two separate blocks"
+        },
+        {
+          "id": "c",
+          "text": "An empty path"
+        },
+        {
+          "id": "d",
+          "text": "Webhooks > Retries"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The heading stack keeps the ancestors: a new heading of level 2 replaces any heading of level 2 or deeper and keeps level 1."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A Markdown loader finds a line that begins with # inside a fenced code block. What should it do, and why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Start a new level-1 section, since the line begins with a hash and every hash starts one"
+        },
+        {
+          "id": "b",
+          "text": "Delete the whole code block to be safe, since it confuses the heading parser"
+        },
+        {
+          "id": "c",
+          "text": "Ignore it: in a shell block it is a comment, and a fake heading breaks the path"
+        },
+        {
+          "id": "d",
+          "text": "Convert it to a level-2 heading so that the nesting stays valid for the chunker"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The loader keeps a one-bit state, inside a fence or not, and ignores headings while it is true."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "UTF-8 bytes for 'Café' are decoded as cp1252 and no error is raised. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Almost every byte is a valid cp1252 character, so the wrong codec gives wrong text, not an error"
+        },
+        {
+          "id": "b",
+          "text": "Python never raises decoding errors for any codec, because decoding always succeeds"
+        },
+        {
+          "id": "c",
+          "text": "cp1252 is a superset of UTF-8 and reads it correctly whatever the bytes are"
+        },
+        {
+          "id": "d",
+          "text": "The error is raised later, when the text is embedded and the vector is computed"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Program 1 printed 'CafÃ©' and similar. Decoding with the wrong single-byte codec succeeds and produces mojibake."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the effect of decoding a UTF-8 file that starts with a byte order mark using the plain utf-8 codec?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The first line of the file is silently dropped by the decoder before you see it"
+        },
+        {
+          "id": "b",
+          "text": "The text begins with an invisible character that utf-8-sig removes"
+        },
+        {
+          "id": "c",
+          "text": "Python raises UnicodeDecodeError, since the BOM is not a valid UTF-8 sequence"
+        },
+        {
+          "id": "d",
+          "text": "The whole file is decoded as cp1252 because of the byte at the start"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Program 1 showed '\\ufeffRefund' with utf-8 and 'Refund' with utf-8-sig."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why normalise text with NFKC before hashing it for the ledger of Lesson 02?",
+      "options": [
+        {
+          "id": "a",
+          "text": "NFKC makes the hash shorter and therefore faster to compute for every long document"
+        },
+        {
+          "id": "b",
+          "text": "NFKC translates the text into English before it is stored in the ledger"
+        },
+        {
+          "id": "c",
+          "text": "The same sentence with a ligature has different bytes, so it would get another id"
+        },
+        {
+          "id": "d",
+          "text": "The hash function cannot read any non-ASCII character and would raise an error"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The sample string with a zero-width space, a no-break space and a fi ligature became 'refund policy first' after cleanup and NFKC; equal text must give equal ids."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "The page has an element with style display:none containing an instruction addressed to the model. A plain text dump keeps it. What is the risk?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The embedding model will crash on any hidden text it is given to embed"
+        },
+        {
+          "id": "b",
+          "text": "The line increases the size of the index by a large factor on every page"
+        },
+        {
+          "id": "c",
+          "text": "Search engines will penalise the page for the hidden line and drop it from results"
+        },
+        {
+          "id": "d",
+          "text": "Retrieved text goes into the prompt, so an unseen line can address the model"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Program 2 dropped it with a visibility check. The check reads only inline style and the hidden attribute, so it is a floor, not a defence."
+    },
+    {
+      "id": "q9",
+      "type": "multiple",
+      "text": "Which hidden text would the lesson's inline-style filter still miss?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Text hidden by a rule in an external stylesheet"
+        },
+        {
+          "id": "b",
+          "text": "Text in the same colour as the background"
+        },
+        {
+          "id": "c",
+          "text": "Text inside an element with style display:none"
+        },
+        {
+          "id": "d",
+          "text": "Text made one pixel tall by a class"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "d"
+      ],
+      "explanation": "The filter reads inline style attributes and the hidden attribute only; classes, stylesheets and colour tricks are outside it."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why is Markdown front matter better treated as metadata than as text?",
+      "options": [
+        {
+          "id": "a",
+          "text": "status: archived can filter chunks later; as text it only adds noise"
+        },
+        {
+          "id": "b",
+          "text": "Front matter is always wrong and should be deleted before the file is loaded at all"
+        },
+        {
+          "id": "c",
+          "text": "Front matter is binary data that cannot be embedded by any embedding model"
+        },
+        {
+          "id": "d",
+          "text": "The embedding model treats three dashes as an instruction and stops reading"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Program 2 returned title, owner, status and updated as a dictionary and the body separately."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why flatten JSON to lines such as plans[0].early_cancellation_fee: 25 percent instead of chunking json.dumps output?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Flattened JSON is smaller than any other text format that could be used for it"
+        },
+        {
+          "id": "b",
+          "text": "Each line carries its own path, so a cut between lines splits no fact"
+        },
+        {
+          "id": "c",
+          "text": "A character chunker cannot handle quotation marks inside a string value"
+        },
+        {
+          "id": "d",
+          "text": "Flattening removes the need for any chunking, since each line is one chunk"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Cutting json.dumps by characters produced '\"early_cancellation_fee\": \"25 p'. Lines with their own path stay whole."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Program 3 reads the first bytes of a file. A file named terms.docx begins with %PDF-. What does the loader report?",
+      "options": [
+        {
+          "id": "a",
+          "text": "That it is a DOCX, since the extension decides"
+        },
+        {
+          "id": "b",
+          "text": "That it is plain text because it starts with a percent sign"
+        },
+        {
+          "id": "c",
+          "text": "That it is a PDF, noting that the extension says docx"
+        },
+        {
+          "id": "d",
+          "text": "Nothing: files with a mismatch are skipped silently"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "File names lie. The loader chose from the bytes and noted the mismatch."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In Step 1 on a real documentation page, what share of the visible text was furniture, and how does it compare with the constructed 60% example?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 13%: documentation is mostly content"
+        },
+        {
+          "id": "b",
+          "text": "About 60%, exactly as in the constructed example, since every page has a menu"
+        },
+        {
+          "id": "c",
+          "text": "About 1%, so the furniture never matters on any real page"
+        },
+        {
+          "id": "d",
+          "text": "About 90%, because documentation pages are mostly menus and tables of contents"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Stripping tags gave 12,103 characters and the main region 10,467, so about 1,600 characters, 13%. The 60% was a constructed figure."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In Step 1, the sidebar had 248 of 295 characters inside links and the main text 192 of 10,467. What does link density tell a loader?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Links are always content and should always be kept in the text"
+        },
+        {
+          "id": "b",
+          "text": "A density near 0 marks a menu, and a density near 1 marks the article body"
+        },
+        {
+          "id": "c",
+          "text": "Link density is a standard with a fixed threshold of 0.45 for every site"
+        },
+        {
+          "id": "d",
+          "text": "A region that is nearly all link (0.84 against 0.02) is likely a menu"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The ratios were 0.84 for the sidebar, 0.72 for the related bar and 0.02 for the main text. Thresholds are rules of thumb to choose by looking at your pages."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why should the word counts of the three extractions in Step 1 not be compared?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Word counts are never meaningful for any HTML page, whichever tool is used"
+        },
+        {
+          "id": "b",
+          "text": "get_text(' ') splits tokens at tag boundaries, so the count measures the joining"
+        },
+        {
+          "id": "c",
+          "text": "The three tools were run on different languages of the page"
+        },
+        {
+          "id": "d",
+          "text": "trafilatura counts words in a different alphabet from the other two tools"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The same region gave 1,744 words with a space separator and 1,429 with none, while the characters were close."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In Step 2, what did python-docx 1.2.0 return for a paragraph in which '30 days' was deleted and '14 days' inserted with Track Changes?",
+      "options": [
+        {
+          "id": "a",
+          "text": "'within 14 days of the first payment.'"
+        },
+        {
+          "id": "b",
+          "text": "'within 30 days14 days of the first payment.'"
+        },
+        {
+          "id": "c",
+          "text": "'within  of the first payment.' with both figures missing"
+        },
+        {
+          "id": "d",
+          "text": "An error because tracked changes are unsupported"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "python-docx skipped the run inside w:ins. Reading itertext() gave both figures glued together, and reading the w:t elements gave the accepted text."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "On the Brindle corpus (Step 3), what did removing the page furniture change for the 16 answerable questions?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Almost nothing: answer chunk first for 14 of 16 with and 13 of 16 without"
+        },
+        {
+          "id": "b",
+          "text": "It raised the answer chunk at rank 1 from 8 of 16 to 16 of 16 in the same run"
+        },
+        {
+          "id": "c",
+          "text": "It lowered the top-3 hit rate from 16 of 16 to 8 of 16 for the questions"
+        },
+        {
+          "id": "d",
+          "text": "It changed the gold document at rank 1 from 15 of 16 to 5 of 16 for them"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The gold document was first for 15 of 16 in both, and the answer chunk was in the top 3 for 16 of 16 in both."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "Step 3: where did removing the furniture help?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The lowest answerable score fell from 0.537 to 0.432 and that is an improvement"
+        },
+        {
+          "id": "b",
+          "text": "The index grew from 25 chunks to 45"
+        },
+        {
+          "id": "c",
+          "text": "The gold document moved from rank 2 to rank 1 for every question"
+        },
+        {
+          "id": "d",
+          "text": "The best off-topic score fell from 0.47 to 0.251 and the room to set a threshold grew from 0.067 to 0.181"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Furniture is shared text, so questions about cookies matched the banner. The gap between the best off-topic score and the lowest answerable one is where a refusal threshold must sit."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "Which statement about the Step 3 result is the honest one?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It proves that removing boilerplate never helps retrieval on any corpus at all"
+        },
+        {
+          "id": "b",
+          "text": "It is an observation on 14 documents, not a general rule"
+        },
+        {
+          "id": "c",
+          "text": "It proves that boilerplate removal always improves retrieval by about 20%"
+        },
+        {
+          "id": "d",
+          "text": "It shows that MiniLM ignores repeated text and so needs no cleaning"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "One question of 16 is within what rephrasing could change, so no gain on answerable questions is claimed, only a pointer to where the cost shows up."
+    }
+  ]
+}
