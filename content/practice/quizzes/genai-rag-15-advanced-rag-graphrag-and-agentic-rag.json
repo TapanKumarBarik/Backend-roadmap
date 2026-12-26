@@ -1,0 +1,514 @@
+{
+  "title": "GenAI RAG 15: Advanced RAG, GraphRAG and agentic RAG",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/09-retrieval-augmented-generation/15-advanced-rag-graphrag-and-agentic-rag/README.md",
+  "description": "When a loop, a graph step or a summary index earns its cost: 300 real multi-hop questions with one search, two searches, a title-mention graph and a bounded loop, bridge against comparison questions, a toy loop that walks to a wrong chain, GraphRAG, Self-RAG and CRAG as the papers state them, and index-cost arithmetic.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does a more elaborate retrieval design represent, according to this lesson's golden rule?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A replacement for evaluation, because it corrects its own errors"
+        },
+        {
+          "id": "b",
+          "text": "A way to remove the need for a reranker and for a good chunker"
+        },
+        {
+          "id": "c",
+          "text": "A hypothesis about one named failure, to be measured against its cost"
+        },
+        {
+          "id": "d",
+          "text": "An upgrade that every production system should adopt in time"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Name the failure, measure how often it happens, and adopt the design only when it moves that failure by more than it costs. Keep the plain system as the baseline."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which question is a bridge question?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Where was the designer of the bridge born, with no name in the question"
+        },
+        {
+          "id": "b",
+          "text": "Is the refund policy the same in the two regional documents"
+        },
+        {
+          "id": "c",
+          "text": "Which of two named films was released earlier, judged by the date of each"
+        },
+        {
+          "id": "d",
+          "text": "What are the main themes across all the interviews in the corpus"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The second paragraph is reached through an entity found in the first (the designer) that the question does not name. A comparison names both entities, and a global question is about the whole corpus."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "On the 300 HotpotQA questions, what did one search (top 5) achieve for finding both supporting paragraphs?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.918 overall, with bridge questions slightly higher"
+        },
+        {
+          "id": "b",
+          "text": "0.498 overall, the same for bridge and comparison"
+        },
+        {
+          "id": "c",
+          "text": "0.743 overall after a single round of retrieval"
+        },
+        {
+          "id": "d",
+          "text": "0.583 overall: 0.918 on comparison, 0.498 on bridge"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Comparison questions name both entities, so both paragraphs are near the question; bridge questions hide the second one."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What did the two-search design (second query = question plus the best paragraph) do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Raised both question types and the overall share, to 0.700 in total"
+        },
+        {
+          "id": "b",
+          "text": "Bridge up to 0.548, comparison down to 0.672, overall 0.573"
+        },
+        {
+          "id": "c",
+          "text": "Left each question type where it was, at 0.583 for the overall share"
+        },
+        {
+          "id": "d",
+          "text": "Lowered bridge questions and raised comparison questions as a result"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The second query drifts toward the first paragraph's entity and away from the other entity the question names. The overall average hid a loss on one type."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why did the title-mention graph step help bridge questions?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The graph lets the retriever skip the embedding model and work from the titles entirely"
+        },
+        {
+          "id": "b",
+          "text": "Most bridge pairs (88.3 percent) were joined by an edge, so a neighbour was the missing paragraph"
+        },
+        {
+          "id": "c",
+          "text": "The graph reranks every paragraph of the corpus by the number of its neighbours"
+        },
+        {
+          "id": "d",
+          "text": "Bridge questions have longer text, so more of their words match the paragraph titles"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The supporting paragraphs of a bridge question usually mention each other's titles. For comparison questions no pair was joined (0.0 percent), so a graph cannot help there."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the right baseline for the three-round loop that reached 0.743 after seeing 9 paragraphs?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A random list of 9 paragraphs from the pool"
+        },
+        {
+          "id": "b",
+          "text": "Two searches with k = 5, which scored 0.573"
+        },
+        {
+          "id": "c",
+          "text": "One search with k = 5, which scored 0.583"
+        },
+        {
+          "id": "d",
+          "text": "One search with k = 9, which scored 0.713"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Compare at equal paragraph count: the loop is ahead of one wider search by 0.030 at 9 paragraphs, for three searches instead of one."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "The loop's rule was to stop when a round brings nothing new. What happened on the 300 questions?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The rule never fired: every question used all three rounds"
+        },
+        {
+          "id": "b",
+          "text": "The loop stopped on every comparison question but not on bridge ones"
+        },
+        {
+          "id": "c",
+          "text": "The rule stopped most questions after round 2"
+        },
+        {
+          "id": "d",
+          "text": "The rule stopped half of the questions after round 1"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Each round's query is different, so each search returns something new. In practice the round cap, or a sufficiency test, is what stops a loop."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the toy corpus, what did the loop do on the question about a designer who is not in the corpus?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Found the designer of the Harbor Ferry in the third paragraph that it read"
+        },
+        {
+          "id": "b",
+          "text": "Stopped at once, because the relevance floor of 2 rejected the first paragraph it read"
+        },
+        {
+          "id": "c",
+          "text": "Read three paragraphs, ending on a wrong designer's birthplace"
+        },
+        {
+          "id": "d",
+          "text": "Read nothing at all and returned an empty list of paragraphs to the prompt"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Each paragraph shared two or three words with the growing query, so the floor of 2 never stopped the chain. A cap bounds the cost; it does not tell you the chain went wrong."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "With the relevance floor raised from 2 to 3 in the toy loop, what changes?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The answerable question reads nothing and the unanswerable one reads three paragraphs"
+        },
+        {
+          "id": "b",
+          "text": "Both questions read the same paragraphs as before"
+        },
+        {
+          "id": "c",
+          "text": "The unanswerable question stops in round 1 and the answerable one is unchanged"
+        },
+        {
+          "id": "d",
+          "text": "Both questions stop in round 1"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Ferry Services scores 2, below 3, so the wrong chain stops. The answerable chain (Harbor Bridge 3, Ilse Marlowe 3) is unchanged. A floor still has to be chosen on labelled questions."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What kind of question is GraphRAG (Edge et al., 2024) designed for?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Global questions about a whole corpus, like its themes"
+        },
+        {
+          "id": "b",
+          "text": "Questions about the source code of a software repository only, and no others"
+        },
+        {
+          "id": "c",
+          "text": "Questions that need the newest data from the web"
+        },
+        {
+          "id": "d",
+          "text": "Short factoid questions that one passage of the corpus answers on its own"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The paper argues that plain RAG fails on query-focused summarisation over a corpus; vector RAG remains the most direct for narrow questions."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How does GraphRAG's index get built, as described in the paper?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The documents are hashed into buckets and a graph is made from the hash values"
+        },
+        {
+          "id": "b",
+          "text": "A cross-encoder scores all pairs of chunks and keeps the top edges"
+        },
+        {
+          "id": "c",
+          "text": "The user labels the entities by hand, and a parser builds the graph from them"
+        },
+        {
+          "id": "d",
+          "text": "An LLM extracts an entity graph, communities are detected, and each gets a summary"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The paper reports 8,564 nodes and 20,691 edges for the podcast data, with indexing that took 281 minutes with gpt-4-turbo."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In this lesson's cost arithmetic, why is a global question more expensive than a plain RAG question?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It needs a larger embedding model to be loaded again for each question"
+        },
+        {
+          "id": "b",
+          "text": "One model call per community summary, plus a final one"
+        },
+        {
+          "id": "c",
+          "text": "It needs three searches in a row, each checking the one that came before"
+        },
+        {
+          "id": "d",
+          "text": "It has to be answered with a model that has at least 7 billion parameters"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Map-reduce over community summaries gives 122 calls here, against 1 for a plain question. The index cost 795 calls on top of that, in this estimate."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What are the Self-RAG reflection tokens for?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To compress the retrieved passages into a shorter prompt for the model"
+        },
+        {
+          "id": "b",
+          "text": "To let one model decide when to retrieve and to grade its output"
+        },
+        {
+          "id": "c",
+          "text": "To mark the sentences of the answer that were copied from the training data"
+        },
+        {
+          "id": "d",
+          "text": "To encode the position of each retrieved passage in the final prompt"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Retrieve, ISREL, ISSUP and ISUSE are tokens the trained model writes while generating. Hosted models cannot be given them, so you approximate with separate grader prompts."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does CRAG's retrieval evaluator trigger?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A rebuild of the whole index when any single document is found to be old"
+        },
+        {
+          "id": "b",
+          "text": "A second generation of the answer with a higher sampling temperature"
+        },
+        {
+          "id": "c",
+          "text": "A change of the embedding model used for the next query of the user"
+        },
+        {
+          "id": "d",
+          "text": "One of three actions: Correct, Incorrect or Ambiguous"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A lightweight evaluator scores the retrieved documents. Its threshold needs calibrating on your data, and the web fallback sends the query outside your system."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "With a 0.5B generator, how often did the answer contain the gold answer when it was given exactly the two supporting paragraphs (40 bridge questions)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.425, which is the ceiling for this generator"
+        },
+        {
+          "id": "b",
+          "text": "0.775, the same share as the graph design's retrieval"
+        },
+        {
+          "id": "c",
+          "text": "0.125, the same as with one search"
+        },
+        {
+          "id": "d",
+          "text": "0.975"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Even with perfect retrieval the small model chains two facts badly. Better retrieval was necessary and not sufficient, so test a design with a generator that can use perfect context."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Retrieval of both paragraphs rose from 0.475 to 0.775 on 40 questions while answers rose from 0.125 to 0.175. How do you read the answer difference?",
+      "options": [
+        {
+          "id": "a",
+          "text": "As an error, because retrieval and answers must move equally"
+        },
+        {
+          "id": "b",
+          "text": "As proof that the graph design is better for answers"
+        },
+        {
+          "id": "c",
+          "text": "As a difference of two questions, which a sample of 40 cannot separate from noise"
+        },
+        {
+          "id": "d",
+          "text": "As proof that the graph design is worse for answers"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "One question is 2.5 points. Judge a retrieval design on retrieval metrics first, and on answers with enough questions and a strong enough generator."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "An agentic loop raised overall accuracy but support says comparison questions got worse. What do you do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Switch the judge model, then re-run the overall number again"
+        },
+        {
+          "id": "b",
+          "text": "Ignore it, because the overall number went up and that is the number we report"
+        },
+        {
+          "id": "c",
+          "text": "Compare each question type with an interval and route only the types the loop helps"
+        },
+        {
+          "id": "d",
+          "text": "Add three more rounds to every question, so that the loop has more chances"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The same loop that helps bridge questions can hurt comparison questions, and an average hides it."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "A team wants GraphRAG for 400 FAQ entries where each question is about one entry. What do you ask first?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Which failure it fixes, and how often it occurs on real questions"
+        },
+        {
+          "id": "b",
+          "text": "Which graph database is the fastest to install on a developer laptop"
+        },
+        {
+          "id": "c",
+          "text": "How many communities the Leiden algorithm will find in the entries"
+        },
+        {
+          "id": "d",
+          "text": "Whether the entries could be translated into several other languages later"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Questions about one entry are local and a vector or hybrid index answers them in one search. A summary index targets global questions, so measure how rare or common they are before paying the index cost."
+    },
+    {
+      "id": "q19",
+      "type": "truefalse",
+      "text": "The graph step in this lesson is Microsoft's GraphRAG pipeline.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "It is a title-mention graph made by string matching, a smaller idea. GraphRAG builds an LLM entity graph with Leiden communities and summaries, which this lesson did not run."
+    }
+  ]
+}
