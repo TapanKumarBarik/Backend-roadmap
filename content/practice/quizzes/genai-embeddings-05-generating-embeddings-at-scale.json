@@ -1,0 +1,542 @@
+{
+  "title": "GenAI Embeddings 05: Generating embeddings at scale",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/08-embeddings-and-vector-databases/05-generating-embeddings-at-scale/README.md",
+  "description": "Token arithmetic, padding and length sorting, truncation at max_seq_length, float16, int8 and 1-bit storage, resumable shard jobs with atomic renames, content keys and bisection of bad inputs, with the measurements from the lesson.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What mainly sets the cost of an embedding job on a hosted service?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The number of documents, whatever their length"
+        },
+        {
+          "id": "b",
+          "text": "The number of tokens"
+        },
+        {
+          "id": "c",
+          "text": "The number of dimensions of the stored vector alone"
+        },
+        {
+          "id": "d",
+          "text": "The number of requests, whatever their size"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "You pay per token processed, so ten million passages of 200 tokens are 2 x 10^9 tokens, and the price per million tokens decides the bill."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Eight texts of 10, 200, 12, 180, 15, 190, 11 and 14 tokens go through in batches of 4, in this order. How many token slots does the model compute on?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1,560"
+        },
+        {
+          "id": "b",
+          "text": "632, the real tokens only"
+        },
+        {
+          "id": "c",
+          "text": "856, the cost when sorted"
+        },
+        {
+          "id": "d",
+          "text": "2,000, eight times 250"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The first batch pads to 200 (4 x 200 = 800) and the second to 190 (4 x 190 = 760). Real tokens are 632, so 59.5 percent is padding. Sorted, the cost is 856."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why does padding cost work even though the attention mask hides padded positions from the result?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The padded tokens change the final vector slightly"
+        },
+        {
+          "id": "b",
+          "text": "Padding makes the tokenizer slower than the model"
+        },
+        {
+          "id": "c",
+          "text": "The mask is applied after the attention is computed, and discarded"
+        },
+        {
+          "id": "d",
+          "text": "The model still computes on the whole rectangle"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The batch is a rectangle of batch x longest length, so the arithmetic is done on every slot. The vectors agreed to within 1e-4 whatever the order."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "On the constructed corpus of 10,000 texts, what share of the processed tokens was padding in arrival order, and fully sorted?",
+      "options": [
+        {
+          "id": "a",
+          "text": "9.5 percent and 0.6 percent"
+        },
+        {
+          "id": "b",
+          "text": "3.4 percent and 1.0 percent"
+        },
+        {
+          "id": "c",
+          "text": "70.6 percent and 0.6 percent"
+        },
+        {
+          "id": "d",
+          "text": "48.8 percent and 11.3 percent"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Arrival order processed 3.41 times the real tokens. Sorting in windows of 1,000 gave 9.5 percent, the practical recipe when ten million items cannot be sorted at once."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "A streaming job cannot sort all ten million texts at once. What is the practical remedy?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Skip sorting and use a larger batch size"
+        },
+        {
+          "id": "b",
+          "text": "Sort inside windows of about 1,000"
+        },
+        {
+          "id": "c",
+          "text": "Sort only the shortest texts"
+        },
+        {
+          "id": "d",
+          "text": "Embed texts one at a time"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "In the run, windowed sorting reached 9.5 percent padding against 0.6 percent for a full sort and 70.6 percent for arrival order."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "On 400 real SciFact abstracts, sorted batching cut padding only from 5.8 percent to 3.1 to 4.5 percent. Why so little?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Sorting is never useful on a CPU"
+        },
+        {
+          "id": "b",
+          "text": "The abstracts were all of exactly the same length"
+        },
+        {
+          "id": "c",
+          "text": "The model ignores the order of the texts"
+        },
+        {
+          "id": "d",
+          "text": "Most abstracts were already clipped to 256 tokens"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "74.5 percent of the abstracts exceeded 256 tokens, so most batches were already nearly rectangular. On the mix of short queries and abstracts, padding fell from 48.8 to 11.3 percent."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In the mixed run of 200 queries and 200 abstracts, why did every arrival-order batch cost 102,400 slots in total?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Each batch held a 256-token text"
+        },
+        {
+          "id": "b",
+          "text": "The model has a fixed cost per batch of 256"
+        },
+        {
+          "id": "c",
+          "text": "Queries are always padded to 256 by the tokenizer"
+        },
+        {
+          "id": "d",
+          "text": "The batch size was 256"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "400 texts x 256 slots = 102,400. The real work was 52,397 tokens, and sorting cut the slots to 59,072 at batch 32."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "A job embeds in sorted order and forgets to put the rows back. What does the lesson measure?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The job fails with a shape error"
+        },
+        {
+          "id": "b",
+          "text": "Mean cosine 0.95, a slight drop in quality"
+        },
+        {
+          "id": "c",
+          "text": "Mean cosine 0.136 with the correct vector, no error"
+        },
+        {
+          "id": "d",
+          "text": "The vectors are identical, since the order does not matter"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Every vector is valid but stored against the wrong text. The fix is writing each result back to the index of its own text, and checking a random sample against a plain re-embedding."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How did the hand-written embedding loop compare with `SentenceTransformer.encode`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They differed by about 0.1 in cosine"
+        },
+        {
+          "id": "b",
+          "text": "They agreed to 2.98e-08"
+        },
+        {
+          "id": "c",
+          "text": "They agreed exactly, with no rounding differences at all"
+        },
+        {
+          "id": "d",
+          "text": "The hand-written loop failed on long texts"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The loop tokenised with padding, ran the model, mean-pooled under the attention mask and normalised, and matched the library to 2.98e-08."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What fraction of the abstracts exceeded the 256-token limit, and what did `encode` do with them?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2 percent, and it raised an error"
+        },
+        {
+          "id": "b",
+          "text": "74.5 percent, and it split them into chunks"
+        },
+        {
+          "id": "c",
+          "text": "25 percent, and it ignored the extra tokens with a warning"
+        },
+        {
+          "id": "d",
+          "text": "74.5 percent, cut them without a warning"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The tokens past the limit are discarded, so those abstracts are represented by their first 256 tokens. The one warning in the run came from the lesson's own untruncated tokenisation."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Reducing the maximum length for documents from 256 to 128 tokens changed nDCG@10 and time how?",
+      "options": [
+        {
+          "id": "a",
+          "text": "nDCG 80.5 to 77.9, about 1.7 times faster"
+        },
+        {
+          "id": "b",
+          "text": "nDCG 80.5 to 80.4, about 2 times faster than before"
+        },
+        {
+          "id": "c",
+          "text": "nDCG 80.5 to 72.9, about 5 times faster than before"
+        },
+        {
+          "id": "d",
+          "text": "nDCG unchanged and the time unchanged as well"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "At 128 tokens the run took 63.2 s against 106.4 s and lost 2.6 points. At 32 tokens it was 5.5 times faster but nDCG fell to 72.9."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "At a maximum length of 32 tokens, only 9.1 percent of the document tokens were embedded, but the time was 18 percent of the 256-token run. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Short texts are always slower per token"
+        },
+        {
+          "id": "b",
+          "text": "The model weights are reloaded for each text"
+        },
+        {
+          "id": "c",
+          "text": "A fixed cost per text does not shrink"
+        },
+        {
+          "id": "d",
+          "text": "The queries were embedded at 256 in every run"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The time per run included tokenisation, calls and other per-text costs that do not fall with the number of tokens kept."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "For 10 million vectors of 384 numbers, how large is the float32 storage, and the 1-bit version?",
+      "options": [
+        {
+          "id": "a",
+          "text": "3.84 GB for float32 and 0.12 GB for 1 bit"
+        },
+        {
+          "id": "b",
+          "text": "15.36 GB and 0.48 GB"
+        },
+        {
+          "id": "c",
+          "text": "7.68 GB for float32 and 0.96 GB for 1 bit"
+        },
+        {
+          "id": "d",
+          "text": "15.36 GB for float32 and 7.68 GB for 1 bit"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "float32 is 1,536 bytes per vector, 1 bit per number is 48 bytes. float16 is 7.68 GB and int8 is 3.84 GB."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How did float16 and int8 storage affect nDCG@10 of the MiniLM vectors, against float32 at 80.5?",
+      "options": [
+        {
+          "id": "a",
+          "text": "No measurable loss: 80.5 and 80.7"
+        },
+        {
+          "id": "b",
+          "text": "A loss of 7 points for both"
+        },
+        {
+          "id": "c",
+          "text": "A loss of 2 points for float16 and 7 for int8"
+        },
+        {
+          "id": "d",
+          "text": "A gain of 5 points for both"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The largest change float16 made to any number was 8.7e-05, and the int8 difference of +0.2 is noise on 300 queries."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What did the 1-bit vectors score, and what recovered the quality?",
+      "options": [
+        {
+          "id": "a",
+          "text": "80.4, and nothing else was needed at all"
+        },
+        {
+          "id": "b",
+          "text": "73.6, and a larger batch size recovered the quality"
+        },
+        {
+          "id": "c",
+          "text": "60.0, and a bigger model recovered the quality"
+        },
+        {
+          "id": "d",
+          "text": "73.6, then a float32 re-score of 50 gave 80.4"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The sign-only vectors lost 6.9 points. Re-scoring the best 50 with the full vectors needs those float32 vectors kept somewhere, so the archive is not smaller."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "A job writes each shard to a temporary file and then renames it into place. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Renaming makes the write faster"
+        },
+        {
+          "id": "b",
+          "text": "The final file is complete or absent"
+        },
+        {
+          "id": "c",
+          "text": "The operating system compresses renamed files"
+        },
+        {
+          "id": "d",
+          "text": "It lets two jobs write the same shard together"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Without the temporary name, a crash mid-write leaves a half-written shard that the restart would trust. os.replace swaps the name in one step."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "A job of 10 shards was killed after 6 shards and restarted by skipping finished shards. What did the restart cost in the run?",
+      "options": [
+        {
+          "id": "a",
+          "text": "22 calls, since the restart redoes everything"
+        },
+        {
+          "id": "b",
+          "text": "10 calls, one per shard"
+        },
+        {
+          "id": "c",
+          "text": "4 calls, against 22 for the whole job"
+        },
+        {
+          "id": "d",
+          "text": "1 call, for the shard with the bad text"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The 22 calls include 13 for the shard with the bad text. The resumed output was identical to the uninterrupted run."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "How many calls does bisection need to isolate one bad text in a batch of 512?",
+      "options": [
+        {
+          "id": "a",
+          "text": "512"
+        },
+        {
+          "id": "b",
+          "text": "19"
+        },
+        {
+          "id": "c",
+          "text": "256"
+        },
+        {
+          "id": "d",
+          "text": "9"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The count is 2 log2(n) + 1: 7 for a batch of 8, 13 for 64 and 19 for 512, as measured."
+    },
+    {
+      "id": "q19",
+      "type": "multiple",
+      "text": "Which belong in the content key of a stored vector? Select two.",
+      "options": [
+        {
+          "id": "a",
+          "text": "The model name"
+        },
+        {
+          "id": "b",
+          "text": "The document id"
+        },
+        {
+          "id": "c",
+          "text": "The text itself"
+        },
+        {
+          "id": "d",
+          "text": "A timestamp of the last edit"
+        }
+      ],
+      "answer": [
+        "a",
+        "c"
+      ],
+      "explanation": "Everything that changes the vector goes in (model, dimension, prefix, maximum length, text) and nothing that does not (ids, timestamps), or renaming a document would trigger re-embedding."
+    },
+    {
+      "id": "q20",
+      "type": "truefalse",
+      "text": "The throughput figures measured in the lesson are a benchmark for any machine.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "They are one shared CPU with 4 threads, and the same configuration varied by a factor of about four between runs. No GPU numbers were measured."
+    }
+  ]
+}
