@@ -1,0 +1,488 @@
+{
+  "title": "GenAI Embeddings 09: The vector database landscape",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/08-embeddings-and-vector-databases/09-the-vector-database-landscape/README.md",
+  "description": "The five homes of a vector index, memory arithmetic checked against a real FAISS index, exact-scan latency as N grows, filtering after the search against filtering first, and a documentation checklist filled from one official page per product.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How many bytes do 100,000 vectors of 384 float32 values take, according to the lesson's check?",
+      "options": [
+        {
+          "id": "a",
+          "text": "76,800,000 bytes, half of that, because vectors are stored as float16"
+        },
+        {
+          "id": "b",
+          "text": "307,200,000 bytes, because indexes store each vector twice"
+        },
+        {
+          "id": "c",
+          "text": "153,600,000 bytes, exactly N x d x 4"
+        },
+        {
+          "id": "d",
+          "text": "About 15 MB, because the vectors are compressed on disk"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A numpy array of 100,000 x 384 float32 values is 153,600,000 bytes, and a flat FAISS index serialised to 153,600,045 bytes."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How large was the FAISS HNSW index (M = 16) over those 100,000 vectors compared with the raw vectors?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1.09 times, 168,033,274 bytes"
+        },
+        {
+          "id": "b",
+          "text": "2.0 times, since the graph stores every vector again"
+        },
+        {
+          "id": "c",
+          "text": "1.00 times, the graph is free"
+        },
+        {
+          "id": "d",
+          "text": "0.5 times, because HNSW compresses vectors"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The overhead of this one index type at this setting was 9 percent. The lesson says other indexes and settings differ, and that the figure was measured on random vectors."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What was the median time of a single exact top-10 query over 100,000 random 384-dimension vectors with numpy in the lesson's run?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 0.1 ms"
+        },
+        {
+          "id": "b",
+          "text": "About 106 ms"
+        },
+        {
+          "id": "c",
+          "text": "About 1,000 ms"
+        },
+        {
+          "id": "d",
+          "text": "About 10.6 ms"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "10.59 ms in the final run (13.03 ms in an earlier run: the lesson notes 20 to 30 percent variation because other work ran on the laptop). 100 queries per call took 6.2 ms each."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does the scan time of the lesson suggest about collections of under about 100,000 vectors?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They need a clustered vector database, since a scan of that size is already too slow"
+        },
+        {
+          "id": "b",
+          "text": "One exact query costs about ten ms, so an index buys little"
+        },
+        {
+          "id": "c",
+          "text": "Exact search is impossible below that size, because the matrix does not fit in memory"
+        },
+        {
+          "id": "d",
+          "text": "They must be stored as int8, otherwise the scan cannot finish in a second"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "An exact scan reads every byte once and grows roughly linearly: 1.1 ms at 10,000, 10.6 ms at 100,000, 40.7 ms at 500,000, about 83 ms at 1,000,000."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why is post-filtering a trap for a tenant that holds 1 percent of the rows?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The filter makes the cosine similarity of the remaining rows negative"
+        },
+        {
+          "id": "b",
+          "text": "The top M of the whole collection holds few of its rows, so fewer than k survive"
+        },
+        {
+          "id": "c",
+          "text": "Post-filtering always returns exactly k results, so the tenant sees duplicates"
+        },
+        {
+          "id": "d",
+          "text": "The index refuses to apply filters to tenants that hold under 5 percent of rows"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "In the real-array run the top 10 gave 0.10 results, the top 200 gave 1.82 and the top 1,000 gave 8.66 results out of 10."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "With 1 percent of rows matching, how many of 10 results did the top 1,000 give after filtering, and what did a pre-filtered exact scan give?",
+      "options": [
+        {
+          "id": "a",
+          "text": "10 against 8.66, at 8.56 ms per query"
+        },
+        {
+          "id": "b",
+          "text": "1.00 against 10, at 2.94 ms per query"
+        },
+        {
+          "id": "c",
+          "text": "10 against 10, at 8.56 ms per query"
+        },
+        {
+          "id": "d",
+          "text": "8.66 against 10, at 0.18 ms per query"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The pre-filter selected 970 rows and scanned them exactly: always 10 results, 0.18 ms. At 50 percent matching the same approach costs 8.56 ms."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What does an iterative scan do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Repeats the search with a larger candidate budget until enough rows pass"
+        },
+        {
+          "id": "b",
+          "text": "Runs the same query on several nodes in turn and merges what they return"
+        },
+        {
+          "id": "c",
+          "text": "Rebuilds the index after each query so that the filter becomes part of it"
+        },
+        {
+          "id": "d",
+          "text": "Removes the filter after the first failure and returns the unfiltered top k"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "In the model, M doubled from 10 until k results survived: 8.0 rounds and 1,370 candidates at 1 percent matching, 11.4 rounds and 14,285 candidates at 0.1 percent."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the constructed filter model, why was the filter independent of the vectors, and what does that imply?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It was the least favourable case, since independence always maximises starvation"
+        },
+        {
+          "id": "b",
+          "text": "It made the filter irrelevant to the result, so the model has no use in practice"
+        },
+        {
+          "id": "c",
+          "text": "It was the most favourable case for post-filtering, since real filters can be anti-correlated"
+        },
+        {
+          "id": "d",
+          "text": "It guaranteed k results for every tenant, whatever the share of matching rows"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "With an independent label the top M is a random sample of the rows. A filter correlated with the query makes the top M richer in matching rows, an anti-correlated one poorer."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In the sizing example, why does a replica make the 2-million-vector catalogue of dimension 768 not fit on a 16 GB node?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The catalogue is 100 GB once the index and the metadata are included"
+        },
+        {
+          "id": "b",
+          "text": "Replicas must be stored in float64, which doubles the size again"
+        },
+        {
+          "id": "c",
+          "text": "The operating system needs 60 percent of the memory, which leaves 6.4 GB"
+        },
+        {
+          "id": "d",
+          "text": "6.76 GB with the index fits in 9.6 GB, but two copies need 13.52 GB"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The plan reserves 40 percent of the memory for the operating system, the application and spikes, so 60 percent of 16 GB is 9.6 GB. In float16 the same vectors need 3.38 GB with the index."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which of the lesson's three projects was forced into a distributed design by arithmetic alone?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The handbook assistant of 40,000 chunks, because it has the most users"
+        },
+        {
+          "id": "b",
+          "text": "The web-scale crawl of 500 million vectors"
+        },
+        {
+          "id": "c",
+          "text": "The product catalogue of 2 million vectors, because it needs a replica"
+        },
+        {
+          "id": "d",
+          "text": "None of them, since every project can be served by one library"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "2,048 GB raw, 2,253 GB with an index, against a machine of 256 GB: shard, compress or put part of the index on disk."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does 'not stated on the page' mean in the lesson's product table?",
+      "options": [
+        {
+          "id": "a",
+          "text": "That the feature does not exist in the product, as far as the vendor says"
+        },
+        {
+          "id": "b",
+          "text": "That the vendor refused to answer the question when it was asked"
+        },
+        {
+          "id": "c",
+          "text": "That the page I read did not say, so it is found elsewhere or tested"
+        },
+        {
+          "id": "d",
+          "text": "That the feature is deprecated and will be removed in a later release"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The lesson read one official page per product and left blanks where it was silent (for example the license of Qdrant, Weaviate and Pinecone on the pages read)."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which license did the lesson read from the pgvector LICENSE file?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The PostgreSQL License"
+        },
+        {
+          "id": "b",
+          "text": "The MIT License, as for FAISS on the page read"
+        },
+        {
+          "id": "c",
+          "text": "The Apache License 2.0, as for Chroma and Milvus on the pages read"
+        },
+        {
+          "id": "d",
+          "text": "The GNU GPL version 3, which obliges users to publish changes"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The file begins with the PostgreSQL Global Development Group copyright and the permissive BSD-style PostgreSQL License text. FAISS was MIT and Chroma and Milvus Apache 2.0 on the pages read."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "According to the pgvector README as read in the lesson, which dimension limits apply to indexed columns?",
+      "options": [
+        {
+          "id": "a",
+          "text": "vector up to 384, halfvec up to 768, bit up to 1,536 dimensions"
+        },
+        {
+          "id": "b",
+          "text": "Every type is unlimited, and only memory sets the maximum for the index"
+        },
+        {
+          "id": "c",
+          "text": "vector up to 2,000, halfvec up to 4,000, bit up to 64,000"
+        },
+        {
+          "id": "d",
+          "text": "vector up to 100,000, halfvec up to 50,000, bit up to 25,000 dimensions"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "These are the README's limits for HNSW and IVFFlat indexes; sparsevec was listed with up to 1,000 non-zero elements for HNSW only."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why did the lesson decline to repeat the Milvus performance claims as facts?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They are vendor claims without hardware or data on the page, and not reproduced"
+        },
+        {
+          "id": "b",
+          "text": "Milvus is not a vector database, so the comparison would be unfair"
+        },
+        {
+          "id": "c",
+          "text": "The claims were about a different index type than the lesson uses"
+        },
+        {
+          "id": "d",
+          "text": "They concerned memory, not speed, and so did not fit the lesson"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The page claimed 2-5x over other vector databases and 30 to 70 percent over FAISS and HNSWLib; the lesson says the conditions are not on that page."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What happened when the lesson tried to use hnswlib?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It ran and gave the fastest results of all the libraries tried in the lesson"
+        },
+        {
+          "id": "b",
+          "text": "It was removed from the package index before the lesson was written"
+        },
+        {
+          "id": "c",
+          "text": "It required a GPU, which the laptop has but the lesson did not use"
+        },
+        {
+          "id": "d",
+          "text": "It would not build, since no C++ compiler was installed, so FAISS was used"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The pip build failed asking for Microsoft C++ Build Tools. The lesson says it is not used, which is why no hnswlib numbers appear."
+    },
+    {
+      "id": "q16",
+      "type": "multiple",
+      "text": "Which statements are supported by the lesson? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "An exact scan of 100,000 vectors of 384 numbers took about 10 ms on this machine"
+        },
+        {
+          "id": "b",
+          "text": "The FAISS single-query flat search was faster than numpy in the lesson's run"
+        },
+        {
+          "id": "c",
+          "text": "Pre-filtering plus exact scan returned 10 results at every selectivity tested"
+        },
+        {
+          "id": "d",
+          "text": "A vendor's feature list is enough to choose a store"
+        }
+      ],
+      "answer": [
+        "a",
+        "c"
+      ],
+      "explanation": "In the run FAISS flat took 39 ms against 10.6 ms for numpy at 100,000 (the lesson did not investigate why), and the lesson argues for sizing, scan time and selectivity before features."
+    },
+    {
+      "id": "q17",
+      "type": "truefalse",
+      "text": "True or false: the lesson recommends a dedicated clustered vector database as soon as a project has more than a few thousand vectors.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "False. It recommends sizing first: at 40,000 chunks the vectors take 61 MB and a scan takes a few milliseconds, so a library, embedded store or extension is enough."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "What is the single most important measurement for deciding whether you need an approximate index at all?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The brand of the vector database and the size of its community"
+        },
+        {
+          "id": "b",
+          "text": "Exact scan time at your N and d against your latency budget and load"
+        },
+        {
+          "id": "c",
+          "text": "The number of stars on the project's GitHub page and its release rate"
+        },
+        {
+          "id": "d",
+          "text": "The length of the vendor's feature list on its marketing page"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "At 100,000 vectors the scan took about 10 ms and at 1,000,000 about 83 ms in one run. Whether that is acceptable depends on the budget and on the load."
+    }
+  ]
+}
