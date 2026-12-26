@@ -1,0 +1,535 @@
+{
+  "title": "GenAI Models 11: The Google Gemini API",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/06-openai-and-the-model-landscape/11-the-google-gemini-api/README.md",
+  "description": "The generateContent contract (model in the path, contents and parts, user and model roles, systemInstruction), function calling and its pairing rules, an OpenAI-to-Gemini adapter, triage of blocked and flagged replies, streaming, retries, cache arithmetic and the Interactions API, run against a local stand-in with the real SDK.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Where does the model name go in a generateContent request?",
+      "options": [
+        {
+          "id": "a",
+          "text": "In a model field of the JSON body, as in OpenAI Chat Completions requests"
+        },
+        {
+          "id": "b",
+          "text": "In an x-goog-model header that is sent beside the key on every request"
+        },
+        {
+          "id": "c",
+          "text": "In the URL path, as models/{model}:generateContent"
+        },
+        {
+          "id": "d",
+          "text": "In the first part of the first content, as a text part with the model name"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The reference gives POST /v1beta/models/{model}:generateContent, and Program 1 showed the model in the path with no model field in the body."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which roles does a content accept in generateContent?",
+      "options": [
+        {
+          "id": "a",
+          "text": "user and model only"
+        },
+        {
+          "id": "b",
+          "text": "system, user and assistant, with system as the first turn"
+        },
+        {
+          "id": "c",
+          "text": "developer, user, assistant and tool, the same four as in OpenAI requests"
+        },
+        {
+          "id": "d",
+          "text": "user, model and tool, with tool used for the results of functions"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The reference says the role must be user or model. Program 1's stand-in refused assistant, and Program 2's refused tool."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Where does the system text go in a generateContent request?",
+      "options": [
+        {
+          "id": "a",
+          "text": "As the first entry of contents, with the role developer"
+        },
+        {
+          "id": "b",
+          "text": "In a system header that is sent beside the credential"
+        },
+        {
+          "id": "c",
+          "text": "In generationConfig, as a systemPrompt string of plain text"
+        },
+        {
+          "id": "d",
+          "text": "In the top-level systemInstruction field"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The reference lists systemInstruction as a Content field (text only), and Program 3's adapter moves the developer text there."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How are the results of function calls sent back?",
+      "options": [
+        {
+          "id": "a",
+          "text": "As a message with the role tool, one for each call that was made"
+        },
+        {
+          "id": "b",
+          "text": "As functionResponse parts in a user turn"
+        },
+        {
+          "id": "c",
+          "text": "As text parts in a model turn that follow the functionCall parts"
+        },
+        {
+          "id": "d",
+          "text": "As a separate top-level toolResults list placed beside the contents"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Program 2 sent one user turn with one functionResponse per call, echoing each id, and the stand-in accepted it."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What must the response field of a functionResponse be?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A plain string, as in an OpenAI tool message"
+        },
+        {
+          "id": "b",
+          "text": "A list of strings, one for each line of tool output"
+        },
+        {
+          "id": "c",
+          "text": "A JSON object"
+        },
+        {
+          "id": "d",
+          "text": "Any JSON value, since the API does not check the type"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The reference says the response is in JSON object format. In Program 2 the SDK refused a string with a ValidationError before any request was sent, and Program 3's adapter wraps plain text as an object."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does a blocked prompt look like in the generateContent response?",
+      "options": [
+        {
+          "id": "a",
+          "text": "No candidates, and a promptFeedback with a blockReason"
+        },
+        {
+          "id": "b",
+          "text": "An HTTP 400 status with an empty body for the request"
+        },
+        {
+          "id": "c",
+          "text": "A candidate whose finishReason is SAFETY and whose text is empty"
+        },
+        {
+          "id": "d",
+          "text": "A candidate with the text of the prompt repeated back to you"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The reference says that if blockReason is set the prompt was blocked and no candidates are returned. Program 4's blocked-prompt row had candidates None and blockReason SAFETY."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which finishReason says the reply was cut by your output limit?",
+      "options": [
+        {
+          "id": "a",
+          "text": "LENGTH, the same word that OpenAI uses for its finish_reason"
+        },
+        {
+          "id": "b",
+          "text": "STOP, since the model simply stopped producing any further tokens"
+        },
+        {
+          "id": "c",
+          "text": "TRUNCATED, with a partial flag set in the usage metadata"
+        },
+        {
+          "id": "d",
+          "text": "MAX_TOKENS"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The reference describes MAX_TOKENS as the maximum number of tokens in the request being reached. Program 4's cut-off row had it, and its text was only part of the scripted answer."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "The model answers with functionCall parts. What is the finishReason of that turn in the lesson's runs?",
+      "options": [
+        {
+          "id": "a",
+          "text": "FUNCTION_CALL, which tells the client that tools must be run"
+        },
+        {
+          "id": "b",
+          "text": "STOP, so the signal is the functionCall part itself"
+        },
+        {
+          "id": "c",
+          "text": "TOOL_USE, the same value that the Claude API reports"
+        },
+        {
+          "id": "d",
+          "text": "MAX_TOKENS, because the call used up part of the limit"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Program 2 printed finish_reason=STOP for the turn with two functionCall parts. Check for function calls in the parts, not in the finish reason."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In Program 4, how many of the six scripted responses made the naive handler raise TypeError?",
+      "options": [
+        {
+          "id": "a",
+          "text": "One: only the blocked prompt, which has no candidates at all"
+        },
+        {
+          "id": "b",
+          "text": "Six: every one of them, since the handler is written for another API"
+        },
+        {
+          "id": "c",
+          "text": "Three: the blocked prompt, the flagged reply and the malformed call"
+        },
+        {
+          "id": "d",
+          "text": "None: Python returns None for a missing index without any error"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The naive handler indexes candidates[0].content.parts[0]. The blocked prompt has no candidates; the flagged reply and the malformed call have a candidate without content parts."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does the generateContent reference say about temperature on Gemini 3.6 Flash and newer models?",
+      "options": [
+        {
+          "id": "a",
+          "text": "temperature, topP and topK are silently ignored"
+        },
+        {
+          "id": "b",
+          "text": "They are accepted, but only between 0 and 1 and never above that"
+        },
+        {
+          "id": "c",
+          "text": "They return a 400 error, so the request fails at once and loudly"
+        },
+        {
+          "id": "d",
+          "text": "They are renamed to sampling_temperature and keep the same range"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The word is silently: no error warns you, so a tuned value can do nothing. The lesson's advice is to test that a setting changes the output."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does the safety page say about the default threshold for categories you do not set?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is block_low_and_above, the strictest of the four thresholds"
+        },
+        {
+          "id": "b",
+          "text": "It is block_only_high, so that only severe content is blocked"
+        },
+        {
+          "id": "c",
+          "text": "There is no default, and a request without settings is rejected"
+        },
+        {
+          "id": "d",
+          "text": "It is Off for Gemini 2.5 and later models"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The page says categories you do not set use the default threshold, which is Off for Gemini 2.5 and later models. That is why the old advice to relax thresholds needed rechecking."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does the stand-in do with two safety settings for the same category, as the reference warns against?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It uses the setting that appears last in the list and ignores the rest"
+        },
+        {
+          "id": "b",
+          "text": "It refuses the request with a 400 error"
+        },
+        {
+          "id": "c",
+          "text": "It uses the stricter of the two thresholds and returns a warning"
+        },
+        {
+          "id": "d",
+          "text": "It accepts both and applies them as two separate filters"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The reference says not to set more than one setting per category. Lab step 1 showed one accepted request and one 400."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "With the SDK's default settings, how many attempts did Program 6 see for a 429 response?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Three: the original request and two retries by default"
+        },
+        {
+          "id": "b",
+          "text": "Five, the SDK's default number of attempts for every error"
+        },
+        {
+          "id": "c",
+          "text": "One, because no retry options were set"
+        },
+        {
+          "id": "d",
+          "text": "Ten, with the delay doubling after each failed attempt"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The default run made one attempt for every failure. With HttpRetryOptions(attempts=3) the 429 and the 503 made three attempts and the 403 made one."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does the Interactions API change about conversation history?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The server keeps it behind a previous_interaction_id"
+        },
+        {
+          "id": "b",
+          "text": "Nothing: the full history must still be resent in every request"
+        },
+        {
+          "id": "c",
+          "text": "The client keeps it in a cookie that the server reads on each call"
+        },
+        {
+          "id": "d",
+          "text": "It is kept only for one hour and then deleted without any notice"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The migration page maps chat history in contents to previous_interaction_id and says the server stores state by default. Program 8's second call sent only the new input and the id."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What does the migration page say about generateContent?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is deprecated and will stop working after the next release"
+        },
+        {
+          "id": "b",
+          "text": "It is unchanged and the only API that Google documents today"
+        },
+        {
+          "id": "c",
+          "text": "It is supported only for models older than Gemini 2.5"
+        },
+        {
+          "id": "d",
+          "text": "It stays supported; Interactions is recommended"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The page says generateContent remains fully supported and recommends the Interactions API for all new development."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the minimum prompt length for caching on Gemini 3 and 4 models, as the caching page gives it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "512 input tokens, as for the smallest Claude models"
+        },
+        {
+          "id": "b",
+          "text": "4,096 input tokens"
+        },
+        {
+          "id": "c",
+          "text": "1,024 input tokens, the same as for every provider"
+        },
+        {
+          "id": "d",
+          "text": "32,768 input tokens, the size of a long document"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The page gives 4,096 for Gemini 4 and Gemini 3 models and 2,048 for Gemini 2.5 models. The stand-in's cache refused content below its toy version of the minimum."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "Gemini 4 models have a 95 percent cache read discount. What multiplier is that on the input price?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.95, since the read costs 95 percent of the normal price"
+        },
+        {
+          "id": "b",
+          "text": "0.5, the point that is halfway between free and normal"
+        },
+        {
+          "id": "c",
+          "text": "0.005, since a 95 percent discount is applied twice over"
+        },
+        {
+          "id": "d",
+          "text": "0.05"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A 95 percent discount leaves 5 percent of the price: a 0.05 multiplier. Program 7's table used 0.05 and 0.10 for the 90 percent discount."
+    },
+    {
+      "id": "q18",
+      "type": "multiple",
+      "text": "Which statements are supported by the lesson? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "The model name goes in the URL path, not in the request body"
+        },
+        {
+          "id": "b",
+          "text": "A blocked prompt returns no candidates and a promptFeedback.blockReason"
+        },
+        {
+          "id": "c",
+          "text": "The role assistant is accepted by generateContent as an alias for model"
+        },
+        {
+          "id": "d",
+          "text": "The id of a functionResponse is optional, but a wrong id is refused"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "d"
+      ],
+      "explanation": "The reference puts the model in the path, says blocked prompts return no candidates, and lists FunctionResponse.id as optional. Program 1's stand-in refused the role assistant; Lab step 2 refused a wrong id."
+    },
+    {
+      "id": "q19",
+      "type": "truefalse",
+      "text": "True or false: when an error arrives after a stream has started, the SDK raises an exception partway through the loop, so the text already received is incomplete.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Program 5 received 'Hello from ' and then the iteration raised ServerError with code 503 and status UNAVAILABLE. A retry means starting again."
+    },
+    {
+      "id": "q20",
+      "type": "truefalse",
+      "text": "True or false: the plain-text output of a tool, such as free, can be passed unchanged as the response of a functionResponse.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "The response must be a JSON object. The SDK refused a string in Program 2, and Program 3's adapter wraps plain text as {\"result\": ...}."
+    }
+  ]
+}
