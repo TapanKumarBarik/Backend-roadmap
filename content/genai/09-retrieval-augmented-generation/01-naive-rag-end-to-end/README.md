@@ -1,837 +1,715 @@
-# Module 01: Naive RAG End to End
+# Naive RAG End to End
 
-> **Prerequisites:** [Module 00: Why RAG Exists](../00-why-rag-exists/README.md), [Track 08, Module 06: Chunking — Fixed-Size Strategies](../../08-embeddings-and-vector-databases/06-chunking-fixed-size-strategies/README.md), and [Track 08, Module 13: Exact vs. Approximate Search](../../08-embeddings-and-vector-databases/13-exact-vs-approximate-search/README.md).  
-> **Estimated Reading Time:** 30 minutes  
-> **Target Audience:** AI Backend Engineers, Full-Stack LLM Engineers, Search Infrastructure Developers
+> **Difficulty**: Intermediate | **Estimated Time**: 75m | **Hands-On**: Mandatory
 
 > [!TIP]
-> **The Golden Rule of Naive RAG:** Build a minimal end-to-end "Load → Split → Embed → Cosine Top-k → Prompt" loop as your **Day-1 functional baseline and latency benchmark**, never as your production architecture. Every hour spent shipping Naive RAG straight to production without structural chunking, lexical matching, similarity cutoffs, ACL pre-filters, and atomic index updates turns into emergency firefighting later.
+> **The Golden Rule of Naive RAG:**
+> **Build the plain loop first (load, split, embed, search, prompt, answer), measure it on questions whose answers you know, and let the measured failures choose what to add.** The loop is about forty lines and works on a demo. Its failures are not random: they come from a handful of places (where the text is cut, what the embedding cannot tell apart, which documents are in the index, what happens when nothing relevant exists, and what the model does with the passages). Every later lesson in this track repairs one of them. This one gives you the baseline to repair and the numbers to tell whether you did.
 
 ---
 
-## Why This Matters
+After this lesson you can build a complete retrieval-augmented question answerer from scratch, in the standard library and again with a real embedding model and a real language model, name what each stage hands to the next, count the chunks, the bytes and the prompt tokens before running anything, and reproduce five concrete failures with numbers: a clause cut away from its subject, two plan names the embedding cannot separate, an archived document that outranks the current one, a duplicate index after a second run, and an off-topic question that still retrieves something. The corpus is the constructed set of 14 short documents of the made-up company "Brindle Cloud" listed below. Nothing in it is real, so no model can know it.
 
-In tutorial notebooks, **Naive RAG** looks effortless: load a folder of documents, slice text every `500` characters, call an embedding API, push vectors into an index, fetch the top `5` nearest neighbors by cosine similarity, and stuff them into `"Answer the question using the context below"`. Within thirty lines of code, your prototype answers semantic questions over private files.
+## 1. The question this lesson answers
 
-In production, that exact thirty-line pipeline fails silently—and expensively. Customer support copilots quote deprecated policy drafts because old vectors were never deleted; legal assistants miss exact contract SKU codes because dense embeddings smear rare alphanumeric tokens; medical or financial bots hallucinate answers from parametric priors when retrieval returns irrelevant top-5 chunks with low similarity `0.28` because nobody calibrated an abstention threshold $\tau_{\min}$. Understanding the exact mechanics of Naive RAG—and pinning down its **5 structural failure points**—gives you the diagnostic map for the rest of Track 09.
+What is the smallest system that deserves the name RAG, and what does it get wrong? A reader who has finished Lesson 00 knows why facts should live in an index. This lesson builds that index and the loop around it end to end, so that the later lessons (ingestion, parsing, retrieval, reranking, prompts, evaluation) each have something concrete to improve. By the end you should be able to look at a wrong answer and say which of the five places it went wrong in, rather than "the model hallucinated".
 
 ---
 
-## 1. End-to-End Naive RAG Mechanics & The 5 Failure Points
+## 2. Visual Mental Models: Two Paths and Five Failure Points
 
-As categorized in Gao et al. (*Retrieval-Augmented Generation for Large Language Models: A Survey*, `arXiv:2312.10997`), Naive RAG follows a rigid two-phase **Index → Retrieve → Generate** pipeline:
-
-1. **Offline Indexing Stage:** Raw files are converted into flat strings, chopped by fixed character or token count with a sliding window overlap, embedded with a bi-encoder model $E_{\text{doc}}(\cdot)$, and appended to a dense vector store.
-2. **Online Serving Stage:** An incoming user query $x$ is embedded into vector $q = E_{\text{query}}(x)$, compared via approximate nearest neighbors (HNSW/IVF cosine or dot-product) to retrieve the exact top-$k$ chunks $[c_1, \dots, c_k]$, concatenated linearly into a prompt template, and decoded by the LLM.
-
-**Stage 1: Offline Naive Indexing**
+### The offline path: building the index
 
 ```mermaid
 flowchart TD
-    Doc["Raw Docs (PDF/HTML/MD)"] -->|"F1: Blind Fixed Split"| Chunks["Fixed Chunks (512 tok)"]
-    Chunks -->|"Bi-Encoder E(c)"| Vec["Dense Vector Store"]
-    Doc -.->|"F5: Append-Only Drift"| Vec
+    D["Documents: files, pages, tickets"] -- "load" --> T["Plain text and metadata"]
+    T -- "split" --> C["Chunks of about 40 words"]
+    C -- "embed" --> V["One vector per chunk"]
+    V -- "store" --> I["Index: vectors, text, source ids"]
 ```
 
-**Stage 2: Online Naive Query Path**
+Everything on this path happens before any user asks anything, and it is the part that decides what can ever be found. A fact that is lost in loading or cut apart in splitting cannot be recovered by a better model later. The index stores three things for every chunk: the vector (used to search), the text (used to build the prompt) and the source id (used to cite and to delete).
+
+### The online path: answering one question
 
 ```mermaid
 flowchart TD
-    Q["User Query x"] -->|"E(q)"| ANN["Single Dense Top-k Search"]
-    ANN -->|"F2: SKU Blindness"| TopK["Unfiltered Raw Top-k"]
-    TopK -->|"F3: No tau_min / Rerank"| Prompt["Raw Prompt Concat"]
-    Prompt -->|"F4: Parametric Override"| LLM["LLM -> Unverified Answer"]
+    Q["Question"] -- "embed with the same model" --> QV["Query vector"]
+    QV -- "nearest k by cosine" --> H["Top-k chunks with scores"]
+    H -- "paste into a template" --> P["Prompt: instruction, passages, question"]
+    P -- "generate" --> A["Answer"]
 ```
 
-### Quantitative Mechanics: Redundancy, Memory, and End-to-End Latency
+The question is embedded with the *same* model that embedded the chunks, because the two sets of vectors must live in one space. The search returns the k nearest chunks, whatever their score. The template turns them into a prompt, and the model produces the answer. Nothing in this path asks whether the chunks are any good.
 
-Before diagnosing failure modes, compute the deterministic math governing any Naive RAG baseline:
-
-- **Chunk Count & Overlap Inflation:** Given a document of $L$ tokens, chunk window $S$, and sliding overlap $O < S$, the step stride is $S - O$, yielding:
-
-$$N_{\text{chunks}} = \left\lceil \frac{\max(0, L - O)}{S - O} \right\rceil, \qquad \text{Inflation Factor} = \frac{S}{S - O}$$
-
-At `S = 512` and `O = 128`, overlap inflates both embedding API spend and vector RAM by `1.33x`; at `O = 256`, spend and RAM double (`2.00x`).
-
-- **Dense Vector RAM Footprint:** Storing $N_{\text{total}}$ float32 embeddings of dimension $d$ (plus ~`1.5x` HNSW graph overhead) requires:
-
-$$M_{\text{index}} \approx N_{\text{total}} \cdot d \cdot 4\text{ bytes} \cdot 1.5$$
-
-- **End-to-End Online Request Latency:** Naive RAG has four sequential stages:
-
-$$L_{\text{total}} = L_{\text{embed}}(q) + L_{\text{ANN}}(N, d, k) + L_{\text{TTFT}}(Q + k \cdot S) + L_{\text{decode}}(O_{\text{ans}})$$
-
-Because $L_{\text{TTFT}}$ scales with prompt prefill tokens $k \cdot S$, raising `top_k` from `4` to `20` chunks at `S = 512` expands prefill from `2K` to `10K` tokens—increasing Time-to-First-Token, inflating inference cost `5x`, and triggering **Lost-in-the-Middle** attention decay (`arXiv:2307.03172`).
-
-### The 5 Exact Production Failure Points of Naive RAG
-
-| Failure Point | Root Mechanism | Observable Production Symptom | Architectural Remedy (Later in Track 09) |
-| :--- | :--- | :--- | :--- |
-| **1. Blind Fixed-Size Chunking** | Character/token slicing ignores paragraphs, headings, code fences, and table boundaries | Half a clause lands in `#c0` and `"25% early termination fee"` lands in `#c1`; table cells lose column headers | Structure-aware parsing & semantic/hierarchical chunking ([Modules 03–04](../03-document-loaders-and-parsing/README.md)) |
-| **2. Dense-Only Exact-Match Blindness** | Bi-encoders compress sequences into continuous semantic space, smearing exact codes (`SKU-ENT-2026`, `ERR_4092`, SHA hashes) | Searching `SKU-ENT-2026` returns `SKU-PRO-2024` at nearly identical cosine similarity (`0.576` vs `0.574`) | Hybrid BM25 lexical + dense retrieval with Reciprocal Rank Fusion ([Modules 06–07](../06-keyword-search-and-bm25/README.md)) |
-| **3. Unfiltered Top-k Context Bloat** | Always stuffing `k` vectors with zero similarity floor $\tau_{\min}$, deduplication, or cross-encoder reranking | Off-topic queries still inject `k` noisy snippets (`sim = 0.28`); contradictory chunks sit side by side | Score threshold $\tau_{\min}$, cross-encoder reranking, context compression ([Modules 09–10](../09-reranking-with-cross-encoders/README.md)) |
-| **4. Parametric Override & Fake Citations** | Weak prompt templates without XML boundaries, strict grounding rules, or claim-to-chunk binding | When retrieval fails or conflicts, LLM silently answers from training weights and fabricates plausible source names | XML evidence isolation, explicit abstention, verifiable citations ([Modules 10–11](../10-context-assembly-and-prompt-construction/README.md)) |
-| **5. Stale Drafts, Zombie Chunks & Missing ACLs** | One-off batch scripts append without versioning/tombstones and lack per-tenant metadata pre-filters | Deleted or `DEPRECATED` files stay searchable; Tenant A reads Tenant B chunks inside top-$k$ | Idempotent CDC ingestion, atomic swaps, pre-filtered tenant ACLs ([Module 02](../02-the-ingestion-pipeline/README.md)) |
-
----
-
-## 2. Systematic Comparison Matrix: Naive RAG vs. Production-Hardened RAG
-
-| Subsystem | Naive RAG Baseline | Production-Hardened RAG | Primary Failure Prevented |
-| :--- | :--- | :--- | :--- |
-| **Document Parsing** | Raw `str(file)` or `re.sub("<[^>]+>")` | Format-aware DOM/OOXML/layout extraction preserving `section_path` | Boilerplate pollution & broken tables (Failure #1) |
-| **Chunking Unit** | Fixed `512` chars / `50` overlap | Structural blocks + parent-child links + bound table captions | Split assertions & orphaned values (Failure #1) |
-| **Ingestion State** | Truncate-reload or blind append | SHA-256 content hashes, CDC sync, atomic version swap + tombstones | Duplicate chunks & zombie deleted docs (Failure #5) |
-| **Access Control** | None or post-retrieval prompt filtering | Mandatory metadata pre-filtering (`tenant_id`, `status = ACTIVE`) inside ANN query | Cross-tenant leaks & draft retrieval (Failure #5) |
-| **Retrieval Scoring** | Single dense cosine top-$k$ | Hybrid dense + BM25 sparse + cross-encoder reranker + $\tau_{\min}$ gate | Exact SKU misses & low-relevance noise (Failures #2, #3) |
-| **Prompt & Grounding** | Flat `"Context:\n" + text` string | Delimited `<evidence chunk_id="...">` blocks + hard abstention on empty gate | Prompt injection & parametric hallucination (Failure #4) |
-
----
-
-## 3. Production War Story Post-Mortem: The \$180,000 Naive SKU Cancellation Mirage
-
-| Field | Incident Details |
-| :--- | :--- |
-| **Severity** | **SEV-1** (Customer-Facing Legal/Billing Misrepresentation & Immediate Feature Rollback) |
-| **Detection / Resolution Time** | Detected 4 days post-launch via enterprise renewal escalation / Mitigated in 3 hours (endpoint gated behind manual review + emergency hybrid/ACL patch) |
-| **Impact** | `14` enterprise customers told `"0% early cancellation fee"` on `SKU-ENT-2026` contracts; **\$180,000** disputed ARR exposure; bot temporarily suspended |
-
-### What Happened
-
-A B2B SaaS company built an AI Billing Assistant over `1,200` Markdown pricing docs and policy PDFs using a 40-line Naive RAG script (`chunk_size=300`, `overlap=30`, `text-embedding-3-small`, `top_k=4`, no metadata filters, no similarity floor).
-
-When an enterprise customer asked *"What is the early cancellation fee for Enterprise Plan SKU-ENT-2026?"*, three naive failure points compounded simultaneously:
-
-1. **Failure #1 (Split Clause):** The `300`-character splitter sliced `"Enterprise Plan SKU-ENT-2026 covers dedicated VPC peering. Early cancellation prior to month 12"` into chunk `#c0`, pushing `"incurs a 25% annual contract fee."` into chunk `#c1` without repeating `SKU-ENT-2026`.
-2. **Failure #2 (Exact-Match Blindness):** Pure dense cosine search scored `SKU-PRO-2024` (`"Pro Plan... allows monthly cancellation with 0% fee"`) at `0.79` while orphaned `#c1` (`"incurs a 25% annual contract fee"`) missed `top_k=4` entirely.
-3. **Failure #5 (Zombie Draft):** An un-deleted draft document (`billing_v1_DRAFT.md`) containing `"All accounts carry 0% penalty"` ranked `#3` because ingestion lacked `status = PUBLISHED` metadata filtering and tombstone deletion.
-4. **Failure #4 (Parametric/Context Synthesis):** Seeing `#1` (`SKU-ENT-2026` with the penalty truncated) alongside `#2` (`0% fee`) and `#3` (`0% penalty`), the LLM smoothly generated: *"Enterprise Plan SKU-ENT-2026 allows cancellation with 0% penalty."*
+### Where it fails
 
 ```mermaid
-sequenceDiagram
-    autonumber
-    actor Customer as Enterprise Buyer
-    participant API as Naive Copilot & VDB
-    participant LLM as Generator LLM
-
-    Note over API: Chunks split at 300 chars, DRAFTs not deleted
-    Customer->>API: Early cancellation fee for SKU-ENT-2026?
-    Note over API: top_k=4 returns #1 SKU-ENT#c0 (fee cut),<br/>#2 SKU-PRO (0% fee), #3 DRAFT (0% penalty)
-    API->>LLM: Flat string concat (SKU-ENT#c1 25% fee missed)
-    LLM-->>Customer: "SKU-ENT-2026 has 0% penalty" (SEV-1)
+flowchart TD
+    F1["1. Split: a clause loses its subject"] --> F2["2. Embed: near-identical names get near-identical vectors"]
+    F2 --> F3["3. Index: stale or draft documents, duplicates"]
+    F3 --> F4["4. Search: always returns k, even for off-topic questions"]
+    F4 --> F5["5. Generate: the model misreads or ignores the passages"]
 ```
 
-### Root Cause Analysis
-
-- Fixed character chunking split an atomic billing rule across chunk boundaries, stripping the subject (`SKU-ENT-2026`) from the predicate (`25% fee`).
-- Bi-encoder cosine similarity treated `SKU-ENT-2026` and `SKU-PRO-2024` as near-identical semantic neighbors because `85%` of surrounding words matched (`"Plan"`, `"cancellation"`, `"fee"`).
-- Ingestion blindly appended files without `status` ACL metadata or tombstone sweeps for `DRAFT` documents.
-
-### The Fix & Architectural Hardening
-
-- **Structure-Aware Chunking:** Replaced `300`-character fixed splitting with Markdown heading-level chunking keeping entire plan clauses intact with section breadcrumbs ([Module 03](../03-document-loaders-and-parsing/README.md)).
-- **Metadata Pre-Filtering & Idempotent Sync:** Added mandatory `where: { status: "PUBLISHED", tenant_scope: "public" }` pre-filters and SHA-256 tombstone sweeps on document edits ([Module 02](../02-the-ingestion-pipeline/README.md)).
-- **Hybrid BM25 + $\tau_{\min}$ Gate:** Added exact keyword matching for SKU identifiers and rejected ungrounded generation whenever top evidence fell below calibrated similarity/rerank thresholds.
+The numbering follows the pipeline, so a wrong answer can be traced from the end backwards: was the right text in the prompt? If yes, the model misread it (5). If not, was it retrieved but cut (4, a threshold or k problem), in the index at all (3), separable from its neighbours by the embedding (2) and whole after splitting (1)? Barnett et al. (2024) list seven failure points from three case studies, which overlap with these five; the closest matches are "missing content", "missed the top ranked documents", "not extracted" and "not in context".
 
 ---
 
-## 4. Multi-Language Production Implementation: Instrumented Naive RAG Baseline
+## 3. Worked Example: Counting Before Running
 
-Below is a clean, self-contained **Naive RAG Baseline with Diagnostic Guardrails** across **Go**, **TypeScript**, **Python**, and **C#**. It implements the complete `Chunk → Embed → Cosine Top-k → Threshold Gate → Delimited Prompt` loop while surfacing the exact telemetry (`TopScore`, `Abstained`, `DroppedLowSimCount`, `ContextTokens`) you need to diagnose Failures #1–#5 immediately.
+> [!NOTE]
+> **A constructed scenario, not a real incident.** The corpus is the made-up Brindle Cloud set listed in Section 5. The numbers below were computed from it (Program 1 of Section 4 and the counts in Section 5 reproduce them).
 
-````carousel
+**Setup.** The 14 documents hold 671 words in all, between 24 (the draft) and 83 (the plans page). The loader splits each document into windows of 40 words that start every 32 words (an **overlap** of 8, so the stride is 32). The count per document is $\lceil (L - O) / (S - O) \rceil$ for a document of $L$ words, window $S$ and overlap $O$. Summed over the 14 documents that is **25 chunks**; the code and the formula agree. With no overlap the same corpus also gives 25 chunks and stores 671 words. With the overlap of 8, 759 words are stored (13% more), and with an overlap of 20 there are 28 chunks and 951 words (42% more). Overlap buys protection against a cut in the wrong place and pays for it in storage, embedding time and duplicate-looking passages in the top-k.
 
-```go
-package naiverag
+**The index.** The embedding model (all-MiniLM-L6-v2, 384 dimensions) turns 25 chunks into a 25 by 384 matrix of float32 numbers, 25 × 384 × 4 = **38,400 bytes**. A corpus of one million chunks would need 1,000,000 × 384 × 4 = 1,536,000,000 bytes (1.43 GiB) for the raw vectors alone, before any search structure. The prompt for one question carries k chunks of about 30 words each (the mean chunk of this corpus is 30.4 words), so with k = 3 the passages are about 90 words.
 
-import (
-	"fmt"
-	"math"
-	"strings"
-)
+**What goes wrong, and the fix.** The plans page is 83 words and splits into three chunks. The sentence about SKU-ENT-2026 ends up in one chunk and its price clause, "costs 25 percent of the remaining annual fee", can land in the next, where the plan name is no longer present. A search for "cancel SKU-ENT-2026" then finds the chunk with the name and not the one with the number. The toy loop of Section 4 shows the cut in its printed prompt: the right *document* comes back first for every test question, while the plan name and its price clause sit in different chunks. This is why Section 5 measures two different hit rates: the gold **document** at rank 1 (the coarse test) and a chunk that actually **contains the answer** at rank 1 (the one that counts). The fix is not one thing: bigger windows, splitting on structure (Lesson 03), a parent-child layout, or a reranker (Lesson 09). The lesson's job is to make the cut visible in numbers, then the later lessons choose a repair.
 
-type ChunkRecord struct {
-	ChunkID   string
-	DocID     string
-	Status    string
-	Text      string
-	Embedding []float64
-}
+---
 
-type RetrievalResult struct {
-	Chunk ChunkRecord
-	Score float64
-}
+## 4. Runnable Python Example: The Whole Loop in the Standard Library
 
-type NaiveRAGResponse struct {
-	Abstained          bool
-	Reason             string
-	Prompt             string
-	Selected           []RetrievalResult
-	DroppedBelowCutoff int
-}
+Both programs use only the standard library, so the Run button works. The "embedding" is a TF-IDF bag-of-words vector and the "generator" is a toy that copies the sentence sharing the most words with the question. They are stand-ins so that the loop fits in a browser; Section 5 replaces them with a real embedding model and a real language model, and the numbers there are the ones to trust.
 
-// FixedSizeChunk splits text on rune boundaries with sliding overlap.
-func FixedSizeChunk(docID, status, text string, size, overlap int) []ChunkRecord {
-	runes := []rune(text)
-	if size <= 0 || overlap >= size {
-		return nil
-	}
-	step := size - overlap
-	var out []ChunkRecord
-	for idx, start := 0, 0; start < len(runes); idx, start = idx+1, start+step {
-		end := start + size
-		if end > len(runes) {
-			end = len(runes)
-		}
-		out = append(out, ChunkRecord{
-			ChunkID: fmt.Sprintf("%s#c%d", docID, idx),
-			DocID:   docID,
-			Status:  status,
-			Text:    string(runes[start:end]),
-		})
-		if end == len(runes) {
-			break
-		}
-	}
-	return out
-}
-
-func CosineSimilarity(a, b []float64) float64 {
-	if len(a) == 0 || len(a) != len(b) {
-		return 0
-	}
-	var dot, normA, normB float64
-	for i := range a {
-		dot += a[i] * b[i]
-		normA += a[i] * a[i]
-		normB += b[i] * b[i]
-	}
-	denom := math.Sqrt(normA) * math.Sqrt(normB)
-	if denom == 0 {
-		return 0
-	}
-	return dot / denom
-}
-
-// AssembleGroundedPrompt enforces pre-filter status, similarity cutoff tauMin, and XML isolation.
-func AssembleGroundedPrompt(query string, index []ChunkRecord, queryVec []float64, topK int, tauMin float64) NaiveRAGResponse {
-	var scored []RetrievalResult
-	for _, rec := range index {
-		if rec.Status != "PUBLISHED" { // Guards Failure #5
-			continue
-		}
-		scored = append(scored, RetrievalResult{Chunk: rec, Score: CosineSimilarity(queryVec, rec.Embedding)})
-	}
-	// Selection sort top-k for clarity
-	for i := 0; i < len(scored) && i < topK; i++ {
-		best := i
-		for j := i + 1; j < len(scored); j++ {
-			if scored[j].Score > scored[best].Score {
-				best = j
-			}
-		}
-		scored[i], scored[best] = scored[best], scored[i]
-	}
-	limit := topK
-	if len(scored) < limit {
-		limit = len(scored)
-	}
-
-	var kept []RetrievalResult
-	dropped := 0
-	for _, hit := range scored[:limit] {
-		if hit.Score < tauMin { // Guards Failure #3
-			dropped++
-			continue
-		}
-		kept = append(kept, hit)
-	}
-	if len(kept) == 0 { // Guards Failure #4 (parametric override)
-		return NaiveRAGResponse{
-			Abstained:          true,
-			Reason:             fmt.Sprintf("no published chunk exceeded tau_min=%.2f", tauMin),
-			DroppedBelowCutoff: dropped,
-		}
-	}
-
-	var sb strings.Builder
-	sb.WriteString("Answer strictly using <evidence>. Cite [chunk_id].\n<evidence>\n")
-	for _, hit := range kept {
-		sb.WriteString(fmt.Sprintf("  <chunk id=%q score=\"%.3f\">%s</chunk>\n", hit.Chunk.ChunkID, hit.Score, hit.Chunk.Text))
-	}
-	sb.WriteString("</evidence>\n<question>")
-	sb.WriteString(query)
-	sb.WriteString("</question>")
-
-	return NaiveRAGResponse{
-		Abstained:          false,
-		Prompt:             sb.String(),
-		Selected:           kept,
-		DroppedBelowCutoff: dropped,
-	}
-}
-```
-
-<!-- slide -->
-
-```typescript
-export interface NaiveChunk {
-  readonly chunkId: string;
-  readonly docId: string;
-  readonly status: "PUBLISHED" | "DRAFT";
-  readonly text: string;
-  readonly embedding: readonly number[];
-}
-
-export interface ScoredChunk {
-  readonly chunk: NaiveChunk;
-  readonly score: number;
-}
-
-export interface GroundedPromptBuild {
-  readonly abstained: boolean;
-  readonly reason?: string;
-  readonly prompt?: string;
-  readonly selected: readonly ScoredChunk[];
-  readonly droppedLowSimilarity: number;
-}
-
-export function fixedSizeChunkText(
-  docId: string,
-  text: string,
-  chunkSize = 400,
-  overlap = 60,
-): Array<{ chunkId: string; text: string }> {
-  if (chunkSize <= 0 || overlap >= chunkSize) {
-    throw new RangeError("chunkSize must be positive and strictly greater than overlap");
-  }
-  const step = chunkSize - overlap;
-  const chunks: Array<{ chunkId: string; text: string }> = [];
-  for (let start = 0, idx = 0; start < text.length; start += step, idx += 1) {
-    const slice = text.slice(start, start + chunkSize);
-    chunks.push({ chunkId: `${docId}#c${idx}`, text: slice });
-    if (start + chunkSize >= text.length) break;
-  }
-  return chunks;
-}
-
-export function cosineSimilarity(a: readonly number[], b: readonly number[]): number {
-  if (a.length === 0 || a.length !== b.length) return 0;
-  let dot = 0;
-  let normA = 0;
-  let normB = 0;
-  for (let i = 0; i < a.length; i += 1) {
-    dot += a[i] * b[i];
-    normA += a[i] * a[i];
-    normB += b[i] * b[i];
-  }
-  const denom = Math.sqrt(normA) * Math.sqrt(normB);
-  return denom === 0 ? 0 : dot / denom;
-}
-
-export function retrieveAndBuildPrompt(
-  query: string,
-  queryEmbedding: readonly number[],
-  index: readonly NaiveChunk[],
-  options: { topK: number; tauMin: number; maxContextChars: number },
-): GroundedPromptBuild {
-  const candidates = index
-    .filter((c) => c.status === "PUBLISHED") // Pre-filter avoids draft leakage
-    .map((chunk) => ({ chunk, score: cosineSimilarity(queryEmbedding, chunk.embedding) }))
-    .sort((a, b) => b.score - a.score)
-    .slice(0, options.topK);
-
-  const kept: ScoredChunk[] = [];
-  let dropped = 0;
-  let charBudget = 0;
-
-  for (const hit of candidates) {
-    if (hit.score < options.tauMin) {
-      dropped += 1;
-      continue;
-    }
-    if (charBudget + hit.chunk.text.length > options.maxContextChars) break;
-    kept.push(hit);
-    charBudget += hit.chunk.text.length;
-  }
-
-  if (kept.length === 0) {
-    return {
-      abstained: true,
-      reason: `All top-${options.topK} candidates fell below tauMin=${options.tauMin.toFixed(2)}`,
-      selected: [],
-      droppedLowSimilarity: dropped,
-    };
-  }
-
-  const evidenceXml = kept
-    .map((h) => `  <chunk id="${h.chunk.chunkId}" sim="${h.score.toFixed(3)}">${h.chunk.text}</chunk>`)
-    .join("\n");
-
-  return {
-    abstained: false,
-    prompt: `Use ONLY <evidence> to answer. Cite [chunk_id]. If insufficient, say "INSUFFICIENT_EVIDENCE".\n<evidence>\n${evidenceXml}\n</evidence>\n<question>${query}</question>`,
-    selected: kept,
-    droppedLowSimilarity: dropped,
-  };
-}
-```
-
-<!-- slide -->
+### Program 1: load, split, embed, retrieve, prompt, answer
 
 ```python
-"""
-naive_rag_baseline.py
-End-to-end Naive RAG baseline instrumented with pre-filtering, tau_min cutoff, and token budget caps.
-"""
-from dataclasses import dataclass
-import math
-from typing import Sequence
+# A complete naive RAG loop with the standard library only: load -> split -> embed -> top-k -> prompt -> answer.
+# The "embedding" is a bag-of-words vector and the "generator" is a toy that copies the best sentence.
+# Both are stand-ins so the loop runs in a browser; Section 5 swaps in a real embedding model and a real LLM.
+import math, re
+from collections import Counter
 
-
-@dataclass(frozen=True)
-class ChunkRecord:
-    chunk_id: str
-    doc_id: str
-    status: str  # e.g., "PUBLISHED" | "DRAFT"
-    text: str
-    embedding: tuple[float, ...]
-
-
-@dataclass(frozen=True)
-class RagGateResult:
-    abstained: bool
-    reason: str
-    prompt: str
-    selected_ids: tuple[str, ...]
-    dropped_low_sim: int
-
-
-def fixed_chunk_text(doc_id: str, text: str, chunk_size: int = 400, overlap: int = 60) -> list[tuple[str, str]]:
-    if chunk_size <= 0 or overlap >= chunk_size:
-        raise ValueError("chunk_size must exceed overlap and be > 0")
-    step = chunk_size - overlap
-    chunks: list[tuple[str, str]] = []
-    for idx, start in enumerate(range(0, len(text), step)):
-        chunks.append((f"{doc_id}#c{idx}", text[start : start + chunk_size]))
-        if start + chunk_size >= len(text):
-            break
-    return chunks
-
-
-def cosine_similarity(a: Sequence[float], b: Sequence[float]) -> float:
-    if not a or len(a) != len(b):
-        return 0.0
-    dot = sum(x * y for x, y in zip(a, b))
-    na = math.sqrt(sum(x * x for x in a))
-    nb = math.sqrt(sum(y * y for y in b))
-    return dot / (na * nb) if na > 0.0 and nb > 0.0 else 0.0
-
-
-def build_naive_rag_prompt(
-    query: str,
-    query_vec: Sequence[float],
-    index: Sequence[ChunkRecord],
-    top_k: int = 5,
-    tau_min: float = 0.45,
-    max_context_chars: int = 4_000,
-) -> RagGateResult:
-    scored = sorted(
-        (
-            (cosine_similarity(query_vec, rec.embedding), rec)
-            for rec in index
-            if rec.status == "PUBLISHED"
-        ),
-        key=lambda pair: pair[0],
-        reverse=True,
-    )[:top_k]
-
-    kept: list[tuple[float, ChunkRecord]] = []
-    dropped = 0
-    total_chars = 0
-    for score, rec in scored:
-        if score < tau_min:
-            dropped += 1
-            continue
-        if total_chars + len(rec.text) > max_context_chars:
-            break
-        kept.append((score, rec))
-        total_chars += len(rec.text)
-
-    if not kept:
-        return RagGateResult(
-            abstained=True,
-            reason=f"No published chunk met similarity floor tau_min={tau_min:.2f}",
-            prompt="",
-            selected_ids=(),
-            dropped_low_sim=dropped,
-        )
-
-    evidence_lines = "\n".join(
-        f'  <chunk id="{rec.chunk_id}" score="{score:.3f}">{rec.text}</chunk>'
-        for score, rec in kept
-    )
-    prompt = (
-        "Answer ONLY from <evidence>. Cite [chunk_id] inline. If missing, output INSUFFICIENT_EVIDENCE.\n"
-        f"<evidence>\n{evidence_lines}\n</evidence>\n"
-        f"<question>{query}</question>"
-    )
-    return RagGateResult(
-        abstained=False,
-        reason="ok",
-        prompt=prompt,
-        selected_ids=tuple(rec.chunk_id for _, rec in kept),
-        dropped_low_sim=dropped,
-    )
-```
-
-<!-- slide -->
-
-```csharp
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-
-namespace GenAI.NaiveRag;
-
-public sealed record ChunkRecord(
-    string ChunkId,
-    string DocId,
-    string Status,
-    string Text,
-    double[] Embedding);
-
-public sealed record NaiveRagOutcome(
-    bool Abstained,
-    string Reason,
-    string? Prompt,
-    IReadOnlyList<string> SelectedChunkIds,
-    int DroppedBelowCutoff);
-
-public static class NaiveRagBaseline
-{
-    public static IReadOnlyList<(string ChunkId, string Text)> FixedSizeChunk(
-        string docId,
-        string text,
-        int chunkSize = 400,
-        int overlap = 60)
-    {
-        if (chunkSize <= 0 || overlap >= chunkSize)
-            throw new ArgumentException("chunkSize must exceed overlap and be positive.");
-
-        var step = chunkSize - overlap;
-        var chunks = new List<(string, string)>();
-        for (int start = 0, idx = 0; start < text.Length; start += step, idx++)
-        {
-            int len = Math.Min(chunkSize, text.Length - start);
-            chunks.Add(($"{docId}#c{idx}", text.Substring(start, len)));
-            if (start + chunkSize >= text.Length) break;
-        }
-        return chunks;
-    }
-
-    public static double Cosine(ReadOnlySpan<double> a, ReadOnlySpan<double> b)
-    {
-        if (a.Length == 0 || a.Length != b.Length) return 0;
-        double dot = 0, na = 0, nb = 0;
-        for (int i = 0; i < a.Length; i++)
-        {
-            dot += a[i] * b[i];
-            na += a[i] * a[i];
-            nb += b[i] * b[i];
-        }
-        double denom = Math.Sqrt(na) * Math.Sqrt(nb);
-        return denom == 0 ? 0 : dot / denom;
-    }
-
-    public static NaiveRagOutcome BuildGroundedPrompt(
-        string query,
-        double[] queryVector,
-        IEnumerable<ChunkRecord> index,
-        int topK = 5,
-        double tauMin = 0.45,
-        int maxContextChars = 4000)
-    {
-        var topCandidates = index
-            .Where(c => string.Equals(c.Status, "PUBLISHED", StringComparison.Ordinal))
-            .Select(c => (Chunk: c, Score: Cosine(queryVector, c.Embedding)))
-            .OrderByDescending(x => x.Score)
-            .Take(topK)
-            .ToList();
-
-        var kept = new List<(ChunkRecord Chunk, double Score)>();
-        int dropped = 0;
-        int charBudget = 0;
-
-        foreach (var hit in topCandidates)
-        {
-            if (hit.Score < tauMin)
-            {
-                dropped++;
-                continue;
-            }
-            if (charBudget + hit.Chunk.Text.Length > maxContextChars) break;
-            kept.Add(hit);
-            charBudget += hit.Chunk.Text.Length;
-        }
-
-        if (kept.Count == 0)
-        {
-            return new NaiveRagOutcome(
-                Abstained: true,
-                Reason: $"All candidates fell below tauMin={tauMin:F2}",
-                Prompt: null,
-                SelectedChunkIds: Array.Empty<string>(),
-                DroppedBelowCutoff: dropped);
-        }
-
-        var sb = new StringBuilder();
-        sb.AppendLine("Use ONLY <evidence>. Cite [chunk_id]. Output INSUFFICIENT_EVIDENCE if absent.");
-        sb.AppendLine("<evidence>");
-        foreach (var (chunk, score) in kept)
-        {
-            sb.AppendLine($"  <chunk id=\"{chunk.ChunkId}\" score=\"{score:F3}\">{chunk.Text}</chunk>");
-        }
-        sb.AppendLine("</evidence>");
-        sb.Append($"<question>{query}</question>");
-
-        return new NaiveRagOutcome(
-            Abstained: false,
-            Reason: "ok",
-            Prompt: sb.ToString(),
-            SelectedChunkIds: kept.Select(k => k.Chunk.ChunkId).ToArray(),
-            DroppedBelowCutoff: dropped);
-    }
+DOCS = {   # constructed documents of a made-up company, Brindle Cloud
+ "plans.md": "SKU-PRO-2024 is Pro: month to month, cancel at any time with no fee, 600 API requests per minute. SKU-ENT-2026 is Enterprise: a 12 month term. Early cancellation before the end of the term costs 25 percent of the remaining annual fee. SKU-ENT-2025 is the legacy Enterprise plan: early cancellation costs 10 percent of the remaining annual fee.",
+ "refunds.md": "A customer may ask for a refund within 14 days of the first payment on a plan. Refunds are paid back to the original payment method within 7 business days.",
+ "sla.md": "Brindle Cloud promises 99.95 percent monthly uptime on the API. If monthly uptime is below 99.95 percent but at least 99.0 percent, the service credit is 10 percent of that month's fee. If monthly uptime is below 99.0 percent, the credit is 25 percent.",
+ "rate_limits.md": "The Pro plan allows 600 requests per minute. Error ERR_4092 means the rate limit was exceeded: wait for the Retry-After header. Error ERR_4029 means the request signature is invalid.",
 }
-```
 
-````
+def words(t): return re.findall(r"[a-z0-9_.-]+", t.lower())
 
----
+def split(text, size=30, overlap=8):                       # fixed windows of `size` words, stride size - overlap
+    w = text.split(); step = size - overlap
+    return [" ".join(w[i:i + size]) for i in range(0, max(1, len(w) - overlap), step)]
 
-## 5. Practical Hands-On Verification CLI Workflows
-
-Run these deterministic Python 3.13 verification scripts offline—no third-party packages or API keys required.
-
-### Workflow 1: Reproduce All 5 Naive RAG Failure Points Locally
-
-Build an in-memory fixed-size chunker, deterministic bi-encoder-style char-trigram + token projector, and cosine top-3 retriever to observe semantic success alongside boundary splitting, exact-SKU confusion, stale draft leakage, and out-of-domain noise injection:
-
-```bash
-python -c '
-import hashlib, math, re
-
-def embed_naive(text, dims=64):
-    vec = [0.0] * dims
-    for tok in re.findall(r"[a-z0-9]+", text.lower()):
-        h = int(hashlib.sha256(tok.encode()).hexdigest(), 16)
-        vec[h % dims] += 1.0
-        for i in range(max(0, len(tok) - 2)):
-            ht = int(hashlib.sha256(tok[i:i+3].encode()).hexdigest(), 16)
-            vec[ht % dims] += 0.35
-    norm = math.sqrt(sum(x * x for x in vec)) or 1.0
-    return [x / norm for x in vec]
-
+chunks = [(doc, i, c) for doc, text in DOCS.items() for i, c in enumerate(split(text))]
+df = Counter(w for _, _, c in chunks for w in set(words(c)))
+def embed(text):                                           # tf-idf vector as a dict
+    tf = Counter(words(text))
+    return {w: n * math.log(1 + len(chunks) / df[w]) for w, n in tf.items() if w in df}
 def cosine(a, b):
-    return sum(x * y for x, y in zip(a, b))
+    dot = sum(v * b.get(w, 0.0) for w, v in a.items())
+    na = math.sqrt(sum(v * v for v in a.values())); nb = math.sqrt(sum(v * v for v in b.values()))
+    return dot / (na * nb) if na and nb else 0.0
 
-def fixed_chunk(doc_id, text, size=85, overlap=10):
-    chunks = []
-    step = size - overlap
-    for i, start in enumerate(range(0, len(text), step)):
-        chunks.append((f"{doc_id}#c{i}", text[start:start+size]))
-        if start + size >= len(text):
-            break
-    return chunks
+index = [(doc, i, c, embed(c)) for doc, i, c in chunks]
+print(f"{len(DOCS)} documents -> {len(chunks)} chunks; vocabulary of {len(df)} words")
 
-docs = {
-    "policy_v1_DRAFT": "DEPRECATED DRAFT: Standard and Enterprise accounts pay 0% cancellation penalty.",
-    "enterprise_sla": "Enterprise Plan SKU-ENT-2026 covers dedicated VPC peering. Early cancellation prior to month 12 incurs a 25% fee.",
-    "pro_plan": "Pro Plan SKU-PRO-2024 includes priority email support and allows cancellation with 0% penalty.",
+def retrieve(question, k=2):
+    q = embed(question)
+    return sorted(((cosine(q, v), doc, i, c) for doc, i, c, v in index), reverse=True)[:k]
+
+def build_prompt(question, hits):
+    ctx = "\n".join(f"[{n}] ({doc}#{i}) {c}" for n, (s, doc, i, c) in enumerate(hits, 1))
+    return f"Answer using only the context.\n\nContext:\n{ctx}\n\nQuestion: {question}\nAnswer:"
+
+def toy_generate(question, hits):                          # copies the sentence that shares most words with the question
+    q = set(words(question)); best = max((s for _, _, _, c in hits for s in re.split(r"(?<=[.])\s", c)), key=lambda s: len(q & set(words(s))))
+    return best
+
+question = "What does it cost to cancel SKU-ENT-2026 early?"
+hits = retrieve(question)
+for s, doc, i, c in hits: print(f"score {s:.3f}  {doc}#{i}: {c[:60]}...")
+print("\n" + build_prompt(question, hits) + "\n")
+print("toy answer:", toy_generate(question, hits))
+
+# a tiny test set: which document should come back first?
+tests = [("How long do I have to ask for a refund?", "refunds.md"), ("What does error ERR_4092 mean?", "rate_limits.md"),
+         ("What service credit applies below 99.0 percent uptime?", "sla.md"), ("What does it cost to cancel SKU-ENT-2025 early?", "plans.md")]
+hit1 = sum(retrieve(q, 1)[0][1] == doc for q, doc in tests)
+print(f"\ngold document ranked first for {hit1} of {len(tests)} test questions")
+```
+
+**Output:**
+
+```text
+4 documents -> 7 chunks; vocabulary of 92 words
+score 0.377  plans.md#0: SKU-PRO-2024 is Pro: month to month, cancel at any time with...
+score 0.099  plans.md#1: 12 month term. Early cancellation before the end of the term...
+
+Answer using only the context.
+
+Context:
+[1] (plans.md#0) SKU-PRO-2024 is Pro: month to month, cancel at any time with no fee, 600 API requests per minute. SKU-ENT-2026 is Enterprise: a 12 month term. Early cancellation before the end
+[2] (plans.md#1) 12 month term. Early cancellation before the end of the term costs 25 percent of the remaining annual fee. SKU-ENT-2025 is the legacy Enterprise plan: early cancellation costs 10 percent
+
+Question: What does it cost to cancel SKU-ENT-2026 early?
+Answer:
+
+toy answer: SKU-PRO-2024 is Pro: month to month, cancel at any time with no fee, 600 API requests per minute.
+
+gold document ranked first for 4 of 4 test questions
+```
+
+Read the output as the loop's whole story. The retrieval step is right at the level of documents: all four test questions get the right file first. But the answer to the SKU-ENT-2026 question is wrong, and there are two causes, both visible. The first is in the prompt: the 30-word window cut the plans page so that chunk 0 holds the plan names but ends before the price, and chunk 1 holds the price but begins with "12 month term" and then names *another* plan, SKU-ENT-2025, with a different price. The second is the toy generator, which picks the sentence sharing the most words with the question; three sentences tie on one shared word and it returns the first, the Pro plan's "no fee". I checked that the second cause is real by re-running with windows of 60 and of 15 words: the chunk count changed (4 and 15) and the toy answer did not. A real model reads both chunks and can still be misled by the second price (Section 5 shows what Qwen does). A hit rate computed on documents would report this system as perfect, which is the reason for the two hit rates of Section 5.
+
+### Program 2: three failures, each fixed by one line
+
+```python
+# Three failures of the naive loop, reproduced with the standard library and fixed one line at a time.
+import math, re
+from collections import Counter
+
+DOCS = {   # (status, text): constructed
+ "refunds.md":          ("published", "A customer may ask for a refund within 14 days of the first payment. Refunds are paid within 7 business days."),
+ "refunds_archive.md":  ("archived",  "A customer may ask for a refund within 30 days of the first payment. Refunds are paid within 10 business days."),
+ "billing_v1_DRAFT.md": ("draft",     "All plans carry a 0 percent early cancellation fee. A refund is available within 60 days of the first payment."),
+ "rate_limits.md":      ("published", "The Pro plan allows 600 requests per minute. Error ERR_4092 means the rate limit was exceeded."),
 }
+def words(t): return re.findall(r"[a-z0-9_]+", t.lower())
+def vec(t, df, n): return {w: c * math.log(1 + n / df[w]) for w, c in Counter(words(t)).items() if w in df}
+def cos(a, b):
+    d = sum(v * b.get(w, 0) for w, v in a.items()); na = math.sqrt(sum(v * v for v in a.values())); nb = math.sqrt(sum(v * v for v in b.values()))
+    return d / (na * nb) if na and nb else 0.0
 
-index = [(cid, ctxt, embed_naive(ctxt)) for did, txt in docs.items() for cid, ctxt in fixed_chunk(did, txt)]
+def ingest(store, docs):                                   # the naive job: always append
+    for doc_id, (status, text) in docs.items(): store.append({"doc": doc_id, "status": status, "text": text})
+def search(store, q, k=3, only=None, floor=0.0):
+    df = Counter(w for r in store for w in set(words(r["text"]))); n = len(store)
+    scored = sorted(((cos(vec(q, df, n), vec(r["text"], df, n)), r["doc"], r["status"]) for r in store if only is None or r["status"] == only), reverse=True)
+    return [s for s in scored[:k] if s[0] >= floor]
 
-queries = [
-    ("Semantic hit", "Does Enterprise include VPC peering?"),
-    ("Split boundary + exact SKU + stale draft", "What is the cancellation penalty for SKU-ENT-2026?"),
-    ("Out-of-domain noise (no tau_min)", "What is our Tokyo office Wi-Fi password?"),
+store = []
+ingest(store, DOCS)
+q = "How many days do I have to ask for a refund?"
+print("1. stale documents. Top 3 for:", q)
+for s, d, st in search(store, q): print(f"   {s:.3f} {d} ({st})")
+print("   with a status filter (published only):")
+for s, d, st in search(store, q, only="published"): print(f"   {s:.3f} {d} ({st})")
+
+ingest(store, DOCS)                                        # the nightly job runs again
+print(f"\n2. append-only re-run: {len(store)} rows for {len(DOCS)} documents. Top 3 for:", q)
+for s, d, st in search(store, q, only="published"): print(f"   {s:.3f} {d}")
+one_per_doc = {}
+for r in store: one_per_doc.setdefault(r["doc"], r)             # keep the first row seen for each document id
+store = list(one_per_doc.values())
+print(f"   after keeping one row per document id: {len(store)} rows")
+
+print("\n3. a question the documents cannot answer")
+for q2 in ("What is the capital of France?", "What does error ERR_4092 mean?"):
+    best = search(store, q2, k=1, only="published")[0]
+    print(f"   {best[0]:.3f} best score for {q2!r}: {'abstain' if best[0] < 0.2 else 'answer'} (floor 0.2)")
+```
+
+**Output:**
+
+```text
+1. stale documents. Top 3 for: How many days do I have to ask for a refund?
+   0.543 refunds_archive.md (archived)
+   0.543 refunds.md (published)
+   0.223 billing_v1_DRAFT.md (draft)
+   with a status filter (published only):
+   0.543 refunds.md (published)
+   0.000 rate_limits.md (published)
+
+2. append-only re-run: 8 rows for 4 documents. Top 3 for: How many days do I have to ask for a refund?
+   0.543 refunds.md
+   0.543 refunds.md
+   0.000 rate_limits.md
+   after keeping one row per document id: 4 rows
+
+3. a question the documents cannot answer
+   0.119 best score for 'What is the capital of France?': abstain (floor 0.2)
+   0.368 best score for 'What does error ERR_4092 mean?': answer (floor 0.2)
+```
+
+Failure 1: the archived and current refund documents tie at 0.543, because they differ in one number; which one is listed first is decided by how the sort treats a tie, not by which is correct. The draft that was never published is third. A one-line filter on `status` removes both. Failure 2: running the nightly job twice doubles the index, and the top-3 then holds the same document twice, so one slot in the prompt is wasted on a duplicate and the other documents are pushed down. Failure 3: with no floor, the search returns its k best chunks even for "What is the capital of France?"; with a floor of 0.2 (a constructed number for this toy, not a recommendation) the off-topic question abstains and the in-domain one answers. A real floor has to be measured on real scores, which is what Section 5 does with the real embedding model.
+
+---
+
+## 5. Practical CLI Workflows: A Real Embedding Model and a Real Generator
+
+These ran on this machine on 2026-12-26 with Python 3.13, `torch` 2.16.0 (CPU build), `transformers` 5.27.1 and `sentence-transformers` 6.3.0. The embedding model is `sentence-transformers/all-MiniLM-L6-v2` (384 dimensions; its model card says text longer than 256 word pieces is truncated, and it was trained on over a billion sentence pairs). The generator is `Qwen/Qwen2.5-0.5B-Instruct`, greedy decoding, at most 40 new tokens, system message "Answer in one short sentence." A 0.5B generator is much weaker than a hosted model; the retrieval numbers carry over better than the generation numbers do. These blocks need those libraries, so they are plain blocks.
+
+### Step 0: the corpus and the helpers
+
+Save this as `brindle.py`. It is the constructed company used across this track: fourteen short documents, including an **archived** refund policy (replaced on 2026-03-01) and a **draft** that was never published, plus 16 questions each with its gold document and the strings that count as a correct answer.
+
+```python
+# Constructed corpus: Brindle Cloud is a made-up company. Every fact below is invented for this lesson.
+DOCS = {
+ "plans.md": """# Plans and SKUs
+Brindle Cloud sells three plans.
+SKU-STR-2024 is Starter: month to month, cancel at any time with no fee.
+SKU-PRO-2024 is Pro: month to month, cancel at any time with no fee, 600 API requests per minute.
+SKU-ENT-2026 is Enterprise: a 12 month term. Early cancellation before the end of the term costs 25 percent of the remaining annual fee.
+SKU-ENT-2025 is the legacy Enterprise plan, closed to new customers: early cancellation costs 10 percent of the remaining annual fee.""",
+ "refunds.md": """# Refund policy
+Status: published, effective 2026-03-01.
+A customer may ask for a refund within 14 days of the first payment on a plan.
+Refunds are paid back to the original payment method within 7 business days.
+Usage charges for API calls already made are not refunded.""",
+ "refunds_archive.md": """# Refund policy (archived, replaced on 2026-03-01)
+Status: archived.
+A customer may ask for a refund within 30 days of the first payment on a plan.
+Refunds are paid back within 10 business days.""",
+ "billing_v1_DRAFT.md": """# Billing rules v1 DRAFT
+Status: draft, never published.
+All plans carry a 0 percent early cancellation fee.
+Refunds are available within 60 days.""",
+ "sla.md": """# Service level agreement
+Brindle Cloud promises 99.95 percent monthly uptime on the API.
+If monthly uptime is below 99.95 percent but at least 99.0 percent, the customer gets a service credit of 10 percent of that month's fee.
+If monthly uptime is below 99.0 percent, the service credit is 25 percent of that month's fee.
+Credits must be requested within 30 days of the end of the month.""",
+ "rate_limits.md": """# API rate limits
+The Pro plan allows 600 requests per minute. The Enterprise plans allow 6,000 requests per minute.
+Error ERR_4092 means the rate limit was exceeded: wait for the number of seconds in the Retry-After header.
+Error ERR_4029 means the request signature is invalid: check the signing secret and the request timestamp.
+Page size for list endpoints is at most 200 items.""",
+ "retention.md": """# Data retention
+Request logs are kept for 90 days. Database backups are kept for 35 days.
+After an account is closed, customer data is deleted within 30 days.
+A customer can ask for earlier deletion of a single record through the privacy portal.""",
+ "support.md": """# Support hours
+Standard support answers Monday to Friday, 08:00 to 18:00 UTC.
+Enterprise customers have 24 hour support for severity 1 incidents, with a first response within 30 minutes.
+Severity 2 incidents get a first response within 4 business hours on every plan.""",
+ "security.md": """# Security
+Data is encrypted at rest with AES-256 and in transit with TLS 1.2 or newer.
+API keys can be rotated at any time; keys that are not rotated expire after 90 days.
+Single sign-on with SAML 2.0 is available on Enterprise plans only.""",
+ "onboarding.md": """# Onboarding
+A new Enterprise account is set up within 5 business days of the signed order form.
+Every account gets a sandbox with test data. The sandbox is reset every Sunday at 00:00 UTC.
+Pro and Starter accounts are active immediately after the first payment.""",
+ "regions.md": """# Regions
+Data can be stored in eu-north or us-east. The region is chosen when the account is created and cannot be changed afterwards.
+Moving to another region needs a new account and an export of the old one.""",
+ "webhooks.md": """# Webhooks
+A failed webhook delivery is retried 5 times, after 1, 2, 4, 8 and 16 minutes.
+After the fifth failure the endpoint is marked as disabled and an email is sent to the account owner.
+Each delivery carries a signature header that the receiver must check.""",
+ "changelog.md": """# Changelog
+2026-03-01, version 4.2: the refund window changed from 30 days to 14 days. Refunds are now paid within 7 business days.
+2026-01-15, version 4.1: Pro plan limit raised from 300 to 600 requests per minute.
+2025-11-02, version 4.0: SKU-ENT-2026 introduced, SKU-ENT-2025 closed to new customers.""",
+ "invoices.md": """# Invoices
+Invoices are issued on the first day of each month and are due within 30 days.
+Late payments add interest of 1.5 percent per month.
+Tax is added at the rate of the billing country.""",
+}
+# (question, gold document, strings of which one must appear in a correct answer)
+QA = [
+ ("How long do I have to ask for a refund?", "refunds.md", ("14 days",)),
+ ("What does it cost to cancel an Enterprise SKU-ENT-2026 contract early?", "plans.md", ("25 percent", "25%")),
+ ("What does it cost to cancel SKU-ENT-2025 early?", "plans.md", ("10 percent", "10%")),
+ ("What does error ERR_4092 mean?", "rate_limits.md", ("rate limit",)),
+ ("What does error ERR_4029 mean?", "rate_limits.md", ("signature",)),
+ ("What service credit do I get if uptime was 99.5 percent?", "sla.md", ("10 percent", "10%")),
+ ("How many requests per minute does the Pro plan allow?", "rate_limits.md", ("600",)),
+ ("How long are request logs kept?", "retention.md", ("90 days",)),
+ ("How fast is the first response for a severity 1 incident on Enterprise?", "support.md", ("30 minutes",)),
+ ("Which plans can use SAML single sign-on?", "security.md", ("Enterprise",)),
+ ("How many times is a failed webhook retried?", "webhooks.md", ("5 times",)),
+ ("Can I change my data region after creating the account?", "regions.md", ("cannot", "not possible", "no,")),
+ ("When is the sandbox reset?", "onboarding.md", ("Sunday",)),
+ ("How long does Enterprise setup take?", "onboarding.md", ("5 business days",)),
+ ("What is the late payment interest?", "invoices.md", ("1.5 percent", "1.5%")),
+ ("How many days are database backups kept?", "retention.md", ("35 days",)),
 ]
-
-for label, q in queries:
-    qv = embed_naive(q)
-    scored = sorted(((cosine(qv, ev), cid, ctxt) for cid, ctxt, ev in index), reverse=True)
-    print(f"=== {label}: {q} ===")
-    for rank, (score, cid, ctxt) in enumerate(scored[:3], 1):
-        print(f"  #{rank} [{cid}] sim={score:.3f} | {ctxt}")
-'
+def graded(answer, accepted):                  # a crude grader: does the answer contain an accepted string?
+    return any(x.lower() in answer.lower() for x in accepted)
 ```
 
-**Expected Output:**
+And `rag.py`, the helpers used by every block below:
+
+```python
+import numpy as np
+from sentence_transformers import SentenceTransformer
+from brindle import DOCS, QA, graded
+_m = None
+def model():
+    global _m
+    if _m is None: _m = SentenceTransformer("sentence-transformers/all-MiniLM-L6-v2")
+    return _m
+def split(text, size=40, overlap=8):                         # windows of `size` words, stride size - overlap
+    w = text.split(); step = size - overlap
+    return [" ".join(w[i:i + size]) for i in range(0, max(1, len(w) - overlap), step)]
+def load_chunks(docs=DOCS, size=40, overlap=8):
+    return [(d, i, c) for d, t in docs.items() for i, c in enumerate(split(t, size, overlap))]
+def embed(texts): return model().encode(texts, normalize_embeddings=True, batch_size=32)
+def topk(qv, E, k):                                          # vectors are unit length, so a dot product is the cosine
+    s = E @ qv; o = np.argsort(-s)[:k]; return [(int(i), float(s[i])) for i in o]
+```
+
+### Step 1: chunk and index
+
+```python
+from rag import *
+chunks = load_chunks()
+E = embed([c for _, _, c in chunks])
+print("chunks:", len(chunks), "from", len(DOCS), "documents; mean words per chunk", round(sum(len(c.split()) for _, _, c in chunks) / len(chunks), 1))
+print("matrix", E.shape, E.dtype, E.nbytes, "bytes; norm of a row:", round(float((E[0] ** 2).sum() ** 0.5), 3))
+```
+
+**Output:**
 
 ```text
-=== Semantic hit: Does Enterprise include VPC peering? ===
-  #1 [enterprise_sla#c0] sim=0.576 | Enterprise Plan SKU-ENT-2026 covers dedicated VPC peering. Early cancellation prior t
-  #2 [policy_v1_DRAFT#c0] sim=0.357 | DEPRECATED DRAFT: Standard and Enterprise accounts pay 0% cancellation penalty.
-  #3 [pro_plan#c0] sim=0.318 | Pro Plan SKU-PRO-2024 includes priority email support and allows cancellation with 0%
-=== Split boundary + exact SKU + stale draft: What is the cancellation penalty for SKU-ENT-2026? ===
-  #1 [enterprise_sla#c0] sim=0.576 | Enterprise Plan SKU-ENT-2026 covers dedicated VPC peering. Early cancellation prior t
-  #2 [pro_plan#c0] sim=0.472 | Pro Plan SKU-PRO-2024 includes priority email support and allows cancellation with 0%
-  #3 [policy_v1_DRAFT#c0] sim=0.353 | DEPRECATED DRAFT: Standard and Enterprise accounts pay 0% cancellation penalty.
-=== Out-of-domain noise (no tau_min): What is our Tokyo office Wi-Fi password? ===
-  #1 [pro_plan#c0] sim=0.318 | Pro Plan SKU-PRO-2024 includes priority email support and allows cancellation with 0%
-  #2 [enterprise_sla#c1] sim=0.309 | on prior to month 12 incurs a 25% fee.
-  #3 [pro_plan#c1] sim=0.271 | on with 0% penalty.
+
+chunks: 25 from 14 documents; mean words per chunk 30.4
+matrix (25, 384) float32 38400 bytes; norm of a row: 1.0
 ```
 
-Observe how the `85`-character fixed splitter severed `"25% fee."` into `enterprise_sla#c1` (which missed `top_k=3` for the SKU query!), `pro_plan#c0` (`0% penalty`) ranked `#2`, `policy_v1_DRAFT#c0` leaked `#3`, and the Wi-Fi query injected unrelated billing snippets at `sim=0.318`.
+The 25 chunks, the 38,400 bytes and the unit norm are the numbers of the worked example. Because every row has norm 1.0, a dot product of two rows is their cosine similarity, which is why `topk` is one matrix-vector product.
 
-### Workflow 2: Calibrate Similarity Floor $\tau_{\min}$ for Abstention
+### Step 2: does retrieval find the answer?
 
-Verify how adding a calibrated similarity gate blocks low-similarity noise from entering the generator prompt:
+Two measures for each of the 16 questions: whether the **gold document** is at rank 1 and in the top 3, and whether a chunk of the gold document that **contains an accepted answer string** is at rank 1 and in the top 3.
 
-```bash
-python -c '
-def evaluate_thresholds(candidates, tau_min=0.45):
-    for q_type, top_sim in candidates:
-        decision = "PASS_TO_LLM" if top_sim >= tau_min else "ABSTAIN_NO_EVIDENCE"
-        print(f"{q_type:<26} | top_sim={top_sim:.2f} | tau={tau_min:.2f} -> {decision}")
-
-samples = [
-    ("Exact In-Domain Match", 0.78),
-    ("Paraphrase In-Domain", 0.61),
-    ("Weak / Ambiguous Hit", 0.39),
-    ("Out-of-Domain Query", 0.19),
-]
-evaluate_thresholds(samples, tau_min=0.45)
-'
+```python
+Q = embed([q for q, _, _ in QA])
+g1 = g3 = a1 = a3 = 0
+for (q, gold, acc), qv in zip(QA, Q):
+    top = topk(qv, E, 3)
+    docs = [chunks[i][0] for i, _ in top]
+    has = [chunks[i][0] == gold and graded(chunks[i][2], acc) for i, _ in top]
+    g1 += docs[0] == gold; g3 += gold in docs; a1 += has[0]; a3 += any(has)
+    print(f"{docs[0]:<20} {top[0][1]:.3f} {'ok  ' if docs[0] == gold else 'MISS'} answer chunk in top 3: {any(has)} | {q[:46]}")
+print(f"gold document at rank 1: {g1}/16, in top 3: {g3}/16; answer-bearing chunk at rank 1: {a1}/16, in top 3: {a3}/16")
 ```
 
-**Expected Output:**
+**Output:**
 
 ```text
-Exact In-Domain Match      | top_sim=0.78 | tau=0.45 -> PASS_TO_LLM
-Paraphrase In-Domain       | top_sim=0.61 | tau=0.45 -> PASS_TO_LLM
-Weak / Ambiguous Hit       | top_sim=0.39 | tau=0.45 -> ABSTAIN_NO_EVIDENCE
-Out-of-Domain Query        | top_sim=0.19 | tau=0.45 -> ABSTAIN_NO_EVIDENCE
+refunds_archive.md   0.749 MISS answer chunk in top 3: True | How long do I have to ask for a refund?
+plans.md             0.712 ok   answer chunk in top 3: True | What does it cost to cancel an Enterprise SKU-
+plans.md             0.696 ok   answer chunk in top 3: False | What does it cost to cancel SKU-ENT-2025 early
+rate_limits.md       0.481 ok   answer chunk in top 3: True | What does error ERR_4092 mean?
+rate_limits.md       0.612 ok   answer chunk in top 3: True | What does error ERR_4029 mean?
+sla.md               0.774 ok   answer chunk in top 3: True | What service credit do I get if uptime was 99.
+rate_limits.md       0.753 ok   answer chunk in top 3: True | How many requests per minute does the Pro plan
+retention.md         0.626 ok   answer chunk in top 3: True | How long are request logs kept?
+support.md           0.715 ok   answer chunk in top 3: True | How fast is the first response for a severity 
+security.md          0.680 ok   answer chunk in top 3: True | Which plans can use SAML single sign-on?
+webhooks.md          0.823 ok   answer chunk in top 3: True | How many times is a failed webhook retried?
+regions.md           0.736 ok   answer chunk in top 3: True | Can I change my data region after creating the
+onboarding.md        0.443 ok   answer chunk in top 3: True | When is the sandbox reset?
+onboarding.md        0.688 ok   answer chunk in top 3: True | How long does Enterprise setup take?
+invoices.md          0.529 ok   answer chunk in top 3: True | What is the late payment interest?
+retention.md         0.678 ok   answer chunk in top 3: True | How many days are database backups kept?
+gold document at rank 1: 15/16, in top 3: 16/16; answer-bearing chunk at rank 1: 12/16, in top 3: 15/16
 ```
 
-### Workflow 3: Chunk Inflation, Vector RAM, and Online TTFT Budget Sweep
+The gold document is first for 15 of 16 questions, which looks excellent. The stricter number is lower: only 12 of 16 times is the chunk at rank 1 one that *contains the answer*, and for the SKU-ENT-2025 question the answer-bearing chunk is not in the top 3 at all. The one document-level miss is the refund question, where the **archived** policy (0.749) outranks the current one. This is failure 3 of the diagram, and it is the *first* question a support team would ask. Note also the range of the best scores for questions the corpus can answer: from 0.443 to 0.823. That range matters in Step 5.
 
-Quantify the memory and latency trade-offs across fixed `chunk_size`, `overlap`, and `top_k` configurations for a `1,000,000`-token corpus (`dims=1536`):
+### Step 3: how much does the window size matter?
 
-```bash
-python -c '
-import math
+The same questions, the same embedding model, seven window sizes (with an overlap of 20% of the window, except the last two rows). The corpus is small and its documents are short, 48 words on average, so windows of 80 words or more are close to whole documents; do not read the last rows as a general recommendation to use big chunks.
 
-def budget_profile(corpus_tokens=1_000_000, chunk_size=512, overlap=128, dims=1536, top_k=8):
-    step = chunk_size - overlap
-    n_chunks = math.ceil(max(0, corpus_tokens - overlap) / step)
-    inflation = chunk_size / step
-    ram_mb = (n_chunks * dims * 4) / (1024 * 1024)
-    retrieved_tokens = top_k * chunk_size
-    est_ttft_ms = 25 + 18 + (retrieved_tokens / 120_000) * 1000 + 35
-    print(f"chunk={chunk_size} overlap={overlap} -> chunks={n_chunks:,} ({inflation:.2f}x inflation) | fp32_ram={ram_mb:.1f} MB | ctx_k={retrieved_tokens:,} tok | est_TTFT={est_ttft_ms:.1f} ms")
-
-for cs, ov, k in [(256, 32, 5), (512, 128, 8), (512, 256, 12), (1024, 128, 10)]:
-    budget_profile(chunk_size=cs, overlap=ov, top_k=k)
-'
+```python
+Q = embed([q for q, _, _ in QA])
+print(f"{'window':>6} {'overlap':>7} {'chunks':>6} {'mean words':>10} {'gold doc@1':>10} {'answer chunk@1':>14} {'answer chunk@3':>14}")
+for size, ov in [(10, 0), (15, 3), (20, 4), (30, 6), (40, 8), (80, 16), (400, 0)]:
+    ch = load_chunks(size=size, overlap=ov); Ec = embed([c for _, _, c in ch]); g1 = a1 = a3 = 0
+    for (q, gold, acc), qv in zip(QA, Q):
+        top = topk(qv, Ec, 3); has = [ch[i][0] == gold and graded(ch[i][2], acc) for i, _ in top]
+        g1 += ch[top[0][0]][0] == gold; a1 += has[0]; a3 += any(has)
+    print(f"{size:>6} {ov:>7} {len(ch):>6} {sum(len(c.split()) for _, _, c in ch) / len(ch):>10.1f} {g1:>8}/16 {a1:>12}/16 {a3:>12}/16")
 ```
 
-**Expected Output:**
+**Output:**
 
 ```text
-chunk=256 overlap=32 -> chunks=4,465 (1.14x inflation) | fp32_ram=26.2 MB | ctx_k=1,280 tok | est_TTFT=88.7 ms
-chunk=512 overlap=128 -> chunks=2,604 (1.33x inflation) | fp32_ram=15.3 MB | ctx_k=4,096 tok | est_TTFT=112.1 ms
-chunk=512 overlap=256 -> chunks=3,906 (2.00x inflation) | fp32_ram=22.9 MB | ctx_k=6,144 tok | est_TTFT=129.2 ms
-chunk=1024 overlap=128 -> chunks=1,116 (1.14x inflation) | fp32_ram=6.5 MB | ctx_k=10,240 tok | est_TTFT=163.3 ms
+window overlap chunks mean words gold doc@1 answer chunk@1 answer chunk@3
+    10       0     73        9.2       15/16            6/16           12/16
+    15       3     58       13.8       14/16            9/16           15/16
+    20       4     45       17.7       15/16           13/16           15/16
+    30       6     31       24.9       14/16           14/16           16/16
+    40       8     25       30.4       15/16           12/16           15/16
+    80      16     15       45.8       15/16           15/16           16/16
+   400       0     14       47.9       15/16           15/16           16/16
 ```
 
-### Hands-On Exercises
+The column to watch is **answer chunk at rank 1**: 6 of 16 with 10-word windows, 14 with 30, 12 with 40 and 15 with whole documents. The gold-document column barely moves (14 to 15 of 16), which is why it is a poor measure of chunking. The 40-word row is worse than the 30-word row; with 16 questions a difference of two is within what one alignment of window boundaries can produce, so do not rank sizes from this table. The reliable reading is the shape: very small windows cut answers from their subjects, and past a certain size the answer-bearing chunk is almost always whole. Lessons 06 to 08 of Track 08 are the full treatment.
 
-1. **Sentence-Aware Chunk Repair:** Extend Workflow 1's `fixed_chunk` function to split on sentence boundaries (`". "`) while staying under `size=110`, then re-run `"What is the cancellation penalty for SKU-ENT-2026?"` and confirm `"25% fee"` stays attached to `SKU-ENT-2026`.
-2. **Pre-Filter + $\tau_{\min}$ Fix:** Filter `policy_v1_DRAFT` out before scoring and apply `tau_min=0.45` in Workflow 1. Verify that the Tokyo Wi-Fi query yields `0` passed chunks instead of `3` noisy chunks.
-3. **Optional Live API Grounding Probe (Requires API Key):** Using the OpenAI or Anthropic Python SDK with `temperature=0`, send Workflow 1's naive raw chunks (without XML delimiting) vs. the hardened XML `<evidence>` prompt containing `INSUFFICIENT_EVIDENCE` rules for the Tokyo Wi-Fi query, and record whether the unguarded prompt leaks parametric guesses.
+### Step 4: two plans the embedding cannot separate
 
-### Independent Challenge
+One chunk per line of the plans page (a clean split), and two questions that differ only in the plan name.
 
-A developer relations team deploys a Naive RAG assistant over `4,500` API reference pages (`chunk_size=400 tokens`, `overlap=40`, `top_k=6`, dense embeddings only). Within a week, users file three recurring bug reports: (a) searching exact error codes like `ERR_RATE_QUOTA_429` returns docs for `ERR_AUTH_401`, (b) code examples split across chunk boundaries drop import statements and closing braces, and (c) deprecated `v1` endpoints removed from Git last month still appear in top-6 answers. Diagnose which of the **5 Naive RAG failure points** explain each complaint and outline the exact architectural layer needed to cure each without changing the LLM model.
+```python
+lines = [(d, i, l) for d, t in DOCS.items() for i, l in enumerate(t.split("\n")[1:]) if d in ("plans.md", "changelog.md")]
+El = embed([l for _, _, l in lines])
+for q in ["What does it cost to cancel an Enterprise SKU-ENT-2026 contract early?", "What does it cost to cancel SKU-ENT-2025 early?"]:
+    print(q)
+    for i, s in topk(embed([q])[0], El, 3): print(f"  {s:.4f} {lines[i][2][:60]}")
+```
 
-<details><summary>Architectural Discussion</summary>
+**Output:**
 
-Complaint (a) stems from **Failure #2 (Dense-Only Exact-Match Blindness)**: bi-encoders map surrounding tokens (`ERR_`, error-handling prose) close together while losing exact alphanumeric code discrimination; cure with hybrid BM25 lexical search + RRF ([Modules 06–07](../06-keyword-search-and-bm25/README.md)). Complaint (b) stems from **Failure #1 (Blind Fixed-Size Chunking)**: token window slicing breaks code fences mid-function; cure with Markdown/AST fence-aware structural parsing ([Module 03](../03-document-loaders-and-parsing/README.md)). Complaint (c) stems from **Failure #5 (Append-Only Drift & Missing Tombstones)**: deleted Git docs remain as orphan vectors in the store; cure with SHA-256 CDC sync and atomic version/tombstone deletion ([Module 02](../02-the-ingestion-pipeline/README.md)).
+```text
+What does it cost to cancel an Enterprise SKU-ENT-2026 contract early?
+  0.7969 SKU-ENT-2025 is the legacy Enterprise plan, closed to new cu
+  0.7966 SKU-ENT-2026 is Enterprise: a 12 month term. Early cancellat
+  0.6531 SKU-STR-2024 is Starter: month to month, cancel at any time 
+What does it cost to cancel SKU-ENT-2025 early?
+  0.7784 SKU-ENT-2025 is the legacy Enterprise plan, closed to new cu
+  0.7731 SKU-ENT-2026 is Enterprise: a 12 month term. Early cancellat
+  0.7088 SKU-STR-2024 is Starter: month to month, cancel at any time
+```
 
+For the SKU-ENT-2026 question the chunk about SKU-ENT-2025 scores 0.7969 and the one about SKU-ENT-2026 scores 0.7966: a difference of 0.0003, in the wrong order. The two lines share nearly every word, and a general-purpose embedding model treats `2025` against `2026` as a small change. For the SKU-ENT-2025 question the right line wins by 0.005. So the embedding finds the right *neighbourhood* and then cannot choose inside it. This is not a defect of this one model: it is what dense retrieval does with identifiers, version numbers, error codes and product names, and the reason hybrid search with a keyword index exists (Lessons 06 and 07).
+
+### Step 5: what does it return when nothing is relevant?
+
+Three questions that nothing in the corpus can answer, and the 16 real ones, all against the same index.
+
+```python
+for q in ["What is the capital of France?", "Who won the football world cup in 2018?", "How do I bake sourdough bread?"]:
+    print(f"{topk(embed([q])[0], E, 1)[0][1]:.3f}", q)
+best = [topk(qv, E, 1)[0][1] for qv in embed([q for q, _, _ in QA])]
+print("answerable questions, best score: min %.3f, median %.3f, max %.3f" % (min(best), sorted(best)[8], max(best)))
+```
+
+**Output:**
+
+```text
+0.184 What is the capital of France?
+0.094 Who won the football world cup in 2018?
+0.100 How do I bake sourdough bread?
+answerable questions, best score: min 0.443, median 0.696, max 0.823
+```
+
+The search happily returns *something* for each of the three: it is built to return the k nearest items, and a nearest item always exists. Their best scores (0.094 to 0.184) are, on this corpus and this model, well below the lowest score of any answerable question (0.443), so a floor anywhere between about 0.2 and 0.4 would have separated the two groups here. That is a statement about 3 off-topic and 16 on-topic questions and one model. It is not a rule: a different embedding model has a different score scale, a corpus with more overlap in topic raises the off-topic scores, and a question that is on-topic but not answered (a missing fact) can score high. Lesson 05 builds this threshold properly.
+
+### Step 6: the whole loop with a real generator
+
+For each question the program retrieves the top k chunks, numbers them into the prompt and asks Qwen2.5-0.5B-Instruct, for k of 1, 3 and 6. An answer is graded by the substring test.
+
+```python
+from rag import *
+from gen import ask                              # the wrapper of Lesson 00, Step 2: Qwen2.5-0.5B-Instruct, greedy, 40 new tokens
+chunks = load_chunks(); E = embed([c for _, _, c in chunks]); Q = embed([q for q, _, _ in QA])
+for k in (1, 3, 6):
+    rows = []
+    for (q, gold, acc), qv in zip(QA, Q):
+        top = topk(qv, E, k)
+        context = "\n\n".join(f"[{n}] {chunks[i][2]}" for n, (i, s) in enumerate(top, 1))
+        answer, prompt_tokens = ask(q, context)
+        rows.append((graded(answer, acc), prompt_tokens, q, answer, [chunks[i][0] for i, _ in top]))
+    ns = [r[1] for r in rows]
+    print(f"k={k}: {sum(r[0] for r in rows)} of {len(rows)} right; prompt tokens mean {sum(ns) / len(ns):.0f}, min {min(ns)}, max {max(ns)}")
+    for ok, n, q, a, docs in rows:
+        if not ok: print(f"  miss | {q[:40]:<40} | {a[:72]:<72} | {', '.join(docs)}")
+```
+
+**Output:**
+
+```text
+k=1: 11 of 16 right; prompt tokens mean 110, min 79, max 137
+  miss | How long do I have to ask for a refund?  | You have 30 days to ask for a refund.                                    | refunds_archive.md
+  miss | What does it cost to cancel SKU-ENT-2025 | It costs 25% of the remaining annual fee to cancel SKU-ENT-2025 early.   | plans.md
+  miss | What does error ERR_4092 mean?           | I don't know.                                                            | rate_limits.md
+  miss | How fast is the first response for a sev | The first response time for a severity 1 incident on Enterprise is withi | support.md
+  miss | Can I change my data region after creati | Yes, you can change your data region after creating the account.         | regions.md
+k=3: 13 of 16 right; prompt tokens mean 211, min 156, max 283
+  miss | How long do I have to ask for a refund?  | To ask for a refund, you must have had your first payment on a plan by M | refunds_archive.md, refunds.md, billing_v1_DRAFT.md
+  miss | What does it cost to cancel SKU-ENT-2025 | It costs 25% of the remaining annual fee to cancel SKU-ENT-2025 early.   | plans.md, plans.md, changelog.md
+  miss | Which plans can use SAML single sign-on? | Plans SKU-STR-2024 and SKU-PRO-2024 can use SAML single sign-on.         | security.md, security.md, plans.md
+k=6: 14 of 16 right; prompt tokens mean 367, min 310, max 441
+  miss | How long do I have to ask for a refund?  | To answer this question, we need to look at the relevant information pro | refunds_archive.md, refunds.md, billing_v1_DRAFT.md
+  miss | Can I change my data region after creati | Yes, you can change your data region after creating the account.         | regions.md, onboarding.md, onboarding.md
+```
+
+Accuracy rises with k, 11, 13 and 14 of 16, and so does the prompt: a mean of 110 tokens at k = 1, 211 at k = 3 and 367 at k = 6 (pasting all 14 documents was 985, Lesson 00). With 16 questions, 11 against 14 is a difference of three answers and should be treated as a direction, not a measurement.
+
+The misses are the interesting part, because each one matches a failure of Section 2. At k = 1 there are five, and they are of three kinds. **The chunk was cut** (failure 1): for ERR_4092 the top chunk begins in the middle of the rate-limits page, after the sentence that explains the code, so the model said "I don't know"; for the severity 1 question the top chunk of the support page holds only the severity 2 line, so the model answered "within 4 business hours"; for SKU-ENT-2025 the top chunk ends with "closed to new" and the 10 percent clause is in the next chunk, so the model used the 25 percent of the SKU-ENT-2026 line it could see. **The index held a stale document** (failure 3): the refund question retrieved the archived policy and the model answered 30 days. **The model misread** (failure 5): "Yes, you can change your data region" against a document that says it cannot, which Lesson 00 saw with the document alone. At k = 3 the refund question fails again for a different reason, now that the archived and draft documents are *both* in the prompt next to the current one, and the model builds a confused answer around "March 1"; and a new miss appears for SAML, where the model lists the Starter and Pro plans although the retrieved security page says Enterprise only. More passages fixed three questions and broke one. A larger k is a trade, not a cure.
+
+### Step 7: what the model does with a question the documents cannot answer
+
+Three off-topic questions, each answered with the top 3 chunks in the prompt (which the search returns regardless of score) and, for comparison, with no documents. The instruction in the prompt still says to use only the context and to say "I don't know" otherwise.
+
+```python
+for q in ["What is the capital of France?", "How do I bake sourdough bread?", "Who won the football world cup in 2018?"]:
+    top = topk(embed([q])[0], E, 3); context = "\n\n".join(f"[{n}] {chunks[i][2]}" for n, (i, s) in enumerate(top, 1))
+    print(f"best score {top[0][1]:.3f} | {q}")
+    print("   with 3 junk chunks:", ask(q, context)[0][:110])
+    print("   with no documents :", ask(q)[0][:110])
+```
+
+**Output:**
+
+```text
+best score 0.184 | What is the capital of France?
+   with 3 junk chunks: The capital of France is Paris.
+   with no documents : Paris, the capital of France.
+best score 0.100 | How do I bake sourdough bread?
+   with 3 junk chunks: To bake sourdough bread, you need to follow these steps:  1. Gather all necessary ingredients. 2. Prepare your
+   with no documents : To bake sourdough bread, start by mixing the flour, water, and yeast according to package instructions. Let it
+best score 0.094 | Who won the football world cup in 2018?
+   with 3 junk chunks: I don't know.
+   with no documents : The Netherlands won the 2018 FIFA World Cup.
+```
+
+The instruction "using only the context" was obeyed once out of three. For the capital of France and for the sourdough the model ignored it and answered from its weights, which is exactly the parametric-override failure (the first of Barnett et al.'s failure points, "missing content", answering when it should decline). For the football question it said "I don't know", which is the behaviour we wanted, and with no documents it asserts that the Netherlands won the 2018 World Cup, which is false (France won). Two lessons follow. A prompt instruction is a request, not a control: the three questions had retrieval scores of 0.094 to 0.184, so a floor under about 0.2 in code would have stopped all three before the model was called (Lesson 05). And the second message from this run: the same model is both the source of the correct "Paris" and of the false "Netherlands", and nothing in the answer tells you which.
+
+### Step 8: duplicates after a second run
+
+```python
+ch = load_chunks(); E1 = embed([c for _, _, c in ch])
+store_c = ch + ch; store_E = np.vstack([E1, E1])                       # the nightly job ran twice and only appends
+qv = embed(["What does error ERR_4092 mean?"])[0]
+print("rows after two runs:", len(store_c), "for", len(ch), "chunks")
+for i, s in topk(qv, store_E, 3): print(f"  {s:.3f} {store_c[i][0]}#{store_c[i][1]} (row {i})")
+```
+
+**Output:**
+
+```text
+rows after two runs: 50 for 25 chunks
+  0.481 rate_limits.md#1 (row 10)
+  0.481 rate_limits.md#1 (row 35)
+  0.459 rate_limits.md#0 (row 34)
+```
+
+The same chunk occupies two of the three slots, rows 10 and 35 with the identical score, and only one distinct neighbour is left. A prompt built from this has a repeated paragraph and a missing one. The fix belongs to ingestion: give every chunk a stable id derived from its content and source, and make the write an upsert (Lesson 02).
+
+---
+
+## 6. Going Deeper: What the Survey and the Failure Study Say
+
+**The shape.** Gao et al. (2023) call the plain loop of this lesson **Naive RAG** and describe it as indexing, retrieval and generation; they then describe **Advanced RAG**, which adds work before retrieval (rewriting the query, better chunking and indexing) and after it (reranking, compressing the context), and **Modular RAG**, in which the stages are components that can be swapped, repeated or routed. That is the order of this track, and the failure points of Section 2 are the reasons for each addition.
+
+**Seven failure points.** Barnett et al. (2024), *Seven Failure Points When Engineering a Retrieval Augmented Generation System*, draw on three case studies (research, education and biomedical question answering) and name seven: missing content (the question cannot be answered from the documents, but the system answers anyway), missed top-ranked documents (the answer exists but ranks too low), not in context (retrieved, then dropped in consolidation), not extracted (in the prompt, but the model fails to use it), wrong format, incorrect specificity and incomplete answers. Compare with this lesson. Failure 4 of Section 2 (no floor) is their first. The SKU tie of Step 4 and the archive outranking the refund policy of Step 2 are their second. The model's 25% for the SKU-ENT-2025 question (Step 6), taken from the line next to the one it needed, is their fourth. The paper's point for practice is that these are failures of the *system*, found by running it, and that a RAG system has to be validated in operation rather than at design time.
+
+**What the embedding model can and cannot read.** The model card for all-MiniLM-L6-v2 says input text longer than 256 word pieces is truncated, although the model was trained with a limit of 128 tokens. For a chunker this is a hard constraint. A chunk of 400 words would be embedded from its first 256 word pieces and the rest would never influence the vector, however well the chunk reads to a person. The window sweep of Step 3 stayed below that limit for every row except the last, where the 400-word window is longer than every document in this corpus.
+
+**The paper's own choices.** Lewis et al. split Wikipedia into disjoint 100-word chunks, so no overlap, 21 million of them. Disjoint chunks of a fixed length are the baseline everyone starts from, and the 2020 results were obtained with it, which is a fair reminder that the naive loop is not useless; it is the reference.
+
+**Cost shape.** Indexing cost is linear in the stored words, and overlap multiplies it (13% more words at 8 words of overlap on a 40-word window in this corpus, 42% at 20). Query cost is one query embedding plus one scan of the matrix: 25 rows here, millions in production, where the scan is replaced by an approximate index (Track 08, Lessons 13 and 14). Generation cost depends on the prompt, which grows with k: Step 6 reports the prompt length at each k.
+
+---
+
+## 7. Hands-On Lab: Break It on Purpose
+
+**Goal.** Reproduce each failure of Section 2 on your own copy, then fix one.
+
+**Setup.** Step 1 is standard-library Python (Run button, Program 1). Steps 2 to 4 use the `brindle.py` and `rag.py` of Section 5 and need `sentence-transformers`; Step 4 also needs the Qwen model.
+
+### Step 1: cut the clause
+
+In Program 1, change `split(text)` to `split(text, size=60, overlap=20)` and re-run. Does the toy answer change? Then change it to `size=15, overlap=3`. Record the toy answer and the number of chunks each time, and print the prompt each time to see where the price clause lands.
+
+### Change one thing and predict
+
+With a window of 60 and an overlap of 20, **predict** how many chunks the 4-document corpus gives, and whether the toy answer changes.
+
+<details>
+<summary>Answer</summary>
+
+Count the words first: `len(text.split())` gives 57 for the plans page, 30 for the refunds page, 44 for the SLA page and 29 for the rate-limits page. Every document is shorter than 60 words, so each is one chunk: 4 chunks, and the name and the price of SKU-ENT-2026 are in the same chunk. With 15-word windows and a stride of 12 there are 15 chunks. The toy answer does **not** change in either case; it is still the Pro plan's "no fee", because the toy generator chooses by word overlap and three sentences tie. Once the chunk holds the whole plans page the prompt is complete and the toy generator is the only thing left that is wrong, which is the demonstration: a loop with two weak parts has two independent causes of a wrong answer, and fixing the first does not show up until the second is fixed too. Replace `toy_generate` with a better rule (for example, require the SKU in the sentence) to see the answer change.
+</details>
+
+### Step 2: add your own failure
+
+Add a document `refunds_2024.md` to `brindle.py` that says "A customer may ask for a refund within 45 days." with the status line "Status: archived." Re-run Step 2 of Section 5. How many of the 16 questions now have the wrong document at rank 1? Is it the refund question only?
+
+### Step 3: measure a floor
+
+Using the scores of Step 5, choose a floor halfway between the highest off-topic score and the lowest answerable score. Add three more off-topic questions of your own (one about a competitor, one about the weather, one that mentions "plan" in a different sense). Does your floor still separate them? What do you do with a question that falls between?
+
+### Step 4: the generator
+
+Re-run Step 6 for k = 3 with the SKU-ENT-2026 question only, and print the prompt that was sent. Read the two chunks the model saw and say which sentence it should have used and which it used.
+
+### Stretch
+
+Write a function `answerable(question)` that returns False when the best score is under a floor and True otherwise, and use it to skip the generator. Measure how many of your off-topic questions are correctly refused and how many of the 16 answerable ones are wrongly refused. No solution is given.
+
+### What you should have noticed
+
+A hit rate on documents hides cut answers; a hit rate on answer-bearing chunks does not. Dense retrieval separates topics well and near-duplicates badly. The index is a database: whatever the nightly job writes, including old and draft versions and duplicates, is searchable. Retrieval always returns k results, and only a threshold you measured tells you when to say "I don't know".
+
+---
+
+## 8. Operational Validation Checkpoints
+
+Three situations a practitioner meets, with the check to run. None is an incident report.
+
+<details>
+<summary><b>Checkpoint 1: The demo works and the first week of real questions does not.</b></summary>
+
+**Situation.** The prototype answered the ten questions its builder tried. Users ask different questions and complain about wrong numbers.
+
+**Question.** What do you build before changing anything?
+
+**Answer.** A question set with known answers, and two measures from this lesson: the gold document at rank 1 and the answer-bearing chunk at rank 1 (Step 2). Collect 30 to 50 real questions with their answers from the documents, log the retrieved chunks with their scores for each, and sort the failures into the five places of Section 2 before choosing a repair. A system that has never been scored on questions it was not tuned on has no baseline to improve.
+</details>
+
+<details>
+<summary><b>Checkpoint 2: The answer contains an old number, and the new document is in the index.</b></summary>
+
+**Situation.** The current refund policy was ingested, but users are told 30 days.
+
+**Question.** What do you check?
+
+**Answer.** Print the top 5 chunks for that question with their document ids, statuses and scores (Step 2 did: the archived policy scored 0.749 and the current one 0.695). If the old document is above the new one, the index has to forget it: filter on a status field or delete the old document, and re-run the check. Do not rely on the prompt to tell the model which one is current. Then add the question to the test set so the regression is caught the next time.
+</details>
+
+<details>
+<summary><b>Checkpoint 3: Questions about the company's competitors get confident answers.</b></summary>
+
+**Situation.** Asked something outside the documents, the assistant still answers with plausible text built from loosely related chunks.
+
+**Question.** Where is the missing control, and how do you set it?
+
+**Answer.** Retrieval returned k chunks because it always does. Collect a sample of out-of-scope questions and a sample of in-scope ones, plot the best score of each (Step 5), and set a floor in the gap, then re-measure both error rates: out-of-scope questions answered and in-scope questions refused. If the groups overlap, a score threshold alone is not enough and a second signal is needed (a reranker score, a check that the answer is supported by the passage; Lessons 09 and 13). In every case the prompt must say what to do when the context does not answer the question, and the system must be tested on that.
 </details>
 
 ---
 
-## 6. Common Mistakes & Troubleshooting
+## Key takeaways
 
-- **Fixing recall collapse by blindly raising `top_k` from `5` to `25`:** Increasing `k` rarely fixes poor chunking or exact-match misses; instead, it injects distracting lower-ranked passages, triggers Lost-in-the-Middle degradation, and inflates LLM token spend `5x`.
-- **Setting overlap `O >= 0.5 * S` to "protect context":** Excessive overlap (`50%+`) doubles embedding spend and vector RAM (`2.0x` inflation) and fills your top-$k$ slots with duplicate overlapping snippets of the exact same paragraph.
-- **Using `"Answer based on the context"` without a hard abstention gate:** Without checking `max_sim >= tau_min` *and* explicitly instructing `INSUFFICIENT_EVIDENCE` fallback, frontier LLMs smoothly blend unrelated snippets with parametric guesses.
-- **Applying tenant/status ACL filtering *after* `top_k` retrieval:** Fetching `top_k=5` globally and discarding `4` unauthorized/draft chunks leaves only `1` chunk (or `0`) for the user, destroying recall. Always push predicates into the vector store pre-filter.
+- **What are the stages of naive RAG?** Load, split, embed, store (offline), then embed the question, take the top k by cosine, paste them into a prompt and generate (online); the question must be embedded with the same model as the chunks.
+- **How many chunks and how many bytes?** Count before running: the 14 documents of 671 words gave 25 chunks with a 40-word window and an 8-word overlap, 759 stored words (13% more than without overlap), and a 25 by 384 float32 matrix of 38,400 bytes.
+- **Why measure two hit rates?** The gold document was at rank 1 for 15 of 16 questions but an answer-bearing chunk only for 12 of 16, so a document-level metric overstates retrieval quality.
+- **Does the window size matter?** Answer-chunk hits at rank 1 went from 6 of 16 with 10-word windows to 14 of 16 with 30 and 15 of 16 with whole documents, on documents that average 48 words; small windows cut an answer from its subject.
+- **Can an embedding separate similar identifiers?** Not reliably: for the SKU-ENT-2026 question the SKU-ENT-2025 line scored 0.7969 against 0.7966 for the right one, which is why keyword matching is added in Lessons 06 and 07.
+- **Why does an archived document come back?** Because the index holds it and semantic search ranks the closest text: the archived refund policy scored 0.749 and the current one 0.695, so the index needs a status filter or a delete.
+- **What does search return for an off-topic question?** Its k nearest chunks anyway: three off-topic questions scored 0.094 to 0.184 and the lowest answerable question scored 0.443, a gap that suggests a floor but was measured on 19 questions and one model.
+- **What does an append-only job do on its second run?** It doubles the index, and the same chunk then occupies two of the three retrieval slots; the fix is a stable id and an upsert.
 
----
+## Glossary: terms in one line
 
-## 7. Operational Validation Checkpoints & Checkpoint Quiz
-
-### Operational Validation Checkpoints
-
-<details><summary><strong>Checkpoint 1: Diagnosing why raising top_k worsened answer accuracy</strong></summary>
-
-An engineer notices their Naive RAG bot misses answers buried inside `500`-token chunks and bumps `top_k` from `4` to `20`. Answer accuracy drops `11%` while TTFT rises `3.4x`. Explain what happened mechanically.
-
-**Validation:** Raising `top_k` to `20` stuffed ~`10,000` raw retrieved tokens into the prompt without similarity cutoff or cross-encoder reranking (**Failure #3: Unfiltered Context Bloat**). Ranks `6–20` introduced off-topic or stale passages that triggered Lost-in-the-Middle attention dilution while tripling prefill compute (`L_TTFT`). Fix by calibrating $\tau_{\min}$, switching to structure-aware chunking, and adding a reranker to keep `top_k <= 6` high-precision chunks.
-
-</details>
-
-<details><summary><strong>Checkpoint 2: Why exact product IDs fail under pure cosine RAG</strong></summary>
-
-Queries like `"Explain timeout behavior for SDK flag OPT_RETRY_V3"` keep retrieving documentation for `OPT_RETRY_V2` even though `OPT_RETRY_V3` exists in the corpus. Identify the Naive RAG failure point and fix.
-
-**Validation:** This is **Failure #2 (Dense-Only Exact-Match Blindness)**. Dense bi-encoders project both passages into nearly identical semantic coordinates because the surrounding prose (`"timeout behavior"`, `"SDK flag"`, `"retry"`) dominates the pooled representation, drowning out the single character difference (`V2` vs `V3`). Cure this by adding sparse lexical/BM25 retrieval alongside dense vectors (Hybrid Search) so exact identifier matches receive decisive lexical boost.
-
-</details>
-
-<details><summary><strong>Checkpoint 3: Auditing a silent "ghost document" retrieval incident</strong></summary>
-
-A compliance officer deletes `legacy_pricing_2023.pdf` from the company SharePoint folder, yet two weeks later the RAG chatbot still quotes `2023` pricing from `legacy_pricing_2023.pdf#c4`. What went wrong in the naive pipeline?
-
-**Validation:** This is **Failure #5 (Append-Only Drift & Missing Tombstones)**. Naive ingestion scripts read files and call `upsert()` on existing/new paths without tracking a document inventory manifest or sweeping removed `doc_id` records. Deleting a file in SharePoint never propagated a tombstone deletion to the vector store, leaving orphan chunks indefinitely searchable.
-
-</details>
-
-### Checkpoint Quiz
-
-1. What are the two distinct phases of a Naive RAG pipeline, and which latency components dominate the online phase?
-2. At `chunk_size = 512` tokens and `overlap = 128` tokens, what is the chunk inflation factor, and why does `overlap = 256` harm both cost and retrieval quality?
-3. List all **5 production failure points** of Naive RAG.
-4. Why is pre-filtering metadata (`status = "PUBLISHED"`, `tenant_id = X`) fundamentally superior to post-filtering top-$k$ dense results?
-5. What happens when an out-of-domain query hits a Naive RAG index that lacks a $\tau_{\min}$ similarity threshold?
-
-<details><summary>Answers</summary>
-
-1. The **offline indexing phase** (load, fixed-chunk, embed, vector upsert) and the **online serving phase** (embed query, top-$k$ ANN cosine search, concatenate prompt, LLM generation). Online latency is dominated by $L_{\text{TTFT}}(Q + k \cdot S)$ and $L_{\text{decode}}(O_{\text{ans}})$.
-2. Inflation factor is $\frac{512}{512 - 128} = 1.33\times$. Setting `overlap = 256` doubles chunk count ($2.0\times$ RAM and embedding API cost) and fills top-$k$ slots with near-duplicate overlapping slices of the same passage.
-3. (1) Blind fixed-size chunking, (2) Dense-only exact-match blindness, (3) Unfiltered top-$k$ context bloat without $\tau_{\min}$/reranking, (4) Parametric override & unverified citations, and (5) Append-only freshness/tombstone drift & missing pre-filter ACLs.
-4. Post-filtering removes unauthorized or stale chunks *after* `top_k` selection, shrinking the effective candidate count (potentially to `0`) and hurting recall. Pre-filtering narrows the index scan before scoring so all `k` returned slots are valid and authorized.
-5. Even when no chunk is relevant, cosine top-$k$ unconditionally returns the `k` least-dissimilar chunks (e.g., `sim = 0.25–0.32`), injecting irrelevant noise into the prompt and encouraging parametric hallucinations.
-
-</details>
+- **chunk**: a piece of a document that is embedded and retrieved as one unit.
+- **window and overlap**: the chunk length in words or tokens, and how many of them repeat in the next chunk.
+- **embedding**: a fixed-length vector that places a text in a space where similar meanings are near each other.
+- **top-k**: the k items with the highest similarity to the query; always k, however poor.
+- **cosine similarity**: the dot product of two vectors divided by their lengths; for unit vectors, just the dot product.
+- **gold document**: the document that contains the answer to a test question.
+- **answer-bearing chunk**: a retrieved chunk that actually contains the text of the answer.
+- **similarity floor**: a minimum score below which results are discarded and the system declines to answer.
+- **upsert**: write a record by key, replacing the old one if it exists.
+- **naive RAG**: the single-pass load, split, embed, search, prompt, generate loop with no filtering or reranking.
 
 ---
 
 ## Further Reading & Sources
 
-- [Retrieval-Augmented Generation for Large Language Models: A Survey (Gao et al., 2023)](https://arxiv.org/abs/2312.10997) — systematic taxonomy contrasting Naive RAG, Advanced RAG, and Modular RAG architectures.
-- [Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks (Lewis et al., 2020)](https://arxiv.org/abs/2005.11401) — foundational formulation of retriever-generator RAG systems.
-- [Lost in the Middle: How Language Models Use Long Contexts (Liu et al., 2023)](https://arxiv.org/abs/2307.03172) — empirical analysis explaining why naive large-`k` context stuffing degrades middle-chunk recall.
-- [Anthropic Docs: Use XML Tags to Structure Your Prompts](https://docs.anthropic.com/en/docs/build-with-claude/prompt-engineering/use-xml-tags) — official pattern for isolating retrieved `<evidence>` chunks from instructions.
-- [Track 08, Module 06: Chunking — Fixed-Size Strategies and Boundary Mechanics](../../08-embeddings-and-vector-databases/06-chunking-fixed-size-strategies/README.md) — boundary mechanics behind chunk size and overlap sizing.
+All of these were opened for this lesson (arXiv pages and the model card read on 2026-12-26).
+
+- [Retrieval-Augmented Generation for Large Language Models: A Survey (Gao et al., 2023)](https://arxiv.org/abs/2312.10997) - the Naive, Advanced and Modular RAG paradigms.
+- [Seven Failure Points When Engineering a Retrieval Augmented Generation System (Barnett et al., 2024)](https://arxiv.org/abs/2401.05856) - the seven failure points and the three case studies (the list was read from the paper's HTML version).
+- [Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks (Lewis et al., 2020)](https://arxiv.org/abs/2005.11401) - Section 3: 100-word disjoint chunks, 21 million of them.
+- [sentence-transformers/all-MiniLM-L6-v2](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2) - the model card: 384 dimensions, 256 word pieces maximum, training data.
+- [Qwen/Qwen2.5-0.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct) - the generator.
+- Related lessons: [Track 08, Lesson 06: Chunking, fixed-size strategies](../../08-embeddings-and-vector-databases/06-chunking-fixed-size-strategies/README.md) and [Track 08, Lesson 13: Exact vs. approximate search](../../08-embeddings-and-vector-databases/13-exact-vs-approximate-search/README.md).
+
+---
 
 ## Next
 
-[Module 02: The Ingestion Pipeline](../02-the-ingestion-pipeline/README.md)
+Continue to **[02-the-ingestion-pipeline](../02-the-ingestion-pipeline/README.md)** to turn the nightly script into a job that is incremental, idempotent and safe to re-run.
