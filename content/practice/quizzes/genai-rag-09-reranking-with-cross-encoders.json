@@ -1,0 +1,506 @@
+{
+  "title": "GenAI RAG 09: Reranking with cross-encoders",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/09-retrieval-augmented-generation/09-reranking-with-cross-encoders/README.md",
+  "description": "A second, slower reader over a short list: what a cross-encoder reads, reranking depth and gain on SciFact with bootstrap intervals, cost and truncation, a score gate that separates off-topic questions but not near misses, and a deadline fallback.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does a cross-encoder read that a bi-encoder does not?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only the passage, since the question is cached beforehand"
+        },
+        {
+          "id": "b",
+          "text": "Every passage in the corpus at the same time, in one pass"
+        },
+        {
+          "id": "c",
+          "text": "Question and passage in one sequence"
+        },
+        {
+          "id": "d",
+          "text": "The passage's stored embedding, and never its actual words"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A cross-encoder takes the pair as one input, so nothing about a passage can be computed in advance. That is why it is run on a short list only."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is a cross-encoder run on the top candidates rather than the whole corpus?",
+      "options": [
+        {
+          "id": "a",
+          "text": "One pass per pair, so cost grows with candidates"
+        },
+        {
+          "id": "b",
+          "text": "It can only read one document from the whole index at a time"
+        },
+        {
+          "id": "c",
+          "text": "Its scores are only valid for the first ten ranks of any list"
+        },
+        {
+          "id": "d",
+          "text": "It needs a GPU before it can produce any score at all"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The cost is one pass per pair and grows with the number of candidates and their length. On a shared CPU it was about 50 ms per candidate."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In the constructed billing example, what were the cross-encoder scores for the passage with the direction reversed and the right passage?",
+      "options": [
+        {
+          "id": "a",
+          "text": "9.66 for the right passage and -3.98 for the reversed one"
+        },
+        {
+          "id": "b",
+          "text": "10.88 for the right passage and 9.71 for the reversed one"
+        },
+        {
+          "id": "c",
+          "text": "2.00 for the right passage and 8.00 for the reversed one"
+        },
+        {
+          "id": "d",
+          "text": "9.66 and 9.63, almost equal"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The two scores differ by 0.03, so the small model did not read the direction. The unrelated passage scored -3.98."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is a fair summary of what the three constructed examples showed?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It resolved reversed directions and negations reliably in all three sets"
+        },
+        {
+          "id": "b",
+          "text": "Good on topic and entity, weak on direction and negation"
+        },
+        {
+          "id": "c",
+          "text": "It ranked every unrelated passage first in all three sets"
+        },
+        {
+          "id": "d",
+          "text": "It scored every passage between 0 and 1 as a probability"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "It separated the unrelated passages by wide margins and the 300 against 600 passages by a clear gap, but its gaps for direction and negation were 0.03 and 0.08."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What do the reranking depth results on SciFact say about choosing N?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Deeper is always better, so rerank all 100 candidates every time"
+        },
+        {
+          "id": "b",
+          "text": "Best at 20 candidates for each first stage, lower at 100"
+        },
+        {
+          "id": "c",
+          "text": "N = 10 is always worse than doing no reranking at all"
+        },
+        {
+          "id": "d",
+          "text": "Depth has no effect on nDCG@10 or on any recall value at all"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The values at N = 20 were 0.682, 0.689 and 0.690 and at N = 100 were 0.673, 0.687 and 0.685. The extra candidates cost time and added no measured gain."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why does recall@100 never change when the top 100 are reranked?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The cross-encoder deletes irrelevant documents from the pool"
+        },
+        {
+          "id": "b",
+          "text": "Recall@100 is computed before the first stage has even run"
+        },
+        {
+          "id": "c",
+          "text": "The cross-encoder scores are rounded to whole numbers first"
+        },
+        {
+          "id": "d",
+          "text": "It reorders a fixed pool and adds nothing to it"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The ceiling is set by the first stage: 0.955 for the hybrid list. Reranking can move relevant documents up but cannot bring in new ones."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which first stage gained the most from reranking on SciFact, and was it beyond the noise?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Embedding list: 0.648 to 0.689, interval above zero"
+        },
+        {
+          "id": "b",
+          "text": "The hybrid list: 0.684 to 0.784, with an interval above +0.05"
+        },
+        {
+          "id": "c",
+          "text": "BM25: 0.660 to 0.760, with an interval above +0.05"
+        },
+        {
+          "id": "d",
+          "text": "None of them changed by more than 0.001 in nDCG@10"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The paired bootstrap over 300 claims gave a clearly positive interval only for the embedding list. The hybrid list's gain, +0.007, had an interval from -0.018 to +0.030."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What does the bootstrap interval for the hybrid list (-0.018 to +0.030) mean?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The reranker made the list worse by exactly 0.018"
+        },
+        {
+          "id": "b",
+          "text": "The reranker is guaranteed to help by at least 0.030"
+        },
+        {
+          "id": "c",
+          "text": "The gain cannot be told from zero"
+        },
+        {
+          "id": "d",
+          "text": "The interval is wrong because nDCG can never be negative"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The interval contains zero, and 56 claims improved while 49 got worse at N = 20, so the data do not show that the step pays for itself."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How did batch size affect scoring time on the CPU in this lesson?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Batch size 32 was three times faster than batch size 1"
+        },
+        {
+          "id": "b",
+          "text": "Batch size 1 was clearly the fastest of the three"
+        },
+        {
+          "id": "c",
+          "text": "Larger batches caused out-of-memory errors in every single run"
+        },
+        {
+          "id": "d",
+          "text": "No difference: about 1.6 s at 1, 8 and 32"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "On a CPU there is no idle parallel hardware to fill. The advice that batching matters comes from GPUs, which were not tested."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Roughly what fraction of the SciFact abstracts exceed the model's 512-token limit?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Almost none of them, under 0.1 percent of the abstracts"
+        },
+        {
+          "id": "b",
+          "text": "8.7 percent, 453 abstracts"
+        },
+        {
+          "id": "c",
+          "text": "About half of the abstracts in the whole corpus"
+        },
+        {
+          "id": "d",
+          "text": "Every abstract in the corpus, without exception"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The median abstract is 315 tokens and the longest 1,938. For the 453 longer ones the end of the abstract is never read."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What happened to nDCG@10 as each pair was cut to fewer tokens, on the first 100 claims?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It stayed at 0.730 at every length that was tried"
+        },
+        {
+          "id": "b",
+          "text": "It rose steadily as the pairs were cut shorter and shorter"
+        },
+        {
+          "id": "c",
+          "text": "Fell: 0.730 at 512, 0.678 at 128, 0.606 at 32"
+        },
+        {
+          "id": "d",
+          "text": "It fell to exactly zero for lengths below 256 tokens"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Quality rose with every doubling of what the model may read: 0.606, 0.669, 0.678, 0.723 and 0.730 for 32, 64, 128, 256 and 512 tokens."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "On the first 100 claims the hybrid list alone scored 0.769 and the reranked list 0.730. What is the lesson?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Use a large sample; a slice can mislead"
+        },
+        {
+          "id": "b",
+          "text": "The reranker is always worse than hybrid search, on any data"
+        },
+        {
+          "id": "c",
+          "text": "The first 100 claims are the most reliable ones in the set"
+        },
+        {
+          "id": "d",
+          "text": "Truncation is the one and only cause of the difference seen"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "On all 300 claims the change was +0.007 with an interval across zero. A small slice can point either way."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What separated the off-topic Brindle questions from the answerable ones by best score?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Off-topic ones scored above 8 and the answerable ones below 2"
+        },
+        {
+          "id": "b",
+          "text": "Both groups scored in the same range, between 5 and 7"
+        },
+        {
+          "id": "c",
+          "text": "Off-topic at most 1.66, answerable at least 5.33"
+        },
+        {
+          "id": "d",
+          "text": "Off-topic ones all scored exactly 0.00 on the model"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Any threshold between about 2 and 5 kept all 16 answerable questions and refused all 8 off-topic ones."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What happened to the near-miss questions (right topic, no answer in the documents)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Some outscored an answerable question, so no gate was clean"
+        },
+        {
+          "id": "b",
+          "text": "All were refused by every threshold set above 0 on the score"
+        },
+        {
+          "id": "c",
+          "text": "They all scored below -10 on the raw reranker scale"
+        },
+        {
+          "id": "d",
+          "text": "They were answered correctly by the reranker every time"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The Starter plan's rate limit scored 7.12 and the Pro plan's severity 1 question 7.35, while the lowest answerable question scored 5.33."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "For the refund-window question, which chunk did the reranker put on top, and why does it matter?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The current 14-day policy, because its chunk is newer"
+        },
+        {
+          "id": "b",
+          "text": "The changelog, because that chunk is the longest one"
+        },
+        {
+          "id": "c",
+          "text": "No chunk, since every score was below zero for it"
+        },
+        {
+          "id": "d",
+          "text": "The archived 30-day policy chunk"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A score measures how well a passage matches the question. Which version is current has to be a metadata filter applied before the reranker."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In the deadline experiment at 10 ms per pair and a 300 ms deadline for 50 candidates, what did the all-or-none policy return?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The reranked order for all 300 requests, scoring 0.689"
+        },
+        {
+          "id": "b",
+          "text": "First-stage order for all 300, 0.684"
+        },
+        {
+          "id": "c",
+          "text": "An error for all 300 requests, with no ranking at all"
+        },
+        {
+          "id": "d",
+          "text": "Only the first 10 candidates, reranked, and nothing else"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A full pass would take 500 ms. Partial scoring of 30 candidates gave 0.685."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "Why should the fallback count be recorded as a metric?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Fallbacks are always errors that must page someone at once"
+        },
+        {
+          "id": "b",
+          "text": "Silent degradation should show up on a graph"
+        },
+        {
+          "id": "c",
+          "text": "The cross-encoder needs the count to compute its scores"
+        },
+        {
+          "id": "d",
+          "text": "It is required for recall@100 to stay unchanged at all"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A deadline fallback keeps the service up and costs a fraction of a point, so a month of fallbacks would otherwise go unnoticed."
+    },
+    {
+      "id": "q18",
+      "type": "truefalse",
+      "text": "Reranking the top 100 of a first stage can raise recall@100.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Reranking reorders a fixed pool. Recall at the pool's depth is set by the first stage and stayed at 0.886, 0.925 and 0.955 for the three first stages."
+    },
+    {
+      "id": "q19",
+      "type": "truefalse",
+      "text": "The raw cross-encoder score used in this lesson is a probability between 0 and 1.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "It is an unbounded logit (documented as reasonably ranging between -10 and 10). The measured scores ran from -11.42 to 10.96."
+    }
+  ]
+}
