@@ -1,0 +1,488 @@
+{
+  "title": "GenAI Prompting 03: Few-shot prompting",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/07-prompt-engineering/03-few-shot-prompting/README.md",
+  "description": "Few-shot demonstrations measured on a small base and instruct model: order spread, wrong labels, last-demonstration bias, layout for chat and base models, the best-of-m inflation, a demonstration builder with checks, and static against retrieved demonstration cost.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What do demonstrations change in a few-shot prompt?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The weights, but only for the current request"
+        },
+        {
+          "id": "b",
+          "text": "The tokenizer, so that labels become single tokens"
+        },
+        {
+          "id": "c",
+          "text": "Only the input the model reads, since the weights stay fixed"
+        },
+        {
+          "id": "d",
+          "text": "The model's stored knowledge of the task labels"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "In-context learning applies the model without gradient updates (Brown et al.). Demonstrations are part of the input."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "The same six demonstrations were run in 12 random orders on the base model. What range of scores out of 24 resulted?",
+      "options": [
+        {
+          "id": "a",
+          "text": "From 8 to 21, with a mean of 14.6"
+        },
+        {
+          "id": "b",
+          "text": "From 16 to 18, with a mean of 17.0"
+        },
+        {
+          "id": "c",
+          "text": "From 12 to 14, with a mean of 13.0"
+        },
+        {
+          "id": "d",
+          "text": "All 12 orders scored 17"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Scores were 8, 10, 11, 12, 13, 13, 14, 15, 19, 19, 20 and 21: the Lu et al. order sensitivity at small scale."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why does the lesson say 'best of three orders' is a misleading way to report accuracy?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Three orders are too few to compute an average of any kind at all"
+        },
+        {
+          "id": "b",
+          "text": "The best order always has the lowest token count of all the orders"
+        },
+        {
+          "id": "c",
+          "text": "Only the median can be computed from a sample of just three orders"
+        },
+        {
+          "id": "d",
+          "text": "The order is picked by looking at the test set, which inflates the score"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "From the 12 measured scores, the best of three has expected score 18.08 against 14.58 for an order picked blindly."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the expected score of the best of eight random orders, computed from the 12 measured scores?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 14.6 of 24, the same as one order"
+        },
+        {
+          "id": "b",
+          "text": "About 20.1 of 24, against 14.6 for one blind order"
+        },
+        {
+          "id": "c",
+          "text": "About 24 of 24, since eight tries find a perfect order"
+        },
+        {
+          "id": "d",
+          "text": "About 8 of 24, the minimum observed"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "E[max of m] was 14.58, 16.88, 18.08, 19.32 and 20.10 for m = 1, 2, 3, 5 and 8."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "The chat model was given demonstrations in one block of text inside the user message, with 0, 3, 6 and 12 demonstrations. What happened?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The score rose from 8 to 24 as k grew"
+        },
+        {
+          "id": "b",
+          "text": "The score fell from 18 to 8 as k grew"
+        },
+        {
+          "id": "c",
+          "text": "It scored 14 at every k with a balanced histogram"
+        },
+        {
+          "id": "d",
+          "text": "It scored 8 of 24 at every k, always answering LOGIN"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The block layout left the prediction histogram at 24 LOGIN from 69 to 271 tokens: the same answer however many examples."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "With the same six demonstrations as chat turns (user and assistant), what did the chat model score?",
+      "options": [
+        {
+          "id": "a",
+          "text": "8 of 24, with all 24 of the predictions being LOGIN again"
+        },
+        {
+          "id": "b",
+          "text": "14 of 24, with 18 BILLING, 3 SHIPPING and 3 LOGIN predictions"
+        },
+        {
+          "id": "c",
+          "text": "24 of 24, with exactly 8 predictions for each of the labels"
+        },
+        {
+          "id": "d",
+          "text": "6 of 24, because no valid prediction was produced in most cases"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The layout decided whether the demonstrations were used. Spread across classes is the sign that they were."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What did the base model in plain text score with no demonstrations?",
+      "options": [
+        {
+          "id": "a",
+          "text": "18 of 24, with predictions of 10, 5 and 9"
+        },
+        {
+          "id": "b",
+          "text": "8 of 24, with 24 LOGIN predictions"
+        },
+        {
+          "id": "c",
+          "text": "3 of 24, with no valid labels"
+        },
+        {
+          "id": "d",
+          "text": "24 of 24, with 8 per label"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "That zero-shot baseline beat the chat model with twelve demonstrations (8 of 24) and was close to the base model's few-shot scores of 16, 17 and 19."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "With 3, 6 and 12 demonstrations the base model scored 16, 17 and 19 of 24. How does the lesson read this?",
+      "options": [
+        {
+          "id": "a",
+          "text": "As proof that every added example raises the accuracy by one more ticket"
+        },
+        {
+          "id": "b",
+          "text": "As proof that demonstrations always hurt the accuracy of any base model"
+        },
+        {
+          "id": "c",
+          "text": "As no clear gain over 18 with none, since such differences are within the noise of 24 tickets"
+        },
+        {
+          "id": "d",
+          "text": "As evidence that the label readout failed completely for few-shot prompts"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Few-shot was compared with a good zero-shot baseline, and the differences are a couple of tickets either way."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "With the correct labels the default demonstration order scored 17 of 24 on the base model. What did shuffling the labels of the same six demonstrations do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Six draws all scored 17, so the labels did not matter"
+        },
+        {
+          "id": "b",
+          "text": "Six draws gave 8, 9, 9, 10, 11 and 19, a mean of 11.0"
+        },
+        {
+          "id": "c",
+          "text": "Six draws all scored 0, so the model refused"
+        },
+        {
+          "id": "d",
+          "text": "Six draws gave 20 to 24, so wrong labels helped"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Wrong labels cost about six tickets on average here, with one lucky draw (19) that probably reflects order."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How does the lesson handle the conflict with the abstract of Min et al. (ground truth labels are not required)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It says the paper is wrong and that its other claims should be disregarded as well"
+        },
+        {
+          "id": "b",
+          "text": "It says the paper proves that labels never matter for any model on any task"
+        },
+        {
+          "id": "c",
+          "text": "It deletes the label test from the lesson because it disagrees with the paper"
+        },
+        {
+          "id": "d",
+          "text": "It says the settings differ and only the abstract was read, so measure label effects yourself"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The run was a small base model on one task. The lesson reports its own result and does not generalise either way."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the bias test, a single LOGIN demonstration placed last after four BILLING demonstrations produced what?",
+      "options": [
+        {
+          "id": "a",
+          "text": "24 LOGIN predictions: the last label beat the majority label"
+        },
+        {
+          "id": "b",
+          "text": "24 BILLING predictions, which shows that the majority label won clearly"
+        },
+        {
+          "id": "c",
+          "text": "12 BILLING and 12 LOGIN predictions, an even split of the two labels"
+        },
+        {
+          "id": "d",
+          "text": "Predictions that matched the gold labels exactly for all 24 tickets"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The skewed set (4 BILLING, 1 SHIPPING, 1 LOGIN) gave 0, 0 and 24: recency, not majority."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "With both BILLING demonstrations placed last (six demonstrations), how many of 24 predictions were LOGIN?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0, with 24 right in total"
+        },
+        {
+          "id": "b",
+          "text": "8, with 8 right in total"
+        },
+        {
+          "id": "c",
+          "text": "19, with 12 right in total"
+        },
+        {
+          "id": "d",
+          "text": "24, with 24 right in total"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "That run gave predictions 1 / 4 / 19 for BILLING / SHIPPING / LOGIN and 12 right."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "With made-up prices, eight static demonstrations cost 42.4 units per request and eight retrieved demonstrations 160.1. Why the difference?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Retrieved demonstrations are always much longer than the static ones are"
+        },
+        {
+          "id": "b",
+          "text": "Static demonstrations contain fewer words per example than retrieved ones do"
+        },
+        {
+          "id": "c",
+          "text": "A static prefix is reused at a low rate, while retrieved demonstrations are billed in full"
+        },
+        {
+          "id": "d",
+          "text": "Retrieved demonstrations require many more output tokens from the model"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Static demonstrations sit in the reusable prefix. Retrieved ones follow the head and are uncached, 17.2 tokens each at full price."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does the build script check that the lesson says matters?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Balanced labels, no duplicates, and no run of three identical final labels"
+        },
+        {
+          "id": "b",
+          "text": "That every demonstration has exactly the same number of words as the others"
+        },
+        {
+          "id": "c",
+          "text": "That the demonstrations are sorted in alphabetical order by their label"
+        },
+        {
+          "id": "d",
+          "text": "That the prompt contains exactly twelve demonstrations and no fewer than that"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The third check flagged the grouped order with four per label because its last three demonstrations were LOGIN."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "For a chat model, how should demonstrations be laid out according to the lesson?",
+      "options": [
+        {
+          "id": "a",
+          "text": "As one long user message made of pasted data in a single block"
+        },
+        {
+          "id": "b",
+          "text": "Only inside the system prompt, written out as a table of rows"
+        },
+        {
+          "id": "c",
+          "text": "As a separate earlier request sent in a different conversation"
+        },
+        {
+          "id": "d",
+          "text": "As earlier user and assistant turns, as chat models were tuned"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Block text scored 8 of 24 at every k while the same examples as chat turns scored 14."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What does the lesson say about the evidence linking induction heads to in-context learning?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is a proven mechanism that has been confirmed in every model"
+        },
+        {
+          "id": "b",
+          "text": "Preliminary and indirect: causal in small attention-only models, correlational in larger ones"
+        },
+        {
+          "id": "c",
+          "text": "It was tested directly inside the lesson's models by inspecting their heads"
+        },
+        {
+          "id": "d",
+          "text": "It has been disproved for small models and kept only for large ones"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The lesson names induction heads as a candidate mechanism and says it did not look inside the model."
+    },
+    {
+      "id": "q17",
+      "type": "truefalse",
+      "text": "True or false: with 12 demonstrations in a text block the chat model was clearly better than with none.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "It scored 8 of 24 with 0, 3, 6 and 12 demonstrations in a block, always answering LOGIN."
+    },
+    {
+      "id": "q18",
+      "type": "multiple",
+      "text": "Which statements are supported by the lesson's runs? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "More demonstrations always raised the base model's score"
+        },
+        {
+          "id": "b",
+          "text": "Order alone moved the score of the same six demonstrations between 8 and 21 of 24"
+        },
+        {
+          "id": "c",
+          "text": "The majority label in the demonstrations decided the predictions"
+        },
+        {
+          "id": "d",
+          "text": "A good zero-shot baseline can beat a poorly laid out few-shot prompt"
+        }
+      ],
+      "answer": [
+        "b",
+        "d"
+      ],
+      "explanation": "The order spread and the layout results are both in the runs. The base model's scores of 18, 16, 17 and 19 did not rise steadily, and a trailing LOGIN beat four BILLING examples."
+    }
+  ]
+}
