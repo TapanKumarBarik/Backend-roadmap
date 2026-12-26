@@ -1,0 +1,506 @@
+{
+  "title": "GenAI RAG 11: Citations and source attribution",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/09-retrieval-augmented-generation/11-citations-and-source-attribution/README.md",
+  "description": "Getting attribution you can check: numbered citations resolved by the server, a parser and checker, what a 0.5B model does with a citation instruction with and without a format example, number and quote checks, stale against current passages, and attribution after the fact.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why does the model cite a number that the server resolves, instead of writing a file name or URL?",
+      "options": [
+        {
+          "id": "a",
+          "text": "File names are not allowed in any prompt at all"
+        },
+        {
+          "id": "b",
+          "text": "Numbers are always correct and names never are, in any model"
+        },
+        {
+          "id": "c",
+          "text": "It is short, and the server maps it to a record"
+        },
+        {
+          "id": "d",
+          "text": "A URL cannot be put inside a prompt in any form whatever"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The model does not need to reproduce a name it could get wrong. The reader sees a titled link built from a record the server holds."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the five hand-written answers, which one cites a real passage that does not hold the fact?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The one citing [3], the SLA line"
+        },
+        {
+          "id": "b",
+          "text": "The one citing [7]"
+        },
+        {
+          "id": "c",
+          "text": "The one with no citation"
+        },
+        {
+          "id": "d",
+          "text": "The one citing [refunds-policy-2026]"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "[3] exists but says nothing about refunds: the sentence is right and the source is wrong. [7] and the invented name are dangling."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does the check_numbered label \"number outside the prompt\" mean?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The number appears twice in the reply, as a duplicate"
+        },
+        {
+          "id": "b",
+          "text": "The number is written without any square brackets"
+        },
+        {
+          "id": "c",
+          "text": "The cited number is a negative number in the reply"
+        },
+        {
+          "id": "d",
+          "text": "It is above the number of passages"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "It is a dangling citation, caught by a lookup. It must never be shown to a user."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "With the bare instruction, what did 36 of 48 replies from the 0.5B model contain?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A perfect sentence with a perfect citation after it"
+        },
+        {
+          "id": "b",
+          "text": "Just a bracketed number, no answer"
+        },
+        {
+          "id": "c",
+          "text": "The words I do not know, as the whole reply"
+        },
+        {
+          "id": "d",
+          "text": "An invented chunk id that was not in the prompt"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The instruction said to write the number after the answer, and the model took the number to be the answer. The example of the reply format removed the problem."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What changed when a one-line example of the reply format was added?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Every citation became correct once the example was given"
+        },
+        {
+          "id": "b",
+          "text": "Text everywhere, but 14 of 38 cited the wrong passage"
+        },
+        {
+          "id": "c",
+          "text": "The model stopped citing altogether and wrote only prose"
+        },
+        {
+          "id": "d",
+          "text": "The replies became much longer than 100 tokens each, on average"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The sentence appeared, and with it a new failure: 24 right answers cited the useful passage and 14 cited only others."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Of the 36 replies that were only a number, how many pointed at the useful passage?",
+      "options": [
+        {
+          "id": "a",
+          "text": "All 36 of them pointed at the useful passage"
+        },
+        {
+          "id": "b",
+          "text": "None of them pointed at the useful passage at all"
+        },
+        {
+          "id": "c",
+          "text": "Exactly 6 of the 36 replies, no more than that"
+        },
+        {
+          "id": "d",
+          "text": "22; 14 pointed elsewhere"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A bare number is still a claim about a source, and it was right in 22 of 36."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What does the number check do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Every number must appear in a cited passage"
+        },
+        {
+          "id": "b",
+          "text": "Asks a second model whether the whole sentence is true"
+        },
+        {
+          "id": "c",
+          "text": "Counts how many square brackets the reply contains in total"
+        },
+        {
+          "id": "d",
+          "text": "Checks that the cited passage was the one retrieved first of all"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "It needs no answer key. Here it passed 21 citations, all to the useful passage, and flagged 13 of the 14 wrong-source citations."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What are the limits of the number check?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is too slow to run on every single request made"
+        },
+        {
+          "id": "b",
+          "text": "It needs the answer key to run at all, so it is offline only"
+        },
+        {
+          "id": "c",
+          "text": "It reads only numbers, not words or versions"
+        },
+        {
+          "id": "d",
+          "text": "It can be fooled only by fake brackets in the reply text"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "It raised 2 false alarms and could not check the fourteenth wrong-source citation. For answers made of words an entailment judge is needed."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why was no invented chunk id found when the model cited by id?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Models can never invent an id, whatever their size"
+        },
+        {
+          "id": "b",
+          "text": "The checker removed invented ids before they were counted"
+        },
+        {
+          "id": "c",
+          "text": "Ids were hidden from the model in this style of prompt"
+        },
+        {
+          "id": "d",
+          "text": "It copied the ids it saw, in only 12 of 48"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "All 12 ids were in the prompt. That does not show a small model never invents one, and it says nothing about the 36 replies with no id."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why is asking for a quote useful as a check?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Quotes are always shorter than numbers are in a reply"
+        },
+        {
+          "id": "b",
+          "text": "A quote is testable as a substring of a passage"
+        },
+        {
+          "id": "c",
+          "text": "Quotes need no passage to be present in the prompt at all"
+        },
+        {
+          "id": "d",
+          "text": "Quotes make answers more fluent and easier for people to read"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A fabricated quote cannot pass the substring test. 8 of the 27 quotes in the example run were the made-up sentence of the example."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What did the quote prompt with an example reveal about the model?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It never wrote a Quote line in any of the replies it gave"
+        },
+        {
+          "id": "b",
+          "text": "It always quoted the useful passage, and never anything else"
+        },
+        {
+          "id": "c",
+          "text": "It copied the example's sentence in 8 of 27 quotes"
+        },
+        {
+          "id": "d",
+          "text": "It refused every question put to it, every time"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The example's sentence was in no passage, so the substring check rejected every one of the 8."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In the conflict prompts, what did a stale-first order with the example produce?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Some cited the stale chunk; 4 numbers unsupported"
+        },
+        {
+          "id": "b",
+          "text": "All answers cited the current chunk and stated its value"
+        },
+        {
+          "id": "c",
+          "text": "No answers at all, since every reply was empty"
+        },
+        {
+          "id": "d",
+          "text": "Every answer was correct and well supported by its citation"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "6 of the 18 example-run replies wrote a number that was not in the passage they cited, which the number check flags."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What can a citation tell a reader about a stale passage?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nothing at all, since citations never name any document"
+        },
+        {
+          "id": "b",
+          "text": "That the passage is certainly in force today, since it was cited"
+        },
+        {
+          "id": "c",
+          "text": "The source is shown, so a status can be seen"
+        },
+        {
+          "id": "d",
+          "text": "That the filter of Lesson 10 is no longer needed at all"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "It only works if the citation resolves to a record that carries the status, and the model cites the stale passage only some of the time. The remedy is the filter of Lesson 10."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How well did matching the answer to the nearest passage do against the model's own citation?",
+      "options": [
+        {
+          "id": "a",
+          "text": "38 and 39 of 39 against 24 of 39"
+        },
+        {
+          "id": "b",
+          "text": "24 of 39 against 38 of 39 for the model's number"
+        },
+        {
+          "id": "c",
+          "text": "The same result, 24 of 39 for each of the methods"
+        },
+        {
+          "id": "d",
+          "text": "Neither could be measured on a corpus this small"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Embedding and word-overlap matching found the useful passage far more often than the model's number."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What limits that comparison?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The matching used a model far larger than the generator was"
+        },
+        {
+          "id": "b",
+          "text": "It was run on a different corpus than the other steps were"
+        },
+        {
+          "id": "c",
+          "text": "It used only one question and one distractor draw"
+        },
+        {
+          "id": "d",
+          "text": "Answers copied text; the five topics differed"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Paraphrased answers would make word overlap much harder, and two near-identical passages would defeat both methods."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What does the ALCE abstract report about the best models on ELI5?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They cite perfectly in all cases, on every dataset"
+        },
+        {
+          "id": "b",
+          "text": "They lack full citation support half the time"
+        },
+        {
+          "id": "c",
+          "text": "They never produce citations unless they are fine-tuned"
+        },
+        {
+          "id": "d",
+          "text": "They are scored only on fluency, and nothing else at all"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "ALCE scores fluency, correctness and citation quality. The lesson's own 14 of 38 figure is smaller and cruder but points the same way."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "What does the Claude API citations documentation say its parsing guarantees?",
+      "options": [
+        {
+          "id": "a",
+          "text": "That every cited passage supports its own sentence fully"
+        },
+        {
+          "id": "b",
+          "text": "Valid pointers to the provided documents"
+        },
+        {
+          "id": "c",
+          "text": "That the passages cited are the current versions of them"
+        },
+        {
+          "id": "d",
+          "text": "That output tokens are free of charge for every reply"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Valid pointers are the first check, that the key exists. Whether the passage supports the sentence is still yours to check."
+    },
+    {
+      "id": "q18",
+      "type": "truefalse",
+      "text": "A citation that points at a real passage proves the passage supports the sentence.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "In the example run 14 of 38 right answers cited only passages that did not hold the fact."
+    },
+    {
+      "id": "q19",
+      "type": "truefalse",
+      "text": "Citations should be resolved by the server, and unresolved keys should never be shown to the user.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "A dangling key is a fabricated source. Strip it or drop the sentence, and count the failures."
+    }
+  ]
+}
