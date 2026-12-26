@@ -1,0 +1,516 @@
+{
+  "title": "GenAI Embeddings 10: pgvector and Postgres",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/08-embeddings-and-vector-databases/10-pgvector-and-postgres/README.md",
+  "description": "A real pgvector 1.0.0 server: the four operators and their index classes, the plan that shows whether an index was used, HNSW and IVFFlat measured on 100,000 vectors, what a filter does to an index scan, IVFFlat drift, and the dead rows that updates leave behind.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does the pgvector README say the ORDER BY must look like for an index scan to be used?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Any expression that contains the distance, provided the sort is descending"
+        },
+        {
+          "id": "b",
+          "text": "A function such as similarity(embedding, q), declared with an explicit index hint"
+        },
+        {
+          "id": "c",
+          "text": "The result of a distance operator, not an expression, in ascending order"
+        },
+        {
+          "id": "d",
+          "text": "The distance operator applied to a column that carries no other index at all"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "This is the README's rule, and the lesson's plans show it: 1 - (embedding <=> q) DESC gave a Parallel Seq Scan."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "For the same question on 100,000 vectors, what did EXPLAIN (ANALYZE, BUFFERS) show for the bare operator and for 1 - (embedding <=> q) DESC?",
+      "options": [
+        {
+          "id": "a",
+          "text": "3.4 ms and 592 buffers against 106.1 ms and 20,112 buffers"
+        },
+        {
+          "id": "b",
+          "text": "106.1 ms against 3.4 ms, because the expression lets the planner use two parallel workers on the index"
+        },
+        {
+          "id": "c",
+          "text": "3.4 ms against 3.5 ms: the expression leaves the plan and its cost unchanged, since the planner sees through it"
+        },
+        {
+          "id": "d",
+          "text": "592 ms against 20 ms, since both plans have to read the whole table anyway"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The bare operator used Index Scan using items_hnsw. The expression forced Parallel Seq Scan and Sort, and both gave correct rows."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does the operator <#> return?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The plain inner product, so descending order puts the best match first"
+        },
+        {
+          "id": "b",
+          "text": "The cosine distance, written with another symbol for historical reasons"
+        },
+        {
+          "id": "c",
+          "text": "The L1 distance, which is the sum of absolute differences of coordinates"
+        },
+        {
+          "id": "d",
+          "text": "The negative inner product, so ascending order puts the best match first"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "pgvector returns the negative inner product so that all four operators sort ascending. In the lesson's unit-vector list the best neighbour (row 1 itself) had -1.0000."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What happened in the lesson when ORDER BY ... <#> ... DESC was run on unit vectors?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It listed the most similar rows first, with 1.0000 for row 1 at the top"
+        },
+        {
+          "id": "b",
+          "text": "It listed the least similar rows first, with positive values such as 0.6734"
+        },
+        {
+          "id": "c",
+          "text": "It raised an error, because descending order is not allowed for this operator"
+        },
+        {
+          "id": "d",
+          "text": "It returned the ascending result unchanged, only with the ids written backwards"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Descending on a negative inner product puts the largest positive numbers first, which are the vectors most unlike the query."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why did the four operators return the same top 3 chunks (13, 12, 74) for the first question?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The four operators are the same function under four different names in pgvector"
+        },
+        {
+          "id": "b",
+          "text": "MiniLM vectors have unit length, so the operators order rows alike"
+        },
+        {
+          "id": "c",
+          "text": "The table had only 112 rows, so each operator saw just the same three candidates"
+        },
+        {
+          "id": "d",
+          "text": "Postgres always rewrites the query to cosine distance before it searches an index"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "For unit vectors the cosine distance equals 1 plus the negative inner product and half the squared L2 distance (0.685868 under all three formulas for chunk 1). With vectors of different lengths the operators ranked the documents differently in the lesson's Python example."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What happened when a cosine query ran against an index built with vector_l2_ops?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The query failed with an error that names the operator class that was missing"
+        },
+        {
+          "id": "b",
+          "text": "The planner converted the cosine query to L2 and used the index at full speed"
+        },
+        {
+          "id": "c",
+          "text": "The index was rebuilt on its own, this time with the cosine operator class"
+        },
+        {
+          "id": "d",
+          "text": "The plan fell back to Seq Scan and Sort, while an L2 query used the index"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Both queries returned correct rows. Only the plan showed the difference: Seq Scan for <=> and Index Scan using labvec_hnsw_l2 for <->."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which operator classes did the server's catalog list for the vector type?",
+      "options": [
+        {
+          "id": "a",
+          "text": "HNSW: cosine, ip, l1, l2. IVFFlat: cosine, ip, l2"
+        },
+        {
+          "id": "b",
+          "text": "Both methods: cosine, ip, l1 and l2, with no difference between them at all"
+        },
+        {
+          "id": "c",
+          "text": "HNSW: cosine and l2 only. IVFFlat: cosine, ip, l1 and l2, in all four forms"
+        },
+        {
+          "id": "d",
+          "text": "Both methods: cosine only, since the others need a separate extension to load"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The lesson read pg_opclass joined with pg_am: four classes for HNSW and three for IVFFlat, with no L1 class for IVFFlat."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What were the defaults read from the pgvector 1.0.0 server for hnsw.ef_search, hnsw.iterative_scan and ivfflat.probes?",
+      "options": [
+        {
+          "id": "a",
+          "text": "100, off and 1, the values older write-ups quote for these settings"
+        },
+        {
+          "id": "b",
+          "text": "10, relaxed_order and 17, as listed in the sizing table of the README page"
+        },
+        {
+          "id": "c",
+          "text": "40, strict_order and -1"
+        },
+        {
+          "id": "d",
+          "text": "200, strict_order and 316, one value for each of the three index sizes"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The README documents -1 for probes as sqrt(lists) and says that version 1.0 enables iterative scans for HNSW by default. ivfflat.iterative_scan was off."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What happened in a brand-new session when the lesson ran SHOW hnsw.ef_search before any vector query?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It printed 40, which is the compiled-in default of the extension in every session"
+        },
+        {
+          "id": "b",
+          "text": "It printed -1, the value that means the setting has not been set by anyone"
+        },
+        {
+          "id": "c",
+          "text": "It started the build of the index on the table and printed the progress"
+        },
+        {
+          "id": "d",
+          "text": "An error: unrecognized parameter, until a vector query ran"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The settings exist only after a vector query has loaded the library in that session, which matters for scripts and for connection pools."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How large were the indexes on 100,000 vectors of 384 numbers, compared with the 153.6 million bytes of raw vectors?",
+      "options": [
+        {
+          "id": "a",
+          "text": "HNSW 1.5 to 2.5 times and IVFFlat 0.1 to 0.2 times, the ranges the old text quoted"
+        },
+        {
+          "id": "b",
+          "text": "HNSW 195 (1.33 times) and IVFFlat 158 (1.08 times), in binary megabytes"
+        },
+        {
+          "id": "c",
+          "text": "HNSW 30 and IVFFlat 300, because a graph of links is small and clusters are not"
+        },
+        {
+          "id": "d",
+          "text": "Both 154, since the two index types store only the ids of the rows they cover"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "pg_size_pretty prints binary megabytes and the raw vectors are 146.5 of them. The old ranges did not match what the server built, and both depend on dimension and settings."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "At the default ef_search of 40, what did the HNSW index give on the constructed 100,000-vector data?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Recall 1.000 in 26.6 ms, which is the same time and result as the exact scan"
+        },
+        {
+          "id": "b",
+          "text": "Recall 0.045 in 0.6 ms, because the default is too low for every kind of data"
+        },
+        {
+          "id": "c",
+          "text": "Recall 0.945 in about 0.6 ms, against 26.6 ms for exact"
+        },
+        {
+          "id": "d",
+          "text": "Recall 0.798 in 2.6 ms, which is the price paid by the highest setting tried"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Recall rose with ef_search: 0.798 at 10, 0.945 at 40, 0.990 at 100 and 1.000 at 200, with 0.5 to 2.6 ms of server time. The data is constructed, so the recalls describe it and not your collection."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why did the lesson turn off server-side prepared statements for its measurements?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A cached plan survived a changed setting and gave recall 1.000"
+        },
+        {
+          "id": "b",
+          "text": "Prepared statements are not supported by the extension and raise an error at once"
+        },
+        {
+          "id": "c",
+          "text": "They made every query about ten times slower on this machine for no clear reason"
+        },
+        {
+          "id": "d",
+          "text": "The Run button cannot execute server-side prepared statements in the browser"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The bug was found because the recall was too good: ef_search = 10 gave 1.000 in one run and 0.798 in another. The lesson's rule is to suspect the plan cache before the setting."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "With about 1 percent of rows matching and the iterative scan off, what did the HNSW index return at ef_search = 40?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Recall 0.945, exactly as for the unfiltered query at the same setting"
+        },
+        {
+          "id": "b",
+          "text": "Recall 1.000, because a filter makes the nearest-neighbour search easier"
+        },
+        {
+          "id": "c",
+          "text": "Recall 0.045, about 0.45 of the 10 true neighbours per query"
+        },
+        {
+          "id": "d",
+          "text": "An error, because filtered queries cannot run without the iterative scan"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The constructed model of Section 4 predicted 0.40 rows of 10. The query returned fewer rows than asked, with no error."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which plan answered the tenant = 7 query exactly and fastest in the lesson, and how?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Sorting by (embedding <=> q) + 0 with the tenant btree: 1.000 in 2.3 ms"
+        },
+        {
+          "id": "b",
+          "text": "The iterative scan in strict_order, which gave recall 1.000 in 49 ms"
+        },
+        {
+          "id": "c",
+          "text": "A second HNSW index built on the tenant column, which gave 1.000 in 5 ms"
+        },
+        {
+          "id": "d",
+          "text": "Raising ef_search to 200 for the index scan, which gave recall 1.000 in 4 ms"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The plan was Bitmap Index Scan on items_tenant, then a top-N sort of 1,045 rows. The iterative scans had recall 0.60 to 0.84 at 40 to 66 ms. The trick works because the slice is 1 percent of the table."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What did the planner do after a btree index on tenant was added, for the filtered query written normally?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It switched to the tenant btree and scanned the 1,045 rows of the slice exactly"
+        },
+        {
+          "id": "b",
+          "text": "It refused to plan the query until the HNSW index had been dropped"
+        },
+        {
+          "id": "c",
+          "text": "It built a combined index on both columns on its own and used that one"
+        },
+        {
+          "id": "d",
+          "text": "It kept the HNSW index scan and added a filter, estimating 1,093 rows"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The plan was unchanged, with a Filter: (tenant = 7) line under the index scan. Read the plan instead of assuming that a new index will be picked."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What happened to an IVFFlat index built on the first half of the data when the second half was inserted afterwards?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Recall stayed at 1.000 for both halves, since IVFFlat moves its centres on insert"
+        },
+        {
+          "id": "b",
+          "text": "Queries about the new half had recall 0.208 at one probe, and REINDEX gave 0.966"
+        },
+        {
+          "id": "c",
+          "text": "The inserts failed until the index was rebuilt, and then they all went through"
+        },
+        {
+          "id": "d",
+          "text": "Queries about the old half fell to 0.208 and the new half stayed at 1.000"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "New rows are filed under the nearest existing centre. The drift here was extreme (a whole region absent at build time) and constructed, and the old half stayed at 1.000. The mechanism is the lesson, not the number."
+    },
+    {
+      "id": "q17",
+      "type": "multiple",
+      "text": "Which statements about updates and VACUUM are supported by the lesson's measurements? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Two rounds of 10,000 updates left 20,000 dead row versions and grew the table from 156 MB to 188 MB"
+        },
+        {
+          "id": "b",
+          "text": "VACUUM brought the dead count to 0 and left the table at 188 MB, with the space reusable"
+        },
+        {
+          "id": "c",
+          "text": "VACUUM shrank the table file back to 156 MB"
+        },
+        {
+          "id": "d",
+          "text": "REINDEX of the HNSW index took 209 s on this loaded machine"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "d"
+      ],
+      "explanation": "Plain VACUUM marks space reusable and returns it to the operating system only when pages at the end of the table are free (PostgreSQL documentation). VACUUM FULL rewrites the table under an exclusive lock."
+    },
+    {
+      "id": "q18",
+      "type": "truefalse",
+      "text": "True or false: a query that sorts by 1 - (embedding <=> q) DESC returns wrong rows when the table has an HNSW index.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "False. It returns correct rows (recall 1.0) and reads the whole table. That is why the lesson says to check the plan and the buffer count, since no result or error reveals it."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "What does the lesson recommend asserting in a test to protect a vector query?",
+      "options": [
+        {
+          "id": "a",
+          "text": "That the query finishes in under one second on the developer's laptop"
+        },
+        {
+          "id": "b",
+          "text": "That the plan contains Index Scan using the index name on a table large enough that a scan cannot hide"
+        },
+        {
+          "id": "c",
+          "text": "That the result contains at least one row"
+        },
+        {
+          "id": "d",
+          "text": "That the connection pool uses a prepared statement"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A timing threshold is weak on a small table, where every plan is fast, and a non-empty result proves nothing about the plan."
+    }
+  ]
+}
