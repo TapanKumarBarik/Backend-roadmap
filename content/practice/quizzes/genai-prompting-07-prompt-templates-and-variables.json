@@ -1,0 +1,522 @@
+{
+  "title": "GenAI Prompting 07: Prompt templates and variables",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/07-prompt-engineering/07-prompt-templates-and-variables/README.md",
+  "description": "Four ways a prompt template breaks (braces, a second pass, a silent blank, an unbounded value), a single-pass checking renderer, Jinja StrictUndefined and the sandbox, characters per token on a real tokenizer, canonical serialisation, and a measured blank-variable run on Qwen2.5-0.5B-Instruct.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "A prompt template contains the example {\"label\": \"bug\"}. What does template.format(ticket=...) do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It prints the braces unchanged, because JSON is plain valid text to the formatter"
+        },
+        {
+          "id": "b",
+          "text": "It raises KeyError '\"label\"', because the braces are read as a field"
+        },
+        {
+          "id": "c",
+          "text": "It replaces the JSON with an empty string and continues rendering the rest of the text"
+        },
+        {
+          "id": "d",
+          "text": "It escapes the braces automatically and renders the JSON exactly as it was written"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "str.format treats every brace pair as a field. Teams either double the braces or choose a placeholder syntax such as {{name}} that does not collide with JSON."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Program 1 printed 'Plan: gold  Key: sk-demo-not-a-real-key' from \"Plan: {a.plan}  Key: {a.api_key}\".format(a=Account()). What does that show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Format fields can read attributes of a passed object, so a mistaken object leaks its fields"
+        },
+        {
+          "id": "b",
+          "text": "Format strings are limited to string values, so the key must have been copied in from a file elsewhere"
+        },
+        {
+          "id": "c",
+          "text": "The Python documentation forbids attribute access inside format strings, so this output is a bug in Python"
+        },
+        {
+          "id": "d",
+          "text": "Only the first attribute in a format string is ever read, which happened to be the key here"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A field name may be followed by .name, which is looked up with getattr. If the object holds a secret, the template can print it."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "A debug helper calls .format(secret='TOKEN-123') on text that already contains the user's value 'refund please {secret}'. What comes out?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The text stays as 'refund please {secret}' because it was already rendered by the first pass"
+        },
+        {
+          "id": "b",
+          "text": "A KeyError, because the placeholder was already used up once by the first call to format"
+        },
+        {
+          "id": "c",
+          "text": "'refund please TOKEN-123', because the value is expanded as a template again"
+        },
+        {
+          "id": "d",
+          "text": "'refund please {{secret}}', because braces are doubled by the second pass automatically"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Any later .format pass treats braces inside an inserted value as fields. A value from a user can then pull in whatever is in scope."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does string.Template(...).safe_substitute do with a variable that is not provided?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It raises KeyError naming the variable that was not provided to the call"
+        },
+        {
+          "id": "b",
+          "text": "It leaves the placeholder, such as $tier, in the output with no error at all"
+        },
+        {
+          "id": "c",
+          "text": "It substitutes the string 'None' for the missing variable in the output text"
+        },
+        {
+          "id": "d",
+          "text": "It looks the variable up in the process environment variables as a fallback"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "safe_substitute never fails on a missing key, which is the silent failure the lesson warns about. In Program 1 it printed 'Tier: $tier. Limit: 50'."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In the single-pass renderer, a ticket value contains the text {{tier}}. What does the output contain at that place?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The tier value, because every placeholder in the final text is replaced by a second sweep"
+        },
+        {
+          "id": "b",
+          "text": "An error, because a value that contains a placeholder is rejected by the renderer"
+        },
+        {
+          "id": "c",
+          "text": "An empty string, because unknown nested placeholders are dropped silently"
+        },
+        {
+          "id": "d",
+          "text": "The text {{tier}} unchanged, since inserted values are not scanned again"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The regex runs once over the template and the replacement function returns the value as it is. The literal {\"code\": 429} and {{tier}} in the value stayed as they were."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "The renderer receives a payload with one variable missing and one the template does not use. What happens?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A KeyError listing the missing and the extra names, before any model call"
+        },
+        {
+          "id": "b",
+          "text": "The missing variable is rendered as an empty string and the extra one is ignored by the renderer"
+        },
+        {
+          "id": "c",
+          "text": "Only the missing variable raises an error, and extras are always allowed to pass through"
+        },
+        {
+          "id": "d",
+          "text": "The model is called anyway, with a warning line added to the top of the prompt text"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Checking both sets catches a renamed field twice: the new name is extra and the old name is missing. Failing before the call avoids paying for a wrong answer."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What does a default jinja2 Environment do when a template uses a variable that was not passed?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Raises UndefinedError"
+        },
+        {
+          "id": "b",
+          "text": "Renders it as the string 'undefined'"
+        },
+        {
+          "id": "c",
+          "text": "Renders it as an empty string"
+        },
+        {
+          "id": "d",
+          "text": "Stops rendering at that point and returns the text so far"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The output was 'Customer tier: \\nTicket: refund?'. StrictUndefined is the setting that raises UndefinedError instead."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In Section 5, step 2, the field was renamed upstream and rendered with default Jinja. How did the 0.5B model do compared with the field present?",
+      "options": [
+        {
+          "id": "a",
+          "text": "12 of 12 in both cases, since the table is in the system prompt"
+        },
+        {
+          "id": "b",
+          "text": "12 of 12 present and 3 of 12 with the blank"
+        },
+        {
+          "id": "c",
+          "text": "6 of 12 present and 0 of 12 with the blank"
+        },
+        {
+          "id": "d",
+          "text": "12 of 12 present and 12 of 12 refusals with the blank"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "With the field present the replies were 0, 5, 9, 0, 5, 9, and so on, all right. With a blank tier only 3 of 12 were right."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What was notable about the wrong replies in the blank-variable run?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They were all error messages produced by the model about the missing tier field"
+        },
+        {
+          "id": "b",
+          "text": "They were all empty strings, because the model had nothing to read"
+        },
+        {
+          "id": "c",
+          "text": "They were confident numbers, one of which (14) is not in the table"
+        },
+        {
+          "id": "d",
+          "text": "They were all the lowest fee in the fee table, repeated for every question"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The model did not say it was missing information. It produced 9 and 14 with no sign of doubt, which is why nothing in the logs shows the damage."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which text had the fewest characters per token with the Qwen2.5 tokenizer in step 1?",
+      "options": [
+        {
+          "id": "a",
+          "text": "English prose, because words are long and need many tokens each"
+        },
+        {
+          "id": "b",
+          "text": "JSON, because punctuation and quotes each take a token of their own"
+        },
+        {
+          "id": "c",
+          "text": "Log lines, because timestamps and ids tokenise one character at a time"
+        },
+        {
+          "id": "d",
+          "text": "Hindi text, at about 1.12"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Measured: English 5.76, JSON 2.02, logs 1.98, Hindi 1.12 characters per token. A single ratio such as 3.5 is wrong for several of them."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "A budget assumes 3.5 characters per token. The text is log lines at 1.98 characters per token and 30,000 characters long. About how many tokens is that?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 8,600, as planned"
+        },
+        {
+          "id": "b",
+          "text": "About 6,000"
+        },
+        {
+          "id": "c",
+          "text": "About 15,150"
+        },
+        {
+          "id": "d",
+          "text": "About 59,400"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "30,000 divided by 1.98 is about 15,150 tokens, roughly 77% more than the 8,571 the 3.5 ratio suggests."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Three tools are serialised without sort_keys in all six insertion orders. How many tokens of the 53-token prompt do all six share, according to the tokenizer measurement?",
+      "options": [
+        {
+          "id": "a",
+          "text": "3 of 53"
+        },
+        {
+          "id": "b",
+          "text": "53 of 53"
+        },
+        {
+          "id": "c",
+          "text": "26 of 53"
+        },
+        {
+          "id": "d",
+          "text": "0 of 53"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "They share only the start 'Tools: {\"'. With sort_keys=True all six orders give identical text and share all 53 tokens."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "You add a fourth tool to the unsorted-tools program. How many different prompts do the insertion orders now produce?",
+      "options": [
+        {
+          "id": "a",
+          "text": "4, one prompt for each tool that can come first in the list"
+        },
+        {
+          "id": "b",
+          "text": "16, because each of the four tools has four possible positions to take"
+        },
+        {
+          "id": "c",
+          "text": "24, which is 4 factorial"
+        },
+        {
+          "id": "d",
+          "text": "12, because half of the orders are the same as the others reversed"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "4 factorial is 24. The number grows factorially, which is why a cache that depends on dictionary order degrades as tools are added."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why should Jinja autoescape normally be off when rendering prompts?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It makes rendering much slower, which adds up at the scale of a busy service"
+        },
+        {
+          "id": "b",
+          "text": "It works only with HTML files and raises an error otherwise for plain text"
+        },
+        {
+          "id": "c",
+          "text": "It strips all braces from the output, which breaks a JSON example"
+        },
+        {
+          "id": "d",
+          "text": "It turns quotes and angle brackets the customer typed into entities like &#34;"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Autoescape is designed for HTML. In the run, say \"hi\" & <b>go</b> became say &#34;hi&#34; &amp; &lt;b&gt;go&lt;/b&gt;, which the model sees as entities."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "The hostile expression ''.__class__.__mro__[1].__subclasses__() ran in the plain Environment and was refused by the SandboxedEnvironment. What else does the Jinja documentation say?",
+      "options": [
+        {
+          "id": "a",
+          "text": "That the sandbox makes user-written templates fully safe to run on production servers"
+        },
+        {
+          "id": "b",
+          "text": "That the sandbox alone is not a solution for perfect security"
+        },
+        {
+          "id": "c",
+          "text": "That the sandbox is meant only for HTML templates and has no effect on plain text rendering"
+        },
+        {
+          "id": "d",
+          "text": "That the sandbox is slower than plain rendering by roughly a factor of ten in tests"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The page states that the sandbox alone is not a solution for perfect security. Render only templates your own repository controls whenever you can."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Where should the static and the dynamic parts of a prompt go?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Dynamic values first, so the model reads fresh data before the rules are given to it"
+        },
+        {
+          "id": "b",
+          "text": "Static rules and a sorted tool list first, per-request values and the question last"
+        },
+        {
+          "id": "c",
+          "text": "Everything in one string with no particular order, since the model reads it all anyway"
+        },
+        {
+          "id": "d",
+          "text": "Static text in the user message and dynamic text in the system message of the request"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Static first and dynamic last keeps the prefix identical for a cache and keeps per-request values out of the instruction slot."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "Quality dropped after a deploy by another team. There are no exceptions. What do you check first?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The GPU temperature of the inference servers during peak hours of the day"
+        },
+        {
+          "id": "b",
+          "text": "The fully rendered prompt of a recent request, looking for blanks or leftovers"
+        },
+        {
+          "id": "c",
+          "text": "The learning rate that was used when the model was first trained by its authors"
+        },
+        {
+          "id": "d",
+          "text": "The length of the model's name in the request, as a possible cause of errors"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Silent template failures show up as blank or left-over placeholders in the rendered prompt. Reading it as the model would is the fastest check."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "A new log helper calls .format(**context) on the finished prompt text. Which test catches the risk?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Send a payload whose value is '{secret} {0} {{x}}' and assert it is unchanged"
+        },
+        {
+          "id": "b",
+          "text": "Check that the log helper is fast enough not to slow down the request path"
+        },
+        {
+          "id": "c",
+          "text": "Count the tokens of the finished prompt before and after the helper has run on it"
+        },
+        {
+          "id": "d",
+          "text": "Run the model with temperature 0 so that the output is deterministic every time"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Braces inside a value become fields on a second pass: the test must show the exact string unchanged in both the logged text and the model-bound text."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "A 12,000 character cap passes plain English logs and sometimes fails on minified JSON logs with a context-length error. What is the fix?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Raise the cap to 24,000 characters so that most requests fit in the window"
+        },
+        {
+          "id": "b",
+          "text": "Switch to a larger font in the log viewer so the logs are easier to read"
+        },
+        {
+          "id": "c",
+          "text": "Remove the cap and let the provider truncate whatever does not fit in the window"
+        },
+        {
+          "id": "d",
+          "text": "Count tokens with the model's tokenizer; fit P + caps + R inside W"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "12,000 characters is about 2,100 tokens of prose but about 5,900 of JSON on the Qwen tokenizer. Caps should be token counts that fit the window with room for the reply."
+    }
+  ]
+}
