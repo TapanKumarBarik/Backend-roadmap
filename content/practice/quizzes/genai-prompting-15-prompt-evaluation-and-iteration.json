@@ -1,0 +1,516 @@
+{
+  "title": "GenAI Prompting 15: Prompt evaluation and iteration",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/07-prompt-engineering/15-prompt-evaluation-and-iteration/README.md",
+  "description": "Dev, held-out and regression sets, Wilson intervals at small sample sizes, the exact paired McNemar test and bootstrap, slices that hide behind an average, a release gate with an exit code, and measuring a small LLM judge for position bias and kappa.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why may you read the failures on the dev set as often as you like but not the held-out failures?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The held-out set is stored in an encrypted form so that reading it by hand is impossible without running the gate"
+        },
+        {
+          "id": "b",
+          "text": "Dev failures teach you what is wrong; editing on held-out failures turns held-out into dev"
+        },
+        {
+          "id": "c",
+          "text": "Held-out failures are always caused by the model and never by the prompt, so there is nothing at all to learn from them"
+        },
+        {
+          "id": "d",
+          "text": "Dev failures are shorter, so they are quicker to read, whereas the held-out cases are long documents of text"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The held-out set is for measuring. Every edit made in response to a held-out failure makes the next measurement on it optimistic."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the regression set for?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A set of cases that the model gets wrong by design, so the gate always has a failure to report"
+        },
+        {
+          "id": "b",
+          "text": "Cases added for good after a bug or attack, so that a fix cannot quietly come undone"
+        },
+        {
+          "id": "c",
+          "text": "A random half of the dev cases that is used to double-check the held-out set at the end"
+        },
+        {
+          "id": "d",
+          "text": "The set that is rerun nightly with a different sampling temperature to find unstable cases"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Every bug that reaches a user and every attack text you have seen goes in, and the set only grows."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "A prompt passes 18 of 25 cases. Roughly how wide is its 95 percent Wilson interval?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 5 points, from 69.5 to 74.5 percent, as for a large set"
+        },
+        {
+          "id": "b",
+          "text": "About 10 points, from 67 to 77 percent, near the textbook error"
+        },
+        {
+          "id": "c",
+          "text": "About 60 points, from 20 to 80 percent, almost the whole range"
+        },
+        {
+          "id": "d",
+          "text": "About 33 points, 52.4 to 85.7 percent"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "At 25 cases the interval is wide. At 100 cases the same rate gives about 17 points and at 400 about 9."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Prompt A passes 18 of 25 cases and B passes 20. B fixes 3 cases that A failed and breaks 1. What does the exact McNemar test give?",
+      "options": [
+        {
+          "id": "a",
+          "text": "p = 0.625: B may be worse, equal or better"
+        },
+        {
+          "id": "b",
+          "text": "p = 0.031, so B is better with high confidence at this sample size"
+        },
+        {
+          "id": "c",
+          "text": "p = 0.080, which is simply the 8-point gain written as a proportion of cases"
+        },
+        {
+          "id": "d",
+          "text": "p = 0.250, because three out of twelve of the cases are said to have changed"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Only the 4 disagreeing cases count. A 3-to-1 split or more extreme in either direction has probability 0.625 under a fair coin, and the bootstrap interval for the gain was -8.0 to +24.0 points."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why is the McNemar test paired?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It needs exactly two prompts and it cannot be used for more than two even when the cases are the same ones"
+        },
+        {
+          "id": "b",
+          "text": "It compares the prompts in pairs of adjacent cases and averages each pair of cases before it tests"
+        },
+        {
+          "id": "c",
+          "text": "It pairs each case with its translation into another language, so it is only used for multilingual evaluations"
+        },
+        {
+          "id": "d",
+          "text": "Both ran on the same cases, so only the cases where they disagree carry information"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Cases where both pass or both fail say nothing about which prompt is better. The count of disagreements decides."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the smallest number of disagreements that can give p below 0.05 with the exact test, and under what split?",
+      "options": [
+        {
+          "id": "a",
+          "text": "3 disagreements, with a 2 to 1 split"
+        },
+        {
+          "id": "b",
+          "text": "25 disagreements, because the test is only valid above 25 cases"
+        },
+        {
+          "id": "c",
+          "text": "6 disagreements, all in favour of the same prompt (p = 0.031)"
+        },
+        {
+          "id": "d",
+          "text": "10 disagreements, with a 7 to 3 split"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A clean sweep needs 6. A 3-to-1 split needs 17 disagreements (13 against 4) and a 2-to-1 split needs 37 (25 against 12)."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why can 41 of 60 against 50 of 60 have overlapping Wilson intervals and still give p = 0.0225 in the paired test?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Wilson intervals are only valid for one prompt at a time, so any overlap of two intervals is meaningless in every setting"
+        },
+        {
+          "id": "b",
+          "text": "A mistake in the lab, because overlapping intervals always mean that there is no significant difference at all"
+        },
+        {
+          "id": "c",
+          "text": "The intervals treat the prompts as independent samples; the paired test uses the shared cases"
+        },
+        {
+          "id": "d",
+          "text": "The paired test has a lower threshold, so it simply accepts weaker evidence than an interval does for the same data"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "With B winning 11 cases and A winning 2, the paired test is significant while the intervals 55.8-78.7 and 72.0-90.7 percent still overlap."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In Program 2 the aggregate rose from 77.0 to 79.1 percent while the Spanish slice fell from 90 to 40 percent. Which rule blocked the change for the right reason?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The English slice must be at least as large as the Spanish slice"
+        },
+        {
+          "id": "b",
+          "text": "No slice may lose more than a set number of points"
+        },
+        {
+          "id": "c",
+          "text": "The average went up, so promote it"
+        },
+        {
+          "id": "d",
+          "text": "The aggregate gain must be significant on the whole set"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The aggregate gain was not significant (p = 0.56), so rule 2 also blocked, but for the wrong reason: it would block a harmless change as well. Rule 1 promoted a harmful one."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why is a slice of 30 cases in 230 hard to see in the average?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It has 13 percent of the weight, so its 50-point loss (6.5 points) is mostly covered by a 10-point gain elsewhere"
+        },
+        {
+          "id": "b",
+          "text": "Averages are always computed as the median of the slices, which means that the smallest slice is ignored altogether"
+        },
+        {
+          "id": "c",
+          "text": "The loss in a small slice is always cancelled by a random gain in the next slice that the program reads"
+        },
+        {
+          "id": "d",
+          "text": "Slices smaller than 50 cases are dropped from the average by the evaluation library before it reports a number"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Weighting does it: 0.13 x 50 = 6.5 points lost against 0.87 x 10 = 8.7 points gained."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What did the split check in Program 3 find about the Spanish held-out slice?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is empty, because the split alternated within each label only"
+        },
+        {
+          "id": "b",
+          "text": "It has 120 cases, so it is the largest slice in the set"
+        },
+        {
+          "id": "c",
+          "text": "It has only 12 cases, too few to prove a change of a few points"
+        },
+        {
+          "id": "d",
+          "text": "It overlaps with the dev set on three tickets, which leaks the answer"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Labels were balanced by the split rule but languages were not (9 Spanish dev cases against 12 held-out ones), and 12 cases cannot prove a small per-slice change."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "On the ticket classifier, prompt C was not significantly better than A on dev (p = 0.388). What happened on held-out?",
+      "options": [
+        {
+          "id": "a",
+          "text": "C passed 21 of 30 against 20 for A, so the gap shrank to a single case on the held-out cases"
+        },
+        {
+          "id": "b",
+          "text": "C passed 21 of 30 against 14 for A: C won 8 cases, A won 1 (p = 0.039)"
+        },
+        {
+          "id": "c",
+          "text": "C passed 10 of 30 against 14 for A, which shows that the dev gain was a fluke of the dev split"
+        },
+        {
+          "id": "d",
+          "text": "Neither prompt was run on held-out, because the gate always stops when dev is not significant"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The gain held on fresh cases. One caveat in the lesson is that an earlier draft of C had been run on both splits, so held-out was slightly optimistic."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why does the lesson read the confusion matrix on dev only?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Confusion matrices need at least 30 cases for every class, and only the dev set has that many of them"
+        },
+        {
+          "id": "b",
+          "text": "A matrix built on held-out cases gives different counts when the model is rerun on the same text"
+        },
+        {
+          "id": "c",
+          "text": "Error analysis is learning, and learning belongs to dev"
+        },
+        {
+          "id": "d",
+          "text": "The held-out set has no labels at all, so it cannot be used to build a confusion matrix of any kind"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The matrix showed prompt C leaning to billing (18 of its 30 dev answers) with shipping the weak label, but the lesson did not edit C afterwards because that would spend held-out."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "The gate's first run printed PASS with p = 0.039. Why does the lesson call the margin thin?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The gate does not print the p-value, so nobody can check it"
+        },
+        {
+          "id": "b",
+          "text": "The gate was run on only five cases, so any result would be thin"
+        },
+        {
+          "id": "c",
+          "text": "One more disagreement for A (8 against 2) would give p = 0.109 and a FAIL"
+        },
+        {
+          "id": "d",
+          "text": "A p-value of 0.039 is always rejected by the CI system, which wants 0.001"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "With 30 cases a single case can flip the verdict. The gate should also report the interval, +6.7 to +43.3 points."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does a gate program need to do so that a CI job can stop a release?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Write the results into the model's system prompt"
+        },
+        {
+          "id": "b",
+          "text": "Email the author with the table of results"
+        },
+        {
+          "id": "c",
+          "text": "Print the word FAIL in capital letters"
+        },
+        {
+          "id": "d",
+          "text": "Exit with a non-zero status when a rule fails"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The second gate run in the lesson used a stricter level of 0.01 and exited with status 1, which is all CI reads."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "The 0.5B model used as a judge picked letter A in all 20 judgements. What were its accuracy and kappa?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Accuracy 50 percent and kappa 0.00, exactly what a coin that always says A would get"
+        },
+        {
+          "id": "b",
+          "text": "Accuracy 0 percent and kappa -1.00, since it picked the wrong summary every time"
+        },
+        {
+          "id": "c",
+          "text": "Accuracy 75 percent and kappa 0.50, which is acceptable for a first filter"
+        },
+        {
+          "id": "d",
+          "text": "Accuracy 100 percent and kappa 1.00, since it picked the faithful summary when it was shown first"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "It was right 10 of 10 when the faithful summary came first and 0 of 10 when it came second."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What does the swap test reveal about a judge?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Whether its verdict depends on the position: a fair judge gives one winner in both orders"
+        },
+        {
+          "id": "b",
+          "text": "Whether the judge prefers longer answers over the shorter ones even when they are not any better"
+        },
+        {
+          "id": "c",
+          "text": "Whether the judge model is larger in parameters than the model that is being judged by it"
+        },
+        {
+          "id": "d",
+          "text": "Whether the judge model was trained on the held-out set that is used for the final test"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "In the lesson the same winner in both orders happened for 0 of 10 pairs. Verbosity bias needs a different test."
+    },
+    {
+      "id": "q17",
+      "type": "multiple",
+      "text": "Which two checks should a judge pass before it gates anything?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A longer context window than the model whose answers it grades"
+        },
+        {
+          "id": "b",
+          "text": "A higher score than the model it is grading on the held-out set"
+        },
+        {
+          "id": "c",
+          "text": "Agreement with human labels, measured with a chance-corrected statistic such as kappa"
+        },
+        {
+          "id": "d",
+          "text": "The same verdict when the order of the two answers is swapped"
+        }
+      ],
+      "answer": [
+        "c",
+        "d"
+      ],
+      "explanation": "Agreement with people and order-independence are the two checks. Context length and relative score say nothing about whether the judge can be trusted."
+    },
+    {
+      "id": "q18",
+      "type": "multiple",
+      "text": "Which two statements about selecting the best of many prompt variants are right?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The gain on held-out is usually smaller than the gain on dev for the same reason"
+        },
+        {
+          "id": "b",
+          "text": "Trying more variants lowers the chance of a lucky winner, so more variants are always safer"
+        },
+        {
+          "id": "c",
+          "text": "The best variant's dev score is biased upward because it was selected for being high"
+        },
+        {
+          "id": "d",
+          "text": "The held-out gain is always larger than the dev gain, since held-out cases are cleaner"
+        }
+      ],
+      "answer": [
+        "c",
+        "a"
+      ],
+      "explanation": "Selection inflates the winner on the cases it was chosen on. That is why the gate uses cases the selection never saw."
+    },
+    {
+      "id": "q19",
+      "type": "truefalse",
+      "text": "True or false: an 8-point rise in pass rate on 25 cases is enough to ship the new prompt.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Nothing in the data excluded a fall. The interval for the gain was -8.0 to +24.0 points and the exact p was 0.625."
+    }
+  ]
+}
