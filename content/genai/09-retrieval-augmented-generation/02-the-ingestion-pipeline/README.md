@@ -1,976 +1,672 @@
-# Module 02: The Ingestion Pipeline
+# The Ingestion Pipeline
 
-> **Prerequisites:** [Module 01: Naive RAG End to End](../01-naive-rag-end-to-end/README.md) and [Track 08, Module 05: Generating Embeddings at Scale](../../08-embeddings-and-vector-databases/05-generating-embeddings-at-scale/README.md).  
-> **Estimated Reading Time:** 30 minutes  
-> **Target Audience:** Data Platform Engineers, AI Backend Engineers, Distributed Systems Architects
+> **Difficulty**: Intermediate | **Estimated Time**: 75m | **Hands-On**: Mandatory
 
 > [!TIP]
-> **The Golden Rule of RAG Ingestion:** Treat RAG ingestion as a **stateful, idempotent, event-driven data pipeline**—never as a nightly `TRUNCATE`-and-reload notebook script. Every chunk must be content-addressed by SHA-256 hash, version-tagged before atomic swap, swept via deterministic tombstones, throttled below organization TPM quotas, and isolated into a Dead-Letter Queue (DLQ) on poison-pill failure.
+> **The Golden Rule of Ingestion:**
+> **Make the job safe to run twice.** If running it again with the same input changes nothing, running it after a crash is safe, and running it after one document changed re-embeds only what changed, then the index stays correct without anyone watching it. That needs four habits: identify every document and chunk by something stable (a path and a content hash), write by upsert and never by blind append, delete by marking and sweeping rather than by hoping, and make the switch from old chunks to new chunks one step that readers cannot see half of.
 
 ---
 
-## Why This Matters
+After this lesson you can describe an ingestion job as a state machine, build one with a state table, content hashes, an atomic version swap and tombstones, predict how many chunks must be embedded again after a given edit and why fixed windows and paragraphs behave very differently, send chunks to a rate-limited embedding service with batching, backoff and a dead-letter list, and show with numbers three silent failures: a vector index that cannot delete, vectors from two embedding models mixed in one index, and a second run that doubles the index. The code uses `sqlite3` from the standard library for the state, so the Run button works for the first four programs. The company and the corpus are the constructed "Brindle Cloud" set of Lesson 01.
 
-A Naive RAG tutorial ingests `50` files once from a local directory. Production RAG ingests `500,000` living enterprise documents across S3, Confluence, Notion, Google Drive, and PostgreSQL where `1%–5%` of pages change daily, permissions shift hourly, and embedding APIs enforce strict organization-wide Tokens-Per-Minute (TPM) and Requests-Per-Minute (RPM) ceilings.
+## 1. The question this lesson answers
 
-Teams that carry naive ingestion into production hit three predictable disasters:
-1. **The `drop-and-reload` Blackout:** Wiping the vector table at `02:00 UTC` and crashing on page `14,200` leaves half the knowledge base invisible to users until manual recovery.
-2. **Duplicate & Zombie Chunks:** Re-running append-only scripts creates duplicate vectors (`"Refund policy"` appearing `4x` in `top_k=5`) and leaves deleted or shortened-document chunks lingering forever as ghost evidence.
-3. **Runaway Embedding Bills & `429` Storms:** Re-embedding unchanged corpora daily wastes `95%+` of spend and starves live traffic sharing the same organization TPM quota.
+Lesson 01 built an index by running a script. The first run worked. What happens on the second run, after one document was edited, one was deleted and the embedding service failed halfway through? A script that only knows how to start from nothing has no good answer: it either rebuilds everything (slow, expensive, and the index is empty or half-built while it runs) or appends (duplicates, stale chunks, deleted documents that still answer). The question is: **what is the smallest amount of state and the smallest set of rules that make "bring the index in line with the source" a job that can be repeated, interrupted and audited?**
 
 ---
 
-## 1. Architectural Mental Model: Idempotent CDC & Atomic Generation Swap
+## 2. Visual Mental Models: A State Table and a Version Swap
 
-Production ingestion separates **change detection** from **embedding compute** and **index visibility** using a persistent **Document State Catalog** (typically PostgreSQL) paired with the vector index.
-
-**Step 1: Change Detection & Hashing Gate**
+### The job as stages with a ledger
 
 ```mermaid
 flowchart TD
-    Src["Sources"] -->|CDC| Gate{"SHA-256 Gate"}
-    Gate -->|Same| Skip["Skip ($0)"]
-    Gate -->|ACL| Meta["Patch Meta"]
-    Gate -->|New/Mod| Parse["Parse & Chunk<br/>(Corrupt -> DLQ)"]
-    Parse --> Pack["Batch + TPM Bucket"]
+    S["Source: files, pages, tickets"] -- "list and hash" --> L["Ledger: doc id, content hash, version, deleted"]
+    L -- "only new or changed" --> P["Parse and split into chunks"]
+    P -- "chunk id = hash of text" --> R["Reuse the vector of a known chunk id"]
+    P -- "unknown chunk id" --> E["Embed in batches with retries"]
+    R --> W["Write the new version, inactive"]
+    E --> W
 ```
 
-**Step 2: Atomic Version Swap & Tombstone Sweep**
+The ledger is what turns a script into a job. Before anything is parsed, the job lists the source, hashes each document and compares with the ledger: an unchanged hash means do nothing at all. For a changed document the job splits it and looks at each chunk's own hash: a chunk whose text is already in the index keeps its vector, and only unknown chunks are sent to the embedding service. That second level matters because the embedding call is the expensive step, and most edits touch one paragraph.
+
+### The version swap
 
 ```mermaid
 flowchart TD
-    Pack["Embeddings Ready"] --> S1["1. Upsert Chunks (version=v_new)"]
-    S1 --> S2["2. Atomic Catalog Flip (active_ver=v_new)"]
-    S2 --> S3["3. Tombstone Sweep (version != v_new)"]
-    Del["Delete Event"] --> S3
+    A["Version 1 active, readers search it"] --> B["Write version 2 chunks with active = 0"]
+    B --> C["One transaction: version 1 off, version 2 on"]
+    C --> D["Readers search version 2"]
+    C --> E["Version 1 rows kept for rollback, swept later"]
 ```
 
-### Content-Addressable Hashing: Two-Tier SHA-256 Strategy
-
-Instead of blindly trusting file timestamps (`mtime` drifts across CI clones and exports), compute two deterministic cryptographic hashes:
-
-1. **Document Content Hash ($H_{\text{doc}}$):** Computed over canonicalized bytes plus schema/parser version:
-
-$$H_{\text{doc}} = \text{SHA256}\bigl(\text{canonical\_bytes} \parallel \text{parser\_ver} \parallel \text{chunker\_ver}\bigr)$$
-
-   - Track $H_{\text{acl}} = \text{SHA256}(\text{sorted}(\text{allowed\_tenants}))$ separately! If a Slack/Confluence permission changes without altering document text, **patch metadata predicates in place with zero re-embedding cost**.
-2. **Chunk Determinism & IDs ($H_{\text{chunk}}$):** Computed per chunk including embedding model identity:
-
-$$H_{\text{chunk}} = \text{SHA256}\bigl(\text{embed\_model\_id} \parallel \text{normalized\_chunk\_text}\bigr), \qquad \text{chunk\_id} = \text{UUID5}\bigl(\text{NS}, \text{doc\_id} : v_{\text{new}} : i : H_{\text{chunk}}\bigr)$$
-
-   - If you upgrade from `text-embedding-3-small` to a newer model, changing `embed_model_id` systematically invalidates $H_{\text{chunk}}$ for zero-ambiguity blue/green backfill.
-
-### Atomic Vector-Chunk Swap & Tombstones (Zero Split-Brain Reads)
-
-Suppose `doc_a` shrinks from `5` chunks (`v1`) to `3` chunks (`v2`). If you naively overwrite `#c0..#c2` in place, `#c3` and `#c4` remain as **zombie chunks** from `v1`! Conversely, if you delete `v1` *before* embedding `v2`, queries arriving during a 40-second rate-limit pause see **zero chunks** for `doc_a`.
-
-Execute every document update in **three ordered stages**:
-1. **Write-Ahead Upsert (`v_new`):** Embed and upsert all new chunks tagged `doc_version = v_new` alongside `is_active = true` (or filtered by catalog pointer).
-2. **Atomic Pointer Flip:** Commit `active_version = v_new` and `doc_content_hash = H_doc` inside a single database transaction. Reads now resolve cleanly against `v_new`.
-3. **Tombstone & Sweep (`v_old`):** Delete (or mark `tombstone = true` for async compaction) all vectors matching `doc_id = X AND doc_version < v_new`.
-
-### Token-Bucket Rate Limiting, Batch Packing & Economics
-
-Commercial embedding endpoints limit throughput by both **TPM** (Tokens Per Minute) and **RPM** (Requests Per Minute) scoped **across your entire organization**, plus per-request array caps (e.g., max `2,048` strings or `8,192–300,000` input tokens depending on provider). Under a token quota $\text{TPM}_{\max}$, sustainable token velocity is:
-
-$$R_{\text{tok/s}} = \frac{\text{TPM}_{\max} \cdot (1 - \alpha_{\text{headroom}})}{60}$$
-
-where $\alpha_{\text{headroom}} \in [0.15, 0.25]$ reserves capacity for live online query embeddings so bulk backfills never cause HTTP `429` timeouts on user searches!
-
-When an HTTP `429` occurs despite pacing, honor `Retry-After` if present, or apply **Exponential Backoff with Full Jitter**:
-
-$$t_{\text{sleep}}(r) = \text{Uniform}\Bigl(0,\; \min\bigl(t_{\max},\; t_{\text{base}} \cdot 2^r\bigr)\Bigr)$$
-
-With $N_{\text{corpus}}$ total tokens, daily churn rate $c_{\text{daily}}$, and embedding price $p_{\text{1M}}$ per million tokens:
-
-$$\text{Monthly Cost}_{\text{drop-reload}} = 30 \cdot \frac{N_{\text{corpus}}}{10^6} \cdot p_{\text{1M}}, \qquad \text{Monthly Cost}_{\text{CDC}} = \left(\frac{N_{\text{corpus}}}{10^6} + 30 \cdot c_{\text{daily}} \cdot \frac{N_{\text{corpus}}}{10^6}\right) \cdot p_{\text{1M}}$$
-
-At $50\text{M}$ tokens and $2\%$ daily churn, incremental SHA-256 CDC cuts steady-state embedding spend and backfill runtime by **`50x`**.
+Writing the new chunks *beside* the old ones, inactive, and then flipping a flag in one transaction means a reader sees version 1 or version 2 and never a mixture of both, and a job that crashes after step B leaves the index unchanged. Deleting a document is the same move without a new version: mark it deleted and turn its chunks off. A sweep that removes inactive rows for good can run later, once nobody needs to roll back.
 
 ---
 
-## 2. Systematic Comparison Matrix: Ingestion Architectures
+## 3. Worked Example: What One Edit Costs
 
-| Pattern | Consistency During Update | Zombie / Duplicate Chunk Risk | Cost on `1%` Corpus Edit | Poison-Pill Blast Radius | Best Production Fit |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **Full Drop & Reload** | **Broken** (blackout window while reloading) | Zero post-run; empty mid-run | **`100%`** of entire corpus | Entire nightly batch aborts | Never in production; `<500` local test docs only |
-| **Append-Only Upsert** | Split-brain | **Severe** (duplicates + orphaned tail chunks) | `1%–100%` depending on tracking | Skips single file or crashes loop | Unsuitable for mutable knowledge bases |
-| **Polling Watermark + Hash Gate** | Eventual (`5–60 min` lag) | Low if paired with manifest diff | **`1%`** (hash-skip unchanged) | Isolated if per-doc `try/catch` + DLQ | Batch connectors lacking webhooks (SFTP, legacy DBs) |
-| **CDC Event Bus + Atomic Version Swap + DLQ** | **Strong / Zero-Downtime** | **Zero** (atomic pointer + `v < v_new` sweep) | **`1%`** (`0%` on ACL-only edits) | **Contained** (`1` doc to DLQ, retries bounded) | Production enterprise RAG at scale |
+> [!NOTE]
+> **A constructed scenario, not a real incident.** The corpus size, the churn, the price (0.10 per million tokens embedded, a made-up number) and the rate limit of 600 requests a minute are invented to make the arithmetic visible. Program 4 below prints the table; the chunk-id counts are computed by Program 2 and by Step 1 on a real file.
 
----
+**Setup.** A knowledge base has 1,000,000 chunks of 300 tokens each, 300 million tokens in all. A nightly job keeps it in line with the source. **Full rebuild**: embed everything every night. 300,000,000 tokens at 0.10 per million is 30.00 per night, 10,950 in a year, and with 64 chunks per request it is 15,625 requests, 26 minutes against a limit of 600 requests a minute. **Incremental, 0.5% of chunks changed**: 5,000 chunks, 0.15 per night, 54.75 in a year, 79 requests, a few seconds. A night with nothing changed costs nothing. The incremental job is about 200 times cheaper over a year in the made-up currency, and it holds the index in a consistent state for the 26 minutes that a rebuild would not.
 
-## 3. Production War Story Post-Mortem: The \$6,400 Overnight Drop-Reload Crash & Half-Empty Index
+**The part that is easy to get wrong.** "0.5% of chunks changed" is only true if an edit changes few chunk ids. Program 2 builds a document of 12 paragraphs and applies four edits. A changed word in one paragraph costs one chunk under both schemes. A sentence added at the top, or a paragraph deleted, costs **all 8 chunks** (and 10 of 10 with an overlap) under fixed 50-word windows, because every later window starts at a different word, but **0 or 1 chunk** under paragraph chunks. On a real file (`docs/ARCHITECTURE.md`, 4,433 words, Step 1) the same edit at the top changes all 23 fixed-window ids and 1 of 42 paragraph ids. So the 0.5% churn of the cost model is a property of the *chunker*, not of the edit, and a fixed-window chunker on documents that are edited at the top, as a changelog or a status line often is, can make the incremental job as expensive as the rebuild.
 
-| Field | Incident Details |
-| :--- | :--- |
-| **Severity** | **SEV-1** (40% Knowledge Base Blackout for 4 Hours + Organization-Wide Embedding Quota Exhaustion) |
-| **Detection / Resolution Time** | Detected at `07:10 UTC` by rising `"No relevant documentation found"` support alerts / Mitigated in 4 hours via snapshot restore & incremental hotfix |
-| **Impact** | **1.8M** chunks dropped and re-embedded in loops; **\$6,400** wasted embedding spend; live user query embeddings hit `429` errors across all teams |
-
-### What Happened
-
-An internal knowledge assistant indexing `180,000` customer wiki pages (`~90M` tokens) ran a nightly cron job at `02:00 UTC` executing: `DELETE FROM rag_chunks;` followed by a sequential loop calling `embed_and_insert()` with `8` worker threads and blind retries.
-
-Two events collided at `03:14 UTC`:
-1. A support engineer uploaded a malformed `42 MB` corrupt binary disguised as `.md`, triggering an unhandled parser exception inside worker thread `3`. Because the job lacked a **Dead-Letter Queue**, the orchestrator flagged the entire cron job `FAILED` and restarted from document `0` three times in a row.
-2. Each retry ran `DELETE FROM rag_chunks` again and blasted the shared organization embedding API key with `8` unthrottled threads—exhausting the org's `1M` TPM quota, triggering an HTTP `429` retry storm, and starving the live customer-facing search microservice sharing that organization quota. When ops killed the runaway script at `03:50 UTC`, `40%` of the corpus was missing from `rag_chunks` until morning.
-
-```mermaid
-sequenceDiagram
-    autonumber
-    participant Cron as Nightly Ingest Cron
-    participant DB as Production Vector DB
-    participant API as Shared Embedding API
-
-    Cron->>DB: TRUNCATE TABLE rag_chunks (100% wiped)
-    Cron->>API: Unthrottled 8-thread blast (90M tokens)
-    API-->>Cron: HTTP 429 RateLimitError storm
-    Note over API: Live search queries also hit HTTP 429!
-    Note over Cron: Malformed binary -> No DLQ -> Crash at 60%
-    Cron->>DB: Retry #1 TRUNCATE & re-embed ($6,400 burned)
-```
-
-### Root Cause Analysis
-
-- **Destructive `TRUNCATE` before build:** Violated atomic version swapping, creating a multi-hour blackout window whenever ingestion stalled or failed.
-- **No SHA-256 content-hash cache:** Re-embedded `98%` unchanged documents every night, multiplying cost and API quota pressure `50x`.
-- **No DLQ & no TPM headroom reservation:** One corrupt file triggered full job restarts, and zero rate-limit pacing starved live online search traffic.
-
-### The Fix & Architectural Hardening
-
-- **Adopted Document Catalog + SHA-256 Gate:** Tracked `doc_content_hash` and `acl_hash` in Postgres; skipped `98.4%` of unchanged docs nightly.
-- **Switched to Atomic Generation Swap:** Tagged new chunks with `doc_version = v_new`, flipped the catalog pointer inside a transaction, and asynchronously swept `version < v_new`.
-- **Added Token-Bucket Pacer + DLQ:** Capped background ingestion workers at `75%` of org TPM (`25%` reserved for live query traffic) and routed failing documents after `3` backoff retries into a Postgres `ingestion_dlq` table with stage, stack trace, and replay ID.
+**What goes wrong, and the fix.** A job that identifies chunks by position (document id and chunk number) instead of by content cannot tell an edit from a shift: after a sentence is added at the top, every position holds different text, so the whole document is re-embedded and its old rows have to be found and replaced by position. A job that identifies chunks by the hash of their text re-embeds only the texts it has not seen. The fix has two parts, both in this lesson: key chunks by content hash, and prefer a chunker whose boundaries move with the structure (Track 08, Lesson 07 and Lesson 03 of this track) rather than with a word count.
 
 ---
 
-## 4. Multi-Language Production Implementation: Idempotent Ingestion Worker with Atomic Swap & DLQ
+## 4. Runnable Python Example: Ledger, Id Stability, Batching and Cost
 
-The production implementations below across **Go**, **TypeScript**, **Python**, and **C#** demonstrate the complete four-part ingestion engine: (1) two-tier SHA-256 content & ACL hash gate, (2) dynamic token-budget batch packing + exponential jitter retry, (3) atomic generation swap + stale version tombstone sweep, and (4) poison-pill DLQ routing.
+All four programs use only the standard library, so the Run button works. The "embedding" in the first is a counter, and the embedding service in the third is a constructed fake that rate-limits; the real embedding model appears in Section 5.
 
-````carousel
-
-```go
-package ingestion
-
-import (
-	"context"
-	"crypto/sha256"
-	"encoding/hex"
-	"errors"
-	"fmt"
-	"math/rand"
-	"sync"
-	"time"
-)
-
-type SourceDocument struct {
-	DocID   string
-	Text    string
-	Tenants []string
-}
-
-type VectorChunk struct {
-	ChunkID string
-	DocID   string
-	Version int
-	Tenants []string
-	Text    string
-	Vector  []float64
-}
-
-type DocState struct {
-	ContentHash   string
-	ACLHash       string
-	ActiveVersion int
-}
-
-type DLQEntry struct {
-	DocID string
-	Stage string
-	Error string
-}
-
-type IdempotentIngestor struct {
-	mu      sync.Mutex
-	catalog map[string]DocState
-	chunks  map[string]VectorChunk
-	DLQ     []DLQEntry
-}
-
-func NewIdempotentIngestor() *IdempotentIngestor {
-	return &IdempotentIngestor{
-		catalog: make(map[string]DocState),
-		chunks:  make(map[string]VectorChunk),
-	}
-}
-
-func sha256Short(s string) string {
-	sum := sha256.Sum256([]byte(s))
-	return hex.EncodeToString(sum[:])[:16]
-}
-
-// IngestOne enforces SHA-256 skip, ACL-only fast patch, atomic version swap, and DLQ isolation.
-func (ing *IdempotentIngestor) IngestOne(
-	ctx context.Context,
-	doc SourceDocument,
-	chunker func(string) ([]string, error),
-	embedBatch func(context.Context, []string) ([][]float64, error),
-) string {
-	contentHash := sha256Short("parser_v2|" + doc.Text)
-	aclHash := sha256Short(fmt.Sprint(doc.Tenants))
-
-	ing.mu.Lock()
-	prev, exists := ing.catalog[doc.DocID]
-	ing.mu.Unlock()
-
-	if exists && prev.ContentHash == contentHash {
-		if prev.ACLHash == aclHash {
-			return "SKIPPED_UNCHANGED"
-		}
-		ing.mu.Lock()
-		for cid, c := range ing.chunks {
-			if c.DocID == doc.DocID && c.Version == prev.ActiveVersion {
-				c.Tenants = append([]string(nil), doc.Tenants...)
-				ing.chunks[cid] = c
-			}
-		}
-		prev.ACLHash = aclHash
-		ing.catalog[doc.DocID] = prev
-		ing.mu.Unlock()
-		return "PATCHED_ACL_ONLY"
-	}
-
-	rawChunks, err := chunker(doc.Text)
-	if err != nil {
-		ing.mu.Lock()
-		ing.DLQ = append(ing.DLQ, DLQEntry{DocID: doc.DocID, Stage: "chunk", Error: err.Error()})
-		ing.mu.Unlock()
-		return "ROUTED_TO_DLQ"
-	}
-
-	vecs, err := retryFullJitter(ctx, 3, func() ([][]float64, error) {
-		return embedBatch(ctx, rawChunks)
-	})
-	if err != nil {
-		ing.mu.Lock()
-		ing.DLQ = append(ing.DLQ, DLQEntry{DocID: doc.DocID, Stage: "embed", Error: err.Error()})
-		ing.mu.Unlock()
-		return "ROUTED_TO_DLQ"
-	}
-
-	newVer := 1
-	if exists {
-		newVer = prev.ActiveVersion + 1
-	}
-
-	ing.mu.Lock()
-	defer ing.mu.Unlock()
-	for idx, txt := range rawChunks {
-		cid := fmt.Sprintf("%s:v%d:%d:%s", doc.DocID, newVer, idx, sha256Short(txt))
-		ing.chunks[cid] = VectorChunk{
-			ChunkID: cid,
-			DocID:   doc.DocID,
-			Version: newVer,
-			Tenants: append([]string(nil), doc.Tenants...),
-			Text:    txt,
-			Vector:  vecs[idx],
-		}
-	}
-	ing.catalog[doc.DocID] = DocState{ContentHash: contentHash, ACLHash: aclHash, ActiveVersion: newVer}
-	for cid, c := range ing.chunks {
-		if c.DocID == doc.DocID && c.Version < newVer {
-			delete(ing.chunks, cid)
-		}
-	}
-	return fmt.Sprintf("COMMITTED_v%d", newVer)
-}
-
-func retryFullJitter[T any](ctx context.Context, maxAttempts int, fn func() (T, error)) (T, error) {
-	var zero T
-	for attempt := 0; attempt < maxAttempts; attempt++ {
-		res, err := fn()
-		if err == nil {
-			return res, nil
-		}
-		if attempt == maxAttempts-1 || ctx.Err() != nil {
-			return zero, err
-		}
-		capMs := 200.0 * float64(int(1)<<attempt)
-		if capMs > 4000 {
-			capMs = 4000
-		}
-		sleep := time.Duration(rand.Float64()*capMs) * time.Millisecond
-		select {
-		case <-time.After(sleep):
-		case <-ctx.Done():
-			return zero, errors.New("context cancelled during backoff")
-		}
-	}
-	return zero, errors.New("exhausted retries")
-}
-```
-
-<!-- slide -->
-
-```typescript
-import { createHash } from "node:crypto";
-
-export interface SourceDoc {
-  readonly docId: string;
-  readonly text: string;
-  readonly allowedTenants: readonly string[];
-}
-
-export interface StoredChunk {
-  readonly chunkId: string;
-  readonly docId: string;
-  readonly version: number;
-  readonly text: string;
-  tenants: readonly string[];
-  readonly vector: readonly number[];
-}
-
-export interface DLQRecord {
-  readonly docId: string;
-  readonly stage: "chunk" | "embed";
-  readonly error: string;
-}
-
-function sha256Hex(input: string): string {
-  return createHash("sha256").update(input, "utf8").digest("hex").slice(0, 16);
-}
-
-export function packTokenBatches<T extends { tokens: number }>(
-  items: readonly T[],
-  maxTokensPerReq: number,
-  maxItemsPerReq: number,
-): T[][] {
-  const batches: T[][] = [];
-  let current: T[] = [];
-  let currentTokens = 0;
-
-  for (const item of items) {
-    if (current.length > 0 && (currentTokens + item.tokens > maxTokensPerReq || current.length >= maxItemsPerReq)) {
-      batches.push(current);
-      current = [];
-      currentTokens = 0;
-    }
-    current.push(item);
-    currentTokens += item.tokens;
-  }
-  if (current.length > 0) batches.push(current);
-  return batches;
-}
-
-export class IdempotentIngestionPipeline {
-  private readonly catalog = new Map<string, { contentHash: string; aclHash: string; activeVersion: number }>();
-  private readonly store = new Map<string, StoredChunk>();
-  public readonly dlq: DLQRecord[] = [];
-
-  async ingestDocument(
-    doc: SourceDoc,
-    chunkFn: (text: string) => string[],
-    embedFn: (texts: readonly string[]) => Promise<number[][]>,
-  ): Promise<string> {
-    const contentHash = sha256Hex(`parser_v2|${doc.text}`);
-    const aclHash = sha256Hex([...doc.allowedTenants].sort().join(","));
-    const prev = this.catalog.get(doc.docId);
-
-    if (prev && prev.contentHash === contentHash) {
-      if (prev.aclHash === aclHash) return "SKIPPED_UNCHANGED";
-      for (const chunk of this.store.values()) {
-        if (chunk.docId === doc.docId && chunk.version === prev.activeVersion) {
-          chunk.tenants = [...doc.allowedTenants];
-        }
-      }
-      this.catalog.set(doc.docId, { ...prev, aclHash });
-      return "PATCHED_ACL_ONLY";
-    }
-
-    let chunks: string[];
-    try {
-      chunks = chunkFn(doc.text);
-    } catch (err) {
-      this.dlq.push({ docId: doc.docId, stage: "chunk", error: String(err) });
-      return "ROUTED_TO_DLQ";
-    }
-
-    let vectors: number[][];
-    try {
-      vectors = await this.withFullJitterRetry(() => embedFn(chunks), 3);
-    } catch (err) {
-      this.dlq.push({ docId: doc.docId, stage: "embed", error: String(err) });
-      return "ROUTED_TO_DLQ";
-    }
-
-    const newVer = prev ? prev.activeVersion + 1 : 1;
-    // Stage 1: Upsert new versioned chunks
-    chunks.forEach((text, idx) => {
-      const chunkId = `${doc.docId}:v${newVer}:${idx}:${sha256Hex(text)}`;
-      this.store.set(chunkId, {
-        chunkId,
-        docId: doc.docId,
-        version: newVer,
-        text,
-        tenants: [...doc.allowedTenants],
-        vector: vectors[idx],
-      });
-    });
-    // Stage 2: Atomic catalog pointer swap
-    this.catalog.set(doc.docId, { contentHash, aclHash, activeVersion: newVer });
-    // Stage 3: Tombstone sweep of superseded chunks
-    for (const [cid, row] of this.store.entries()) {
-      if (row.docId === doc.docId && row.version < newVer) {
-        this.store.delete(cid);
-      }
-    }
-    return `COMMITTED_v${newVer}`;
-  }
-
-  private async withFullJitterRetry<T>(fn: () => Promise<T>, maxAttempts: number): Promise<T> {
-    for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
-      try {
-        return await fn();
-      } catch (err) {
-        if (attempt === maxAttempts - 1) throw err;
-        const capMs = Math.min(4000, 200 * 2 ** attempt);
-        const sleepMs = Math.random() * capMs;
-        await new Promise((res) => setTimeout(res, sleepMs));
-      }
-    }
-    throw new Error("Unreachable retry loop");
-  }
-}
-```
-
-<!-- slide -->
+### Program 1: an incremental job with a ledger, a swap and tombstones
 
 ```python
-"""
-idempotent_ingestor.py
-Production RAG ingestion worker: SHA-256 content/ACL gate, dynamic TPM batch packing,
-full-jitter 429 retry, atomic version swap + tombstone sweep, and Dead-Letter Queue.
-"""
-from dataclasses import dataclass, field
+# An incremental ingestion job with the standard library: content hashes, a state table, tombstones and an atomic swap.
+# embed() only counts calls; swap in a real embedding model in Section 5.
+import hashlib, sqlite3
+
+calls = {"embed": 0}
+def embed(text):
+    calls["embed"] += 1
+    return [len(text) % 7, len(text.split())]          # a fake 2-number "vector"
+
+def sha(text): return hashlib.sha256(text.encode("utf8")).hexdigest()[:12]
+
+def chunk(text, size=12):                               # fixed windows of 12 words, no overlap, to keep the demo short
+    w = text.split()
+    return [" ".join(w[i:i + size]) for i in range(0, len(w), size)]
+
+db = sqlite3.connect(":memory:")
+db.executescript("""
+CREATE TABLE docs   (doc_id TEXT PRIMARY KEY, doc_hash TEXT, version INTEGER, deleted INTEGER DEFAULT 0);
+CREATE TABLE chunks (doc_id TEXT, version INTEGER, pos INTEGER, text TEXT, text_hash TEXT, vec TEXT, active INTEGER);
+""")
+
+def sync(source):
+    """source: {doc_id: text} as it is NOW. Returns what the run did."""
+    stats = {"new": 0, "changed": 0, "unchanged": 0, "deleted": 0}
+    known = {r[0]: r for r in db.execute("SELECT doc_id, doc_hash, version, deleted FROM docs")}
+    for doc_id, text in source.items():
+        h = sha(text)
+        if doc_id in known and known[doc_id][1] == h and not known[doc_id][3]:
+            stats["unchanged"] += 1; continue                       # same bytes: do nothing at all
+        version = (known[doc_id][2] + 1) if doc_id in known else 1
+        reuse = {r[0]: r[1] for r in db.execute("SELECT text_hash, vec FROM chunks WHERE doc_id=? AND active=1", (doc_id,))}
+        rows = []
+        for pos, c in enumerate(chunk(text)):
+            th = sha(c)
+            vec = reuse[th] if th in reuse else str(embed(c))       # embed only chunks whose text is new
+            rows.append((doc_id, version, pos, c, th, vec, 0))
+        with db:                                                    # ONE transaction: readers see the old or the new chunks, never half
+            db.executemany("INSERT INTO chunks VALUES (?,?,?,?,?,?,?)", rows)
+            db.execute("UPDATE chunks SET active=0 WHERE doc_id=? AND version<?", (doc_id, version))
+            db.execute("UPDATE chunks SET active=1 WHERE doc_id=? AND version=?", (doc_id, version))
+            db.execute("INSERT OR REPLACE INTO docs VALUES (?,?,?,0)", (doc_id, h, version))
+        stats["changed" if doc_id in known else "new"] += 1
+    for doc_id in set(known) - set(source):
+        if not known[doc_id][3]:                                    # gone from the source: tombstone it
+            with db:
+                db.execute("UPDATE chunks SET active=0 WHERE doc_id=?", (doc_id,))
+                db.execute("UPDATE docs SET deleted=1 WHERE doc_id=?", (doc_id,))
+            stats["deleted"] += 1
+    return stats
+
+def live(): return db.execute("SELECT count(*) FROM chunks WHERE active=1").fetchone()[0]
+
+source = {
+ "refunds.md": "A customer may ask for a refund within 14 days of the first payment on a plan. Refunds are paid back to the original payment method within 7 business days. Usage charges are not refunded.",
+ "retention.md": "Request logs are kept for 90 days. Database backups are kept for 35 days. After an account is closed, customer data is deleted within 30 days.",
+ "draft.md": "Status: draft. All plans carry a 0 percent early cancellation fee. Refunds are available within 60 days.",
+}
+def run(label):
+    before = calls["embed"]; s = sync(source)
+    print(f"{label:<34} {s}  embed calls: {calls['embed'] - before}  live chunks: {live()}")
+
+run("run 1: first load")
+run("run 2: nothing changed")
+source["refunds.md"] = source["refunds.md"].replace("within 7 business days", "within 5 business days")
+run("run 3: one number edited")
+source["refunds.md"] += " Refund requests need the invoice number."
+run("run 4: a sentence appended")
+del source["draft.md"]
+run("run 5: draft.md deleted at source")
+run("run 6: nothing changed")
+print("\nversions per document:", dict(db.execute("SELECT doc_id, version FROM docs")))
+print("inactive chunk rows kept for rollback:", db.execute("SELECT count(*) FROM chunks WHERE active=0").fetchone()[0])
+```
+
+**Output:**
+
+```text
+run 1: first load                  {'new': 3, 'changed': 0, 'unchanged': 0, 'deleted': 0}  embed calls: 8  live chunks: 8
+run 2: nothing changed             {'new': 0, 'changed': 0, 'unchanged': 3, 'deleted': 0}  embed calls: 0  live chunks: 8
+run 3: one number edited           {'new': 0, 'changed': 1, 'unchanged': 2, 'deleted': 0}  embed calls: 1  live chunks: 8
+run 4: a sentence appended         {'new': 0, 'changed': 1, 'unchanged': 2, 'deleted': 0}  embed calls: 2  live chunks: 9
+run 5: draft.md deleted at source  {'new': 0, 'changed': 0, 'unchanged': 2, 'deleted': 1}  embed calls: 0  live chunks: 7
+run 6: nothing changed             {'new': 0, 'changed': 0, 'unchanged': 2, 'deleted': 0}  embed calls: 0  live chunks: 7
+
+versions per document: {'retention.md': 1, 'draft.md': 1, 'refunds.md': 3}
+inactive chunk rows kept for rollback: 8
+```
+
+Follow the embed calls. Run 1 loads three documents and embeds all 8 chunks. Run 2 hashes the same bytes and does nothing: 0 embed calls, which is the property that makes a nightly schedule cheap. Run 3 changes "7" to "5" in one sentence, and only the chunk that contains it is embedded again, 1 call, because the other chunks keep their text hash and so their stored vector. Run 4 appends a sentence, which changes the last chunk and adds one, 2 calls, and the live chunk count rises by one. Run 5 removes `draft.md` from the source: no embedding at all, the document is marked deleted and its chunks are switched off, so the live count falls by the draft's chunks (9 to 7). Run 6 is quiet again. Two details are worth reading in the code. The new chunks are inserted with `active = 0` and the swap is one `with db:` transaction, so a crash between the insert and the swap leaves the old version live. And the old rows are not deleted: the last line shows 8 inactive rows kept for rollback, which a periodic sweep would remove.
+
+### Program 2: which chunk ids survive an edit
+
+```python
+# Which chunk ids survive an edit? Fixed windows against paragraphs, on a constructed 12-paragraph document.
 import hashlib
+
+def cid(text): return hashlib.sha256(text.encode("utf8")).hexdigest()[:8]
+paragraphs = [f"Paragraph {i}: " + " ".join(f"w{i}_{j}" for j in range(30)) for i in range(1, 13)]   # 12 paragraphs of 33 words
+doc = "\n\n".join(paragraphs)
+
+def fixed(text, size=50, overlap=0):
+    w = text.split(); step = size - overlap
+    return [" ".join(w[i:i + size]) for i in range(0, len(w), step)]
+def by_paragraph(text): return [p for p in text.split("\n\n") if p.strip()]
+
+def report(label, before, after):
+    a = {cid(c) for c in before}; b = [cid(c) for c in after]
+    kept = sum(1 for x in b if x in a)
+    print(f"  {label:<30} chunks {len(before)} -> {len(after)}; ids kept {kept}, ids to embed again {len(b) - kept}")
+
+edits = {
+  "one word changed in paragraph 9":   doc.replace("w9_3 ", "CHANGED ", 1),
+  "one paragraph deleted (paragraph 2)": "\n\n".join(p for i, p in enumerate(paragraphs) if i != 1),
+  "a sentence added at the top":       "NEW SENTENCE AT THE TOP.\n\n" + doc,
+  "a sentence added at the end":       doc + "\n\nNEW SENTENCE AT THE END.",
+}
+for name, new in edits.items():
+    print(name)
+    report("fixed windows of 50 words", fixed(doc), fixed(new))
+    report("fixed windows, overlap 10", fixed(doc, 50, 10), fixed(new, 50, 10))
+    report("one chunk per paragraph", by_paragraph(doc), by_paragraph(new))
+```
+
+**Output:**
+
+```text
+one word changed in paragraph 9
+  fixed windows of 50 words      chunks 8 -> 8; ids kept 7, ids to embed again 1
+  fixed windows, overlap 10      chunks 10 -> 10; ids kept 9, ids to embed again 1
+  one chunk per paragraph        chunks 12 -> 12; ids kept 11, ids to embed again 1
+one paragraph deleted (paragraph 2)
+  fixed windows of 50 words      chunks 8 -> 8; ids kept 0, ids to embed again 8
+  fixed windows, overlap 10      chunks 10 -> 9; ids kept 0, ids to embed again 9
+  one chunk per paragraph        chunks 12 -> 11; ids kept 11, ids to embed again 0
+a sentence added at the top
+  fixed windows of 50 words      chunks 8 -> 8; ids kept 0, ids to embed again 8
+  fixed windows, overlap 10      chunks 10 -> 10; ids kept 0, ids to embed again 10
+  one chunk per paragraph        chunks 12 -> 13; ids kept 12, ids to embed again 1
+a sentence added at the end
+  fixed windows of 50 words      chunks 8 -> 8; ids kept 7, ids to embed again 1
+  fixed windows, overlap 10      chunks 10 -> 10; ids kept 9, ids to embed again 1
+  one chunk per paragraph        chunks 12 -> 13; ids kept 12, ids to embed again 1
+```
+
+The first edit, one changed word, is cheap under every scheme: one id to embed again. After that the schemes separate. Deleting paragraph 2 shifts every later word by 33 positions, so all 8 fixed windows change (and none of the 10 windows with overlap survive), while the 11 remaining paragraphs keep their ids and nothing needs embedding at all. Adding a sentence at the top does the same to the fixed windows and costs the paragraph scheme one new chunk. Adding at the end is cheap for everyone, which is why append-only logs are friendly to any chunker. The lesson is not "always use paragraphs", since paragraphs can be one word or five thousand; it is that **the cost of an incremental update is decided by how stable the chunk boundaries are**, and you should measure that on your own documents' edit patterns.
+
+### Program 3: batches, backoff and a dead-letter list
+
+```python
+# Sending chunks to an embedding service that rate-limits, with batches, retries and a dead-letter list.
+# The service is a CONSTRUCTED fake: it accepts at most 4 batches in any 10 time units and rejects one poison chunk.
 import random
+
+class FakeService:
+    def __init__(self): self.calls = []; self.now = 0
+    def embed(self, batch):
+        self.calls = [t for t in self.calls if self.now - t < 10]
+        if len(self.calls) >= 4: raise RuntimeError("429 rate limited")
+        if any("POISON" in c for c in batch): raise ValueError("400 bad input")
+        self.calls.append(self.now)
+        return [[len(c)] for c in batch]
+
+def pack(chunks, max_items=8, max_chars=400):          # batches limited by item count and by total size
+    batch, size = [], 0
+    for c in chunks:
+        if batch and (len(batch) == max_items or size + len(c) > max_chars): yield batch; batch, size = [], 0
+        batch.append(c); size += len(c)
+    if batch: yield batch
+
+def embed_retry(svc, batch, rng, stats, max_retries=5):
+    for attempt in range(max_retries + 1):
+        try: return svc.embed(batch)
+        except RuntimeError:                             # 429: wait with exponential backoff and full jitter, then retry
+            wait = rng.uniform(0, min(8, 2 ** attempt)); stats["retries"] += 1; stats["waits"].append(round(wait, 1)); svc.now += wait
+    raise TimeoutError("gave up after retries")         # a real job would put the batch back on a queue
+
+def run(chunks, svc, rng):
+    stats = {"done": 0, "dead": [], "retries": 0, "waits": []}
+    for batch in pack(chunks):
+        try:
+            embed_retry(svc, batch, rng, stats); stats["done"] += len(batch)
+        except ValueError:                               # 400: retrying the same batch cannot help, so try each chunk alone
+            for c in batch:
+                try: embed_retry(svc, [c], rng, stats); stats["done"] += 1
+                except ValueError: stats["dead"].append(c)   # this chunk goes to the dead-letter list
+        svc.now += 1                                     # the loop itself takes one time unit per batch
+    return stats
+
+chunks = [f"chunk {i} " + "x" * 60 for i in range(60)]
+chunks[17] = "POISON " + chunks[17]
+svc = FakeService(); rng = random.Random(0)
+st = run(chunks, svc, rng)
+print(f"{len(chunks)} chunks in {len(list(pack(chunks)))} batches -> embedded {st['done']}, dead-lettered {len(st['dead'])}, 429 retries {st['retries']}")
+print("backoff waits (time units):", st["waits"])
+print("dead letter:", [d[:14] + '...' for d in st["dead"]])
+```
+
+**Output:**
+
+```text
+60 chunks in 12 batches -> embedded 59, dead-lettered 1, 429 retries 14
+backoff waits (time units): [0.8, 1.5, 1.7, 2.1, 4.1, 0.4, 1.6, 1.2, 3.8, 4.7, 0.9, 1.0, 1.1, 6.0]
+dead letter: ['POISON chunk 1...']
+```
+
+The fake service accepts four batches in any ten time units and rejects any input containing "POISON". The job packs 60 chunks into 12 batches (limited by item count and total size), retries a rejected batch after an exponentially growing, randomised wait (the "full jitter" strategy: a random wait between zero and a cap that doubles each attempt), and, when a batch is rejected as invalid, retries each chunk alone so that one bad chunk costs one dead-letter entry and not the whole batch. 59 chunks are embedded, 1 is dead-lettered, and there were 14 rate-limit retries. The waits are drawn from a seeded generator, so the numbers repeat. Two rules from this program matter in practice: a rate-limit error is a reason to wait and try again, and an invalid-input error is not, since retrying the same input will fail the same way; and a job must finish with an account of what did not make it (the dead-letter list) instead of stopping at the first bad chunk or silently skipping it.
+
+### Program 4: the nightly bill
+
+```python
+# What a nightly job costs when it rebuilds everything against when it re-embeds only what changed.
+# Every number is CONSTRUCTED: the corpus size, the churn, the price (0.10 per million tokens) and the rate limit.
+chunks = 1_000_000                # chunks in the index
+tokens_per_chunk = 300
+price_per_m = 0.10                # made-up, per million tokens embedded
+batch = 64                        # chunks per request
+requests_per_min = 600            # made-up rate limit of the embedding service
+
+def night(rebuilt_chunks):
+    tokens = rebuilt_chunks * tokens_per_chunk
+    requests = -(-rebuilt_chunks // batch)                    # ceiling division
+    return tokens / 1e6 * price_per_m, requests, requests / requests_per_min
+print(f"{'strategy':<34} {'chunks':>9} {'cost':>9} {'requests':>9} {'minutes at the limit':>21}")
+for label, churn in (("full rebuild", 1.0), ("incremental, 5% changed", 0.05), ("incremental, 0.5% changed", 0.005), ("incremental, nothing changed", 0.0)):
+    n = int(chunks * churn); c, r, m = night(n)
+    print(f"{label:<34} {n:>9,} {c:>9.2f} {r:>9,} {m:>21.1f}")
+full, inc = night(chunks)[0], night(int(chunks * 0.005))[0]
+print(f"\nover a year of nightly runs: full {365 * full:,.0f}, incremental at 0.5% churn {365 * inc:,.2f} (made-up currency)")
+```
+
+**Output:**
+
+```text
+strategy                              chunks      cost  requests  minutes at the limit
+full rebuild                       1,000,000     30.00    15,625                  26.0
+incremental, 5% changed               50,000      1.50       782                   1.3
+incremental, 0.5% changed              5,000      0.15        79                   0.1
+incremental, nothing changed               0      0.00         0                   0.0
+
+over a year of nightly runs: full 10,950, incremental at 0.5% churn 54.75 (made-up currency)
+```
+
+The incremental job is 20 times cheaper per night at 5% churn and 200 times cheaper at 0.5%, and its run time at the limit falls from 26 minutes to 1.3 minutes at 5% and to about 8 seconds at 0.5%. Every number is constructed and the ratios are linear in the churn: if your chunk ids are unstable (Program 2), your churn is not the edit rate, it is the share of documents touched.
+
+---
+
+## 5. Practical CLI Workflows: Real Chunks, a Real Embedding Model, a Real Index
+
+These ran on this machine on 2026-12-26 with Python 3.13, `torch` 2.16.0 (CPU build), `sentence-transformers` 6.3.0 and `faiss-cpu` 1.16.1. They use `brindle.py` and `rag.py` from Lesson 01 and need the libraries, so they are plain blocks. Run them from the root of the repository. The machine was shared with other jobs while they ran, so every time is a rough figure; the counts are exact.
+
+### Step 1: how many chunk ids survive an edit to a real file?
+
+The real file is `docs/ARCHITECTURE.md`, read at commit `00ccfb2a` with `git show` so that the numbers do not move when the file does.
+
+```python
+import hashlib, re, subprocess
+def sha(t): return hashlib.sha256(t.encode()).hexdigest()[:10]
+text = subprocess.run(["git", "show", "00ccfb2a:docs/ARCHITECTURE.md"], capture_output=True, text=True, encoding="utf8").stdout
+print("docs/ARCHITECTURE.md:", len(text.split()), "words")
+def fixed(t, size=200): w = t.split(); return [" ".join(w[i:i + size]) for i in range(0, len(w), size)]
+def paragraphs(t): return [p.strip() for p in re.split(r"\n\s*\n", t) if p.strip()]
+edits = {"sentence added at the top": "Note: reviewed on 2026-12-26. " + text, "sentence added at the end": text + "\nNote: reviewed on 2026-12-26."}
+for edit, new in edits.items():
+    for name, fn in (("fixed 200-word windows", fixed), ("paragraphs", paragraphs)):
+        before = {sha(c) for c in fn(text)}; after = [sha(c) for c in fn(new)]
+        print(f"{edit:<26} {name:<24} {len(after):>2} chunks, {sum(1 for x in after if x not in before):>2} ids to embed again")
+```
+
+**Output:**
+
+```text
+docs/ARCHITECTURE.md: 4433 words
+sentence added at the top  fixed 200-word windows   23 chunks, 23 ids to embed again
+sentence added at the top  paragraphs               42 chunks,  1 ids to embed again
+sentence added at the end  fixed 200-word windows   23 chunks,  1 ids to embed again
+sentence added at the end  paragraphs               43 chunks,  1 ids to embed again
+```
+
+Adding one sentence at the top of a 4,433-word file changes all 23 fixed-window ids and one paragraph id out of 42. At the end, both schemes change one. The same is true of any chunker that cuts by a count: the edit location decides the cost. If your sources are edited at the top (status lines, "last reviewed" dates, release notes with the newest entry first), prefer structure-aware chunks, or strip the volatile lines before chunking.
+
+### Step 2: does batching matter for embedding throughput?
+
+The paragraphs of the same file that are 20 words or longer (the program keeps at most 200; this file has 29), embedded with all-MiniLM-L6-v2 at four batch sizes, best of two runs each after a warm-up.
+
+```python
 import time
-from typing import Callable, Sequence
-import uuid
-
-CHUNK_NS = uuid.UUID("7f3b5f40-1b8d-4f66-b4e1-93e401d28a11")
-
-
-@dataclass(frozen=True)
-class SourceDoc:
-    doc_id: str
-    text: str
-    allowed_tenants: tuple[str, ...]
-
-
-@dataclass
-class VectorRow:
-    chunk_id: str
-    doc_id: str
-    version: int
-    text: str
-    allowed_tenants: tuple[str, ...]
-    vector: tuple[float, ...]
-
-
-@dataclass(frozen=True)
-class DLQItem:
-    doc_id: str
-    stage: str
-    error: str
-
-
-@dataclass
-class IngestionCatalogEntry:
-    content_hash: str
-    acl_hash: str
-    active_version: int
-
-
-class IdempotentIngestionEngine:
-    def __init__(self, parser_ver: str = "v2", embed_model: str = "embed-v3") -> None:
-        self.parser_ver = parser_ver
-        self.embed_model = embed_model
-        self.catalog: dict[str, IngestionCatalogEntry] = {}
-        self.vectors: dict[str, VectorRow] = {}
-        self.dlq: list[DLQItem] = []
-
-    @staticmethod
-    def _sha256(payload: str) -> str:
-        return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:16]
-
-    def ingest_doc(
-        self,
-        doc: SourceDoc,
-        chunker: Callable[[str], list[str]],
-        embedder: Callable[[Sequence[str]], list[list[float]]],
-    ) -> str:
-        content_hash = self._sha256(f"{self.parser_ver}|{self.embed_model}|{doc.text}")
-        acl_hash = self._sha256(",".join(sorted(doc.allowed_tenants)))
-        prev = self.catalog.get(doc.doc_id)
-
-        if prev and prev.content_hash == content_hash:
-            if prev.acl_hash == acl_hash:
-                return "SKIPPED_UNCHANGED"
-            for row in self.vectors.values():
-                if row.doc_id == doc.doc_id and row.version == prev.active_version:
-                    row.allowed_tenants = doc.allowed_tenants
-            prev.acl_hash = acl_hash
-            return "PATCHED_ACL_ONLY"
-
-        try:
-            chunk_texts = chunker(doc.text)
-        except Exception as exc:
-            self.dlq.append(DLQItem(doc_id=doc.doc_id, stage="chunk", error=str(exc)))
-            return "ROUTED_TO_DLQ"
-
-        try:
-            vectors = self._call_with_jitter(lambda: embedder(chunk_texts), max_attempts=3)
-        except Exception as exc:
-            self.dlq.append(DLQItem(doc_id=doc.doc_id, stage="embed", error=str(exc)))
-            return "ROUTED_TO_DLQ"
-
-        new_ver = (prev.active_version + 1) if prev else 1
-        # Stage 1: Write new versioned chunks without removing active chunks
-        for idx, (ctxt, vec) in enumerate(zip(chunk_texts, vectors)):
-            chash = self._sha256(f"{self.embed_model}|{ctxt}")
-            cid = str(uuid.uuid5(CHUNK_NS, f"{doc.doc_id}:v{new_ver}:{idx}:{chash}"))
-            self.vectors[cid] = VectorRow(
-                chunk_id=cid,
-                doc_id=doc.doc_id,
-                version=new_ver,
-                text=ctxt,
-                allowed_tenants=doc.allowed_tenants,
-                vector=tuple(vec),
-            )
-
-        # Stage 2: Atomic catalog pointer swap
-        self.catalog[doc.doc_id] = IngestionCatalogEntry(content_hash, acl_hash, new_ver)
-
-        # Stage 3: Sweep superseded versions
-        stale_ids = [
-            cid for cid, row in self.vectors.items()
-            if row.doc_id == doc.doc_id and row.version < new_ver
-        ]
-        for cid in stale_ids:
-            del self.vectors[cid]
-        return f"COMMITTED_v{new_ver}"
-
-    def delete_tombstone(self, doc_id: str) -> int:
-        self.catalog.pop(doc_id, None)
-        doomed = [cid for cid, row in self.vectors.items() if row.doc_id == doc_id]
-        for cid in doomed:
-            del self.vectors[cid]
-        return len(doomed)
-
-    @staticmethod
-    def _call_with_jitter(fn: Callable[[], list[list[float]]], max_attempts: int) -> list[list[float]]:
-        for attempt in range(max_attempts):
-            try:
-                return fn()
-            except Exception:
-                if attempt == max_attempts - 1:
-                    raise
-                sleep_sec = random.uniform(0.0, min(4.0, 0.25 * (2 ** attempt)))
-                time.sleep(sleep_sec)
-        raise RuntimeError("Unreachable")
+from rag import *
+paras = [p for p in paragraphs(text) if len(p.split()) >= 20][:200]
+print(len(paras), "paragraphs, mean", round(sum(len(p.split()) for p in paras) / len(paras)), "words")
+embed(paras[:8])                                                    # warm-up
+for bs in (1, 8, 32, 128):
+    best = 1e9
+    for _ in range(2):
+        t = time.time(); model().encode(paras, batch_size=bs, normalize_embeddings=True); best = min(best, time.time() - t)
+    print(f"batch size {bs:>3}: {best:6.2f} s for {len(paras)} paragraphs = {len(paras) / best:6.1f} per second")
 ```
 
-<!-- slide -->
+**Output:**
 
-```csharp
-using System;
-using System.Collections.Concurrent;
-using System.Collections.Generic;
-using System.Linq;
-using System.Security.Cryptography;
-using System.Text;
-using System.Threading;
-using System.Threading.Tasks;
-
-namespace GenAI.RagIngestion;
-
-public sealed record SourceDocument(string DocId, string Text, IReadOnlyList<string> AllowedTenants);
-
-public sealed record DLQEntry(string DocId, string Stage, string ErrorMessage);
-
-public sealed class VectorChunkRow
-{
-    public required string ChunkId { get; init; }
-    public required string DocId { get; init; }
-    public required int Version { get; init; }
-    public required string Text { get; init; }
-    public required double[] Vector { get; init; }
-    public string[] AllowedTenants { get; set; } = Array.Empty<string>();
-}
-
-public sealed class IdempotentIngestor
-{
-    private sealed record CatalogState(string ContentHash, string AclHash, int ActiveVersion);
-
-    private readonly ConcurrentDictionary<string, CatalogState> _catalog = new();
-    private readonly ConcurrentDictionary<string, VectorChunkRow> _chunks = new();
-    private readonly ConcurrentQueue<DLQEntry> _dlq = new();
-
-    private static string Hash16(string payload)
-    {
-        var bytes = SHA256.HashData(Encoding.UTF8.GetBytes(payload));
-        return Convert.ToHexString(bytes)[..16].ToLowerInvariant();
-    }
-
-    public async Task<string> IngestAsync(
-        SourceDocument doc,
-        Func<string, IReadOnlyList<string>> chunker,
-        Func<IReadOnlyList<string>, CancellationToken, Task<double[][]>> embedder,
-        CancellationToken ct = default)
-    {
-        string contentHash = Hash16($"parser_v2|{doc.Text}");
-        string aclHash = Hash16(string.Join(",", doc.AllowedTenants.OrderBy(t => t, StringComparer.Ordinal)));
-
-        if (_catalog.TryGetValue(doc.DocId, out var prev) && prev.ContentHash == contentHash)
-        {
-            if (prev.AclHash == aclHash) return "SKIPPED_UNCHANGED";
-
-            foreach (var row in _chunks.Values.Where(r => r.DocId == doc.DocId && r.Version == prev.ActiveVersion))
-                row.AllowedTenants = doc.AllowedTenants.ToArray();
-
-            _catalog[doc.DocId] = prev with { AclHash = aclHash };
-            return "PATCHED_ACL_ONLY";
-        }
-
-        IReadOnlyList<string> chunkTexts;
-        try
-        {
-            chunkTexts = chunker(doc.Text);
-        }
-        catch (Exception ex)
-        {
-            _dlq.Enqueue(new DLQEntry(doc.DocId, "chunk", ex.Message));
-            return "ROUTED_TO_DLQ";
-        }
-
-        double[][] vectors;
-        try
-        {
-            vectors = await RetryWithFullJitterAsync(() => embedder(chunkTexts, ct), maxAttempts: 3, ct);
-        }
-        catch (Exception ex)
-        {
-            _dlq.Enqueue(new DLQEntry(doc.DocId, "embed", ex.Message));
-            return "ROUTED_TO_DLQ";
-        }
-
-        int newVer = prev is null ? 1 : prev.ActiveVersion + 1;
-        for (int i = 0; i < chunkTexts.Count; i++)
-        {
-            string cid = $"{doc.DocId}:v{newVer}:{i}:{Hash16(chunkTexts[i])}";
-            _chunks[cid] = new VectorChunkRow
-            {
-                ChunkId = cid,
-                DocId = doc.DocId,
-                Version = newVer,
-                Text = chunkTexts[i],
-                Vector = vectors[i],
-                AllowedTenants = doc.AllowedTenants.ToArray()
-            };
-        }
-
-        _catalog[doc.DocId] = new CatalogState(contentHash, aclHash, newVer);
-        foreach (var staleKey in _chunks.Where(kv => kv.Value.DocId == doc.DocId && kv.Value.Version < newVer).Select(kv => kv.Key).ToList())
-            _chunks.TryRemove(staleKey, out _);
-
-        return $"COMMITTED_v{newVer}";
-    }
-
-    private static async Task<T> RetryWithFullJitterAsync<T>(Func<Task<T>> action, int maxAttempts, CancellationToken ct)
-    {
-        for (int attempt = 0; attempt < maxAttempts; attempt++)
-        {
-            try
-            {
-                return await action();
-            }
-            catch when (attempt < maxAttempts - 1)
-            {
-                double capMs = Math.Min(4000, 200 * Math.Pow(2, attempt));
-                int delayMs = (int)(Random.Shared.NextDouble() * capMs);
-                await Task.Delay(delayMs, ct);
-            }
-        }
-        throw new InvalidOperationException("Exhausted retry attempts.");
-    }
-}
+```text
+29 paragraphs, mean 150 words
+batch size   1:  47.83 s for 29 paragraphs =    0.6 per second
+batch size   8:  10.85 s for 29 paragraphs =    2.7 per second
+batch size  32:   4.82 s for 29 paragraphs =    6.0 per second
+batch size 128:   5.31 s for 29 paragraphs =    5.5 per second
 ```
 
-````
+Going from one paragraph per call to 32 per call took the time from 47.83 s to 4.82 s for the same 29 paragraphs, about ten times faster, and going on to 128 did not help (5.31 s, within the noise of a shared machine). Batching amortises the fixed cost of each call into the model, and past a point the work is the model's arithmetic on the tokens, which batching cannot reduce. The absolute figures are poor because other jobs were using the same CPU, so treat them as a shape and not as a benchmark: measure your own machine before you size a job. Two other facts from the model card matter here. The 29 paragraphs average 150 words, and the model truncates its input at 256 word pieces, so the longest of them lose their tails when embedded; the ingestion job is where you should find that out, not the first user question. And the batch size that is best for speed is not a limit you can raise forever: a hosted service imposes its own cap on items and tokens per request, which is what Program 3 packed against.
+
+### Step 3: the job with a real model
+
+Program 1 again, with `all-MiniLM-L6-v2` doing the embedding, vectors stored as bytes in the same SQLite file, and a search that reads only the active rows. The runs mirror Program 1: first load, nothing changed, one number edited, the archived document removed at the source.
+
+```python
+import sqlite3, time
+db = sqlite3.connect(":memory:")
+db.executescript("""CREATE TABLE docs (doc_id TEXT PRIMARY KEY, doc_hash TEXT, version INTEGER, deleted INTEGER DEFAULT 0);
+CREATE TABLE chunks (doc_id TEXT, version INTEGER, pos INTEGER, text TEXT, text_hash TEXT, vec BLOB, active INTEGER);""")
+calls = {"chunks": 0}
+def sync(source):
+    known = {r[0]: r for r in db.execute("SELECT doc_id, doc_hash, version, deleted FROM docs")}
+    stats = {"new": 0, "changed": 0, "unchanged": 0, "deleted": 0}
+    for doc_id, text in source.items():
+        h = sha(text)
+        if doc_id in known and known[doc_id][1] == h and not known[doc_id][3]: stats["unchanged"] += 1; continue
+        version = known[doc_id][2] + 1 if doc_id in known else 1
+        old = {r[0]: r[1] for r in db.execute("SELECT text_hash, vec FROM chunks WHERE doc_id=? AND active=1", (doc_id,))}
+        pieces = split(text); hashes = [sha(c) for c in pieces]
+        todo = [c for c, th in zip(pieces, hashes) if th not in old]
+        vecs = dict(zip([sha(c) for c in todo], embed(todo))) if todo else {}; calls["chunks"] += len(todo)
+        rows = [(doc_id, version, i, c, th, old[th] if th in old else vecs[th].astype("float32").tobytes(), 0) for i, (c, th) in enumerate(zip(pieces, hashes))]
+        with db:
+            db.executemany("INSERT INTO chunks VALUES (?,?,?,?,?,?,?)", rows)
+            db.execute("UPDATE chunks SET active=0 WHERE doc_id=? AND version<?", (doc_id, version))
+            db.execute("UPDATE chunks SET active=1 WHERE doc_id=? AND version=?", (doc_id, version))
+            db.execute("INSERT OR REPLACE INTO docs VALUES (?,?,?,0)", (doc_id, h, version))
+        stats["changed" if doc_id in known else "new"] += 1
+    for doc_id in set(known) - set(source):
+        if not known[doc_id][3]:
+            with db: db.execute("UPDATE chunks SET active=0 WHERE doc_id=?", (doc_id,)); db.execute("UPDATE docs SET deleted=1 WHERE doc_id=?", (doc_id,))
+            stats["deleted"] += 1
+    return stats
+def search(q, k=1):
+    rows = db.execute("SELECT doc_id, text, vec FROM chunks WHERE active=1").fetchall()
+    M = np.vstack([np.frombuffer(r[2], dtype="float32") for r in rows])
+    return [(rows[i][0], round(s, 3), rows[i][1][:70]) for i, s in topk(embed([q])[0], M, k)]
+source = dict(DOCS)
+for label in ("run 1: first load", "run 2: nothing changed"):
+    t = time.time(); before = calls["chunks"]; st = sync(source)
+    print(f"{label:<28} {st}  chunks embedded: {calls['chunks'] - before:>2}  {time.time() - t:5.2f} s")
+q = "How many business days until a refund is paid?"
+print("   before the edit:", search(q))
+source["refunds.md"] = source["refunds.md"].replace("within 7 business days", "within 5 business days")
+t = time.time(); before = calls["chunks"]; st = sync(source)
+print(f"{'run 3: one number edited':<28} {st}  chunks embedded: {calls['chunks'] - before:>2}  {time.time() - t:5.2f} s")
+print("   after the edit :", [(d, s, x.replace(chr(10), ' ')) for d, s, x in search(q)])
+q2 = "How long do I have to ask for a refund?"; print("   refund window, archive present:", search(q2)[0][0])
+del source["refunds_archive.md"]; before = calls["chunks"]; st = sync(source)
+print(f"{'run 4: archive removed':<28} {st}  chunks embedded: {calls['chunks'] - before:>2}")
+print("   refund window, archive gone   :", search(q2)[0][0])
+```
+
+**Output:**
+
+```text
+run 1: first load            {'new': 14, 'changed': 0, 'unchanged': 0, 'deleted': 0}  chunks embedded: 25  14.19 s
+run 2: nothing changed       {'new': 0, 'changed': 0, 'unchanged': 14, 'deleted': 0}  chunks embedded:  0   0.00 s
+   before the edit: [('refunds_archive.md', 0.711, '# Refund policy (archived, replaced on 2026-03-01) Status: archived. A')]
+run 3: one number edited     {'new': 0, 'changed': 1, 'unchanged': 13, 'deleted': 0}  chunks embedded:  2   1.16 s
+   after the edit : [('refunds_archive.md', 0.711, '# Refund policy (archived, replaced on 2026-03-01) Status: archived. A')]
+   refund window, archive present: refunds_archive.md
+run 4: archive removed       {'new': 0, 'changed': 0, 'unchanged': 13, 'deleted': 1}  chunks embedded:  0
+   refund window, archive gone   : refunds.md
+```
+
+Run 1 embedded 25 chunks for 14 documents; its 14.19 s includes loading the model, which is why the later runs are not comparable to it. Run 2 found 14 unchanged documents and embedded nothing, in 0.00 s. Run 3 changed one number in one document: one document was reported changed, 13 unchanged, and 2 chunks were embedded, not 25. Run 4 removed the archived document at the source, the ledger marked it deleted, and no embedding was needed at all.
+
+Read the search lines, because they show a limit of ingestion. Before and after the edit, the best match for "How many business days until a refund is paid?" is the archived policy, with the same score of 0.711, and so is the best match for the refund-window question (`refunds_archive.md`). The edit to `refunds.md` was ingested correctly (two new vectors, the old ones inactive), but the stale document still outscores the current one for this wording, so the user still gets the old policy. Only run 4, which removed the archive at the source, makes `refunds.md` the best match. The pipeline did its job each time and the answer was still wrong until the deletion arrived: freshness is a property of the corpus as well as of the job, and an archived page that stays in the index is a wrong answer waiting for the right wording.
+
+### Step 4: can the vector index delete?
+
+An index file stores vectors in a structure built for search, and not every structure can remove a vector. The program builds three indexes of 100 random unit vectors of 384 dimensions with FAISS and asks each to remove two ids, then shows the usual workaround: over-fetch and drop the tombstoned ids.
+
+```python
+import faiss, numpy as np
+d = 384; x = np.random.RandomState(0).randn(100, d).astype("float32"); faiss.normalize_L2(x)
+print("faiss", faiss.__version__)
+for name in ("IndexFlatIP", "IndexHNSWFlat(32)", "IndexIVFFlat(4 lists)"):
+    if name == "IndexFlatIP": idx = faiss.IndexFlatIP(d)
+    elif name.startswith("IndexHNSW"): idx = faiss.IndexHNSWFlat(d, 32, faiss.METRIC_INNER_PRODUCT)
+    else: idx = faiss.IndexIVFFlat(faiss.IndexFlatIP(d), d, 4, faiss.METRIC_INNER_PRODUCT); idx.train(x)
+    idx.add(x)
+    try: print(f"{name:<22} remove_ids -> removed {idx.remove_ids(np.array([3, 4], dtype='int64'))}, ntotal now {idx.ntotal}")
+    except Exception as e: print(f"{name:<22} remove_ids raised {type(e).__name__}: {str(e).splitlines()[0][:70]}")
+hnsw = faiss.IndexHNSWFlat(d, 32, faiss.METRIC_INNER_PRODUCT); hnsw.add(x)
+tombstones = {3, 4}; q = x[3:4]                                     # a query identical to the deleted vector 3
+scores, ids = hnsw.search(q, 5)
+print("HNSW top 5 as stored        :", ids[0].tolist())
+scores, ids = hnsw.search(q, 5 + len(tombstones))
+print("HNSW top 5 after tombstoning:", [i for i in ids[0].tolist() if i not in tombstones][:5], "(searched for 7, dropped the tombstoned ids)")
+```
+
+**Output:**
+
+```text
+faiss 1.16.1
+IndexFlatIP            remove_ids -> removed 2, ntotal now 98
+IndexHNSWFlat(32)      remove_ids raised RuntimeError: Error in unsigned __int64 __cdecl faiss::Index::remove_ids(const struc
+IndexIVFFlat(4 lists)  remove_ids -> removed 2, ntotal now 98
+HNSW top 5 as stored        : [3, 39, 91, 86, 79]
+HNSW top 5 after tombstoning: [39, 91, 86, 79, 82] (searched for 7, dropped the tombstoned ids)
+```
+
+In FAISS 1.16.1 the flat index and the IVF index removed the two ids and reported 98 vectors; the HNSW index raised a `RuntimeError` from its `remove_ids` method. (The message is cut at 70 characters in the output; it names the method and is not repeated here.) This is a property of this version of this library, tested on 100 random vectors, so check the version you use. The workaround works: when the query is identical to the deleted vector 3, the stored index returns id 3 first; asking for 7 results and dropping the two tombstoned ids still leaves five live results: ids 39, 91, 86 and 79, which were already in the stored top five behind id 3, plus id 82, which entered only because we over-fetched. If you fetch exactly k and filter afterwards, you return fewer than k results, or none, as tombstones accumulate.
+
+### Step 5: two models, same dimension, one index
+
+The index holds vectors from `all-MiniLM-L6-v2`. The questions are embedded with another model of the same dimension, which is what happens when a team upgrades the query side and forgets the index. Three other 384-dimension models stand in; the metric is how often the gold document is at rank 1 for the 16 questions (15 with the right model).
+
+```python
+from sentence_transformers import SentenceTransformer
+chunks = load_chunks(); texts = [c for _, _, c in chunks]; qs = [q for q, _, _ in QA]
+E_ref = embed(texts)
+def gold_at_1(Q, E): return sum(chunks[topk(qv, E, 1)[0][0]][0] == g for (q, g, a), qv in zip(QA, Q))
+print(f"{'query model':<46} {'dim':>4} {'own index':>9} {'vs MiniLM index':>15} {'mean cosine, same text':>22}")
+print(f"{'sentence-transformers/all-MiniLM-L6-v2':<46} {384:>4} {gold_at_1(embed(qs), E_ref):>7}/16 {'-':>15} {'-':>22}")
+for name in ("mixedbread-ai/mxbai-embed-xsmall-v1", "BAAI/bge-small-en-v1.5", "sentence-transformers/paraphrase-MiniLM-L3-v2"):
+    m = SentenceTransformer(name); E = m.encode(texts, normalize_embeddings=True); Q = m.encode(qs, normalize_embeddings=True)
+    print(f"{name:<46} {E.shape[1]:>4} {gold_at_1(Q, E):>7}/16 {gold_at_1(Q, E_ref):>13}/16 {float(np.mean((E * E_ref).sum(1))):>22.3f}")
+```
+
+**Output:**
+
+```text
+query model                                     dim own index vs MiniLM index mean cosine, same text
+sentence-transformers/all-MiniLM-L6-v2          384      15/16               -                      -
+mixedbread-ai/mxbai-embed-xsmall-v1             384      15/16            15/16                  0.994
+BAAI/bge-small-en-v1.5                          384      15/16             7/16                  0.265
+sentence-transformers/paraphrase-MiniLM-L3-v2   384      14/16             9/16                  0.266
+```
+
+The model that wrote the index finds the gold document for 15 of 16 questions. `bge-small-en-v1.5` also scores 15 of 16 against its own index, but against the MiniLM index it finds 7 of 16, and the same text embedded by the two models has a mean cosine of only 0.265: the two spaces are unrelated, and a cosine across them is a number like any other. `paraphrase-MiniLM-L3-v2` goes from 14 of 16 on its own index to 9 of 16 against the MiniLM index (mean cosine 0.266). All of this at 384 dimensions, so a dimension check passes. Nothing raises, and the retrieval degrades by an amount you cannot predict.
+
+The third row is the exception that proves why you should not rely on luck: `mxbai-embed-xsmall-v1` scores 15 of 16 against the MiniLM index, with a mean cosine of 0.994 on the same text. The cause is in its model card, read from the local copy of the card on this machine: it says the model is built upon `all-MiniLM-L6-v2` and trained further, so its space stayed close to the original. That is a lucky relationship between two particular models, and you cannot assume it for another pair. The test is cheap: embed a few hundred of your own chunks with both models and compute the mean cosine of the same text. A value near 1 means aligned, a value near 0.27 as above means not.
+
+### Step 6: a guard that would have caught it
+
+Store the model name, its dimension and a version with the index, and compare them with the query-time model before searching. A dimension check alone passes in Step 5.
+
+```python
+meta = {"model": "sentence-transformers/all-MiniLM-L6-v2", "dim": 384, "normalize": True, "chunker": "words-40-8"}
+def check_query_model(name, dim):
+    problems = [f"{k}: index has {meta[k]!r}, query side has {v!r}" for k, v in (("model", name), ("dim", dim)) if meta[k] != v]
+    if problems: raise RuntimeError("index and query side disagree: " + "; ".join(problems))
+    return "ok"
+print(check_query_model("sentence-transformers/all-MiniLM-L6-v2", 384))
+for name in ("BAAI/bge-small-en-v1.5",):
+    try: check_query_model(name, 384)
+    except RuntimeError as e: print("blocked:", e)
+```
+
+**Output:**
+
+```text
+ok
+blocked: index and query side disagree: model: index has 'sentence-transformers/all-MiniLM-L6-v2', query side has 'BAAI/bge-small-en-v1.5'
+```
+
+The guard costs three lines and a metadata record, and it turns a silent quality drop into an error at startup. The same record is what tells a re-embedding job which chunks are out of date when the model changes: every row whose `model` differs from the current one needs a new vector.
 
 ---
 
-## 5. Practical Hands-On Verification CLI Workflows
+## 6. Going Deeper: How Libraries Do It, and What They Warn About
 
-Run these deterministic Python 3.13 scripts locally with zero external dependencies.
+**The LangChain indexing API.** LangChain's `index()` function is an implementation of the same idea, and its reference page states the design. A **record manager** tracks which documents were added, updated, deleted or skipped. Documents are identified by a hash that covers the content *and* the metadata, so a change of metadata alone is an update, and the hash function is configurable (`sha1` by default, with the page noting that SHA-1 is "not collision-resistant" and that a stronger encoder or a custom one is advisable for new applications; changing the encoder later requires changing the index to avoid duplicates). The `cleanup` argument has four modes: `None` deletes nothing; `incremental` deletes old versions of documents whose source id was seen in this run, during indexing, which "reduces the chance that users see duplicate content"; `full` deletes everything the loader did not return, after all documents are indexed, so "users may see duplicated content during indexing"; and `scoped_full` (added in langchain-core 0.3.25) is `full` restricted to the source ids seen in the run. The page warns that `full` requires the loader to return the *entire* dataset, because otherwise cleanup will delete documents it should not, and offers `force_update=True` for re-indexing documents already in the record manager, for example after the embeddings change. Compare with Program 1: the ledger is the record manager, the swap is `incremental` cleanup, the tombstone sweep is `full`, and the warning about partial loaders is the reason Program 1 treats "absent from the source" as deleted only when the source listing is complete.
 
-### Workflow 1: SHA-256 Gate, Atomic Generation Swap & Tombstone Sweep
+**Why delete is the hard operation.** Step 4 found that FAISS's flat and IVF indexes accept `remove_ids` and its HNSW index raises, in version 1.16.1. That is the common situation: graph indexes make insertion cheap and deletion awkward, so many systems mark a vector as deleted and drop it at query time, rebuilding the index periodically. Two consequences are worth designing for. The query must fetch more than k to leave room for the dropped ones, and the number of tombstones should be monitored, because a graph full of dead nodes searches more slowly and returns fewer live results. Track 08 (Lessons 13 and 14) covers the indexes; this lesson's rule is simply that a delete in the source must reach the vector index before the next question, and that you test it by asking for the deleted text.
 
-Simulate an initial 2-document ingest, an identical re-run (`0` wasted embeds), a document edit shrinking `doc_a` from `3` chunks to `2` chunks (`v2` committed before `v1` is swept), and a GDPR delete of `doc_b`:
+**Idempotence as a test.** A good ingestion test needs no model at all: run the job twice on the same input and assert that the second run reports zero changes and zero embeddings; edit one paragraph and assert that the number of embeddings equals the number of chunk ids that changed; delete a document and assert that a search for its text returns nothing. Program 1 is written so that those three assertions are one line each.
 
-```bash
-python -c '
-import hashlib, uuid
+**Where to put the state.** The ledger can live in the same database as the vectors (Postgres with pgvector, a SQLite file as here) which gives you one transaction across both, or beside a separate vector service, which makes the swap a two-system operation that you have to order carefully: write the new vectors, then flip the pointer, then delete the old ones, so that a crash at any point leaves a state that a re-run repairs. The lesson's rules ("hash, upsert, mark, swap") do not change with the choice; only where the transaction boundary is.
 
-NS = uuid.UUID("11111111-2222-3333-4444-555555555555")
+**Cost shape.** The made-up price of Program 4 can be replaced by a real one for a hosted embedding service, but read the provider's current page on the day, and remember the two non-price limits that shaped Program 3: requests per minute and tokens per request. Open-source models on your own hardware replace the price by time, and Step 2 measures that on this machine.
 
-class AtomicVectorStore:
-    def __init__(self):
-        self.catalog = {}   # doc_id -> {"content_hash": str, "active_version": int}
-        self.chunks = {}    # chunk_id -> {"doc_id": str, "version": int, "text": str}
-        self.embed_calls = 0
+---
 
-    def ingest_doc(self, doc_id, chunks_text):
-        joined = "\n".join(chunks_text)
-        doc_hash = hashlib.sha256(joined.encode()).hexdigest()[:12]
-        prev = self.catalog.get(doc_id)
-        if prev and prev["content_hash"] == doc_hash:
-            return "SKIPPED_UNCHANGED"
+## 7. Hands-On Lab: Make It Safe to Run Twice
 
-        new_ver = (prev["active_version"] + 1) if prev else 1
-        # Stage 1: Upsert all new-version chunks BEFORE flipping active pointer
-        for idx, text in enumerate(chunks_text):
-            chash = hashlib.sha256(f"parser_v2|embed_v3|{text}".encode()).hexdigest()[:12]
-            cid = str(uuid.uuid5(NS, f"{doc_id}:v{new_ver}:{idx}:{chash}"))
-            self.embed_calls += 1
-            self.chunks[cid] = {"doc_id": doc_id, "version": new_ver, "text": text}
+**Goal.** By the end you will have run the ledger through every kind of change, found where fixed windows hurt, and sized a nightly job for your own corpus.
 
-        # Stage 2: Atomic catalog pointer flip
-        self.catalog[doc_id] = {"content_hash": doc_hash, "active_version": new_ver}
+**Setup.** Steps 1 and 2 use the standard library (Run button, Programs 1 and 2). Steps 3 and 4 use the code of Section 5.
 
-        # Stage 3: Tombstone sweep of superseded versions
-        stale_ids = [
-            cid for cid, row in self.chunks.items()
-            if row["doc_id"] == doc_id and row["version"] < new_ver
-        ]
-        for cid in stale_ids:
-            del self.chunks[cid]
-        return f"UPSERTED_v{new_ver} (swept={len(stale_ids)})"
+### Step 1: add the edit that hurts
 
-    def delete_doc(self, doc_id):
-        self.catalog.pop(doc_id, None)
-        doomed = [cid for cid, row in self.chunks.items() if row["doc_id"] == doc_id]
-        for cid in doomed:
-            del self.chunks[cid]
-        return len(doomed)
+In Program 1, add a seventh run: insert a new first sentence into `retention.md` ("Retention rules were reviewed on 2026-12-26."). Predict how many embed calls it costs before running it. The chunker is `chunk(text, size=12)`.
 
-store = AtomicVectorStore()
-print("Run 1 doc_a (3 chunks):", store.ingest_doc("doc_a", ["c0 alpha", "c1 beta", "c2 gamma"]), "| embeds=", store.embed_calls)
-print("Run 1 doc_b (2 chunks):", store.ingest_doc("doc_b", ["b0 delta", "b1 eps"]), "| embeds=", store.embed_calls)
-print("Run 2 doc_a identical :", store.ingest_doc("doc_a", ["c0 alpha", "c1 beta", "c2 gamma"]), "| embeds=", store.embed_calls)
-print("Run 3 doc_a shrunk (2):", store.ingest_doc("doc_a", ["c0 alpha v2", "c1 beta v2"]), "| embeds=", store.embed_calls)
-print("Active chunks for doc_a:", [r["version"] for r in store.chunks.values() if r["doc_id"] == "doc_a"])
-print("GDPR delete doc_b swept:", store.delete_doc("doc_b"), "| remaining total chunks=", len(store.chunks))
-'
-```
+### Change one thing and predict
 
-**Expected Output:**
+Print `[len(c.split()) for c in chunk(source["retention.md"])]` first to see how the file splits. After the new sentence is added at the top, **predict** how many chunks the job embeds again.
 
-```text
-Run 1 doc_a (3 chunks): UPSERTED_v1 (swept=0) | embeds= 3
-Run 1 doc_b (2 chunks): UPSERTED_v1 (swept=0) | embeds= 5
-Run 2 doc_a identical : SKIPPED_UNCHANGED | embeds= 5
-Run 3 doc_a shrunk (2): UPSERTED_v2 (swept=3) | embeds= 7
-Active chunks for doc_a: [2, 2]
-GDPR delete doc_b swept: 2 | remaining total chunks= 2
-```
+<details>
+<summary>Answer</summary>
 
-### Workflow 2: Token-Bucket Batch Packer, HTTP 429 Full-Jitter Backoff & DLQ Isolation
+The original text is 26 words, so it splits into three chunks of 12, 12 and 2 words. The new sentence is 6 words, so the new text has 32 words and splits into chunks of 12, 12 and 8: every window starts at a different word than before, so none of the three old text hashes appears among the new ones (I checked: 0 of 3 survive) and all **3** chunks are embedded again. The job reports one changed document, three embed calls and a live chunk count that is unchanged. Had the chunker been paragraph-based, the new sentence would have been a new paragraph and only that one would have been embedded. That is Program 2's lesson reproduced inside the ledger.
+</details>
 
-Observe how a dynamic batch packer respects both token (`500`) and item (`3`) bounds, routes a corrupt document (`d3_bad`) into the DLQ without halting healthy batches, and applies deterministic full-jitter backoff on a transient `429`:
+### Step 2: break the swap on purpose
 
-```bash
-python -c '
-import random
+In Program 1, raise an exception inside the `with db:` block after the first of the two UPDATE statements (for example `raise RuntimeError("crash")`). Run the job, catch the error, then print `live()` and the active rows of the document. What does a reader see?
 
-def pack_batches(items, max_tokens=500, max_items=3):
-    batches, cur, cur_tok = [], [], 0
-    for item in items:
-        tok = item["tokens"]
-        if cur and (cur_tok + tok > max_tokens or len(cur) >= max_items):
-            batches.append(cur)
-            cur, cur_tok = [], 0
-        cur.append(item)
-        cur_tok += tok
-    if cur:
-        batches.append(cur)
-    return batches
+### Step 3: size your own job
 
-docs = [
-    {"id": "d1", "tokens": 220, "corrupt": False},
-    {"id": "d2", "tokens": 240, "corrupt": False},
-    {"id": "d3_bad", "tokens": 180, "corrupt": True},
-    {"id": "d4", "tokens": 190, "corrupt": False},
-    {"id": "d5", "tokens": 410, "corrupt": False},
-    {"id": "d6", "tokens": 150, "corrupt": False},
-]
+Edit Program 4 for your corpus: the number of chunks, the tokens per chunk, a price you read today from a provider's page or your own measured throughput from Step 2 of Section 5, and a realistic daily churn. Write down the nightly cost and the minutes at the limit for the full and the incremental strategies.
 
-dlq, ready = [], []
-for d in docs:
-    if d["corrupt"]:
-        dlq.append({"doc_id": d["id"], "stage": "parse", "error": "InvalidUTF8OrEncryptedPDF"})
-    else:
-        ready.append(d)
+### Step 4: audit your model guard
 
-rng = random.Random(42)
-batches = pack_batches(ready, max_tokens=500, max_items=3)
-rate_limit_hits = 0
-for b_idx, batch in enumerate(batches, 1):
-    ids = [x["id"] for x in batch]
-    btok = sum(x["tokens"] for x in batch)
-    retries = 0
-    if b_idx == 2:
-        retries = 1
-        rate_limit_hits += 1
-        backoff = round(rng.uniform(0, min(8.0, 0.5 * (2 ** retries))), 3)
-        print(f"Batch {b_idx} hit HTTP 429 -> full-jitter backoff={backoff}s then succeeded")
-    print(f"Batch {b_idx} committed: ids={ids} tokens={btok} retries={retries}")
-dlq_ids = [x["doc_id"] for x in dlq]
-print(f"Summary: committed_docs={len(ready)} dlq_docs={dlq_ids} total_429s={rate_limit_hits}")
-'
-```
+Run Step 6 with a query model whose name differs and whose dimension is 768. Which of the two checks catches it? Then make a second guard that compares a canary: embed a fixed sentence with the current model at index time, store the vector, and compare it with a fresh embedding of the same sentence at query time. What cosine would you accept?
 
-**Expected Output:**
+### Stretch
 
-```text
-Batch 1 committed: ids=['d1', 'd2'] tokens=460 retries=0
-Batch 2 hit HTTP 429 -> full-jitter backoff=0.639s then succeeded
-Batch 2 committed: ids=['d4'] tokens=190 retries=1
-Batch 3 committed: ids=['d5'] tokens=410 retries=0
-Batch 4 committed: ids=['d6'] tokens=150 retries=0
-Summary: committed_docs=5 dlq_docs=['d3_bad'] total_429s=1
-```
+Add a `deleted_at` column and a sweep that removes inactive rows older than seven days. Add a test that a document restored at the source within the seven days is revived without any embedding. No solution is given.
 
-### Workflow 3: Incremental Ingestion Economics & Catch-Up SLA Estimator
+### What you should have noticed
 
-Quantify monthly embedding spend and daily backfill catch-up time across churn rates for a `50M`-token knowledge base (`1,000,000` TPM quota, \$0.13/1M embedding tokens):
+The expensive step runs only for texts the job has not seen, and the cost of an edit is decided by how stable the chunk boundaries are. The swap makes a half-finished run invisible. A second run with no changes is the first test of any ingestion job, and its result must be zero, not "about zero".
 
-```bash
-python -c '
-def ingest_sla(corpus_tokens=50_000_000, daily_churn_pct=0.02, tpm_limit=1_000_000, cost_per_1m=0.13):
-    full_daily_cost = (corpus_tokens / 1e6) * cost_per_1m
-    cdc_daily_tokens = corpus_tokens * daily_churn_pct
-    cdc_daily_cost = (cdc_daily_tokens / 1e6) * cost_per_1m
-    full_mins = corpus_tokens / tpm_limit
-    cdc_mins = cdc_daily_tokens / tpm_limit
-    print(f"Corpus: {corpus_tokens:,} tok | Daily churn: {daily_churn_pct*100:.1f}% | Quota: {tpm_limit:,} TPM")
-    print(f"Full Drop-Reload : {full_mins:6.1f} min/day | ${full_daily_cost*30:,.2f}/mo")
-    print(f"SHA-256 CDC Sync : {cdc_mins:6.1f} min/day | ${cdc_daily_cost*30:,.2f}/mo ({full_daily_cost/cdc_daily_cost:.0f}x cheaper)")
+---
 
-for churn in [0.005, 0.02, 0.10]:
-    ingest_sla(daily_churn_pct=churn)
-'
-```
+## 8. Operational Validation Checkpoints
 
-**Expected Output:**
+Three situations a practitioner meets, with the check to run. None is an incident report.
 
-```text
-Corpus: 50,000,000 tok | Daily churn: 0.5% | Quota: 1,000,000 TPM
-Full Drop-Reload :   50.0 min/day | $195.00/mo
-SHA-256 CDC Sync :    0.2 min/day | $0.98/mo (200x cheaper)
-Corpus: 50,000,000 tok | Daily churn: 2.0% | Quota: 1,000,000 TPM
-Full Drop-Reload :   50.0 min/day | $195.00/mo
-SHA-256 CDC Sync :    1.0 min/day | $3.90/mo (50x cheaper)
-Corpus: 50,000,000 tok | Daily churn: 10.0% | Quota: 1,000,000 TPM
-Full Drop-Reload :   50.0 min/day | $195.00/mo
-SHA-256 CDC Sync :    5.0 min/day | $19.50/mo (10x cheaper)
-```
+<details>
+<summary><b>Checkpoint 1: Answers quote a document that was deleted last week.</b></summary>
 
-### Hands-On Exercises
+**Situation.** A policy page was removed at the source, but the assistant still quotes it.
 
-1. **ACL-Only Metadata Fast Path:** Extend Workflow 1's `AtomicVectorStore` to store an `acl_hash` per document and verify that adding `"tenant_c"` to `doc_a` executes a metadata update with `embed_calls` rising by `0`.
-2. **Batch Item Oversize Guard:** Modify `pack_batches` in Workflow 2 so an isolated single chunk exceeding `max_tokens` (`e.g., 750` tokens) gets split or routed to DLQ instead of silently overflowing the embedding API per-item limit.
-3. **Optional Live Backfill Test (Requires API Key):** Run `pack_batches` against your embedding provider's `/embeddings` endpoint with a `65%` TPM token bucket ceiling, logging real `x-ratelimit-remaining-tokens` headers per response.
+**Question.** What do you check first, and what do you change?
 
-### Independent Challenge
+**Answer.** Search the index directly for a distinctive sentence of the deleted page and look at the row's version, `active` flag and the ledger's `deleted` flag. If the row is active, the job treats a missing source as "nothing to do" (the append-only habit), so add the tombstone step of Program 1 and run it. If the row is inactive but still returned, the vector index kept the vector (Step 4: HNSW cannot remove) and the query must filter tombstoned ids or the index must be rebuilt. Then add "delete a document, ask for its text, expect no hits" to the job's tests.
+</details>
 
-Your team needs to migrate a `120M`-token enterprise corpus from `old-embed-1536` to a new embedding model `new-embed-1024` (different vector dimensionality!) while keeping production Q&A serving `24/7` with zero downtime and `<= 5` minutes staleness on live Slack/Confluence updates. Why can't you run an in-place overwrite inside the same `1536`-dim vector column, and how do you architect a zero-downtime dual-write / shadow-index cutover?
+<details>
+<summary><b>Checkpoint 2: The nightly job takes six hours and the bill is the same as a full rebuild.</b></summary>
 
-<details><summary>Architectural Discussion</summary>
+**Situation.** The job is "incremental", but each night re-embeds nearly everything.
 
-Vector databases enforce fixed column/collection dimensionality (`1536` vs `1024`), so an in-place overwrite inside the same index fails outright. Instead, provision a **new collection (`chunks_v2_1024`)** and enable **dual-write CDC** from your document event bus: every live edit writes to both `chunks_v1_1536` (keeping serving staleness `<= 5 min`) and `chunks_v2_1024`. Simultaneously run an idempotent, TPM-throttled historical backfill across `chunks_v2_1024` (using `embed_model = new-embed-1024` in the chunk hash key), verify retrieval recall via shadow queries, and atomically flip the search router alias from `chunks_v1_1536` to `chunks_v2_1024` before retiring the old collection.
+**Question.** Where do you look?
 
+**Answer.** Count, per night, the documents whose hash changed and the chunk ids that were new. If few documents changed but many ids did, the chunker is unstable under the edits (Program 2: a sentence at the top shifts every fixed window), so look at what changes in those documents (a date, a counter, a "last updated" line) and either strip it before chunking or chunk by structure. If many documents changed, check whether something rewrites the files without changing their meaning (line endings, a generated timestamp) and hash a normalised form of the text.
+</details>
+
+<details>
+<summary><b>Checkpoint 3: Search quality fell after a model upgrade, with no errors.</b></summary>
+
+**Situation.** The team switched the query-side embedding model to a newer one of the same dimension. Nothing failed, and relevance dropped.
+
+**Question.** What happened and what prevents it?
+
+**Answer.** The index holds vectors from the old model and the queries come from the new one. The two spaces are not comparable, and a cosine between them is still a number between -1 and 1, so nothing raises (Step 5: 7 of 16 gold documents at rank 1 against 15 with matching models, for one pair; one pair that happened to be near-identical, because one model was built on the other, lost nothing, which is not a reason to rely on it). The fix is to re-embed the whole index with the new model, in a new version and swapped in as one step, and to store the model name and dimension in the index metadata so the guard of Step 6 blocks the mismatch at startup.
 </details>
 
 ---
 
-## 6. Common Mistakes & Troubleshooting
+## Key takeaways
 
-- **Using filesystem `mtime` instead of SHA-256 content hashes:** Docker builds, S3 syncs, and Git checkouts mutate `mtime` without altering bytes, causing pointless full re-embeddings; conversely, in-place metadata shifts can leave `mtime` stale. Hash canonical bytes + parser version + model version explicitly.
-- **Deleting old document chunks *before* upserting new ones:** Any network timeout or `429` delay between `DELETE` and `UPSERT` creates a read-blackout window where live user searches find zero chunks for that document. Always upsert `v_new` first, swap pointer, then sweep `v_old`.
-- **Sharing 100% of organization TPM between offline backfill and online queries:** Embedding API rate limits apply organization-wide, not per API key. Reserve `15%–25%` TPM headroom for online query embeddings so a bulk re-index never causes search downtime.
-- **Swallowing or indefinitely retrying poison-pill documents:** A corrupt PDF or `NUL`-byte blob will fail on retry #50 just as it did on retry #1, clogging worker queues. Cap transient retries (`3–5` with jitter) and divert deterministic parser errors directly to a replayable DLQ.
+- **What makes ingestion safe to repeat?** A ledger of document ids and content hashes, chunk ids derived from the chunk's text, writes by upsert, deletion by marking, and a version swap in one transaction; Program 1's second run did 0 embed calls.
+- **What does an edit cost?** The number of chunk ids that change, which depends on the chunker: a sentence added to a 12-paragraph document changed all 8 fixed windows and 1 of 13 paragraphs, and on a real 4,433-word file all 23 windows against 1 of 42 paragraphs.
+- **Why identify chunks by hash and not by position?** Position cannot tell an edit from a shift: after an insertion every position holds new text, while a hash re-embeds only texts not seen before.
+- **How do you call a rate-limited embedding service?** Pack batches by item count and size, retry rate-limit errors with exponential backoff and jitter, never retry an invalid input, and finish with a dead-letter list: 59 of 60 chunks were embedded and 1 dead-lettered, after 14 retries.
+- **Can every vector index delete?** No: FAISS 1.16.1 removed ids from the flat and IVF indexes and raised on HNSW, so deletes need tombstones filtered at query time and a periodic rebuild.
+- **What if the query model differs from the index model?** Nothing fails: with the same 384 dimensions, queries from `bge-small-en-v1.5` against a MiniLM index found the gold document for 7 of 16 questions against 15 with matching models, so store the model name and dimension with the index and check them at startup.
+- **How large is the saving?** On the constructed 1,000,000-chunk corpus, 30.00 a night for a full rebuild against 0.15 for 0.5% churn, 26 minutes against a few seconds; the ratio is the churn, not the corpus size.
+- **What is the first test of an ingestion job?** Run it twice on the same input and require zero changes and zero embeddings the second time.
 
----
+## Glossary: terms in one line
 
-## 7. Operational Validation Checkpoints & Checkpoint Quiz
-
-### Operational Validation Checkpoints
-
-<details><summary><strong>Checkpoint 1: Eliminating ghost tail chunks when a document shrinks</strong></summary>
-
-A `10`-chunk policy doc (`doc_77#c0 .. #c9`) is edited down to `4` chunks (`doc_77#c0 .. #c3`). The engineer runs `upsert()` using `id = f"{doc_id}#c{idx}"` and notices `doc_77#c4 .. #c9` are still returned in search results weeks later. Why did this happen and how do you fix it?
-
-**Validation:** Deterministic positional IDs overwrite `#c0..#c3` in place while leaving `#c4..#c9` untouched as orphaned **zombie chunks** from the longer previous revision. Fix this by tagging every chunk with a monotonically increasing `doc_version` (or generation UUID), flipping the active catalog pointer atomically once `#c0..#c3` (`v_new`) are committed, and executing a tombstone sweep `DELETE WHERE doc_id = 'doc_77' AND version < v_new`.
-
-</details>
-
-<details><summary><strong>Checkpoint 2: Handling an ACL update across 80,000 unchanged documents</strong></summary>
-
-A security team adds a new regional auditor group (`"eu_auditors"`) to `80,000` unchanged Confluence pages. Should the ingestion pipeline re-run chunking and embedding API calls across all `80,000` documents?
-
-**Validation:** **No.** By separating $H_{\text{doc}}$ (computed over canonical content + parser/model versions) from $H_{\text{acl}}$ (computed over sorted permission principals), the ingestion worker detects `H_doc == prev.H_doc` and `H_acl != prev.H_acl`. It immediately takes the **metadata-only fast path**, issuing an in-place payload update on `allowed_tenants` in the vector store with **zero** re-chunking and **zero** embedding API spend.
-
-</details>
-
-<details><summary><strong>Checkpoint 3: Preventing bulk re-ingestion from taking down live search</strong></summary>
-
-During a `40M`-token historical backfill, the online customer search endpoint starts failing with `HTTP 429 Too Many Requests` even though the ingestion worker uses a separate API key from the search service. Why?
-
-**Validation:** Commercial LLM/embedding providers enforce RPM and TPM rate limits at the **organization** boundary, not per API key. Running an unthrottled backfill across a second key consumes the shared org TPM pool and starves live query embedding requests. Fix by placing a token-bucket rate limiter on the backfill workers capped at `75%–80%` of org TPM, batching strings efficiently to minimize RPM, and enforcing full-jitter backoff on `429` responses.
-
-</details>
-
-### Checkpoint Quiz
-
-1. Why must two-tier SHA-256 hashing include `parser_version` and `embedding_model_id` alongside document bytes?
-2. State the exact three-stage sequence required for a zero-downtime **Atomic Vector-Chunk Swap**.
-3. Why does **Exponential Backoff with Full Jitter** outperform deterministic exponential backoff (`2^r`) when `16` ingestion workers hit a `429` simultaneously?
-4. What metadata fields belong in an ingestion **Dead-Letter Queue (DLQ)** record?
-5. If a `100M`-token corpus has `1%` daily churn and your org quota is `1,000,000` TPM, how long does daily CDC catch-up take vs. a full drop-reload?
-
-<details><summary>Answers</summary>
-
-1. Including `parser_version` and `embedding_model_id` guarantees that upgrading your PDF/HTML extractor or migrating embedding models cleanly invalidates old hashes so stale embeddings or parsed layouts are systematically refreshed rather than erroneously skipped.
-2. (1) Embed and upsert all new chunks tagged `doc_version = v_new`; (2) atomically flip `active_version = v_new` in the metadata catalog; (3) tombstone/delete all stale chunks matching `doc_id = X AND doc_version < v_new`.
-3. Deterministic backoff causes all `16` workers to wake up at the exact same millisecond (a "thundering herd"), immediately re-triggering another `429`. Full jitter spreads retries uniformly across `[0, min(t_max, t_base * 2^r)]`, smoothing demand smoothly.
-4. Minimum fields: `doc_id`, `source_uri`, `content_hash`, failed `stage` (`fetch` | `parse` | `chunk` | `embed` | `upsert`), `error_class`, `stack_trace`, `retry_count`, `failed_at`, and `replay_eligible` flag.
-5. `1%` of `100M` = `1M` tokens -> **`1` minute/day** under CDC sync vs. **`100` minutes/day** (`100x` longer and `100x` costlier) under full drop-reload.
-
-</details>
+- **ingestion pipeline**: the job that turns a changing source into a current, searchable index.
+- **ledger (state table)**: a record of what has been ingested, with ids, hashes and versions.
+- **content hash**: a fixed-length digest of the text, equal exactly when the text is equal.
+- **idempotent**: giving the same state however many times it is run on the same input.
+- **upsert**: insert a record, or replace the one with the same key.
+- **tombstone**: a mark that a record is deleted, applied before its space is reclaimed.
+- **atomic swap**: switching readers from the old version to the new in one indivisible step.
+- **exponential backoff with jitter**: waiting longer after each failure, by a random amount, so that clients do not retry in step.
+- **dead-letter list**: the record of inputs that could not be processed, kept for inspection.
+- **canary vector**: a stored embedding of a fixed sentence, used to detect that the embedding model changed.
 
 ---
 
 ## Further Reading & Sources
 
-- [OpenAI Docs: Rate Limits](https://platform.openai.com/docs/guides/rate-limits) — official documentation on organization-scoped TPM/RPM quotas, batching, and exponential backoff handling.
-- [OpenAI Docs: Embeddings](https://platform.openai.com/docs/guides/embeddings) — API batch dimensions, token limits per input/request, and model identifiers.
-- [Track 08, Module 05: Generating Embeddings at Scale](../../08-embeddings-and-vector-databases/05-generating-embeddings-at-scale/README.md) — worker pool concurrency, token counting, and batching mechanics.
-- [Retrieval-Augmented Generation for Large Language Models: A Survey (Gao et al., 2023)](https://arxiv.org/abs/2312.10997) — production RAG data pipeline lifecycle considerations.
+The LangChain reference page and the MiniLM model card were opened for this lesson (2026-12-26). The model card of `mixedbread-ai/mxbai-embed-xsmall-v1` was read from the copy downloaded to this machine (it states that the model is built upon all-MiniLM-L6-v2). The FAISS `remove_ids` behaviour and the other two embedding models of Step 5 (`BAAI/bge-small-en-v1.5`, `sentence-transformers/paraphrase-MiniLM-L3-v2`) are reported only as observed by running them; their model cards were not read for this lesson.
+
+- [LangChain reference: `index()` in `langchain_core.indexing.api`](https://reference.langchain.com/python/langchain-core/indexing/api/index) - the record manager, the four cleanup modes, the hash covering content and metadata, and the cautions quoted in Section 6.
+- [sentence-transformers/all-MiniLM-L6-v2](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2) - the embedding model of Steps 2, 3 and 5.
+- [mixedbread-ai/mxbai-embed-xsmall-v1](https://huggingface.co/mixedbread-ai/mxbai-embed-xsmall-v1) - the card that says the model is built upon all-MiniLM-L6-v2 (Step 5).
+- Related lessons: [Track 08, Lesson 08: Chunk overlap and metadata](../../08-embeddings-and-vector-databases/08-chunk-overlap-and-metadata/README.md), [Track 08, Lesson 13: Exact vs. approximate search](../../08-embeddings-and-vector-databases/13-exact-vs-approximate-search/README.md) and [Track 08, Lesson 14: HNSW explained](../../08-embeddings-and-vector-databases/14-hnsw-explained/README.md).
+
+---
 
 ## Next
 
-[Module 03: Document Loaders and Parsing](../03-document-loaders-and-parsing/README.md)
+Continue to **[03-document-loaders-and-parsing](../03-document-loaders-and-parsing/README.md)** to see what goes wrong before the text reaches the chunker: HTML boilerplate, encodings and Word files.
