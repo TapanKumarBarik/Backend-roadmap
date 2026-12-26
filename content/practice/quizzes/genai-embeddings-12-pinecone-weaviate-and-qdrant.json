@@ -1,0 +1,549 @@
+{
+  "title": "GenAI Embeddings 12: Pinecone, Weaviate and Qdrant",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/08-embeddings-and-vector-databases/12-pinecone-weaviate-and-qdrant/README.md",
+  "description": "Namespaces, tenant shards and payload filters; Pinecone request shapes run against a labelled local stand-in; a real Qdrant 1.21.0 server with a tenant index, the unindexed-but-green collection and recall against hnsw_ef; and a hybrid alpha sweep over rare-word, typo and clean-title queries.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In the Pinecone documentation read for this lesson, what does every upsert, query and other data operation target?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The whole index at once, narrowed by an optional metadata filter"
+        },
+        {
+          "id": "b",
+          "text": "Exactly one namespace"
+        },
+        {
+          "id": "c",
+          "text": "One shard that the service chooses for the caller"
+        },
+        {
+          "id": "d",
+          "text": "One metadata field that the caller declares as the partition key"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The documentation says each data operation targets one namespace, and names the default namespace `__default__`."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How does Weaviate's multi-tenancy isolate customers, according to its data concepts page?",
+      "options": [
+        {
+          "id": "a",
+          "text": "One shard per tenant"
+        },
+        {
+          "id": "b",
+          "text": "A tenant field stored in every object, which each query must filter on by hand"
+        },
+        {
+          "id": "c",
+          "text": "A separate Weaviate cluster is started for every tenant that is created"
+        },
+        {
+          "id": "d",
+          "text": "A single shared HNSW graph together with a per-tenant allow list of ids"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The page says multi-tenancy partitions a collection into shards, one per tenant, each holding that tenant's data and index."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In Qdrant, how do you usually express 'only this customer's records'?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Create a namespace object and pass its name with each call"
+        },
+        {
+          "id": "b",
+          "text": "Enable a per-tenant shard in the collection configuration of the server"
+        },
+        {
+          "id": "c",
+          "text": "An indexed payload field and a filter on it in every query"
+        },
+        {
+          "id": "d",
+          "text": "Start one separate cluster for each customer who signs up"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Qdrant has no partition object by default: a payload field such as tenant is indexed (optionally as a tenant index) and every query carries the filter."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "The stand-in returned only `a1` for a query with topK 3 and the filter topic `$eq` dosage. Why one record?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Pinecone caps the number of results at one whenever a filter is present"
+        },
+        {
+          "id": "b",
+          "text": "Only `a1` had topic dosage, so the filter dropped `a2` before the cut"
+        },
+        {
+          "id": "c",
+          "text": "The stand-in failed to compute the cosine similarity for the other record"
+        },
+        {
+          "id": "d",
+          "text": "The request carried a score threshold of 0.99 that dropped every weaker match"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Filtering narrows the candidate set first. `a2` had topic triage, so only one record qualified."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does the lesson's Pinecone-shaped stand-in return as the record score in `matches`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "An exact cosine similarity rounded to four decimals"
+        },
+        {
+          "id": "b",
+          "text": "The Euclidean distance between the query and the stored vector"
+        },
+        {
+          "id": "c",
+          "text": "A rank number starting at 1 for the best match in the namespace"
+        },
+        {
+          "id": "d",
+          "text": "A read-unit cost that is charged for returning that single record"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The stand-in computes exact cosine over a dictionary and returns it as `score`. It models no cost and no read units."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why is every output of the stand-in labelled 'from a local stand-in that follows the documented shape, not from the provider'?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because the official SDK refuses to run at all without an API key being set"
+        },
+        {
+          "id": "b",
+          "text": "Because the stand-in is much faster than the real service and would mislead readers"
+        },
+        {
+          "id": "c",
+          "text": "Because the stand-in only supports upserts of one vector at a time"
+        },
+        {
+          "id": "d",
+          "text": "Because it tests client code against documented shapes, not the real service"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A stand-in reproduces shapes, not behaviour at scale, consistency or cost, so its output must not be presented as the provider's."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which statement about a query with no namespace is supported by the Pinecone pages the lesson read?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is rejected by the service with an HTTP 400 error and a message"
+        },
+        {
+          "id": "b",
+          "text": "It searches every namespace of the index and then merges the results"
+        },
+        {
+          "id": "c",
+          "text": "The page does not say, and the stand-in assumes the default namespace"
+        },
+        {
+          "id": "d",
+          "text": "It is routed to whichever namespace of the index is currently the largest"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The pages name `__default__` and say operations target one namespace but do not state what an omitted namespace does. The stand-in's choice is labelled as an assumption."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In Qdrant, a query filtered on a tenant value that does not exist returned what?",
+      "options": [
+        {
+          "id": "a",
+          "text": "HTTP 404 together with an error message naming the missing tenant"
+        },
+        {
+          "id": "b",
+          "text": "HTTP 200 and an empty list of points"
+        },
+        {
+          "id": "c",
+          "text": "HTTP 400 with a validation error that names the unknown value"
+        },
+        {
+          "id": "d",
+          "text": "The nearest points from any tenant, because the filter is only a hint"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The `zzz` tenant returned `{\"result\":{\"points\":[]},\"status\":\"ok\"}`, so an empty result can mean a wrong or missing tenant."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "A Qdrant collection is `green` with 50,000 points and `indexed_vectors_count` 0. What does a default search do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It returns an error until the optimiser has built the vector index"
+        },
+        {
+          "id": "b",
+          "text": "It uses a temporary graph that the optimiser keeps only in memory"
+        },
+        {
+          "id": "c",
+          "text": "It scans the segments in full, so recall equals exact"
+        },
+        {
+          "id": "d",
+          "text": "It falls back to the keyword payload index instead of the vectors"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "No vector index had been built, so the search was a scan; the measured recall against exact search was 1.000."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What made the lesson's collection reach `indexed_vectors_count` 50,000?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Restarting the server after the upload had finished"
+        },
+        {
+          "id": "b",
+          "text": "Calling the exact search endpoint once for every stored point"
+        },
+        {
+          "id": "c",
+          "text": "Creating the payload indexes again after the upload"
+        },
+        {
+          "id": "d",
+          "text": "Lowering `indexing_threshold` to 1,000 kB (17 s of work)"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The segments (about 9.6 MB each) were under the default threshold; a lower threshold let the optimiser build the graphs."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why does the lesson create the payload indexes before loading data?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Qdrant refuses to accept points that carry a field which has no index"
+        },
+        {
+          "id": "b",
+          "text": "Filter-aware edges exist only if the graph is built afterwards"
+        },
+        {
+          "id": "c",
+          "text": "Payload indexes cannot be created at all once any points exist in the collection"
+        },
+        {
+          "id": "d",
+          "text": "Payload indexes that are created after the load use far more memory than before"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The indexing page says filter-aware edges are added only when the HNSW index is built after the payload indexes. In this run the calls also worked after loading, so the point is the graph, not whether the call succeeds."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "With the HNSW index built, what did `hnsw_ef` do to recall@10 against exact search in Section 5?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It had no measurable effect"
+        },
+        {
+          "id": "b",
+          "text": "Recall rose from 0.968 at 8 to 0.998 at 64"
+        },
+        {
+          "id": "c",
+          "text": "Recall fell from 0.998 to 0.968 as it grew larger"
+        },
+        {
+          "id": "d",
+          "text": "Recall was always 1.000"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The table shows 0.968 at hnsw_ef 8, 0.980 at 16, 0.998 at 64 and 0.999 at 256."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What did the server-time measurements show about HNSW against exact search at 50,000 points?",
+      "options": [
+        {
+          "id": "a",
+          "text": "HNSW was about ten times faster than exact search at this size"
+        },
+        {
+          "id": "b",
+          "text": "Exact search was about ten times faster than the HNSW searches"
+        },
+        {
+          "id": "c",
+          "text": "No clear advantage: exact took 11.40 ms, HNSW 10 to 15 ms"
+        },
+        {
+          "id": "d",
+          "text": "Both took under a millisecond per query on the server side"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "At this size the scan the index replaces is small, so the differences were within noise on a shared machine."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Using the FAISS wiki formula d*4 + M*2*4 bytes per vector with d = 384 and M = 16, how much do the graph links add to the raw vectors?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 8%"
+        },
+        {
+          "id": "b",
+          "text": "About 80%"
+        },
+        {
+          "id": "c",
+          "text": "About 0.8%"
+        },
+        {
+          "id": "d",
+          "text": "About 800%"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Raw is 1,536 bytes per vector and the links add 128, which is 8%."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How much memory do 10 million 384-dimension float32 vectors need, raw?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1.54 GB"
+        },
+        {
+          "id": "b",
+          "text": "153.6 GB"
+        },
+        {
+          "id": "c",
+          "text": "15.36 GB"
+        },
+        {
+          "id": "d",
+          "text": "3.84 GB"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "10,000,000 x 384 x 4 bytes = 15.36 GB, and 16.64 GB with M = 16 links."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In the hybrid experiment, which `alpha` found rare-word queries best?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Any alpha up to 0.5 (1.000)"
+        },
+        {
+          "id": "b",
+          "text": "Only alpha 1.0, which used the vector scores alone"
+        },
+        {
+          "id": "c",
+          "text": "Only alpha 0.75, the value that was used for the other two query sets"
+        },
+        {
+          "id": "d",
+          "text": "All alphas were equal because BM25 is normalised away"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "BM25-heavy settings reached 1.000; alpha 0.75 dropped to 0.320 and alpha 1.0 to 0.040."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "Why did the typo queries reverse the preference between BM25 and vectors?",
+      "options": [
+        {
+          "id": "a",
+          "text": "BM25 cannot read capital letters in an entity title and loses those queries"
+        },
+        {
+          "id": "b",
+          "text": "Vector search ignores the first letters of every word, which hid the typos"
+        },
+        {
+          "id": "c",
+          "text": "The typo set had far more queries than the other two sets did"
+        },
+        {
+          "id": "d",
+          "text": "A misspelt token matches nothing in BM25; embeddings partly survive"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "BM25 needs exact token matches; the embedding model sees pieces of the misspelt word and still lands near the right record, though only 22.3% at rank 1."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "The lesson says alpha 0.75 collapsed on rare-word queries (0.320). What explains it in this implementation?",
+      "options": [
+        {
+          "id": "a",
+          "text": "BM25 was switched off by the library once alpha passed one half of the range"
+        },
+        {
+          "id": "b",
+          "text": "Min-max scaling gives small vector gaps the same 0 to 1 range as BM25"
+        },
+        {
+          "id": "c",
+          "text": "The vector model was retrained between the two runs of the program"
+        },
+        {
+          "id": "d",
+          "text": "The pool of candidates shrank to ten records for every single query"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The explanation is a property of this simple scaled fusion, not necessarily of Weaviate's implementation, whose source the lesson did not read."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "A team reports one average hybrid score and picks alpha 0.75. What does the lesson recommend?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Keep it, since one average over all queries is the usual standard in the field"
+        },
+        {
+          "id": "b",
+          "text": "Move to alpha 1.0 so that the vector side dominates the ranking"
+        },
+        {
+          "id": "c",
+          "text": "Evaluate each query class separately; averages hide collapses"
+        },
+        {
+          "id": "d",
+          "text": "Remove BM25 from the pipeline and use vector search only"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Rare-word queries fell from 1.000 to 0.320 while clean titles stayed near 1.000; only a per-class table shows it."
+    },
+    {
+      "id": "q20",
+      "type": "single",
+      "text": "On Windows, the first Qdrant run failed every payload index with 'failed to open mutable map index on gridstore ... os error 3'. What fixed it, and what is claimed about the cause?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Running as administrator; the cause was a permissions error on the data folder"
+        },
+        {
+          "id": "b",
+          "text": "Installing the Visual C++ runtime; the cause was a missing system library"
+        },
+        {
+          "id": "c",
+          "text": "Short storage paths fixed it; the 260-character limit is an unconfirmed lead"
+        },
+        {
+          "id": "d",
+          "text": "Switching to Docker; the cause was a bug in the Windows kernel itself"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The same calls worked with a short storage path. The lesson labels the path-length explanation as a lead, not a proven cause."
+    }
+  ]
+}
