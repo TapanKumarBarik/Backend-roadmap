@@ -1,0 +1,495 @@
+{
+  "title": "GenAI Models 17: Provider abstraction and model routing",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/06-openai-and-the-model-landscape/17-provider-abstraction-and-model-routing/README.md",
+  "description": "The wire differences between OpenAI, Anthropic and Gemini that a gateway must hide, a canonical form with an adapter per provider, tool-call pairing across a failover, circuit breakers and hedging, a constraint-first router, and a router measured against the oracle.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which of these is required on an Anthropic Messages request but not on an OpenAI Chat Completions request?",
+      "options": [
+        {
+          "id": "a",
+          "text": "max_tokens"
+        },
+        {
+          "id": "b",
+          "text": "messages"
+        },
+        {
+          "id": "c",
+          "text": "a system prompt"
+        },
+        {
+          "id": "d",
+          "text": "model"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The Messages API reference lists model, max_tokens and messages as required. The system prompt is optional and goes in the top-level system parameter."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In what form do tool-call arguments appear in an OpenAI assistant message and in an Anthropic tool_use block?",
+      "options": [
+        {
+          "id": "a",
+          "text": "An object at OpenAI, but a JSON string at Anthropic"
+        },
+        {
+          "id": "b",
+          "text": "An object at both providers, with no difference"
+        },
+        {
+          "id": "c",
+          "text": "A JSON string at OpenAI, an object at Anthropic"
+        },
+        {
+          "id": "d",
+          "text": "A JSON string at both providers, with no difference"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "OpenAI's function.arguments is a JSON-encoded string, which the page warns may not be valid JSON. Anthropic's tool_use block has an input object. Gemini's functionCall has an args object."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Where does the result of a tool call go in an Anthropic conversation?",
+      "options": [
+        {
+          "id": "a",
+          "text": "In a message with the role tool"
+        },
+        {
+          "id": "b",
+          "text": "In a functionResponse part with the role model"
+        },
+        {
+          "id": "c",
+          "text": "In a tool_result block inside a user message"
+        },
+        {
+          "id": "d",
+          "text": "In the top-level system parameter"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The tool_result block carries tool_use_id and sits in a user turn. OpenAI uses a separate message with role tool and tool_call_id."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which two roles does a Gemini contents array use?",
+      "options": [
+        {
+          "id": "a",
+          "text": "user and model"
+        },
+        {
+          "id": "b",
+          "text": "system and user"
+        },
+        {
+          "id": "c",
+          "text": "user and assistant"
+        },
+        {
+          "id": "d",
+          "text": "developer and tool"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The generateContent reference says the role must be either user or model. The system prompt goes in systemInstruction."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does the Gemini reference say about the id of a functionCall?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is optional"
+        },
+        {
+          "id": "b",
+          "text": "It is required and must match a tool_use_id"
+        },
+        {
+          "id": "c",
+          "text": "It must be the same as the model's response id"
+        },
+        {
+          "id": "d",
+          "text": "It does not exist at all, so calls are matched by position"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Both functionCall and functionResponse have an optional id. The lesson's decoder invents a canonical id when the reply has none, and the encoder sends the id together with the tool name."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why keep a canonical request and response inside the application?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It makes every provider return identical text"
+        },
+        {
+          "id": "b",
+          "text": "It lets the application skip reading the providers' documentation"
+        },
+        {
+          "id": "c",
+          "text": "It removes the need to test the fallback provider"
+        },
+        {
+          "id": "d",
+          "text": "Provider quirks stay in one adapter that can be tested"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The application never builds a provider's JSON. Each adapter has an encoder and a decoder tested against the reference shapes. Different models still behave differently, so the fallback path needs its own evaluation."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A provider returns HTTP 400. What should the gateway do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Open the circuit breaker for that provider"
+        },
+        {
+          "id": "b",
+          "text": "Raise it to the caller"
+        },
+        {
+          "id": "c",
+          "text": "Retry the same request with full jitter"
+        },
+        {
+          "id": "d",
+          "text": "Fail over to the next provider"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A 400 means the request is malformed. Failing over would hide a bug, and a retry cannot help. Fail over on 429 and 5xx only, and stop on spend limits as in Lesson 16."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the lesson's Demo C, OpenAI answered turn 1 with a tool call and then returned 503 for turn 2. Why did the continuation work on Anthropic?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The OpenAI call id was copied unchanged into an OpenAI-shaped message"
+        },
+        {
+          "id": "b",
+          "text": "The Anthropic stand-in does not check tool pairing"
+        },
+        {
+          "id": "c",
+          "text": "The history was canonical and the adapter re-encoded the call id"
+        },
+        {
+          "id": "d",
+          "text": "Anthropic regenerates the tool result on its own"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The Anthropic adapter wrote the earlier call as a tool_use block with the same id and the result as a tool_result referring to it, which the stand-in's pairing check accepted."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What happened when the OpenAI-shaped history was forwarded unchanged to the Anthropic stand-in?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A normal answer, since the two APIs are in fact the same in shape"
+        },
+        {
+          "id": "b",
+          "text": "HTTP 400: the shapes differ"
+        },
+        {
+          "id": "c",
+          "text": "HTTP 503, because Anthropic had not seen the model name before"
+        },
+        {
+          "id": "d",
+          "text": "HTTP 429, because forwarding the history counts as a burst of requests"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "It was rejected with 400 (max_tokens was missing, and the system prompt would have been rejected next). The simplest wrong gateway fails on the first request."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "With the primary down for 14 of 20 calls, how many requests reached it with and without the circuit breaker?",
+      "options": [
+        {
+          "id": "a",
+          "text": "20 with the breaker, 11 without"
+        },
+        {
+          "id": "b",
+          "text": "11 with the breaker, 20 without"
+        },
+        {
+          "id": "c",
+          "text": "14 in both cases"
+        },
+        {
+          "id": "d",
+          "text": "0 with the breaker, 20 without"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The breaker opens after two failures and stays open for four calls, so some calls skip the primary. The cost is one extra call to the fallback (15 against 14) after the primary has recovered."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the timeout simulation, what did hedging after 2 seconds cost in return for its 99th percentile of 3.69 s?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A median latency of 30 s"
+        },
+        {
+          "id": "b",
+          "text": "1.179 requests sent per user request"
+        },
+        {
+          "id": "c",
+          "text": "A lower answer rate than falling back after 5 s"
+        },
+        {
+          "id": "d",
+          "text": "No extra requests at all"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "About 18% of primary calls were still pending at 2 s, so the fallback was asked in those cases. Falling back after 5 s had a 99th percentile of 6.52 s at 1.032 requests."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "A single provider with a 30-second timeout and 3% of calls hanging had which result?",
+      "options": [
+        {
+          "id": "a",
+          "text": "100% answered and a 99th percentile of 6.52 s, as with a fallback after 5 s"
+        },
+        {
+          "id": "b",
+          "text": "96.9% answered, 99th percentile 30 s"
+        },
+        {
+          "id": "c",
+          "text": "100% answered and a 99th percentile of 3.84 s, as the tail of the answered calls"
+        },
+        {
+          "id": "d",
+          "text": "96.9% answered and a 99th percentile of 1.2 s, the median latency"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The hung calls end in an error after 30 s, and the users who got them waited all that time, so the tail percentile is the timeout."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In the lesson's router, why does a private 30,000-token note get refused?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only the local model is allowed, and it is too small"
+        },
+        {
+          "id": "b",
+          "text": "Hosted models are always more expensive than local ones, by a large margin"
+        },
+        {
+          "id": "c",
+          "text": "The router cannot count tokens above 10,000 in one request"
+        },
+        {
+          "id": "d",
+          "text": "Private requests are always routed to the large hosted model"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Constraints remove models first: privacy leaves only the local model, and its context is too small. With nothing eligible the router refuses."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why treat privacy as a filter and not as a penalty added to the price of hosted models?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Privacy has no relation to which model is chosen for a request"
+        },
+        {
+          "id": "b",
+          "text": "Penalties are not allowed by the providers of the hosted models"
+        },
+        {
+          "id": "c",
+          "text": "Filters are cheaper to compute than penalties are on large catalogues"
+        },
+        {
+          "id": "d",
+          "text": "A saving can outweigh a penalty, and then text leaves"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "If the penalty is smaller than the price gap, the cheapest hosted model wins. A filter makes the rule absolute; costs are tie-breakers among the models that remain."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "On the 872 reviews, what was the oracle accuracy, and what does it mean?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1.000, because the oracle sees the labels of every single review"
+        },
+        {
+          "id": "b",
+          "text": "0.911, which is the accuracy of the small model when used alone"
+        },
+        {
+          "id": "c",
+          "text": "0.920, which is the accuracy of the larger model when used alone"
+        },
+        {
+          "id": "d",
+          "text": "0.964: the ceiling for any router"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The oracle picks whichever model is right on each review. Even a perfect router cannot fix the 31 reviews that both models get wrong."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which signal worked best for routing in Step 5, and what did it score at 25% escalation?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The small model's own confidence, 0.932"
+        },
+        {
+          "id": "b",
+          "text": "A random split, 0.932"
+        },
+        {
+          "id": "c",
+          "text": "Review length, 0.932"
+        },
+        {
+          "id": "d",
+          "text": "Sending the shortest reviews, 0.932"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Escalating the 25% least confident answers gave 0.932, above either model alone (0.911 and 0.920). The longest reviews gave 0.920, the shortest 0.905 and a random 25% 0.913."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "Why is the 0.932 for the confidence router described as optimistic?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The sample of 872 reviews is far too large to be reliable here"
+        },
+        {
+          "id": "b",
+          "text": "The share was chosen on the same data"
+        },
+        {
+          "id": "c",
+          "text": "The large model was trained on the labels of the validation reviews"
+        },
+        {
+          "id": "d",
+          "text": "The router used the oracle to pick its answers on each review"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Choosing the share after looking at the data fits it to that data. Set it on one half and report on the other, and note that the differences are one to two points against a standard error near 0.9."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "What does running the real SDKs against the stand-in establish?",
+      "options": [
+        {
+          "id": "a",
+          "text": "That no acceptance test against a real provider is needed"
+        },
+        {
+          "id": "b",
+          "text": "That the providers behave exactly as documented"
+        },
+        {
+          "id": "c",
+          "text": "That the providers' prices are as quoted"
+        },
+        {
+          "id": "d",
+          "text": "That the stand-in's replies parse as the SDKs expect"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "It validates the stand-in's shapes against the clients' parsers. Only a call to the provider shows where the provider differs from its documentation."
+    }
+  ]
+}
