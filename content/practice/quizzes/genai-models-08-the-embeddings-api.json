@@ -1,0 +1,516 @@
+{
+  "title": "GenAI Models 08: The embeddings API",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/06-openai-and-the-model-landscape/08-the-embeddings-api/README.md",
+  "description": "The /v1/embeddings request and response, the three documented limits, matching vectors by index, why a shortened vector must be renormalised, base64 against float on the wire, token counting with cl100k_base, and two real embedding models cut to fewer dimensions.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which fields does each item of the embeddings response data array carry?",
+      "options": [
+        {
+          "id": "a",
+          "text": "object embedding, an index, and the embedding itself"
+        },
+        {
+          "id": "b",
+          "text": "A text field with the input, a score, and the embedding itself"
+        },
+        {
+          "id": "c",
+          "text": "A role, a content string, and a finish_reason value"
+        },
+        {
+          "id": "d",
+          "text": "An id, a created timestamp, and the number of tokens in the item"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The reference: each item has object (always embedding), index and embedding. The usage block sits at the top level with prompt_tokens and total_tokens."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What are the three request limits in the API reference read for the lesson?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1 to 100 inputs, 4,096 tokens per input, and 100,000 tokens per request"
+        },
+        {
+          "id": "b",
+          "text": "1 to 2,048 inputs, 8,192 tokens each, 300,000 per request"
+        },
+        {
+          "id": "c",
+          "text": "Unlimited inputs, 8,192 tokens per input, and no total limit per request"
+        },
+        {
+          "id": "d",
+          "text": "2,048 inputs, 8,192 tokens in total, and 300,000 characters per input"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Limit each input to 8,192 tokens and the sum across all inputs to 300,000 tokens per request, with a batch of 1 to 2,048 inputs. The numbers were read on 2026-12-26 and can change."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In the lesson's planner, batching by item count alone made 3 requests of up to 1,014,039 tokens. What went wrong?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nothing at all; the requests were within every one of the documented limits"
+        },
+        {
+          "id": "b",
+          "text": "Each of the requests broke the documented limit of 2,048 inputs per request"
+        },
+        {
+          "id": "c",
+          "text": "All 3 broke the 300,000-token limit; an item cap says nothing about tokens"
+        },
+        {
+          "id": "d",
+          "text": "Each of the requests broke the limit of 8,192 tokens for one single input"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The count cap was respected, but documents differ in length, so the sum of tokens per request was far over 300,000. Planning by both limits gave 9 requests, the largest 299,973 tokens."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How should a client assign returned vectors to inputs?",
+      "options": [
+        {
+          "id": "a",
+          "text": "By each item's index"
+        },
+        {
+          "id": "b",
+          "text": "By the position in the data list"
+        },
+        {
+          "id": "c",
+          "text": "By sorting the vectors by norm"
+        },
+        {
+          "id": "d",
+          "text": "By matching the first number of each vector to a hash"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The reference calls index the embedding's position in the list and says to use it when splitting a batch. The stand-in answered in order 2, 1, 0 to test this, and position-based code returned the wrong vector."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What did the lesson's stand-in prove about the real service's ordering?",
+      "options": [
+        {
+          "id": "a",
+          "text": "That the real service returns its results in reverse order of the inputs"
+        },
+        {
+          "id": "b",
+          "text": "Nothing; it reverses the order on purpose, as a test device"
+        },
+        {
+          "id": "c",
+          "text": "That the real service sorts its results by the token count of each input"
+        },
+        {
+          "id": "d",
+          "text": "That the real service never reorders the results of a batch request"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The lesson says explicitly that it did not observe the real service reorder results. The stand-in is a test device for your index handling."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which request parameter is rejected for text-embedding-ada-002 according to the reference?",
+      "options": [
+        {
+          "id": "a",
+          "text": "encoding_format, because ada models answer only in plain floats and never in base64"
+        },
+        {
+          "id": "b",
+          "text": "user, because that field is meant for the third generation of models only"
+        },
+        {
+          "id": "c",
+          "text": "input, because it must be given as an array of strings on all ada models"
+        },
+        {
+          "id": "d",
+          "text": "dimensions, supported only on text-embedding-3 and later"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The reference: dimensions is only supported in text-embedding-3 and later models. The stand-in enforced that rule with its own wording."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In the worked example, a 4-number vector was cut to its first 2 numbers. What happened to the dot-product ranking?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It stayed the same as the ranking by cosine of the cut vectors"
+        },
+        {
+          "id": "b",
+          "text": "It put all three documents at exactly the same score as each other"
+        },
+        {
+          "id": "c",
+          "text": "It became the exact reverse of the cosine ranking"
+        },
+        {
+          "id": "d",
+          "text": "It matched the ranking that the full four-number vectors had given"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Dot product gave A, B, C and cosine gave C, B, A. The cut vectors had lengths 0.755, 0.599 and 0.346, and the dot product multiplies the length in."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What fixes the reversed ranking?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Dividing each cut vector by its own length"
+        },
+        {
+          "id": "b",
+          "text": "Using more tokens per input when the documents are embedded the first time"
+        },
+        {
+          "id": "c",
+          "text": "Sorting the documents by their norm before the search runs at all"
+        },
+        {
+          "id": "d",
+          "text": "Lowering the temperature of the request that creates the embeddings"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "After renormalising, the dot product and the cosine agree again (C, B, A in the worked example)."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "On STS-B with all-MiniLM-L6-v2 cut to 12 dimensions, what did renormalising change?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The correlation fell from 0.735 to 0.542"
+        },
+        {
+          "id": "b",
+          "text": "The Spearman correlation rose from 0.542 to 0.735"
+        },
+        {
+          "id": "c",
+          "text": "The correlation stayed at 0.867"
+        },
+        {
+          "id": "d",
+          "text": "The mean norm rose from 0.173 to 1.0 and the correlation stayed at 0.542"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Without renormalising the dot product of the cut vectors gave 0.542; the cosine, which renormalises, gave 0.735. The mean norm after the cut was 0.173."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In Step 4, did the model with Matryoshka training lose less quality than the other when cut?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Yes, it lost nothing at all down to the cut of 12 dimensions"
+        },
+        {
+          "id": "b",
+          "text": "Yes, it lost about half as much quality at every one of the cuts"
+        },
+        {
+          "id": "c",
+          "text": "No; by cosine the two curves were almost identical"
+        },
+        {
+          "id": "d",
+          "text": "No, because that model cannot be cut to a smaller size at all"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "By cosine the two models went from 0.867 and 0.870 at 384 dimensions to 0.735 and 0.734 at 12. The lesson says it could not show the benefit on this task and that other tasks were not tested."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "The second open model's raw vectors had a mean norm of 4.979. What follows?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nothing in particular, since all embedding models output unit vectors"
+        },
+        {
+          "id": "b",
+          "text": "Its vectors cannot be used for any kind of similarity search at all"
+        },
+        {
+          "id": "c",
+          "text": "Its dot product always equals its cosine, whatever the length of the vectors"
+        },
+        {
+          "id": "d",
+          "text": "Its dot product and cosine disagree even at full size"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "At 384 dimensions it gave 0.679 by raw dot and 0.870 by cosine. Unit length is a property of a model; the guide states it for OpenAI's embeddings."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What did the Python SDK (3.76.1) send as encoding_format when the caller set none?",
+      "options": [
+        {
+          "id": "a",
+          "text": "base64, decoded back into floats for the caller"
+        },
+        {
+          "id": "b",
+          "text": "float, since that is the documented default value of the parameter"
+        },
+        {
+          "id": "c",
+          "text": "Nothing, so that the field was absent from the body of the request"
+        },
+        {
+          "id": "d",
+          "text": "base64, and the string was handed to the caller without any decoding"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The stand-in log showed encoding_format base64, and the response items held Python floats. This is a property of this SDK version; the reference's documented default is float."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How long is the base64 string for a vector of 1,536 float32 numbers?",
+      "options": [
+        {
+          "id": "a",
+          "text": "6,144 characters"
+        },
+        {
+          "id": "b",
+          "text": "8,192 characters"
+        },
+        {
+          "id": "c",
+          "text": "4,096 characters"
+        },
+        {
+          "id": "d",
+          "text": "12,288 characters"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "1,536 numbers at 4 bytes make 6,144 bytes, and base64 uses 4 characters for each 3 bytes, giving 8,192."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What did the lesson claim about how much smaller base64 is than JSON text?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Exactly 70 percent smaller for every vector that the real service returns"
+        },
+        {
+          "id": "b",
+          "text": "Forty times faster to parse, as measured on the real service"
+        },
+        {
+          "id": "c",
+          "text": "About 2.6 and 4.2 times smaller, for random vectors and two assumed writers"
+        },
+        {
+          "id": "d",
+          "text": "The same size, since both carry exactly the same numbers inside them"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The lesson measured two JSON writers on random vectors and says it did not measure the real service's JSON. The old lesson's 70 percent and 40 times figures were not verified."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which tokenizer does the guide name for counting tokens for third-generation embedding models?",
+      "options": [
+        {
+          "id": "a",
+          "text": "cl100k_base"
+        },
+        {
+          "id": "b",
+          "text": "o200k_base"
+        },
+        {
+          "id": "c",
+          "text": "gpt2"
+        },
+        {
+          "id": "d",
+          "text": "p50k_base"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The guide says to use the cl100k_base encoding for third-generation models. The lesson used tiktoken with it."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "A chunker counts words and assumes 1.3 tokens per word. Why is that risky for a Hindi corpus?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Hindi text cannot be embedded by these models, whatever the length of the text"
+        },
+        {
+          "id": "b",
+          "text": "The sample ratio was 4.0 tokens per word, so the limits would be overrun"
+        },
+        {
+          "id": "c",
+          "text": "Hindi words are counted as zero tokens by the tokenizer, so nothing is sent"
+        },
+        {
+          "id": "d",
+          "text": "The ratio is always exactly 1.3 for every language that the tokenizer handles"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The sample ratios were 1.17 for short English, 2.2 for code, 2.0 for German, 4.0 for Hindi and 5.0 for digits with cl100k_base."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "A team re-embeds queries with a new model but keeps old document vectors, both 1,536 dimensions. What does the reference say?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Matching dimensions are enough to make the vectors of two models comparable"
+        },
+        {
+          "id": "b",
+          "text": "Only the queries need to be re-embedded when the model is changed"
+        },
+        {
+          "id": "c",
+          "text": "Re-embed both the corpus and the queries when you change models"
+        },
+        {
+          "id": "d",
+          "text": "Only the stored corpus needs to be re-embedded when the model is changed"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The reference states re-embed both. The lesson did not measure how bad a mixed comparison is and gives no number for it."
+    },
+    {
+      "id": "q18",
+      "type": "multiple",
+      "text": "Which statements are supported by the lesson? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "A single input of 10,001 tokens is over the per-input limit"
+        },
+        {
+          "id": "b",
+          "text": "The stand-in's vectors can be used to test search quality"
+        },
+        {
+          "id": "c",
+          "text": "The guide says OpenAI embeddings have unit length"
+        },
+        {
+          "id": "d",
+          "text": "Shortening vectors by hand needs renormalising afterwards"
+        }
+      ],
+      "answer": [
+        "a",
+        "c",
+        "d"
+      ],
+      "explanation": "The tokenizer program counted 10,001 tokens for 9,000 repeated words, over 8,192; the guide states unit length and says to normalise after manual shortening. The stand-in's vectors are hash-based and carry no meaning."
+    },
+    {
+      "id": "q19",
+      "type": "truefalse",
+      "text": "True or false: the lesson measured the real OpenAI service's JSON float format and found that base64 is 70 percent smaller.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "No call to the real service was made. The size comparison used random vectors and two assumed JSON writers, and the 70 percent figure of the old lesson was not verified."
+    }
+  ]
+}
