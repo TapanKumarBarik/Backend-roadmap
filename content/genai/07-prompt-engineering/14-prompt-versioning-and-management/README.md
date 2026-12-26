@@ -1,573 +1,676 @@
-# Module 14: Prompt Versioning and Management
+# Prompt Versioning and Management
 
-> **Prerequisites:** [Module 07: Prompt Templates and Variables](../07-prompt-templates-and-variables/README.md), [Module 08: Structured Output Prompting](../08-structured-output-prompting/README.md), and [Module 13: Defending Against Injection](../13-defending-against-injection/README.md)  
-> **Estimated Reading Time:** 28 minutes  
-> **Target Audience:** AI Backend Engineers, Platform Infrastructure Engineers, Release & DevOps Leads
+> **Difficulty**: Intermediate | **Estimated Time**: 75m | **Hands-On**: Mandatory
 
 > [!TIP]
-> **The Golden Rule of Prompt Lifecycle Management**  
-> A production prompt is **never just a text string**—it is a composite behavioral artifact binding template text, pinned model snapshot, decoding hyperparameters, tool definitions, and input/output JSON schemas. Always publish prompts as **immutable, content-addressed bundles (SHA-256)** paired with SemVer schema contracts, deploy changes via canary/blue-green alias pointers, and log the exact immutable digest on every inference span so rollback takes seconds rather than hours.
+> **The Golden Rule of Prompt Management:**
+> **A prompt is not a string. It is a template plus the model it runs on, the decoding parameters, and the format the code expects back, and any of them can change the output.** Version the whole bundle, identify it by a hash of its canonical bytes, never edit a released bundle in place, move traffic by changing a pointer rather than the content, and write the bundle's digest on every inference record so that "what produced this?" and "go back to the last good one" are lookups, not archaeology.
 
 ---
 
-## Why This Matters
+After this lesson you can list what belongs in a prompt bundle, compute its content hash so that key order and spelling do not matter, show that a hash of the template text alone misses 5 of 8 real edits, decide whether an edit is a MAJOR, MINOR or PATCH change to the contract with the application, route a fixed share of sessions to a candidate so that a session never flips between versions (0 of 20,000 sessions mixed against 40.5% with a coin flip per turn), say how many canary requests an alarm needs before a 1% failure rate is noticed (913), roll back with git, and read an inference log that ties every output to the exact bundle that made it. The model runs use Qwen2.5-0.5B-Instruct on this machine and the git runs use a throwaway repository.
 
-Early GenAI prototypes store prompts as inline string constants or editable rows in an admin dashboard database labeled `"latest"`. That pattern collapses immediately in production for three reasons:
+## 1. The question this lesson answers
 
-1. **Silent Behavioral Drift:** Changing `temperature` from `0.0` to `0.3`, upgrading an unpinned model alias (`gpt-4o` rolling onto a newer snapshot), or altering a tool JSON schema shifts output distributions just as sharply as rewriting system prompt instructions. Hashing or versioning *only* the template string misses half of what determines model behavior.
-2. **Schema Skew Between Prompts and Code:** If a decoupled dashboard prompt starts expecting a `{{customer_tier}}` variable or emits a new JSON field before backend application pods deploy the corresponding parser, 100% of live traffic crashes.
-3. **Zero-Trace Outages:** When an engineer or PM overwrites a live `"latest"` prompt in place, production metrics degrade without a clean git commit, SHA-256 digest, or snapshot to restore.
-
-Treating prompts with the same rigor as compiled binaries or database migrations—**immutable content-addressed artifacts + compatibility contracts + atomic traffic pointers**—eliminates unattributable regressions.
+Last Tuesday the summaries were fine. Today some are twice as long and a parser downstream throws errors. What changed: the wording, a token limit, the model, a variable name? Which version produced the bad output? How do you go back, how fast, and how do you make sure the next change is tried on a few users before all of them? Prompt management is the set of habits that make those questions answerable in a minute.
 
 ---
 
-## 1. Visual Mental Models & Prompt Artifact Mechanics
+## 2. Visual Mental Models: The Bundle and the Release
 
-### The Composite Prompt Bundle & Content Addressing
-
-A production prompt artifact must hash **every behavioral parameter together** inside a deterministic canonical JSON manifest:
-
-$$H_{\text{bundle}} = \text{SHA256}\Big(\text{CanonicalJSON}\big(\text{template},\, \text{model\_pin},\, \text{hyperparams},\, \text{var\_schema},\, \text{output\_schema},\, \text{tool\_schemas}\big)\Big)$$
-
-Two bundles with identical wording but different `temperature`, `seed`, `model_pin`, or `output_schema` produce completely distinct SHA-256 digests. Because digests are **immutable**, `sha256:6abc16a4...` means the exact same prompt specification today, six months from now, and across dev, staging, and production clusters.
-
-### GitOps + Immutable Registry + Blue/Green Traffic Architecture
-
-**Step 1: GitOps CI & Immutable SHA-256 Registry**
+### What a prompt version is
 
 ```mermaid
 flowchart TD
-    Git["Git Repo (Prompt YAML + SemVer)"] -->|PR| CI["CI: Schema Lint + Var Check + Eval"]
-    CI -->|Pass| Reg["Content-Addressed Registry (SHA-256)"]
+    T["Template text and variables"] --> B["Bundle"]
+    M["Model id and revision"] --> B
+    P["Decoding parameters"] --> B
+    S["Input and output schemas"] --> B
+    B -- "canonical JSON, then SHA-256" --> H["Digest: the version's identity"]
 ```
 
-**Step 2: Blue/Green Canary & Atomic Rollback**
+Change any box and the digest changes. That is the point: the template alone does not determine behaviour. A larger `max_new_tokens`, a different sampling temperature, a model that was updated underneath an alias, or an output field the code no longer parses can all alter what users see while the template is byte-for-byte the same.
+
+### How a change reaches users
 
 ```mermaid
 flowchart TD
-    Reg["SHA-256 Registry"] -->|prod-blue v2.1.0| Blue["Fleet Blue (95%)"]
-    Reg -->|prod-green v2.2.0| Green["Canary Green (5%)"]
-    Blue & Green --> Cache["SDK L1 Cache + OTel Alerts"]
-    Cache -->|"Parse Err > 0.5%"| Revert["Atomic Rollback to Blue"]
+    G["Git: review, tests, evaluation gate"] --> R["Registry: immutable bundles by digest"]
+    R --> A["Alias moves: canary share, then all"]
+    A --> L["Every inference log line carries the digest"]
+    L -- "alarm on parse errors" --> A
 ```
 
-### GitOps vs. Decoupled Runtime Prompt Registries
-
-Engineering teams commonly debate two operational models—and production platforms typically converge on a **hybrid** of both:
-
-1. **Pure GitOps (Code-Coupled Prompts):** Prompts live beside Pydantic/TypeScript/Go schemas in the application repository. Merging a PR triggers unit tests, evaluation gates ([Module 15](../15-prompt-evaluation-and-iteration/README.md)), and a standard container/binary deploy.
-   - *Strengths:* Atomic coupling with output parsers and tool code; full PR auditability; zero runtime network dependency on an external prompt server.
-   - *Trade-off:* Minor copy tweaks wait on full CI/CD build and pod rollout (`5–20` minutes).
-2. **Decoupled Runtime Registry (CMS / Prompt Platform):** Prompts live in a central service (such as Langfuse or an internal S3/Postgres registry) fetched dynamically by the application via SDK with an alias tag (`production`, `staging`).
-   - *Strengths:* Instant non-code copy iteration (`<10 s`), multi-service prompt reuse, and dynamic A/B routing without redeploying containers.
-   - *Trade-off:* Creates **schema skew risk** when template variables or output JSON fields evolve independently of application code, plus runtime availability risk if the registry suffers an outage.
-3. **Hybrid Contract-Coupled Registry (Recommended):** Author prompts in Git with **SemVer (`MAJOR.MINOR.PATCH`)** tied to the application's schema contract. CI validates and pushes immutable SHA-256 bundles to an artifact store. Runtime alias updates (`prod-blue`, `prod-green`) allow rapid traffic shifting **strictly across bundles whose `MAJOR` schema version matches the running application pods**, while SDKs cache bundles locally in memory and on disk so registry downtime never halts inference.
-
-### Canary Routing, Blast Radius & Rollback MTTR
-
-When promoting a candidate prompt (`v2.2.0`), route traffic deterministically using a **consistent hash of tenant/session ID**:
-
-$$\text{bucket}(k) = \text{uint32}\big(\text{SHA256}(k)_{0..4}\big) \bmod 100$$
-
-Routing `bucket < canary_pct` to `prod-green` guarantees **session stickiness** (the same user never flickers randomly between two prompt personas across back-to-back turns) while bounding blast radius to $5\%$ of traffic. If automated monitors detect JSON parse failures $> 0.5\%$ or guardrail spike alerts, flipping the immutable alias pointer back to `prod-blue` restores stability in $\text{MTTR} < 10\text{ s}$ with zero container rebuilds.
+The registry stores bundles and never edits them. What moves is an **alias** (a name like `production`) that points at a digest. Promotion moves the pointer for a small share of sessions first; rollback moves it back. Because the old bundle is still there, unchanged, rollback is as fast as the pointer write, and the log tells you which sessions saw which bundle.
 
 ---
 
-## 2. Systematic Reference & Comparison Matrix
+## 3. Worked Example: How Long Until a 1% Failure Shows Up?
 
-| Management Pattern | Coupling With App Schemas | Iteration & Rollback Speed | Audit & Reproducibility | Blast-Radius / Outage Risk | Best Production Fit |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **Hardcoded String Literals** | Tight (compile-time) | Slow (full code deploy) | Low (buried in diffs; hyperparameters scattered) | High if `model_pin` or schemas scatter across files | Throwaway scripts only |
-| **Mutable Admin DB `"latest"` Row** | Unchecked (high skew risk) | Instant edit; **broken rollback** | Zero immutability; overwrites destroy history | **Critical** (one typo crashes 100% of prod immediately) | Never use in production |
-| **Pure GitOps Versioned Templates** | **Strict** (atomic PR with code) | Moderate (`5–20 min` CI/CD deploy) | High (Git SHA + PR approval) | Low (validated before deploy) | High-compliance fintech/healthcare services with rare copy edits |
-| **Decoupled Runtime Registry (Tag-Based)** | Loose (requires external checks) | Fast (`<10 s` pointer switch) | Moderate-High (if versions immutable) | High if registry lacks L1 cache or allows breaking schema edits | Fast-iterating marketing/UX summarization apps |
-| **Hybrid SHA-256 Registry + SemVer Contracts** | **Strict on Major Version** | Fast (`<10 s` within compatible minor/patch) | **Maximum** (immutable SHA-256 logged per trace) | **Minimal** (canary % + L1 disk cache + schema guard) | Production multi-service GenAI backends |
+> [!NOTE]
+> **A constructed scenario, not a real incident.** The traffic is made up. The arithmetic is exact: it is the binomial distribution.
 
----
+**Setup.** A service handles 2,000 requests an hour. A new bundle goes to 5% of sessions, 100 requests an hour. The alarm rule is: roll back when 5 canary requests fail to parse. The new bundle has a real defect that makes 1% of its outputs unparseable.
 
-## 3. Production War Story Post-Mortem: Mutable `"latest"` Prompt Edit Crashes Checkout Parsing
+**The numbers.** To be 95% sure that at least 5 failures have been seen, the canary needs 913 requests, which is 9.1 hours at 5% of traffic. At 25% of traffic it is 1.8 hours. For a 5% failure rate the figure is 181 requests (1.8 hours at the 5% canary), for 20% it is 44 requests (0.4 hours) and for 50% it is 16 (0.2 hours). The chance that a 1% defect stays completely silent through the first hour at 5% canary (it needs 5 failures in 100 requests to alarm) is 99.7%.
 
-| Field | Incident Details |
-| :--- | :--- |
-| **Severity** | **SEV-1** (100% Checkout Fraud-Triage Parser Failure for 38 Minutes) |
-| **Detection / Resolution Time** | Detected in 90 seconds via HTTP 500 surge / Mitigated in 38 minutes |
-| **Impact** | `14,200` checkout evaluations fell back to manual review queue; \$41,500 in delayed order fulfillment and SLA penalties |
-
-### What Happened
-
-An e-commerce fraud-triage microservice fetched its prompt dynamically at runtime from an internal database endpoint `/prompts/fraud_triage/latest`. The service expected strict raw JSON matching `{"risk_score": int, "reason": str}` and parsed model responses via `json.loads()` without markdown stripping.
-
-During a late-afternoon quality review, an operator opened the admin UI and edited the live `"latest"` prompt to sound friendlier for internal reviewers: *"First write a one-sentence friendly summary, then output the JSON."* Because the database updated the `template` column in place without creating an immutable snapshot, version ID, or running a schema smoke test, the next inference call immediately prepended conversational prose ahead of `{...}`. `json.loads()` threw `JSONDecodeError` across 100% of checkout pods. Worse, nobody had saved a copy of the exact prior wording or `temperature` setting, forcing engineers to reconstruct the old prompt from Slack screenshots while manually reverting database state.
-
-```mermaid
-sequenceDiagram
-    autonumber
-    participant Op as Operator / UI
-    participant DB as Prompt DB
-    participant API as Checkout + LLM
-
-    Op->>DB: UPDATE prompts SET body=new WHERE tag=latest
-    Note over DB: Overwrites working prompt in place (no backup SHA!)
-    API->>DB: Polls latest prompt (60s TTL expires)
-    DB-->>API: Returns unvalidated prose + JSON rule
-    API->>API: LLM emits prose -> json.loads crashes (100% 500s!)
-    Note over Op,API: Fix: Immutable SHA-256 bundles + blue-green aliases
-```
-
-### Root Cause Analysis
-
-1. **In-Place Mutable Storage:** Treating `"latest"` as an editable row instead of an append-only immutable version destroyed the rollback target.
-2. **Missing Schema Contract & CI Smoke Gate:** No automated check verified that the edited prompt produced valid JSON conforming to the live service's `v2` parser before promoting it to 100% traffic.
-3. **No Canary Traffic Split:** The unvalidated edit went straight to `100%` of checkout pods instead of a `5%` consistent-hash canary.
-
-### The Fix & Architectural Hardening
-
-- Migrated prompts into Git and an **append-only SHA-256 artifact registry**; updates are never allowed in place (`UPDATE` blocked at DB permission level).
-- Added a **CI Schema & Eval Smoke Gate** running 50 golden fixtures against the compiled bundle before publishing an immutable digest.
-- Enforced **SemVer `schema_major` compatibility checks** in the app SDK and rolled out changes via `5% -> 25% -> 100%` blue/green pointer shifts with instant rollback (`<5 s`).
+**What goes wrong.** The team believes that "we canaried it" means "we would have caught it". A rare defect is invisible at small canary shares, and the share cannot be raised without exposing more users. **The fix is to match the check to the failure:** a deterministic validator on every output (the code checks of Lesson 15) catches a parse failure per request, not per statistically large sample; offline evaluation on a fixed set catches the quality drop before any traffic; and the canary is the last line, sized for the failure rate you cannot afford to miss. Program 4 prints the table.
 
 ---
 
-## 4. Multi-Language Production Implementation: Canonical SHA-256 Prompt Registry, Contract Validator & Canary Resolver
+## 4. Runnable Python Example: Digests, Contracts, Routing, Alarms
 
-Each implementation below demonstrates deterministic canonical JSON hashing (catching silent `temperature`/`model_pin` drift), SemVer `schema_major` + variable-contract validation, and sticky consistent-hash canary resolution.
+Four standard-library programs, so the Run button works. Outputs are pasted from runs.
 
-````carousel
-```go
-package promptreg
+### Program 1: the bundle digest
 
-import (
-	"crypto/sha256"
-	"encoding/binary"
-	"encoding/hex"
-	"encoding/json"
-	"fmt"
-	"strings"
-)
+The program writes a canonical form (sorted keys, no spaces, UTF-8, no ASCII escapes), hashes it, and compares eight edits, including a hash of the template text alone as a baseline.
 
-type Hyperparams struct {
-	Temperature float64 `json:"temperature"`
-	MaxTokens   int     `json:"max_tokens"`
-	Seed        int     `json:"seed"`
-}
-
-type PromptBundle struct {
-	PromptID       string      `json:"prompt_id"`
-	SemVer         string      `json:"semver"`
-	SchemaMajor    int         `json:"schema_major"`
-	ModelPin       string      `json:"model_pin"`
-	Hyperparams    Hyperparams `json:"hyperparams"`
-	Variables      []string    `json:"variables"`
-	Template       string      `json:"template"`
-	OutputSchemaID string      `json:"output_schema_id"`
-}
-
-// ComputeBundleDigest produces a deterministic SHA-256 over the full behavioral manifest.
-func ComputeBundleDigest(b PromptBundle) (string, error) {
-	// Go encoding/json serializes struct fields in deterministic order.
-	raw, err := json.Marshal(b)
-	if err != nil {
-		return "", err
-	}
-	sum := sha256.Sum256(raw)
-	return hex.EncodeToString(sum[:])[:16], nil
-}
-
-// ValidateAndRender enforces schema_major parity and required template variables before inference.
-func ValidateAndRender(b PromptBundle, serviceSchemaMajor int, vars map[string]string) (string, error) {
-	if b.SchemaMajor != serviceSchemaMajor {
-		return "", fmt.Errorf("schema skew: bundle major v%d != service v%d", b.SchemaMajor, serviceSchemaMajor)
-	}
-	rendered := b.Template
-	for _, req := range b.Variables {
-		val, ok := vars[req]
-		if !ok {
-			return "", fmt.Errorf("missing required prompt variable: %q", req)
-		}
-		rendered = strings.ReplaceAll(rendered, "{{"+req+"}}", val)
-	}
-	return rendered, nil
-}
-
-// ResolveCanarySlot deterministically assigns a tenant to blue or green without cross-request flicker.
-func ResolveCanarySlot(tenantID string, canaryPercent uint32) string {
-	sum := sha256.Sum256([]byte(tenantID))
-	bucket := binary.BigEndian.Uint32(sum[:4]) % 100
-	if bucket < canaryPercent {
-		return "green"
-	}
-	return "blue"
-}
-```
-<!-- slide -->
-```typescript
-import { createHash } from "node:crypto";
-
-export interface PromptBundle {
-  readonly promptId: string;
-  readonly semver: string;
-  readonly schemaMajor: number;
-  readonly modelPin: string;
-  readonly hyperparams: {
-    readonly temperature: number;
-    readonly maxTokens: number;
-    readonly seed: number;
-  };
-  readonly variables: readonly string[];
-  readonly template: string;
-  readonly outputSchemaId: string;
-}
-
-function canonicalize(value: unknown): string {
-  if (Array.isArray(value)) {
-    return `[${value.map(canonicalize).join(",")}]`;
-  }
-  if (value !== null && typeof value === "object") {
-    const entries = Object.entries(value as Record<string, unknown>).sort(([a], [b]) =>
-      a.localeCompare(b)
-    );
-    return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonicalize(v)}`).join(",")}}`;
-  }
-  return JSON.stringify(value);
-}
-
-/** Content-addresses the entire prompt bundle (wording, model pin, hyperparams, schemas). */
-export function computeBundleDigest(bundle: PromptBundle): string {
-  return createHash("sha256").update(canonicalize(bundle)).digest("hex").slice(0, 16);
-}
-
-/** Blocks runtime schema skew and missing placeholder variables before invoking the LLM. */
-export function validateAndRender(
-  bundle: PromptBundle,
-  serviceSchemaMajor: number,
-  suppliedVars: Record<string, string>
-): string {
-  if (bundle.schemaMajor !== serviceSchemaMajor) {
-    throw new Error(
-      `Schema contract violation: bundle v${bundle.schemaMajor} != service v${serviceSchemaMajor}`
-    );
-  }
-  let output = bundle.template;
-  for (const name of bundle.variables) {
-    if (!(name in suppliedVars)) {
-      throw new Error(`Missing required template variable: ${name}`);
-    }
-    output = output.split(`{{${name}}}`).join(suppliedVars[name]);
-  }
-  return output;
-}
-
-/** Consistent-hash canary allocation pinned per tenant ID. */
-export function resolveCanarySlot(tenantId: string, canaryPercent: number): "green" | "blue" {
-  const digest = createHash("sha256").update(tenantId).digest();
-  const bucket = digest.readUInt32BE(0) % 100;
-  return bucket < canaryPercent ? "green" : "blue";
-}
-```
-<!-- slide -->
 ```python
-"""Immutable content-addressed prompt registry, SemVer contract guard, and canary router."""
-
-import hashlib
-import json
-from dataclasses import asdict, dataclass
-
-
-@dataclass(frozen=True)
-class PromptBundle:
-    prompt_id: str
-    semver: str
-    schema_major: int
-    model_pin: str
-    hyperparams: dict[str, float | int]
-    variables: tuple[str, ...]
-    template: str
-    output_schema_id: str
-
-    def sha256_digest(self) -> str:
-        canonical = json.dumps(asdict(self), sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-        return hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:16]
-
-
-def validate_contract_and_render(
-    bundle: PromptBundle, service_schema_major: int, supplied_vars: dict[str, str]
-) -> tuple[bool, str]:
-    if bundle.schema_major != service_schema_major:
-        return False, f"SCHEMA_MISMATCH: bundle major v{bundle.schema_major} != service v{service_schema_major}"
-    missing = sorted(set(bundle.variables) - set(supplied_vars.keys()))
-    if missing:
-        return False, f"MISSING_VARS: {missing}"
-    rendered = bundle.template
-    for key, val in supplied_vars.items():
-        rendered = rendered.replace("{{" + key + "}}", str(val))
-    return True, rendered
-
-
-def resolve_canary_slot(tenant_id: str, canary_percent: int) -> str:
-    digest = hashlib.sha256(tenant_id.encode("utf-8")).digest()
-    bucket = int.from_bytes(digest[:4], "big") % 100
-    return "green" if bucket < canary_percent else "blue"
-```
-<!-- slide -->
-```csharp
-using System;
-using System.Buffers.Binary;
-using System.Collections.Generic;
-using System.Security.Cryptography;
-using System.Text;
-using System.Text.Json;
-
-namespace GenAI.PromptRegistry;
-
-public sealed record Hyperparams(double Temperature, int MaxTokens, int Seed);
-
-public sealed record PromptBundle(
-    string PromptId,
-    string SemVer,
-    int SchemaMajor,
-    string ModelPin,
-    Hyperparams Hyperparams,
-    IReadOnlyList<string> Variables,
-    string Template,
-    string OutputSchemaId);
-
-public static class PromptBundleManager
-{
-    public static string ComputeDigest(PromptBundle bundle)
-    {
-        string json = JsonSerializer.Serialize(bundle);
-        byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes(json));
-        return Convert.ToHexString(hash)[..16].ToLowerInvariant();
-    }
-
-    public static string ValidateAndRender(
-        PromptBundle bundle,
-        int serviceSchemaMajor,
-        IReadOnlyDictionary<string, string> suppliedVars)
-    {
-        if (bundle.SchemaMajor != serviceSchemaMajor)
-            throw new InvalidOperationException(
-                $"Schema mismatch: bundle v{bundle.SchemaMajor} != service v{serviceSchemaMajor}.");
-
-        string rendered = bundle.Template;
-        foreach (string requiredVar in bundle.Variables)
-        {
-            if (!suppliedVars.TryGetValue(requiredVar, out string? value))
-                throw new ArgumentException($"Missing required prompt variable: '{requiredVar}'.");
-            rendered = rendered.Replace($"{{{{{requiredVar}}}}}", value, StringComparison.Ordinal);
-        }
-        return rendered;
-    }
-
-    public static string ResolveCanarySlot(string tenantId, uint canaryPercent)
-    {
-        byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes(tenantId));
-        uint bucket = BinaryPrimitives.ReadUInt32BigEndian(hash.AsSpan(0, 4)) % 100;
-        return bucket < canaryPercent ? "green" : "blue";
-    }
-}
-```
-````
-
----
-
-## 5. Practical Hands-On CLI Verification Workflows
-
-All workflows below execute deterministically offline using Python 3.13 standard library.
-
-### Workflow 1: Catching Silent Hyperparameter Drift via Canonical SHA-256 Bundle Hashing
-
-Verify why hashing only the template string misses a `temperature` drift (`0.0` vs. `0.3`), whereas canonical bundle hashing detects every behavioral change immediately:
-
-```bash
-python -c "
 import hashlib, json
 
-def canonical_bundle_digest(manifest):
-    canonical = json.dumps(manifest, sort_keys=True, separators=(',', ':'), ensure_ascii=False)
-    return hashlib.sha256(canonical.encode('utf-8')).hexdigest()
+def canonical(bundle):
+    """One byte string per meaning: sorted keys, no spaces, UTF-8, no ASCII escaping."""
+    return json.dumps(bundle, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
 
-base_manifest = {
-    'prompt_id': 'ticket_triage',
-    'semver': '2.1.0',
-    'schema_major': 2,
-    'model_pin': 'gpt-4o-2024-08-06',
-    'hyperparams': {'temperature': 0.0, 'max_tokens': 350, 'seed': 42},
-    'variables': ['ticket_text', 'account_tier'],
-    'template': 'Classify {{ticket_text}} for tier {{account_tier}} as JSON.',
-    'output_schema_id': 'TriageResultV2',
+def digest(bundle):
+    return "sha256:" + hashlib.sha256(canonical(bundle)).hexdigest()
+
+bundle = {
+    "name": "review-summary",
+    "semver": "1.0.0",
+    "template": "Summarize this review in one short sentence:\n\n{review}",
+    "system": "You summarize customer reviews.",
+    "model": {"id": "Qwen/Qwen2.5-0.5B-Instruct", "revision": "7ae557604adf67be50417f59c2c2f167def9a775"},
+    "params": {"temperature": 0.0, "max_new_tokens": 40},
+    "input_schema": {"review": "string"},
+    "output_schema": {"type": "string", "max_words": 30},
 }
+print("canonical form is", len(canonical(bundle)), "bytes")
+base = digest(bundle)
+print("base digest:", base)
 
-drifted_manifest = json.loads(json.dumps(base_manifest))
-drifted_manifest['hyperparams']['temperature'] = 0.3
+def template_only(b):
+    return hashlib.sha256(b["template"].encode("utf-8")).hexdigest()
 
-text_only_hash_a = hashlib.sha256(base_manifest['template'].encode()).hexdigest()[:16]
-text_only_hash_b = hashlib.sha256(drifted_manifest['template'].encode()).hexdigest()[:16]
-
-bundle_hash_a = canonical_bundle_digest(base_manifest)[:16]
-bundle_hash_b = canonical_bundle_digest(drifted_manifest)[:16]
-
-print(f'Text-only SHA-256 (A vs B): {text_only_hash_a} vs {text_only_hash_b} (equal={text_only_hash_a == text_only_hash_b})')
-print(f'Full Bundle SHA-256 (A)   : {bundle_hash_a}')
-print(f'Full Bundle SHA-256 (B)   : {bundle_hash_b}')
-print(f'Silent drift caught?      : {bundle_hash_a != bundle_hash_b}')
-"
+EDITS = [
+    ("same keys, other order",   lambda b: b.update(dict(reversed(list(b.items()))))),
+    ("temperature 0.0 -> 0.3",   lambda b: b["params"].update(temperature=0.3)),
+    ("max_new_tokens 40 -> 80",  lambda b: b["params"].update(max_new_tokens=80)),
+    ("template: trailing space", lambda b: b.update(template=b["template"] + " ")),
+    ("template: drop 'short'",   lambda b: b.update(template=b["template"].replace("short ", ""))),
+    ("model revision changed",   lambda b: b["model"].update(revision="0" * 40)),
+    ("output max_words 30 -> 25", lambda b: b["output_schema"].update(max_words=25)),
+    ("semver 1.0.0 -> 1.0.1",    lambda b: b.update(semver="1.0.1")),
+]
+print(f"\n{'edit':<28}{'bundle hash':>13}{'template-only hash':>20}")
+missed = 0
+for label, change in EDITS:
+    b = json.loads(json.dumps(bundle)); change(b)
+    full = "changed" if digest(b) != base else "same"
+    tmpl = "changed" if template_only(b) != template_only(bundle) else "same"
+    missed += full == "changed" and tmpl == "same"
+    print(f"{label:<28}{full:>13}{tmpl:>20}")
+print(f"\nedits that change the bundle but are invisible to a hash of the template alone: {missed} of {len(EDITS)}")
 ```
-
-**Expected Output:**
-
 ```text
-Text-only SHA-256 (A vs B): ceac3adf67c1ef74 vs ceac3adf67c1ef74 (equal=True)
-Full Bundle SHA-256 (A)   : 6abc16a4f26a152d
-Full Bundle SHA-256 (B)   : fa7ba3d3150246e0
-Silent drift caught?      : True
+canonical form is 386 bytes
+base digest: sha256:a3307ec687ef7ef38aa07a86f2ce8496b06e9b3a612c876c292862225d8ebe19
+
+edit                          bundle hash  template-only hash
+same keys, other order               same                same
+temperature 0.0 -> 0.3            changed                same
+max_new_tokens 40 -> 80           changed                same
+template: trailing space          changed             changed
+template: drop 'short'            changed             changed
+model revision changed            changed                same
+output max_words 30 -> 25         changed                same
+semver 1.0.0 -> 1.0.1             changed                same
+
+edits that change the bundle but are invisible to a hash of the template alone: 5 of 8
 ```
 
-### Workflow 2: SemVer Schema-Contract Guard & Consistent-Hash Canary Traffic Split
+Key order changes nothing, which is what canonicalisation is for. Every semantic edit changes the digest. The last column is the cautionary one: a hash of the template alone sees only the two edits that touch the text, and misses 5 of the 8 (temperature, token limit, model revision, output schema, version label). A registry that stores prompts by their text and keeps the parameters in a separate settings file will report "the prompt did not change" on a day that behaviour did. The model revision shown is the real one of the cached Qwen weights on this machine.
 
-Verify that missing variables or breaking `schema_major` bumps fail fast before hitting an LLM, and confirm consistent-hash canary routing delivers sticky `~5%` allocation across `10,000` tenants:
+### Program 2: does the new bundle fit the running code, and what version bump is honest?
+
+The application declares the variables it supplies and the output fields it parses, and a deployment only accepts bundles of its MAJOR version. A second function proposes the smallest honest bump from the difference between two bundles.
+
+```python
+import re
+
+def variables(template):
+    return set(re.findall(r"\{(\w+)\}", template))
+
+# What the application code supplies and parses (the contract the code was written against)
+APP = {"supplies": {"review"}, "parses": {"sentiment", "summary"}, "major": 1}
+
+def check(bundle):
+    """Return a list of problems that would break the running application. Empty list = compatible."""
+    problems = []
+    need = variables(bundle["template"])
+    if need - APP["supplies"]:
+        problems.append(f"template needs {sorted(need - APP['supplies'])} but the code never supplies it")
+    if APP["parses"] - set(bundle["output_fields"]):
+        problems.append(f"output no longer has {sorted(APP['parses'] - set(bundle['output_fields']))}, which the code parses")
+    if int(bundle["semver"].split(".")[0]) != APP["major"]:
+        problems.append(f"MAJOR {bundle['semver'].split('.')[0]} but this deployment runs MAJOR {APP['major']}")
+    return problems
+
+def bump(old, new):
+    """The smallest SemVer step that is honest about the CONTRACT (not about behaviour)."""
+    if variables(new["template"]) - variables(old["template"]) or set(old["output_fields"]) - set(new["output_fields"]):
+        return "MAJOR"
+    if set(new["output_fields"]) - set(old["output_fields"]):
+        return "MINOR"
+    return "PATCH"
+
+v1 = {"semver": "1.0.0", "template": "Summarize and rate:\n{review}", "output_fields": ["sentiment", "summary"]}
+candidates = {
+    "reword the instruction":        {**v1, "template": "Rate the review, then summarize it:\n{review}"},
+    "add an optional 'topics' field": {**v1, "output_fields": ["sentiment", "summary", "topics"]},
+    "new variable {customer_tier}":   {**v1, "template": "Tier {customer_tier}. Summarize and rate:\n{review}"},
+    "drop the 'sentiment' field":     {**v1, "output_fields": ["summary"]},
+}
+print(f"{'edit':<34}{'bump':>7}   deploy check against the running code")
+for label, c in candidates.items():
+    step = bump(v1, c)
+    new_major = int(v1["semver"].split(".")[0]) + (step == "MAJOR")
+    c = {**c, "semver": f"{new_major}.0.0" if step == "MAJOR" else v1["semver"]}   # what an honest author would label it
+    problems = check(c)
+    print(f"{label:<34}{step:>7}   {'OK' if not problems else '; '.join(problems)}")
+```
+```text
+edit                                 bump   deploy check against the running code
+reword the instruction              PATCH   OK
+add an optional 'topics' field      MINOR   OK
+new variable {customer_tier}        MAJOR   template needs ['customer_tier'] but the code never supplies it; MAJOR 2 but this deployment runs MAJOR 1
+drop the 'sentiment' field          MAJOR   output no longer has ['sentiment'], which the code parses; MAJOR 2 but this deployment runs MAJOR 1
+```
+
+Rewording the instruction is PATCH, an extra optional output field is MINOR, and a new template variable or a dropped output field is MAJOR, which the running MAJOR 1 deployment refuses, as it should. **SemVer here describes the contract with the code, not the behaviour:** a PATCH reword can still change what the model says, which is why behaviour is tested by evaluation (Lesson 15) and not by the version number. The full rule in the SemVer specification is MAJOR for incompatible changes, MINOR for backward-compatible additions and PATCH for backward-compatible fixes.
+
+### Program 3: canary routing that does not flicker
+
+Sessions are bucketed by a hash, `bucket = SHA-256(salt:session_id) mod 100`, and routed to the candidate when the bucket is below the canary percentage.
+
+```python
+import hashlib, random
+
+def bucket(session_id, salt="review-summary@2.0.0"):
+    """0..99, the same for the same session and salt, spread evenly across sessions."""
+    h = hashlib.sha256(f"{salt}:{session_id}".encode()).digest()
+    return int.from_bytes(h[:4], "big") % 100
+
+def route(session_id, canary_pct):
+    return "green (candidate)" if bucket(session_id) < canary_pct else "blue (current)"
+
+sessions = [f"user-{i}" for i in range(100_000)]
+print("share of 100,000 sessions that land on the candidate")
+for pct in (1, 5, 25, 50):
+    share = sum(bucket(s) < pct for s in sessions) / len(sessions)
+    print(f"  canary_pct={pct:>2}  ->  {share:.3%}")
+
+# Property 1: widening the canary never moves a session back to blue
+at5 = {s for s in sessions if bucket(s) < 5}; at25 = {s for s in sessions if bucket(s) < 25}
+print(f"\nsessions on green at 5% also on green at 25%: {len(at5 & at25)} of {len(at5)}")
+
+# Property 2: stickiness. Ten turns per session, 5% canary: how many sessions see BOTH versions?
+rng = random.Random(0)
+sample = sessions[:20_000]
+mixed_hash = sum(len({route(s, 5) for _ in range(10)}) == 2 for s in sample)
+mixed_coin = sum(len({("g" if rng.random() < 0.05 else "b") for _ in range(10)}) == 2 for s in sample)
+print(f"sessions that see both prompts in 10 turns, hash routing:        {mixed_hash} of {len(sample):,}")
+print(f"sessions that see both prompts in 10 turns, coin flip per turn:  {mixed_coin} of {len(sample):,} ({mixed_coin / len(sample):.1%})")
+
+# Property 3: a different salt reshuffles who is in the canary, so one unlucky group is not always the guinea pig
+other = {s for s in sessions if bucket(s, "review-summary@2.1.0") < 5}
+print(f"overlap of the 5% groups under two salts: {len(at5 & other)} of {len(at5)} (independent groups would overlap about {len(at5) * 0.05:.0f})")
+```
+```text
+share of 100,000 sessions that land on the candidate
+  canary_pct= 1  ->  0.989%
+  canary_pct= 5  ->  4.951%
+  canary_pct=25  ->  24.911%
+  canary_pct=50  ->  49.753%
+
+sessions on green at 5% also on green at 25%: 4951 of 4951
+sessions that see both prompts in 10 turns, hash routing:        0 of 20,000
+sessions that see both prompts in 10 turns, coin flip per turn:  8092 of 20,000 (40.5%)
+overlap of the 5% groups under two salts: 259 of 4951 (independent groups would overlap about 248)
+```
+
+Across 100,000 sessions the shares are 0.989%, 4.951%, 24.911% and 49.753% for settings of 1, 5, 25 and 50, close to the targets and not exactly on them (a hash is a pseudo-random draw, not a quota). **Widening is monotone:** all 4,951 sessions that were in the 5% group are still in the 25% group, so nobody is moved back to the old version while the canary grows. **Sessions are sticky:** over ten turns with a 5% canary, 0 of 20,000 sessions saw both versions with hash routing, against 8,092 of 20,000 (40.5%) with an independent coin flip per turn, which is $1 - 0.95^{10} - 0.05^{10}$. A user whose assistant changes personality between two messages is a bug report. Changing the salt reshuffles who is in the canary: the overlap of the two 5% groups was 259 of 4,951, about what independent groups would give (248).
+
+### Program 4: how long until the alarm fires
+
+```python
+from math import comb
+
+def p_alarm(n, q, k):
+    """Chance that at least k of n canary requests fail when each fails with probability q."""
+    return 1 - sum(comb(n, i) * q**i * (1 - q) ** (n - i) for i in range(k))
+
+def requests_needed(q, k, confidence=0.95):
+    n = k
+    while p_alarm(n, q, k) < confidence:
+        n += 1
+    return n
+
+TRAFFIC, CANARY = 2000, 0.05      # constructed: 2,000 requests an hour, 5% of them on the candidate
+per_hour = TRAFFIC * CANARY
+print(f"canary traffic: {per_hour:.0f} requests an hour. Alarm rule: roll back at 5 parse failures.")
+print(f"{'true failure rate':>18}{'requests for 95% alarm':>24}{'hours at 5% canary':>20}{'hours at 25% canary':>21}")
+for q in (0.50, 0.20, 0.05, 0.01):
+    n = requests_needed(q, 5)
+    print(f"{q:>18.0%}{n:>24}{n / per_hour:>20.1f}{n / (TRAFFIC * 0.25):>21.1f}")
+print(f"\nchance a 1% failure rate stays silent for a whole hour at 5% canary: {1 - p_alarm(int(per_hour), 0.01, 5):.1%}")
+```
+```text
+canary traffic: 100 requests an hour. Alarm rule: roll back at 5 parse failures.
+ true failure rate  requests for 95% alarm  hours at 5% canary  hours at 25% canary
+               50%                      16                 0.2                  0.0
+               20%                      44                 0.4                  0.1
+                5%                     181                 1.8                  0.4
+                1%                     913                 9.1                  1.8
+
+chance a 1% failure rate stays silent for a whole hour at 5% canary: 99.7%
+```
+
+The numbers of the worked example. The second column is the exact binomial tail: the smallest number of canary requests for which 5 or more failures are seen with probability at least 95%. A 50% failure rate is noticed after 16 requests, a 1% rate after 913.
+
+---
+
+## 5. Practical CLI Workflows: Git as the Registry, a Real Inference Log
+
+These ran on this machine on 2026-12-26 with Python 3.13, git, `torch` 2.16.0 (CPU) and `transformers` 5.27.1.
+
+### Step 1: a prompt in git, an edit, a diff, a blame
+
+A throwaway repository (`prompts-repo`) with one bundle file, two commits with fixed dates so the hashes repeat, and two tags. The second commit is a plausible "small" edit: friendlier wording and a longer token budget.
 
 ```bash
-python -c "
-import hashlib
+set -e
+export GIT_AUTHOR_NAME=dev GIT_AUTHOR_EMAIL=dev@example.com GIT_COMMITTER_NAME=dev GIT_COMMITTER_EMAIL=dev@example.com
+export GIT_AUTHOR_DATE="2026-12-01T10:00:00" GIT_COMMITTER_DATE="2026-12-01T10:00:00"
+rm -rf prompts-repo && mkdir prompts-repo && cd prompts-repo && git init -q -b main && git config core.autocrlf false
 
-def validate_contract_and_render(bundle, service_schema_major, supplied_vars):
-    if bundle['schema_major'] != service_schema_major:
-        return False, f'SCHEMA_MISMATCH: bundle major v{bundle[\"schema_major\"]} != service v{service_schema_major}'
-    expected = set(bundle['variables'])
-    provided = set(supplied_vars.keys())
-    missing = sorted(expected - provided)
-    if missing:
-        return False, f'MISSING_VARS: {missing}'
-    rendered = bundle['template']
-    for k, v in supplied_vars.items():
-        rendered = rendered.replace('{{' + k + '}}', str(v))
-    return True, rendered
-
-def resolve_canary_slot(tenant_id, canary_percent):
-    bucket = int(hashlib.sha256(tenant_id.encode('utf-8')).hexdigest()[:8], 16) % 100
-    return 'green' if bucket < canary_percent else 'blue'
-
-v2_bundle = {
-    'semver': '2.1.0',
-    'schema_major': 2,
-    'variables': ['ticket_text', 'account_tier'],
-    'template': 'Tier={{account_tier}} | Body={{ticket_text}}',
+cat > review-summary.json <<'JSON'
+{
+  "semver": "1.0.0",
+  "template": "Summarize this review in one short sentence:\n\n{review}",
+  "model": "Qwen/Qwen2.5-0.5B-Instruct",
+  "params": {"temperature": 0.0, "max_new_tokens": 40}
 }
-v3_breaking = {**v2_bundle, 'semver': '3.0.0', 'schema_major': 3}
+JSON
+git add review-summary.json && git commit -q -m "review-summary 1.0.0" && git tag v1.0.0
+echo "v1.0.0 file digest: sha256:$(sha256sum review-summary.json | cut -c1-16)..."
 
-print('Check v2 valid   :', validate_contract_and_render(v2_bundle, 2, {'ticket_text': 'Refund?', 'account_tier': 'enterprise'}))
-print('Check missing var:', validate_contract_and_render(v2_bundle, 2, {'ticket_text': 'Refund?'}))
-print('Check v3 skew    :', validate_contract_and_render(v3_breaking, 2, {'ticket_text': 'Refund?', 'account_tier': 'enterprise'}))
+# an edit that looks harmless: friendlier wording and a longer answer budget
+sed -i 's/Summarize this review in one short sentence/Please summarize this review warmly in one sentence/; s/"max_new_tokens": 40/"max_new_tokens": 80/; s/"1.0.0"/"1.0.1"/' review-summary.json
+export GIT_AUTHOR_DATE="2026-12-02T10:00:00" GIT_COMMITTER_DATE="2026-12-02T10:00:00"
+git commit -q -am "review-summary 1.0.1: friendlier wording" && git tag v1.0.1
 
-green_hits = sum(resolve_canary_slot(f'tenant_{i}', canary_percent=5) == 'green' for i in range(10000))
-print(f'Canary 5% split across 10,000 tenants: green={green_hits} ({green_hits/100:.2f}%), blue={10000 - green_hits}')
-print('Sticky tenant_42 check:', [resolve_canary_slot('tenant_42', 5) for _ in range(3)])
-"
+echo; echo "--- git log"; git log --oneline --decorate
+echo; echo "--- what changed between the two tags"; git diff v1.0.0 v1.0.1 --stat | tail -1
+git diff v1.0.0 v1.0.1 -U0 | grep '^[+-] '
+echo; echo "--- roll back by pointing at the old tag (no rebuild, the old bytes are still there)"
+git show v1.0.0:review-summary.json | python -c "import json,sys; d=json.load(sys.stdin); print(d['semver'], d['params'])"
+echo; echo "--- who changed the line that sets max_new_tokens, and when"
+n=$(grep -n max_new_tokens review-summary.json | cut -d: -f1)
+git blame -L $n,$n --date=short review-summary.json | cut -c1-70
 ```
-
-**Expected Output:**
-
 ```text
-Check v2 valid   : (True, 'Tier=enterprise | Body=Refund?')
-Check missing var: (False, "MISSING_VARS: ['account_tier']")
-Check v3 skew    : (False, 'SCHEMA_MISMATCH: bundle major v3 != service v2')
-Canary 5% split across 10,000 tenants: green=497 (4.97%), blue=9503
-Sticky tenant_42 check: ['green', 'green', 'green']
+v1.0.0 file digest: sha256:6a3bf27433e863e8...
+
+--- git log
+d38045d (HEAD -> main, tag: v1.0.1) review-summary 1.0.1: friendlier wording
+2da1136 (tag: v1.0.0) review-summary 1.0.0
+
+--- what changed between the two tags
+ 1 file changed, 3 insertions(+), 3 deletions(-)
+-  "semver": "1.0.0",
+-  "template": "Summarize this review in one short sentence:\n\n{review}",
++  "semver": "1.0.1",
++  "template": "Please summarize this review warmly in one sentence:\n\n{review}",
+-  "params": {"temperature": 0.0, "max_new_tokens": 40}
++  "params": {"temperature": 0.0, "max_new_tokens": 80}
+
+--- roll back by pointing at the old tag (no rebuild, the old bytes are still there)
+1.0.0 {'temperature': 0.0, 'max_new_tokens': 40}
+
+--- who changed the line that sets max_new_tokens, and when
+d38045d9 (dev 2026-12-02 5)   "params": {"temperature": 0.0, "max_new_
 ```
 
+The diff is the review artefact. It shows three lines changed in one commit: the wording, the version label and `max_new_tokens` from 40 to 80. A reviewer who only reads prose would approve the wording and miss the budget; the bundle digest changes either way, and `git blame` answers who changed the line that sets the budget and when. Tags are the aliases of this registry: `v1.0.0` still resolves to the same bytes.
+
+### Step 2: roll back, and check you got the same bytes
+
+```bash
+set -e
+cd prompts-repo
+export GIT_AUTHOR_NAME=dev GIT_AUTHOR_EMAIL=dev@example.com GIT_COMMITTER_NAME=dev GIT_COMMITTER_EMAIL=dev@example.com
+export GIT_AUTHOR_DATE="2026-12-03T10:00:00" GIT_COMMITTER_DATE="2026-12-03T10:00:00"
+echo "digest of v1.0.0 as first released : $(git show v1.0.0:review-summary.json | sha256sum | cut -c1-16)"
+git revert --no-edit -n HEAD >/dev/null && git commit -q -m "review-summary: roll back 1.0.1" && git tag v1.0.2
+echo "digest of the file after the revert: $(sha256sum review-summary.json | cut -c1-16)"
+echo; git log --oneline --decorate
+echo; echo "prompt text now live:"; python -c "import json; print(json.load(open('review-summary.json'))['template'].splitlines()[0])"
+echo "semver field now:"; python -c "import json; print(json.load(open('review-summary.json'))['semver'])"
+```
+```text
+digest of v1.0.0 as first released : 6a3bf27433e863e8
+digest of the file after the revert: 6a3bf27433e863e8
+
+70baa59 (HEAD -> main, tag: v1.0.2) review-summary: roll back 1.0.1
+d38045d (tag: v1.0.1) review-summary 1.0.1: friendlier wording
+2da1136 (tag: v1.0.0) review-summary 1.0.0
+
+prompt text now live:
+Summarize this review in one short sentence:
+semver field now:
+1.0.0
+```
+
+The file after the revert has exactly the digest of the file as first released (`6a3bf27433e863e8` both times), so rollback restored the old bundle, not an approximation of it. Note what the revert also did: it put the version label back to `1.0.0`, so now `v1.0.0` and `v1.0.2` point at identical contents. Whether that is acceptable is a policy decision. The alternative, used by registries with aliases, is not to commit a revert at all and move the `production` alias back to the old digest, which keeps history append-only.
+
+### Step 3: the model is part of the version
+
+The weights used in these lessons are cached with the revision they were downloaded at. The revision is a git commit hash on the Hugging Face hub and it goes into the bundle.
+
+```bash
+cd ~/.cache/huggingface/hub/models--Qwen--Qwen2.5-0.5B-Instruct
+echo "refs/main        : $(cat refs/main)"
+echo "snapshot folders : $(ls snapshots)"
+echo "files in it      :"; ls snapshots/* | head -8
+python -c "import json,glob; c=json.load(open(glob.glob('snapshots/*/config.json')[0])); print('config.json      :', c['model_type'], c['num_hidden_layers'], 'layers, hidden', c['hidden_size'])"
+```
+```text
+refs/main        : 7ae557604adf67be50417f59c2c2f167def9a775
+snapshot folders : 7ae557604adf67be50417f59c2c2f167def9a775
+files in it      :
+config.json
+generation_config.json
+merges.txt
+model.safetensors
+tokenizer.json
+tokenizer_config.json
+vocab.json
+config.json      : qwen2 24 layers, hidden 896
+```
+
+### Step 4: an inference log that names the bundle
+
+The program builds three bundles from the same Qwen weights: V1 (the template of Step 1), V2 (the reworded template with a larger token budget), and V1 with the token budget cut to 8. It runs each on 12 constructed reviews, writes one JSON line per inference with the bundle digest, and then queries the log. V1 is run twice to test reproducibility.
+
+```python
+import hashlib, json, time, torch, transformers
+from transformers import AutoTokenizer, AutoModelForCausalLM
+
+MODEL = "Qwen/Qwen2.5-0.5B-Instruct"
+torch.set_num_threads(8)
+tok = AutoTokenizer.from_pretrained(MODEL)
+model = AutoModelForCausalLM.from_pretrained(MODEL, dtype=torch.float32).eval()
+from huggingface_hub import hf_hub_download
+import pathlib
+REVISION = pathlib.Path(hf_hub_download(MODEL, 'config.json')).parent.name     # the cache folder is named by the commit
+print("torch", torch.__version__, "| transformers", transformers.__version__, "| revision", REVISION[:12])
+
+def digest(b): return "sha256:" + hashlib.sha256(json.dumps(b, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()).hexdigest()
+def bundle(semver, template, max_new):
+    return {"name": "review-summary", "semver": semver, "template": template, "system": "You summarize customer reviews.",
+            "model": {"id": MODEL, "revision": REVISION}, "params": {"max_new_tokens": max_new, "do_sample": False}}
+V1 = bundle("1.0.0", "Summarize this review in one short sentence:\n\n{review}", 40)
+V2 = bundle("1.0.1", "Please summarize this review warmly in one sentence:\n\n{review}", 80)
+V1_SHORT = bundle("1.0.0", V1["template"], 8)          # same template, one config value changed
+
+REVIEWS = ["The blender arrived on time and works well, though it is louder than I expected.",
+    "These running shoes fit true to size, but the laces came loose twice on my first run.",
+    "The hotel room was clean and quiet, and the staff helped us find a late dinner.",
+    "My phone case cracked after one week, and the seller took ten days to answer.",
+    "The novel starts slowly but the last third is hard to put down.",
+    "The headphones sound great, and the battery lasted a full week of commuting.",
+    "The desk is sturdy and easy to assemble, but one of the screws was missing.",
+    "Delivery was two days late, though the pasta itself was fresh and tasty.",
+    "The app is simple to use, but it logs me out every few hours.",
+    "The tent kept us dry in a night of heavy rain and packs down small.",
+    "The coffee grinder is quick, but the grounds are uneven and it jams on oily beans.",
+    "The online course explains the ideas well, but the exercises are too easy."]
+
+def run(b, review):
+    msgs = [{"role": "system", "content": b["system"]}, {"role": "user", "content": b["template"].format(review=review)}]
+    ids = tok(tok.apply_chat_template(msgs, tokenize=False, add_generation_prompt=True), return_tensors="pt", add_special_tokens=False)
+    with torch.no_grad():
+        out = model.generate(**ids, max_new_tokens=b["params"]["max_new_tokens"], do_sample=False, pad_token_id=tok.eos_token_id)
+    return tok.decode(out[0, ids["input_ids"].shape[1]:], skip_special_tokens=True).strip()
+
+# One JSON line per inference "span": which exact bundle produced which output
+with open("spans.jsonl", "w", encoding="utf-8") as f:
+    for b in (V1, V2, V1_SHORT, V1):                    # V1 twice: the second pass is the reproducibility check
+        d = digest(b)
+        for i, r in enumerate(REVIEWS):
+            f.write(json.dumps({"bundle": d, "semver": b["semver"], "max_new": b["params"]["max_new_tokens"], "case": i, "output": run(b, r)}) + "\n")
+spans = [json.loads(l) for l in open("spans.jsonl", encoding="utf-8")]
+print(len(spans), "spans written;", len({s["bundle"] for s in spans}), "distinct bundle digests among 4 passes (V1 appears twice)")
+for name, b in (("V1 1.0.0", V1), ("V2 1.0.1", V2), ("V1 with max_new_tokens=8", V1_SHORT)):
+    print(f"  {name:<26}{digest(b)[:23]}")
+
+def outs(b): return [s["output"] for s in spans if s["bundle"] == digest(b)][:12]
+a, a2 = outs(V1), [s["output"] for s in spans[36:48]]
+print(f"\nV1 run twice, identical outputs: {sum(x == y for x, y in zip(a, a2))} of 12")
+words = lambda xs: sum(len(x.split()) for x in xs) / len(xs)
+def ok(x): return len(x.split()) <= 25 and x.endswith(".")
+print(f"{'':<26}{'mean words':>11}{'one sentence <= 25 words, ends in a full stop':>47}")
+for name, b in (("V1 1.0.0", V1), ("V2 1.0.1", V2), ("V1 with max_new_tokens=8", V1_SHORT)):
+    o = outs(b); print(f"{name:<26}{words(o):>11.1f}{sum(map(ok, o)):>47}/12")
+print("\nsame review (case 3), three bundles:")
+for name, b in (("V1", V1), ("V2", V2), ("V1, 8 tokens", V1_SHORT)): print(f"  {name:<13}{outs(b)[3]!r}")
+
+# The log is the answer to "which bundle produced the bad outputs?": group the failing spans by digest.
+print("\nfailing spans (more than 25 words or no full stop), by bundle digest:")
+from collections import defaultdict
+bad = defaultdict(list)
+for s in spans[:36]:                                    # the three distinct bundles, first passes only
+    if not ok(s["output"]): bad[s["bundle"][:23]].append(s["case"])
+for d, cases in bad.items(): print(f"  {d}  {len(cases):>2} spans  cases {cases}")
+```
+```text
+torch 2.16.0+cpu | transformers 5.27.1 | revision 7ae557604adf
+48 spans written; 3 distinct bundle digests among 4 passes (V1 appears twice)
+  V1 1.0.0                  sha256:f526f2982bcc4b3e
+  V2 1.0.1                  sha256:b3d7df6df56ded11
+  V1 with max_new_tokens=8  sha256:e6516767c4d966a1
+
+V1 run twice, identical outputs: 12 of 12
+                           mean words  one sentence <= 25 words, ends in a full stop
+V1 1.0.0                         12.6                                             11/12
+V2 1.0.1                         14.2                                              9/12
+V1 with max_new_tokens=8          7.2                                              0/12
+
+same review (case 3), three bundles:
+  V1           'The phone case broke within a week of purchase, and the seller took 10 days to respond.'
+  V2           "The seller's response was slow and frustrating."
+  V1, 8 tokens 'The phone case broke within a week of'
+
+failing spans (more than 25 words or no full stop), by bundle digest:
+  sha256:f526f2982bcc4b3e   1 spans  cases [5]
+  sha256:b3d7df6df56ded11   3 spans  cases [4, 6, 9]
+  sha256:e6516767c4d966a1  12 spans  cases [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+```
+
+Read it from the top. The model revision is the commit of the cached weights, `7ae557604adf`, the same one Step 3 printed, and it is inside every digest. The three bundles have three digests and the 48 spans (12 cases, four passes) carry them. **V1 run twice gave identical text on 12 of 12 cases**, which is what greedy decoding on one machine promises and says nothing about another machine. The table is the reason to log the digest. V1 passes a simple output check (at most 25 words and a full stop at the end) on 11 of 12, V2 on 9 of 12, and V1 with the token budget cut to 8 on none of 12, because a reply cut at 8 tokens stops in the middle of a sentence. The last block is the query the log exists for: group the failing spans by digest, and the question "which bundle made the bad outputs?" has an answer in a few lines (12 spans for the 8-token bundle, 3 for V2, 1 for V1).
+
+Three cautions go with these numbers. First, the check is crude: the failures of V1 and V2 are all about the end of the reply (a final `!`, or a closing quotation mark), not about its length, and a parser that wants a full stop is a plausible downstream parser but not a universal one. Second, mean length hardly moved (12.6 words for V1, 14.2 for V2): a larger `max_new_tokens` is a ceiling, not a target, so "outputs got longer" can come from the wording and not from the budget, and the digest cannot tell you which edit did it, only that the bundle changed. Third, the one reply printed for case 3 shows a change a length check would never see: V2 dropped the phone case and kept only the seller's slowness. A case in the log also contains a reply that is worse than it looks: for the desk review, V2 wrote that "a few minor issues were resolved", although the review said a screw was missing. That is one reply from a 0.5-billion-parameter model, not a measurement of "warm" prompts, but it is the kind of difference only an evaluation set (Lesson 15) can count.
+
 ---
 
-## 6. Hands-On Exercises & Independent Challenge
+## 6. Going Deeper: What Registries Do, and What They Cannot
 
-### Practical Exercises
+**Registries in practice.** Langfuse's prompt management documentation describes new versions created under the same prompt name, labels such as `production` that pick the version the application fetches, and SDKs that cache prompts client-side so that the application keeps serving the cached prompt if the service is unavailable. MLflow's Prompt Registry describes immutable versions (a version's template cannot be edited, a change is a new version), mutable aliases such as `production` that support rollbacks and A/B tests, and model configuration (model name, temperature, maximum tokens) stored with the prompt. The MLflow page adds the detail that matters for this lesson: that configuration can be updated after the version is created, unlike the template. A registry that lets the parameters change under a fixed version number recreates the problem Program 1 shows, so either hash the configuration into the identity (as the bundle does) or treat configuration changes as new versions.
 
-1. **Detect Undeclared Placeholders at CI Lint Time:** Extend `validate_contract_and_render` with a regex parser (`re.findall(r"\{\{(\w+)\}\}", template)`) so CI rejects any bundle whose template contains placeholders missing from the `variables` manifest list.
-2. **Implement an L1 Stale-While-Revalidate Local Fallback Cache:** Wrap a mock registry fetcher with an in-memory cache (`ttl=60s`) plus a local disk snapshot (`bundle.json`). Simulate a registry HTTP `503` outage and confirm the service continues serving the last verified SHA-256 digest with zero dropped requests.
-3. **Add OpenTelemetry Span Attribution:** Instrument your inference wrapper to emit `prompt.id`, `prompt.semver`, `prompt.sha256`, `prompt.slot` (`blue`/`green`), and `model.pin` attributes on every request log so cost or latency spikes can be grouped by exact bundle digest.
+**Aliases and pinned models.** Providers publish model identifiers that are either dated snapshots or aliases that move. Anthropic's model overview says that every current Claude model ID is a pinned snapshot, including the dateless IDs of the 4.6 generation onwards, and that for older models the alias is a convenience pointer that resolves to a dated ID. Whichever provider you use, record exactly which identifier the request used, check in its documentation whether it can move, and put its retirement date on your calendar: pinning protects you from silent change, and it makes a migration an event you plan, not one that happens to you.
 
-### Independent Challenge
+**Git or a runtime registry.** Prompts in the application repository change with the code that parses them, are reviewed in the same pull request and need no extra service, but a wording fix waits for a deploy. A runtime registry lets product people change text in seconds and shares prompts between services, at the price of schema skew (the prompt starts to need a variable or emit a field before the code is ready) and one more dependency. A workable middle: author in git, publish immutable bundles to the registry through CI, let runtime aliases move only among bundles with the same MAJOR version as the running code (Program 2's check), and cache locally.
 
-Your checkout triage service currently runs `v1.4.0` (`schema_major=1`), which expects flat JSON `{"decision": "approve" | "review"}`. Your ML team wants to deploy `v2.0.0` (`schema_major=2`), adding a required `"confidence": float` field and a new input variable `{{device_fingerprint}}`. Your Kubernetes deployment rolls out pods gradually over 15 minutes (`v1` pods and `v2` pods coexist temporarily).
+**Canonical form.** A digest is only as stable as its byte string. `json.dumps` defaults, spacing, key order, the spelling of numbers (`1` and `1.0`), Unicode escapes and Unicode normalisation forms all change the bytes of a bundle that means the same thing. The lab below shows each of them.
 
-Design a zero-downtime migration plan using immutable SHA-256 bundles and environment aliases so neither old pods nor new pods throw parse or missing-variable errors.
+**Secrets and personal data.** A prompt file is read by many people and logged by many tools. Keep secrets and personal data out of templates and out of logs of rendered prompts, or log the digest and the variables separately with their own retention rules.
 
-<details><summary>Architectural Discussion</summary>
+**What a digest does not give you.** Same digest, same bundle, but not necessarily the same output: sampling above temperature zero, a different inference library or hardware, or a provider-side change behind a stable identifier can change outputs. A digest identifies the *request specification*. Reproducibility of outputs needs deterministic decoding, which step 4 uses, and still holds only on the same stack.
 
-Never flip a single shared `prod` alias from `v1.4.0` to `v2.0.0` while mixed pods are live. Instead:
-1. **Namespace Environment Aliases by Contract Major Version:** Old `v1` pods fetch `prod-v1` (pinned to `v1.4.0`), while new `v2` pods fetch `prod-v2` (pinned to `v2.0.0`) and pass `service_schema_major=2`.
-2. **Pre-Publish `v2.0.0` Before Pod Rollout:** CI builds, evaluates, and publishes the immutable `v2.0.0` SHA-256 bundle and binds `prod-v2` *before* the Kubernetes rolling update starts.
-3. **Rolling Deployment & Dual Attribution:** As `v2` pods scale up (`10% -> 50% -> 100%`), both `v1` and `v2` pods log their exact `prompt_sha256` on every trace. If `v2` shows degraded metrics, Kubernetes rolls back pods cleanly while `v1` pods continue reading `prod-v1` untouched.
+---
 
+## 7. Hands-On Lab: Break the Hash, Roll Back, Choose the Bump
+
+**Goal.** By the end you will have seen which spellings change a digest, restored an old bundle from git byte-for-byte, and chosen version bumps for edits you design.
+
+**Setup.** Standard library and git only.
+
+### Step 1: why canonical form matters
+
+One bundle serialised four ways, then a second construction of the same meaning compared with the first.
+
+```python
+import hashlib, json
+
+bundle = {"template": "Résumé du texte :\n{text}", "params": {"temperature": 0.0, "top_p": 1}, "stop": ["\n\n"]}
+
+def h(raw: bytes): return hashlib.sha256(raw).hexdigest()[:12]
+ways = {
+    "json.dumps defaults":                      json.dumps(bundle).encode(),
+    "json.dumps, keys sorted":                  json.dumps(bundle, sort_keys=True).encode(),
+    "sorted, compact separators":               json.dumps(bundle, sort_keys=True, separators=(",", ":")).encode(),
+    "sorted, compact, ensure_ascii=False":      json.dumps(bundle, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8"),
+}
+for name, raw in ways.items(): print(f"{name:<40}{len(raw):>4} bytes   {h(raw)}")
+
+# Two programs that mean the same bundle but build it in different ways
+b2 = {"stop": ["\n\n"], "params": {"top_p": 1.0, "temperature": 0}, "template": "Re\u0301sume\u0301 du texte :\n{text}"}
+print()
+canon = lambda b: json.dumps(b, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+print("same meaning, other construction (1.0 vs 1, 0 vs 0.0, e + combining accent):", h(canon(bundle)), "vs", h(canon(b2)))
+import unicodedata
+b2["template"] = unicodedata.normalize("NFC", b2["template"])
+print("after NFC normalisation of the text only:                                  ", h(canon(bundle)), "vs", h(canon(b2)))
+b2["params"] = {"top_p": 1, "temperature": 0.0}
+print("after also writing the numbers one way (top_p 1, temperature 0.0):         ", h(canon(bundle)), "vs", h(canon(b2)))
+```
+```text
+json.dumps defaults                      113 bytes   e9f771783801
+json.dumps, keys sorted                  113 bytes   b48dbee52ce7
+sorted, compact separators               105 bytes   e7b11920cf79
+sorted, compact, ensure_ascii=False       97 bytes   83cff0e26719
+
+same meaning, other construction (1.0 vs 1, 0 vs 0.0, e + combining accent): 83cff0e26719 vs c48ffead4eac
+after NFC normalisation of the text only:                                   83cff0e26719 vs bc4199126e11
+after also writing the numbers one way (top_p 1, temperature 0.0):          83cff0e26719 vs 83cff0e26719
+```
+
+Four ways of serialising the same dictionary give four digests (and 97 to 113 bytes). In the second half, the "other construction" differs from the first in three ways at once: `top_p` written 1.0 against 1 and `temperature` 0 against 0.0, and an accented letter written as a base letter plus a combining accent against one precomposed character. Normalising the text alone leaves the digests different; normalising the number spelling as well makes them equal.
+
+### Change one thing and predict
+
+Before you read the last two lines of the output, **predict** which of the two normalisations (the Unicode form of the text, or the number spelling) is enough on its own to make the digests equal.
+
+<details>
+<summary>Answer</summary>
+
+Neither alone. After NFC normalisation of the text the digests still differ (`83cff0e26719` against `bc4199126e11`), because the numbers are still spelled differently, and only when the numbers are written the same way do the two bundles hash equally. Canonicalisation has to cover every difference of spelling in the bundle. A common design is to canonicalise explicitly (parse numbers into one type, normalise text to NFC) before hashing, and to test it with a pair like this one.
+</details>
+
+### Step 2: roll back
+
+Run `git_registry.sh` and then `lab_rollback.sh` from Section 5 in an empty folder. Then undo the rollback on paper: which tag would you move, and what would the log say? Try an alias file (`production` containing a digest) in place of the revert and compare what the history looks like.
+
+### Step 3: choose the bump
+
+For each edit below, say which bump Program 2 would give and whether the running code (MAJOR 1) would accept it: (a) change `Summarize` to `Briefly summarize`; (b) add an optional output field `language`; (c) rename the template variable `{review}` to `{text}`; (d) change the output field `summary` to `abstract`. Write each as a bundle in `contract.py` and run it.
+
+### Stretch
+
+Design an alias scheme with `staging`, `canary` and `production` that guarantees an alias can only move to a bundle that passed the evaluation gate of Lesson 15 and has the running MAJOR version. Write the check as a function and the three tests that would fail if someone bypassed it. No solution is given.
+
+### What you should have noticed
+
+The identity of a prompt version is a property of bytes you chose to canonicalise, not of the words. Spelling differences are cheap to introduce and expensive to find. A rollback is only as good as the immutability of what you roll back to.
+
+---
+
+## 8. Operational Validation Checkpoints
+
+Three situations a practitioner meets, with the check to run. None is an incident report.
+
+<details>
+<summary><b>Checkpoint 1: Outputs got longer and a parser downstream fails.</b></summary>
+
+**Situation.** Nobody remembers changing the model. The prompt text in the dashboard looks the same as last week.
+
+**Question.** What do you check?
+
+**Answer.** Look up the digest on the failing inference records and on records from last week. If they differ, diff the two bundles (Step 1's `git diff` is the model): parameters and schema count as much as text. If the digest is the same, the change is below the bundle: the model behind the identifier, the library, or the input data. Compare the recorded model revision, replay a stored input at temperature 0 against the pinned bundle (Step 4 shows what an identical replay looks like) and see whether the output matches the logged one.
+</details>
+
+<details>
+<summary><b>Checkpoint 2: The provider announces a model retirement.</b></summary>
+
+**Situation.** The model identifier in your bundle will stop working on a date six months out.
+
+**Question.** What does the bundle process give you, and what do you still have to do?
+
+**Answer.** You know every bundle that names the identifier (a query over the registry), and you can create candidate bundles with the new model and run them through the same evaluation gate and canary as any prompt change. You still have to evaluate: a new model can change behaviour on the same text, so the candidate must beat or match the old one on your held-out set and per slice (Lesson 15). Schedule it before the date, not on it.
+</details>
+
+<details>
+<summary><b>Checkpoint 3: The canary shows no errors for two days.</b></summary>
+
+**Situation.** A candidate bundle has served 5% of traffic for two days with no alarm and the team wants to promote it.
+
+**Question.** Does a quiet canary prove it is safe?
+
+**Answer.** Only against failures the alarm can see and the traffic size can reveal. Program 4: a 1% failure rate needs about 913 canary requests to reach 5 failures with 95% probability, so a low-traffic canary can miss it entirely, and a quality drop that is not a parse error never trips a parse alarm. Check the number of canary requests actually served, run the offline evaluation on the candidate's digest, and compare per-slice results before widening.
 </details>
 
 ---
 
-## 7. Common Mistakes & Troubleshooting
+## Key takeaways
 
-- **Using unpinned rolling model names inside versioned prompts:** Recording `"model": "gpt-4o"` instead of `"model": "gpt-4o-2024-08-06"` allows vendor model updates to silently shift behavior without changing your prompt hash. Pin dated snapshots everywhere in production.
-- **Letting non-canonical JSON key order break SHA-256 reproducibility:** Computing hashes on raw Python dicts or unsorted YAML produces different digests across machines. Always serialize using canonical sorted keys, UTF-8 encoding, and deterministic separators (`(",", ":")`).
-- **Fetching remote prompts synchronously on every inference call without local fallback:** Making a blocking network hop to a prompt registry per user request adds tail latency and creates a single point of failure. Keep an in-memory TTL cache backed by a local baked fallback bundle inside the container image.
-- **Using `random.random() < 0.05` for canary routing:** Per-request coin flips bounce a single multi-turn user between old and new prompts mid-conversation, corrupting UX and confusing A/B telemetry. Always use consistent hashing keyed on `tenant_id` or `conversation_id`.
+- **What belongs in a prompt version?** The template, the model identifier and revision, the decoding parameters and the input and output schemas, because each can change behaviour on its own.
+- **How do I identify a version?** By the SHA-256 of the canonical JSON of the whole bundle: sorted keys, compact separators, UTF-8. Key order does not change it, and 7 of the 8 edits tried did (the eighth was key order).
+- **Why not hash the template text only?** It misses 5 of 8 edits: temperature, token limit, model revision, output schema and version label.
+- **What does SemVer mean for a prompt?** MAJOR for a change the running code cannot accept (a new variable, a dropped output field), MINOR for a backward-compatible addition, PATCH for a reword; it describes the contract, not behaviour, so it never replaces evaluation.
+- **How should traffic be split?** By hashing the session id: 0 of 20,000 sessions saw both versions in ten turns, against 40.5% with a coin flip per turn, and widening from 5% to 25% kept all 4,951 sessions of the first group.
+- **How big must a canary be?** To see 5 failures with 95% probability, 913 requests for a 1% failure rate, 181 for 5%, 44 for 20% and 16 for 50%; a 1% defect stays silent through an hour at 100 canary requests with 99.7% probability.
+- **How do I roll back?** Move the alias to the old digest, or revert in git; a revert restored the file with the same digest as the original release, and the old bundle must never have been edited in place.
+- **What goes in the log?** The digest on every inference record, so that outputs, failures and rollbacks can be tied to the exact bundle.
 
----
+## Glossary: terms in one line
 
-## 8. Operational Validation Checkpoints & Checkpoint Quiz
-
-### Operational Validation Checkpoints
-
-<details><summary><strong>Checkpoint 1: Auditing what belongs inside a Prompt Bundle hash</strong></summary>
-
-A team computes SHA-256 strictly over their Jinja prompt template file (`system.j2`), storing `temperature=0.0` and `model=gpt-4o-2024-08-06` separately in an unversioned environment variable. Last night `temperature` was bumped to `0.5` for debugging and left there, causing JSON syntax glitches. Why did their versioning scheme fail to flag it?
-
-**Validation:** Because a prompt's behavior is defined jointly by template wording, model snapshot, decoding hyperparameters, and schemas. By excluding `temperature` and `model_pin` from the content-addressed manifest, the bundle SHA-256 stayed identical even though output entropy shifted dramatically. All inference parameters must live inside the canonical hashed bundle.
-
-</details>
-
-<details><summary><strong>Checkpoint 2: Preventing schema skew in a decoupled runtime registry</strong></summary>
-
-Product managers want the ability to tweak prompt phrasing instantly via a UI without waiting for backend deploys, while engineers fear breaking production JSON parsers. How do you satisfy both requirements safely?
-
-**Validation:** Enforce **SemVer Major Contract Coupling** plus an automated **CI/Registry Smoke Gate**. Allow runtime UI/pointer swaps *only* within the active `schema_major` version (`v2.1.0 -> v2.1.1`) after an automated runner verifies all required `{{variables}}` remain intact and 100% of canary fixture outputs parse cleanly against the `V2` JSON schema. Changes adding variables or altering output keys require bumping `schema_major` (`v3.0.0`), decoupled onto a separate `prod-v3` alias until matching code ships.
-
-</details>
-
-<details><summary><strong>Checkpoint 3: Designing an instant-rollback canary rollout</strong></summary>
-
-You deploy `v2.3.0` (`sha256:fa7ba3d3...`) to `5%` canary traffic. Ten minutes later, OpenTelemetry shows JSON validation failures jumping from `0.02%` to `3.4%` exclusively on `sha256:fa7ba3d3...`. What happens next?
-
-**Validation:** Because traffic is split via an atomic alias pointer (`prod-green -> sha256:fa7ba3d3...` vs. `prod-blue -> sha256:6abc16a4...`) and every span tags `prompt_sha256`, the automated rollback controller (or on-call engineer) sets `canary_percent=0` or repoints `prod-green` back to `sha256:6abc16a4...`. Existing L1 caches refresh within their short TTL (or immediate pub/sub invalidation), restoring `100%` blue traffic in seconds while preserving the broken digest offline for root-cause post-mortem.
-
-</details>
-
-### Checkpoint Quiz
-
-1. Name at least four fields besides template prose that must be included inside an immutable Prompt Bundle's SHA-256 manifest.
-2. What failure mode does **schema skew** describe in decoupled runtime prompt registries?
-3. Why does consistent-hash canary routing (`SHA256(tenant_id) % 100`) outperform `random.random()` for multi-turn GenAI APIs?
-4. What happens if an application SDK fetches prompts over HTTP on every request without an L1 cache or baked container fallback?
-5. When is **Pure GitOps** preferable to a **Decoupled Runtime Prompt Registry**?
-
-<details><summary>Answers</summary>
-
-1. Pinned model snapshot ID, decoding hyperparameters (`temperature`, `top_p`, `max_tokens`, `seed`), declared input `variables` schema, and output/tool JSON schemas (plus `semver` / `schema_major`).
-2. Schema skew occurs when a dynamically updated prompt begins expecting new input placeholders or emitting altered output keys before running application pods have deployed matching code/parsers, crashing requests at runtime.
-3. Consistent hashing pins each tenant or session deterministically to `blue` or `green`, preventing jarring persona shifts mid-conversation and keeping A/B user cohorts clean for evaluation.
-4. Every LLM call incurs added registry network latency, and any temporary outage or rate limit on the prompt registry immediately takes down the production GenAI application.
-5. In regulated fintech, healthcare, or high-security backends where prompts are tightly coupled to tool code/schemas, every wording tweak requires strict code review and audit trails, and minimizing external runtime dependencies outweighs instant PM copy edits.
-
-</details>
+- **bundle**: template, model, parameters and schemas that together define one prompt version.
+- **content-addressed**: identified by a hash of its content, so the same name always means the same bytes.
+- **canonical JSON**: a fixed serialisation (sorted keys, compact separators, one number spelling) that gives one byte string per meaning.
+- **alias**: a movable name such as `production` that points at an immutable version.
+- **SemVer**: MAJOR.MINOR.PATCH numbering whose parts signal compatibility.
+- **canary**: sending a small, fixed share of sessions to a candidate before everyone.
+- **sticky routing**: choosing the version from a hash of the session so one session always sees the same one.
+- **schema skew**: the prompt and the code that parses its output evolving out of step.
+- **pinned model**: a model identifier that always means one snapshot.
+- **span**: one logged inference with its inputs, outputs and the bundle digest.
 
 ---
 
 ## Further Reading & Sources
 
-- [OpenAI Platform Docs: Prompt Engineering Guide](https://platform.openai.com/docs/guides/prompt-engineering) - guidance on managing prompts as versioned application code paired with typed schemas and evaluations.
-- [Anthropic Docs: Prompting Best Practices](https://docs.anthropic.com/en/docs/build-with-claude/prompt-engineering/claude-prompting-best-practices) - structured prompt architecture and separation of concerns across system, context, and output templates.
-- [Langfuse Docs: Prompt Management](https://langfuse.com/docs/prompts/overview) - practical decoupled prompt registry pattern with immutable version numbers, environment labels, and SDK local caching.
-- [Promptfoo Docs: External Prompt Management Integrations](https://www.promptfoo.dev/docs/configuration/prompts/#external-prompt-management-systems) - connecting Git/CI evaluation pipelines directly to versioned prompt registries.
+All of these were opened for this lesson (on 2026-12-26).
+
+- [Semantic Versioning 2.0.0](https://semver.org/) - the MAJOR, MINOR and PATCH rule.
+- [Langfuse: prompt management](https://langfuse.com/docs/prompt-management/get-started) - versions, labels, client-side caching.
+- [MLflow Prompt Registry](https://mlflow.org/docs/latest/genai/prompt-registry/) - immutable versions, aliases and stored model configuration.
+- [Models overview (Anthropic documentation)](https://platform.claude.com/docs/en/about-claude/models/overview) - pinned snapshots and aliases, retirement dates.
+- Model used: [Qwen/Qwen2.5-0.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct).
+
+---
 
 ## Next
 
-[Module 15: Prompt Evaluation and Iteration](../15-prompt-evaluation-and-iteration/README.md)
+Continue to **[15-prompt-evaluation-and-iteration](../15-prompt-evaluation-and-iteration/README.md)** to decide, with numbers, whether a new bundle deserves a canary at all.
