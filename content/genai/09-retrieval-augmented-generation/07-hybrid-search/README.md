@@ -1,814 +1,770 @@
-# Module 07: Hybrid Search
+# Hybrid Search
 
-> **Prerequisites:** [Module 05: The Retrieval Step](../05-the-retrieval-step/README.md), [Module 06: Keyword Search and BM25](../06-keyword-search-and-bm25/README.md), [Track 08, Module 03: Cosine Similarity and Distance Metrics](../../08-embeddings-and-vector-databases/03-cosine-similarity-and-distance-metrics/README.md), and [Track 08, Module 16: Metadata Filtering and Hybrid Queries](../../08-embeddings-and-vector-databases/16-metadata-filtering-and-hybrid-queries/README.md).  
-> **Estimated Reading Time:** 30 minutes  
-> **Target Audience:** AI Backend Engineers, Search Platform Architects, Retrieval Quality Engineers
+> **Difficulty**: Intermediate | **Estimated Time**: 75m | **Hands-On**: Mandatory
 
 > [!TIP]
-> **The Golden Rule of Hybrid Search:** Fuse dense semantic search and sparse BM25 using **Reciprocal Rank Fusion (RRF)** ($k=60$) over generously pre-filtered candidate pools ($K_{\text{fetch}} \ge 50$ per leg), **never** raw score addition or uncalibrated per-query Min-Max normalization. Keep raw dense/BM25 confidence signals alongside the rank-fused score so an out-of-domain query is never promoted solely because its rank happened to be `#1`.
+> **The Golden Rule of Hybrid Search:**
+> **Run the keyword search and the embedding search side by side, merge the two ranked lists, and measure the merge on your own questions. Reciprocal rank fusion needs no tuning and already beats either list alone. A weighted sum of normalised scores did better in the run below, but only after you tune one number on labelled queries, and it can still lose an exact match that a leg got right.** The merge function is ten lines. What matters is which candidates each leg contributes, how deep each list is, and whether a leg that fails or times out takes the whole search with it.
 
 ---
 
-## Why This Matters
+After this lesson you can say why a keyword score and a cosine score cannot be added directly, compute reciprocal rank fusion and a convex combination of normalised scores by hand, run both on a real benchmark and read the table (hybrid against BM25 against a small embedding model, with the constant `k`, the depth of the lists and the weight `alpha` varied), split the queries into those each leg finds, find which kinds of query fusion fixes and which it loses, and build a two-leg search that still answers when one leg is slow. The data are the BEIR **SciFact** benchmark (5,183 abstracts, 300 test claims and 809 training claims with relevance judgements) and the Brindle Cloud documents of Lesson 01. Every number was produced on this machine on 2026-12-26.
 
-Every enterprise query distribution sits on a spectrum between pure conceptual paraphrasing and surgical identifier lookup:
-- A user typing `"how do I prevent containers from getting killed when memory spikes?"` needs **dense semantic search** to match `"cgroup memory limit tuning and OOMKill mitigation"` even with zero overlapping keywords.
-- A user typing `"exit code 137 SKU-9940-X2 ERR_502_GATEWAY"` needs **BM25 lexical search** because bi-encoders collapse rare codes into blurry embedding neighborhoods.
+## 1. The question this lesson answers
 
-Neither retriever alone maximizes Recall@$K$. **Hybrid search** runs both modalities in parallel against identical ACL pre-filters and merges their ranked lists. Yet naive score fusion causes subtle ranking regressions: adding raw cosine similarity (`[0.65, 0.92]`) to unbounded BM25 scores (`[0, 35.0+]`) lets lexical scores crush semantic winners, while naive per-query Min-Max normalization stretches weak `0.21–0.24` semantic noise straight up to `1.00`, drowning out exact error-code hits.
+Lesson 06 ended with two retrievers that disagree. On 300 SciFact claims BM25 and an embedding model each found a relevant abstract in the top 10 for about 80% of the claims, and they were not the same 80%: 25 claims were found by BM25 only, 23 by the embedding model only, 217 by both, 35 by neither. A system that runs both and merges the lists has the chance to get 265 of them. How much of that chance does it keep, how should the two lists be merged when one scores 28.5 and the other 0.63, what do the settings of the merge change, and what does the system do on the day one of the two legs is down?
 
 ---
 
-## 1. Visual Mental Models & Hybrid Fusion Mechanics
+## 2. Visual Mental Models: Two Legs and One Merge
 
-### Concurrent ACL-Scoped Dual-Leg Architecture
-
-In production, hybrid search executes dense ANN and sparse BM25 **concurrently** with strict per-leg deadlines and identical security predicates pushed into *both* engines prior to fusion:
-
-**Step 1: Parallel Pre-Filtered Retrieval Legs**
+### The shape of a hybrid search
 
 ```mermaid
 flowchart TD
-    Query["Query + Verified Tenant ACL"] --> FanOut{"Parallel Fan-Out (Shared SLA)"}
-    FanOut --> Embed["Dense: E_q(q) -> HNSW (Top-60, >= tau_min)"]
-    FanOut --> Tok["Sparse: Code-Safe Tok -> BM25 (Top-60)"]
+    Q["Query"] --> K["Keyword leg: BM25 top n"]
+    Q --> E["Embedding leg: nearest top n"]
+    K --> M["Merge: fuse the two lists"]
+    E --> M
+    M --> R["One ranked list for the next stage"]
 ```
 
-**Step 2: Graceful Fusion & Rerank Gate**
+The two legs read the same question and know nothing of each other. Each returns its own top `n` (the *depth*), with its own scores. The merge is the only place they meet, so it is the only place where a design choice can combine their strengths or lose one of them. Filters (tenant, language, date) must be applied inside each leg, before its top `n` is cut; filtering the merged list leaves fewer than `n` results when the filter removes most of them.
+
+### Two ways to merge: by rank or by score
 
 ```mermaid
 flowchart TD
-    DList["Dense List + Max Cosine"] -->|Timeout fallback| Fusion["RRF (k=60) + Confidence Metadata"]
-    SList["BM25 List + Max BM25"] -->|Timeout fallback| Fusion
-    Fusion --> TopN["Top-40 Fused -> Cross-Encoder Gate"]
+    L["Ranked list with scores per leg"] --> A["By rank: use only the position"]
+    L --> B["By score: rescale, then take a weighted sum"]
+    A --> C["Reciprocal rank fusion: sum of 1 over k plus rank"]
+    B --> D["Convex combination: alpha times dense plus 1 minus alpha times keyword"]
 ```
 
-Notice two critical architectural invariants in this diagram:
-1. **Identical Pre-Filter Pushdown in Every Leg:** Just like Qdrant's per-`Prefetch` filter model, ACL filters (`tenant_id`, `role_ids`) MUST execute inside *both* the dense and sparse legs independently—never once *after* fusion, which re-introduces $p \times k$ starvation.
-2. **Graceful Single-Leg Degradation:** Wrapping each leg in an independent deadline (`timeout <= 120 ms`) allows the coordinator to degrade smoothly to single-modality retrieval (`BM25-only` or `Dense-only`) with a telemetry warning rather than failing the user's request if one backend spikes.
+**Reciprocal rank fusion (RRF)** discards the scores and uses only the position. Each list gives a document $\frac{1}{k+\text{rank}}$, and a document's score is the sum over the lists it appears in:
 
-### Why Linear Score Fusion Breaks: Scale Mismatch vs. Noise Amplification
+$$\text{RRF}(d)=\sum_{\text{lists } L}\frac{1}{k+\text{rank}_L(d)}$$
 
-Consider the tempting naive formula for **Linear Combination**:
+Cormack, Clarke and Büttcher introduced it in 2009 with $k=60$, "fixed during a pilot investigation and not altered during subsequent validation". Their reasoning for the form: highly ranked documents matter more, but "the importance of lower-ranked documents does not vanish" as it would under an exponential, and the constant "mitigates the impact of high rankings by outlier systems". A document missing from a list simply gets nothing from it.
 
-$$S_{\text{linear}}(d) = \alpha \cdot S_{\text{dense}}(d) + (1 - \alpha) \cdot S_{\text{BM25}}(d)$$
+**Convex combination** keeps the scores, which carry information RRF throws away (a BM25 score of 116 against 9 says "this is the match" far more loudly than "rank 1 against rank 2"). The scores live on different scales, so each list is first rescaled, most simply by **min-max** to $[0,1]$ using its own lowest and highest score, or by **z-score**, and then $\alpha\cdot\text{dense}+(1-\alpha)\cdot\text{keyword}$ is computed. A document missing from a list takes that list's lowest value.
 
-This formula breaks along two orthogonal axes:
+### Why the raw scores cannot simply be added
 
-1. **Unbounded Raw Scale Hijack:** Cosine similarity for normalized bi-encoders lives in $[-1, 1]$ (with relevant chunks tightly clustered inside `[0.72, 0.91]`, span $\approx 0.19$). Okapi BM25 has **no upper bound** (`[0, +\infty)`, routinely reaching `15.0–35.0` on multi-term rare queries). Even with $\alpha = 0.5$, a keyword-stuffed wrong document (`cosine = 0.36`, `BM25 = 18.5` $\rightarrow$ `9.43`) easily crushes the true conceptual answer (`cosine = 0.91`, `BM25 = 6.4` $\rightarrow$ `3.655`).
-2. **Per-Query Min-Max Noise Amplification:** Computing $s_{\text{norm}} = \frac{s - s_{\min}}{s_{\max} - s_{\min}}$ per query prevents raw scale blowout—at a devastating cost. When an exact error-code query fails in dense space and returns garbage candidates clustered at `[0.21, 0.23, 0.24]`, Min-Max stretches `0.24` $\rightarrow$ **`1.00`**! Combined with $\alpha = 0.6$, `junk_1` scores `0.60`, beating a real `BM25 = 18.4` exact hit that only existed in sparse results (`(1 - 0.6) * 1.0 = 0.40`).
+On the 300 SciFact test claims the top BM25 score ranges from 8.81 to 116.81 with a median of 28.51; the top cosine similarity of the embedding model ranges from 0.33 to 0.88 with a median of 0.63 (Section 5, Step 2). Add them and BM25 decides everything; the embedding leg is a rounding error. BM25 scores also depend on the length of the query (more terms, more to sum), and a cosine on the model, so neither is comparable between queries. That is the reason for rescaling per query, and also the reason the rescaling can go wrong, as the worked example shows.
 
-### Reciprocal Rank Fusion (Cormack et al., SIGIR 2009)
-
-In *Reciprocal Rank Fusion outperforms Condorcet and individual Rank Learning Methods*, Cormack, Clarke, and Buettcher introduced **RRF**, a strictly rank-based fusion rule requiring zero score calibration across incompatible engines:
-
-$$\text{RRF}(d) = \sum_{r \in R} \frac{w_r}{k + \text{rank}_r(d)}$$
-
-where $R$ is the set of active retrieval engines (e.g., `dense`, `sparse`), $\text{rank}_r(d) \in \{1, 2, \dots, K_r\}$ is document $d$'s 1-indexed position in engine $r$'s returned list, $w_r$ is an optional modality weight ($w_r = 1.0$ in standard unweighted RRF), and **$k = 60$** is the smoothing constant. If $d$ is absent from engine $r$'s top-$K_r$ list, engine $r$ contributes `0`.
-
-#### Why $k = 60$? Mathematical Intuition
-
-Look at how $k$ controls the trade-off between **top-rank elitism** and **multi-engine consensus**:
-- If $k = 1$: Rank 1 earns $\frac{1}{2} = 0.500$, Rank 2 earns $0.333$, and Rank 3 earns $0.250$. A consensus document sitting at `(rank 4, rank 4)` scores $\frac{2}{5} = 0.400$—*losing* to a single-modality Rank 1 outlier (`0.500`).
-- With **$k = 60$**: Rank 1 earns $\frac{1}{61} \approx 0.01639$ and Rank 2 earns $\frac{1}{62} \approx 0.01613$ (`1.6%` separation). Any document appearing in **both** engines anywhere up to `(rank 61, rank 61)` ($\frac{2}{121} \approx 0.01653 > 0.01639$) beats a single-engine Rank 1 outlier, while `(rank 4, rank 4)` earns `0.03125`—nearly **`2x`** any single-modality hit!
-
-#### Two Subtle Production RRF Gotchas
-
-1. **Pre-RRF Noise Gating & Post-RRF Score Compression:** Because RRF discards raw score magnitudes, `junk_1` at dense rank #1 (`cosine = 0.24`) earns the exact same `1/61 = 0.01639` contribution as a `0.94` exact match! Always apply a lightweight dense floor (`cosine >= tau_min_dense`) *before* feeding dense candidates into RRF, and preserve `max_raw_dense` and `max_raw_bm25` for downstream abstention checks (never threshold raw RRF scores directly for OOD detection!).
-2. **Candidate Truncation Bias (`K_fetch` Too Small):** Fetching only `top_k = 5` from each engine before RRF starves consensus candidates sitting at rank 8–15 in one leg. Fetch **$K_{\text{fetch}} \ge 40\text{–}100$** per leg prior to RRF, then slice to your downstream budget.
-
-### When Calibrated Convex Combination Beats RRF
-
-Bruch, Gai, and Ingber (*An Analysis of Fusion Functions for Hybrid Retrieval*, `arXiv:2210.11934`) showed that **Convex Combination (CC)** using **Distribution-Based Score Fusion (DBSF)** ($\mu \pm 3\sigma$ or theoretical min-max bounds like $\frac{s + 1}{2}$ for cosine and bounded saturation/corpus stats for BM25) can outperform RRF on Recall/NDCG **when you possess in-domain labeled eval queries to tune $\alpha$** and your raw score distributions are stable. Without labeled tuning data—or across diverse multi-tenant corpora—RRF (`k = 60`) remains the safest, tuning-free production baseline.
-
----
-
-## 2. Systematic Reference & Comparison Matrix
-
-### Hybrid Score Fusion Methods Compared
-
-| Fusion Method | Formula / Normalization | Needs Labeled Tuning? | Resistant to Noise Amplification? | Preserves Absolute Confidence? | Production Verdict |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **Raw Linear Sum** | $\alpha s_d + (1-\alpha) s_b$ | Yes | **Broken** (BM25 scale dominates cosine `20x`) | Yes | **Never use** |
-| **Per-Query Min-Max** | $\frac{s - \min(s)}{\max(s) - \min(s)}$ then $\alpha$-sum | Yes | **Broken** (stretches `0.21..0.24` noise to `1.0`) | **Destroyed** (always maps top to `1.0`) | **Avoid** in zero-shot / exact-ID search |
-| **DBSF ($\mu \pm 3\sigma$)** | $\text{clamp}\left(\frac{s - (\mu - 3\sigma)}{6\sigma}, 0, 1\right)$ | Moderate ($\alpha$ weight) | Moderate (better than min-max; sensitive if query pool is tiny) | Partial | Strong managed default (e.g., Qdrant DBSF) |
-| **Calibrated Convex Combination (CC)** | Theoretical fixed bounds + tuned $\alpha$ | **Required** ($\alpha$ per domain) | High (bounded without stretching) | Yes | Best ceiling **if** you maintain domain eval labels |
-| **Confidence-Gated RRF ($k=60$)** | Filter `s_d >= tau_floor`, sum $\frac{w_r}{60 + \text{rank}_r}$ | **No** (robust out-of-the-box) | **High** (rank-invariant + floor-gated) | Rank-only (track raw max separately) | **Default Production Standard** (esp. before reranker) |
-
----
-
-## 3. Production War Story Post-Mortem: The Min-Max Noise Amplifier Outage
-
-| Field | Incident Details |
-| :--- | :--- |
-| **Severity** | **SEV-2** (Exact Part-Number Search Quality Regression Across Customer Support Portal) |
-| **Detection / Resolution Time** | Detected 36 hours post-migration via support-search abandonment metrics / Mitigated in 2 hours |
-| **Impact** | Exact SKU and error-code lookups failed **41%** of top-3 clicks because Min-Max stretched irrelevant dense results to `1.0` |
-
-### What Happened
-
-A hardware support portal replaced pure Elasticsearch BM25 with a "Hybrid Search" service built in Python, combining a dense HNSW endpoint and Elasticsearch BM25 using per-query Min-Max normalization (`alpha = 0.65` dense, `0.35` BM25) over `top_k = 10` results per leg.
-
-Immediately after rollout, customers searching for exact SKUs (`"USB-C-992-PRO"`) and diagnostic codes (`"ERR_E42_CRC"`) saw generic installation guides outranking the exact troubleshooting manual—even though BM25 scored the manual `18.4` (`rank #1` in Elasticsearch)!
+### What the system does when a leg fails
 
 ```mermaid
-sequenceDiagram
-    autonumber
-    actor Customer as User
-    participant API as Hybrid API
-    participant Engines as HNSW & BM25
-
-    Customer->>API: Search ERR_E42_CRC
-    API->>Engines: Parallel HNSW + BM25 (top-10)
-    Engines-->>API: Dense [0.21..0.24], Sparse 18.4
-    Note over API: Min-Max stretches 0.24 -> 1.00<br/>junk_1 (0.65) beats manual (0.35)!
-    API-->>Customer: Unrelated guide at Rank #1
+flowchart TD
+    Q["Query"] --> S["Start both legs at once"]
+    S --> W["Wait up to the deadline"]
+    W --> Y{"Which legs answered"}
+    Y -- "both" --> F["Fuse both lists"]
+    Y -- "one" --> O["Use that list alone and record the fallback"]
+    Y -- "none" --> X["Return an error or a cached answer"]
 ```
 
-### Root Cause Analysis
-
-1. **Per-query Min-Max noise amplification:** Because the embedding model had no geometric intuition for `"ERR_E42_CRC"`, all 10 dense hits were low-confidence noise (`0.21` to `0.24`). Min-Max normalized `0.24` to `1.00`, giving `junk_1` a fused score of `0.65 * 1.00 = 0.65`, beating the true manual whose sparse contribution was capped at `0.35 * 1.00 = 0.35` because it did not appear in dense's top-10!
-2. **Tiny pre-fusion fetch (`top_k = 10`):** Truncating both engines at `10` prevented weaker semantic hits at rank 15–40 from participating in consensus overlap.
-
-### The Fix & Architectural Hardening
-
-- **Replaced Min-Max with Confidence-Gated RRF ($k=60$):** Raised pre-fusion depth to `K_fetch = 60` per leg, dropped dense candidates below the noise floor (`cosine < 0.40`) before rank assignment, and fused via Cormack RRF (`k=60`).
-- **Dual-Signal Confidence Preservation:** Preserved `max_dense` and `max_bm25` on the hybrid response metadata and routed fused top-40 candidates into a Cross-Encoder reranker (Module 09), pushing exact-code MRR@3 from `0.54` to `0.94`.
+Two legs are two dependencies. A hybrid that waits for both has the latency of the slower and the availability of the product of the two. The deadline and the fallback are part of the design, not an afterthought, and Section 4 measures a bug that breaks the deadline in a way that looks correct.
 
 ---
 
-## 4. Multi-Language Production Implementation: Concurrent Hybrid RRF Engine with Graceful Degradation
+## 3. Worked Example: Five Chunks and One Query
 
-The following four modules implement a concurrent **Hybrid Search Coordinator** in **Go**, **TypeScript**, **Python**, and **C#** featuring:
-1. Parallel execution of dense and sparse engines under a shared deadline.
-2. Graceful single-leg fallback (returns single-modality ranked hits + telemetry `DegradedLegs` instead of HTTP 500 on partial timeout).
-3. Confidence-gated **Cormack RRF (`k = 60`)** with deterministic tie-breaking and preserved raw max confidence metrics.
+> [!NOTE]
+> **A constructed scenario, not a real incident.** The scores below are made up to show the arithmetic of the two merges on a case where the legs disagree. Program 1 in Section 4 recomputes every number.
 
-````carousel
+**Setup.** One query, "ERR_4092 rate limit", and five chunks A to E. Chunk A holds the exact error code. BM25 scores A at 14.0 and the rest at 3.1, 3.0, 2.9 and 0 (nobody else contains the code). The embedding model likes B, C and D (cosines 0.71, 0.66, 0.60) and puts A fourth (0.55), ahead only of E (0.50). So the BM25 ranks are A, B, C, D, E and the dense ranks are B, C, D, A, E.
 
-```go
-package hybrid
+**RRF with $k=60$.** A gets $1/61+1/64=0.0320$ and B gets $1/62+1/61=0.0325$, so **B wins by 0.0005** and A is within the rounding of C (0.0320). With $k=1$ it is not close: B $0.8333$ against A $0.7000$. RRF sees that B is good in both lists and A is first in one and fourth in the other, and it does not see that A's BM25 score was 14.0 against 3.1 for everyone else.
 
-import (
-	"context"
-	"sort"
-	"sync"
-	"time"
-)
+**Convex combination with min-max.** After rescaling, BM25 gives A 1.0 and B, C, D about 0.21 (the three scores sit in a band of 0.2 above the minimum, next to the 14.0), and the embedding gives B 1.0, C 0.762, D 0.476 and A 0.238. With $\alpha=0.5$ A scores $0.5\cdot0.238+0.5\cdot1.0=0.6190$ and B $0.6107$: **A wins**, because its large BM25 margin survived. With $\alpha=0.8$ B wins ($0.8443$ against $0.3905$ for A). So the same two lists give opposite answers depending on one number the merge needs and RRF does not.
 
-type ScoredHit struct {
-	DocID string
-	Score float64
-}
+**What goes wrong, and the fix.** Add one outlier to the keyword list, a chunk F with a BM25 score of 40 (say, a page stuffed with the keyword). Min-max scales by the highest score, so A's rescaled BM25 drops from 1.0 to 0.35 and F, which the embedding put at 0.52, wins the merge (0.5476) ahead of B (0.5387) and A (0.2940). A single extreme score changed the whole ranking. The checks that catch it are to print the per-query minimum and maximum of each list before merging (Section 5, Step 2 does), to clip or use z-score instead (Step 3 compares), and to measure the merge on queries with known answers, which is the rest of this lesson.
 
-type HybridCandidate struct {
-	DocID    string
-	RRFScore float64
-	DenseRank int
-	BM25Rank  int
-}
+---
 
-type HybridResponse struct {
-	Hits         []HybridCandidate
-	DegradedLegs []string
-	MaxRawDense  float64
-	MaxRawBM25   float64
-}
+## 4. Runnable Python Example: Merging Two Lists
 
-type DenseSearcher func(ctx context.Context, tenantID, query string, k int) ([]ScoredHit, error)
-type SparseSearcher func(ctx context.Context, tenantID, query string, k int) ([]ScoredHit, error)
+### Program 1: the worked example, recomputed
 
-func HybridSearchRRF(
-	ctx context.Context,
-	tenantID, query string,
-	denseFn DenseSearcher,
-	sparseFn SparseSearcher,
-	fetchK int,
-	topK int,
-	rrfK int,
-	minDenseFloor float64,
-	timeout time.Duration,
-) (HybridResponse, error) {
-	if rrfK <= 0 {
-		rrfK = 60
-	}
-	subCtx, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
-
-	var (
-		wg         sync.WaitGroup
-		denseHits  []ScoredHit
-		sparseHits []ScoredHit
-		denseErr   error
-		sparseErr  error
-	)
-
-	wg.Add(2)
-	go func() {
-		defer wg.Done()
-		denseHits, denseErr = denseFn(subCtx, tenantID, query, fetchK)
-	}()
-	go func() {
-		defer wg.Done()
-		sparseHits, sparseErr = sparseFn(subCtx, tenantID, query, fetchK)
-	}()
-	wg.Wait()
-
-	var degraded []string
-	if denseErr != nil {
-		degraded = append(degraded, "dense")
-		denseHits = nil
-	}
-	if sparseErr != nil {
-		degraded = append(degraded, "sparse")
-		sparseHits = nil
-	}
-	if denseErr != nil && sparseErr != nil {
-		return HybridResponse{}, denseErr
-	}
-
-	sort.Slice(denseHits, func(i, j int) bool { return denseHits[i].Score > denseHits[j].Score })
-	sort.Slice(sparseHits, func(i, j int) bool { return sparseHits[i].Score > sparseHits[j].Score })
-
-	maxDense, maxBM25 := 0.0, 0.0
-	if len(denseHits) > 0 {
-		maxDense = denseHits[0].Score
-	}
-	if len(sparseHits) > 0 {
-		maxBM25 = sparseHits[0].Score
-	}
-
-	acc := make(map[string]*HybridCandidate)
-	rank := 0
-	for _, h := range denseHits {
-		if h.Score < minDenseFloor {
-			continue
-		}
-		rank++
-		c, ok := acc[h.DocID]
-		if !ok {
-			c = &HybridCandidate{DocID: h.DocID}
-			acc[h.DocID] = c
-		}
-		c.DenseRank = rank
-		c.RRFScore += 1.0 / float64(rrfK+rank)
-	}
-	for i, h := range sparseHits {
-		r := i + 1
-		c, ok := acc[h.DocID]
-		if !ok {
-			c = &HybridCandidate{DocID: h.DocID}
-			acc[h.DocID] = c
-		}
-		c.BM25Rank = r
-		c.RRFScore += 1.0 / float64(rrfK+r)
-	}
-
-	out := make([]HybridCandidate, 0, len(acc))
-	for _, c := range acc {
-		out = append(out, *c)
-	}
-	sort.Slice(out, func(i, j int) bool {
-		if out[i].RRFScore == out[j].RRFScore {
-			return out[i].DocID < out[j].DocID
-		}
-		return out[i].RRFScore > out[j].RRFScore
-	})
-	if len(out) > topK {
-		out = out[:topK]
-	}
-
-	return HybridResponse{
-		Hits:         out,
-		DegradedLegs: degraded,
-		MaxRawDense:  maxDense,
-		MaxRawBM25:   maxBM25,
-	}, nil
-}
-```
-
-<!-- slide -->
-
-```typescript
-export interface EngineHit {
-  readonly docId: string;
-  readonly score: number;
-}
-
-export interface FusedCandidate {
-  readonly docId: string;
-  readonly rrfScore: number;
-  readonly denseRank: number | null;
-  readonly sparseRank: number | null;
-}
-
-export interface HybridResult {
-  readonly candidates: readonly FusedCandidate[];
-  readonly degradedLegs: readonly string[];
-  readonly maxRawDense: number;
-  readonly maxRawSparse: number;
-}
-
-export type RetrievalLeg = (tenantId: string, query: string, k: number, signal: AbortSignal) => Promise<EngineHit[]>;
-
-async function runWithTimeout(
-  name: string,
-  fn: RetrievalLeg,
-  tenantId: string,
-  query: string,
-  k: number,
-  timeoutMs: number
-): Promise<{ name: string; hits: EngineHit[]; failed: boolean }> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(new Error(`${name} deadline exceeded`)), timeoutMs);
-  try {
-    const hits = await fn(tenantId, query, k, controller.signal);
-    return { name, hits, failed: false };
-  } catch {
-    return { name, hits: [], failed: true };
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-export async function hybridSearchRrf(
-  tenantId: string,
-  query: string,
-  denseLeg: RetrievalLeg,
-  sparseLeg: RetrievalLeg,
-  options = { fetchK: 60, topK: 20, rrfK: 60, minDenseFloor: 0.4, timeoutMs: 120 }
-): Promise<HybridResult> {
-  const [denseRes, sparseRes] = await Promise.all([
-    runWithTimeout("dense", denseLeg, tenantId, query, options.fetchK, options.timeoutMs),
-    runWithTimeout("sparse", sparseLeg, tenantId, query, options.fetchK, options.timeoutMs),
-  ]);
-
-  const degradedLegs: string[] = [];
-  if (denseRes.failed) degradedLegs.push("dense");
-  if (sparseRes.failed) degradedLegs.push("sparse");
-  if (denseRes.failed && sparseRes.failed) {
-    throw new Error("Both dense and sparse retrieval backends failed or timed out.");
-  }
-
-  const denseSorted = [...denseRes.hits].sort((a, b) => b.score - a.score);
-  const sparseSorted = [...sparseRes.hits].sort((a, b) => b.score - a.score);
-  const maxRawDense = denseSorted[0]?.score ?? 0;
-  const maxRawSparse = sparseSorted[0]?.score ?? 0;
-
-  const map = new Map<string, { rrf: number; dRank: number | null; sRank: number | null }>();
-  let dRank = 0;
-  for (const hit of denseSorted) {
-    if (hit.score < options.minDenseFloor) continue;
-    dRank += 1;
-    const prev = map.get(hit.docId) ?? { rrf: 0, dRank: null, sRank: null };
-    prev.rrf += 1.0 / (options.rrfK + dRank);
-    prev.dRank = dRank;
-    map.set(hit.docId, prev);
-  }
-
-  sparseSorted.forEach((hit, idx) => {
-    const sRank = idx + 1;
-    const prev = map.get(hit.docId) ?? { rrf: 0, dRank: null, sRank: null };
-    prev.rrf += 1.0 / (options.rrfK + sRank);
-    prev.sRank = sRank;
-    map.set(hit.docId, prev);
-  });
-
-  const candidates = [...map.entries()]
-    .sort((a, b) => (b[1].rrf !== a[1].rrf ? b[1].rrf - a[1].rrf : a[0].localeCompare(b[0])))
-    .slice(0, options.topK)
-    .map(([docId, val]) => ({
-      docId,
-      rrfScore: val.rrf,
-      denseRank: val.dRank,
-      sparseRank: val.sRank,
-    }));
-
-  return { candidates, degradedLegs, maxRawDense, maxRawSparse };
-}
-```
-
-<!-- slide -->
+Standard library only, so the Run button works.
 
 ```python
-"""
-hybrid_rrf.py
-Concurrent dense + sparse hybrid retriever with confidence-gated RRF and single-leg degradation.
-"""
-import asyncio
-from dataclasses import dataclass
-from typing import Awaitable, Callable
+# CONSTRUCTED scores for one query, "ERR_4092 rate limit", over five chunks A to E.
+bm25 = {"A": 14.0, "B": 3.1, "C": 3.0, "D": 2.9, "E": 0.0}      # A holds the exact code, nobody else does
+dense = {"B": 0.71, "C": 0.66, "D": 0.60, "A": 0.55, "E": 0.50}  # the embedding likes B, finds A only fourth
 
+def ranks(scores):
+    return {d: r for r, d in enumerate(sorted(scores, key=lambda d: -scores[d]), 1)}
+rb, rd = ranks(bm25), ranks(dense)
+print("ranks  BM25:", rb)
+print("ranks dense:", rd)
 
-@dataclass(frozen=True)
-class FusedHit:
-    doc_id: str
-    rrf_score: float
-    dense_rank: int | None
-    sparse_rank: int | None
+def rrf(k):
+    return {d: 1 / (k + rb[d]) + 1 / (k + rd[d]) for d in bm25}
+def minmax(s):
+    lo, hi = min(s.values()), max(s.values())
+    return {d: (v - lo) / (hi - lo) for d, v in s.items()}
+def show(name, score):
+    order = sorted(score, key=lambda d: -score[d])
+    print(f"{name:<34}" + "  ".join(f"{d} {score[d]:.4f}" for d in order))
 
+print("\nreciprocal rank fusion, score = 1/(k + rank in BM25) + 1/(k + rank in dense)")
+show("k = 60", rrf(60))
+show("k = 1", rrf(1))
 
-@dataclass(frozen=True)
-class HybridSearchReport:
-    hits: tuple[FusedHit, ...]
-    degraded_legs: tuple[str, ...]
-    max_raw_dense: float
-    max_raw_sparse: float
+print("\nconvex combination of min-max scores, alpha is the weight of the dense list")
+nb, nd = minmax(bm25), minmax(dense)
+print("min-max BM25 :", {d: round(v, 3) for d, v in nb.items()})
+print("min-max dense:", {d: round(v, 3) for d, v in nd.items()})
+for alpha in (0.5, 0.8):
+    show(f"alpha = {alpha}", {d: alpha * nd[d] + (1 - alpha) * nb[d] for d in bm25})
 
-
-AsyncLegFn = Callable[[str, str, int], Awaitable[list[tuple[str, float]]]]
-
-
-async def _exec_leg(name: str, fn: AsyncLegFn, tenant_id: str, query: str, k: int, timeout_s: float):
-    try:
-        res = await asyncio.wait_for(fn(tenant_id, query, k), timeout=timeout_s)
-        return name, res, False
-    except (asyncio.TimeoutError, Exception):
-        return name, [], True
-
-
-async def hybrid_search_rrf(
-    tenant_id: str,
-    query: str,
-    dense_fn: AsyncLegFn,
-    sparse_fn: AsyncLegFn,
-    *,
-    fetch_k: int = 60,
-    top_k: int = 20,
-    rrf_k: int = 60,
-    min_dense_floor: float = 0.40,
-    timeout_s: float = 0.12,
-) -> HybridSearchReport:
-    if not tenant_id:
-        raise ValueError("Verified tenant_id is required for ACL-isolated hybrid search")
-
-    (d_name, d_hits, d_fail), (s_name, s_hits, s_fail) = await asyncio.gather(
-        _exec_leg("dense", dense_fn, tenant_id, query, fetch_k, timeout_s),
-        _exec_leg("sparse", sparse_fn, tenant_id, query, fetch_k, timeout_s),
-    )
-
-    degraded = tuple(leg for leg, failed in ((d_name, d_fail), (s_name, s_fail)) if failed)
-    if d_fail and s_fail:
-        raise RuntimeError("Total retrieval outage: both dense and sparse legs failed")
-
-    d_sorted = sorted(d_hits, key=lambda x: x[1], reverse=True)
-    s_sorted = sorted(s_hits, key=lambda x: x[1], reverse=True)
-    max_dense = d_sorted[0][1] if d_sorted else 0.0
-    max_sparse = s_sorted[0][1] if s_sorted else 0.0
-
-    scores: dict[str, list] = {}
-    d_rank = 0
-    for doc_id, score in d_sorted:
-        if score < min_dense_floor:
-            continue
-        d_rank += 1
-        entry = scores.setdefault(doc_id, [0.0, None, None])
-        entry[0] += 1.0 / (rrf_k + d_rank)
-        entry[1] = d_rank
-
-    for s_rank, (doc_id, _) in enumerate(s_sorted, start=1):
-        entry = scores.setdefault(doc_id, [0.0, None, None])
-        entry[0] += 1.0 / (rrf_k + s_rank)
-        entry[2] = s_rank
-
-    ranked = sorted(scores.items(), key=lambda kv: (-kv[1][0], kv[0]))[:top_k]
-    fused = tuple(FusedHit(doc_id, val[0], val[1], val[2]) for doc_id, val in ranked)
-    return HybridSearchReport(fused, degraded, max_dense, max_sparse)
+print("\nthe same query, but BM25 had one outlier chunk F scoring 40 (a stuffed page)")
+bm25b = dict(bm25, F=40.0); dense_b = dict(dense, F=0.52)
+nb2 = minmax(bm25b)
+print("min-max BM25 with the outlier:", {d: round(v, 3) for d, v in nb2.items()})
+nd2 = minmax(dense_b)
+show("alpha = 0.5 with the outlier", {d: 0.5 * nd2[d] + 0.5 * nb2[d] for d in bm25b})
 ```
 
-<!-- slide -->
-
-```csharp
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Threading;
-using System.Threading.Tasks;
-
-namespace GenAI.HybridSearch;
-
-public sealed record LegScore(string DocId, double Score);
-
-public sealed record FusedDocument(string DocId, double RrfScore, int? DenseRank, int? SparseRank);
-
-public sealed record HybridSearchOutput(
-    IReadOnlyList<FusedDocument> Documents,
-    IReadOnlyList<string> DegradedLegs,
-    double MaxRawDense,
-    double MaxRawSparse);
-
-public delegate Task<IReadOnlyList<LegScore>> RetrievalLegAsync(
-    string tenantId, string query, int k, CancellationToken ct);
-
-public static class HybridRrfCoordinator
-{
-    public static async Task<HybridSearchOutput> SearchAsync(
-        string tenantId,
-        string query,
-        RetrievalLegAsync denseLeg,
-        RetrievalLegAsync sparseLeg,
-        int fetchK = 60,
-        int topK = 20,
-        int rrfK = 60,
-        double minDenseFloor = 0.40,
-        TimeSpan? legTimeout = null,
-        CancellationToken ct = default)
-    {
-        if (string.IsNullOrWhiteSpace(tenantId))
-            throw new UnauthorizedAccessException("Verified tenantId is mandatory.");
-
-        TimeSpan timeout = legTimeout ?? TimeSpan.FromMilliseconds(120);
-        var denseTask = RunLegSafeAsync("dense", denseLeg, tenantId, query, fetchK, timeout, ct);
-        var sparseTask = RunLegSafeAsync("sparse", sparseLeg, tenantId, query, fetchK, timeout, ct);
-        await Task.WhenAll(denseTask, sparseTask);
-
-        var (dHits, dFail) = denseTask.Result;
-        var (sHits, sFail) = sparseTask.Result;
-        var degraded = new List<string>();
-        if (dFail) degraded.Add("dense");
-        if (sFail) degraded.Add("sparse");
-        if (dFail && sFail)
-            throw new TimeoutException("Both dense and sparse retrieval backends timed out or failed.");
-
-        var dSorted = dHits.OrderByDescending(h => h.Score).ToList();
-        var sSorted = sHits.OrderByDescending(h => h.Score).ToList();
-        double maxDense = dSorted.Count > 0 ? dSorted[0].Score : 0.0;
-        double maxSparse = sSorted.Count > 0 ? sSorted[0].Score : 0.0;
-
-        var table = new Dictionary<string, (double Rrf, int? DRank, int? SRank)>(StringComparer.Ordinal);
-        int dRank = 0;
-        foreach (var h in dSorted)
-        {
-            if (h.Score < minDenseFloor) continue;
-            dRank++;
-            table.TryGetValue(h.DocId, out var cur);
-            table[h.DocId] = (cur.Rrf + 1.0 / (rrfK + dRank), dRank, cur.SRank);
-        }
-
-        for (int i = 0; i < sSorted.Count; i++)
-        {
-            int sRank = i + 1;
-            string docId = sSorted[i].DocId;
-            table.TryGetValue(docId, out var cur);
-            table[docId] = (cur.Rrf + 1.0 / (rrfK + sRank), cur.DRank, sRank);
-        }
-
-        var fused = table
-            .OrderByDescending(kv => kv.Value.Rrf)
-            .ThenBy(kv => kv.Key, StringComparer.Ordinal)
-            .Take(topK)
-            .Select(kv => new FusedDocument(kv.Key, kv.Value.Rrf, kv.Value.DRank, kv.Value.SRank))
-            .ToList();
-
-        return new HybridSearchOutput(fused, degraded, maxDense, maxSparse);
-    }
-
-    private static async Task<(IReadOnlyList<LegScore> Hits, bool Failed)> RunLegSafeAsync(
-        string name, RetrievalLegAsync leg, string tenantId, string query, int k, TimeSpan timeout, CancellationToken outer)
-    {
-        using var cts = CancellationTokenSource.CreateLinkedTokenSource(outer);
-        cts.CancelAfter(timeout);
-        try
-        {
-            return (await leg(tenantId, query, k, cts.Token), false);
-        }
-        catch when (!outer.IsCancellationRequested)
-        {
-            return (Array.Empty<LegScore>(), true);
-        }
-    }
-}
-```
-
-````
-
----
-
-## 5. Practical Hands-On Verification CLI Workflows
-
-Run these local Python 3.13 scripts directly to observe scale mismatch, Min-Max noise amplification, RRF $k$ consensus dynamics, and async single-leg degradation.
-
-### Workflow 1: Raw Linear Scale Hijack & Min-Max Noise Amplification vs. Confidence-Gated RRF
-
-Verify how raw linear addition lets keyword spam (`BM25 = 18.5`) overpower a `0.91` semantic winner, how Min-Max amplifies `0.24` dense junk into rank `#1`, and how confidence-gated RRF recovers the right ranking in both scenarios:
-
-```bash
-python -c '
-def raw_linear(dense, bm25, alpha=0.5):
-    docs = set(dense) | set(bm25)
-    return sorted(((alpha * dense.get(d, 0.0) + (1 - alpha) * bm25.get(d, 0.0), d) for d in docs), reverse=True)
-
-def minmax_linear(dense, bm25, alpha=0.5):
-    def norm(m):
-        if not m:
-            return {}
-        lo, hi = min(m.values()), max(m.values())
-        span = hi - lo
-        return {k: (v - lo) / span if span > 1e-9 else 1.0 for k, v in m.items()}
-    dn, bn = norm(dense), norm(bm25)
-    docs = set(dense) | set(bm25)
-    return sorted(((alpha * dn.get(d, 0.0) + (1 - alpha) * bn.get(d, 0.0), d) for d in docs), reverse=True)
-
-def rrf_gated(dense, bm25, k=60, min_dense=0.40):
-    clean_dense = {d: s for d, s in dense.items() if s >= min_dense}
-    d_rank = {d: i + 1 for i, (d, _) in enumerate(sorted(clean_dense.items(), key=lambda x: x[1], reverse=True))}
-    b_rank = {d: i + 1 for i, (d, _) in enumerate(sorted(bm25.items(), key=lambda x: x[1], reverse=True))}
-    scores = {}
-    for d in set(d_rank) | set(b_rank):
-        scores[d] = (1.0 / (k + d_rank[d]) if d in d_rank else 0.0) + (1.0 / (k + b_rank[d]) if d in b_rank else 0.0)
-    return sorted(((s, d) for d, s in scores.items()), reverse=True)
-
-dense_a = {"doc_true_concept": 0.91, "doc_partial": 0.78, "doc_keyword_spam": 0.36}
-bm25_a  = {"doc_keyword_spam": 18.5, "doc_true_concept": 6.4, "doc_partial": 5.1}
-print("--- Case A: Scale Hijack (Conceptual Query) ---")
-print("Raw Linear (alpha=0.5):", [(d, round(s, 3)) for s, d in raw_linear(dense_a, bm25_a)])
-print("Gated RRF (k=60)      :", [(d, round(s, 5)) for s, d in rrf_gated(dense_a, bm25_a)])
-
-dense_b = {"junk_1": 0.24, "junk_2": 0.23, "junk_3": 0.21}
-bm25_b  = {"exact_err_runbook": 18.4, "generic_err": 2.1}
-print("--- Case B: Min-Max Noise Amplification (Exact Error Code) ---")
-print("Min-Max (alpha=0.6)   :", [(d, round(s, 3)) for s, d in minmax_linear(dense_b, bm25_b, alpha=0.6)[:3]])
-print("Gated RRF (k=60)      :", [(d, round(s, 5)) for s, d in rrf_gated(dense_b, bm25_b)[:3]])
-'
-```
-
-**Expected Output:**
+**Output:**
 
 ```text
---- Case A: Scale Hijack (Conceptual Query) ---
-Raw Linear (alpha=0.5): [('doc_keyword_spam', 9.43), ('doc_true_concept', 3.655), ('doc_partial', 2.94)]
-Gated RRF (k=60)      : [('doc_true_concept', 0.03252), ('doc_partial', 0.032), ('doc_keyword_spam', 0.01639)]
---- Case B: Min-Max Noise Amplification (Exact Error Code) ---
-Min-Max (alpha=0.6)   : [('junk_1', 0.6), ('junk_2', 0.4), ('exact_err_runbook', 0.4)]
-Gated RRF (k=60)      : [('exact_err_runbook', 0.01639), ('generic_err', 0.01613)]
+ranks  BM25: {'A': 1, 'B': 2, 'C': 3, 'D': 4, 'E': 5}
+ranks dense: {'B': 1, 'C': 2, 'D': 3, 'A': 4, 'E': 5}
+
+reciprocal rank fusion, score = 1/(k + rank in BM25) + 1/(k + rank in dense)
+k = 60                            B 0.0325  A 0.0320  C 0.0320  D 0.0315  E 0.0308
+k = 1                             B 0.8333  A 0.7000  C 0.5833  D 0.4500  E 0.3333
+
+convex combination of min-max scores, alpha is the weight of the dense list
+min-max BM25 : {'A': 1.0, 'B': 0.221, 'C': 0.214, 'D': 0.207, 'E': 0.0}
+min-max dense: {'B': 1.0, 'C': 0.762, 'D': 0.476, 'A': 0.238, 'E': 0.0}
+alpha = 0.5                       A 0.6190  B 0.6107  C 0.4881  D 0.3417  E 0.0000
+alpha = 0.8                       B 0.8443  C 0.6524  D 0.4224  A 0.3905  E 0.0000
+
+the same query, but BM25 had one outlier chunk F scoring 40 (a stuffed page)
+min-max BM25 with the outlier: {'A': 0.35, 'B': 0.077, 'C': 0.075, 'D': 0.072, 'E': 0.0, 'F': 1.0}
+alpha = 0.5 with the outlier      F 0.5476  B 0.5387  C 0.4185  A 0.2940  D 0.2743  E 0.0000
 ```
 
-### Workflow 2: RRF Smoothing Parameter $k$ & Multi-Engine Consensus Crossover
+The first block confirms that B edges A by 0.0005 under $k=60$ and that $k=1$ separates them clearly. In the second block, `alpha = 0.5` puts A first and `alpha = 0.8` puts B first. The last block shows the outlier: the rescaled BM25 of A drops to 0.35 and F, the stuffed page, takes first place. Note that in the RRF block the printed scores of A and C look equal (0.0320); they are $0.032018$ and $0.032002$, and a real system should not depend on a difference like that.
 
-Quantify how changing $k \in \{1, 10, 60, 120\}$ changes the exact rank boundary at which a dual-engine consensus hit `(r, r)` beats a single-modality Rank 1 hit:
+### Program 2: the merge functions
 
-```bash
-python -c '
-def rrf_score(ranks, k):
-    return sum(1.0 / (k + r) for r in ranks if r is not None)
+Save this as `fusion.py`. It holds the three ways of merging used in the rest of the lesson. `rrf` takes ranked lists of document ids and a constant, `convex` takes two `{doc: score}` dictionaries and a weight, `minmax` and `zscore` are the two normalisations.
 
-for k in (1, 10, 60, 120):
-    single_top1 = rrf_score([1, None], k)
-    crossover = None
-    for r in range(1, 200):
-        if rrf_score([r, r], k) <= single_top1:
-            crossover = r - 1
-            break
-    c_rank4 = rrf_score([4, 4], k)
-    print(f"k={k:3d} | Single Rank1={single_top1:.5f} | Consensus (4,4)={c_rank4:.5f} | Max dual rank beating Single-Rank1 = ({crossover},{crossover})")
-'
+```python
+"""Three ways to merge a keyword ranking and an embedding ranking."""
+
+def rrf(runs, k=60, weights=None):
+    """Reciprocal rank fusion: each ranked list of doc ids adds weight / (k + rank) to every document in it."""
+    weights = weights or [1.0] * len(runs)
+    score = {}
+    for run, w in zip(runs, weights):
+        for rank, doc in enumerate(run, start=1):
+            score[doc] = score.get(doc, 0.0) + w / (k + rank)
+    return score
+
+def minmax(scores):
+    """Rescale {doc: score} to 0..1 using the lowest and highest score in the list."""
+    lo, hi = min(scores.values()), max(scores.values())
+    return {d: (s - lo) / (hi - lo) if hi > lo else 0.0 for d, s in scores.items()}
+
+def zscore(scores):
+    vals = list(scores.values()); mean = sum(vals) / len(vals)
+    sd = (sum((v - mean) ** 2 for v in vals) / len(vals)) ** 0.5 or 1.0
+    return {d: (s - mean) / sd for d, s in scores.items()}
+
+def convex(lex, dense, alpha, norm=minmax):
+    """alpha * dense + (1 - alpha) * lexical, after normalising each list. A document missing from one list gets that list's minimum."""
+    a, b = norm(lex), norm(dense)
+    floor_a, floor_b = min(a.values()), min(b.values())
+    return {d: alpha * b.get(d, floor_b) + (1 - alpha) * a.get(d, floor_a) for d in set(a) | set(b)}
+
+def ranked(score, k=100):
+    return [d for d, _ in sorted(score.items(), key=lambda x: (-x[1], x[0]))[:k]]
 ```
 
-**Expected Output:**
+### Program 3: two legs, one deadline
 
-```text
-k=  1 | Single Rank1=0.50000 | Consensus (4,4)=0.40000 | Max dual rank beating Single-Rank1 = (2,2)
-k= 10 | Single Rank1=0.09091 | Consensus (4,4)=0.14286 | Max dual rank beating Single-Rank1 = (11,11)
-k= 60 | Single Rank1=0.01639 | Consensus (4,4)=0.03125 | Max dual rank beating Single-Rank1 = (61,61)
-k=120 | Single Rank1=0.00826 | Consensus (4,4)=0.01613 | Max dual rank beating Single-Rank1 = (121,121)
-```
+The architecture of Section 2 as code. The two "searches" are `sleep` calls with a fixed result, because the point is the control flow: both legs start together, the merge waits at most a deadline, and the answer uses whatever came back. This is constructed and uses only the standard library.
 
-### Workflow 3: Concurrent Async Hybrid Fan-Out with Simulated Timeout Degradation
+```python
+import time
+from concurrent.futures import ThreadPoolExecutor, wait
 
-Exercise `asyncio.wait_for` concurrency across dual retrieval legs and confirm that when the dense leg exceeds its `80 ms` SLA, the hybrid engine still meets SLA and returns clean sparse results flagged `DEGRADED_PARTIAL`:
+# CONSTRUCTED legs: each "search" is a sleep standing in for a network call, followed by a fixed ranking.
+def keyword_leg(query, delay):
+    time.sleep(delay); return ["A", "B", "C"]
+def dense_leg(query, delay):
+    time.sleep(delay); return ["B", "C", "D"]
 
-```bash
-python -c '
-import asyncio, time
+def rrf(runs, k=60):
+    score = {}
+    for run in runs:
+        for rank, doc in enumerate(run, 1):
+            score[doc] = score.get(doc, 0) + 1 / (k + rank)
+    return sorted(score, key=lambda d: -score[d])
 
-async def dense_leg(simulate_timeout=False):
-    await asyncio.sleep(0.02 if not simulate_timeout else 0.20)
-    return [("d_semantic_1", 0.89), ("d_shared", 0.84), ("d_semantic_2", 0.81)]
-
-async def sparse_leg():
-    await asyncio.sleep(0.01)
-    return [("d_exact_code", 15.2), ("d_shared", 11.4), ("d_lex_2", 6.1)]
-
-async def hybrid_search(deadline_s=0.08, simulate_dense_timeout=False, k=60):
+def hybrid(query, delays, deadline=0.25, join_stragglers=False):
+    """Start both legs together, wait at most `deadline` seconds, fuse whatever came back."""
     t0 = time.perf_counter()
-    tasks = {
-        "dense": asyncio.create_task(asyncio.wait_for(dense_leg(simulate_dense_timeout), timeout=deadline_s)),
-        "sparse": asyncio.create_task(asyncio.wait_for(sparse_leg(), timeout=deadline_s)),
-    }
-    lists, degraded = {}, []
-    for name, task in tasks.items():
-        try:
-            lists[name] = await task
-        except asyncio.TimeoutError:
-            lists[name] = []
-            degraded.append(name)
-    rrf = {}
-    for items in lists.values():
-        for rank, (doc_id, _) in enumerate(items, start=1):
-            rrf[doc_id] = rrf.get(doc_id, 0.0) + 1.0 / (k + rank)
-    ranked = sorted(rrf.items(), key=lambda x: (-x[1], x[0]))
-    elapsed_ms = (time.perf_counter() - t0) * 1000.0
-    status = "DEGRADED_PARTIAL" if degraded else "HEALTHY_DUAL"
-    return ranked[:3], degraded, status, elapsed_ms < 150.0
+    pool = ThreadPoolExecutor(2)
+    futures = {pool.submit(keyword_leg, query, delays[0]): "keyword", pool.submit(dense_leg, query, delays[1]): "dense"}
+    done, late = wait(futures, timeout=deadline)
+    answered = {futures[f]: f.result() for f in done}
+    pool.shutdown(wait=join_stragglers, cancel_futures=True)   # wait=True would hold the request until the slow leg finishes
+    took = time.perf_counter() - t0
+    runs = [answered[name] for name in ("keyword", "dense") if name in answered]
+    return rrf(runs), sorted(answered), took
 
-async def main():
-    for sim_to in (False, True):
-        top3, deg, status, ok = await hybrid_search(simulate_dense_timeout=sim_to)
-        print(f"timeout={str(sim_to):5s} | status={status:16s} | within_sla={ok} | degraded={deg} | top3={[(d, round(s, 5)) for d, s in top3]}")
-
-asyncio.run(main())
-'
+print(f"{'case':<38}{'legs that answered':<24}{'result':<22}waited")
+for label, delays in (("both fast (0.02 s and 0.05 s)", (0.02, 0.05)), ("dense leg slow (0.02 s and 0.60 s)", (0.02, 0.60)), ("both slow (0.60 s each)", (0.60, 0.60))):
+    result, answered, took = hybrid("q", delays)
+    print(f"{label:<38}{answered!s:<24}{result!s:<22}{took:.2f} s")
+result, answered, took = hybrid("q", (0.02, 0.60), join_stragglers=True)
+print(f"{'dense slow, but joining the pool':<38}{answered!s:<24}{result!s:<22}{took:.2f} s   <- the deadline was not honoured")
 ```
 
-**Expected Output:**
+**Output:**
 
 ```text
-timeout=False | status=HEALTHY_DUAL     | within_sla=True | degraded=[] | top3=[('d_shared', 0.03226), ('d_exact_code', 0.01639), ('d_semantic_1', 0.01639)]
-timeout=True  | status=DEGRADED_PARTIAL | within_sla=True | degraded=['dense'] | top3=[('d_exact_code', 0.01639), ('d_shared', 0.01613), ('d_lex_2', 0.01587)]
+case                                  legs that answered      result                waited
+both fast (0.02 s and 0.05 s)         ['dense', 'keyword']    ['B', 'C', 'A', 'D']  0.05 s
+dense leg slow (0.02 s and 0.60 s)    ['keyword']             ['A', 'B', 'C']       0.26 s
+both slow (0.60 s each)               []                      []                    0.25 s
+dense slow, but joining the pool      ['keyword']             ['A', 'B', 'C']       0.60 s   <- the deadline was not honoured
 ```
 
-### Hands-On Exercises
+When both legs answer, the result is the fused list `B, C, A, D`. When the dense leg takes 0.60 s the request returns after 0.26 s with the keyword results alone. When both are slow it returns an empty list after 0.25 s, and the caller must decide what that means. The last line is the trap: the same code with `join_stragglers=True` (which is what `with ThreadPoolExecutor() as pool:` does when its block ends) waited 0.60 s, so the deadline was not honoured. The program would have looked correct on every test in which the legs are fast.
 
-1. **DBSF ($\mu \pm 3\sigma$) vs. Min-Max Comparison:** Implement a DBSF normalizer inside Workflow 1 (`norm(s) = clamp((s - (mean - 3*std)) / (6*std), 0, 1)`) and test how it behaves on Case B (`[0.21, 0.23, 0.24]`). Notice why tight low-variance clusters still inflate toward `0.5–0.7` without an explicit cosine floor!
-2. **Weighted RRF Evaluation:** Add `w_dense = 0.8, w_sparse = 1.2` to Workflow 1 and compute the tie-break separation between a rare SKU exact match and a semantic paraphrase.
-3. **Optional Qdrant Local Hybrid Query Lab:** Using Qdrant's `query_points` API with two `Prefetch` blocks (`using="dense"` and `using="bm25"`, both carrying the exact same `models.Filter`), compare `models.Fusion.RRF` against `models.Fusion.DBSF`.
+---
 
-### Independent Challenge
+## 5. Practical CLI Workflows: Hybrid on a Real Benchmark
 
-A legal e-discovery platform combines Qdrant dense retrieval and Elasticsearch BM25 using RRF (`k = 60`, `K_fetch = 50` per leg). During security QA, an engineer notices two regressions: (1) on completely out-of-domain queries (`"how to bake sourdough"`), the system still passes 5 documents to the LLM because `top_rrf = 0.032` looks "similar" to valid queries whose `top_rrf` is `0.033`; and (2) when someone applies an RRF threshold `rrf_score >= 0.025`, exact unique contract ID lookups (`"MSA-2026-8841"`, which match BM25 rank #1 with `0.01639` and miss dense completely) get blocked! Explain why thresholding RRF directly fails in *both* directions and propose the exact calibration architecture to fix it.
+These ran on this machine on 2026-12-26 with Python 3.13.14, `numpy` 2.5.5 and `sentence-transformers` 6.3.0. They reuse `scifact.py` (now with a `split` argument that also loads the 809 training claims), `bm25.py` and the embedding files from Lesson 06, and `brindle.py` from Lesson 01. They need `sentence-transformers` for the model and are plain blocks. The embedding model is `sentence-transformers/all-MiniLM-L6-v2`; no generator is involved yet.
 
-<details><summary>Architectural Discussion</summary>
+### Step 0: what is on disk
 
-Thresholding RRF directly fails because RRF encodes **rank agreement**, not **absolute semantic or lexical relevance**. An out-of-domain query can accidentally rank two bad chunks at `#1` in both dense (`0.26` cosine) and BM25 (`0.9` accidental stopword overlap), yielding `RRF = 2/61 = 0.03279`—yet both chunks are irrelevant. Conversely, a unique contract ID `"MSA-2026-8841"` rightly gets Rank `#1` in BM25 (`BM25 = 24.5`) and `0` in dense (`RRF = 1/61 = 0.01639`), so a `0.025` RRF cutoff drops valid single-modality hits! The correct fix is twofold: (1) gate *input* legs prior to RRF using modality-specific floors (`cosine >= tau_dense` or `bm25 >= tau_bm25`) and preserve raw `max_dense` / `max_bm25` to trigger abstention only when *neither* leg clears its raw validity floor; and (2) pass the top-40 RRF pool into a **Cross-Encoder Reranker** (Module 09), whose calibrated logit probability cleanly separates true matches from noise.
+Lesson 06, Step 7, wrote the abstract embeddings as `emb_docs.npy` (5,183 rows of 384 floats) and the 300 test-claim embeddings as `emb_queries.npy`. The size is arithmetic you can check:
 
+```bash
+ls -l emb_docs.npy emb_queries.npy | awk '{print $5, $9}'
+python -c "print(5183 * 384 * 4, 300 * 384 * 4)"
+```
+
+```text
+7961216 emb_docs.npy
+460928 emb_queries.npy
+7961088 460800
+```
+
+The files are 128 bytes longer than the raw floats, which is the `.npy` header. The whole dense index is 7.96 MB. The keyword index of the same corpus is sized in Step 4.
+
+### Step 1: how big are the two scores?
+
+The program computes the top 100 of each leg for the 300 test claims and for the 809 training claims, stores them in `runs.pkl`, and prints the spread of the scores, which is the reason a plain sum fails.
+
+```python
+import pickle, statistics, numpy as np
+from sentence_transformers import SentenceTransformer
+from scifact import load
+from bm25 import BM25
+
+corpus, _, _ = load("test")
+ids = list(corpus)
+D = np.load("emb_docs.npy")                                        # 5,183 x 384, saved by Lesson 06
+model = SentenceTransformer("sentence-transformers/all-MiniLM-L6-v2")
+bm = BM25(corpus)
+
+runs = {}                                                          # split -> query id -> (BM25 top 100, dense top 100), both as [(doc, score)]
+for split in ("test", "train"):
+    _, queries, qrels = load(split)
+    qids = list(queries)
+    Q = np.load("emb_queries.npy") if split == "test" else model.encode([queries[q] for q in qids], normalize_embeddings=True)
+    S = Q @ D.T
+    runs[split] = {}
+    for i, q in enumerate(qids):
+        dense = [(ids[j], float(S[i, j])) for j in np.argsort(-S[i])[:100]]
+        runs[split][q] = (bm.search(queries[q], 100), dense, queries[q], qrels[q])
+    print(f"{split}: {len(qids)} queries scored")
+pickle.dump(runs, open("runs.pkl", "wb"))
+
+print("\nscores of the top 100 results, over the 300 test queries")
+for name, k in (("BM25", 0), ("MiniLM cosine", 1)):
+    top1 = [r[k][0][1] for r in runs["test"].values()]
+    low = [r[k][99][1] for r in runs["test"].values()]
+    print(f"{name:<14} top-1 score: min {min(top1):6.2f} median {statistics.median(top1):6.2f} max {max(top1):6.2f}   100th score median {statistics.median(low):6.2f}")
+spread = [r[0][0][1] - r[0][99][1] for r in runs["test"].values()]
+print(f"BM25 top-1 minus 100th, per query: min {min(spread):.2f} median {statistics.median(spread):.2f} max {max(spread):.2f}")
+spread = [r[1][0][1] - r[1][99][1] for r in runs["test"].values()]
+print(f"cosine top-1 minus 100th, per query: min {min(spread):.3f} median {statistics.median(spread):.3f} max {max(spread):.3f}")
+```
+
+**Output:**
+
+```text
+test: 300 queries scored
+train: 809 queries scored
+
+scores of the top 100 results, over the 300 test queries
+BM25           top-1 score: min   8.81 median  28.51 max 116.81   100th score median   7.80
+MiniLM cosine  top-1 score: min   0.33 median   0.63 max   0.88   100th score median   0.33
+BM25 top-1 minus 100th, per query: min 4.91 median 20.71 max 104.77
+cosine top-1 minus 100th, per query: min 0.104 median 0.276 max 0.645
+```
+
+BM25's top score ranges from 8.81 to 116.81 across claims, while the cosine's goes from 0.33 to 0.88. Within one claim the BM25 top-1 minus 100th gap is 20.71 at the median and up to 104.77; for the cosine it is 0.276 at the median. So a min-max rescale of a BM25 list is dominated by the highest score of that query, which is the outlier problem of the worked example, and it is why a hybrid needs a rule for scale and not a hope.
+
+### Step 2: the merge table
+
+The program runs each method over the 300 test claims and prints nDCG@10, recall@10 and recall@100. Then it sweeps $\alpha$ from 0 to 1 for both normalisations on the test claims **and** on the 809 training claims, picks the best $\alpha$ on the training claims, and reports what that choice scores on the test claims.
+
+```python
+import pickle
+from scifact import evaluate
+from fusion import rrf, convex, minmax, zscore, ranked
+
+runs = pickle.load(open("runs.pkl", "rb"))
+
+def run_split(split, make, depth=100):
+    """make(lex, dense) gets two {doc: score} dicts (the top `depth` of each list) and returns {doc: fused score}."""
+    out, qrels = {}, {}
+    for q, (lex, dense, _, rel) in runs[split].items():
+        out[q] = ranked(make(dict(lex[:depth]), dict(dense[:depth])), 100)
+        qrels[q] = rel
+    return evaluate(out, qrels)
+
+def row(name, split, make, depth=100):
+    e = run_split(split, make, depth)
+    print(f"{name:<34}{e['ndcg@10']:>9.3f}{e['recall@10']:>9.3f}{e['recall@100']:>9.3f}")
+    return e["ndcg@10"]
+
+print(f"{'300 test queries':<34}{'nDCG@10':>9}{'R@10':>9}{'R@100':>9}")
+row("BM25 alone", "test", lambda lex, dense: lex)
+row("MiniLM alone", "test", lambda lex, dense: dense)
+row("RRF, k = 60", "test", lambda lex, dense: rrf([ranked(lex), ranked(dense)], 60))
+row("RRF, k = 60, BM25 weight 3", "test", lambda lex, dense: rrf([ranked(lex), ranked(dense)], 60, [3, 1]))
+for k in (1, 10, 200, 1000):
+    row(f"RRF, k = {k}", "test", lambda lex, dense, k=k: rrf([ranked(lex), ranked(dense)], k))
+for depth in (10, 20, 50):
+    row(f"RRF, k = 60, top {depth} of each", "test", lambda lex, dense: rrf([ranked(lex), ranked(dense)], 60), depth)
+
+print("\nconvex combination alpha * dense + (1 - alpha) * BM25: nDCG@10 by alpha")
+alphas = [i / 10 for i in range(11)]
+print(f"{'alpha':<16}" + "".join(f"{a:>7.1f}" for a in alphas))
+best = {}
+for name, norm in (("min-max", minmax), ("z-score", zscore)):
+    for split in ("train", "test"):
+        vals = [run_split(split, lambda lex, dense, a=a: convex(lex, dense, a, norm))["ndcg@10"] for a in alphas]
+        best[(name, split)] = vals
+        print(f"{name + ' ' + split:<16}" + "".join(f"{v:>7.3f}" for v in vals))
+for name in ("min-max", "z-score"):
+    tr, te = best[(name, "train")], best[(name, "test")]
+    a = max(range(11), key=lambda i: tr[i])
+    print(f"{name}: best alpha on the 809 training claims = {alphas[a]:.1f} (train {tr[a]:.3f}); on the 300 test claims it gives {te[a]:.3f}; the best test alpha would be {alphas[max(range(11), key=lambda i: te[i])]:.1f} at {max(te):.3f}")
+```
+
+**Output:**
+
+```text
+300 test queries                    nDCG@10     R@10    R@100
+BM25 alone                            0.660    0.788    0.886
+MiniLM alone                          0.648    0.788    0.925
+RRF, k = 60                           0.684    0.809    0.955
+RRF, k = 60, BM25 weight 3            0.695    0.820    0.886
+RRF, k = 1                            0.706    0.846    0.955
+RRF, k = 10                           0.705    0.847    0.955
+RRF, k = 200                          0.682    0.806    0.955
+RRF, k = 1000                         0.682    0.806    0.955
+RRF, k = 60, top 10 of each           0.703    0.853    0.875
+RRF, k = 60, top 20 of each           0.699    0.848    0.922
+RRF, k = 60, top 50 of each           0.687    0.821    0.954
+
+convex combination alpha * dense + (1 - alpha) * BM25: nDCG@10 by alpha
+alpha               0.0    0.1    0.2    0.3    0.4    0.5    0.6    0.7    0.8    0.9    1.0
+min-max train     0.669  0.686  0.699  0.706  0.714  0.719  0.715  0.702  0.688  0.675  0.660
+min-max test      0.660  0.680  0.698  0.711  0.709  0.712  0.715  0.698  0.686  0.670  0.648
+z-score train     0.669  0.686  0.701  0.708  0.718  0.722  0.720  0.706  0.692  0.679  0.660
+z-score test      0.660  0.680  0.697  0.712  0.716  0.717  0.719  0.705  0.691  0.672  0.648
+min-max: best alpha on the 809 training claims = 0.5 (train 0.719); on the 300 test claims it gives 0.712; the best test alpha would be 0.6 at 0.715
+z-score: best alpha on the 809 training claims = 0.5 (train 0.722); on the 300 test claims it gives 0.717; the best test alpha would be 0.6 at 0.719
+```
+
+Reading the table from the top.
+
+- **Either list alone**: BM25 0.660, MiniLM 0.648.
+- **RRF with the standard $k=60$** over the top 100 of each: nDCG@10 **0.684**, recall@10 0.809, recall@100 0.955 (against 0.886 and 0.925 for the legs alone). Merging helps without any tuning, and the union of the two top-100 lists holds more relevant abstracts than either list.
+- **Weights in RRF.** Giving the BM25 list three times the weight (with $k=60$) scored 0.695, above the equal-weight 0.684, and recall@100 went back to 0.886, BM25's own. That one is arithmetic: a BM25 candidate at rank 100 scores $3/160=0.0188$, more than the best an embedding-only candidate can get ($1/61=0.0164$), so the first 100 places all belong to BM25.
+- **The constant $k$ matters more here than the original paper suggests.** Cormack et al. found $k=60$ "near-optimal, but ... the choice was not critical" on their TREC runs. On SciFact $k=1$ and $k=10$ reach 0.706 and 0.705, against 0.684 for 60 and 0.682 for 200 and 1,000. A small $k$ makes the top ranks count for much more than the tail, and with 100 candidates from each leg the tail is mostly noise. The depth acts the same way: the same $k=60$ over the top 10 of each list gives 0.703, over the top 20 0.699, over the top 50 0.687. Shallower lists score better at rank 10 and worse at rank 100 (recall@100 0.875 for the top 10 of each, because at most 20 documents exist to fill the list).
+- **A convex combination with $\alpha=0.5$** scores 0.719 on the training claims and 0.712 on the test claims with min-max, and 0.722 and 0.717 with z-score. The best $\alpha$ on the 809 training claims was 0.5 for both normalisations; the best on the test claims would have been 0.6 (0.715 and 0.719), so choosing on the training claims lost 0.003 and 0.002. Both normalisations beat RRF at its standard setting by 0.028 to 0.033 and RRF with the best small $k$ by 0.006 to 0.011. The curve over $\alpha$ is also broad: on the test claims every $\alpha$ from 0.3 to 0.6 lands within 0.01 of the best.
+
+These agree with the abstract of Bruch, Gai and Ingber (2022), who report that convex combination outperforms RRF in and out of domain, that it is sample-efficient (a small labelled set is enough to tune its one parameter), and that RRF is sensitive to its parameters. I read the abstract and the introduction, not every experiment, and this is one benchmark and one embedding model, so treat it as one consistent data point and not a rule. The practical reading is that you can ship RRF the day you have no labelled queries, and move to a tuned convex combination when you have a few hundred.
+
+### Step 3: who is rescued, who is lost
+
+For every claim the program checks whether a relevant abstract is in the top 10 of each leg, groups the claims as in Lesson 06, and counts how many of each group the fused list keeps.
+
+```python
+import pickle
+from fusion import rrf, convex, ranked
+
+runs = pickle.load(open("runs.pkl", "rb"))["test"]
+def hit(order, rel): return any(d in rel for d in order[:10])
+
+groups = {"both find it": [], "BM25 only": [], "dense only": [], "neither": []}
+for q, (lex, dense, text, rel) in runs.items():
+    a, b = hit([d for d, _ in lex], rel), hit([d for d, _ in dense], rel)
+    groups["both find it" if a and b else "BM25 only" if a else "dense only" if b else "neither"].append(q)
+
+print(f"{'group':<14}{'queries':>8}{'RRF k=60':>10}{'convex .5':>11}{'BM25':>7}{'dense':>7}   (relevant abstract in the top 10)")
+for name, qs in groups.items():
+    n = {"RRF": 0, "CC": 0}
+    for q in qs:
+        lex, dense, _, rel = runs[q]
+        n["RRF"] += hit(ranked(rrf([[d for d, _ in lex], [d for d, _ in dense]], 60)), rel)
+        n["CC"] += hit(ranked(convex(dict(lex), dict(dense), 0.5)), rel)
+    base_l = sum(hit([d for d, _ in runs[q][0]], runs[q][3]) for q in qs); base_d = sum(hit([d for d, _ in runs[q][1]], runs[q][3]) for q in qs)
+    print(f"{name:<14}{len(qs):>8}{n['RRF']:>10}{n['CC']:>11}{base_l:>7}{base_d:>7}")
+tot = {"RRF": 0, "CC": 0, "BM25": 0, "dense": 0}
+for q, (lex, dense, _, rel) in runs.items():
+    tot["RRF"] += hit(ranked(rrf([[d for d, _ in lex], [d for d, _ in dense]], 60)), rel)
+    tot["CC"] += hit(ranked(convex(dict(lex), dict(dense), 0.5)), rel)
+    tot["BM25"] += hit([d for d, _ in lex], rel); tot["dense"] += hit([d for d, _ in dense], rel)
+print("all 300:", tot)
+```
+
+**Output:**
+
+```text
+group          queries  RRF k=60  convex .5   BM25  dense   (relevant abstract in the top 10)
+both find it       217       217        217    217    217
+BM25 only           25        19         19     25      0
+dense only          23         7         16      0     23
+neither             35         5          2      0      0
+all 300: {'RRF': 248, 'CC': 254, 'BM25': 242, 'dense': 240}
+```
+
+Of the 217 claims both legs found, both merges keep all 217. Of the 25 that only BM25 found, RRF and the convex combination each keep 19 and lose 6. Of the 23 only the embedding found, RRF keeps 7 and the convex combination keeps 16. And of the 35 claims neither leg had in its top 10, RRF brings a relevant abstract into the top 10 for 5 and the convex combination for 2. The totals are 248 (RRF) and 254 (convex) against 242 (BM25) and 240 (embedding): fusion finds more than either leg, **and loses some of what each leg found alone**. I did not trace individual claims, but the arithmetic of RRF allows both effects: a document ranked 1 in the embedding list and absent from the keyword top 100 gets only $1/61=0.0164$, less than a document ranked 20th in both lists ($2/80=0.025$), and the same sum lifts a document that sits just outside the top 10 of both lists above documents that only one list likes.
+
+### Step 4: what it costs
+
+The program times the two legs and the merge on the 300 test claims (median of repeats) and prints the sizes of both indexes.
+
+```python
+import pickle, statistics, time, numpy as np
+from scifact import load
+from bm25 import BM25
+from fusion import rrf, convex, ranked
+
+corpus, queries, qrels = load("test")
+D = np.load("emb_docs.npy"); Q = np.load("emb_queries.npy")
+print(f"dense index: {D.shape[0]:,} x {D.shape[1]} float32 = {D.nbytes / 1e6:.2f} MB")
+bm = BM25(corpus)
+entries = sum(len(p) for p in bm.postings.values())
+print(f"keyword index: {len(bm.postings):,} terms, {entries:,} postings of (doc id, count)")
+
+def per_query(fn, repeat=5):
+    times = []
+    for _ in range(repeat):
+        t0 = time.perf_counter(); fn(); times.append((time.perf_counter() - t0) / len(queries))
+    return statistics.median(times) * 1000
+texts = list(queries.values())
+t_lex = per_query(lambda: [bm.search(t, 100) for t in texts], 3)
+t_dense = per_query(lambda: [np.argsort(-(Q[i] @ D.T))[:100] for i in range(len(texts))])
+lex = [bm.search(t, 100) for t in texts]; dense = [[(str(j), 0.0) for j in np.argsort(-(Q[i] @ D.T))[:100]] for i in range(len(texts))]
+t_fuse = per_query(lambda: [rrf([[d for d, _ in lex[i]], [d for d, _ in dense[i]]], 60) for i in range(len(texts))])
+print(f"median per query on this machine (one run of 300 queries, repeated): BM25 {t_lex:.1f} ms, dense search {t_dense:.2f} ms, RRF merge {t_fuse:.3f} ms")
+print("embedding the query itself (not included above) needs one forward pass of the model; Lesson 05 and track 08 cover that cost")
+```
+
+**Output:**
+
+```text
+dense index: 5,183 x 384 float32 = 7.96 MB
+keyword index: 35,734 terms, 633,514 postings of (doc id, count)
+median per query on this machine (one run of 300 queries, repeated): BM25 9.8 ms, dense search 0.36 ms, RRF merge 0.048 ms
+embedding the query itself (not included above) needs one forward pass of the model; Lesson 05 and track 08 cover that cost
+```
+
+These are timings on this machine in one session; earlier in the session, with other jobs running on the same CPU, the same BM25 loop took four to eight times longer, so read the ratio and not the milliseconds. The dense search is a matrix product (0.36 ms for 5,183 vectors) and the keyword search is pure Python (9.8 ms); the merge is 0.048 ms and is never the cost. The cost of the embedding leg is the query encoder (one forward pass of the model) and, at scale, the approximate-nearest-neighbour index of Track 08; the cost of the keyword leg is the posting lists of Lesson 06. Running the legs in parallel gives the latency of the slower one, not the sum.
+
+### Step 5: the Brindle documents, questions and paraphrases
+
+The 46 Brindle chunks, with the 16 questions of Lesson 01 plus eight paraphrases that share no word with the document. A hit means the gold document's first chunk is at rank 1.
+
+```python
+import numpy as np
+from sentence_transformers import SentenceTransformer
+from bm25 import BM25
+from brindle import DOCS, QA
+from fusion import rrf, convex, ranked
+
+chunks = {f"{name}:{i}": line for name, text in DOCS.items() for i, line in enumerate(text.split("\n")[1:]) if line.strip()}
+ids = list(chunks)
+model = SentenceTransformer("sentence-transformers/all-MiniLM-L6-v2")
+E_ = model.encode([chunks[i] for i in ids], normalize_embeddings=True)
+bm = BM25(chunks)
+
+paraphrases = [   # no word of the question needs to appear in the document
+    ("how long until my money comes back", "refunds.md"), ("what if my signature is rejected", "rate_limits.md"),
+    ("can I move my data to another country later", "regions.md"), ("how long do you keep our logs", "retention.md"),
+    ("who can log in with company credentials", "security.md"), ("what happens when my endpoint keeps failing", "webhooks.md"),
+    ("how soon will someone answer during an outage", "support.md"), ("when does my test environment get wiped", "onboarding.md"),
+]
+questions = [(q, gold, "question") for q, gold, _ in QA] + [(q, g, "paraphrase") for q, g in paraphrases]
+
+def doc_rank(order, gold):
+    return next((i for i, c in enumerate(order, 1) if c.split(":")[0] == gold), None)
+
+methods = {"BM25": [], "dense": [], "RRF k=60": [], "convex .5": []}
+detail = []
+for q, gold, kind in questions:
+    lex = bm.search(q, len(ids))
+    s = E_ @ model.encode(q, normalize_embeddings=True)
+    dense = [(ids[j], float(s[j])) for j in np.argsort(-s)]
+    orders = {"BM25": [c for c, _ in lex], "dense": [c for c, _ in dense],
+              "RRF k=60": ranked(rrf([[c for c, _ in lex], [c for c, _ in dense]], 60), len(ids)),
+              "convex .5": ranked(convex(dict(lex), dict(dense), 0.5), len(ids))}
+    for m, o in orders.items():
+        methods[m].append((kind, doc_rank(o, gold)))
+    detail.append((q, kind, {m: doc_rank(o, gold) for m, o in orders.items()}))
+
+print(f"{'':<12}" + "".join(f"{m:>12}" for m in methods))
+for kind in ("question", "paraphrase", "all"):
+    cells = []
+    for m, r in methods.items():
+        rs = [x for k, x in r if kind in ("all", k)]
+        top1 = sum(1 for x in rs if x == 1)
+        mrr = sum(1 / x if x else 0 for x in rs) / len(rs)
+        cells.append(f"{top1}/{len(rs)} {mrr:.2f}")
+    print(f"{kind:<12}" + "".join(f"{c:>12}" for c in cells))
+print("\n(cell = questions with the gold document at rank 1 / questions, then mean reciprocal rank of the gold document)")
+print("\nquestions where the methods disagree about rank 1:")
+for q, kind, r in detail:
+    if len({v == 1 for v in r.values()}) > 1:
+        print(f"  {kind:<10} {q[:58]:<58} " + "  ".join(f"{m} {v}" for m, v in r.items()))
+```
+
+**Output:**
+
+```text
+                    BM25       dense    RRF k=60   convex .5
+question      13/16 0.91  15/16 0.97  16/16 1.00  15/16 0.97
+paraphrase      4/8 0.69    6/8 0.88    5/8 0.78    4/8 0.75
+all           17/24 0.83  21/24 0.94  21/24 0.93  19/24 0.90
+
+(cell = questions with the gold document at rank 1 / questions, then mean reciprocal rank of the gold document)
+
+questions where the methods disagree about rank 1:
+  question   How long do I have to ask for a refund?                    BM25 1  dense 2  RRF k=60 1  convex .5 2
+  question   What does it cost to cancel an Enterprise SKU-ENT-2026 con BM25 2  dense 1  RRF k=60 1  convex .5 1
+  question   What does it cost to cancel SKU-ENT-2025 early?            BM25 2  dense 1  RRF k=60 1  convex .5 1
+  question   How long does Enterprise setup take?                       BM25 2  dense 1  RRF k=60 1  convex .5 1
+  paraphrase who can log in with company credentials                    BM25 1  dense 1  RRF k=60 1  convex .5 2
+  paraphrase how soon will someone answer during an outage              BM25 None  dense 1  RRF k=60 4  convex .5 2
+  paraphrase when does my test environment get wiped                    BM25 2  dense 1  RRF k=60 1  convex .5 1
+```
+
+With 24 questions, the differences between 17, 21, 21 and 19 are small enough that one question moves them, and I would not rank the methods from this table. What it shows is the pattern. On the written questions BM25 got 13 of 16 at rank 1 and the embedding 15; RRF got all 16. On the paraphrases BM25 got 4 of 8, the embedding 6, RRF 5 and the convex combination 4. Look at the disagreement list. For `how soon will someone answer during an outage` BM25 returned **no** chunk of the gold document at all (None), the embedding put it first, and RRF put it fourth: the keyword leg returned other chunks that share common words with the question (I did not print which), each adding about $1/61$ or less, and the single good embedding result could not outrank them. That is the cost of equal weights when one leg has nothing useful to say. A keyword leg that returns weak matches should be gated (drop BM25 results under a minimum score, or give the leg a smaller weight) rather than merged blindly.
+
+### Step 6: the exact-code case, where merging can lose
+
+Back to the constructed error-code corpus of Lesson 06: 1,000 lines `Error ERR_<code> means <one of 30 meanings>.` with unique codes, and 100 queries "What does error ERR_xxxx mean?". Lesson 06 showed BM25 right on all 100 and the embedding right on 23. What does a merge do?
+
+```python
+import random, numpy as np
+from sentence_transformers import SentenceTransformer
+from bm25 import BM25
+from fusion import rrf, convex, ranked
+
+# CONSTRUCTED, as in Lesson 06: lines "Error ERR_<code> means <one of 30 meanings>." with a unique code per line.
+meanings = ["the rate limit was exceeded", "the request signature is invalid", "the request body is too large", "the API key has expired",
+    "the account is suspended", "the region is not available", "the webhook endpoint did not answer", "the plan does not include this feature",
+    "the page size is above 200", "the session token was revoked", "the sandbox is being reset", "the order form is not signed",
+    "the invoice is overdue", "the backup is still running", "the record was already deleted", "the SAML assertion is invalid",
+    "the retry limit was reached", "the timestamp is too old", "the signing secret is missing", "the export is not ready",
+    "the tenant id is unknown", "the payment method was declined", "the quota for this month is used up", "the file type is not allowed",
+    "the request was blocked by a policy", "the idempotency key was reused", "the cursor is no longer valid", "the cluster is read only",
+    "the certificate has expired", "the template does not exist"]
+rng = random.Random(7)
+codes = rng.sample(range(1000, 10000), 1000)
+lines = {c: f"Error ERR_{c} means {meanings[rng.randrange(30)]}." for c in codes}
+
+model = SentenceTransformer("sentence-transformers/all-MiniLM-L6-v2")
+E_ = model.encode([lines[c] for c in codes], normalize_embeddings=True, batch_size=128)
+bm = BM25({c: lines[c] for c in codes})
+queries = [(c, f"What does error ERR_{c} mean?") for c in codes[:100]]
+Q = model.encode([q for _, q in queries], normalize_embeddings=True)
+
+methods = {"BM25": 0, "dense": 0, "RRF k=60": 0, "RRF, BM25 weight 3": 0, "convex alpha .5": 0, "convex alpha .2": 0}
+for i, (c, q) in enumerate(queries):
+    lex = bm.search(q, 1000)
+    s = Q[i] @ E_.T
+    dense = [(codes[j], float(s[j])) for j in np.argsort(-s)[:100]]
+    lex100 = lex[:100]
+    top = {"BM25": lex[0][0], "dense": dense[0][0],
+           "RRF k=60": ranked(rrf([[d for d, _ in lex100], [d for d, _ in dense]], 60), 1)[0],
+           "RRF, BM25 weight 3": ranked(rrf([[d for d, _ in lex100], [d for d, _ in dense]], 60, [3, 1]), 1)[0],
+           "convex alpha .5": ranked(convex(dict(lex100), dict(dense), 0.5), 1)[0],
+           "convex alpha .2": ranked(convex(dict(lex100), dict(dense), 0.2), 1)[0]}
+    for m, d in top.items():
+        methods[m] += d == c
+print("top-1 hits out of 100 queries, 1,000 lines, query 'What does error ERR_xxxx mean?'")
+for m, n in methods.items():
+    print(f"  {m:<22}{n:>4}")
+```
+
+**Output:**
+
+```text
+top-1 hits out of 100 queries, 1,000 lines, query 'What does error ERR_xxxx mean?'
+  BM25                   100
+  dense                   23
+  RRF k=60                90
+  RRF, BM25 weight 3     100
+  convex alpha .5         90
+  convex alpha .2        100
+```
+
+Plain RRF and the equal-weight convex combination both **lose** 10 of the 100 queries that BM25 alone got right (90 of 100), and the arithmetic shows how it can happen: every line contains `err`, `error` and `means`, so BM25 gives the lines after the exact match small scores in an order that carries no meaning, and a wrong line that the embedding ranks 1st and BM25 ranks 2nd gets $1/61+1/62=0.0325$, more than the right line when the embedding ranks it 3rd or lower ($1/61+1/63=0.0323$). Two weak votes beat one very confident vote, because RRF cannot see that confidence. Giving the keyword leg three times the weight in RRF, or $\alpha=0.2$ in the convex combination, restores all 100. The same weights did not hurt on SciFact: RRF with BM25 weight 3 scored 0.695 there against 0.684 for equal weights (Step 2), while the convex combination with $\alpha=0.2$ scored 0.698 against 0.712 at $\alpha=0.5$. So a heavier keyword weight is safe on both corpora in the RRF case and costs 0.014 in the convex case; it is a setting to measure, not to assume, which is why Step 2's recommendation is to tune on your queries, and why a router that sends identifier-shaped queries to a higher keyword weight is a common refinement (Lesson 08 builds the query side of that).
+
+---
+
+## 6. Going Deeper: What the Papers and the Engines Say
+
+**Reciprocal rank fusion.** Cormack et al. (SIGIR 2009) compared it with Condorcet Fuse and CombMNZ and with learned rankers on TREC runs and the LETOR 3 data; they report it "consistently yields better results than any individual system". Their note that $k=60$ was set in a pilot and left unchanged is the only justification the number has. It is a default from one experimental setting, which is why the sweep in Step 2 is worth running on your own data. The idea that a small $k$ is better when lists are long and noisy is consistent with the observation that a larger $k$ flattens the weights toward a plain vote count.
+
+**Convex combination.** Bruch, Gai and Ingber (2022) analyse $\alpha\,f_{\text{sem}}+(1-\alpha)\,f_{\text{lex}}$ and show, in the paper's own words from the arXiv abstract, that it is "sample efficient" and that learning the fusion is "generally agnostic to the choice of score normalization". That is what Step 2 saw: min-max and z-score gave almost the same curve. They note that RRF has parameters of its own and is sensitive to them, which Step 2 also saw with $k$ and with the depth.
+
+**What the engines do.** The Elasticsearch reference describes RRF with the same formula and a `rank_constant` that defaults to 60; it requires at least two child retrievers, and states that each carries an equal weight. Equal weights are exactly what Step 6 shows going wrong on exact codes, so with such an engine the usual levers are to change the candidate depth (`rank_window_size`), to filter or boost inside a leg, or to merge in your own code as Program 2 does. I did not test any engine; the claim is about what its documentation says.
+
+**Candidates, not just ranks.** Fusion can only promote what a leg returned. The union of two top-100 lists has recall@100 of 0.955 here; a fused list can never exceed the recall of its candidate pool. When you widen the depth, the merge and later stages (Lesson 09) do more work, which is the tradeoff of Step 4.
+
+**Learned sparse and late interaction** are the other ways to get lexical and semantic signals in one model. In the BEIR paper's Table 2, SciFact is 0.665 for BM25, 0.643 for TAS-B, 0.671 for ColBERT and 0.688 for BM25 with a cross-encoder reranker; the hybrid of this lesson (0.684 to 0.717 on our test claims) is in the same range as the best of those, using no model beyond the one that was already there. The numbers come from different pipelines and should not be ranked against each other to the third decimal.
+
+---
+
+## 7. Hands-On Lab: Break the Merge on Purpose
+
+**Goal.** By the end you will have merged two lists by hand and in code, tuned a weight on training queries and tested it on held-out ones, and made the merge lose a query on purpose.
+
+**Setup.** `fusion.py`, `scifact.py`, `bm25.py`, `brindle.py` and the files of Lesson 06 in one folder; `sentence-transformers` in a virtual environment. Step 1 is standard library only.
+
+### Step 1: by hand
+
+Run Program 1. Change the dense score of A from 0.55 to 0.65 and **predict**, before running, who wins under RRF with $k=60$ and under the convex combination with $\alpha=0.5$.
+
+### Change one thing and predict
+
+With A's cosine at 0.65, A's dense rank becomes 3 (it is above D's 0.60), and C's 0.66 stays above it. **Predict** the order of the top two under each merge.
+
+<details>
+<summary>Answer</summary>
+
+The dense ranks are now B 1, C 2, A 3, D 4. RRF with $k=60$: A $=1/61+1/63=0.0323$, B $=1/62+1/61=0.0325$, C $=1/63+1/62=0.0320$. B is still ahead by a hair, A second. For the convex combination the dense min-max changes: the minimum is E at 0.50 and the maximum B at 0.71, so A's rescaled dense score is $(0.65-0.50)/0.21=0.714$ and with $\alpha=0.5$ A scores $0.5\cdot0.714+0.5\cdot1.0=0.857$, B $0.5\cdot1+0.5\cdot0.221=0.611$. A wins by a wide margin. The rank-based merge moved A by one place, and the score-based merge moved it by 0.24, because the score-based merge saw how much closer the embedding had put A.
+</details>
+
+### Step 2: tune on training, test on test
+
+Run the program of Step 2 with a smaller grid (steps of 0.05 between 0.3 and 0.7). Report the best $\alpha$ on the training claims and its test score. Then pick the best $\alpha$ on the first 50 training claims only and report what it scores on the test claims: how much does a small tuning set cost?
+
+### Step 3: break the deadline
+
+Run Program 3 with `join_stragglers=True` for all three cases and write down the three waits. Then change `deadline` to 0.8 and explain why the "both slow" case now returns a result.
+
+### Step 4: lose a query on purpose
+
+In Step 6's program, change the BM25 weight in RRF from 3 to 1, then to 2. Find the smallest weight that gets 100 of 100. Then take the 100 queries of the form `ERR_xxxx` alone (no question words) and see whether the best weight changes.
+
+### Stretch
+
+Add a third list, the embedding ranking of a second model (for example `BAAI/bge-small-en-v1.5` if you have it), to RRF and measure whether three lists beat two on the 300 test claims. No solution is given.
+
+### What you should have noticed
+
+Fusion never reaches the union of what each leg found: it gains some claims (the 35 neither-found claims in which agreement promotes a document) and loses some (6 of the 25 BM25-only wins). The merge parameters matter more on a corpus where one leg is much better than the other (Step 6) and less where the legs are similar (SciFact). And a design that is correct when everything is fast (the thread pool) can fail its own deadline without any error.
+
+---
+
+## 8. Operational Validation Checkpoints
+
+Three situations a practitioner meets, with the check to run. None is an incident report.
+
+<details>
+<summary><b>Checkpoint 1: Hybrid is worse than keyword search alone on a set of queries.</b></summary>
+
+**Situation.** After adding the embedding leg, searches for product codes got worse while paraphrased questions got better.
+
+**Question.** What do you check?
+
+**Answer.** Split the evaluation by query type, as Steps 3 and 6 do, before looking at an average. For each type, print the rank of the known-good document in each leg and in the merge. If the keyword leg has the document at rank 1 and the merge at rank 2 or 3, the weights are the cause (Step 6: 90 of 100 with equal weights, 100 of 100 with BM25 weight 3). A pass: no query type loses more than the noise you measured against the better leg alone. A fail: a type loses and you have only the average.
+</details>
+
+<details>
+<summary><b>Checkpoint 2: The hybrid search is slower than either leg.</b></summary>
+
+**Situation.** Latency of the hybrid endpoint is the sum of the two legs, and when the embedding service is slow the whole search is slow.
+
+**Question.** What do you check?
+
+**Answer.** Whether the legs run concurrently and whether the deadline is real. Program 3 shows the typical bug: a `with ThreadPoolExecutor()` block waits for stragglers and returns after 0.60 s when the deadline was 0.25. The check is a test that makes one leg sleep longer than the deadline and asserts the response time and the recorded fallback. Also log which legs answered, so a quiet degradation to keyword-only is visible in a dashboard and not only in user complaints.
+</details>
+
+<details>
+<summary><b>Checkpoint 3: A filter makes results disappear or leak.</b></summary>
+
+**Situation.** Users in one tenant see too few results, or a result from another tenant, after the hybrid change.
+
+**Question.** What do you check?
+
+**Answer.** Where the filter is applied. If it is applied to the merged list, a filter that removes most of the top 100 leaves a handful of results; and if one leg forgot the filter, documents of another tenant enter the candidate pool through that leg and can be promoted by agreement. The check is to run the same query as two tenants, with the other tenant's documents known, and assert that no returned id belongs to the wrong one, for each leg separately and for the merged list. Apply the filter inside each leg so each returns a full top `n` of allowed documents.
 </details>
 
 ---
 
-## 6. Common Mistakes & Troubleshooting
+## Key takeaways
 
-- **Applying ACL metadata filters *after* RRF instead of inside every retrieval leg:** Filtering post-RRF brings back the $p \times k$ starvation trap, wiping out minority-tenant results before fusion consensus can work.
-- **Fetching `top_k = 5` or `10` per leg into RRF:** Narrow candidate pools drop multi-signal hits hovering at rank `12–30` in one modality. Fetch `50–100` IDs per leg before fusing.
-- **Using per-query Min-Max normalization without a semantic similarity floor:** Stretching tight garbage clusters (`[0.21, 0.24]`) to `[0.0, 1.0]` promotes irrelevant vectors over genuine exact matches.
-- **Failing the entire API call when one search engine times out:** Always run dense and sparse legs independently with `Promise.allSettled` / per-task timeouts so partial timeouts degrade gracefully to the surviving engine.
+- **Why not add the two scores?** They are on different scales (BM25 top scores 8.81 to 116.81, cosine 0.33 to 0.88 on SciFact claims) and BM25's scale changes with the query, so the keyword score would decide everything.
+- **What does reciprocal rank fusion do?** It sums $1/(k+\text{rank})$ over the lists and ignores scores; with $k=60$ it took SciFact nDCG@10 from 0.660 and 0.648 for the two legs to 0.684 and recall@100 from 0.886 and 0.925 to 0.955 with no tuning.
+- **Is $k=60$ the right constant?** It is the default of the 2009 paper and of Elasticsearch, but on SciFact $k=1$ and $k=10$ scored 0.706 and 0.705 against 0.684, and shallower lists (top 10 of each) scored 0.703 at rank 10, so sweep it.
+- **When does a weighted sum beat RRF?** When you can tune $\alpha$ on labelled queries: $\alpha=0.5$ chosen on 809 training claims gave 0.712 (min-max) and 0.717 (z-score) on the 300 test claims, while the best test $\alpha$ was only 0.003 higher.
+- **Does fusion keep everything each leg found?** No: of 25 BM25-only successes the merges kept 19, of 23 embedding-only successes RRF kept 7 and the convex combination 16, while 5 and 2 of the 35 neither-found claims were rescued.
+- **Can a merge lose an exact match?** Yes: on 100 exact-code queries BM25 alone was right on 100, equal-weight RRF and equal-weight convex on 90, and a BM25 weight of 3 (RRF) or $\alpha=0.2$ (convex) restored 100.
+- **What happens when one leg is slow?** Fuse what arrived before the deadline and record the fallback; `with ThreadPoolExecutor()` waited 0.60 s for a 0.25 s deadline because leaving the block joins the threads.
+- **Where must filters go?** Inside each leg, before the top `n` is cut, and the check is a cross-tenant test per leg and for the merged list.
 
----
+## Glossary: terms in one line
 
-## 7. Operational Validation Checkpoints & Checkpoint Quiz
-
-### Operational Validation Checkpoints
-
-<details><summary><strong>Checkpoint 1: Debugging why exact error-code matches lose to unrelated chunks under Min-Max fusion</strong></summary>
-
-A team uses Min-Max normalization (`alpha = 0.7` dense, `0.3` sparse) to merge top-10 dense and BM25 results. On query `"ERR_502_GATEWAY"`, the exact runbook ranks `#1` in BM25 (`score = 19.2`) and is absent from dense top-10, yet loses rank `#1` overall to a generic onboarding doc whose dense score was `0.26` (top dense score among `[0.22..0.26]`). Why did this happen, and what fixes it?
-
-**Validation:** Per-query Min-Max stretched `0.26` (pure noise) to `1.00`, giving the onboarding doc `0.7 * 1.0 = 0.70`, while the exact BM25 runbook received at most `0.3 * 1.0 = 0.30`. Fix by applying a minimum dense confidence floor (`cosine >= 0.40`) before fusion and replacing per-query Min-Max with **Reciprocal Rank Fusion ($k = 60$)** over `K_fetch = 60` per leg.
-
-</details>
-
-<details><summary><strong>Checkpoint 2: Why thresholding RRF scores directly breaks abstention</strong></summary>
-
-An engineer tries to block out-of-domain hallucinations by setting `if rrf_score < 0.025: abstain()`. Immediately, valid exact-ID queries (`"SKU-9940-X2"`) start abstaining! Why does an RRF cutoff of `0.025` break valid single-modality hits?
-
-**Validation:** With $k = 60$, a Rank `#1` match that appears in **only one** retrieval engine (the normal case for rare exact SKUs or pure conceptual paraphrases) has maximum possible RRF score $\frac{1}{60 + 1} = 0.01639 < 0.025$! Abstention must check **raw modality floors** (`max_dense < tau_dense and max_bm25 < tau_bm25`) or a **Cross-Encoder reranker score**, never raw RRF rank sums.
-
-</details>
-
-<details><summary><strong>Checkpoint 3: Preventing total RAG outages when the vector DB experiences a GC pause</strong></summary>
-
-During a `250 ms` HNSW memory-compaction spike on the vector database, the RAG service throws `504 Gateway Timeout` across all search queries—even though Elasticsearch BM25 responded in `8 ms`. What architectural change turns that outage into graceful degradation?
-
-**Validation:** Wrap each retrieval leg in an isolated deadline (`100–120 ms`) using non-failing future wrappers (`asyncio.wait_for` + try/except, `Promise.allSettled`, or Go `sync.WaitGroup` + `context.WithTimeout`). When the dense leg times out, log `degraded_legs=["dense"]` and compute RRF over the surviving BM25 list (`100%` uptime on lexical hits until the vector cluster recovers).
-
-</details>
-
-### Checkpoint Quiz
-
-1. Why does raw linear summation $\alpha \cdot \text{cosine} + (1 - \alpha) \cdot \text{BM25}$ systematically bias rankings toward BM25?
-2. Under Cormack's RRF with $k = 60$, what is the RRF score of a document ranked `#1` in dense only vs. a document ranked `#4` in both dense and BM25?
-3. Why does setting $k = 1$ in RRF weaken the core advantage of hybrid search?
-4. When can Convex Combination (CC) outperform RRF according to Bruch et al. (`arXiv:2210.11934`), and what prerequisite does it demand?
-5. Why must metadata/ACL filtering occur inside *each* retrieval leg (`Prefetch`) rather than after RRF?
-
-<details><summary>Answers</summary>
-
-1. Cosine similarity is bounded in `[-1, 1]` (typically `[0.65, 0.92]`), whereas BM25 is unbounded above (`0` to `35+`), causing BM25 magnitudes to overwhelm cosine changes by an order of magnitude.
-2. Dense `#1` only: $\frac{1}{61} \approx 0.01639$. Consensus `(4, 4)`: $\frac{1}{64} + \frac{1}{64} = 0.03125$, nearly double the single-engine outlier.
-3. At $k = 1$, Rank `#1` in a single engine earns `0.500`, outscoring dual-engine consensus `(3, 3)` (`0.25 + 0.25 = 0.500`) and `(4, 4)` (`0.400`), erasing RRF's consensus reward.
-4. Tuned Convex Combination with stable theoretical score bounds outperforms RRF on in-domain NDCG/Recall **only when** you possess labeled relevance data to calibrate $\alpha$ and bound raw score ranges per domain.
-5. Applying ACL filters after RRF suffers $p \times k$ candidate starvation before fusion, wasting top-$K_{\text{fetch}}$ slots on unauthorized tenants and collapsing recall for minority tenants.
-
-</details>
+- **hybrid search**: running a keyword search and an embedding search and merging their results.
+- **leg**: one of the two retrievers in a hybrid search.
+- **depth**: how many results each leg contributes to the merge.
+- **reciprocal rank fusion (RRF)**: merging by summing $1/(k+\text{rank})$ over the lists.
+- **convex combination**: a weighted sum $\alpha a + (1-\alpha) b$ of two normalised scores.
+- **min-max / z-score normalisation**: rescaling a list of scores to $[0,1]$, or to zero mean and unit variance.
+- **candidate pool**: the union of the legs' results, the most a merge can return.
+- **graceful degradation**: answering with the legs that responded when another is slow or down.
+- **recall@k**: the share of relevant documents found in the top k.
 
 ---
 
 ## Further Reading & Sources
 
-- [Reciprocal Rank Fusion outperforms Condorcet and individual Rank Learning Methods (Cormack, Clarke & Buettcher, SIGIR 2009)](https://doi.org/10.1145/1571941.1572114) — the foundational paper introducing RRF ($k=60$).
-- [An Analysis of Fusion Functions for Hybrid Retrieval (Bruch, Gai & Ingber, 2022/2023)](https://arxiv.org/abs/2210.11934) — empirical comparison of RRF vs. sample-efficient Convex Combination across score normalizations.
-- [Qdrant Documentation: Hybrid Queries](https://qdrant.tech/documentation/concepts/hybrid-queries/) — production API patterns for per-`Prefetch` filtering, RRF, and DBSF.
-- [Pinecone Guides: Hybrid Search](https://docs.pinecone.io/guides/search/hybrid-search) — dense-sparse hybrid scoring and candidate fusion workflows.
+All of these were opened for this lesson (read on 2026-12-26).
+
+- [Reciprocal Rank Fusion outperforms Condorcet and individual Rank Learning Methods (Cormack, Clarke and Büttcher, SIGIR 2009)](http://cormack.uwaterloo.ca/cormack/cormacksigir09-rrf.pdf) - the two-page paper: the formula, $k=60$ fixed in a pilot, the comparison with Condorcet Fuse and CombMNZ.
+- [An Analysis of Fusion Functions for Hybrid Retrieval (Bruch, Gai and Ingber, 2022)](https://arxiv.org/abs/2210.11934) - convex combination against RRF, normalisation, sample efficiency (the abstract and the introduction were read, not every experiment).
+- [Elasticsearch reference: reciprocal rank fusion](https://www.elastic.co/docs/reference/elasticsearch/rest-apis/reciprocal-rank-fusion) - the formula, the default `rank_constant` of 60, equal weights.
+- [BEIR: A Heterogenous Benchmark for Zero-shot Evaluation of Information Retrieval Models (Thakur et al., 2021)](https://arxiv.org/abs/2104.08663) - Table 2, SciFact column.
+- [mteb/scifact on the Hugging Face hub](https://huggingface.co/datasets/mteb/scifact) - the data, both splits.
+- [sentence-transformers/all-MiniLM-L6-v2](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2) - the embedding model.
+- Related lessons: [Lesson 06, Keyword Search and BM25](../06-keyword-search-and-bm25/README.md) and [Track 08, Lesson 16: Metadata filtering and hybrid queries](../../08-embeddings-and-vector-databases/16-metadata-filtering-and-hybrid-queries/README.md).
+
+---
 
 ## Next
 
-[Module 08: Query Rewriting and Expansion](../08-query-rewriting-and-expansion/README.md)
+Continue to **[08-query-rewriting-and-expansion](../08-query-rewriting-and-expansion/README.md)** to improve what the legs receive: rewriting the question before either leg sees it.
