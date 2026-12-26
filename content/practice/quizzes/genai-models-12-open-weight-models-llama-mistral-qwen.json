@@ -1,0 +1,549 @@
+{
+  "title": "GenAI Models 12: Open-weight models, Llama, Mistral and Qwen",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/06-openai-and-the-model-landscape/12-open-weight-models-llama-mistral-qwen/README.md",
+  "description": "What an open-weight release contains and what it leaves out, the three-term memory budget from a config, parameter counts checked against safetensors headers, grouped-query attention and the KV cache, vocabulary cost, three licences, and pickle against safetensors.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does an open-weight release normally contain?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Weights and a hosted endpoint that the publisher keeps running"
+        },
+        {
+          "id": "b",
+          "text": "Weights, a config.json, tokenizer files and a licence file"
+        },
+        {
+          "id": "c",
+          "text": "Weights only, with no licence text because the weights are free"
+        },
+        {
+          "id": "d",
+          "text": "Weights, the full training dataset and the training code"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A release is a folder of weights, the config that describes the network, the tokenizer and the licence. Training data and code are usually absent, which is why open weights are not open source by the OSI definition."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "The Open Source AI Definition 1.0 asks for more than weights. Which set does it name as needing OSI-approved terms?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Training code and the infrastructure that hosts the model"
+        },
+        {
+          "id": "b",
+          "text": "Parameters, training code and information about the data"
+        },
+        {
+          "id": "c",
+          "text": "The tokenizer files and the chat template of the release"
+        },
+        {
+          "id": "d",
+          "text": "Parameters and the published benchmark scores for the model"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The definition lists the parameters, the code and the data information, as the preferred form to make modifications to the system."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which three terms make up the memory needed to serve a model, as the lesson sets them out?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Weights, KV cache and working memory"
+        },
+        {
+          "id": "b",
+          "text": "Weights, tokenizer tables and the licence"
+        },
+        {
+          "id": "c",
+          "text": "Embeddings, attention maps and logits"
+        },
+        {
+          "id": "d",
+          "text": "Weights, gradients and optimizer state"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Weights are parameters times bytes, the KV cache grows with tokens and requests, and working memory (activations, CUDA context, fragmentation) is measured rather than computed. Gradients and optimizer state are training memory."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A model has hidden size 4096, 32 layers, 8 KV heads and head dimension 128. How many bytes of bf16 KV cache does one token need?",
+      "options": [
+        {
+          "id": "a",
+          "text": "262,144 bytes, which is 256 KiB per token"
+        },
+        {
+          "id": "b",
+          "text": "65,536 bytes, which is 64 KiB per token"
+        },
+        {
+          "id": "c",
+          "text": "524,288 bytes, which is 512 KiB per token"
+        },
+        {
+          "id": "d",
+          "text": "131,072 bytes, which is 128 KiB per token"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "2 (K and V) x 32 layers x 8 KV heads x 128 x 2 bytes = 131,072 bytes, which is 128 KiB. This is the Llama 3.1 8B shape."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In the lesson's table, Qwen2.5 7B needs 56 KiB of KV cache per token against 128 KiB for Llama 3.1 8B. Which pair of config differences explains it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "4 KV heads against 8, and 28 layers against 32"
+        },
+        {
+          "id": "b",
+          "text": "A longer context length and a bigger MLP in the Qwen model"
+        },
+        {
+          "id": "c",
+          "text": "A larger vocabulary and a larger hidden size in the Qwen model"
+        },
+        {
+          "id": "d",
+          "text": "A different activation function and a different rope base"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "2 x 28 x 4 x 128 x 2 = 57,344 bytes against 2 x 32 x 8 x 128 x 2 = 131,072 bytes. Vocabulary, MLP width and rope base do not enter the cache formula."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "For Llama 3.1 8B, grouped-query attention with 8 KV heads shrinks the KV cache per token by what factor compared with 32 KV heads?",
+      "options": [
+        {
+          "id": "a",
+          "text": "16"
+        },
+        {
+          "id": "b",
+          "text": "8"
+        },
+        {
+          "id": "c",
+          "text": "2"
+        },
+        {
+          "id": "d",
+          "text": "4"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "32 query heads over 8 KV heads is a factor of 4: 128 KiB per token against 512 KiB."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "32 requests of 8,192 tokens on the Llama 3.1 8B shape need how much KV cache, and how does that compare with the 15 GiB of bf16 weights?",
+      "options": [
+        {
+          "id": "a",
+          "text": "15 GiB, equal to the weights"
+        },
+        {
+          "id": "b",
+          "text": "128 GiB, as it would be without grouped-query attention"
+        },
+        {
+          "id": "c",
+          "text": "32 GiB, more than twice the weights"
+        },
+        {
+          "id": "d",
+          "text": "4 GiB, about a quarter of the weights"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "128 KiB x 8,192 x 32 = 32 GiB. At high concurrency the cache, not the weights, decides how many GPUs are needed. 128 GiB is the figure if there were 32 KV heads."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How did the lesson check its parameter formula against the real weights without downloading them?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It trusted the parameter number printed on each model card page"
+        },
+        {
+          "id": "b",
+          "text": "It downloaded one shard of each model and multiplied by the shard count"
+        },
+        {
+          "id": "c",
+          "text": "It loaded every model on a CPU and called numel on one sample layer"
+        },
+        {
+          "id": "d",
+          "text": "It read each shard's JSON header with range requests and summed the shapes"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A safetensors file starts with an 8-byte length and a JSON header listing every tensor's shape, so the headers (about 220 KB in total for four models) are enough to count parameters."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the entire parameter difference of 782,237,696 between Llama 3.1 8B and Mistral 7B v0.3 in the lesson?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A wider MLP in every layer of the Llama model than in Mistral"
+        },
+        {
+          "id": "b",
+          "text": "Four extra transformer layers that the Llama model has and Mistral lacks"
+        },
+        {
+          "id": "c",
+          "text": "Two copies of the extra embedding rows, 2 x (128,256 - 32,768) x 4096"
+        },
+        {
+          "id": "d",
+          "text": "Bias vectors on the attention projections of the Llama model"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The two configs have identical hidden size, layers, heads and MLP width. Only the vocabulary differs, and Llama does not tie its embedding to its output head, so the rows appear twice."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Every tensor in the four checked models is bf16. What does that imply for the index file's total_size?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It equals 4 bytes times the parameter count"
+        },
+        {
+          "id": "b",
+          "text": "It equals 1 byte times the parameter count"
+        },
+        {
+          "id": "c",
+          "text": "It cannot be predicted without loading the model"
+        },
+        {
+          "id": "d",
+          "text": "It equals 2 bytes times the parameter count"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Llama 3.1 8B: 8,030,261,248 parameters and total_size 16,060,522,496 bytes, exactly 2.0 bytes per parameter."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Qwen2.5 7B Instruct's model card says up to 128K tokens, yet the lesson says a stock server may serve only 32K. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The weights were trained on 32,768 tokens only and cannot be extended"
+        },
+        {
+          "id": "b",
+          "text": "The tokenizer cannot encode more than 32,768 tokens"
+        },
+        {
+          "id": "c",
+          "text": "The shipped config.json is set for 32,768, and 131,072 needs a YaRN rope_scaling entry"
+        },
+        {
+          "id": "d",
+          "text": "The license caps context at 32,768 tokens"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The card says the config is set for 32,768 tokens and shows a YaRN rope_scaling entry with factor 4.0 to go past it. The config's max_position_embeddings is 32,768."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "The same Hindi sentence took 30 tokens with Llama 3.1 and 63 with Mistral v0.3 in the lesson. What is the best explanation?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Llama 3.1 counts words rather than tokens"
+        },
+        {
+          "id": "b",
+          "text": "Mistral's model is larger and so needs more tokens"
+        },
+        {
+          "id": "c",
+          "text": "Hindi is blocked by the Mistral licence"
+        },
+        {
+          "id": "d",
+          "text": "Mistral v0.3's vocabulary has 32,768 entries against 128,256, so it splits non-English text into more pieces"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A smaller vocabulary has fewer merges for scripts it saw less of. The lesson measured four short sentences, so the direction is the finding, not the exact ratio."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does Qwen2.5's vocab_size of 152,064 in config.json represent, given its tokenizer holds 151,665 entries?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The number of distinct words that appeared in its training data"
+        },
+        {
+          "id": "b",
+          "text": "The maximum context length that the model accepts in tokens"
+        },
+        {
+          "id": "c",
+          "text": "The number of languages it supports times the tokens for each"
+        },
+        {
+          "id": "d",
+          "text": "The number of rows in the embedding table of the model"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "vocab_size is the table size, which can be larger than the number of tokens the tokenizer defines."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which statement about the Llama 3.1 licence in the lesson is accurate?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It asks for 'Built with Llama', and 'Llama' at the start of a derived model's name"
+        },
+        {
+          "id": "b",
+          "text": "It applies only to models that have more than 700 million parameters"
+        },
+        {
+          "id": "c",
+          "text": "It is plain Apache-2.0 with no further conditions or notices at all"
+        },
+        {
+          "id": "d",
+          "text": "It forbids every kind of commercial use of the model and its outputs"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The text asks for the attribution, the name prefix and a Notice file, and sets a 700 million monthly-active-user threshold on the release date. It is a custom community licence."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which is the Qwen2.5 72B licence clause the lesson quotes?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A usage fee applies once a product passes 1 billion tokens a month"
+        },
+        {
+          "id": "b",
+          "text": "No commercial use of the materials is allowed under any condition"
+        },
+        {
+          "id": "c",
+          "text": "Every derived model must carry the name Qwen at the start of its name"
+        },
+        {
+          "id": "d",
+          "text": "A licence must be requested above 100 million monthly active users"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The LICENSE file in the Qwen2.5-72B-Instruct repository sets a 100 million monthly active user threshold for commercial use, a different number from Llama's 700 million."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "A team says Llama is fine to ship because it is open weights. What does the lesson say to do instead?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Ask the model itself whether it may be used in a commercial product"
+        },
+        {
+          "id": "b",
+          "text": "Check the licence tag on the model's Hub page and treat that as the answer"
+        },
+        {
+          "id": "c",
+          "text": "Read the LICENSE file you downloaded and list each obligation with its section"
+        },
+        {
+          "id": "d",
+          "text": "Wait until the OSI has approved the licence before any further work"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The family name does not give the terms of a particular size and the tag is only a summary. The file shipped with your copy is the document to read, and a checklist is the pass condition."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "What happened when the lesson loaded a pickled object with a __reduce__ method that printed a line, using torch.load with weights_only=False?",
+      "options": [
+        {
+          "id": "a",
+          "text": "PyTorch silently dropped the extra object and loaded the other tensor"
+        },
+        {
+          "id": "b",
+          "text": "The weights loaded as normal and nothing at all was printed on screen"
+        },
+        {
+          "id": "c",
+          "text": "The line printed from inside the file, so the code ran at load time"
+        },
+        {
+          "id": "d",
+          "text": "The load failed, because a pickle file cannot hold a reference to a function"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Pickle calls __reduce__ during loading and runs what it returns. With weights_only=True (the default in the lesson's PyTorch 2.16) the same file was refused."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "A 96-byte safetensors file held six float32 numbers. How was it laid out?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A zip archive that holds a pickle file and a folder of data files"
+        },
+        {
+          "id": "b",
+          "text": "An 8-byte hash followed by the compressed weights of the tensor"
+        },
+        {
+          "id": "c",
+          "text": "A 4-byte magic number followed by 92 bytes of Python bytecode"
+        },
+        {
+          "id": "d",
+          "text": "8 bytes of length, a 64-byte JSON header, then 24 bytes of data"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "8 + 64 + 24 = 96. The header listed dtype F32, shape [2,3] and data offsets 0 to 24. There is nothing in the format to execute."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "The loading timings were 8.4 ms for load_file and 630 ms for the default torch.load of the same 988 MB file. What caveat did the lesson attach?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The test ran on a GPU, so the numbers do not transfer to machines with only a CPU"
+        },
+        {
+          "id": "b",
+          "text": "Files were in the OS cache and tensors are memory-mapped, so a cold disk narrows it"
+        },
+        {
+          "id": "c",
+          "text": "load_file silently skipped half of the tensors in the file when it ran"
+        },
+        {
+          "id": "d",
+          "text": "Each measurement was taken only once, on a machine that was fully loaded"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "safetensors maps the file and the operating system pages it in when touched. The run used three repetitions on this laptop with warm files, so it shows shape, not a benchmark."
+    },
+    {
+      "id": "q20",
+      "type": "single",
+      "text": "In the base-versus-instruct run, which result belonged to the instruct model given the chat template?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It repeated the question back and never stopped before the token limit"
+        },
+        {
+          "id": "b",
+          "text": "It stopped on a stop token after 13 new tokens, though the answer was a refusal"
+        },
+        {
+          "id": "c",
+          "text": "It produced 40 tokens of a forum-style continuation of the question text"
+        },
+        {
+          "id": "d",
+          "text": "It returned an empty string because the chat template was not recognised"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The template run ended after 13 tokens on a stop token and said it could not assist, which the lesson treats as a quality finding about this 0.5B model, not about instruct models in general."
+    }
+  ]
+}
