@@ -1,0 +1,488 @@
+{
+  "title": "GenAI Embeddings 06: Chunking with fixed windows",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/08-embeddings-and-vector-databases/06-chunking-fixed-size-strategies/README.md",
+  "description": "Fixed-size chunking by characters, words and model tokens, the cut probability (L-1)/W, the 256-token limit of all-MiniLM-L6-v2 and what truncation does, and a sweep of window sizes against 20 questions with known answer spans, read as touched, whole and tokens handed on.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which unit should a fixed-size chunker count when the chunks go to all-MiniLM-L6-v2?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Characters, because they need no tokenizer and give exact positions in the source text"
+        },
+        {
+          "id": "b",
+          "text": "Words, because a word window never splits a token and is easy to explain"
+        },
+        {
+          "id": "c",
+          "text": "The model's own tokens, because its limit is stated in them"
+        },
+        {
+          "id": "d",
+          "text": "Sentences, because the model was trained on sentence pairs from many sources"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The limit of 256 is in the model's tokens, so counting those makes a chunk fit by construction. Characters and words give an average, not a guarantee (in the lesson the 430-character and 65-word windows had chunks up to 173 and 216 tokens)."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "An answer is 32 tokens long and the grid of 128-token windows starts at an unknown offset. What is the probability that a boundary cuts it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 24%, from (L-1)/W with L = 32 and W = 128"
+        },
+        {
+          "id": "b",
+          "text": "About 50%, since a boundary either falls inside or does not"
+        },
+        {
+          "id": "c",
+          "text": "About 6%, from L/W with W = 512"
+        },
+        {
+          "id": "d",
+          "text": "About 100%, because every window has two boundaries"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A span of L tokens has L-1 internal gaps and the grid is equally likely to sit at any of W offsets, so (32-1)/128 = 0.242. The lesson measured exactly 0.242 by sliding the grid over every shift."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "The lesson's check of 128-token windows over the two documents counted boundaries that fall between two non-space characters. What did it find for the longer document?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0 of 67, because tokens never split words"
+        },
+        {
+          "id": "b",
+          "text": "67 of 67, because every boundary fell in a word"
+        },
+        {
+          "id": "c",
+          "text": "6 of 67"
+        },
+        {
+          "id": "d",
+          "text": "37 of 67"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "37 of 67 boundaries of the token window fell between two non-space characters (for example inside a URL or path). The 150-word window had 0 of 29 and the 1,000-character window 23 of 29."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "all-MiniLM-L6-v2 has max_seq_length 256. What is the largest chunk, in content tokens, that the model reads in full?",
+      "options": [
+        {
+          "id": "a",
+          "text": "256, because that is the max_seq_length written in its configuration file"
+        },
+        {
+          "id": "b",
+          "text": "254, because [CLS] and [SEP] take two positions"
+        },
+        {
+          "id": "c",
+          "text": "512, because max_position_embeddings of the model is 512 positions"
+        },
+        {
+          "id": "d",
+          "text": "128, because that was the length used in its training sequences"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The limit counts the two marker tokens, so 254 content tokens fit. The lesson showed that a 256-token chunk is read as its first 254 tokens: the cosine with the 254-token head was 1.0."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What did the lesson find when it compared the embedding of a 512-token chunk with the embedding of its first 254 tokens?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Cosine 0.85, since the tail contributes a little to the mean-pooled vector"
+        },
+        {
+          "id": "b",
+          "text": "Cosine 1.000000, with or without a junk tail"
+        },
+        {
+          "id": "c",
+          "text": "Cosine 0.50, since half of the text is lost from the average"
+        },
+        {
+          "id": "d",
+          "text": "Cosine -1, since the vectors would then point in opposite directions"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The model truncates, so the tail has no influence on the vector at all. The cosine was 1.000000 both for the head alone and for the head followed by an unrelated tail."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "With W = 512 chunks, how did the chunk that contains the answer rank when the answer started at token 256 or later of its chunk?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Median rank 1, the same as for early answers"
+        },
+        {
+          "id": "b",
+          "text": "Median rank 2, and in the top 3 for 8 of 9 questions"
+        },
+        {
+          "id": "c",
+          "text": "It could not be computed, because those chunks were not embedded"
+        },
+        {
+          "id": "d",
+          "text": "Median rank 7, and in the top 3 for only 1 of 9 questions"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "For the 11 early answers the median rank was 2 and 8 were in the top 3. For the 9 late answers the median rank was 7 and only 1 was in the top 3, because the vector was computed without that text."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "At k = 3, touched was 12 to 15 of 20 for every window from 16 to 256 tokens, but whole went 1, 2, 3, 10, 13. What does the gap show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Retrieval finds the place at every size, but small windows cut the answer so no chunk holds all of it"
+        },
+        {
+          "id": "b",
+          "text": "The embedding model cannot tell small chunks from large ones, so ranking is random at small sizes"
+        },
+        {
+          "id": "c",
+          "text": "Small windows have higher precision, so they are better for answering questions"
+        },
+        {
+          "id": "d",
+          "text": "The gold questions are too easy for large windows, so whole is inflated at large sizes"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Touched asks whether a retrieved chunk overlaps the answer, whole asks whether one chunk contains all of it. The gap is the damage done by boundaries, which a plain recall number cannot show."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "For an evidence budget of about 256 tokens, which configuration gave the most whole answers in the lesson?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Eight chunks of 32 tokens, with 2 whole"
+        },
+        {
+          "id": "b",
+          "text": "Four chunks of 64 tokens, with 3 whole"
+        },
+        {
+          "id": "c",
+          "text": "Two chunks of 128 tokens, with 10 whole"
+        },
+        {
+          "id": "d",
+          "text": "One chunk of 256 tokens, with 9 whole"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Two 128-token chunks held 10 whole answers (and touched 15). One 256-token chunk held 9 and touched only 9; the small windows touched many answers but held few whole."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "For an evidence budget of about 768 tokens, which configuration gave the most whole answers?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Twelve chunks of 64 tokens"
+        },
+        {
+          "id": "b",
+          "text": "Six chunks of 128 tokens"
+        },
+        {
+          "id": "c",
+          "text": "One chunk of 512 tokens"
+        },
+        {
+          "id": "d",
+          "text": "Three chunks of 256 tokens"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "W = 256 with k = 3 gave 13 whole answers, W = 128 with k = 6 gave 11, W = 64 with k = 12 gave 5 and the single 512-token chunk (474 tokens) gave 5. The best size moved up as the budget grew."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why is it unfair to compare W = 128 and W = 512 at the same k = 3?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because the larger chunks are embedded with a different model than the small ones"
+        },
+        {
+          "id": "b",
+          "text": "Because 512 hands on about four times the text (1,458 tokens against 384)"
+        },
+        {
+          "id": "c",
+          "text": "Because k must be chosen as a power of two for the index to work"
+        },
+        {
+          "id": "d",
+          "text": "Because the 512-token chunks are never retrieved by the nearest neighbour search"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "At the same k a larger window means more text in the prompt. In the sweep W = 512 handed on 1,458 tokens and W = 128 handed on 384, so fix the token budget or report tokens next to the score."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What do the 'touched' and 'whole' measures of the lesson mean?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Touched: the top chunk equals the answer text exactly. Whole: the top 3 chunks are all relevant to the question"
+        },
+        {
+          "id": "b",
+          "text": "Touched: the question shares a word with the chunk. Whole: the chunk was never cut by the model's truncation"
+        },
+        {
+          "id": "c",
+          "text": "Touched: a retrieved chunk overlaps the answer span. Whole: one retrieved chunk contains the entire span"
+        },
+        {
+          "id": "d",
+          "text": "Touched: the answer is somewhere in the corpus. Whole: the answer is somewhere in the vector index"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Both are computed from character offsets of the answer span against the offsets of the retrieved chunks. Covered is the third measure: the union of retrieved chunks contains the span."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does the old rule P(cut) = L/W get slightly wrong, and by how much does it matter?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It counts L where there are L-1 gaps, a small error for long spans"
+        },
+        {
+          "id": "b",
+          "text": "It ignores overlap, which would always remove the cut regardless of how much overlap you use"
+        },
+        {
+          "id": "c",
+          "text": "It assumes W is measured in characters, which would change the result by a factor of about 4"
+        },
+        {
+          "id": "d",
+          "text": "It is exact, and the (L-1)/W form is the approximation that the lesson measured"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A span of L tokens has L-1 gaps a boundary can fall in. For a 32-token answer at W = 128 the two forms are 25% and 24.2%."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why can 256 tokens of text not be given as one chunk to all-MiniLM-L6-v2 if you want it read in full?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The tokenizer refuses any input of exactly 256 tokens and raises an error"
+        },
+        {
+          "id": "b",
+          "text": "The model needs the input length to be a multiple of 128 positions for its batching"
+        },
+        {
+          "id": "c",
+          "text": "The two marker tokens push it to 258, so the last two are dropped"
+        },
+        {
+          "id": "d",
+          "text": "It would be read in full, but the resulting vector would have 256 dimensions"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The limit of 256 positions includes [CLS] and [SEP], so the window must be 254 or less. The p2 program prints 'fits 256?' False for W = 256."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Chinese text of 41 characters came to 25 MiniLM tokens, and an English sentence of 76 characters to 20. What does this say about a window of N characters?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Token counts per chunk vary with the text, so it is a loose budget"
+        },
+        {
+          "id": "b",
+          "text": "Nothing, since the number of tokens per character is constant across languages and styles"
+        },
+        {
+          "id": "c",
+          "text": "It gives more tokens for English, so Chinese chunks are always safe from truncation"
+        },
+        {
+          "id": "d",
+          "text": "It makes character windows an exact budget for Chinese text only, since each character is a token"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The measured characters per token were 3.8 for the prose, 3.0 for a shell line and 1.6 for Chinese. A window of N characters therefore spends very different token budgets on different text."
+    },
+    {
+      "id": "q15",
+      "type": "multiple",
+      "text": "Which statements are supported by the lesson? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "A token window still cuts inside URLs and paths"
+        },
+        {
+          "id": "b",
+          "text": "The same text has the same token count under every tokenizer"
+        },
+        {
+          "id": "c",
+          "text": "Index size grows linearly as the window shrinks, at 1,536 bytes per 384-dimension float32 vector"
+        },
+        {
+          "id": "d",
+          "text": "Recall at a fixed k is a fair way to compare window sizes"
+        }
+      ],
+      "answer": [
+        "a",
+        "c"
+      ],
+      "explanation": "Statements a and c are measured or computed in the lesson (37 of 67 boundaries; 648 vectors at W = 16 against 82 at W = 128). The same text is 8,685 MiniLM tokens but 7,327 cl100k tokens, and recall at fixed k hides the difference in text handed on."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or false: in the lesson's sweep, retrieving 12 chunks of 64 tokens gave more whole answers than 3 chunks of 256 tokens because it touched more answers.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "False. 12 chunks of 64 touched 19 of 20 answers but held 5 whole; 3 chunks of 256 touched 14 and held 13 whole, at about the same 760 tokens."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "A team sees many incomplete answers while the log shows the right section in the top results. Which number should they compute first?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The embedding dimension of the model and the number of vectors stored"
+        },
+        {
+          "id": "b",
+          "text": "The number of documents in the index and their average length in tokens"
+        },
+        {
+          "id": "c",
+          "text": "The mean cosine of all chunk pairs in the index, to see how similar they are"
+        },
+        {
+          "id": "d",
+          "text": "The gap between touched and whole on a gold set"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A high touched rate with a low whole rate means the answers are being cut by the chunker. In the lesson at W = 32 and k = 3, 12 of 20 were touched but only 2 held whole."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "The model card says training sequences were limited to 128 tokens and the library truncates at 256. What is the sensible conclusion for a chunk size of 200 tokens?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is guaranteed to work as well as a 128-token chunk, since the model reads it in full"
+        },
+        {
+          "id": "b",
+          "text": "It is read in full, but beyond its training length, so measure it"
+        },
+        {
+          "id": "c",
+          "text": "It is truncated to 128 tokens, because the model was trained on that length"
+        },
+        {
+          "id": "d",
+          "text": "It is rejected by the tokenizer because it is longer than any training sequence"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A 200-token chunk fits under the 256 limit, so it is read in full, but the card says training used 128-token sequences. The lesson's sweep is one measurement of how chunks of 128 to 256 tokens behave on a real corpus."
+    }
+  ]
+}
