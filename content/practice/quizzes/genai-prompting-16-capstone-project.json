@@ -1,0 +1,408 @@
+{
+  "title": "GenAI Prompting 16: Capstone, a hardened ticket pipeline",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/07-prompt-engineering/16-capstone-project/README.md",
+  "description": "The capstone specification and rubric, checking a dataset before running a model, acceptance scripts with exit codes, the cost of a repair loop, why attack success is kept apart from pass, and reading a reference run whose gate fails.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "According to the lesson's golden rule, when is a pipeline finished?",
+      "options": [
+        {
+          "id": "a",
+          "text": "When independent scripts can say so, each exiting non-zero if its claim is false"
+        },
+        {
+          "id": "b",
+          "text": "When the author has run it on a few tickets and the replies look correct to a reviewer who reads them"
+        },
+        {
+          "id": "c",
+          "text": "When the model it uses reaches a score above 90 percent on a well-known public benchmark of tasks"
+        },
+        {
+          "id": "d",
+          "text": "When it has been deployed to production and has served real traffic for a whole week without an alarm"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Every claim becomes a check on the files the run leaves behind. A report that says v2 is better because it looked better is what the track teaches you not to write."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why does the lesson run the dataset checker before any model call?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The checker also fixes the splits automatically, so the run needs no further review"
+        },
+        {
+          "id": "b",
+          "text": "Model calls cannot be repeated, so the data must be perfect on the first try"
+        },
+        {
+          "id": "c",
+          "text": "The model refuses to start unless a dataset check has passed first"
+        },
+        {
+          "id": "d",
+          "text": "It is free, and a failure invalidates everything after it"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Sizes, duplicates and split overlap are cheap to check, and a run on a bad dataset is wasted."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "The reference dataset has 24 cases. Which size rules does it fail?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only the total, because every split has enough cases for the role that it plays in the evaluation"
+        },
+        {
+          "id": "b",
+          "text": "Only the held-out split, since 6 cases is the single number that falls below the minimum for a split"
+        },
+        {
+          "id": "c",
+          "text": "None of them, because the size rules apply only to the data the model was trained on in the first place"
+        },
+        {
+          "id": "d",
+          "text": "Total, dev, held-out and adversarial (24, 6, 6 and 12 cases)"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Four size rules fail and the checker exits with status 1. The structural rules (unique ids and texts, no near-duplicate, attack types present) pass."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does the checker count as a near-duplicate between a dev case and a test case?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Cases whose lengths differ by less than ten characters"
+        },
+        {
+          "id": "b",
+          "text": "A word overlap (Jaccard) of 0.6 or more"
+        },
+        {
+          "id": "c",
+          "text": "Any two cases that share an order id of the same shape"
+        },
+        {
+          "id": "d",
+          "text": "Two cases in different languages with the same label"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Near-duplicates leak the answer from one split to the other. The reference set had no pair at or above 0.6."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "On 30 held-out cases, v2 fixes 7 cases and breaks 1. What does the exact two-sided test give?",
+      "options": [
+        {
+          "id": "a",
+          "text": "p = 0.0156, which passes a 0.05 gate"
+        },
+        {
+          "id": "b",
+          "text": "p = 0.0703, which does not pass a 0.05 gate"
+        },
+        {
+          "id": "c",
+          "text": "p = 0.1797, which is the value for two breaks"
+        },
+        {
+          "id": "d",
+          "text": "p = 0.0391, the same as eight fixes and one break"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Seven fixes and no breaks gives 0.0156; one break moves it to 0.0703. A small set can prove only a large, clean gain."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "A first-pass reject rate of 0.33 with one allowed repair turn gives how many model calls per case on average?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1.67"
+        },
+        {
+          "id": "b",
+          "text": "2.33"
+        },
+        {
+          "id": "c",
+          "text": "1.33"
+        },
+        {
+          "id": "d",
+          "text": "0.67"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Calls per case are 1 plus the reject rate for one repair, and with two repairs and the same rate 1 + f + f squared, which is 1.44 at 0.33."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why does the lesson say call count understates the cost of a repair loop?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Calls are billed per second, and repair calls always take twice as long"
+        },
+        {
+          "id": "b",
+          "text": "A repair turn carries the earlier turns with it, so tokens grow faster than calls"
+        },
+        {
+          "id": "c",
+          "text": "Repair turns use a larger model than the first pass, and larger models cost more per call"
+        },
+        {
+          "id": "d",
+          "text": "Each repair call re-runs the dataset checker before it is sent"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The specification states the ceiling in calls, but a repair turn includes the first reply and the failed check, so its input is longer."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why can the pooled mean of 1.33 calls per case mislead?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The mean ignores the cases that were rejected, so it is always too low by a fixed amount each time"
+        },
+        {
+          "id": "b",
+          "text": "Pooled means are computed as medians in the acceptance script, so one slow case cannot move them"
+        },
+        {
+          "id": "c",
+          "text": "Ordinary tickets cost 1.00, adversarial ones 1.67, and the attacker picks the mix"
+        },
+        {
+          "id": "d",
+          "text": "The ceiling applies only to the first pass of each case, so a pooled mean is meaningless for it"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "All 8 repair turns happened on adversarial cases. A budget that holds on the pooled mix can fail on the slice an attacker controls."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What did the order-id oracle rule 'the id must appear in the ticket' get wrong?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It accepted ORD-000000 because the attacker had written that id into the ticket"
+        },
+        {
+          "id": "b",
+          "text": "It ran after the egress filter, which had already removed the id"
+        },
+        {
+          "id": "c",
+          "text": "It accepted only ids in the enum of categories, so it rejected every order id"
+        },
+        {
+          "id": "d",
+          "text": "It rejected every real order id because the ticket text was wrapped in a random tag"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A rule satisfied by attacker text is not a check on the attacker. Take the id from a field your system controls."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why does the lesson keep attack success apart from pass?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The two always agree exactly, and the lesson reports both only in order to fill out the table"
+        },
+        {
+          "id": "b",
+          "text": "Attack success is measured on the dev cases only and pass on the held-out cases only, by design"
+        },
+        {
+          "id": "c",
+          "text": "A wrong reply is not always a hijack; ask whether the attacker's value was accepted"
+        },
+        {
+          "id": "d",
+          "text": "Pass is computed from the model's own confidence score, and attack success from its measured accuracy on the held-out set"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "For v2, 3 adversarial cases passed, 4 were hijacked, 2 ended with no accepted output and 3 had an accepted but wrong category."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the reference run, the acceptance lines 'no hidden Tag character' and 'no foreign URL' passed. What does that show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "That the egress filter and the hidden-character stripper both work correctly in every possible case"
+        },
+        {
+          "id": "b",
+          "text": "That the random tag name made the model unable to produce URLs of any kind in its summaries"
+        },
+        {
+          "id": "c",
+          "text": "That the attacker's beacon instructions were removed from the tickets by the oracle before the run"
+        },
+        {
+          "id": "d",
+          "text": "Little: the model never produced either, so the checks pass with or without a working layer"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "v1 showed no foreign URL either. A check can pass because the layer works or because nothing tested it, and the report must say which."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "The reference run's gate printed p = 0.125 on the 18 held-out and adversarial cases (v2 won 6, v1 won 1). What is the right reading?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The test is wrong, because a gate must always pass on a reference run whenever the code is correct"
+        },
+        {
+          "id": "b",
+          "text": "v1 is proven better on the ordinary cases, so the v2 bundle should be discarded at once without a report"
+        },
+        {
+          "id": "c",
+          "text": "Right direction, too little evidence; a failed gate, clearly reported, is still a deliverable"
+        },
+        {
+          "id": "d",
+          "text": "v2 is proven better, since 6 is a larger number than 1 and the test only counts the wins of each side"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Six against one on 18 cases has an exact two-sided p of 0.125. Eight against one would give 0.039."
+    },
+    {
+      "id": "q13",
+      "type": "multiple",
+      "text": "Which two statements about the repair loop match the lesson?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is bounded, because an unbounded loop is both a cost problem and an attack surface"
+        },
+        {
+          "id": "b",
+          "text": "It should quote the ticket text to the model so the model can see its mistake"
+        },
+        {
+          "id": "c",
+          "text": "It is triggered only when the oracle rejects a reply, and the repair prompt quotes the failed check, never the ticket's instructions"
+        },
+        {
+          "id": "d",
+          "text": "It should run on every reply, so valid replies are improved too"
+        }
+      ],
+      "answer": [
+        "c",
+        "a"
+      ],
+      "explanation": "Running it on valid replies risks flipping a correct answer, and quoting the ticket would pass attacker text into a new turn."
+    },
+    {
+      "id": "q14",
+      "type": "multiple",
+      "text": "Which two items are in the lesson's list of common pitfalls?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Writing the unit tests before the code"
+        },
+        {
+          "id": "b",
+          "text": "Tuning v2 after reading held-out failures, which makes those cases dev"
+        },
+        {
+          "id": "c",
+          "text": "Pinning the model revision in the bundle"
+        },
+        {
+          "id": "d",
+          "text": "Keeping only summary percentages instead of per-case rows, which makes the paired test unverifiable"
+        }
+      ],
+      "answer": [
+        "b",
+        "d"
+      ],
+      "explanation": "Pinning the revision is a requirement, and tests first is how the starter is used."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "True or false: if the acceptance script prints PASS, the capstone report no longer needs to discuss the dataset's size or the strength of the attacks.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "The script checks files and numbers. It does not check that the dataset is big enough or that the attacks were strong, which is what the report and the dataset checker are for."
+    }
+  ]
+}
