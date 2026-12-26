@@ -1,660 +1,532 @@
-# Module 03: Few-Shot Prompting
+# Few-Shot Prompting
 
-> **Prerequisites:** [Module 02: Zero-Shot Prompting](../02-zero-shot-prompting/README.md), [Track 03, Module 08: GPT-3 and In-Context Learning](../../03-landmark-models-bert-gpt-and-moe/08-gpt-3-and-in-context-learning/README.md), and [Track 06, Module 08: The Embeddings API](../../06-openai-and-the-model-landscape/08-the-embeddings-api/README.md)  
-> **Estimated Reading Time:** 30 minutes  
-> **Target Audience:** AI Backend Engineers, Search & Retrieval Engineers, LLM FinOps Architects
+> **Difficulty**: Intermediate | **Estimated Time**: 85m | **Hands-On**: Mandatory
 
 > [!TIP]
 > **The Golden Rule of Few-Shot Prompting:**
-> Few-shot demonstrations ($k \in [2, 8]$) steer frozen transformer activations via **induction-head pattern matching** primarily to lock down **format, label space, and decision boundaries** (Min et al., 2022)—not to cram new world facts into weights. Because **exemplar class imbalance and tail ordering** can flip accuracy by `10%–30%` (Lu et al., 2022) and per-request dynamic retrieval invalidates prefix KV caching, default to a **balanced, interleaved, static Zone 1 exemplar pack** before paying for dynamic kNN-ICL.
+> **Demonstrations are part of the input, so everything about them (which ones, how many, in what order, with which labels, in what layout) is a hyperparameter of the prompt, and a single run tells you almost nothing about the technique.** In the runs below, six demonstrations that were the same in every respect except their order scored anywhere from 8 to 21 of 24 on one small model, wrong labels cost 6 to 8 tickets, and the same demonstrations in the wrong layout for the model changed nothing at all. Report the mean over orders, never the best, build demonstration sets from a script, and check the layout against how the model was trained.
 
 ---
 
-## Why This Matters
+After this lesson you can say what demonstrations teach and what they cannot, run a few-shot sweep and read it against a zero-shot baseline, measure how much the order and the labels of your demonstrations matter on your own task, show why "I tried three orders and kept the best" inflates a score, pick the right layout for a base model and for a chat model, price static against retrieved demonstrations, and build a demonstration set in code with checks for class balance and trailing-label bias. The models are Qwen2.5-0.5B (base) and Qwen2.5-0.5B-Instruct on this machine's laptop GPU, on the 24 in-scope tickets of Lessons 01 and 02. They are small, so effects are large and easy to see; their numbers do not describe larger models.
 
-When zero-shot prompting ([Module 02](../02-zero-shot-prompting/README.md)) hits an accuracy plateau on proprietary business taxonomies, rare JSON dialects, or nuanced edge cases, **few-shot prompting** ($k$ `(input, output)` demonstrations prepended before the live query) is the fastest weight-free lever available.
+## 1. The question this lesson answers
 
-In production, however, engineers routinely burn budget and break reliability by treating few-shot examples like a passive training dataset:
+Zero-shot prompting gives the model an instruction. Few-shot prompting adds worked examples (the GPT-3 paper's term is in-context learning) and leaves the weights alone. Lesson 02 left a question open: when the instruction alone produces a biased or unstable answer, do examples fix it, and at what price? The questions to carry through the lesson:
 
-1. **Majority-Label & Recency Skew:** Putting `5` positive examples and `1` negative example—or grouping all `Negative` examples last right before the test query—strongly biases causal attention toward predicting `Negative` purely from proximity (Zhao et al., 2021; Lu et al., 2022).
-2. **Dynamic kNN Cache Destruction:** Replacing a static 4-shot prompt with per-request semantic kNN retrieval (`KATE`, Liu et al., 2022) changes tokens inside the prefix on every API call. If placed in Zone 1, it drops KV prefix cache reuse to `0%`, multiplying input bills by `3x–5x` and adding embedding + vector DB latency.
-3. **Diminishing Returns & Context Noise:** Stuffing `20+` redundant easy examples rarely beats `4–6` **hard contrastive boundary pairs** while bloating prefill latency and risking attention dilution.
+1. What do demonstrations contribute: knowledge, or a description of the task?
+2. How much of a few-shot result comes from which examples, how many, and in what order?
+3. Do the labels in the demonstrations have to be right?
+4. Which layout of demonstrations works for a base model and which for a chat model?
+5. What does a demonstration cost in tokens, and what changes when the examples differ per request?
 
 ---
 
-## 1. Architectural Mental Model: Induction Heads, Format Priors, and Ordering Geometry
+## 2. Visual Mental Models
 
-### How Transformers Execute In-Context Learning Without Gradient Updates
-
-Inside pretrained decoder-only transformers, mechanistic interpretability research (Olsson et al., 2022, `arXiv:2209.11895`) revealed specialized two-layer attention circuits called **induction heads**. Working together with a previous-token head, an induction head scans the KV cache for earlier occurrences of a similar pattern prefix `[A][B]` and copies or adapts `[B]` when `[A]` reappears near the end of the prompt.
-
-Meanwhile, Min et al. (2022, `arXiv:2202.12837`) proved that replacing ground-truth labels in demonstrations with *random* labels preserves a surprising fraction of gains on many standard NLP tasks—demonstrating that few-shot exemplars act primarily by specifying:
-1. **The Exact Output Space & Syntax:** Valid enum tokens, JSON field nesting, and stop structure.
-2. **The Input Text Distribution:** Domain register (e.g., wire-transfer memos vs casual support chats).
-3. **Boundary Calibration (via Hard Contrast Pairs):** Where subtle enterprise rules divide class `A` from class `B`.
-
-**Step 1: Exemplar Selection & KV Cache Impact**
+### What a demonstration set is made of
 
 ```mermaid
 flowchart TD
-    Pool["Balanced Exemplar Bank"] --> Strategy{"Selection Architecture"}
-    Strategy -->|Default| Static["Zone 1 Static Pack -> 90%+ Cache Hit"]
-    Strategy -->|Edge Cases| Hybrid["Zone 1 Policy + Zone 2 kNN -> Partial Cache"]
+    D["Demonstration set"] --> S["Which examples"]
+    D --> N["How many"]
+    D --> O["Their order"]
+    D --> L["Their labels"]
+    D --> F["Their layout"]
 ```
 
-**Step 2: Induction Heads & Output Calibration**
+Each box is a choice, and each choice is a source of variation that a single prompt hides. The Min et al. paper separates what demonstrations show a model into four things: the label space, the distribution of the input text, the overall format of the sequence, and the input-label mapping; the abstract states that ground-truth labels "are in fact not required" on the tasks they studied. The Lu et al. paper shows the order can "make the difference between near state-of-the-art and random guess performance". The runs in Section 5 test both claims on a small model rather than assuming them.
+
+### Static demonstrations against demonstrations chosen per request
 
 ```mermaid
 flowchart TD
-    Cache["Cached / Prefilled Shots"] --> Ind["Induction Heads Align Format & Labels"] --> Query["Zone 3 Query -> Calibrated Output"]
+    A["Static demonstrations"] --> B["Same prefix every request"]
+    B --> C["Stored state reused"]
+    D["Retrieved demonstrations"] --> E["Different prefix per request"]
+    E --> F["Only the instructions reused"]
 ```
 
-### Exemplar Ordering Sensitivity & Recency Decay
-
-Why does `[Fraud, Fraud, Normal, Normal]` behave differently from `[Normal, Fraud, Normal, Fraud]`? Under causal self-attention and RoPE positional decay, demonstrations positioned closer to token $N$ (small distance $d_{\text{tail}} = (k - 1) - i$) exert exponentially stronger recency pull on the next-token distribution at $N + 1$:
-
-$$\Delta \ell_y \propto \sum_{i=0}^{k-1} \mathbb{I}(y_i = y) \cdot e^{-\lambda (k - 1 - i)}$$
-
-When classes are **clustered** (`[Fraud, Fraud, Normal, Normal]`), the final block of `Normal` demonstrations creates a steep uncalibrated recency bias toward `Normal`. Balancing class counts and **strictly interleaving** labels (`[Normal, Fraud, Normal, Fraud]`)—combined with **hard-negative contrast pairs** and optional null calibration—eliminates order-induced flips.
-
-### Quantitative Economics: Static Cached Shots vs. Dynamic kNN-ICL
-
-Let $B_{\text{sys}}$ be base policy tokens, $k$ be exemplar count of average length $L_{\text{ex}}$, $h_{\text{stat}} \in [0, 1]$ be static KV cache hit rate with cached read factor $\alpha = 0.10$, and $C_{\text{vec}}$ be per-query embedding + vector search cost. Over $M$ monthly requests at input price $p_{\text{in}}$ and output price $p_{\text{out}}$:
-
-$$\text{Spend}_{\text{static}}(k) = M \cdot \Big[(B_{\text{sys}} + k \cdot L_{\text{ex}}) \cdot p_{\text{in}} \cdot \big((1 - h_{\text{stat}}) + h_{\text{stat}}\alpha\big) + N_{\text{out}} p_{\text{out}}\Big]$$
-
-$$\text{Spend}_{\text{dyn-uncached}}(k) = M \cdot \Big[(B_{\text{sys}} + k \cdot L_{\text{ex}}) \cdot p_{\text{in}} + N_{\text{out}} p_{\text{out}} + C_{\text{vec}}\Big]$$
-
-At `100,000` reqs/day (`M = 3,000,000`), adding $k = 4$ static cached shots (`380` tokens) adds only **\$245/month** over $k = 2$, whereas placing uncached dynamic kNN shots at the front of the prompt balloons monthly input + retrieval spend by **nearly `4x` (\$12,510 vs \$3,259)**! Even in a hybrid layout (`Static Zone 1 Policy -> Dynamic Zone 2 Shots`), dynamic shots only justify their uncached prefill and retrieval latency if offline evals prove a concrete accuracy gain $\Delta \text{Acc}$ that clears the ROI threshold.
+Choosing the examples most similar to each input (Liu et al. propose retrieving "semantically-similar" examples, and report that this beats random selection on several benchmarks) can raise quality, and it moves the demonstrations from the reusable prefix into the part that changes. Lesson 00's arithmetic prices that trade, and Section 4 computes it for this task.
 
 ---
 
-## 2. Systematic Reference & Comparison Matrix
-
-### Few-Shot Architectural Strategies
-
-| Strategy | Exemplar Count ($k$) | KV Prefix Cache Reuse | Order / Label Skew Risk | Extra Latency | Best Production Use Case |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **Zero-Shot ($k=0$)** | `0` | Maximum (`95%+`) | Common-token bias only | `0ms` overhead | Standard summarization, clean enums |
-| **Static Balanced Interleaved** | `2–6` | High (`85%–95%` in Zone 1) | Low (interleaved + equal counts) | `0ms` (cached prefill) | High-QPS formatting, domain classification, extraction |
-| **Hard-Contrast Static Pack** | `4–8` (2 per boundary) | High (`85%–95%` in Zone 1) | Very Low (explicit counterexamples) | `0ms` (cached prefill) | Subtle policy edge cases (`Refund` vs `Chargeback`) |
-| **Dynamic kNN-ICL (Hybrid Zone 2)** | `3–5` retrieved | Policy cached; shots `0%` cached | High if retrieved pool imbalanced! | `+15–60ms` (embed + ANN search) | Diverse multi-tenant code/SQL/template synthesis |
-| **Supervised Fine-Tuning (LoRA/SFT)** | `0` at inference | Maximum (tiny prompt) | Baked into weights | Lowest (minimal input tokens) | Ultra-high QPS (`>1M/day`) or rigid low-latency SLMs |
-
-### Multi-Turn Chat Format vs. Single-Block XML Demonstrations
-
-| Serialization Format | Structural Clarity | Chat-Model Alignment | Cache Stability | When to Use |
-| :--- | :--- | :--- | :--- | :--- |
-| **Multi-Turn `user`/`assistant` Pairs** | High (native `<\|im_start\|>` turn boundaries) | Highest (matches SFT training distribution) | High if immutable turns precede live query | OpenAI / Anthropic / Llama chat APIs for classification & formatting |
-| **XML `<examples>` Block inside `system`** | High (compact, single system message) | High on modern instruction models | Highest (keeps all Zone 1 in one block) | When SDKs/gateways restrict multi-turn system injection |
-| **Raw Unstructured `Q: / A:` Text** | Moderate | Lower (resembles base-model pretraining) | High | Legacy completion endpoints or raw base models only |
-
----
-
-## 3. Production War Story Post-Mortem: Dynamic kNN Exemplars Busted KV Cache and Skewed Payroll Wires
-
-| Field | Incident Details |
-| :--- | :--- |
-| **Severity** | **SEV-1** (`3.8x` Spend Surge, `2.2x` P99 TTFT Degradation, and `11%` Misclassification Spike) |
-| **Detection / Resolution Time** | Detected 3 days post-deploy via billing & customer complaint spike / Mitigated in 50 minutes |
-| **Impact** | Monthly run-rate jumped by `\$9,250`/month equivalent, P99 TTFT spiked from `280ms` to `620ms`, and legitimate `Payroll` ACH transfers were wrongly flagged as `Personal` |
-
-### What Happened
-
-To improve wire-transfer categorization (`Payroll`, `Vendor`, `Personal`, `Tax`), an engineering team replaced a static 4-shot prompt (`1` example per class) with a dynamic semantic vector retriever pulling the `k = 6` nearest historical transactions for each incoming memo—and serialized those retrieved examples directly inside the `system` prompt **above** the `1,100`-token static compliance policy.
-
-Two bugs struck simultaneously:
-1. **Zone 1 Cache Annihilation:** Because the retrieved `6` examples changed on every incoming wire memo at token position `0`, `100%` of the `1,100`-token compliance handbook and `570` exemplar tokens missed the KV prefix cache on every call.
-2. **Unbounded Majority-Label Skew in Top-$k$:** For ambiguous memos containing `"Biweekly disbursement - J. Miller"`, semantic similarity returned `5` `"Personal"` wires (`J. Miller` person-name embeddings matched personal Venmo transfers!) and only `1` `"Payroll"` wire, overwhelming the model's posterior toward `"Personal"`.
-
-```mermaid
-sequenceDiagram
-    autonumber
-    participant Service as Triage Service
-    participant VecDB as Vector Index
-    participant LLM as Inference Gateway
-
-    Service->>VecDB: Retrieve top-6 nearest shots for wire memo
-    VecDB-->>Service: Returns 5 Personal + 1 Payroll (5:1 skew)
-    Service->>LLM: Inject dynamic shots at token 0 before policy
-    Note over LLM: Cache MISS on 1,670 tok + 5:1 majority bias
-    LLM-->>Service: Predicts "Personal" (0.89), 100% uncached
-    Note over Service,LLM: Fix: Static balanced Zone 1 pack + Zone 2 hybrid
-```
-
-### Root Cause Analysis
-
-1. **Dynamic Context Placed Ahead of Static Policy:** Inserting variable kNN results before static instructions broke chained KV prefix hashing across all `1,670` input tokens.
-2. **Unconstrained Similarity Retrieval Without Class Stratification:** Pure cosine top-$k$ retrieval reflects database frequency and superficial entity overlap (`person name -> Personal`), injecting `5:1` majority-label bias into the prompt context.
-
-### Architectural Hardening & Verified Fix
-
-- **Reverted High-QPS Path to Static Hard-Contrast Pack:** Curated `8` static, class-balanced (`2` per class), strictly interleaved examples targeting ambiguous boundary memos (`"Biweekly disbursement"` vs `"Birthday gift"`), locked into **Zone 1** after the `1,100`-token policy. KV prefix cache hit rate jumped back to `93%`.
-- **Added Class-Stratified Cap for Any Future Dynamic Path:** Required any kNN-ICL mode to live strictly **after** Zone 1 policy (Zone 2) and enforce **minimum 1 exemplar per class (`stratified_k`)** plus alternating class order before the query.
-
----
-
-## 4. Multi-Language Production Implementation: Cache-Safe Balanced Few-Shot Registry
-
-The implementations below construct a **class-balanced, deterministically interleaved few-shot pack** placed cleanly in Zone 1, verify minimum per-class representation, enforce token budgets, and expose a deterministic SHA-256 prefix hash for CI KV-cache regression tests.
-
-````carousel
-
-```go
-package fewshot
-
-import (
-	"crypto/sha256"
-	"encoding/hex"
-	"errors"
-	"fmt"
-	"strings"
-)
-
-type Exemplar struct {
-	ID     string
-	Input  string
-	Output string
-	Label  string
-}
-
-type CompiledFewShotPrefix struct {
-	SystemAndShots string
-	PrefixHashHex  string
-	ShotCount      int
-	EstTokens      int
-}
-
-// BuildBalancedStaticPrefix enforces equal class representation, interleaved order, and budget caps.
-func BuildBalancedStaticPrefix(
-	staticPolicy string,
-	byLabel map[string][]Exemplar,
-	shotsPerLabel int,
-	maxTotalWords int,
-) (CompiledFewShotPrefix, error) {
-	if strings.TrimSpace(staticPolicy) == "" || shotsPerLabel < 1 || len(byLabel) < 2 {
-		return CompiledFewShotPrefix{}, errors.New("policy, >=2 labels, and shotsPerLabel>=1 are required")
-	}
-
-	labels := make([]string, 0, len(byLabel))
-	for lbl, items := range byLabel {
-		if len(items) < shotsPerLabel {
-			return CompiledFewShotPrefix{}, fmt.Errorf("class %q has %d shots, needs %d for strict balance", lbl, len(items), shotsPerLabel)
-		}
-		labels = append(labels, lbl)
-	}
-	// Sort label keys deterministically so prefix hash never drifts across runs.
-	for i := 0; i < len(labels); i++ {
-		for j := i + 1; j < len(labels); j++ {
-			if labels[j] < labels[i] {
-				labels[i], labels[j] = labels[j], labels[i]
-			}
-		}
-	}
-
-	var b strings.Builder
-	b.WriteString(strings.TrimSpace(staticPolicy))
-	b.WriteString("\n<examples>\n")
-
-	totalShots := 0
-	for round := 0; round < shotsPerLabel; round++ {
-		for _, lbl := range labels {
-			ex := byLabel[lbl][round]
-			fmt.Fprintf(&b, "<example id=%q>\n<input>%s</input>\n<output>%s</output>\n</example>\n",
-				ex.ID, strings.TrimSpace(ex.Input), strings.TrimSpace(ex.Output))
-			totalShots++
-		}
-	}
-	b.WriteString("</examples>")
-
-	rendered := b.String()
-	words := len(strings.Fields(rendered))
-	if maxTotalWords > 0 && words > maxTotalWords {
-		return CompiledFewShotPrefix{}, fmt.Errorf("few-shot prefix %d words exceeds budget %d", words, maxTotalWords)
-	}
-
-	sum := sha256.Sum256([]byte(rendered))
-	return CompiledFewShotPrefix{
-		SystemAndShots: rendered,
-		PrefixHashHex:  hex.EncodeToString(sum[:8]),
-		ShotCount:      totalShots,
-		EstTokens:      int(float64(words) * 1.35),
-	}, nil
-}
-```
-
-<!-- slide -->
-
-```typescript
-import { createHash } from "node:crypto";
-
-export interface FewShotExemplar {
-  readonly id: string;
-  readonly label: string;
-  readonly input: string;
-  readonly output: string;
-}
-
-export interface CompiledFewShotPrefix {
-  readonly staticPrefix: string;
-  readonly prefixHash: string;
-  readonly shotCount: number;
-  readonly estTokens: number;
-}
-
-/**
- * Compiles a cache-safe, class-balanced, interleaved few-shot prefix (Zone 1).
- * Interleaving prevents trailing-class recency bias across consecutive shots.
- */
-export function buildBalancedFewShotPrefix(
-  staticPolicy: string,
-  exemplarsByLabel: ReadonlyMap<string, readonly FewShotExemplar[]>,
-  shotsPerClass: number,
-  maxPrefixWords = 2500
-): CompiledFewShotPrefix {
-  if (!staticPolicy.trim() || shotsPerClass < 1 || exemplarsByLabel.size < 2) {
-    throw new Error("Require non-empty policy, at least 2 classes, and shotsPerClass >= 1.");
-  }
-
-  const sortedLabels = [...exemplarsByLabel.keys()].sort((a, b) => a.localeCompare(b));
-  for (const label of sortedLabels) {
-    const bucket = exemplarsByLabel.get(label) ?? [];
-    if (bucket.length < shotsPerClass) {
-      throw new Error(`Imbalanced pool: class '${label}' has ${bucket.length} exemplars, expected >= ${shotsPerClass}.`);
-    }
-  }
-
-  const lines: string[] = [staticPolicy.trim(), "<examples>"];
-  let shotCount = 0;
-
-  for (let round = 0; round < shotsPerClass; round++) {
-    for (const label of sortedLabels) {
-      const ex = exemplarsByLabel.get(label)![round];
-      lines.push(
-        `<example id="${ex.id}">\n<input>${ex.input.trim()}</input>\n<output>${ex.output.trim()}</output>\n</example>`
-      );
-      shotCount++;
-    }
-  }
-  lines.push("</examples>");
-
-  const staticPrefix = lines.join("\n");
-  const words = staticPrefix.split(/\s+/).length;
-  if (words > maxPrefixWords) {
-    throw new Error(`Few-shot prefix budget exceeded: ${words} words > ${maxPrefixWords}.`);
-  }
-
-  const prefixHash = createHash("sha256").update(staticPrefix).digest("hex").slice(0, 16);
-  return {
-    staticPrefix,
-    prefixHash,
-    shotCount,
-    estTokens: Math.ceil(words * 1.35),
-  };
-}
-```
-
-<!-- slide -->
-
-```python
-"""Class-balanced, interleaved, KV-cache-stable few-shot prefix compiler."""
-
-from __future__ import annotations
-
-from dataclasses import dataclass
-import hashlib
-
-
-@dataclass(frozen=True)
-class Exemplar:
-    id: str
-    label: str
-    input_text: str
-    output_text: str
-
-
-@dataclass(frozen=True)
-class FewShotPrefix:
-    static_prefix: str
-    prefix_hash: str
-    shot_count: int
-    est_tokens: int
-
-
-def build_balanced_few_shot_prefix(
-    static_policy: str,
-    exemplars: list[Exemplar],
-    shots_per_class: int,
-    max_words: int = 2500,
-) -> FewShotPrefix:
-    if not static_policy.strip() or shots_per_class < 1:
-        raise ValueError("static_policy must be non-empty and shots_per_class >= 1")
-
-    buckets: dict[str, list[Exemplar]] = {}
-    for ex in exemplars:
-        buckets.setdefault(ex.label, []).append(ex)
-
-    if len(buckets) < 2:
-        raise ValueError("At least 2 distinct label classes are required for balanced few-shot packing")
-
-    labels = sorted(buckets.keys())
-    for lbl in labels:
-        if len(buckets[lbl]) < shots_per_class:
-            raise ValueError(f"Class '{lbl}' has only {len(buckets[lbl])} examples (< {shots_per_class})")
-
-    # Strictly interleave rounds across sorted labels to avoid trailing-class recency bias.
-    blocks = [static_policy.strip(), "<examples>"]
-    shot_count = 0
-    for round_idx in range(shots_per_class):
-        for lbl in labels:
-            ex = buckets[lbl][round_idx]
-            blocks.append(
-                f'<example id="{ex.id}">\n'
-                f"<input>{ex.input_text.strip()}</input>\n"
-                f"<output>{ex.output_text.strip()}</output>\n"
-                f"</example>"
-            )
-            shot_count += 1
-    blocks.append("</examples>")
-
-    prefix = "\n".join(blocks)
-    words = len(prefix.split())
-    if words > max_words:
-        raise ValueError(f"Few-shot prefix word budget exceeded: {words} > {max_words}")
-
-    return FewShotPrefix(
-        static_prefix=prefix,
-        prefix_hash=hashlib.sha256(prefix.encode("utf-8")).hexdigest()[:16],
-        shot_count=shot_count,
-        est_tokens=int(round(words * 1.35)),
-    )
-```
-
-<!-- slide -->
-
-```csharp
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Security.Cryptography;
-using System.Text;
-
-namespace GenAI.PromptEngineering;
-
-public sealed record FewShotExemplar(string Id, string Label, string InputText, string OutputText);
-
-public sealed record CompiledFewShotPrefix(string StaticPrefix, string PrefixHash, int ShotCount, int EstTokens);
-
-public static class BalancedFewShotCompiler
-{
-    public static CompiledFewShotPrefix Compile(
-        string staticPolicy,
-        IEnumerable<FewShotExemplar> exemplars,
-        int shotsPerClass,
-        int maxWords = 2500)
-    {
-        if (string.IsNullOrWhiteSpace(staticPolicy) || shotsPerClass < 1)
-            throw new ArgumentException("StaticPolicy must be non-empty and shotsPerClass >= 1.");
-
-        var buckets = exemplars
-            .GroupBy(e => e.Label, StringComparer.Ordinal)
-            .OrderBy(g => g.Key, StringComparer.Ordinal)
-            .ToList();
-
-        if (buckets.Count < 2)
-            throw new ArgumentException("At least two classes are required.");
-
-        foreach (var g in buckets)
-        {
-            if (g.Count() < shotsPerClass)
-                throw new InvalidOperationException($"Class '{g.Key}' has fewer than {shotsPerClass} exemplars.");
-        }
-
-        var sb = new StringBuilder();
-        sb.AppendLine(staticPolicy.Trim());
-        sb.AppendLine("<examples>");
-
-        int shotCount = 0;
-        var lists = buckets.Select(g => g.ToList()).ToList();
-        for (int round = 0; round < shotsPerClass; round++)
-        {
-            foreach (var list in lists)
-            {
-                FewShotExemplar ex = list[round];
-                sb.AppendLine($"<example id=\"{ex.Id}\">");
-                sb.AppendLine($"<input>{ex.InputText.Trim()}</input>");
-                sb.AppendLine($"<output>{ex.OutputText.Trim()}</output>");
-                sb.AppendLine("</example>");
-                shotCount++;
-            }
-        }
-        sb.Append("</examples>");
-
-        string prefix = sb.ToString();
-        int words = prefix.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
-        if (words > maxWords)
-            throw new InvalidOperationException($"Prefix word budget exceeded: {words} > {maxWords}.");
-
-        byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes(prefix));
-        return new CompiledFewShotPrefix(
-            prefix,
-            Convert.ToHexString(hash[..8]).ToLowerInvariant(),
-            shotCount,
-            (int)Math.Ceiling(words * 1.35));
-    }
-}
-```
-
-````
-
----
-
-## 5. Practical Hands-On CLI Verification Workflows
-
-### Workflow 1 (Offline Python 3.13): Recency Bias & Permutation Sensitivity Simulator
-
-Simulate the exact same 4 demonstrations (`2 Fraud`, `2 Normal`) ordered in three permutations (`[F,F,N,N]`, `[N,N,F,F]`, and interleaved `[N,F,N,F]`) on an ambiguous wire-transfer query whose base semantic evidence slightly favors `Fraud` (`+0.15` logit). Verify how recency bias flips raw argmax under `[F,F,N,N]` while null calibration stabilizes every permutation identically:
-
-```bash
-python - << 'EOF'
-import math
-
-print("=== M03 WORKFLOW 1: Few-Shot Ordering & Recency Bias Sensitivity ===")
-def eval_order(order: list[str], decay: float = 0.55) -> tuple[dict[str, float], dict[str, float]]:
-    base = {"Normal": 0.0, "Fraud": 0.15}
-    n = len(order)
-    logits = dict(base)
-    null_logits = {"Normal": 0.0, "Fraud": 0.0}
-    for idx, label in enumerate(order):
-        dist_from_tail = (n - 1) - idx
-        recency_boost = 0.85 * math.exp(-decay * dist_from_tail)
-        logits[label] += recency_boost
-        null_logits[label] += recency_boost
-    def softmax(d):
-        m = max(d.values())
-        e = {k: math.exp(v - m) for k, v in d.items()}
-        s = sum(e.values())
-        return {k: v / s for k, v in e.items()}
-    p_raw = softmax(logits)
-    p_null = softmax(null_logits)
-    cal = {k: p_raw[k] / p_null[k] for k in p_raw}
-    s_cal = sum(cal.values())
-    return p_raw, {k: v / s_cal for k, v in cal.items()}
-
-orders = [
-    ("Fraud-first [F,F,N,N]", ["Fraud", "Fraud", "Normal", "Normal"]),
-    ("Normal-first [N,N,F,F]", ["Normal", "Normal", "Fraud", "Fraud"]),
-    ("Interleaved [N,F,N,F]", ["Normal", "Fraud", "Normal", "Fraud"]),
-]
-for name, seq in orders:
-    p_raw, p_cal = eval_order(seq)
-    raw_win = max(p_raw, key=p_raw.get)
-    cal_win = max(p_cal, key=p_cal.get)
-    print(f"{name:<24} | raw={raw_win:<6} (P_F={p_raw['Fraud']:.3f}) | calibrated={cal_win:<6} (P_F={p_cal['Fraud']:.3f})")
-EOF
-```
-
-**Expected Output:**
-
-```text
-=== M03 WORKFLOW 1: Few-Shot Ordering & Recency Bias Sensitivity ===
-Fraud-first [F,F,N,N]    | raw=Normal (P_F=0.322) | calibrated=Fraud  (P_F=0.537)
-Normal-first [N,N,F,F]   | raw=Fraud  (P_F=0.740) | calibrated=Fraud  (P_F=0.537)
-Interleaved [N,F,N,F]    | raw=Fraud  (P_F=0.652) | calibrated=Fraud  (P_F=0.537)
-```
-
-### Workflow 2 (Offline Python 3.13): Static Cached Shots vs. Dynamic Uncached kNN-ICL Economics
-
-Compare 30-day billing across `100,000` daily requests (`base_in=1100`, `ex_tok=95` per shot, `out_tok=45`, `\$2.50/1M` in, `\$10.00/1M` out) comparing static Zone 1 cached exemplars (`92%` cache hit at `0.10` read multiplier) against uncached dynamic kNN injection (`\$0.00002` per vector query + `0%` prefix caching):
-
-```bash
-python - << 'EOF'
-print("=== M03 WORKFLOW 2: Static Cached Shots vs Dynamic kNN-ICL Economics ===")
-daily_reqs = 100_000
-base_in, ex_tok, out_tok = 1100, 95, 45
-c_in, c_out = 2.50, 10.00
-for k in (0, 2, 4, 8):
-    total_in = base_in + k * ex_tok
-    static_hit = 0.92
-    eff_static = total_in * ((1 - static_hit) + static_hit * 0.10)
-    static_monthly = 30 * daily_reqs * ((eff_static * c_in + out_tok * c_out) / 1e6)
-    dyn_monthly = 30 * daily_reqs * (((total_in * c_in + out_tok * c_out) / 1e6) + 0.00002)
-    print(f"k={k} | total_in={total_in:<4} | static_cache_hit={static_hit*100:4.0f}% | static_30d=${static_monthly:8.2f} | dynamic_kNN_30d=${dyn_monthly:8.2f}")
-EOF
-```
-
-**Expected Output:**
-
-```text
-=== M03 WORKFLOW 2: Static Cached Shots vs Dynamic kNN-ICL Economics ===
-k=0 | total_in=1100 | static_cache_hit=  92% | static_30d=$ 2769.00 | dynamic_kNN_30d=$ 9660.00
-k=2 | total_in=1290 | static_cache_hit=  92% | static_30d=$ 3014.10 | dynamic_kNN_30d=$11085.00
-k=4 | total_in=1480 | static_cache_hit=  92% | static_30d=$ 3259.20 | dynamic_kNN_30d=$12510.00
-k=8 | total_in=1860 | static_cache_hit=  92% | static_30d=$ 3749.40 | dynamic_kNN_30d=$15360.00
-```
-
-### Workflow 3 (Optional Live API Verification): Multi-Turn Chat Few-Shot Invocation
+## 3. Worked Example: Reporting the Best of a Few Orders
 
 > [!NOTE]
-> **Optional Cloud API Check:** Requires `OPENAI_API_KEY` and `openai>=1.50.0`. Notice how keeping all `user`/`assistant` exemplar turns immutable in the leading array preserves prefix KV caching across live queries.
+> **A constructed scenario using measured numbers.** The 12 scores below are the real results of Section 5, Step 4 (12 random orders of the same six demonstrations, 24 test tickets). The scenario around them, a team choosing an order, is made up.
+
+**Setup.** A team has six good demonstrations and must decide their order. Orders are cheap to try, so they try a few and keep the best, then report that score as "the few-shot accuracy". The 12 measured scores, sorted, are 8, 10, 11, 12, 13, 13, 14, 15, 19, 19, 20 and 21 of 24: the mean is 14.58 (61%) and the median 13.5.
+
+**What the best-of-m rule does.** If the team draws m orders at random and keeps the best, the expected score they report is the expected maximum of m draws. With the 12 scores as the distribution, that is exactly computable: 14.58 for m = 1, 16.88 for m = 2, 18.08 for m = 3, 19.32 for m = 5 and 20.10 for m = 8, which is 84% of the tickets against the 61% that a prompt with an order chosen blindly delivers. Reporting the best of three orders overstates the expected accuracy by 3.5 tickets out of 24 even if the test set were infinitely large, because the number is chosen by looking at the test set. The program below reproduces these figures.
 
 ```python
-import os
-from openai import OpenAI
+import statistics
+# The 12 scores (right of 24) measured in Step 2 for 12 random orders of the same six demonstrations.
+scores = sorted([8, 10, 11, 12, 13, 13, 14, 15, 19, 19, 20, 21])
+n = len(scores)
+print(f"mean {statistics.mean(scores):.2f}, median {statistics.median(scores)}, min {scores[0]}, max {scores[-1]}")
 
-client = OpenAI(api_key=os.environ["OPENAI_API_KEY"])
+def expected_best(m):
+    """Exact expected maximum of m draws with replacement from the 12 scores."""
+    return sum(v * ((i / n) ** m - ((i - 1) / n) ** m) for i, v in enumerate(scores, 1))
 
-STATIC_FEW_SHOT_PREFIX = [
-    {"role": "system", "content": "Classify wire memos into exactly one label: PAYROLL, VENDOR, TAX, or PERSONAL."},
-    {"role": "user", "content": "Memo: Biweekly salary run - J. Miller"},
-    {"role": "assistant", "content": "PAYROLL"},
-    {"role": "user", "content": "Memo: Dinner split with J. Miller"},
-    {"role": "assistant", "content": "PERSONAL"},
-    {"role": "user", "content": "Memo: Q3 IRS estimated tax payment"},
-    {"role": "assistant", "content": "TAX"},
-    {"role": "user", "content": "Memo: AWS Cloud infrastructure invoice 441"},
-    {"role": "assistant", "content": "VENDOR"},
-]
-
-resp = client.chat.completions.create(
-    model="gpt-4o-mini",
-    temperature=0.0,
-    max_tokens=5,
-    messages=[*STATIC_FEW_SHOT_PREFIX, {"role": "user", "content": "Memo: Semi-monthly contractor payroll - M. Chen"}],
-)
-print(resp.choices[0].message.content)
+print("\nif you try m random orders and report the best one:")
+for m in (1, 2, 3, 5, 8):
+    print(f"  m = {m}: expected reported score {expected_best(m):5.2f} of 24 ({100 * expected_best(m) / 24:.0f}%)")
+print(f"\nwhat an order picked blindly will score: {statistics.mean(scores):.2f} of 24 ({100 * statistics.mean(scores) / 24:.0f}%)")
 ```
 
----
+**Output:**
 
-## 6. Hands-On Exercises & Independent Challenge
+```text
+mean 14.58, median 13.5, min 8, max 21
 
-### Hands-On Exercises
+if you try m random orders and report the best one:
+  m = 1: expected reported score 14.58 of 24 (61%)
+  m = 2: expected reported score 16.88 of 24 (70%)
+  m = 3: expected reported score 18.08 of 24 (75%)
+  m = 5: expected reported score 19.32 of 24 (81%)
+  m = 8: expected reported score 20.10 of 24 (84%)
 
-1. **Majority-Label Bias Stress Test:** Modify Workflow 1 to pass an imbalanced `3:1` list `["Normal", "Normal", "Normal", "Fraud"]` vs `["Fraud", "Fraud", "Fraud", "Normal"]` and observe how uncalibrated `P_raw['Fraud']` swings dramatically across the two prompts.
-2. **Hybrid Zone 1 + Zone 2 Cost Calculation:** Extend Workflow 2 by modeling a hybrid architecture where the `1,100`-token static policy stays cached (`h=0.92`) in Zone 1 and only the `k * 95` dynamic kNN exemplars sit uncached in Zone 2. Calculate the exact monthly savings compared to placing kNN shots at position `0`.
-3. **Hard-Contrast Curation:** Take a binary classifier separating `"Duplicate Billing Charge"` from `"Subscription Renewal Charge"` and author two high-contrast boundary pairs that share almost identical vocabulary (`"charged again"`, `"monthly"`, `"card"`) while differing solely on the causal rule (`within 5 minutes of identical invoice` vs `30 days post-cycle`).
+what an order picked blindly will score: 14.58 of 24 (61%)
+```
 
-### Independent Challenge
-
-Your SQL-generation microservice serves `120` enterprise schemas (`tenants`). Zero-shot prompting gets `61%` execution accuracy because column naming conventions differ wildly across tenants (`usr_id` vs `account_uuid`), while a `6`-shot static prompt hits `72%` (many schemas don't match the 6 generic tables). Your team wants dynamic kNN-ICL retrieving the 4 closest verified SQL queries per incoming question—but cannot tolerate losing KV caching on the `2,400`-token system prompt and tenant schema DDL. Design the exact message layout, retrieval filtering rule, and caching order.
-
-<details><summary>Architectural Discussion</summary>
-
-1. **Strict Zone Ordering (`Static Policy -> Tenant DDL -> Dynamic kNN Shots -> Query`):** Place the `2,400`-token global SQL rules and tool definitions first (`Zone 1`, cached across all `120` tenants), followed immediately by the active tenant's static table DDL (`Zone 2a`, cached per tenant!), followed by the `4` retrieved kNN SQL exemplars (`Zone 2b`, uncached dynamic tail), and finally the live user question (`Zone 3`).
-2. **Filter kNN Retrieval Strictly by `tenant_id` (or Schema Cluster):** Never retrieve `Tenant B`'s SQL shots into `Tenant A`'s prompt—that injects wrong column names (`account_uuid` vs `usr_id`) and triggers false induction-head copying! Filter the vector index by `metadata.tenant_id == current_tenant`, falling back to a validated tenant-agnostic structural pack when a new tenant has `< 4` verified SQL logs.
-3. **Deduplicate & Diversify Retrieved Shots:** Use Maximal Marginal Relevance (MMR) or SQL-template deduplication so 4 retrieved examples cover distinct query shapes (`JOIN`, `GROUP BY`, `WINDOW`, `DATE FILTER`) rather than 4 near-identical copies that induce template overfitting.
-
-</details>
+**What to do.** Report the mean and the spread over many orders (the lesson's Step 4 does 12). If you need to choose an order, choose it on a development set, then measure on a separate test set that played no part in the choice. A small test set (24 tickets here) leaves individual scores uncertain by a few tickets in either direction, so differences of one or two tickets between two prompts are not evidence of anything.
 
 ---
 
-## 7. Common Mistakes & Troubleshooting
+## 4. Runnable Python Example: Building Demonstrations and Pricing Them
 
-- **Clustered Label Ordering (`[A, A, A, B, B, B]`):** Putting all examples of one class together at the end creates severe recency bias favoring the trailing class. Always interleave classes evenly (`[A, B, A, B, A, B]`).
-- **Imbalanced Exemplar Counts (`4` Positives, `1` Negative):** Models mirror the empirical class frequency of the prompt (`80%` prior toward Positive). Keep counts balanced per class unless deliberately compensating for an asymmetric loss function.
-- **Unfiltered kNN-ICL Injection in Zone 1:** Placing dynamic retrieved examples before static system rules busts `100%` of downstream KV prefix cache blocks. Always isolate dynamic shots after immutable policy blocks.
-- **Using Trivial "Happy Path" Shots Instead of Contrastive Boundaries:** Showing 6 effortless textbook inputs wastes context tokens; curate pairs that explicitly teach the hardest borderline distinctions and edge-case `null`/fallback outputs.
+Both programs use only the standard library, so the Run button works. The first builds a balanced demonstration set from the pool and runs three checks a team can enforce in code: balanced labels, no duplicate text, and not ending on three identical labels (a pattern Section 5 shows has a large effect). The demonstration pool is the 12 constructed tickets of Section 5, four per label.
+
+```python
+from collections import Counter
+DEMOS = {
+    "BILLING":  ["My invoice lists a product I never ordered.", "Please cancel my subscription and stop charging my card.",
+                 "The price at checkout was higher than the price in the ad.", "I need a copy of my tax invoice for last year."],
+    "SHIPPING": ["Where is my order? It was due on Monday.", "The parcel went to my old address.",
+                 "Half of my items were missing from the box.", "Can I get express delivery for an order I already paid for?"],
+    "LOGIN":    ["I get an error when I try to verify my phone number.", "My password reset link has expired.",
+                 "I can no longer open the app after the update.", "The site keeps logging me out every minute."],
+}
+def build(per_label, order):
+    """Balanced demonstrations in a fixed, named order. 'rr' interleaves labels, 'grouped' puts each label's demos together."""
+    pairs = {l: [(t, l) for t in DEMOS[l][:per_label]] for l in DEMOS}
+    if order == "rr": return [pairs[l][i] for i in range(per_label) for l in DEMOS]
+    return [p for l in DEMOS for p in pairs[l]]
+
+def report(demos):
+    c = Counter(l for _, l in demos); problems = []
+    if max(c.values()) - min(c.values()) > 1: problems.append(f"unbalanced labels {dict(c)}")
+    if len({t for t, _ in demos}) < len(demos): problems.append("duplicate demonstration text")
+    tail = [l for _, l in demos[-3:]]
+    if len(set(tail)) == 1: problems.append(f"the last three demonstrations all have the label {tail[0]}")
+    return dict(c), problems
+
+for per_label, order in ((2, "rr"), (2, "grouped"), (4, "grouped")):
+    demos = build(per_label, order)
+    counts, problems = report(demos)
+    print(f"{len(demos)} demos, order {order:<8} labels in order: {[l[0] for _, l in demos]}  counts {counts}  problems: {problems or 'none'}")
+```
+
+**Output:**
+
+```text
+6 demos, order rr       labels in order: ['B', 'S', 'L', 'B', 'S', 'L']  counts {'BILLING': 2, 'SHIPPING': 2, 'LOGIN': 2}  problems: none
+6 demos, order grouped  labels in order: ['B', 'B', 'S', 'S', 'L', 'L']  counts {'BILLING': 2, 'SHIPPING': 2, 'LOGIN': 2}  problems: none
+12 demos, order grouped  labels in order: ['B', 'B', 'B', 'B', 'S', 'S', 'S', 'S', 'L', 'L', 'L', 'L']  counts {'BILLING': 4, 'SHIPPING': 4, 'LOGIN': 4}  problems: ['the last three demonstrations all have the label LOGIN']
+```
+
+The interleaved order (B S L B S L) and the grouped order with two per label pass, while the grouped order with four per label is flagged because its last three demonstrations all have the label LOGIN. The check cannot say whether the flagged order is bad for your model; Section 5 measures the effect of the last demonstrations on the one used here, and it is large.
+
+The second program prices demonstrations. The token sizes are those measured in Lesson 02 (24 tokens of instructions, 11 for the ticket, 17.2 per demonstration); the prices are made up (a reused token costs 0.10 of an uncached one, an output token 4.0, two output tokens per request) and the cache is assumed to find 95% of what could be reused.
+
+```python
+# Token sizes measured in Lesson 02: instructions 24 tokens, one ticket 11 tokens, one demonstration 17.2 tokens.
+# MADE-UP price: one uncached input token = 1.00 unit, a reused token = 0.10 unit, one output token = 4.00 units (2 generated per request).
+HEAD, QUERY, DEMO, OUT = 24, 11, 17.2, 2
+REUSED, UNCACHED, OUT_PRICE, H = 0.10, 1.00, 4.00, 0.95        # H: share of the reusable prefix that is really found in the cache
+
+def cost(prefix_tokens, other_tokens):
+    return prefix_tokens * ((1 - H) * UNCACHED + H * REUSED) + other_tokens * UNCACHED + OUT * OUT_PRICE
+
+print(f"{'k':>3} {'tokens':>7} {'static demos (prefix reused)':>30} {'retrieved demos (only the head reused)':>40}")
+for k in (0, 2, 4, 8, 16):
+    n = HEAD + k * DEMO + QUERY
+    static = cost(HEAD + k * DEMO, QUERY)
+    retrieved = cost(HEAD, k * DEMO + QUERY)
+    print(f"{k:>3} {n:>7.0f} {static:>22.1f} units {retrieved:>28.1f} units")
+print("\nper request; the output term is the same in both columns (2 tokens x 4 units = 8.0)")
+```
+
+**Output:**
+
+```text
+  k  tokens   static demos (prefix reused)   retrieved demos (only the head reused)
+  0      35                   22.5 units                         22.5 units
+  2      69                   27.5 units                         56.9 units
+  4     104                   32.5 units                         91.3 units
+  8     173                   42.4 units                        160.1 units
+ 16     310                   62.4 units                        297.7 units
+
+per request; the output term is the same in both columns (2 tokens x 4 units = 8.0)
+```
+
+With static demonstrations the prefix (instructions plus demonstrations) is reused, so each extra demonstration adds 17.2 tokens at 0.145 of the full price, about 2.5 units: 22.5 units at k = 0 and 42.4 at k = 8. With retrieved demonstrations only the 24-token head is reused, and each extra demonstration costs its full 17.2: 160.1 units at k = 8, which is 3.8 times the static price. The same eight examples cost four times as much when they differ per request, and that bill buys whatever quality retrieval adds, which has to be measured against a static set of the same size, not assumed.
 
 ---
 
-## 8. Operational Validation Checkpoints & Checkpoint Quiz
+## 5. Practical CLI Workflows: Measuring What Demonstrations Do
 
-### Operational Validation Checkpoints
+These ran on this machine on 2026-12-26 with Python 3.13, `torch` 2.11.0 (CUDA build) on the RTX PRO 500 Blackwell laptop GPU, and `transformers` 5.27.1, in 32-bit floats. Each number comes from one run on one set of 24 test tickets (the in-scope tickets of Lesson 01, 8 per label). The demonstrations come from a separate pool of 12 constructed tickets that are not in the test set. In every program the answer is read from next-token probabilities, restricted to the first token of each label, as in Lesson 02. The programs need `torch`, `transformers` and the checkpoints, so they are plain blocks.
 
-<details><summary><strong>Checkpoint 1: Diagnosing a 22% Accuracy Regression After Re-Ordering Shots</strong></summary>
+### Step 1: the demonstration pool and the evaluation helpers
 
-An engineer alphabetized an existing 6-shot moderation prompt (`[SAFE, SAFE, SAFE, UNSAFE, UNSAFE, UNSAFE]`) for readability, and false-positive `UNSAFE` flags jumped by `22%` overnight with no model or text change. Why did alphabetization break production accuracy?
+```python
+# 12 constructed demonstration tickets, 4 per label, none of them in the 24-ticket test set
+DEMOS = {
+    "BILLING":  ["My invoice lists a product I never ordered.", "Please cancel my subscription and stop charging my card.",
+                 "The price at checkout was higher than the price in the ad.", "I need a copy of my tax invoice for last year."],
+    "SHIPPING": ["Where is my order? It was due on Monday.", "The parcel went to my old address.",
+                 "Half of my items were missing from the box.", "Can I get express delivery for an order I already paid for?"],
+    "LOGIN":    ["I get an error when I try to verify my phone number.", "My password reset link has expired.",
+                 "I can no longer open the app after the update.", "The site keeps logging me out every minute."],
+}
+```
 
-**Validation:** Alphabetization clustered all three `UNSAFE` examples directly at the end of the prompt (`positions 3, 4, 5`) immediately preceding the live user input. Because causal attention exhibits strong recency decay, placing three `UNSAFE` outputs in the final slots sharply biased logits toward `UNSAFE` (Lu et al., 2022; Zhao et al., 2021). Interleaving `[SAFE, UNSAFE, SAFE, UNSAFE, SAFE, UNSAFE]` removes the trailing cluster skew.
+The library below loads the instruct model, builds a prompt in two layouts, and scores a demonstration set on the 24 test tickets: the number right and the histogram of predictions. The "block" layout puts the demonstrations in one user message as `Ticket: ... Label: ...` text; the "chat" layout gives each demonstration as a user turn and an assistant turn, which is how chat models were trained to see conversations.
 
+```python
+import random, torch
+from transformers import AutoTokenizer, AutoModelForCausalLM
+from l01_tickets import TICKETS
+from l03_demos import DEMOS
+torch.set_grad_enabled(False)
+dev = "cuda" if torch.cuda.is_available() else "cpu"
+name = "Qwen/Qwen2.5-0.5B-Instruct"
+tok = AutoTokenizer.from_pretrained(name); model = AutoModelForCausalLM.from_pretrained(name, dtype=torch.float32, use_kernels=False).to(dev).eval()   # use_kernels=False: this environment skips optional kernel downloads
+LABELS = ["BILLING", "SHIPPING", "LOGIN"]
+FIRST = [tok(l, add_special_tokens=False)["input_ids"][0] for l in LABELS]
+TEST = [(t, g) for t, g in TICKETS if g != "OTHER"]                   # the same 24 tickets as lessons 01 and 02
+HEAD = "Classify the support ticket as BILLING, SHIPPING or LOGIN.\nAnswer with exactly one of these words and nothing else.\n"
+
+def demo_list(per_label):
+    return [(DEMOS[l][i], l) for i in range(per_label) for l in LABELS]          # B S L B S L ...
+
+def read(prompt_text=None, messages=None):
+    msgs = messages or [{"role": "user", "content": prompt_text}]
+    chat = tok.apply_chat_template(msgs, tokenize=False, add_generation_prompt=True)
+    x = tok(chat, return_tensors="pt", add_special_tokens=False).to(dev)
+    p = torch.softmax(model(**x).logits[0, -1], -1)[FIRST]
+    return (p / p.sum()).tolist(), x["input_ids"].shape[1]
+
+def block_prompt(demos, ticket):
+    body = "".join(f"Ticket: {t}\nLabel: {g}\n\n" for t, g in demos)
+    return HEAD + body + f"Ticket: {ticket}\nLabel:"
+
+def chat_messages(demos, ticket):
+    msgs = [{"role": "system", "content": HEAD.strip()}]
+    for t, g in demos: msgs += [{"role": "user", "content": f"Ticket: {t}"}, {"role": "assistant", "content": g}]
+    return msgs + [{"role": "user", "content": f"Ticket: {ticket}"}]
+
+def evaluate(demos, style="block"):
+    right, hist, ntok = 0, [0, 0, 0], 0
+    for t, g in TEST:
+        p, ntok = read(block_prompt(demos, t)) if style == "block" else read(messages=chat_messages(demos, t))
+        k = max(range(3), key=lambda i: p[i]); hist[k] += 1; right += LABELS[k] == g
+    return right, hist, ntok
+```
+
+### Step 2: does adding demonstrations help the chat model?
+
+```python
+from l03_lib import *
+print("device:", dev, "| test tickets:", len(TEST), "(8 per label), demonstrations drawn from a separate pool of 12\n")
+print(f"{'prompt':<34}{'prompt tokens':>14}{'right of 24':>13}   predictions BILL / SHIP / LOGIN")
+for per_label in (0, 1, 2, 4):
+    demos = demo_list(per_label)
+    right, hist, ntok = evaluate(demos, "block")
+    print(f"{f'{3 * per_label} demonstrations, one block':<34}{ntok:>14}{right:>10}/24   {hist[0]:>4} / {hist[1]:>4} / {hist[2]:>5}", flush=True)
+demos = demo_list(2)
+right, hist, ntok = evaluate(demos, "chat")
+print(f"{'6 demonstrations, chat turns':<34}{ntok:>14}{right:>10}/24   {hist[0]:>4} / {hist[1]:>4} / {hist[2]:>5}")
+```
+
+**Output:**
+
+```text
+device: cuda | test tickets: 24 (8 per label), demonstrations drawn from a separate pool of 12
+
+prompt                             prompt tokens  right of 24   predictions BILL / SHIP / LOGIN
+0 demonstrations, one block                   69         8/24      0 /    0 /    24
+3 demonstrations, one block                  121         8/24      0 /    0 /    24
+6 demonstrations, one block                  165         8/24      0 /    0 /    24
+12 demonstrations, one block                 271         8/24      0 /    0 /    24
+6 demonstrations, chat turns                 191        14/24     18 /    3 /     3
+```
+
+For the chat model, the block layout did nothing: 8 of 24 and 24 LOGIN predictions with 0, 3, 6 and 12 demonstrations, while the prompt grew from 69 to 271 tokens. The model gave the same answer however many examples it was shown, and 8 of 24 is what always answering LOGIN scores. Moving the same six demonstrations into chat turns gave 14 of 24 with predictions spread across all three classes (18 BILLING, 3 SHIPPING, 3 LOGIN). The information was identical; the layout decided whether the model used it. For a chat model the demonstrations should look like earlier turns of a conversation, not like data pasted into the question.
+
+### Step 3: a base model in plain text, the setting few-shot prompting came from
+
+The same task on the base model, with no template and a plain-text layout (`Ticket: ...` / `Label: ...`). The label tokens read here begin with a space (` BILL`, ` SHIPPING`, ` LOGIN`) because the answer follows `Label:`.
+
+```python
+import torch
+from transformers import AutoTokenizer, AutoModelForCausalLM
+from l01_tickets import TICKETS
+from l03_demos import DEMOS
+torch.set_grad_enabled(False)
+dev = "cuda" if torch.cuda.is_available() else "cpu"
+name = "Qwen/Qwen2.5-0.5B"                                            # the BASE model: no chat template, plain text continuation
+tok = AutoTokenizer.from_pretrained(name); model = AutoModelForCausalLM.from_pretrained(name, dtype=torch.float32, use_kernels=False).to(dev).eval()
+LABELS = ["BILLING", "SHIPPING", "LOGIN"]
+FIRST = [tok(" " + l, add_special_tokens=False)["input_ids"][0] for l in LABELS]      # the answer follows "Label:" so it starts with a space
+print("first tokens read:", [tok.decode([i]) for i in FIRST])
+TEST = [(t, g) for t, g in TICKETS if g != "OTHER"]
+HEAD = "Classify each support ticket as BILLING, SHIPPING or LOGIN.\n\n"
+
+def run(per_label):
+    demos = [(DEMOS[l][i], l) for i in range(per_label) for l in LABELS]
+    body = "".join(f"Ticket: {t}\nLabel: {g}\n\n" for t, g in demos)
+    right, hist = 0, [0, 0, 0]
+    for t, g in TEST:
+        x = tok(HEAD + body + f"Ticket: {t}\nLabel:", return_tensors="pt").to(dev)
+        p = torch.softmax(model(**x).logits[0, -1], -1)[FIRST]
+        k = int(p.argmax()); hist[k] += 1; right += LABELS[k] == g
+    return right, hist, x["input_ids"].shape[1]
+
+print(f"{'base model, plain text':<28}{'prompt tokens':>14}{'right of 24':>13}   predictions BILL / SHIP / LOGIN")
+for per_label in (0, 1, 2, 4):
+    right, hist, n = run(per_label)
+    print(f"{f'{3 * per_label} demonstrations':<28}{n:>14}{right:>10}/24   {hist[0]:>4} / {hist[1]:>4} / {hist[2]:>5}", flush=True)
+```
+
+**Output:**
+
+```text
+first tokens read: [' BILL', ' SHIPPING', ' LOGIN']
+base model, plain text       prompt tokens  right of 24   predictions BILL / SHIP / LOGIN
+0 demonstrations                        29        18/24     10 /    5 /     9
+3 demonstrations                        81        16/24      4 /    4 /    16
+6 demonstrations                       125        17/24      7 /    3 /    14
+12 demonstrations                      231        19/24     12 /    3 /     9
+```
+
+Three things stand out. First, the base model in plain text scores 18 of 24 with no demonstrations at all, with predictions spread (10, 5, 9), against 8 of 24 for the chat model with no demonstrations in Step 2: the choice of model and layout moved the baseline by ten tickets before a single demonstration was added. Second, the demonstrations did not help: 16, 17 and 19 of 24 with 3, 6 and 12 demonstrations, against 18 with none, and with 24 test tickets, differences of this size are within noise. Third, ` SHIPPING` is one token with a leading space and does get predicted here (3 to 5 times), where the readout of Lesson 02 never chose `SH`; that does not prove the first-token explanation (the model and the layout also differ) but it is consistent with it. The sweep is a reminder that the right comparison for few-shot is a well-chosen zero-shot baseline, not a bad one.
+
+### Step 4: order, labels and the last demonstration
+
+Six demonstrations (two per label, from the pool) on the base model. Test one: 12 random orders of the same six. Test two: the same six tickets with their labels correct, shuffled (6 draws) and each moved to the next class. Test three: where the demonstrations of one label are placed at the end, and a skewed mix.
+
+```python
+import random, statistics, torch
+from transformers import AutoTokenizer, AutoModelForCausalLM
+from l01_tickets import TICKETS
+from l03_demos import DEMOS
+torch.set_grad_enabled(False)
+dev = "cuda" if torch.cuda.is_available() else "cpu"
+name = "Qwen/Qwen2.5-0.5B"
+tok = AutoTokenizer.from_pretrained(name); model = AutoModelForCausalLM.from_pretrained(name, dtype=torch.float32, use_kernels=False).to(dev).eval()
+LABELS = ["BILLING", "SHIPPING", "LOGIN"]
+FIRST = [tok(" " + l, add_special_tokens=False)["input_ids"][0] for l in LABELS]
+TEST = [(t, g) for t, g in TICKETS if g != "OTHER"]
+HEAD = "Classify each support ticket as BILLING, SHIPPING or LOGIN.\n\n"
+
+def evaluate(demos):
+    body = "".join(f"Ticket: {t}\nLabel: {g}\n\n" for t, g in demos)
+    right, hist = 0, [0, 0, 0]
+    for t, g in TEST:
+        x = tok(HEAD + body + f"Ticket: {t}\nLabel:", return_tensors="pt").to(dev)
+        k = int(torch.softmax(model(**x).logits[0, -1], -1)[FIRST].argmax()); hist[k] += 1; right += LABELS[k] == g
+    return right, hist
+
+demos = [(DEMOS[l][i], l) for i in range(2) for l in LABELS]           # 6 demonstrations, 2 per label
+
+# 1. the same six demonstrations in 12 random orders
+rng = random.Random(0); scores = []
+for _ in range(12):
+    d = demos[:]; rng.shuffle(d); scores.append(evaluate(d)[0])
+print("order test: 12 random orders of the same 6 demonstrations")
+print(f"  right of 24: {sorted(scores)}  min {min(scores)}, max {max(scores)}, mean {statistics.mean(scores):.1f}")
+
+# 2. labels in the demonstrations: correct, shuffled, every label moved to the next class
+print("\nlabel test: same 6 demonstration tickets, different labels")
+print(f"  correct labels: {evaluate(demos)[0]}/24")
+rng = random.Random(1); rs = []
+for _ in range(6):
+    labs = [g for _, g in demos]; rng.shuffle(labs); rs.append(evaluate([(t, l) for (t, _), l in zip(demos, labs)])[0])
+print(f"  shuffled labels, 6 draws: {sorted(rs)}, mean {statistics.mean(rs):.1f}")
+rot = {"BILLING": "SHIPPING", "SHIPPING": "LOGIN", "LOGIN": "BILLING"}
+print(f"  every label moved to the next class: {evaluate([(t, rot[g]) for t, g in demos])[0]}/24")
+
+# 3. what the last demonstrations and the label mix do
+print("\nbias test: predictions BILL / SHIP / LOGIN with 6 demonstrations")
+for last in LABELS:
+    d = [x for x in demos if x[1] != last] + [x for x in demos if x[1] == last]        # both demonstrations of one label at the end
+    right, hist = evaluate(d); print(f"  {last:<8} demonstrations last: right {right:>2}/24, predictions {hist[0]:>2} / {hist[1]:>2} / {hist[2]:>2}")
+skew = [(DEMOS["BILLING"][i], "BILLING") for i in range(4)] + [(DEMOS["SHIPPING"][0], "SHIPPING"), (DEMOS["LOGIN"][0], "LOGIN")]
+right, hist = evaluate(skew); print(f"  4 BILLING, 1 SHIPPING, 1 LOGIN: right {right:>2}/24, predictions {hist[0]:>2} / {hist[1]:>2} / {hist[2]:>2}")
+```
+
+**Output:**
+
+```text
+order test: 12 random orders of the same 6 demonstrations
+  right of 24: [8, 10, 11, 12, 13, 13, 14, 15, 19, 19, 20, 21]  min 8, max 21, mean 14.6
+
+label test: same 6 demonstration tickets, different labels
+  correct labels: 17/24
+  shuffled labels, 6 draws: [8, 9, 9, 10, 11, 19], mean 11.0
+  every label moved to the next class: 9/24
+
+bias test: predictions BILL / SHIP / LOGIN with 6 demonstrations
+  BILLING  demonstrations last: right 12/24, predictions  1 /  4 / 19
+  SHIPPING demonstrations last: right  8/24, predictions  1 /  0 / 23
+  LOGIN    demonstrations last: right 18/24, predictions  8 /  3 / 13
+  4 BILLING, 1 SHIPPING, 1 LOGIN: right  8/24, predictions  0 /  0 / 24
+```
+
+**Order.** The same six demonstrations scored from 8 to 21 of 24 across 12 orders (mean 14.6). Eight tickets is the score of always answering one label; 21 is 88%. This is the Lu et al. observation (order can mean the difference between near state-of-the-art and a random guess) reproduced at small scale. The default round-robin order of the Step 3 sweep scored 17, in the middle of the spread, so the 6-demonstration result of Step 3 sits in the order lottery and should be read with it.
+
+**Labels.** With correct labels the default order gives 17 of 24. With the labels shuffled among the six demonstrations, six draws gave 8, 9, 9, 10, 11 and 19 (mean 11.0), and moving every label to the next class gave 9. So in this small base model on this task, wrong labels cost about six to eight tickets on average, with one lucky shuffle (19) that probably reflects an order effect, since a shuffle changes the order of labels as well as their correctness. This is the opposite of the headline of Min et al., whose abstract reports that ground-truth demonstrations "are in fact not required" and that random labels barely reduce performance. The two results are not in conflict about the paper, because the paper's setting (which models, which tasks) differs from this one and only its abstract was read for this lesson; what the run shows is that you cannot assume label correctness is irrelevant for your model and your task. Measure it, as above, before you decide how carefully to check your labels.
+
+**The last demonstration.** With both BILLING demonstrations last, 19 of 24 predictions were LOGIN (12 right); with SHIPPING last, 23 LOGIN (8 right); with LOGIN last, 8 BILLING, 3 SHIPPING and 13 LOGIN (18 right). The skewed set (four BILLING demonstrations, then one SHIPPING, then one LOGIN) gave 24 LOGIN predictions: the single last demonstration was LOGIN, and the four BILLING examples before it did not move the answer. The majority label did not dominate here; the last label did. That is the recency pattern of Lesson 02 again, now caused by the demonstrations rather than by the instruction.
+
+---
+
+## 6. Going Deeper
+
+**What the papers say, from their abstracts (all opened 2026-12-25).** Brown et al. (2020) describe GPT-3 as applied "without any gradient updates or fine-tuning". Min et al. (2022) report that ground-truth demonstrations are not required and that demonstrations show the label space, the input text distribution and the format. Lu et al. (2022) report that sample order can decide between near state-of-the-art and random-guess performance. Liu et al. (2021) report that retrieving examples semantically similar to a test sample beats random selection on several benchmarks, most on table-to-text generation and open-domain question answering. Zhao et al. (2021), from Lesson 02, report that results depend on format, examples and their order, and that contextual calibration reduces the variance. These are claims about specific models and tasks; only the order claim is reproduced here, and the label claim is not.
+
+**A mechanism candidate, with its strength stated.** Olsson et al. (2022) call induction heads attention heads that implement a simple algorithm to complete token sequences (see an A followed by B earlier, and when A appears again, predict B). Their abstract presents the link to in-context learning as strong, causal evidence for small attention-only models and correlational evidence for larger models with MLPs, and calls the overall case preliminary and indirect. A few-shot prompt is a sequence full of "ticket, then label" pairs, so a pattern-completing circuit is a natural candidate for what is being used; this lesson did not look inside the model and does not test it.
+
+**Why layout is a model property.** The base model scored 18 of 24 on plain text with no examples while the chat model, given a block of text, ignored every demonstration. Chat models are tuned so that earlier turns carry the conversation, and the template matters (Lesson 00). When in doubt, give a chat model its demonstrations as turns, and a base model as running text.
+
+**Selection and order are hyperparameters.** The practical rules that follow from Step 4: build the set in code, balance labels, fix the order in a named configuration so that it is part of the prompt version, test it on an order other than the one you tuned, and report a mean over orders. When you must choose an order, choose it on development data that is not the test data.
+
+**Demonstrations are not a way to teach facts.** They show a task; they do not install knowledge. A demonstration that states a fact your model does not know teaches the form of the answer and can lead the model to produce plausible wrong facts in that form.
+
+**What the old version of this lesson claimed and this one does not.** The earlier text contained a payroll incident with dollar figures and a simulation with invented accuracies; both are removed. The statement that random labels do not matter is attributed to its paper's abstract, with the caution that this lesson's measurement on a small model went the other way.
+
+---
+
+## 7. Hands-On Lab: Order, Labels and Layout on Your Own Task
+
+**Goal.** By the end you will have measured the spread of your own few-shot prompt over orders, checked whether label correctness matters for your model, and chosen a layout for your model type. Steps 1 and 2 are standard-library Python (Run button); steps 3 and 4 need `torch`, `transformers` and a checkpoint (a CPU is enough, with fewer permutations).
+
+### Step 1: best of m
+
+Run `l03_pick.py`. Replace the scores by your own measured scores from Step 3 and print the expected reported score for m = 1, 3 and 8. How large is the inflation for your task?
+
+### Step 2: balance and trailing labels
+
+Change `l03_build.py` to build 4 demonstrations per label in round-robin order and in a random order of your choice (set the seed). Which pass the checks? Add a fourth check of your own (for example "no two identical labels adjacent") and say whether it helps or only complicates.
+
+### Step 3: your own spread
+
+In `l03_order.py`, change the number of random orders from 12 to 24 and report the new min, max and mean. Does the mean move by more than a ticket? Is the order of 17 from the Step 3 sweep still in the middle?
+
+### Step 4: layout
+
+Run `l03_sweep.py` against the base model (not the chat template) and `l03_base.py` against the instruct model. Does either work as well as the setting it was written for?
+
+### Change one thing and predict
+
+Rerun the order test with 12 demonstrations in place of 6 (4 per label, 12 random orders). **Predict** whether the spread between the best and the worst order will get wider or narrower than 13 tickets (8 to 21), and whether the mean will go above or below the 14.6 of the six-demonstration case.
+
+<details>
+<summary>Answer</summary>
+
+Run it, because the lesson did not. The reasoning to test: with more demonstrations the order of any single one matters less, so the spread between orders should narrow, and the Step 3 sweep suggests the mean rises a little (19 of 24 for 12 demonstrations in the default order, against 17 for six). Both are predictions about one small model; the instructive result is how much of the narrowing, if any, you see in 12 orders.
 </details>
 
-<details><summary><strong>Checkpoint 2: Evaluating ROI of Dynamic kNN-ICL vs. Static Few-Shot</strong></summary>
+### Stretch
 
-At `100,000` requests/day, switching from a cached `4`-shot static prompt (`\$3,259/mo`) to an uncached dynamic kNN `4`-shot setup (`\$12,510/mo`) adds `\$9,251/mo` in API + vector DB spend. Under what engineering condition is dynamic kNN-ICL justified?
+Find a demonstration set of six or fewer (any tickets you write) for which the mean over 12 random orders is above 20 of 24 on the base model. Report the mean, the min and the max. No solution is given.
 
-**Validation:** Only when (1) the task input space spans **diverse schemas, dialects, or templates** too broad to cover in `4–8` static shots (e.g., per-tenant SQL generation or multi-API tool mapping), **AND** (2) offline evaluation proves a measurable accuracy lift $\Delta \text{Acc}$ whose business value exceeds `\$9,251/mo`—while still placing Zone 1 static instructions *before* Zone 2 dynamic shots to preserve partial prefix caching.
+### What you should have noticed
 
+The baseline mattered more than the demonstrations: a plain-text base model with no examples beat the chat model with twelve. The order mattered more than the number of examples. The last demonstration pulled the answers toward its label. Wrong labels hurt this model. And the best of a few orders is a flattering number.
+
+---
+
+## 8. Operational Validation Checkpoints
+
+Three situations a practitioner meets, with the check to run. None is an incident report.
+
+<details>
+<summary><b>Checkpoint 1: Few-shot looked great in the notebook and is average in production.</b></summary>
+
+**Situation.** A notebook run on 24 examples gave a high score; on live traffic the same prompt is much worse.
+
+**Question.** What do you check?
+
+**Answer.** First, how the order was chosen: if it was selected on the same examples that were scored, the number is the best of several draws (Section 3: 20.10 expected for the best of 8 against a blind mean of 14.58). Rerun with 12 or more random orders on a held-out set and report the mean, min and max. A **pass** is a mean that holds on the held-out set and a spread you can live with; a **fail** is a large gap between the best order and the mean, or between the development score and the held-out score.
 </details>
 
-<details><summary><strong>Checkpoint 3: Preventing Random Label Overwriting Myths (Min et al., 2022)</strong></summary>
+<details>
+<summary><b>Checkpoint 2: Adding more demonstrations changes nothing.</b></summary>
 
-A teammate reads Min et al. (2022) and concludes: *"Since random labels didn't crash accuracy in that paper, we don't need to verify that our few-shot labels are accurate."* Why is that dangerous in enterprise production?
+**Situation.** A chat model gives the same answer to every ticket regardless of how many demonstrations the prompt carries.
 
-**Validation:** Min et al. showed that demonstrations strongly condition **label space, domain distribution, and format** even with noisy labels on common pretrained tasks (sentiment, NLI) where the model already knows the semantic boundary. For **idiosyncratic enterprise rules** (`Chargeback` vs `Billing Adjustment`, custom tax thresholds, or exact schema mapping), wrong labels teach conflicting boundary induction cues and cause systematic production errors on ambiguous inputs.
+**Question.** What do you check?
 
+**Answer.** Print the exact string the model receives and check the layout against its training format. In the lesson the block layout gave 8 of 24 with 0, 3, 6 and 12 demonstrations (always LOGIN) and the chat-turn layout with six gave 14 of 24 with predictions across all classes. Also check that the baseline is fair: the base model in plain text scored 18 of 24 with none. A **pass** is a score that changes when you add demonstrations and a prediction histogram that spreads; a **fail** is a flat histogram regardless of k, which means the model is not using the demonstrations in that layout.
 </details>
 
-### Checkpoint Quiz
+<details>
+<summary><b>Checkpoint 3: The answers lean toward whichever label came last in the demonstrations.</b></summary>
 
-1. Mechanistically, what are **induction heads** (Olsson et al., 2022) and what algorithmic pattern do they execute across few-shot prompts?
-2. According to Min et al. (2022), which three components of a task do few-shot demonstrations specify most strongly?
-3. Why does clustering all examples of Class B at the end of a prompt (`[A, A, B, B]`) distort borderline predictions?
-4. What happens to KV prefix caching if you inject dynamic kNN-retrieved shots inside the `system` prompt before a `2,000`-token static instruction handbook?
-5. Why do `4–6` **hard contrastive boundary pairs** outperform `20` easy prototypical examples?
+**Situation.** Predictions follow the label of the final demonstration, and reordering changes the results.
 
-<details><summary>Answers</summary>
+**Question.** What do you check, and how do you fix it?
 
-1. Two-layer attention circuits (a previous-token head paired with an induction attention head) that implement prefix matching and copying (`[A][B] ... [A] -> [B]`) over the active KV context without weight updates.
-2. The **label space** (valid output tokens), the **input text distribution** (domain register), and the **output formatting contract**.
-3. Causal attention and positional decay give disproportionate weight to tokens immediately preceding generation (recency bias), artificially inflating Class B logits regardless of the live query.
-4. Mutating tokens near offset `0` breaks chained block hashes across the entire `2,000`-token handbook, dropping prefix cache hit rate to `0%` and forcing full prefill recomputation on every request.
-5. Contrast pairs explicitly carve out the ambiguous decision hyperplane separating classes (`Chargeback` vs `Duplicate`), delivering maximum boundary information per prefill token without padding context length.
-
+**Answer.** Run the bias test of Step 4: put each label's demonstrations last in turn and print the histogram, and run the skewed set. In the lesson a single trailing LOGIN demonstration produced 24 LOGIN predictions even after four BILLING demonstrations. Fix it by interleaving labels, choosing the order on development data, or averaging the readout over several orders and using the mean probability (Lesson 02's calibration also applies). A **pass** is a histogram that is stable under reordering; a **fail** is one that follows the last label.
 </details>
+
+---
+
+## Key takeaways
+
+- **What do demonstrations teach?** The task, not new facts: the label space, the input distribution and the format, with the mapping a debated fourth; the weights do not change.
+- **Does order matter?** Enormously on the small model: the same six demonstrations scored from 8 to 21 of 24 over 12 orders (mean 14.6, median 13.5).
+- **Why is "best of a few orders" misleading?** Choosing on the test set inflates the score: with the 12 measured scores, the best of three orders is expected to score 18.08 of 24 against a blind mean of 14.58.
+- **Do labels need to be right?** In this small base model, yes: correct labels gave 17 of 24, shuffled labels averaged 11.0 and moved labels gave 9, although the Min et al. abstract reports ground-truth labels are not required in their setting.
+- **Which layout works?** It depends on the model: the chat model ignored demonstrations in one text block (8 of 24 at every k) and used them as chat turns (14 of 24), while the base model worked in plain text.
+- **Do more demonstrations always help?** No: the base model scored 18 of 24 with none, and 16, 17 and 19 with 3, 6 and 12, differences inside the noise of 24 tickets.
+- **What does the last demonstration do?** It pulls the answers toward its label: a single trailing LOGIN demonstration gave 24 LOGIN predictions after four BILLING ones.
+- **What do demonstrations cost?** 17.2 tokens each here; retrieved per request they cost about four times the static price (160.1 against 42.4 units at k = 8, with made-up prices).
+
+## Glossary: terms in one line
+
+- **few-shot prompting**: putting worked examples in the prompt and leaving the weights unchanged.
+- **in-context learning**: the model doing a task from the prompt alone, with no weight update.
+- **demonstration**: one example input with its answer, shown inside the prompt.
+- **label space**: the set of allowed answers that the demonstrations reveal.
+- **order sensitivity**: change in results caused only by reordering the same demonstrations.
+- **recency effect**: answers drawn toward the label of the last demonstration.
+- **static demonstrations**: the same examples for every request, so their stored state can be reused.
+- **retrieved demonstrations**: examples chosen per request by similarity to the input, which cannot be cached as a prefix.
+- **induction head**: an attention head that continues a pattern it has seen earlier in the sequence.
 
 ---
 
 ## Further Reading & Sources
 
-- [Language Models are Few-Shot Learners (Brown et al., 2020)](https://arxiv.org/abs/2005.14165) - Landmark GPT-3 study defining weight-free few-shot in-context learning.
-- [In-context Learning and Induction Heads (Olsson et al., 2022)](https://arxiv.org/abs/2209.11895) - Mechanistic transformer circuits driving pattern matching in few-shot prompts.
-- [Rethinking the Role of Demonstrations: What Makes In-Context Learning Work? (Min et al., 2022)](https://arxiv.org/abs/2202.12837) - Empirical dissection of label space, format, and input distribution conditioning.
-- [Fantastically Ordered Prompts and Where to Find Them (Lu et al., 2022)](https://arxiv.org/abs/2104.08786) - Analysis of prompt permutation order sensitivity and mitigation methods.
-- [What Makes Good In-Context Examples for GPT-3? (Liu et al., 2022)](https://arxiv.org/abs/2101.06804) - Retrieval-based dynamic few-shot example selection (KATE).
-- [Module 02: Zero-Shot Prompting](../02-zero-shot-prompting/README.md) - Contextual calibration math (`Zhao et al., 2021`) used to remove exemplar recency skew.
+Opened for this lesson (dates are when they were read; only the abstracts of these papers were read).
+
+- [Language Models are Few-Shot Learners (Brown et al., 2020)](https://arxiv.org/abs/2005.14165) - GPT-3 applied without gradient updates or fine-tuning (2026-12-25).
+- [Rethinking the Role of Demonstrations: What Makes In-Context Learning Work? (Min et al., 2022)](https://arxiv.org/abs/2202.12837) - ground-truth labels are not required; demonstrations show label space, input distribution and format (2026-12-25).
+- [Fantastically Ordered Prompts and Where to Find Them (Lu et al., 2022)](https://arxiv.org/abs/2104.08786) - order can decide between near state-of-the-art and random guess performance (2026-12-25).
+- [What Makes Good In-Context Examples for GPT-3? (Liu et al., 2021)](https://arxiv.org/abs/2101.06804) - retrieving semantically similar examples beats random selection on several benchmarks (2026-12-25).
+- [In-context Learning and Induction Heads (Olsson et al., 2022)](https://arxiv.org/abs/2209.11895) - induction heads as a candidate mechanism, with the strength of the evidence stated in the abstract (2026-12-25).
+- [Calibrate Before Use (Zhao et al., 2021)](https://arxiv.org/abs/2102.09690) - Lesson 02's source for format, example and order sensitivity.
+- Models used: [Qwen/Qwen2.5-0.5B](https://huggingface.co/Qwen/Qwen2.5-0.5B) and [Qwen/Qwen2.5-0.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct).
+
+---
 
 ## Next
 
-[Module 04: Chain-of-Thought](../04-chain-of-thought/README.md)
+Continue to **[04-chain-of-thought](../04-chain-of-thought/README.md)** to move from examples of answers to examples of reasoning, and to measure what writing the steps out does on problems that need them.
