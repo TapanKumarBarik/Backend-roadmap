@@ -1,0 +1,515 @@
+{
+  "title": "GenAI Embeddings 07: Structural and semantic chunking",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/08-embeddings-and-vector-databases/07-chunking-semantic-and-structural/README.md",
+  "description": "Markdown section splitting that ignores code fences, recursive splitting, heading-path prefixes, syntax-tree chunking of Python, semantic chunking from sentence-window distances, and parent-child retrieval, all measured on the 20 questions of lesson 06 as touched, whole and tokens handed on.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why can a heading regex that ignores code fences give a wrong section tree?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Fences hide every heading that follows them, so sections come out empty"
+        },
+        {
+          "id": "b",
+          "text": "A heading regex cannot match any level except level one in Markdown"
+        },
+        {
+          "id": "c",
+          "text": "Comment lines in a code block start with # and look like headings"
+        },
+        {
+          "id": "d",
+          "text": "Code blocks are always removed before chunking, so some headings are lost"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "In the constructed guide the naive regex found five headings instead of three, because two comment lines in a bash block start with #, and it filed 'Roll back' under 'Remove the old key'."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the constructed guide, what path did the naive splitter give to the 'Roll back' section?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Remove the old key > Roll back"
+        },
+        {
+          "id": "b",
+          "text": "Deploy guide > Roll back"
+        },
+        {
+          "id": "c",
+          "text": "Create the replacement key > Roll back"
+        },
+        {
+          "id": "d",
+          "text": "Rotate the key > Roll back"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The last comment line of the bash block, '# Remove the old key', was taken for a level-1 heading, so 'Roll back' (level 2) was filed under it."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What do the longest sections of ARCHITECTURE.md show about section splitting alone?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Sections are always shorter than the embedding limit, so no further cut is needed"
+        },
+        {
+          "id": "b",
+          "text": "Sections are never longer than 100 tokens, so each fits in one chunk"
+        },
+        {
+          "id": "c",
+          "text": "Headings cannot be found reliably in Markdown that contains tables"
+        },
+        {
+          "id": "d",
+          "text": "One section had 2,887 tokens, so a recursive cut inside sections is needed"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "9 of its 12 sections were longer than the 254 tokens the model reads, and the longest ('How a page is built and served') had 2,887."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does a recursive splitter do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It embeds every sentence and cuts where the similarity between neighbours drops sharply"
+        },
+        {
+          "id": "b",
+          "text": "It tries paragraph, then line, then sentence, going finer only if needed"
+        },
+        {
+          "id": "c",
+          "text": "It cuts at fixed character offsets and then repeats the cut on the result"
+        },
+        {
+          "id": "d",
+          "text": "It asks a language model to choose the cut points for each document"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Pieces are produced at the coarsest separator that makes them fit, and neighbouring pieces are merged up to the budget."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "At 128 tokens with k = 2, the lesson's fixed windows gave 10 whole answers for 256 tokens handed on. What did recursive chunks give?",
+      "options": [
+        {
+          "id": "a",
+          "text": "10 whole answers for 256 tokens, the same"
+        },
+        {
+          "id": "b",
+          "text": "13 whole answers for 201 tokens"
+        },
+        {
+          "id": "c",
+          "text": "8 whole answers for 150 tokens"
+        },
+        {
+          "id": "d",
+          "text": "15 whole answers for 384 tokens"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Recursive chunks stop at a paragraph or line, so they average 99 tokens against 126, and two of them cost 201 tokens and held 13 whole answers."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "At k = 3 with a 256-token limit, what did Markdown sections with a heading path give against fixed windows?",
+      "options": [
+        {
+          "id": "a",
+          "text": "13 whole answers for 585 tokens against 16 for 756"
+        },
+        {
+          "id": "b",
+          "text": "14 whole answers for 558 tokens against 14 for 756"
+        },
+        {
+          "id": "c",
+          "text": "16 whole answers for 756 tokens against 13 for 585"
+        },
+        {
+          "id": "d",
+          "text": "16 whole answers for 585 tokens against 13 for 756"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "That is three more whole answers from about 23 percent fewer tokens: 36.6 tokens per whole answer against 58.2."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What did the lesson conclude about the heading-path prefix (breadcrumb) on the 20 questions?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 8 tokens per chunk, with no clear gain or loss on 20 questions"
+        },
+        {
+          "id": "b",
+          "text": "It clearly improved every k and every size, so it should always be used"
+        },
+        {
+          "id": "c",
+          "text": "It clearly hurt every k and every size, so it should never be used"
+        },
+        {
+          "id": "d",
+          "text": "It could not be tested, because the corpus has no headings to build paths from"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "k = 1 at 128 went 10 to 8, k = 2 11 to 12, k = 3 at 256 went 14 to 16. With 20 questions these are within noise; its case rests on chunks that lost their subject."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What did the distance between neighbouring sentence windows look like at the openings of sections?",
+      "options": [
+        {
+          "id": "a",
+          "text": "No different from elsewhere: about 0.24 at the openings and in the rest of the text"
+        },
+        {
+          "id": "b",
+          "text": "Lower than elsewhere, because headings are short and share words with their neighbours"
+        },
+        {
+          "id": "c",
+          "text": "Higher (0.42 and 0.39 against 0.24), but only about half were in the top 10 percent"
+        },
+        {
+          "id": "d",
+          "text": "Exactly 1.0 for every heading, because the embeddings are orthogonal across sections"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The embeddings do notice topic changes, but at a 90th-percentile threshold they catch about half of the real section boundaries."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How did semantic chunks compare with Markdown sections for whole answers at k = 2 on this corpus?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Semantic held 13 whole answers against 7 for Markdown sections at every size"
+        },
+        {
+          "id": "b",
+          "text": "They were identical at every size, since both cut at the same positions"
+        },
+        {
+          "id": "c",
+          "text": "Semantic held more than 15 at every size, since it uses the model's own embeddings"
+        },
+        {
+          "id": "d",
+          "text": "Semantic held 7 to 9 whole answers against 11 to 13 for Markdown sections"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Semantic chunking also needed 411 extra embeddings, one per sentence window, before any chunk was embedded."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why do the semantic chunker's five largest distances in LOCAL-SETUP.md fall at fences and at fragments like '### 4.'?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The embedding model treats code fences as the end of the document and resets"
+        },
+        {
+          "id": "b",
+          "text": "The regex splitter cuts after '### 4.' and counts fences as sentences"
+        },
+        {
+          "id": "c",
+          "text": "Cosine distance is always largest at the first line of a section by construction"
+        },
+        {
+          "id": "d",
+          "text": "Fences are 384 dimensions longer than prose, which moves their vectors apart"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The weakness is the crude sentence splitter on Markdown, not the idea of using distances."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does the Kamradt notebook the lesson cites use as its break point?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The mean distance minus one standard deviation, computed per document"
+        },
+        {
+          "id": "b",
+          "text": "A fixed cosine of 0.5 between neighbouring sentences, for every corpus"
+        },
+        {
+          "id": "c",
+          "text": "The 95th percentile of the distances between consecutive sentence embeddings"
+        },
+        {
+          "id": "d",
+          "text": "The position of the longest sentence in the document, plus a buffer"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "It combines each sentence with its neighbours (buffer of 1), takes one minus the cosine similarity between consecutive embeddings, and treats distances above the 95th percentile as breaks. The lesson's program used the 90th and 80th."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In the parent-child experiment, which index gave the best whole-answer count at every k?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Children of 32 tokens mapped to their parents (12, 15, 16 whole)"
+        },
+        {
+          "id": "b",
+          "text": "Children of 64 tokens mapped to their parents, which gave the most at every k"
+        },
+        {
+          "id": "c",
+          "text": "The parent chunks alone, which gave the most at every k and the fewest tokens"
+        },
+        {
+          "id": "d",
+          "text": "Children of 128 tokens mapped to their parents, which gave the most at every k"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Parents alone gave 10, 13, 14, 64-token children 9, 12, 13, and sentence children 12, 14, 16, about as good as the 32-token children for slightly fewer tokens."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What did children of 64 tokens do in the parent-child experiment?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Better than the parents alone at every k, because the vectors were sharper"
+        },
+        {
+          "id": "b",
+          "text": "Exactly the same as the parents alone, because the parents were the same"
+        },
+        {
+          "id": "c",
+          "text": "Worse than the parents alone at every k, so the extra layer did not pay"
+        },
+        {
+          "id": "d",
+          "text": "They could not be mapped to parents, because their offsets did not line up"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "9, 12, 13 whole answers against 10, 13, 14 for the parents: a child half the size of its parent did not sharpen the vector enough."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why did the lesson's syntax-tree chunker take the minimum of the definition's lineno and its decorators' lines?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A decorated definition's lineno is the def line, so the decorator would be dropped"
+        },
+        {
+          "id": "b",
+          "text": "Decorators are comments and carry no line number, so they must be skipped"
+        },
+        {
+          "id": "c",
+          "text": "The ast module cannot parse decorators and raises an error on them"
+        },
+        {
+          "id": "d",
+          "text": "So that every chunk starts at line 1 and the offsets stay comparable"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "In the check, ast.parse of '@dec' followed by 'def f()' gave lineno 2 for the function and 1 for the decorator."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "For a class longer than the line limit, what did the AST chunker return in the lesson's example?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The whole class as one chunk, since classes are atomic"
+        },
+        {
+          "id": "b",
+          "text": "Nothing, because classes longer than the limit are skipped by the parser"
+        },
+        {
+          "id": "c",
+          "text": "Only the __init__ method, because it is the first definition in the class"
+        },
+        {
+          "id": "d",
+          "text": "A header chunk plus one chunk per method, decorators included"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "KeyStore (14 lines, limit 10) became a header chunk (lines 12 to 14) and chunks for __init__, valid and add."
+    },
+    {
+      "id": "q16",
+      "type": "multiple",
+      "text": "Which statements are supported by the lesson? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Removing the sentence level from the recursive separator list changed the whole-answer count at 128 tokens from 13 to 13 (one chunk fewer)"
+        },
+        {
+          "id": "b",
+          "text": "The sentence-level semantic splitter needs no extra embeddings"
+        },
+        {
+          "id": "c",
+          "text": "Recursive splitting inside sections is needed because 9 of 12 sections of one document are over 254 tokens"
+        },
+        {
+          "id": "d",
+          "text": "The heading path was shown to raise every score"
+        }
+      ],
+      "answer": [
+        "a",
+        "c"
+      ],
+      "explanation": "a and c are measured in Steps 1 and 5. The semantic splitter needs one embedding per sentence window (411 here), and the heading path was not shown to help or hurt."
+    },
+    {
+      "id": "q17",
+      "type": "truefalse",
+      "text": "True or false: the lesson's evidence shows that semantic chunking beats Markdown-section chunking on structured documents.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "False. On this corpus semantic chunks held 7 to 9 whole answers at k = 2 against 11 to 13 for Markdown sections. The lesson says semantic cutting is for text without seams and should be measured against the free alternative."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "LangChain documents the default separator list of its recursive splitter as ['\\n\\n', '\\n', ' ', ''] and measures chunk_size in characters. How does the lesson's splitter differ?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It uses no separators at all and cuts only at fixed character offsets"
+        },
+        {
+          "id": "b",
+          "text": "It adds a sentence level and counts model tokens, not characters"
+        },
+        {
+          "id": "c",
+          "text": "It measures in words and drops the line separator from the list"
+        },
+        {
+          "id": "d",
+          "text": "It is identical in every respect, including the unit of chunk_size"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The lesson's list is paragraph, line, '. ', space, and its budget is in MiniLM tokens, taken from one tokenizer pass with offsets."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "A team's parent-child index returns 1,500-token parents and answers get worse. What does the lesson suggest?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Increase k so that more parents are returned to the prompt for each question"
+        },
+        {
+          "id": "b",
+          "text": "Cap the parent size, and measure tokens per question"
+        },
+        {
+          "id": "c",
+          "text": "Switch the children to 1,500 tokens so that they match the parents in size"
+        },
+        {
+          "id": "d",
+          "text": "Remove the children and keep only the parents in the index to save memory"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "In the lesson the parents were capped at 256 tokens and 3 parents were 599 tokens; the longest sections of the corpus have 2,887 tokens, so uncapped parents would multiply the prompt."
+    }
+  ]
+}
