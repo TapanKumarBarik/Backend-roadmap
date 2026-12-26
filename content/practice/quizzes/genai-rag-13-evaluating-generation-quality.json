@@ -1,0 +1,487 @@
+{
+  "title": "GenAI RAG 13: Evaluating generation quality",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/09-retrieval-augmented-generation/13-evaluating-generation-quality/README.md",
+  "description": "Scoring a RAG answer on separate axes: string metrics and what they miss, claim-level faithfulness, three judges calibrated on labelled answers, position bias, Cohen's kappa, and what a 0.5B generator does on unanswerable SQuAD v2 questions.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why does the lesson score generation on separate axes instead of one quality number?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The axes are always highly correlated, so reporting any one of them is enough"
+        },
+        {
+          "id": "b",
+          "text": "A single number would be too expensive to compute with a language model judge every time"
+        },
+        {
+          "id": "c",
+          "text": "The axes fail independently, so one number hides which of them broke"
+        },
+        {
+          "id": "d",
+          "text": "Libraries only implement one axis at a time, so a combined score cannot be computed"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A model that always refuses is perfectly faithful and useless; a model that answers from memory can be correct and ungrounded."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Reference \"Ulm\" and answer \"Einstein was born in Ulm, Germany.\" What are normalised token precision, recall and F1?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1/6, 1 and 0.286"
+        },
+        {
+          "id": "b",
+          "text": "1, 1/6 and 0.286"
+        },
+        {
+          "id": "c",
+          "text": "1/6, 1 and 0.583"
+        },
+        {
+          "id": "d",
+          "text": "1, 1 and 1.0 since the gold answer is present"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "One of the six answer tokens matches (precision 1/6) and the single reference token is found (recall 1), so F1 = 2 * (1/6) * 1 / (7/6) = 0.286, although the answer is correct."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "On the eight constructed pairs, which check agreed best with the human labels, and what was its flaw?",
+      "options": [
+        {
+          "id": "a",
+          "text": "ROUGE-L, which agreed on all 8 pairs and had no flaw that the lesson found"
+        },
+        {
+          "id": "b",
+          "text": "Exact match, which agreed on 7 of 8 and had a flaw in the normalisation of articles"
+        },
+        {
+          "id": "c",
+          "text": "Token F1 at 0.5, which agreed on 5 of 8 and had a flaw in how ties are broken"
+        },
+        {
+          "id": "d",
+          "text": "Containment, 6 of 8, with a hit for `no` inside `not` from a substring test"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Containment agreed on 6 of 8, one of them by accident: the string no is a substring of not. Exact match agreed on 4 and F1 at 0.5 on 3."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "\"20 March 1879\" scored against the reference \"14 March 1879\" gets token F1 0.67. What does that show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The answer is mostly right and deserves two thirds of the credit it could get"
+        },
+        {
+          "id": "b",
+          "text": "A wrong date keeps most tokens, so a wrong answer can outscore a correct paraphrase"
+        },
+        {
+          "id": "c",
+          "text": "F1 is undefined whenever a number in the reference changes in the answer"
+        },
+        {
+          "id": "d",
+          "text": "The metric correctly flags a small error and gives partial credit for the rest"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Two of three tokens overlap. The rows with a changed number or a negation are the errors that matter and the overlap metrics barely see them."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How is claim-level faithfulness computed?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The probability that the whole answer is true in the world, from a classifier"
+        },
+        {
+          "id": "b",
+          "text": "Split into claims, judge each against the passages, divide supported by all claims"
+        },
+        {
+          "id": "c",
+          "text": "Count the words of the answer that also occur anywhere in the passages"
+        },
+        {
+          "id": "d",
+          "text": "Average the cosine similarity between the answer and each of the passages"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The score is supported claims over total claims, so an answer with three claims and two supported scores 0.67 and the failing claim is identified."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why is a faithfulness score of 0.96 not good news by itself?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Faithfulness measures the retriever and not the generator that writes the answer"
+        },
+        {
+          "id": "b",
+          "text": "The score is always about 0.96 whenever the judge is itself a language model"
+        },
+        {
+          "id": "c",
+          "text": "Faithfulness above 0.9 is impossible for any RAG system built on a small model"
+        },
+        {
+          "id": "d",
+          "text": "A refusal has no unsupported claims, so a system that refuses a lot can score high"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Report faithfulness together with the refusal rate and with correctness on questions that have an answer."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "On 24 labelled answers the AUROC of three judges was word overlap 0.819, NLI model 0.951 and Qwen 0.5B pointwise Yes/No 0.972. How should that be read?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It was an easy set with the threshold chosen on the same items, so it may not carry over"
+        },
+        {
+          "id": "b",
+          "text": "The 0.5B model is a better judge than the NLI model in general, on any task"
+        },
+        {
+          "id": "c",
+          "text": "Word overlap is as good as the others, since all three AUROCs are above 0.8"
+        },
+        {
+          "id": "d",
+          "text": "Language models can never be used as judges of answer support in a RAG system"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The set has short contexts and one claim per answer, and the best-threshold accuracy is chosen on the same 24 items."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the pairwise test the 0.5B model was shown a supported and an unsupported answer in both orders for 12 pairs. What happened?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It refused to choose in half of the trials and chose correctly otherwise"
+        },
+        {
+          "id": "b",
+          "text": "It chose the supported answer in all 24 trials, whichever slot held it"
+        },
+        {
+          "id": "c",
+          "text": "It chose slot A in all 24 trials: right 12 of 12 when first, 0 of 12 when second"
+        },
+        {
+          "id": "d",
+          "text": "It chose the answer in the second slot in all 24 trials of the test"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "That is position bias in its extreme form, and the reason pairwise judges are run in both orders with disagreements counted as ties."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "A judge approves every answer. Five percent of answers are actually unsupported. What are its accuracy and Cohen's kappa?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Accuracy 0.95 and kappa 0.95"
+        },
+        {
+          "id": "b",
+          "text": "Accuracy 0.50 and kappa 0.0"
+        },
+        {
+          "id": "c",
+          "text": "Accuracy 0.95 and kappa 0.0"
+        },
+        {
+          "id": "d",
+          "text": "Accuracy 0.05 and kappa 0.95"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Observed agreement 0.95 equals the agreement expected by chance (0.95), so kappa is 0, and the judge catches none of the unsupported answers."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does kappa add that accuracy does not?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It corrects observed agreement for chance agreement, which matters when a class is rare"
+        },
+        {
+          "id": "b",
+          "text": "It measures how fast the judge runs on a given set of answers and contexts"
+        },
+        {
+          "id": "c",
+          "text": "It replaces the need for labelled examples by estimating the labels from the judge"
+        },
+        {
+          "id": "d",
+          "text": "It makes position bias disappear when two orders are averaged over many pairs"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "kappa = (observed - chance) / (1 - chance). It is reported with the confusion matrix or the share of bad answers caught."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "With the instruction \"answer from the context, and if it is not there reply exactly I don't know\", what did Qwen2.5-0.5B do on 20 unanswerable SQuAD v2 questions?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Abstained on all 20 of them"
+        },
+        {
+          "id": "b",
+          "text": "Abstained on about half of them"
+        },
+        {
+          "id": "c",
+          "text": "Abstained on 5, answered 15"
+        },
+        {
+          "id": "d",
+          "text": "Answered all 20, never abstained"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "None of the 60 replies was the instructed abstention. Abstention has to be measured for each model and prompt."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "On the 40 answerable questions the replies contained the gold answer in 85% of cases while token F1 was 0.375 and exact match 0.075. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "F1 and exact match were computed over the wrong questions in the sample"
+        },
+        {
+          "id": "b",
+          "text": "The model answered in a full sentence, so overlap with a short gold answer is low"
+        },
+        {
+          "id": "c",
+          "text": "The gold answers in the SQuAD v2 validation split were wrong for these questions"
+        },
+        {
+          "id": "d",
+          "text": "The model answered some questions in another language than the context"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "16 of the 34 replies that contained the gold answer had F1 below 0.3, for example 0.17 for \"Harvard competes in 42 intercollegiate sports ...\" against \"42\"."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "The three judges separated correct answers from replies to unanswerable questions with AUROC 0.657 to 0.696, far below their 0.82 to 0.97 on the constructed set. What is the main reason?",
+      "options": [
+        {
+          "id": "a",
+          "text": "SQuAD v2 contexts are too long for any of the three judges to process correctly"
+        },
+        {
+          "id": "b",
+          "text": "The replies to unanswerable questions were supported sentences that did not answer"
+        },
+        {
+          "id": "c",
+          "text": "The judges were run on a different machine with a different tokenizer for the second set"
+        },
+        {
+          "id": "d",
+          "text": "The real replies were too short for the models to read and score reliably at all"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Faithfulness and relevance are different axes: \"SkyDrive Pro would become OneDrive for Business\" is entailed by the paragraph and answers a different question than the one asked."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "A vendor updates the judge model and average faithfulness on the same answers rises by 0.06. What should you conclude?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nothing: judge versions never matter for a score that is averaged"
+        },
+        {
+          "id": "b",
+          "text": "The system improved by about 0.06 on the same answers shown"
+        },
+        {
+          "id": "c",
+          "text": "The answers got shorter, which raises faithfulness a little"
+        },
+        {
+          "id": "d",
+          "text": "The instrument changed; re-score the labelled set with the new judge"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Freeze the judge model and prompt as part of the evaluation, record its identifier and re-calibrate on the labelled set before accepting a new one."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which statement about faithfulness and truth is correct?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A passage can be wrong or outdated, and an answer can be true yet unsupported"
+        },
+        {
+          "id": "b",
+          "text": "Truth is measured by the NLI model that is used to score the faithfulness axis"
+        },
+        {
+          "id": "c",
+          "text": "Faithfulness and truth are the same quantity with two different names in papers"
+        },
+        {
+          "id": "d",
+          "text": "A faithful answer is always true, because it only repeats the passages it was given"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Faithfulness is measured against the passages; correctness against a reference from a current source. Measure them separately."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What do Zheng et al. (2023) name as the biases of language-model judges?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only position bias, which they call the one bias that matters"
+        },
+        {
+          "id": "b",
+          "text": "Recency, cost and format bias, in that order of importance"
+        },
+        {
+          "id": "c",
+          "text": "Position, verbosity and self-enhancement bias"
+        },
+        {
+          "id": "d",
+          "text": "Tokenizer, temperature and seed bias in all of the models"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "They also report over 80% agreement of a strong judge with human preferences, a level they compare with agreement between humans."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "Why was `repetition_penalty=1.0` set explicitly when generating with Qwen2.5-0.5B-Instruct?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The chat template requires it to be set before generation"
+        },
+        {
+          "id": "b",
+          "text": "It speeds up generation on a CPU"
+        },
+        {
+          "id": "c",
+          "text": "The model's own config ships 1.1, which would silently apply to greedy decoding"
+        },
+        {
+          "id": "d",
+          "text": "It forces the model to abstain on unanswerable questions"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Greedy generation inherits the configured penalty unless it is overridden, so the lesson sets it and says so."
+    },
+    {
+      "id": "q18",
+      "type": "truefalse",
+      "text": "An answer with no claims in it, such as a refusal, gets a faithfulness score of 0 because nothing is supported.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "A claim-level score of supported over total claims is undefined (or counted as perfect by a naive implementation) when there are no claims; report the refusal rate next to faithfulness."
+    }
+  ]
+}
