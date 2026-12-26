@@ -1,0 +1,522 @@
+{
+  "title": "GenAI Embeddings 14: HNSW explained",
+  "topic": "genai",
+  "difficulty": "advanced",
+  "module": "genai/08-embeddings-and-vector-databases/14-hnsw-explained/README.md",
+  "description": "A complete small HNSW in standard-library Python with distance counts, layers on and off, closest-M against the diversity heuristic, a real FAISS HNSW opened (layer sizes, links, an unreachable node, distances per query, efSearch below k), growth with N, and a measured M by efConstruction grid with memory.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In HNSW, what does a search do on the layers above layer 0?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It keeps a candidate list of size efSearch and expands all of its nodes"
+        },
+        {
+          "id": "b",
+          "text": "It scans every node of the layer and keeps the nearest one"
+        },
+        {
+          "id": "c",
+          "text": "It follows a greedy walk, moving to the closest neighbour until none is closer"
+        },
+        {
+          "id": "d",
+          "text": "It runs exact search on the nodes of that layer and then re-ranks the survivors"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "On upper layers the walk uses ef = 1: step to the closer neighbour until no neighbour is closer, then drop a layer. The wide search happens on layer 0."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "With M = 16, roughly how many of 50,000 nodes are expected on layer 1, and how many did the real index have?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 3,125 expected; 3,180 found"
+        },
+        {
+          "id": "b",
+          "text": "About 312 expected; 3,180 found"
+        },
+        {
+          "id": "c",
+          "text": "About 16,000 expected; 3,180 found"
+        },
+        {
+          "id": "d",
+          "text": "About 3,125 expected; 31,250 found"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The layer probability is about 1/M, so N/M = 3,125 are expected; the index had 3,180 (and 167 on layer 2 against 195 expected)."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is mL = 1/ln(M) used for?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The maximum number of links per node on layer 0, set to twice M"
+        },
+        {
+          "id": "b",
+          "text": "The width of the query-time candidate list that is used on layer 0"
+        },
+        {
+          "id": "c",
+          "text": "The distance threshold below which a link is pruned from a node"
+        },
+        {
+          "id": "d",
+          "text": "Drawing a new node's top layer from an exponential rule"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The paper draws the level as floor(-ln(unif(0,1)) * mL), with 1/ln(M) as a simple optimal choice."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does efConstruction control?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The candidate-list width of the searches that find links during a build"
+        },
+        {
+          "id": "b",
+          "text": "The number of layers in the final graph, which it sets directly"
+        },
+        {
+          "id": "c",
+          "text": "How many results a query returns by default when k is not given"
+        },
+        {
+          "id": "d",
+          "text": "The memory per vector of the finished index, in bytes"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "It is the ef of the searches run for each insertion; larger values find better links and take longer, and it does not change memory."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In the real grid, which setting determined the index size?",
+      "options": [
+        {
+          "id": "a",
+          "text": "efConstruction: 40, 100 and 200 gave 80.8, 84.0 and 90.4 MB, one for each value"
+        },
+        {
+          "id": "b",
+          "text": "M: 8, 16 and 32 gave 80.8, 84.0 and 90.4 MB"
+        },
+        {
+          "id": "c",
+          "text": "efSearch, because larger candidate lists are stored with the index file"
+        },
+        {
+          "id": "d",
+          "text": "The number of threads that were used for the build of the index"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Memory depends on M (formula d*4 + M*2*4 bytes per vector); the formula gave 80.0, 83.2 and 89.6 MB plus about 0.8 MB of file overhead."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "The HNSW paper suggests what for Mmax0, the layer-0 link limit?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Mmax0 = M, which gives the best high-recall performance in the paper"
+        },
+        {
+          "id": "b",
+          "text": "Mmax0 = 2*M; M alone costs recall at the high end"
+        },
+        {
+          "id": "c",
+          "text": "Mmax0 = ef, so that the stored lists match the search lists"
+        },
+        {
+          "id": "d",
+          "text": "Mmax0 = 1/ln(M), the same constant that is used for the layer draw"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The paper says 2*M is a good choice; M alone leads to a very strong performance penalty at high recall, and higher wastes memory."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "On the real index, what was true of level-0 links?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Every node had exactly 32 outgoing links, the layer-0 maximum"
+        },
+        {
+          "id": "b",
+          "text": "Every node was linked to by at least one other node in the graph"
+        },
+        {
+          "id": "c",
+          "text": "Mean out-degree 23.1; one node had no incoming link"
+        },
+        {
+          "id": "d",
+          "text": "No node had more than 32 links pointing at it, the same as the cap"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Out-degree: mean 23.1, min 1, max 32. In-degree: mean 23.1, max 86, and one node nobody links to, so 49,999 of 50,000 were reachable."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What follows from a node having no incoming link at level 0?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nothing: graph search can still return it through the upper layers of the graph"
+        },
+        {
+          "id": "b",
+          "text": "Search will return it first, because it is isolated from the other nodes"
+        },
+        {
+          "id": "c",
+          "text": "No link-walking search can return it; use self-queries to test"
+        },
+        {
+          "id": "d",
+          "text": "It is deleted automatically the next time the index is rebuilt"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A graph walk reaches nodes only through links. The lesson recommends querying with the record's own vector for records that must be findable."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "At efSearch 40, how many distances did a query compute on the 50,000-vector index?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 50,000, the same as exact search"
+        },
+        {
+          "id": "b",
+          "text": "About 824, which is 1.65% of N"
+        },
+        {
+          "id": "c",
+          "text": "About 82, which is 0.16% of N"
+        },
+        {
+          "id": "d",
+          "text": "About 8,240, which is 16.5% of N"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "ndis per query was 824 at recall 0.938, in about 49.5 hops."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Going from 5,000 to 50,000 vectors at efSearch 40, what happened to distances per query and recall@10?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Distances grew about ten-fold and recall stayed the same"
+        },
+        {
+          "id": "b",
+          "text": "Distances fell and recall rose"
+        },
+        {
+          "id": "c",
+          "text": "Distances rose from 635 to 824 and recall fell from 0.974 to 0.938"
+        },
+        {
+          "id": "d",
+          "text": "Both stayed exactly the same"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The cost grows very slowly, and a fixed-width search finds a smaller share of the true neighbours in a bigger graph."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "A recall gate passes at 5,000 vectors and fails after a bulk import to 50,000, settings unchanged. What is the most likely reading?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The embedding model must have changed between the two runs"
+        },
+        {
+          "id": "b",
+          "text": "The index file is corrupt after the bulk import and must be restored"
+        },
+        {
+          "id": "c",
+          "text": "FAISS ignores any efSearch above 40 and caps it"
+        },
+        {
+          "id": "d",
+          "text": "The same efSearch finds a smaller share in a bigger graph"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Section 5 step 3 measured exactly this drift. The check is to re-run the gate over a range of efSearch at the new size."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In the 10,000-point toy at ef = 10, what did removing the layers do (plain closest-M selection)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Recall fell from 0.856 to 0.592 while cost rose from 124 to 163"
+        },
+        {
+          "id": "b",
+          "text": "Recall rose slightly and the cost of a query fell compared with the layered search"
+        },
+        {
+          "id": "c",
+          "text": "Recall and cost were unchanged, since layers only affect the build"
+        },
+        {
+          "id": "d",
+          "text": "Recall was 1.000 in both cases because the data was so small"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The layered search was both more accurate and cheaper. At 1,000 points the difference was small (0.964 against 0.918)."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What did the diversity heuristic change in the 10,000-point toy at ef = 10?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Recall fell from 0.856 to 0.700, since diverse links skip near neighbours"
+        },
+        {
+          "id": "b",
+          "text": "Recall rose from 0.856 to 0.966 at ef 10"
+        },
+        {
+          "id": "c",
+          "text": "It made the build faster and left recall unchanged at every ef"
+        },
+        {
+          "id": "d",
+          "text": "It removed the upper layers, since diverse links make them unnecessary"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "At ef 10 recall went from 0.856 to 0.966 and at ef 40 from 0.940 to 0.996 for 260 distances against 248."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What happened in FAISS when k = 100 and efSearch = 10?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It raised an error saying that efSearch must be at least as large as k"
+        },
+        {
+          "id": "b",
+          "text": "It silently raised efSearch to 100 and gave exactly the same answer as before"
+        },
+        {
+          "id": "c",
+          "text": "It returned only 10 ids, padded with -1 for the missing ones"
+        },
+        {
+          "id": "d",
+          "text": "It returned 100 valid ids, recall@100 0.483 against 0.924"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "No error and no warning: the answer was valid-looking but far worse. Set efSearch to at least k where k is set."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "The old lesson recommended efConstruction of two to four times M. What does the lesson say about it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The rule was confirmed by the paper, in its section on construction"
+        },
+        {
+          "id": "b",
+          "text": "Not found in the paper or FAISS pages; 40 was worse than 100 for M = 16"
+        },
+        {
+          "id": "c",
+          "text": "It is correct only above 768 dimensions and wrong below that size"
+        },
+        {
+          "id": "d",
+          "text": "The rule was confirmed by the FAISS wiki page on one million vectors"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The paper gives a recall criterion (close to unity during construction) rather than a multiple of M."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "For 10 million 384-dimension float32 vectors with M = 16, what does the FAISS formula give for memory?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 1.66 GB"
+        },
+        {
+          "id": "b",
+          "text": "About 166.4 GB"
+        },
+        {
+          "id": "c",
+          "text": "About 16.64 GB"
+        },
+        {
+          "id": "d",
+          "text": "About 15.36 GB"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "10,000,000 x (384*4 + 16*2*4) = 16.64 GB; the raw vectors alone are 15.36 GB."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "What is the point of the hand-built 12-node example in the lesson?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To show that HNSW always uses fewer distances than exact search does"
+        },
+        {
+          "id": "b",
+          "text": "To show the search shape: a walk down, then a layer-0 search with a stop rule"
+        },
+        {
+          "id": "c",
+          "text": "To measure recall on real data with a hand-made graph of twelve points"
+        },
+        {
+          "id": "d",
+          "text": "To show how efConstruction should be chosen for a large collection"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The query used 8 distinct distances against 12 for exact, and the lesson notes that at 12 points an index is overhead."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "After deleting the layer-1 link between nodes 5 and 9 in the hand-built graph, what was measured?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The answer became wrong, since node 9 was no longer reachable"
+        },
+        {
+          "id": "b",
+          "text": "The search failed with an error about a missing link"
+        },
+        {
+          "id": "c",
+          "text": "The walk reached node 9 faster, since the graph was now smaller"
+        },
+        {
+          "id": "d",
+          "text": "Same answer, 10 distinct distances instead of 8"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Layer 0 still connects everything, so the answer survives; the missing long link costs work."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "Which claim does the lesson say it did not test?",
+      "options": [
+        {
+          "id": "a",
+          "text": "That the number of layers follows N/M^l on a real index"
+        },
+        {
+          "id": "b",
+          "text": "That level-0 links allow 2M neighbours in a real index"
+        },
+        {
+          "id": "c",
+          "text": "How HNSW behaves under deletions, so it gives no number"
+        },
+        {
+          "id": "d",
+          "text": "That efSearch changes recall in a real index of 50,000 vectors"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The lesson mentions that deletions are awkward in general and says it did not run a deletion test."
+    }
+  ]
+}
