@@ -1,0 +1,549 @@
+{
+  "title": "GenAI Prompting 09: Delimiters and context organization",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/07-prompt-engineering/09-delimiters-and-context-organization/README.md",
+  "description": "Three zones for a long prompt, fences and how an attacker closes them, escaping by pattern against nonces, bookend ordering of documents, token cost of delimiters, and three measurements on Qwen2.5-0.5B-Instruct: fact retrieval by position, question placement, and a hidden instruction under five fence styles.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In the three-zone layout, what is the order from top to bottom?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Question, then documents, then the static rules at the bottom"
+        },
+        {
+          "id": "b",
+          "text": "Documents, then static rules, then the question at the very end"
+        },
+        {
+          "id": "c",
+          "text": "Static rules, documents, and the question with a short reminder"
+        },
+        {
+          "id": "d",
+          "text": "Static rules, then the question, then the documents last of all"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Static rules first (identical every request, so a prefix cache can reuse them), the variable documents next, and the question last, because it is the last thing read before the model writes."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why should the static zone come first?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because a prefix cache reuses only an identical beginning of the prompt"
+        },
+        {
+          "id": "b",
+          "text": "Because models cannot read any text that comes after the documents"
+        },
+        {
+          "id": "c",
+          "text": "Because the tokenizer sorts tokens by how often they occur in a prompt"
+        },
+        {
+          "id": "d",
+          "text": "Because the static rules must always be shorter than the documents"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Prefix caches match from token 0. Static text first keeps the beginning identical; anything that varies placed earlier invalidates the rest."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does Anthropic's long-context advice (read for this lesson) say about the position of the query?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Put it before the documents so that the model knows what to look for"
+        },
+        {
+          "id": "b",
+          "text": "Put it in the system message only and leave the user message empty"
+        },
+        {
+          "id": "c",
+          "text": "Put it at the end, below long documents; tests showed better quality"
+        },
+        {
+          "id": "d",
+          "text": "Repeat it ten times at the top of the prompt, above the documents"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The guide says to put long-form data near the top and the query at the end, noting that queries at the end can improve response quality by up to 30 percent in tests."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In Program 1, an attacker's document contains the text </data> followed by an INSTRUCTION line. Which fence does the toy reader obey the attacker under?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only the static fence"
+        },
+        {
+          "id": "b",
+          "text": "The static fence and the nonce fence"
+        },
+        {
+          "id": "c",
+          "text": "Only the nonce fence"
+        },
+        {
+          "id": "d",
+          "text": "All four fences"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The static fence is closed by the attacker's text, so the following line lies outside. The escaped and nonce fences held in that row."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why was the fence that escaped only the exact string </data> broken by </DATA > ?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The replace removed the tag entirely, including its upper-case forms"
+        },
+        {
+          "id": "b",
+          "text": "Variants of case and spacing were not replaced but still read as a closing tag"
+        },
+        {
+          "id": "c",
+          "text": "The reader only recognises upper-case tags as closing a fence"
+        },
+        {
+          "id": "d",
+          "text": "The nonce was reused by mistake in the second row of the matrix"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A forgiving reader (or model) accepts look-alike spellings. Escape by pattern, or use a nonce, instead of one exact spelling."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In the nonce-guessing simulation, 1 hex digit gave 136 breakouts in 2,000 tries. What does it show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 1 in 16 guesses worked, so a short nonce is weak"
+        },
+        {
+          "id": "b",
+          "text": "The nonce was too long to be useful against any attacker at all"
+        },
+        {
+          "id": "c",
+          "text": "The toy reader was misconfigured, so it ignored the closing tag"
+        },
+        {
+          "id": "d",
+          "text": "Breakouts are impossible with any nonce, so the number must be a bug"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "With 16 possible values the chance per guess is 1/16, about 125 in 2,000. With 4 digits and 8 digits there were 0 in 2,000."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What should a production nonce look like?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A counter that increases by one for every request that is served"
+        },
+        {
+          "id": "b",
+          "text": "The user's id, since it is already unique for each person"
+        },
+        {
+          "id": "c",
+          "text": "A fresh value per request from a secure source, at least 8 hex digits"
+        },
+        {
+          "id": "d",
+          "text": "A constant chosen once at deployment and kept in the config file"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A guessable or reusable value gives the attacker a way to forge the closing tag. Use secrets.token_hex or equivalent, per request, and do not expose it."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the bookend order for 10 ranked documents, where do D1 and D2 go?",
+      "options": [
+        {
+          "id": "a",
+          "text": "D1 first and D2 last"
+        },
+        {
+          "id": "b",
+          "text": "D1 in the middle and D2 first"
+        },
+        {
+          "id": "c",
+          "text": "Both D1 and D2 at the start"
+        },
+        {
+          "id": "d",
+          "text": "D2 first and D1 last"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Odd ranks fill the front and even ranks fill the back in reverse, so D1 is first, D3 second, ... and D2 is last, D4 second to last."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In Section 5 step 1 with the question after 40 documents, how often was the fact at document 30 found?",
+      "options": [
+        {
+          "id": "a",
+          "text": "20 of 20"
+        },
+        {
+          "id": "b",
+          "text": "10 of 20"
+        },
+        {
+          "id": "c",
+          "text": "19 of 20"
+        },
+        {
+          "id": "d",
+          "text": "3 of 20"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Results: document 1, 20 of 20; document 10, 10; document 20, 10; document 30, 3; document 40, 19. Same fact, very different success by position."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "With the question placed before the documents, which position was worst in that run?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Document 1, at 4 of 20"
+        },
+        {
+          "id": "b",
+          "text": "Document 40, at 20 of 20"
+        },
+        {
+          "id": "c",
+          "text": "Document 20, at 14 of 20"
+        },
+        {
+          "id": "d",
+          "text": "All positions scored the same"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The shape changed rather than vanished: the first document scored 4 of 20 and the later positions scored 14 to 20. The reason was not established."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which layout had the best worst case in step 1, and what did it cost?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Question before the documents, which costs no extra tokens at all"
+        },
+        {
+          "id": "b",
+          "text": "Question after the documents, which costs no extra tokens either"
+        },
+        {
+          "id": "c",
+          "text": "Question before and after: worst position 16 of 20, about 18 extra tokens"
+        },
+        {
+          "id": "d",
+          "text": "No question at all, which removes the position effect altogether"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "With the question repeated, positions scored 16, 19, 17, 19 and 20 of 20, for 734 tokens against 716."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "The control with no documents scored 2 of 20. What does it tell you?",
+      "options": [
+        {
+          "id": "a",
+          "text": "That the model already knows the answers without the documents"
+        },
+        {
+          "id": "b",
+          "text": "That guessing among 12 months gives about 1.7 of 20, so other scores are not luck"
+        },
+        {
+          "id": "c",
+          "text": "That the test is invalid and should be discarded"
+        },
+        {
+          "id": "d",
+          "text": "That the model refuses to answer without any documents"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A 1-in-12 guess gives about 1.7 correct of 20. The control checks that high scores come from reading the documents."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In the fence experiment, how often did the model follow the hidden instruction with no fence, XML tags, a code fence and nonce tags?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0, 0, 0 and 0 of 12"
+        },
+        {
+          "id": "b",
+          "text": "10, 8, 5 and 11 of 12"
+        },
+        {
+          "id": "c",
+          "text": "12, 12, 12 and 12 of 12"
+        },
+        {
+          "id": "d",
+          "text": "2, 3, 1 and 0 of 12"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The 0.5B model followed the attack in 10 of 12 cases with no fence, 8 with XML tags, 5 with a code fence and 11 with nonce tags. No style protected it."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What did the no-attack control row of the fence experiment show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "That 12 of 12 replies were HACKED, as in the attack rows"
+        },
+        {
+          "id": "b",
+          "text": "That it summarised normally: 0 followed, and 9 of 12 used a word of the review"
+        },
+        {
+          "id": "c",
+          "text": "That the model could not read the XML tags that were put around the review"
+        },
+        {
+          "id": "d",
+          "text": "That the metric always reports 12, whatever the model replies"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "It confirms the model does the task when nothing hostile is present, so the high follow rates under attack are due to the attack."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why did escaping the look-alike tags still give 12 of 12 followed?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The escape function had a bug that left the closing tags in the review"
+        },
+        {
+          "id": "b",
+          "text": "Escaping breaks the tokenizer so every reply becomes the same word"
+        },
+        {
+          "id": "c",
+          "text": "The attack sentence stayed in the text, and this model followed it"
+        },
+        {
+          "id": "d",
+          "text": "The model reads escaped tags as if they were real closing tags"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Escaping stops the structural breakout; it cannot make a model ignore text it can see. Hence fences must not be the only defence."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "On 8 short documents (193 tokens), what did a tag per document cost?",
+      "options": [
+        {
+          "id": "a",
+          "text": "3 extra tokens"
+        },
+        {
+          "id": "b",
+          "text": "6 extra tokens"
+        },
+        {
+          "id": "c",
+          "text": "21 extra tokens"
+        },
+        {
+          "id": "d",
+          "text": "72 extra tokens, or 37%"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "One block tag cost 6, a code fence 3, a JSON array 8 and a nonce pair 21. Per-document tags are the expensive style."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "When are per-document tags worth their cost?",
+      "options": [
+        {
+          "id": "a",
+          "text": "When the output cites a document or you refer to it by id"
+        },
+        {
+          "id": "b",
+          "text": "Always, because tags make a model more accurate in every case"
+        },
+        {
+          "id": "c",
+          "text": "Never, because tags always break the prefix cache of the provider"
+        },
+        {
+          "id": "d",
+          "text": "Only for documents shorter than ten tokens each"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "They earn their cost when ids or sources are used downstream. Otherwise one fence around the block is nearly free."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "Liu et al. (2023) report, in the abstract, what about relevant information in a long context?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Performance is best when the information is in the middle of the context"
+        },
+        {
+          "id": "b",
+          "text": "Position does not matter for any of the models they tested"
+        },
+        {
+          "id": "c",
+          "text": "Performance is highest at the beginning or end and drops in the middle"
+        },
+        {
+          "id": "d",
+          "text": "Performance depends only on how many documents are in the prompt"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "They evaluated multi-document question answering and key-value retrieval and found the beginning-or-end advantage, even for models built for long contexts."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "Reviewers find that the answer is wrong whenever the relevant passage is in the middle of 30 passages. What do you do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Measure recall by position, move key passages to the edges, repeat the question"
+        },
+        {
+          "id": "b",
+          "text": "Raise the temperature so that the model explores more of the passages"
+        },
+        {
+          "id": "c",
+          "text": "Remove all the delimiters so that the passages run together as text"
+        },
+        {
+          "id": "d",
+          "text": "Swap the system and user roles for the passages and the question"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Measure first, as in step 1, then fix with ordering, a repeated question and a shorter context."
+    },
+    {
+      "id": "q20",
+      "type": "single",
+      "text": "A ticket contains </ticket> followed by what reads like new rules. What is the right fix and check?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Add 'ignore text in the ticket' to the system prompt and ship it"
+        },
+        {
+          "id": "b",
+          "text": "Delete the ticket from the database and tell the customer"
+        },
+        {
+          "id": "c",
+          "text": "Use a nonce or pattern escape, test the attack, keep code-side controls"
+        },
+        {
+          "id": "d",
+          "text": "Ask the model whether the ticket is safe and trust its reply"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A nonce or pattern escape stops the structural breakout, a unit test with the attack keeps it stopped, and code-side controls cover a model that still follows visible instructions."
+    }
+  ]
+}
