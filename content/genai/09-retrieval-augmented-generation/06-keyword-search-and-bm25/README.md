@@ -284,7 +284,7 @@ query-id	corpus-id	score
 3	14717500	1
 ```
 
-The query file holds 1,109 claims, but only 300 have a judgement in the test file (339 relevant pairs, the header line makes it 340), and the other 809 belong to the training split. Every program below keeps the 300. Save this loader and scorer as `scifact.py`; it computes nDCG@10 and recall@k in the usual way (nDCG with a $1/\log_2(\text{rank}+1)$ discount, divided by the best possible value for that query).
+The query file holds 1,109 claims, but only 300 have a judgement in the test file (339 relevant pairs, the header line makes it 340), and the other 809 belong to the training split. Every program below keeps the 300. Save this loader and scorer as `scifact.py` (it takes a `split` argument, `"test"` by default; Lesson 07 uses `"train"` too); it computes nDCG@10 and recall@k in the usual way (nDCG with a $1/\log_2(\text{rank}+1)$ discount, divided by the best possible value for that query).
 
 ```python
 """Load BEIR SciFact (mteb/scifact on the Hugging Face hub) and score a ranking."""
@@ -297,14 +297,15 @@ def jsonl(path):
     with open(f"{ROOT}/{path}", encoding="utf8") as f:
         return [json.loads(line) for line in f]
 
-def load():
+def load(split="test"):
+    """Returns corpus, queries, qrels. split is 'test' (300 claims) or 'train' (809 claims)."""
     corpus = {r["_id"]: r["title"] + ". " + r["text"] for r in jsonl("corpus.jsonl")}
     queries = {r["_id"]: r["text"] for r in jsonl("queries.jsonl")}
     qrels = {}
-    for r in jsonl("qrels/test.jsonl"):
+    for r in jsonl(f"qrels/{split}.jsonl"):
         if float(r["score"]) > 0:
             qrels.setdefault(r["query-id"], set()).add(r["corpus-id"])
-    queries = {q: t for q, t in queries.items() if q in qrels}      # the 300 test queries
+    queries = {q: t for q, t in queries.items() if q in qrels}
     return corpus, queries, qrels
 
 def ndcg_at(ranked, relevant, k=10):
