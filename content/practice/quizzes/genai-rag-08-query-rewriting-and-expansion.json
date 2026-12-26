@@ -1,0 +1,506 @@
+{
+  "title": "GenAI RAG 08: Query rewriting and expansion",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/09-retrieval-augmented-generation/08-query-rewriting-and-expansion/README.md",
+  "description": "Repairing the gap between what users type and what an index contains: pseudo-relevance feedback, HyDE, multi-query fusion, standalone rewrites of follow-up questions, a guard for identifiers, and what each costs, measured on SciFact and a constructed corpus with a 0.5B generator.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In the eight-document example, what did plain BM25 return for the query car?",
+      "options": [
+        {
+          "id": "a",
+          "text": "All five relevant documents, since car appears in each"
+        },
+        {
+          "id": "b",
+          "text": "Only d2, the only one with a dealer"
+        },
+        {
+          "id": "c",
+          "text": "d2, d7 and d8: three of the five relevant documents"
+        },
+        {
+          "id": "d",
+          "text": "d1, d2 and d3, the documents about automobiles"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Only three documents contain the word car. d1 says automobile and d3 says vehicle, so lexical matching cannot reach them without added words."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why did adding the synonyms car-vehicle-style words make the jaguar query worse?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Added words matched the car sense"
+        },
+        {
+          "id": "b",
+          "text": "BM25 drops every synonym it is given, as a rule"
+        },
+        {
+          "id": "c",
+          "text": "The expansion deleted the original word jaguar"
+        },
+        {
+          "id": "d",
+          "text": "BM25 cannot score a query with three or more terms"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The same mechanism gave the gain on car and the loss on jaguar. Whether added words help depends on whether they match what the user meant, so it has to be measured."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What can pseudo-relevance feedback never do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Add words from the top results to the query text"
+        },
+        {
+          "id": "b",
+          "text": "Change the weights of the original query terms"
+        },
+        {
+          "id": "c",
+          "text": "Widen the candidate pool at depth 100 results"
+        },
+        {
+          "id": "d",
+          "text": "Borrow words from unmatched documents"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Feedback takes vocabulary from the top documents, so it can only learn words from documents that already matched. In the car example it added dealer and sells and found nothing new."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "On 300 SciFact claims, BM25 scored 0.660 nDCG@10. What did feedback with 3 documents, 5 terms and weight 0.5 do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "nDCG@10 rose to 0.700, recall@100 fell a little"
+        },
+        {
+          "id": "b",
+          "text": "nDCG@10 fell to 0.622, recall@100 rose"
+        },
+        {
+          "id": "c",
+          "text": "Neither number changed by more than 0.001, a tie"
+        },
+        {
+          "id": "d",
+          "text": "Both numbers rose by more than 0.05 each, a clear win"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Expansion trades precision at the top for recall at depth: 0.622 against 0.660 for nDCG@10 and 0.900 against 0.886 for recall@100."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which feedback weights improved both nDCG@10 and recall@100 over plain BM25?",
+      "options": [
+        {
+          "id": "a",
+          "text": "All weights from 0.05 to 1.0"
+        },
+        {
+          "id": "b",
+          "text": "Only the small ones, 0.1 and 0.05"
+        },
+        {
+          "id": "c",
+          "text": "Only 1.0, where added words count as much as the user's"
+        },
+        {
+          "id": "d",
+          "text": "None; every setting lowered nDCG@10"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Weights from 0.25 to 1.0 lowered nDCG@10 (0.549 to 0.640). At 0.1 and 0.05 it was 0.664 and 0.669, gains at the edge of what 300 claims can resolve."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does HyDE do with the model's hypothetical passage?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Adds it to the corpus as a new document and reindexes"
+        },
+        {
+          "id": "b",
+          "text": "Uses it as the final answer and skips retrieval entirely"
+        },
+        {
+          "id": "c",
+          "text": "Replaces every query word with its first sentence of text"
+        },
+        {
+          "id": "d",
+          "text": "Embeds it and searches with the vector"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "HyDE writes a hypothetical document and retrieves real documents near it. The paper reports 69.1 nDCG@10 on SciFact against 67.9 for BM25, with a far larger generator."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What happened on 100 SciFact claims when BM25 searched with the 0.5B model's passage alone?",
+      "options": [
+        {
+          "id": "a",
+          "text": "nDCG@10 fell to 0.593"
+        },
+        {
+          "id": "b",
+          "text": "nDCG@10 rose from 0.717 to 0.760, a clear gain"
+        },
+        {
+          "id": "c",
+          "text": "nDCG@10 stayed at 0.717 exactly, with no change at all"
+        },
+        {
+          "id": "d",
+          "text": "Recall@100 reached 1.000, a perfect score on all claims"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The passage replaced the claim's own words with the model's guesses. Repeating the claim five times and adding the passage gave 0.610, still below the claim alone."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why does the lesson say its HyDE result does not settle the question for larger models?",
+      "options": [
+        {
+          "id": "a",
+          "text": "HyDE has never been tested on SciFact by anyone"
+        },
+        {
+          "id": "b",
+          "text": "BM25 and embeddings cannot be fused with any passage at all"
+        },
+        {
+          "id": "c",
+          "text": "The generator was only a 0.5B model"
+        },
+        {
+          "id": "d",
+          "text": "The runs used a different corpus than the papers did, so none compare"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The result is for a small model and one greedy passage. The paper used InstructGPT, sampled several passages and averaged them, which this lesson did not."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How was multi-query expansion scored, and what was the hybrid result on 100 claims?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Generated queries replaced the claim in full; the score was 0.850"
+        },
+        {
+          "id": "b",
+          "text": "Only the longest generated query was used; the score was 0.769"
+        },
+        {
+          "id": "c",
+          "text": "Each query's raw scores were summed; the score was unchanged"
+        },
+        {
+          "id": "d",
+          "text": "RRF of claim and queries; 0.723 against 0.769"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Eight lists (claim and three queries, for each leg) fused with RRF scored 0.723, below the 0.769 of the hybrid on the claim itself, though recall@100 rose to 0.980."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In the multi-query run, what happened to some of the generated queries?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Every one of them was longer than the claim itself was"
+        },
+        {
+          "id": "b",
+          "text": "Duplicates were dropped, so 28 claims kept under three"
+        },
+        {
+          "id": "c",
+          "text": "None were usable, so the whole run was skipped altogether"
+        },
+        {
+          "id": "d",
+          "text": "Each claim kept exactly three queries, with no duplicates"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "72 claims kept three queries, 24 kept two, and a few kept one or none; two claims had a generated query equal to the claim."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "On the ten same-document Brindle conversations, what did sending the previous question plus the follow-up do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Failed on every conversation, ranking the gold document last"
+        },
+        {
+          "id": "b",
+          "text": "Put the gold document first in only 4 of the 10"
+        },
+        {
+          "id": "c",
+          "text": "Gold first in 10 of 10 for BM25"
+        },
+        {
+          "id": "d",
+          "text": "Gave 0 of 10 for BM25 but 10 of 10 for the embedding"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A plain concatenation supplies the missing subject. For BM25 it scored 10 of 10 and for the embedding 9, against 4 and 6 for the follow-up alone."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What was the drawback of concatenating the previous question on the three new-document conversations?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The old topic won: 1 of 3 for BM25, 0 for dense"
+        },
+        {
+          "id": "b",
+          "text": "It always pushed the token count above the model's context limit"
+        },
+        {
+          "id": "c",
+          "text": "It made the follow-up text unreadable to human reviewers"
+        },
+        {
+          "id": "d",
+          "text": "It removed the gold document from the index permanently"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "When the user switches topic, the previous question pulls retrieval back to the old document. A human rewrite scored 3 of 3 on all three methods."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What was wrong with many of the 0.5B model's rewrites of follow-up questions?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They were always longer than 100 words each, past the limit"
+        },
+        {
+          "id": "b",
+          "text": "They answered the question outright instead of rewriting it"
+        },
+        {
+          "id": "c",
+          "text": "7 of 13 repeated the previous question"
+        },
+        {
+          "id": "d",
+          "text": "They came back in another language than the question was in"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A rewrite that repeats the earlier question carries nothing from the follow-up. One more rewrite, a SAML set-up one, was ambiguous."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What invented facts did the model put in its hypothetical answers about Brindle Cloud?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A 100 dollar fee, a 100% credit, a wrong ERR_4092"
+        },
+        {
+          "id": "b",
+          "text": "A new plan called Enterprise Plus, with its own price list"
+        },
+        {
+          "id": "c",
+          "text": "A correct list of all fourteen documents in the corpus"
+        },
+        {
+          "id": "d",
+          "text": "Nothing at all; every answer matched the documents closely"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "These facts exist nowhere in the corpus. A hypothetical answer is a guess, and the guess can carry invented numbers into the query."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What should a guard do before the rewriter?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Rewrite every query twice, to be safe on identifiers"
+        },
+        {
+          "id": "b",
+          "text": "Delete any query shorter than five words in length"
+        },
+        {
+          "id": "c",
+          "text": "Send identifier queries to a larger hosted model for a fix"
+        },
+        {
+          "id": "d",
+          "text": "Pass codes and gene names through untouched"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Exact strings typed on purpose must not be rewritten. The guard flagged 4 of 16 Brindle questions and 41 of 300 SciFact claims."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Guarding the 100 claims and expanding only the unflagged ones gave 0.718. How does that compare with no expansion?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Higher than 0.769, so the guard fixed everything for good"
+        },
+        {
+          "id": "b",
+          "text": "Lower than 0.769: the guard alone did not fix it"
+        },
+        {
+          "id": "c",
+          "text": "Identical to the 0.769 of no expansion at all"
+        },
+        {
+          "id": "d",
+          "text": "Equal to the 0.698 of full expansion, with no guard effect"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Per claim, expansion was better for 10, worse for 27 and the same for 63. The guard helps on the flagged claims but the unflagged ones still lose."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "What does a rewrite step cost?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nothing, as it runs in parallel with retrieval itself"
+        },
+        {
+          "id": "b",
+          "text": "A model call before retrieval: 5.3 s against 10 ms"
+        },
+        {
+          "id": "c",
+          "text": "A one-time cost paid once when the index is first built"
+        },
+        {
+          "id": "d",
+          "text": "A fixed cost of 1 ms per query on any hardware"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A rewriter sits on the critical path. The timings are for a shared CPU and only the ratio matters; RAG-Fusion's paper reports 1.77 times the runtime of plain RAG."
+    },
+    {
+      "id": "q18",
+      "type": "truefalse",
+      "text": "A rewrite that raises recall@100 has therefore raised nDCG@10.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "In the feedback runs, recall@100 rose (0.886 to 0.915) while nDCG@10 fell (0.660 to 0.604). The two measure different parts of the list, so report both."
+    },
+    {
+      "id": "q19",
+      "type": "truefalse",
+      "text": "Document expansion at index time moves the model cost off the query path.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Adding text to documents once, when they are indexed, means no model call per query. The docT5query row in the BEIR table is that idea."
+    }
+  ]
+}
