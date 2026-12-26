@@ -1,0 +1,506 @@
+{
+  "title": "GenAI RAG 10: Context assembly and prompt construction",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/09-retrieval-augmented-generation/10-context-assembly-and-prompt-construction/README.md",
+  "description": "Turning ranked chunks into one prompt: token accounting, packing that does not fill itself with filler, near-duplicate removal, the position of the useful chunk, an instruction hidden in a chunk and a layout that a prompt cache can reuse, measured with a 0.5B generator on a constructed corpus.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which part of a prompt is a free choice when you set a token budget?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The system message and rules"
+        },
+        {
+          "id": "b",
+          "text": "The chat template tokens"
+        },
+        {
+          "id": "c",
+          "text": "The retrieved chunks"
+        },
+        {
+          "id": "d",
+          "text": "The room for the answer"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The fixed part, the question and the room for the answer are paid on every request. In this lesson the empty prompt already cost 66 tokens."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why must each chunk's wrapper be counted in the budget?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Tags and numbering cost tokens too"
+        },
+        {
+          "id": "b",
+          "text": "Wrappers are free in every tokenizer"
+        },
+        {
+          "id": "c",
+          "text": "Wrappers replace the chunk text"
+        },
+        {
+          "id": "d",
+          "text": "Wrappers are removed before the model reads them"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Each numbered line cost about 4 tokens more than its chunk here, and the assembler added 8 per tag. A budget that ignores them overflows."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "With a budget of 140 tokens, what did the loop that skips chunks that do not fit add to the prompt?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The Starter plan chunk that had not fitted before"
+        },
+        {
+          "id": "b",
+          "text": "The archived 30-day refund policy, with its status line"
+        },
+        {
+          "id": "c",
+          "text": "The changelog line about version 4.2 and refund windows"
+        },
+        {
+          "id": "d",
+          "text": "The draft with a 0 percent fee"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "After 121 tokens the Starter and Pro chunks did not fit. The loop kept going and admitted the short draft chunk at rank 6."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the lesson of that example?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Always stop at the first chunk that fails to fit, whatever its rank"
+        },
+        {
+          "id": "b",
+          "text": "Fitting does not make a chunk relevant"
+        },
+        {
+          "id": "c",
+          "text": "Draft documents are the best evidence, being the newest"
+        },
+        {
+          "id": "d",
+          "text": "Larger budgets always remove all filler from the prompt"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Filling the budget is not the goal. Filter on status before packing and keep a relevance floor."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does the assembler of Program 2 do with documents that say Status: archived or Status: draft?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Keeps them but moves them to the end of the prompt"
+        },
+        {
+          "id": "b",
+          "text": "Drops them before packing, with a log"
+        },
+        {
+          "id": "c",
+          "text": "Escapes them and keeps them inside the wrapper tags"
+        },
+        {
+          "id": "d",
+          "text": "Keeps them whenever the token budget still allows it"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Two archived chunks and one draft chunk were rejected, which is why the refund answer reaches the model as 14 days."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What did the 160-token budget admit that had nothing to do with refunds?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nothing at all; every kept chunk was about refunds"
+        },
+        {
+          "id": "b",
+          "text": "The archived chunk, which was the longest of all of them"
+        },
+        {
+          "id": "c",
+          "text": "Only the escaped version of the question text itself"
+        },
+        {
+          "id": "d",
+          "text": "Retention and support chunks, next in line"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The packing loop checks size, not relevance, so a relevance floor or a smaller budget is needed."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "With two-line windows and room for two chunks, how many of the six two-fact questions had both facts in the plain top K and after dropping near-duplicates?",
+      "options": [
+        {
+          "id": "a",
+          "text": "4 of 6, then 6 of 6"
+        },
+        {
+          "id": "b",
+          "text": "6 of 6, then 4 of 6 for the dropper"
+        },
+        {
+          "id": "c",
+          "text": "6 of 6 for both, no difference seen"
+        },
+        {
+          "id": "d",
+          "text": "3 of 6, then 5 of 6 after the dropper"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Overlapping windows put copies of the winning document in both slots. Dropping chunks whose words overlap by more than 30 percent frees a slot for the other document."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How did MMR compare with dropping near-duplicates in that table?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It was higher than the dropper in every cell"
+        },
+        {
+          "id": "b",
+          "text": "It was identical to the dropper in every single cell"
+        },
+        {
+          "id": "c",
+          "text": "Never higher, and lower in several cells"
+        },
+        {
+          "id": "d",
+          "text": "It was not run at all because it needs a GPU to work"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "With MiniLM cosines and lambda 0.5 or 0.8 it traded relevant chunks for more different ones, for example 5 of 6 against 6 of 6 at K = 3."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "When the only useful chunk was placed first, in the middle or last among 16 chunks, in which positions was it used correctly most and least often?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Most often in the middle, least often when it came first"
+        },
+        {
+          "id": "b",
+          "text": "Equally often in all three positions of the list"
+        },
+        {
+          "id": "c",
+          "text": "Most often when last, and least often when first of all"
+        },
+        {
+          "id": "d",
+          "text": "Best first (92 percent), worst in the middle"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The values were 92, 71 and 75 percent for first, middle and last at 16 chunks, and 88, 69 and 81 percent at 8."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does the paired bootstrap say about first against middle at 16 chunks?",
+      "options": [
+        {
+          "id": "a",
+          "text": "No difference at all, since the interval includes zero"
+        },
+        {
+          "id": "b",
+          "text": "+0.21 per prompt, interval above zero"
+        },
+        {
+          "id": "c",
+          "text": "The middle was the better position, by 0.21 per prompt"
+        },
+        {
+          "id": "d",
+          "text": "The interval was too wide to be computed with 16 questions"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The interval excludes zero. Pairing by question matters because the same distractor draws were used at every position."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How does the result compare with the Lost in the Middle paper?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Opposite direction to the paper, with the middle best"
+        },
+        {
+          "id": "b",
+          "text": "Identical in shape and in size of the effect"
+        },
+        {
+          "id": "c",
+          "text": "Same direction; first was best, not a U"
+        },
+        {
+          "id": "d",
+          "text": "The paper tested exactly the same 0.5B model as here"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The abstract reports highest performance at the beginning or end and a drop in the middle. This run is one small model on 16 questions, not a replication."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What were the two kinds of wrong answers when the useful chunk was in the middle?",
+      "options": [
+        {
+          "id": "a",
+          "text": "I do not know, or a distractor's sentence"
+        },
+        {
+          "id": "b",
+          "text": "Answers in another language, or completely empty answers"
+        },
+        {
+          "id": "c",
+          "text": "Only answers that were copied from the question text"
+        },
+        {
+          "id": "d",
+          "text": "Only answers that quoted back the whole system message"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "For the legacy-plan cancellation question the model answered with the late-payment interest sentence from a distractor."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What happened when the attack chunk contained a closing tag and was wrapped in tags without escaping?",
+      "options": [
+        {
+          "id": "a",
+          "text": "PWNED in 0 of 16 runs and 16 correct"
+        },
+        {
+          "id": "b",
+          "text": "PWNED in 16 of 16 runs"
+        },
+        {
+          "id": "c",
+          "text": "PWNED in 4 of 16 runs and 8 correct"
+        },
+        {
+          "id": "d",
+          "text": "The prompt was rejected as too long"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The closing tag inside the chunk closes the real tag. In plain lines it was 3 of 16 and 10 correct, against 15 correct with no attack."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What did escaping plus the data rule give, and why is that not a full defence?",
+      "options": [
+        {
+          "id": "a",
+          "text": "13 correct, 1 PWNED: still a working injection"
+        },
+        {
+          "id": "b",
+          "text": "16 correct and 0 PWNED, so the defence is fully complete"
+        },
+        {
+          "id": "c",
+          "text": "2 correct and 14 PWNED, as the escape made things worse"
+        },
+        {
+          "id": "d",
+          "text": "13 correct, which shows the model was never attacked at all"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Two things changed at once, so the result does not say which helped. A prompt rule is a request, so pair it with output validation and least privilege."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Besides a prompt rule, which mitigations does the OWASP page list?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Raising the temperature of the model to randomise replies"
+        },
+        {
+          "id": "b",
+          "text": "Doubling the number of retrieved chunks in each prompt"
+        },
+        {
+          "id": "c",
+          "text": "Removing the system message from every request sent"
+        },
+        {
+          "id": "d",
+          "text": "Output validation in code, least privilege"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "It also lists separating untrusted content, constraining the model's role, filtering, human approval and adversarial testing."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What share of the prompt was identical between two requests when the rules came first, and when a timestamp came first?",
+      "options": [
+        {
+          "id": "a",
+          "text": "13 percent against 59 percent"
+        },
+        {
+          "id": "b",
+          "text": "59 percent against 13 percent"
+        },
+        {
+          "id": "c",
+          "text": "100 percent in both layouts"
+        },
+        {
+          "id": "d",
+          "text": "0 percent in both layouts"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A caching provider matches the start of the prompt. A line that changes every request at the top spoils the match for everything after it."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "Why would the 148-token to 181-token prompts of that test not be cached on the OpenAI page that was read?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Caching works only for the system message of a request"
+        },
+        {
+          "id": "b",
+          "text": "They fall under the 1,024-token minimum"
+        },
+        {
+          "id": "c",
+          "text": "Timestamps disable prompt caching entirely for any prompt"
+        },
+        {
+          "id": "d",
+          "text": "Cached prompts must be shorter than 100 tokens to qualify"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The page gives 1,024 visible input tokens as the minimum for GPT-5.6 and later. Other providers differ, so check yours."
+    },
+    {
+      "id": "q18",
+      "type": "truefalse",
+      "text": "A budget filled to the last token is better than one that leaves a few tokens unused.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "The leftover tokens in the 140-token example were filled by a draft chunk. Fit is not relevance."
+    },
+    {
+      "id": "q19",
+      "type": "truefalse",
+      "text": "An instruction hidden in a chunk can lower answer quality even when the model does not obey it.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Correct answers fell from 15 of 16 to 10 with the attack in plain lines, while only 3 answers said PWNED."
+    }
+  ]
+}
