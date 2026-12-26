@@ -439,6 +439,33 @@
     },
     {
       "id": "q17",
+      "type": "single",
+      "text": "The checkpoint ships a repetition penalty of 1.1 that the lesson's runs inherited. What happened to the step-by-step score when it was set to 1.0?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It stayed at 35 of 40 because the setting only matters when sampling"
+        },
+        {
+          "id": "b",
+          "text": "It rose from 35 to 40 of 40 as the model stopped repeating itself"
+        },
+        {
+          "id": "c",
+          "text": "It fell from 35 to 29 of 40, with 39 of 40 completions finishing"
+        },
+        {
+          "id": "d",
+          "text": "It fell from 35 to 0 of 40 because completions no longer ended"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Greedy decoding still applies the shipped penalty. The six-problem swing came from a setting that is in no prompt, so print and set generation options explicitly."
+    },
+    {
+      "id": "q18",
       "type": "truefalse",
       "text": "True or false: 'Let's think step by step' should be added to every prompt because it never costs more than it earns.",
       "options": [
@@ -457,7 +484,7 @@
       "explanation": "On one-step problems it bought one extra right answer in 20 for 95.4 tokens against 2.4, about 7,440 units per extra right answer at the lesson's made-up prices."
     },
     {
-      "id": "q18",
+      "id": "q19",
       "type": "multiple",
       "text": "Which statements are supported by the lesson's runs? Select all that apply.",
       "options": [
