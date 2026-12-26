@@ -1,0 +1,516 @@
+{
+  "title": "GenAI Models 05: Reasoning models and test-time compute",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/06-openai-and-the-model-landscape/05-reasoning-models-and-test-time-compute/README.md",
+  "description": "Hidden reasoning tokens and what they cost, the shared output budget and the empty-answer failure, effort settings, parameters that change on reasoning models, and spending test-time compute by voting, with a stand-in reasoner, the official SDK and no key.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does the provider's reasoning guide say about reasoning tokens?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They are returned in the message content, billed as input tokens, and take no context window space"
+        },
+        {
+          "id": "b",
+          "text": "They are visible only in streaming mode, and billed at half of the normal output price"
+        },
+        {
+          "id": "c",
+          "text": "Hidden, in the context window, billed as output"
+        },
+        {
+          "id": "d",
+          "text": "They are cached after the first call, and billed once per conversation, not per request"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The guide says reasoning tokens are not visible via the API, still occupy space in the model's context window and are billed as output tokens. Their exact number is in the usage object."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Where does the usage object of a Chat Completions response report the hidden reasoning tokens?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`usage.prompt_tokens_details.reasoning_tokens`, next to the cached prompt tokens"
+        },
+        {
+          "id": "b",
+          "text": "`usage.completion_tokens_details.reasoning_tokens`"
+        },
+        {
+          "id": "c",
+          "text": "`choices[0].message.reasoning_tokens`, as a field of the message itself"
+        },
+        {
+          "id": "d",
+          "text": "`usage.total_tokens_details.hidden`, a sub-object of the total count"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The SDK's usage details carry `reasoning_tokens`; in the Responses API the same figure is `output_tokens_details.reasoning_tokens`."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "The lesson's table at high effort: 2,400 hidden tokens, 240 visible tokens. What share of the billed output did the user see?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 9 percent"
+        },
+        {
+          "id": "b",
+          "text": "About 50 percent, since reasoning and answer are billed at the same price"
+        },
+        {
+          "id": "c",
+          "text": "About 90 percent, since reasoning tokens are cheap"
+        },
+        {
+          "id": "d",
+          "text": "About 24 percent, since the answer is ten times shorter than the reasoning"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "240 divided by 2,640 billed output tokens is 9.1 percent. At low effort the share was 44 percent."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does `max_completion_tokens` cover, according to the SDK's description?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only the visible answer, while reasoning tokens have a separate limit of their own"
+        },
+        {
+          "id": "b",
+          "text": "The prompt and the answer together, as one context budget for the request"
+        },
+        {
+          "id": "c",
+          "text": "Only the reasoning tokens, so that the answer can be unlimited"
+        },
+        {
+          "id": "d",
+          "text": "Visible output tokens and reasoning tokens"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The SDK says it is an upper bound for tokens generated for a completion, including visible output tokens and reasoning tokens."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In the stand-in with effort `high` and a limit of 1,000 for an easy task that needs 2,400 hidden tokens, what came back?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A 40-word answer with a `finish_reason` of `stop`, billed 2,440 tokens"
+        },
+        {
+          "id": "b",
+          "text": "A 400 error, because the limit is below the reasoning need and the request is invalid"
+        },
+        {
+          "id": "c",
+          "text": "An empty answer with `finish_reason` `length`, 1,000 output tokens billed"
+        },
+        {
+          "id": "d",
+          "text": "A 20-word answer cut in the middle, billed 1,000 tokens"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The hidden tokens were spent first and used the whole limit, so no visible word was written, and the 1,000 tokens were billed."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In the stand-in with effort medium (900 hidden tokens, 40 visible words), what did a limit of 920 give?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The whole 40-word answer, since 920 is above the 900 hidden tokens of the task"
+        },
+        {
+          "id": "b",
+          "text": "An empty answer, since the limit is below 940 and nothing is returned under it"
+        },
+        {
+          "id": "c",
+          "text": "20 of 40 words, `length`, 920 billed"
+        },
+        {
+          "id": "d",
+          "text": "A 400 error, since 920 is not a multiple of the length of the answer in words"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "After 900 hidden tokens, 20 tokens remained for the answer. 940 was the first limit that gave the whole answer."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Raising the limit from 940 to 2,000 for the same medium easy task changed the bill how?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It did not: 940 output tokens were billed in both cases"
+        },
+        {
+          "id": "b",
+          "text": "It doubled it, since the limit is reserved in advance and billed"
+        },
+        {
+          "id": "c",
+          "text": "It rose by 1,060 tokens, the difference between the limits"
+        },
+        {
+          "id": "d",
+          "text": "It fell, since a larger limit lets the model reason more cheaply"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The limit is a ceiling, not a purchase. You are billed for the tokens actually generated."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the Responses API, how does the guide describe a response that reached `max_output_tokens`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Status `completed` with a `truncated` flag set to true on the message item"
+        },
+        {
+          "id": "b",
+          "text": "Status `failed` with an error object of type `limit` in the response body"
+        },
+        {
+          "id": "c",
+          "text": "Status `incomplete`, reason `max_output_tokens`"
+        },
+        {
+          "id": "d",
+          "text": "Status `cancelled`, since the server stops the response when it reaches the limit"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The guide says you get a response whose status is incomplete with the reason max_output_tokens, and that this might occur before any visible output tokens are produced."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does the SDK say about the older `max_tokens` parameter and o-series models?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is the recommended parameter, since it counts visible tokens only"
+        },
+        {
+          "id": "b",
+          "text": "It is deprecated and not compatible with o-series models"
+        },
+        {
+          "id": "c",
+          "text": "It is required, together with `max_completion_tokens`, on reasoning models"
+        },
+        {
+          "id": "d",
+          "text": "It is converted automatically into `max_completion_tokens` by the server"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The SDK describes max_tokens as deprecated in favour of max_completion_tokens and not compatible with o-series models."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does the SDK say about `developer` messages and `system` messages on current reasoning models?",
+      "options": [
+        {
+          "id": "a",
+          "text": "System messages are required, and developer messages are only for audio models"
+        },
+        {
+          "id": "b",
+          "text": "Both are ignored by reasoning models, which follow only user messages"
+        },
+        {
+          "id": "c",
+          "text": "Developer messages are applied after the user message, system messages before it"
+        },
+        {
+          "id": "d",
+          "text": "Developer messages replace system messages"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The description of ChatCompletionDeveloperMessageParam says that on current reasoning models, developer messages replace system messages."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "The old version of this lesson had a table saying temperature is 'fixed to 1.0' on reasoning models. How does this lesson treat that claim?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It repeats it, since it is well known and confirmed by the reasoning guide"
+        },
+        {
+          "id": "b",
+          "text": "It drops it: the rule is per model"
+        },
+        {
+          "id": "c",
+          "text": "It turns it into the statement that temperature is silently ignored on every model"
+        },
+        {
+          "id": "d",
+          "text": "It keeps it, but marks it as true only for the first reasoning model that was released"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The guide says temperature and top_p can cause HTTP 400 errors with some effort settings, and that the rule depends on the model. The 'fixed to 1.0' table was not in the pages read."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In the lesson's retry experiment, the limit started at 400 and doubled until the answer appeared. What did it cost?",
+      "options": [
+        {
+          "id": "a",
+          "text": "940 output tokens, the same as one successful call, since failed tries are free"
+        },
+        {
+          "id": "b",
+          "text": "2,140 over three tries"
+        },
+        {
+          "id": "c",
+          "text": "1,600 output tokens, the limit of the last try that was made"
+        },
+        {
+          "id": "d",
+          "text": "400 output tokens, since failed tries are not billed at all"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The tries billed 400, 800 and 940 tokens. A better policy sets the limit from measured reasoning tokens and retries once at most."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In the voting simulation where errors are scattered (right 60 percent of the time), how accurate was a majority vote of 9 samples?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 94 percent"
+        },
+        {
+          "id": "b",
+          "text": "About 60 percent, the same as one sample"
+        },
+        {
+          "id": "c",
+          "text": "About 71 percent"
+        },
+        {
+          "id": "d",
+          "text": "About 100 percent"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The run gave 60.6 percent for one sample, 71.4 for three, 83.3 for five, 94.1 for nine and 99.7 for twenty-one."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In the 'one popular mistake' scene (right 35 percent, one wrong answer at 45 percent), what happened as N grew from 1 to 51?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Accuracy rose steadily to about 100 percent, as in the first scene"
+        },
+        {
+          "id": "b",
+          "text": "Accuracy stayed at exactly 35 percent for every N"
+        },
+        {
+          "id": "c",
+          "text": "Accuracy rose to about 50 percent, then stopped"
+        },
+        {
+          "id": "d",
+          "text": "Accuracy fell to about 21 percent"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The repeated wrong answer wins more often as the vote gets larger. A vote cannot repair a mistake the model makes consistently."
+    },
+    {
+      "id": "q15",
+      "type": "multiple",
+      "text": "Which statements about N parallel samples are true in the lesson's arithmetic (300 tokens each, 50 tokens per second)? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Tokens billed grow linearly with N"
+        },
+        {
+          "id": "b",
+          "text": "Wall time in parallel is about that of one sample, 6 s"
+        },
+        {
+          "id": "c",
+          "text": "Run one after another, N=51 takes about 306 s"
+        },
+        {
+          "id": "d",
+          "text": "N parallel samples are free of rate limits, because they run at the same time"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "c"
+      ],
+      "explanation": "Parallel sampling still counts against your rate limits and billing. The lesson's program does not model rate limits."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What does Snell et al. report about allocating test-time compute, according to the abstract?",
+      "options": [
+        {
+          "id": "a",
+          "text": "More compute always helps equally, whatever the difficulty of the prompt"
+        },
+        {
+          "id": "b",
+          "text": "Best-of-N is optimal for every prompt, so adaptive strategies are never needed"
+        },
+        {
+          "id": "c",
+          "text": "It depends on prompt difficulty"
+        },
+        {
+          "id": "d",
+          "text": "Test-time compute never beats a larger model, whatever the kind of problem"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The abstract says the effectiveness of different approaches varies with prompt difficulty, motivating a compute-optimal strategy that allocates compute adaptively per prompt."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "What did Lightman et al. compare in 'Let's Verify Step by Step'?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Greedy decoding against sampling, on a multiple-choice question benchmark"
+        },
+        {
+          "id": "b",
+          "text": "Outcome against process supervision"
+        },
+        {
+          "id": "c",
+          "text": "Open-weight models against closed models, on a coding task benchmark"
+        },
+        {
+          "id": "d",
+          "text": "Majority voting against a single call, with one fixed verifier model"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The paper compares outcome and process supervision on MATH problems and reports that process supervision significantly outperforms outcome supervision."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "A response from a reasoning model has `finish_reason` `length` and an empty `content`. What should a client treat it as?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A normal answer that happens to be blank, so show an empty message"
+        },
+        {
+          "id": "b",
+          "text": "A moderation block, since empty content means the model refused"
+        },
+        {
+          "id": "c",
+          "text": "A network error, since the connection must have closed early"
+        },
+        {
+          "id": "d",
+          "text": "An error, because the budget was used up before any visible text"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A finish reason of length with reasoning tokens near the limit means the thinking used the budget. The guard fails loudly and the application raises the limit from measured usage."
+    },
+    {
+      "id": "q19",
+      "type": "truefalse",
+      "text": "True or false: a higher `reasoning_effort` always gives a more accurate answer, so a team should set it to the highest value its model supports.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Higher effort costs more hidden tokens, more waiting and a higher chance of hitting the output limit. The model selection guide advises keeping the lightest setting that meets your quality bar, and the reasoning guide calls effort a tuning knob rather than the main way to recover quality."
+    }
+  ]
+}
