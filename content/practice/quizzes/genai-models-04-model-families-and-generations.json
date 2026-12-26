@@ -1,0 +1,516 @@
+{
+  "title": "GenAI Models 04: Model families and generations",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/06-openai-and-the-model-landscape/04-model-families-and-generations/README.md",
+  "description": "What a model name encodes, alias against dated snapshot, the lifecycle on a deprecations page, a CI gate that reads shutdown dates from a models endpoint, detecting an alias that moved, and comparing models by cost per solved task instead of price per call, all with stand-ins and no key.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the main difference between a name like `demo-model` and `demo-model-2026-01-01` in the lesson?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The first is cheaper per token because it is the general-purpose, unversioned form of the model"
+        },
+        {
+          "id": "b",
+          "text": "The first can be repointed, the second is fixed"
+        },
+        {
+          "id": "c",
+          "text": "The first is only meant for chat requests, while the second works on every endpoint of the provider"
+        },
+        {
+          "id": "d",
+          "text": "The second is always a newer generation than the first one, since a date marks a later release"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A name without a date is a name the provider can move; a dated snapshot locks in a version so that behaviour stays consistent, according to the provider's model page."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "According to the lesson's count of 93 names in the SDK's `ChatModel` list, which kind of name was most common?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Names ending in `-latest`, because aliases dominate the list"
+        },
+        {
+          "id": "b",
+          "text": "Names ending in an ISO date such as `-2026-03-17`, because every model has one"
+        },
+        {
+          "id": "c",
+          "text": "Plain names with no date, 39 of the 93"
+        },
+        {
+          "id": "d",
+          "text": "Names with the word `preview`, since most models start as previews"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The program counted 39 plain names, 30 ISO-dated snapshots, 11 in the older MMDD style, 7 previews and 6 ending in -latest."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What are the three lifecycle states of a model defined on the provider's deprecations page?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Preview, stable and archived, as in a software release cycle"
+        },
+        {
+          "id": "b",
+          "text": "Active, deprecated, shut down"
+        },
+        {
+          "id": "c",
+          "text": "Alias, snapshot and fine-tuned, as the lesson's three kinds of model"
+        },
+        {
+          "id": "d",
+          "text": "Announced, delayed and cancelled, as for a product launch calendar"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Active means no retirement is announced, deprecated means it is announced and usable until the shutdown date, shut down means it no longer accepts standard API requests."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A pinned snapshot is in your production configuration. Which statement from the provider's guides still applies?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Snapshots of one family can differ, so keep the evals"
+        },
+        {
+          "id": "b",
+          "text": "A pinned snapshot never needs evaluating again, because nothing about its behaviour can change for any reason"
+        },
+        {
+          "id": "c",
+          "text": "A pinned snapshot is exempt from the whole deprecation schedule, so it is never shut down by the provider"
+        },
+        {
+          "id": "d",
+          "text": "A pinned snapshot gives byte-identical output for the same input on every single call"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Pinning removes the risk of a repointed name. The text guide says snapshots of one family can differ, and the evaluation guide says models sometimes produce different output from the same input."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In the lesson's alias-drift stand-in, the provider repointed the alias and the code did not change. What did the five-task suite show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The alias passed 5 of 5 and the pinned name passed 0 of 5"
+        },
+        {
+          "id": "b",
+          "text": "Both names passed 0 of 5 because the provider changed the whole family"
+        },
+        {
+          "id": "c",
+          "text": "The alias passed 0 of 5 and the pinned name still passed 5 of 5"
+        },
+        {
+          "id": "d",
+          "text": "Both names still passed 5 of 5 because the parser was strict enough"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The new snapshot wrapped its JSON in a markdown fence, which a strict parser rejects. The pinned name pointed at the old snapshot and was unaffected."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why does the lesson's guard log the requested and the served model name side by side?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To make the request cheaper, since the provider bills the served name at a lower rate"
+        },
+        {
+          "id": "b",
+          "text": "To prove to the provider that the key belongs to your project"
+        },
+        {
+          "id": "c",
+          "text": "To detect that an alias now maps to a different snapshot than the baseline"
+        },
+        {
+          "id": "d",
+          "text": "To make sure the response is not cached on the provider's servers"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The response carries a `model` field. If the served name differs from the baseline you recorded, the alias moved. Whether a real provider fills the field with the snapshot name is something to test."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "The models endpoint returns objects with five fields. Which list is exactly right?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`id`, `created`, `object`, `owned_by` and `shutdown_date`"
+        },
+        {
+          "id": "b",
+          "text": "`id`, `price`, `context_window`, `object` and `shutdown_date`"
+        },
+        {
+          "id": "c",
+          "text": "`name`, `created`, `object`, `family` and `deprecated`"
+        },
+        {
+          "id": "d",
+          "text": "`id`, `snapshot`, `alias`, `owned_by` and `status`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The reference page and the SDK's `Model` type both list id, created, object, owned_by and an optional shutdown_date. Prices and context sizes are not on that object."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "The old version of this lesson said `shutdown_date` is an integer Unix timestamp. What does the reference say?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is a float, counted in days since the model was created"
+        },
+        {
+          "id": "b",
+          "text": "It is an optional string, or null if no shutdown is announced"
+        },
+        {
+          "id": "c",
+          "text": "It is a boolean that turns true on the day the model is retired"
+        },
+        {
+          "id": "d",
+          "text": "It is an integer, so the old claim was right and nothing changes"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The reference describes `shutdown_date` as the date when the model will shut down, or null if not announced, typed as a string. The page gives no format, so a CI script should parse it defensively."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "A request for a model id returns `model_not_found`. What does the deprecations page say about that error?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It always means the model was shut down, so you can remove the id from configuration"
+        },
+        {
+          "id": "b",
+          "text": "It means the API key was revoked, because model access follows the key"
+        },
+        {
+          "id": "c",
+          "text": "It means the model is deprecated but still usable until the shutdown date"
+        },
+        {
+          "id": "d",
+          "text": "It alone does not confirm retirement, so check model availability first"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The page cautions that a `model_not_found` error alone doesn't confirm retirement. Availability, project access and the id itself have to be checked."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In the lesson's check of an old registry on 2026-12-26, what was the state of `o3-mini-2025-01-31`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Shut down 64 days earlier"
+        },
+        {
+          "id": "b",
+          "text": "Shutting down in 19 days, together with the two gpt-4o ids on the same row of the table"
+        },
+        {
+          "id": "c",
+          "text": "Active with no announced retirement, so it was safe to keep in the registry"
+        },
+        {
+          "id": "d",
+          "text": "Deprecated with a shutdown date in 2027, like the gpt-4.1 row of the same table"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The page's past-deprecations table lists o3-mini with a shutdown date of October 23, 2026, which is 64 days before the date of the run. The two gpt-4o ids shut down on January 14, 2027, 19 days after it."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "The SDK's own notes on deprecated values were read by the lesson's program. What did it find about the 93 names?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Every name had an announced shutdown date in the future"
+        },
+        {
+          "id": "b",
+          "text": "72 names had an announced date and 57 of those were before 2026-12-26"
+        },
+        {
+          "id": "c",
+          "text": "No name had a date, because the notes only list names"
+        },
+        {
+          "id": "d",
+          "text": "Only the plain names had dates, and the dated snapshots had none"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The notes group names by shutdown date. A name appearing in the SDK's type list is not a promise that the model still exists, and the page, not the notes, is the source."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "The lesson's worked example compares two invented tiers. With a $0.50 cost for fixing each failed task, which tier cost less per task?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The small tier, since it costs a tenth per token and its failures are rare in practice"
+        },
+        {
+          "id": "b",
+          "text": "Neither, since the two tiers came out at exactly the same cost per task in the lesson"
+        },
+        {
+          "id": "c",
+          "text": "The small tier, because failed tasks were retried at no cost to the operator"
+        },
+        {
+          "id": "d",
+          "text": "The large tier"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The small tier passes 70 percent, so 30 percent of tasks cost a fix. The large tier passes 95 percent. The numbers are invented; the method is the point."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "At what cost of fixing one failed task did the two invented tiers cost the same per task?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About $0.01152, below which the cheap tier wins"
+        },
+        {
+          "id": "b",
+          "text": "About $0.50, the cost used in the worked example"
+        },
+        {
+          "id": "c",
+          "text": "About $0.00032, the cost of one call to the small tier"
+        },
+        {
+          "id": "d",
+          "text": "There was no such point, since the large tier always won"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Setting cs + (1 - ps) h equal to cl + (1 - pl) h gives h = 0.01152. The answer flips at that value, which is why the fix cost is worth measuring."
+    },
+    {
+      "id": "q14",
+      "type": "multiple",
+      "text": "Which inputs does the lesson say you must measure yourself to compare two models by cost per solved task? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Tokens per call on your task"
+        },
+        {
+          "id": "b",
+          "text": "The pass rate on your own fixtures"
+        },
+        {
+          "id": "c",
+          "text": "The cost of a failure, including the time to check and fix"
+        },
+        {
+          "id": "d",
+          "text": "The provider's marketing ranking of the model"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "c"
+      ],
+      "explanation": "A price list gives one of the inputs. The model selection guide also suggests measuring the time spent checking and editing output, not just generating it."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which fields does a model's page list, according to the structure the lesson read for `o1`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only a price, since everything else is covered by a separate pricing page of the site"
+        },
+        {
+          "id": "b",
+          "text": "Only the snapshot names, because the page is generated from the models endpoint alone"
+        },
+        {
+          "id": "c",
+          "text": "A benchmark score, a leaderboard rank and a recommended temperature for each use"
+        },
+        {
+          "id": "d",
+          "text": "Details, endpoints, features, snapshots"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The page lists model details, a table of endpoints with support status, supported features, pricing, tools, quick comparison, snapshots and rate limits. A feature is a property of a model and endpoint pair."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "A fine-tuned model is built on a base model with a shutdown date. What does the deprecations page say about the schedule?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The fine-tune follows the shutdown schedule of its base model"
+        },
+        {
+          "id": "b",
+          "text": "The fine-tune is exempt, because your data made it a different model"
+        },
+        {
+          "id": "c",
+          "text": "The fine-tune is shut down 6 months before its base model"
+        },
+        {
+          "id": "d",
+          "text": "The fine-tune keeps working for 2 weeks after its base model is shut down"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Fine-tuned versions follow the same shutdown schedule as their base models, and lookups use the base model id. The cost of redoing the tuning belongs in the plan."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "The lesson's CI gate fails when an id is within 60 days of shutdown. For an id with 61 days left it printed `ok`. What does that show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "That the gate has a bug in its date arithmetic and should count calendar months"
+        },
+        {
+          "id": "b",
+          "text": "That the gate uses a threshold, so the warning window is a policy you choose"
+        },
+        {
+          "id": "c",
+          "text": "That the shutdown date moves later by one day after the notice"
+        },
+        {
+          "id": "d",
+          "text": "That ids with an odd number of days are never flagged"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Section 5's gate flipped between 61 days (exit 0) and 60 days (exit 1). `--warn-days` sets the window, and 120 days made the same id fail on 2026-10-01."
+    },
+    {
+      "id": "q18",
+      "type": "truefalse",
+      "text": "True or false: planning your migration for the minimum notice period quoted on the deprecations page is a safe rule.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "The lesson's advice is to plan with the date in the row for the id you use. The page states minimums per class, and its own dates showed a gap of 92 days for some rows against 183 to 184 for others."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "What does the lesson say about putting a table of models with prices into a lesson?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is the best way to teach selection, so a new table should be added to the lesson every year"
+        },
+        {
+          "id": "b",
+          "text": "It goes stale soon, so teach the method"
+        },
+        {
+          "id": "c",
+          "text": "It is acceptable if the prices are rounded to the nearest cent and dated in the caption"
+        },
+        {
+          "id": "d",
+          "text": "It is required, so that readers can always see which model is the cheapest one"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The lesson contains no price table. Two of the three snapshots in the old version's registry had retirement dates, which is how fast such tables go stale."
+    }
+  ]
+}
