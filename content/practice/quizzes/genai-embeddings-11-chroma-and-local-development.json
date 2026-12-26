@@ -1,0 +1,488 @@
+{
+  "title": "GenAI Embeddings 11: Chroma and local development",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/08-embeddings-and-vector-databases/11-chroma-and-local-development/README.md",
+  "description": "A real chromadb 1.5.9: in-memory, persistent and server modes, what each distance space returns, add against upsert, strict metadata filters, the default embedding function, 100,000 vectors with and without a filter, index parameters, and what happened when four processes shared one folder.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which distance space does a new Chroma collection use if you configure nothing?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Cosine distance, 1 minus the similarity, between 0 and 2 for any model"
+        },
+        {
+          "id": "b",
+          "text": "Inner product space, which can be negative for long vectors"
+        },
+        {
+          "id": "c",
+          "text": "Squared L2, twice the cosine numbers for unit vectors"
+        },
+        {
+          "id": "d",
+          "text": "Manhattan (L1) distance, the sum of the coordinate differences"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The configuration printed space l2, and the documentation says the default is the squared L2 norm. For the first question the default space gave 0.634, 0.6407 and 1.1216 against cosine 0.317, 0.3204 and 0.5608."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "For the three constructed vectors [3,0], [1,1], [0,2] and the query [2,0], what did the inner product space return?",
+      "options": [
+        {
+          "id": "a",
+          "text": "-5.0, -1.0 and 1.0: one minus the inner product"
+        },
+        {
+          "id": "b",
+          "text": "1.0, 2.0 and 8.0, which are the squared L2 distances of that space"
+        },
+        {
+          "id": "c",
+          "text": "0.0, 0.2929 and 1.0, which are the cosine distances of that space"
+        },
+        {
+          "id": "d",
+          "text": "6.0, 2.0 and -4.0, the raw inner products without any change of sign"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Squared L2 gave 1, 2 and 8, cosine gave 0, 0.2929 and 1, and ip gave 1 minus the inner product: 1 - 6 = -5, 1 - 2 = -1 and 1 - 0 = 1."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "A rule keeps only results with distance below 0.5. For the first question, how many of the three nearest chunks pass in the cosine space and in the default space?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Three in both spaces, since the ranking of the three chunks is the same"
+        },
+        {
+          "id": "b",
+          "text": "None in the cosine space and two in the default space, the other way"
+        },
+        {
+          "id": "c",
+          "text": "One in each space, only the nearest chunk passes the threshold"
+        },
+        {
+          "id": "d",
+          "text": "Two in cosine (0.317 and 0.3204) and none in the default space"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The default space returns squared L2 distances, twice the cosine distances for unit vectors (0.634, 0.6407, 1.1216), so a threshold tuned in one space is wrong in the other by a factor of 2."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What did add() do when the id already existed?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It replaced the stored row, exactly as upsert does, and updated the count"
+        },
+        {
+          "id": "b",
+          "text": "It kept the first row and raised nothing; upsert replaced it"
+        },
+        {
+          "id": "c",
+          "text": "It raised a duplicate-id error and stored nothing from the whole batch"
+        },
+        {
+          "id": "d",
+          "text": "It stored a second row under the same id, so the count became 2"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Both the real collection and the lab showed it: the stored document stayed at version 1. That is a trap for nightly re-indexing of edited documents."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What happened with where={'doc_id': '1042'} when the stored metadata held the integer 1042?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It returned the row, since Chroma converts types before it compares them"
+        },
+        {
+          "id": "b",
+          "text": "No rows and no error"
+        },
+        {
+          "id": "c",
+          "text": "A type error was raised by the client before the query was sent"
+        },
+        {
+          "id": "d",
+          "text": "Every row, because a filter on an unknown type is ignored by the engine"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The integer 1042 matched and the string '1042' did not. A field name that does not exist also matched nothing, and none of these raised."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What did a 3-number vector do on a collection that already held 2-number vectors?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Padded with a zero so that it fits the stored dimension of 2 numbers"
+        },
+        {
+          "id": "b",
+          "text": "Silently cut to the first 2 numbers and stored without a warning"
+        },
+        {
+          "id": "c",
+          "text": "Stored in a second index that is built for the longer vectors"
+        },
+        {
+          "id": "d",
+          "text": "Refused with InvalidArgumentError naming dimensions 2 and 3"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The same error came from both query and add. The old text quoted a different message, with 1536 and 384 in it."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which embedding function does a collection use for text when you set nothing, according to the lesson's check?",
+      "options": [
+        {
+          "id": "a",
+          "text": "all-MiniLM-L6-v2 through ONNX, same vectors as sentence-transformers"
+        },
+        {
+          "id": "b",
+          "text": "A hosted model that needs an API key and a network call for every text"
+        },
+        {
+          "id": "c",
+          "text": "A hash of the characters, which keeps similar spellings close together"
+        },
+        {
+          "id": "d",
+          "text": "A bag-of-words count vector of 1,536 numbers, one for every term"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The stored shape was (3, 384) with unit-length rows, and the cosine with the sentence-transformers vector of the same text was 1.0 at six decimals. The first run downloaded a 79.3 MB archive."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What did a reopened collection report as its embedding function, although all vectors had come from the lesson's own model call?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The model that made the vectors, which it reads back from the stored rows"
+        },
+        {
+          "id": "b",
+          "text": "Nothing at all, since a collection of stored vectors has no function"
+        },
+        {
+          "id": "c",
+          "text": "DefaultEmbeddingFunction, used for any text query"
+        },
+        {
+          "id": "d",
+          "text": "An error that tells you to specify the function before reopening"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Nothing in the stored data records which model made a vector. Passing embedding_function explicitly, or never passing text, avoids the mismatch."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What was the size on disk of 100,000 vectors of 384 numbers in the lesson's run, compared with the raw vectors?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1.5 GiB, which is ten times the raw vectors because of the graph and the text"
+        },
+        {
+          "id": "b",
+          "text": "40 MiB, since the engine stores vectors in half precision on disk"
+        },
+        {
+          "id": "c",
+          "text": "146.5 MiB exactly, because the folder holds only the vectors themselves"
+        },
+        {
+          "id": "d",
+          "text": "193 MiB: 1.32 times the 146.5 MiB of raw vectors"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The folder holds the SQLite file with the metadata and the HNSW index files. Adding the vectors took 91 s in batches of 5,461."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "With about 1 percent of the rows matching tenant == 7, what did the Chroma query return at the default configuration?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 0.45 rows of 10, like the Postgres scan with the iterative scan off"
+        },
+        {
+          "id": "b",
+          "text": "10 rows of 10 at recall 0.998, 86 ms median against 5 ms unfiltered"
+        },
+        {
+          "id": "c",
+          "text": "10 rows at recall 0.60, like the iterative scans measured in lesson 10"
+        },
+        {
+          "id": "d",
+          "text": "An error, because every filtered field needs its own index first"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The data are constructed and the index parameters differ from lesson 10's, so this is a measurement and not a ranking of the products. The page on metadata filtering does not say whether the filter is applied before or after the search."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What did the index parameter test on 20,000 vectors show about max_neighbors and ef_search?",
+      "options": [
+        {
+          "id": "a",
+          "text": "ef_search alone could repair any graph, up to a recall of 1.000"
+        },
+        {
+          "id": "b",
+          "text": "max_neighbors had no effect on recall in any of the runs of the test"
+        },
+        {
+          "id": "c",
+          "text": "A 4-neighbour graph stayed poor (0.111 to 0.598)"
+        },
+        {
+          "id": "d",
+          "text": "A higher ef_construction always gave a lower recall in the test"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "At the default build the recall was 1.000. With max_neighbors 4 and ef_construction 10 it was 0.111 at ef_search 10, 0.352 at 100 and 0.598 at 400."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What did collection.modify(configuration={'hnsw': {'ef_search': 400}}) do in the lesson's test?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It changed the printout, but recall stayed 0.094"
+        },
+        {
+          "id": "b",
+          "text": "It raised the recall from 0.094 to 0.598 at once, as the documentation says"
+        },
+        {
+          "id": "c",
+          "text": "It raised an error, because ef_search cannot be modified after creation"
+        },
+        {
+          "id": "d",
+          "text": "It rebuilt the whole index and so doubled the time of the next query"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The documentation lists ef_search as modifiable, and the test did not see an effect. The lesson did not find out why and advises choosing ef_search at creation and measuring the recall after any change."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What happened when four processes, each with its own PersistentClient on one folder, wrote 10,000 vectors of 384 numbers?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Every batch failed with the message database is locked, as in the old text"
+        },
+        {
+          "id": "b",
+          "text": "All 10,000 vectors were stored and counted, in both modes, in every run"
+        },
+        {
+          "id": "c",
+          "text": "No batch failed, then count() failed on a fresh client, twice in two runs"
+        },
+        {
+          "id": "d",
+          "text": "Only the first process wrote and the other three waited for their turn"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The same writes through one chroma run server were all stored (10,000 of 10,000). The small test of 800 vectors of 8 numbers passed in both modes."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What did /api/v1/heartbeat return on the server of chromadb 1.5.9?",
+      "options": [
+        {
+          "id": "a",
+          "text": "HTTP 410: the v1 API is deprecated, use v2"
+        },
+        {
+          "id": "b",
+          "text": "200 with a nanosecond timestamp, the same answer as the v2 endpoint"
+        },
+        {
+          "id": "c",
+          "text": "404 with an empty body, as for any path the server does not know"
+        },
+        {
+          "id": "d",
+          "text": "A redirect to /api/v2/heartbeat with the same body as the v2 call"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "/api/v2/heartbeat returned 200 with a nanosecond timestamp, and /api/v2/version returned the string 1.0.0."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which call should a nightly job use to re-index documents that may have been edited?",
+      "options": [
+        {
+          "id": "a",
+          "text": "add, because it never overwrites data that is already good"
+        },
+        {
+          "id": "b",
+          "text": "add, followed by count() to check for errors afterwards"
+        },
+        {
+          "id": "c",
+          "text": "query first, then add only when nothing is found for the id"
+        },
+        {
+          "id": "d",
+          "text": "upsert, or a content-hash id plus a delete of the old row"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "add keeps the first version of an existing id, so an edited chunk keeps its old text. A test should edit a chunk, run the job twice and look for the new text and the same count."
+    },
+    {
+      "id": "q16",
+      "type": "multiple",
+      "text": "Which statements are supported by the lesson's measurements? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Chroma's top 3 over the 112 chunks gave touched 16 and whole 14 of 20, as numpy and Postgres had"
+        },
+        {
+          "id": "b",
+          "text": "In the default space the same three chunks came back, with distances twice the cosine distances"
+        },
+        {
+          "id": "c",
+          "text": "A where filter on the string '1042' matched an integer 1042"
+        },
+        {
+          "id": "d",
+          "text": "Two embedded writers can never corrupt a persistent folder"
+        }
+      ],
+      "answer": [
+        "a",
+        "b"
+      ],
+      "explanation": "The string filter matched nothing, and the concurrency test showed a failure for four embedded writers, not a guarantee."
+    },
+    {
+      "id": "q17",
+      "type": "truefalse",
+      "text": "True or false: after reopening a persistent folder, the collection forgets its 112 chunks unless you call a save method.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "False. The reopened collection had 112 chunks and the same scores, and the lab's second client found the collection and its rows. An in-memory client in the same process saw nothing."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "Why does the lesson tell you to write the model name and version into the collection's metadata?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Chroma refuses to open a collection without a model name"
+        },
+        {
+          "id": "b",
+          "text": "Nothing in the stored data records which model made the vectors, and a mismatch of two 384-number models raises no error"
+        },
+        {
+          "id": "c",
+          "text": "The model name speeds up the HNSW search"
+        },
+        {
+          "id": "d",
+          "text": "The embedding function cannot be set any other way"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A different dimension is refused with an error that names both numbers, but two different 384-dimension models would be compared silently. That case was reasoned, not run."
+    }
+  ]
+}
