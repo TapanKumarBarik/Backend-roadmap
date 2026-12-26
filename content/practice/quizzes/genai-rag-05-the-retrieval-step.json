@@ -1,0 +1,524 @@
+{
+  "title": "GenAI RAG 05: The Retrieval Step",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/09-retrieval-augmented-generation/05-the-retrieval-step/README.md",
+  "description": "Check your grasp of retrieval: top-k and refusal, score floors, MMR, pre- and post-filtering, hit rate and MRR, HNSW recall and filtered search.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does a top-k search guarantee?",
+      "options": [
+        {
+          "id": "a",
+          "text": "That every returned result answers the question that the user asked in the prompt"
+        },
+        {
+          "id": "b",
+          "text": "That k results come back, whether or not any of them answers the question"
+        },
+        {
+          "id": "c",
+          "text": "That the returned results all come from different source documents of the index"
+        },
+        {
+          "id": "d",
+          "text": "That the best result has a similarity score above one half, as a general property"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Program 1 returned three documents for the football question although every score was 0.00. Deciding whether anything is an answer needs a floor and a drop-off."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In Program 1, what do the score floor and the relative drop-off each ask?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Floor: how many results to return in all. Drop-off: how many of those to refuse"
+        },
+        {
+          "id": "b",
+          "text": "Floor: which tenant owns the chunk. Drop-off: the date on which the chunk was written"
+        },
+        {
+          "id": "c",
+          "text": "Floor: how long the chunk text is. Drop-off: how many words it shares with the query"
+        },
+        {
+          "id": "d",
+          "text": "Floor: is the best match good in absolute terms. Drop-off: is a weaker one close to it"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The floor compares a score with a fixed number; the drop-off compares it with the best score of the same query."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In Step 1 the four unrelated questions scored 0.092 to 0.184 and the lowest answerable question scored 0.443. Which floor refuses all four and keeps all 16 answerable questions?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Any floor between about 0.19 and 0.44, such as 0.30"
+        },
+        {
+          "id": "b",
+          "text": "0.50, because higher floors refuse more of the unrelated questions"
+        },
+        {
+          "id": "c",
+          "text": "0.10, because it is below every score that was observed"
+        },
+        {
+          "id": "d",
+          "text": "0.70, because it is above the best off-topic score that was observed"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "At 0.20, 0.30 and 0.40 the table shows 16 of 16 answerable kept and 4 of 4 refused. At 0.50 two answerable questions are lost."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why can no floor in Step 1 refuse 'Who is the CEO of Brindle Cloud?' without losing answerable questions?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The floor only works for questions that are written in English by a native speaker"
+        },
+        {
+          "id": "b",
+          "text": "It scored 0.00 like the football question, and a floor cannot refuse zero"
+        },
+        {
+          "id": "c",
+          "text": "It scored 0.505, above the lowest answerable score of 0.443"
+        },
+        {
+          "id": "d",
+          "text": "Questions about people are never refused by a score floor, whatever its value"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The score measures closeness in topic. A question about your product that the corpus does not answer is close in topic, so another tool is needed: quotation, an answerability check or a reranker."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Step 4 found that bge-small-en-v1.5 scored the four unrelated questions at 0.45 to 0.49. What follows for a floor of 0.30 chosen for MiniLM?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It would refuse every question when bge is used, since its scores are lower"
+        },
+        {
+          "id": "b",
+          "text": "It would let all four unrelated questions through when bge is used"
+        },
+        {
+          "id": "c",
+          "text": "It would work unchanged for bge, because both models use cosine similarity"
+        },
+        {
+          "id": "d",
+          "text": "It would work for bge once the passages also get the query instruction"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Scores are not comparable across models. A floor for bge has to sit between about 0.49 and 0.69 on these questions."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Does the bge query instruction improve retrieval on the 16 questions of Step 4?",
+      "options": [
+        {
+          "id": "a",
+          "text": "No: 13 of 16 both with and without it"
+        },
+        {
+          "id": "b",
+          "text": "Yes: the answer chunk went from 8 of 16 to 13 of 16 when it was added"
+        },
+        {
+          "id": "c",
+          "text": "Yes: the gold document went from 5 of 16 to 15 of 16 when it was added"
+        },
+        {
+          "id": "d",
+          "text": "No: it made the model fail with an error at encoding time"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The model card says the v1.5 models degrade only slightly without the instruction and advises choosing the setting that performs better on your task."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "With an index of 1,000,000 chunks, a tenant owning 5,000 and a post-filter on the top 20, what is the expected number of surviving results, assuming independence?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1"
+        },
+        {
+          "id": "b",
+          "text": "5"
+        },
+        {
+          "id": "c",
+          "text": "20"
+        },
+        {
+          "id": "d",
+          "text": "0.1"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Each of the 20 neighbours belongs to the tenant with probability 0.005, so 20 x 0.005 = 0.1. The chance that none survives is 0.995 to the 20th power, about 90%."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In Program 3 the post-filter of the top 10 kept 5.11, 1.00 and 0.12 results for tenants of about 50%, 10% and 1%. What does it show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Results kept are about k times the share"
+        },
+        {
+          "id": "b",
+          "text": "The results kept do not depend on the share of the tenant in the index"
+        },
+        {
+          "id": "c",
+          "text": "Small tenants get more results than large ones, because they are rarer"
+        },
+        {
+          "id": "d",
+          "text": "The index cannot hold more than 5 results for any one tenant at a time"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "k times the share is 5, 1 and 0.1. A pre-filter returned 10 for every tenant."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why is Program 3's agreement with the independence formula not proof for real text?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Random vectors have more dimensions than real ones, so distances behave differently"
+        },
+        {
+          "id": "b",
+          "text": "Program 3 used a different formula for the pre-filter than for the post-filter"
+        },
+        {
+          "id": "c",
+          "text": "The vectors are random; real neighbours cluster by topic"
+        },
+        {
+          "id": "d",
+          "text": "Real text is always independent of the tenant that owns it, so it cannot differ"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Step 6 tests a real index. The formula gives an order of magnitude."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In Program 2, lambda 1.0 returned A2, A3, A1 and lower lambdas brought in B and C. What does MMR penalise?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Similarity to the query, so that the best chunk always comes last"
+        },
+        {
+          "id": "b",
+          "text": "Similarity to a chunk that was already chosen for the list"
+        },
+        {
+          "id": "c",
+          "text": "The length of the chunk, so that long chunks are chosen later"
+        },
+        {
+          "id": "d",
+          "text": "The number of tokens in the chunk, so that short ones win"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The score is lambda times the similarity to the query minus (1 minus lambda) times the highest similarity to an already chosen chunk."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In Step 2, MMR with lambda 0.5 removed refunds.md (score 0.70) from the second place for the refund question. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "MMR removes the documents with the highest scores to make room for lower ones"
+        },
+        {
+          "id": "b",
+          "text": "The current policy had a negative score for this question and was dropped"
+        },
+        {
+          "id": "c",
+          "text": "MMR keeps only documents that come from different tenants of the index"
+        },
+        {
+          "id": "d",
+          "text": "It is nearly a copy of the archived policy, so MMR saw it as redundant"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The two pages differ by '14 days' against '30 days', which the embedding barely separates. MMR cannot tell a duplicate from a different version of the same page."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is the safer way to keep an archived policy out of the answer?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A metadata filter on status, before ranking"
+        },
+        {
+          "id": "b",
+          "text": "MMR with a low lambda, which spreads the results"
+        },
+        {
+          "id": "c",
+          "text": "A lower score floor, which lets more chunks through"
+        },
+        {
+          "id": "d",
+          "text": "A larger k, so that the archive is only one of many results"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Step 3 moved the refund window question from the archive (0.749) to refunds.md (0.695) with a status filter."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In Step 3, 'What is the refund window?' went from the archive to changelog.md and not to refunds.md after filtering. What does that show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The filter failed to remove the archive, which is why the score fell slightly"
+        },
+        {
+          "id": "b",
+          "text": "The changelog is a draft and should have been removed by the same filter"
+        },
+        {
+          "id": "c",
+          "text": "It removed the stale page; wording decided the rest"
+        },
+        {
+          "id": "d",
+          "text": "refunds.md was filtered out as well, because it was published after the archive"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The current policy never uses the word window, while the changelog line says the refund window changed from 30 days to 14 days."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is hit@5 in Step 1, and what does MRR add?",
+      "options": [
+        {
+          "id": "a",
+          "text": "12 of 16; MRR is the average score of the top chunk across the questions"
+        },
+        {
+          "id": "b",
+          "text": "16 of 16; MRR also rewards rank 1 over rank 2 (0.859 overall)"
+        },
+        {
+          "id": "c",
+          "text": "16 of 16; MRR is the share of the questions that the floor refused"
+        },
+        {
+          "id": "d",
+          "text": "15 of 16; MRR is the number of chunks that were returned per question"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The answer chunk was at rank 1 for 12 questions, in the top 3 for 15, in the top 5 for 16. MRR averages 1 over the rank of the first right chunk."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why is 'we measured hit@1 on 12 questions' weak evidence that one setting beats another?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Hit@1 cannot be computed for as few as 12 questions in a question set"
+        },
+        {
+          "id": "b",
+          "text": "Twelve questions cannot all have a right chunk in the same corpus"
+        },
+        {
+          "id": "c",
+          "text": "MRR is always higher than hit@1, so hit@1 is never the better figure"
+        },
+        {
+          "id": "d",
+          "text": "One question moves it by about 8 points, so one flip looks large"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Program 4 notes that a real evaluation needs enough questions that one flip is small."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In Step 5, what was the recall@10 of HNSW against exact search at efSearch 1, 16 and 64?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.477, 0.962 and 1.000"
+        },
+        {
+          "id": "b",
+          "text": "0.962, 0.962 and 0.962, since the setting does not matter"
+        },
+        {
+          "id": "c",
+          "text": "1.000, 1.000 and 1.000, since HNSW is exact at every setting"
+        },
+        {
+          "id": "d",
+          "text": "0.100, 0.500 and 0.900, a straight line in efSearch"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Recall is a setting: efSearch 16 loses about 4% of the true top 10 on these 2,000 paragraphs, and 64 loses none."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "Why should the Step 5 timings not be used to compare exact and HNSW search?",
+      "options": [
+        {
+          "id": "a",
+          "text": "HNSW is always slower than exact search, whatever the number of vectors"
+        },
+        {
+          "id": "b",
+          "text": "Exact search cannot run on a set as small as 2,000 vectors in one process"
+        },
+        {
+          "id": "c",
+          "text": "Both are tiny at 2,000 vectors, and the machine was shared"
+        },
+        {
+          "id": "d",
+          "text": "The timings were computed on a GPU, whose clock differs from that of a CPU"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The exact scan took 0.17 ms in one run and 0.60 ms in another; the recall figures, not the times, are the finding."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "In Step 6, with only 24 vectors allowed (1%), what happened to filtered HNSW at efSearch 64?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Recall was 1.000 and it returned 10 results, as with the larger filters"
+        },
+        {
+          "id": "b",
+          "text": "Recall was 0.644, with 8.1 results of 10 on average"
+        },
+        {
+          "id": "c",
+          "text": "Recall was 0.931 and it returned 10 results, as with half of the index"
+        },
+        {
+          "id": "d",
+          "text": "It raised an error, since an index cannot be searched with only 24 ids"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "At efSearch 256 recall reached 0.960. For an allowed set of 24 vectors an exact scan is trivial and has recall 1.000."
+    },
+    {
+      "id": "q19",
+      "type": "multiple",
+      "text": "Which statements about permissions in retrieval does the lesson support?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The filter must come from the server's knowledge of the caller, not from the request body"
+        },
+        {
+          "id": "b",
+          "text": "A retrieval cache must be keyed by the filter as well as the query"
+        },
+        {
+          "id": "c",
+          "text": "A higher score floor is a good way to enforce tenant isolation"
+        },
+        {
+          "id": "d",
+          "text": "Isolation should be tested by asking as one tenant for text only another tenant has"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "d"
+      ],
+      "explanation": "A score floor says nothing about who may see a chunk. The other three are the lesson's rules."
+    }
+  ]
+}
