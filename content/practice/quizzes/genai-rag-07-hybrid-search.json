@@ -1,0 +1,514 @@
+{
+  "title": "GenAI RAG 07: Hybrid search",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/09-retrieval-augmented-generation/07-hybrid-search/README.md",
+  "description": "Merging a keyword leg and an embedding leg: why raw scores cannot be added, reciprocal rank fusion and convex combination by hand and on BEIR SciFact, the constant k, list depth and alpha, which queries fusion rescues and loses, exact-code queries, cost, a deadline that fails silently, and where filters belong.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why can the BM25 score and the embedding cosine not simply be added for each document?",
+      "options": [
+        {
+          "id": "a",
+          "text": "BM25 scores are integers and cosines are fractions, so they cannot be added"
+        },
+        {
+          "id": "b",
+          "text": "A cosine is always negative for relevant documents, so the sum would cancel out"
+        },
+        {
+          "id": "c",
+          "text": "BM25 scores reach 116.81, cosines at most 0.88"
+        },
+        {
+          "id": "d",
+          "text": "BM25 scores exist only for the top 10 results, so most documents would have no sum"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The scales differ by two orders of magnitude, and BM25's scale also changes with the query, so each list is rescaled per query or merged by rank."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does reciprocal rank fusion compute for a document?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Sum of 1 / (k + rank) over the lists"
+        },
+        {
+          "id": "b",
+          "text": "Average of the raw scores in the lists"
+        },
+        {
+          "id": "c",
+          "text": "Product of the ranks in the lists"
+        },
+        {
+          "id": "d",
+          "text": "Highest cosine found in any list"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "RRF uses only positions. A document absent from a list gets nothing from it. Cormack et al. fixed k = 60 in a pilot."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In the five-chunk worked example with k = 60, which chunk wins and by how much?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A wins, because its BM25 score of 14.0 is far above the others"
+        },
+        {
+          "id": "b",
+          "text": "A and B tie at exactly 0.0320"
+        },
+        {
+          "id": "c",
+          "text": "C wins, because it is second in the embedding list and third in BM25"
+        },
+        {
+          "id": "d",
+          "text": "B wins, 0.0325 against 0.0320 for A"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A is first in BM25 and fourth in the embedding list (1/61 + 1/64 = 0.0320). B is second and first (1/62 + 1/61 = 0.0325). RRF cannot see the size of A's BM25 margin."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In the same example, a convex combination of min-max scores with alpha = 0.5 and then with alpha = 0.8 gives which winners?",
+      "options": [
+        {
+          "id": "a",
+          "text": "B at both, since the embedding likes B"
+        },
+        {
+          "id": "b",
+          "text": "A at 0.5 and B at 0.8"
+        },
+        {
+          "id": "c",
+          "text": "A at both, since BM25's margin is huge"
+        },
+        {
+          "id": "d",
+          "text": "C at 0.5 and B at 0.8"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A's rescaled BM25 score is 1.0 and its rescaled dense score is 0.238. Raising alpha puts more weight on the dense list, where B is first."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "One outlier chunk F with BM25 score 40 was added to the keyword list. What happened to the min-max combination?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nothing changed, min-max ignores outliers"
+        },
+        {
+          "id": "b",
+          "text": "A's rescaled score fell to 0.35 and F won"
+        },
+        {
+          "id": "c",
+          "text": "A's score rose to 1.0 and A stayed first"
+        },
+        {
+          "id": "d",
+          "text": "F was removed, its score being over the maximum"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Min-max divides by the highest score, so one extreme value compresses everyone else. The remedy is to inspect each list's range, clip, or use z-score, and to measure."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "On the 300 SciFact test claims, what did RRF with k = 60 over the top 100 of each leg give?",
+      "options": [
+        {
+          "id": "a",
+          "text": "nDCG@10 0.600, below BM25 alone, because the legs disagree"
+        },
+        {
+          "id": "b",
+          "text": "nDCG@10 0.684 and recall@100 0.886, the same as BM25"
+        },
+        {
+          "id": "c",
+          "text": "nDCG@10 0.800 and recall@100 0.990"
+        },
+        {
+          "id": "d",
+          "text": "nDCG@10 0.684 and recall@100 0.955, above both legs alone"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The legs scored 0.660 and 0.648 nDCG@10 and 0.886 and 0.925 recall@100. Merging needed no tuning."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What did lowering the RRF constant from 60 to 1 or 10 do on SciFact?",
+      "options": [
+        {
+          "id": "a",
+          "text": "nDCG@10 rose from 0.684 to 0.706 and 0.705"
+        },
+        {
+          "id": "b",
+          "text": "nDCG@10 fell to 0.60, since a small k weakens the top ranks"
+        },
+        {
+          "id": "c",
+          "text": "Nothing: k = 1, 10, 60 and 200 all scored exactly 0.684"
+        },
+        {
+          "id": "d",
+          "text": "Recall@100 fell from 0.955 to 0.886"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A small k makes the top ranks count for much more than the tail, and with 100 candidates per leg the tail is noisy. Cormack et al. found k = 60 near-optimal but not critical on their data; this data differs."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What happened when RRF with k = 60 used only the top 10 of each list instead of the top 100?",
+      "options": [
+        {
+          "id": "a",
+          "text": "nDCG@10 fell to 0.62 because there were too few candidates"
+        },
+        {
+          "id": "b",
+          "text": "Both nDCG@10 and recall@100 rose"
+        },
+        {
+          "id": "c",
+          "text": "nDCG@10 rose to 0.703 but recall@100 fell to 0.875"
+        },
+        {
+          "id": "d",
+          "text": "The results were identical, since depth never matters"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Shallower lists give the top ranks more weight, but a union of two lists of 10 has at most 20 documents, so recall@100 cannot exceed what they hold."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How was alpha chosen for the convex combination, and what did it score?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Best on the 300 test claims (0.6), scoring 0.715 there"
+        },
+        {
+          "id": "b",
+          "text": "Fixed at 0.5 without data, scoring 0.60"
+        },
+        {
+          "id": "c",
+          "text": "Averaged over test and training claims, scoring 0.690"
+        },
+        {
+          "id": "d",
+          "text": "Best on 809 training claims (0.5), 0.712 on test"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Tuning on training claims lost only 0.003 against the best test alpha (0.6, 0.715). Z-score gave 0.717 with the same alpha."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What do Bruch, Gai and Ingber report in the abstract about convex combination and RRF?",
+      "options": [
+        {
+          "id": "a",
+          "text": "RRF always beats CC, since it needs no score normalisation at all"
+        },
+        {
+          "id": "b",
+          "text": "CC beat RRF, is sample efficient, RRF is parameter sensitive"
+        },
+        {
+          "id": "c",
+          "text": "Both give identical rankings once the scores are normalised"
+        },
+        {
+          "id": "d",
+          "text": "CC needs thousands of labelled queries to tune its weight"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Their abstract also says learning a CC fusion is generally agnostic to the choice of score normalization. The lesson's runs on SciFact agree on all three points."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Of the 25 SciFact claims only BM25 found in the top 10, and the 23 only the embedding found, how many did the two merges keep?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Both merges kept all 25 and all 23 of them"
+        },
+        {
+          "id": "b",
+          "text": "Both merges kept 25 and 0"
+        },
+        {
+          "id": "c",
+          "text": "RRF kept 19 and 7, convex kept 19 and 16"
+        },
+        {
+          "id": "d",
+          "text": "RRF kept 23 and 25, the convex combination kept none"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Fusion also rescued 5 (RRF) and 2 (convex) of the 35 claims neither leg had in the top 10. Totals: 248 and 254 against 242 and 240."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does the group table (217 both, 25 BM25 only, 23 dense only, 35 neither) tell you about hybrid search?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It finds more than either leg but loses some"
+        },
+        {
+          "id": "b",
+          "text": "It recovers every claim either leg found"
+        },
+        {
+          "id": "c",
+          "text": "The legs found the same claims, so merging adds nothing"
+        },
+        {
+          "id": "d",
+          "text": "The legs missed the same 35 claims, so fusion cannot help"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A merge can only promote what a leg returned, and it changes the order of everything."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "On 100 exact-code queries over 1,000 lines, BM25 alone got 100 right. What did equal-weight RRF and equal-weight convex combination get?",
+      "options": [
+        {
+          "id": "a",
+          "text": "100 each, since merging two good lists cannot hurt"
+        },
+        {
+          "id": "b",
+          "text": "23 each, which is the embedding's score alone"
+        },
+        {
+          "id": "c",
+          "text": "90 each, and a BM25 weight of 3 restored it"
+        },
+        {
+          "id": "d",
+          "text": "50 each, an average of the two legs' scores"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Two weak votes for a wrong line can beat one confident vote for the right line. The same weights scored 0.695 on SciFact (RRF) and 0.698 (alpha 0.2), so they are worth measuring, not assuming."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "For `how soon will someone answer during an outage` on the Brindle documents, BM25 returned no chunk of the gold document and the embedding ranked it first. Where did RRF put it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Fourth"
+        },
+        {
+          "id": "b",
+          "text": "First"
+        },
+        {
+          "id": "c",
+          "text": "Second"
+        },
+        {
+          "id": "d",
+          "text": "It was dropped from the list"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The keyword leg's weak matches on other chunks each added about 1/61 and outweighed the single good embedding result. Gating weak keyword matches or giving the leg less weight are the usual remedies."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What did giving the BM25 list a weight of 3 in RRF (k = 60) do on SciFact?",
+      "options": [
+        {
+          "id": "a",
+          "text": "nDCG@10 fell to 0.60, as the embedding leg was ignored"
+        },
+        {
+          "id": "b",
+          "text": "Nothing changed, as weights do not affect rank fusion"
+        },
+        {
+          "id": "c",
+          "text": "nDCG@10 rose to 0.80 and recall@100 to 0.99"
+        },
+        {
+          "id": "d",
+          "text": "nDCG@10 0.695 and recall@100 back to 0.886"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A BM25 candidate at rank 100 scores 3/160 = 0.0188, more than the best embedding-only candidate (1/61 = 0.0164)."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In the cost measurement on this machine, which parts were cheap?",
+      "options": [
+        {
+          "id": "a",
+          "text": "BM25 was cheapest, the dense matrix product dearest"
+        },
+        {
+          "id": "b",
+          "text": "Merge 0.048 ms, dense 0.36 ms, BM25 9.8 ms"
+        },
+        {
+          "id": "c",
+          "text": "All three took about the same time"
+        },
+        {
+          "id": "d",
+          "text": "The merge took longer than both legs together"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The timings were one session on a shared CPU (earlier BM25 runs were four to eight times slower), so the ratio is the message. The query encoder's forward pass and the ANN index are the real costs of the embedding leg."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "A hybrid endpoint uses `with ThreadPoolExecutor() as pool:` and `wait(futures, timeout=0.25)`. One leg takes 0.60 s. How long does the request take, and why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 0.25 s, since wait() returns as soon as the deadline passes"
+        },
+        {
+          "id": "b",
+          "text": "About 0.60 s, since leaving the block joins the threads"
+        },
+        {
+          "id": "c",
+          "text": "About 0.85 s, the deadline plus the full time of the slow leg"
+        },
+        {
+          "id": "d",
+          "text": "It never returns, as a running thread cannot be stopped at all"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The program measured 0.60 s with join_stragglers=True against 0.26 s with pool.shutdown(wait=False, cancel_futures=True). The bug passes every test where the legs are fast."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "Where should a tenant or language filter be applied in a hybrid search?",
+      "options": [
+        {
+          "id": "a",
+          "text": "On the merged list only, which is simplest"
+        },
+        {
+          "id": "b",
+          "text": "In the embedding leg only, because BM25 ignores metadata"
+        },
+        {
+          "id": "c",
+          "text": "On the merged list, then once more in the generator"
+        },
+        {
+          "id": "d",
+          "text": "Inside each leg, before its top n is cut"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A filter after the merge can leave a handful of results, and a leg without the filter can bring another tenant's documents into the candidate pool."
+    },
+    {
+      "id": "q19",
+      "type": "truefalse",
+      "text": "A fused ranking can contain a relevant document that neither leg returned in its top n.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "A merge only reorders and combines the candidates the legs returned. The recall of the union (0.955 at 100 here) is the ceiling for what the merge can deliver."
+    }
+  ]
+}
