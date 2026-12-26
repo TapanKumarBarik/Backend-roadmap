@@ -1,0 +1,515 @@
+{
+  "title": "GenAI Prompting 00: How prompts actually work",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/07-prompt-engineering/00-how-prompts-actually-work/README.md",
+  "description": "The chat template and the flat token list, what a prompt can and cannot change, probabilities shifted by wording and format, the KV cache and which changes break its reuse (measured on a real model), the cost formula for prefix reuse, and sizing the cache from a config file.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does a chat template do before a model sees a messages array?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It sends each role to a separate memory slot so the model can tell system text from user text"
+        },
+        {
+          "id": "b",
+          "text": "It writes the roles into one string with control tokens, which is then tokenised into one list of ids"
+        },
+        {
+          "id": "c",
+          "text": "It translates the messages into a short list of rules that the model executes one by one"
+        },
+        {
+          "id": "d",
+          "text": "It trains the model on the messages for one step so that the weights hold the conversation"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The model has no role slots. The template flattens system, user and assistant turns into one string with markers such as the im_start and im_end tokens, and that string becomes a single token list."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the lesson's first program, the two-message conversation (a one-sentence system message and a short user question) rendered to how many tokens, and how did the string end?",
+      "options": [
+        {
+          "id": "a",
+          "text": "12 tokens, ending with the user's question mark"
+        },
+        {
+          "id": "b",
+          "text": "25 tokens, ending with the im_end token of the user turn"
+        },
+        {
+          "id": "c",
+          "text": "250 tokens, ending with an end-of-text token"
+        },
+        {
+          "id": "d",
+          "text": "25 tokens, ending with an open assistant turn"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The rendered string had 25 tokens and ended with the assistant marker and a newline, the cue the model was trained to answer after."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "The instruct model received the outage instruction as raw text, with no template. What did it do in the lesson's run?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It invented context and asked questions instead of answering"
+        },
+        {
+          "id": "b",
+          "text": "It summarised the outage correctly, because instruct models follow any instruction text"
+        },
+        {
+          "id": "c",
+          "text": "It returned an empty string, because raw text without role markers is rejected by the model"
+        },
+        {
+          "id": "d",
+          "text": "It repeated the input word for word until the token limit"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Tuned on chat-formatted data, it did not treat the raw string as a request: it wrote 'The error was resolved on Wednesday morning', asked 'What is happening?' and then apologised."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "True or false: during a prompt-conditioned forward pass the model's weights are updated slightly, which is how the prompt changes its behaviour.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "The weights are fixed. The prompt changes the hidden states and therefore the probabilities. The GPT-3 paper applies the model 'without any gradient updates or fine-tuning'."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "The base model was asked for the next token after 'The capital of France is not'. What did the lesson find?",
+      "options": [
+        {
+          "id": "a",
+          "text": "' Paris' dropped to 0.000 because the word not removes the fact"
+        },
+        {
+          "id": "b",
+          "text": "' London' became the most probable token at 0.50"
+        },
+        {
+          "id": "c",
+          "text": "' Paris' was still the most probable token, at 0.203"
+        },
+        {
+          "id": "d",
+          "text": "The model returned the end-of-text token with probability 1.0"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Negation shifted probabilities (Paris fell from 0.316 to 0.203) but did not remove the fact. A prompt shifts mass, it does not run a rule."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why did the 'Q: ... A:' layout raise the probability of ' Paris' from 0.316 to 0.775?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The model looked the answer up in a database when it saw the letter Q"
+        },
+        {
+          "id": "b",
+          "text": "The Q layout changed the model's weights for that request"
+        },
+        {
+          "id": "c",
+          "text": "The layout made the temperature lower for the first token"
+        },
+        {
+          "id": "d",
+          "text": "The layout told the model what kind of text comes next, without adding any knowledge"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Format is part of the conditioning. The facts were the same; the layout removed the competing continuation (a quiz blank) from the expected text."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In the KV experiment (1,135 tokens), one token at position 0 was changed. In layer 12, how many positions had a different stored key vector?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only position 0"
+        },
+        {
+          "id": "b",
+          "text": "All 1,135"
+        },
+        {
+          "id": "c",
+          "text": "Only the 20 positions at the end of the prompt"
+        },
+        {
+          "id": "d",
+          "text": "None, because layer 12 does not use earlier tokens"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Each position's key from layer 1 on depends on everything before it, so a change at the front alters all positions."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "A token in the middle (position 567) of the 1,135-token prompt was changed. How many positions had a different key in layers 1, 12 and 23, and why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "568: the changed token and all later tokens, since attention looks backwards only"
+        },
+        {
+          "id": "b",
+          "text": "1,135: every position, because attention in each layer is symmetric between tokens"
+        },
+        {
+          "id": "c",
+          "text": "567: all the tokens before the change, which must be recomputed after a change"
+        },
+        {
+          "id": "d",
+          "text": "1: only the changed token, because later tokens ignore it"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "1,135 - 567 = 568. Causal masking means position j depends on positions up to j, so the change reaches itself and everything later."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In layer 0, only the changed position differed in all three experiments. What is the reason?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Layer 0 has no attention heads in this model, so it stores no keys at all"
+        },
+        {
+          "id": "b",
+          "text": "Layer 0 is excluded from the stored state by design, so it never differs"
+        },
+        {
+          "id": "c",
+          "text": "Layer 0 sees only token embeddings, which do not depend on earlier tokens"
+        },
+        {
+          "id": "d",
+          "text": "Layer 0 rounds its keys to zero below a threshold"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Layer 0's keys come from the token's own embedding. From layer 1 on, each position has mixed in information from earlier positions."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Requests A and B shared their first 1,114 tokens. When B was processed on the stored state of that shared part, how did its next-token logits compare with a full prefill?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They were bitwise identical"
+        },
+        {
+          "id": "b",
+          "text": "They differed by at most 1.57e-5 and the greedy next token was the same"
+        },
+        {
+          "id": "c",
+          "text": "They differed by about 1.5 and the next token changed"
+        },
+        {
+          "id": "d",
+          "text": "They could not be compared because the stored state is only valid for one request"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Reuse changes nothing that matters for the answer, but the numbers are not bit-identical, one reason repeated runs need not agree to the last digit."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "The lesson timed 1,134 tokens of prefill at 6,603 ms and the 20-token tail on the stored prefix at 644 ms. How should those numbers be read?",
+      "options": [
+        {
+          "id": "a",
+          "text": "As a benchmark of any GPU that serves this model in production"
+        },
+        {
+          "id": "b",
+          "text": "As a guarantee of a tenfold saving for every prompt and every server"
+        },
+        {
+          "id": "c",
+          "text": "As proof that decoding is ten times faster once caching is switched on"
+        },
+        {
+          "id": "d",
+          "text": "As one CPU run with other work on the machine: the ratio matters, the milliseconds do not"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "It is a median of five repeats on this laptop's CPU, labelled as one run. Real services differ, and the provider docs themselves caution that reuse does not guarantee lower latency."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In the block simulator (16-token blocks, a 96-token prompt), a token at position 47 changes. How many tokens can the next request reuse?",
+      "options": [
+        {
+          "id": "a",
+          "text": "32, because two whole blocks come before position 47"
+        },
+        {
+          "id": "b",
+          "text": "47, because everything before the change is reused"
+        },
+        {
+          "id": "c",
+          "text": "48, because the block containing position 47 is kept"
+        },
+        {
+          "id": "d",
+          "text": "80, because only the changed block is recomputed"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Reuse is floor(47 / 16) x 16 = 32. A block is reusable only if every token in it and before it is unchanged."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Four requests had the same 96-token policy and a changing timestamp. What did the simulator report for the two layouts?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Timestamp first: 288 of 408. Policy first: 0 of 408"
+        },
+        {
+          "id": "b",
+          "text": "Both layouts: 96 of 408, because the policy text is the same in both"
+        },
+        {
+          "id": "c",
+          "text": "Timestamp first: 0 of 408 reused. Policy first: 288 of 408"
+        },
+        {
+          "id": "d",
+          "text": "Timestamp first: 70.6%. Policy first: 100% of all tokens"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The first request is always a miss, then the next three reuse 96 tokens each: 3 x 96 = 288. A timestamp at the front breaks every block."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "With a 4,000-token static prefix, a 200-token tail, a reuse rate of 0.95 and a cached-token multiplier of 0.1, how many billing-equivalent input tokens does one request cost?",
+      "options": [
+        {
+          "id": "a",
+          "text": "4,200.0"
+        },
+        {
+          "id": "b",
+          "text": "780.0"
+        },
+        {
+          "id": "c",
+          "text": "3,800.0"
+        },
+        {
+          "id": "d",
+          "text": "420.0"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "4000 x ((1 - 0.95) + 0.95 x 0.1) + 200 = 4000 x 0.145 + 200 = 580 + 200 = 780. With no reuse it is 4,200."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "A 1,500-token prompt never reuses its cache (1,700 billing-equivalent tokens per request). At what reuse rate does a 4,500-token prompt with the same 200-token tail start to cost less?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Above about 0.50"
+        },
+        {
+          "id": "b",
+          "text": "Above about 0.95"
+        },
+        {
+          "id": "c",
+          "text": "At any reuse rate, because a longer prompt always costs more"
+        },
+        {
+          "id": "d",
+          "text": "Above about 0.74"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "4500 x (1 - 0.9h) + 200 < 1700 gives h > 0.7407. The lesson's runs: 0.70 is dearer (1,865.0), 0.75 cheaper (1,662.5)."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "From a model's config.json, how many bytes per token does the stored key-value state take in 16-bit numbers for Llama 3 8B Instruct (32 layers, 8 key-value heads, head dimension 128)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "131,072 (128 KiB)"
+        },
+        {
+          "id": "b",
+          "text": "32,768 (32 KiB)"
+        },
+        {
+          "id": "c",
+          "text": "12,288 (12 KiB)"
+        },
+        {
+          "id": "d",
+          "text": "1,048,576 (1 MiB)"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "2 (keys and values) x 32 x 8 x 128 x 2 bytes = 131,072. The 12,288 figure is Qwen2.5-0.5B (24 layers, 2 kv heads, head dimension 64)."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "After a deployment the reused-token count in the usage data falls to near zero and the prompt is long enough to be cached. What is the first useful check?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Raise the temperature so that the model produces more varied output tokens"
+        },
+        {
+          "id": "b",
+          "text": "Shorten the prompt step by step until the usage field starts to show a hit"
+        },
+        {
+          "id": "c",
+          "text": "Find the first token where two requests that should share a prefix differ"
+        },
+        {
+          "id": "d",
+          "text": "Switch to a larger model, because smaller models cannot cache their prompts"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The reuse is the number of whole blocks before the first difference. A timestamp, id or reordered list near the front is the usual cause."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "Two tool dictionaries are equal in Python, but json.dumps gives different strings because the keys were inserted in a different order. What does that do and what is the fix?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nothing happens, because the model sorts keys internally, so no fix is needed"
+        },
+        {
+          "id": "b",
+          "text": "The model refuses the second tool list, so a single tool must be used"
+        },
+        {
+          "id": "c",
+          "text": "The tokenizer reorders them in the end, so hashing the tokens instead is the fix"
+        },
+        {
+          "id": "d",
+          "text": "The prompts hash differently, so the cache misses: sort the keys and fix the list order"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The lesson's program showed different hashes as is and equal hashes with sort_keys=True. The cache only sees the serialised text."
+    },
+    {
+      "id": "q19",
+      "type": "multiple",
+      "text": "Which statements are supported by the lesson's runs? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Greedy decoding guarantees the same output across template or model versions"
+        },
+        {
+          "id": "b",
+          "text": "Qwen's chat template adds a default system prompt when none is given"
+        },
+        {
+          "id": "c",
+          "text": "Reusing a stored prefix is guaranteed to lower latency on every provider"
+        },
+        {
+          "id": "d",
+          "text": "Right format did not guarantee right content: the answer changed '40 minutes' into 'approximately four hours'"
+        }
+      ],
+      "answer": [
+        "b",
+        "d"
+      ],
+      "explanation": "The 'Hi' conversation came out with a default Qwen system turn, and the chat-template answer altered the duration. The lesson makes no claim about guarantees of determinism or latency."
+    }
+  ]
+}
