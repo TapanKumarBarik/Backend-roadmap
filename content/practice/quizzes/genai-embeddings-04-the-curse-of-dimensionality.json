@@ -1,0 +1,507 @@
+{
+  "title": "GenAI Embeddings 04: The curse of dimensionality",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/08-embeddings-and-vector-databases/04-the-curse-of-dimensionality/README.md",
+  "description": "Ball-in-cube and shell volumes, distance concentration against 1/sqrt(2d), hubness and anti-hubs, TwoNN and PCA on real embeddings, dimension reduction measured on retrieval, and why a k-d tree loses to brute force.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What share of a square does the largest circle inside it fill, and what happens to the equivalent share for a ball in a cube as the dimension grows?",
+      "options": [
+        {
+          "id": "a",
+          "text": "78.5 percent, and the share stays near three quarters in every dimension"
+        },
+        {
+          "id": "b",
+          "text": "50 percent, and the share grows toward 100 percent as the dimension grows"
+        },
+        {
+          "id": "c",
+          "text": "78.5 percent, then it shrinks fast"
+        },
+        {
+          "id": "d",
+          "text": "100 percent in two dimensions, falling slowly to about half by 384 dimensions"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The share is pi/4 = 0.785 in two dimensions, 2.46e-8 at 20 and about 10^-376.7 at 384. Almost all of a high-dimensional cube sits in its corners."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "About what share of a 384-dimensional unit ball lies within 1 percent of its surface?",
+      "options": [
+        {
+          "id": "a",
+          "text": "97.9 percent"
+        },
+        {
+          "id": "b",
+          "text": "About 1 percent, in proportion to the thickness of the shell"
+        },
+        {
+          "id": "c",
+          "text": "About 10 percent, since the shell is thin but the ball is large"
+        },
+        {
+          "id": "d",
+          "text": "About 50 percent, because the volume is split evenly between inside and outside"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The share is 1 - 0.99^d, which is 1.99 percent at d = 2, 39.5 percent at 50 and 97.9 percent at 384. A typical point is near the boundary."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "For independent standard normal coordinates, what is the relative spread (std/mean) of the distance between two random points, to first order?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1/d, because each added coordinate removes an equal share of the spread"
+        },
+        {
+          "id": "b",
+          "text": "1/sqrt(2d)"
+        },
+        {
+          "id": "c",
+          "text": "1/2, whatever the number of coordinates"
+        },
+        {
+          "id": "d",
+          "text": "sqrt(2d), because the spread grows with every added coordinate"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The squared distance has mean 2d and standard deviation sqrt(8d), giving sqrt(2/d), and the square root halves that to 1/sqrt(2d): 0.0625 at d = 128, against 0.053 measured."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why does the relative spread of distances shrink as coordinates are added?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The mean stays fixed while each new coordinate removes some of the spread"
+        },
+        {
+          "id": "b",
+          "text": "Each new coordinate is correlated with the previous ones, which cancels their variation"
+        },
+        {
+          "id": "c",
+          "text": "Distances are rounded to a fixed precision, which hides small differences"
+        },
+        {
+          "id": "d",
+          "text": "The mean grows with d, the spread with sqrt(d)"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A sum of d independent terms has a mean proportional to d and a standard deviation proportional to sqrt(d), so the ratio falls like 1/sqrt(d)."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How is the contrast of a query defined in the lesson, and how did it behave for random Gaussian points?",
+      "options": [
+        {
+          "id": "a",
+          "text": "(farthest - nearest) / nearest: 37.5 at d = 2, 0.10 at d = 1024"
+        },
+        {
+          "id": "b",
+          "text": "(farthest + nearest) / 2: it stayed near 1 at every d"
+        },
+        {
+          "id": "c",
+          "text": "nearest / farthest: it rose from 0.03 at d = 2 to 0.91 at d = 1024"
+        },
+        {
+          "id": "d",
+          "text": "Nearest distance alone: it fell from 37.5 to 0.10"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "At 1,024 dimensions the farthest random point was only about 10 percent farther than the nearest, so the ranking is decided by small margins."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Points with 5 degrees of freedom stored in 512 numbers gave a contrast of 4.17. What does this show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Five coordinates are enough for any embedding model"
+        },
+        {
+          "id": "b",
+          "text": "Random points at 512 dimensions have contrast 4.17 as well"
+        },
+        {
+          "id": "c",
+          "text": "Structure can protect search"
+        },
+        {
+          "id": "d",
+          "text": "Contrast is independent of how the data is spread"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Random 512-dimensional points had a contrast of 0.14. The ambient size was the same, so the difference comes from the low intrinsic dimension of the data."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In the lab, the Gaussian points are replaced by uniform points on [0, 1]. What happens to std/mean at d = 128?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It doubles, because uniform points are more spread out"
+        },
+        {
+          "id": "b",
+          "text": "About the same, 0.048 against 0.053"
+        },
+        {
+          "id": "c",
+          "text": "It drops to near zero, because uniform data has no tails"
+        },
+        {
+          "id": "d",
+          "text": "It becomes 1/sqrt(12), the standard deviation of one uniform coordinate"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The 1/sqrt(2d)-style decay comes from adding many independent, similar-sized coordinates and not from the Gaussian shape. Only the mean distance changes, from 15.59 to 4.59."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is hubness?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A tendency of points to form tight, well-separated clusters"
+        },
+        {
+          "id": "b",
+          "text": "The number of dimensions needed to hold 90 percent of the variance"
+        },
+        {
+          "id": "c",
+          "text": "A property of the index that makes some queries slower"
+        },
+        {
+          "id": "d",
+          "text": "A skewed count of how often points are neighbours"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Radovanovic and colleagues describe it as a skewed distribution of k-occurrences: a few points are in many neighbour lists and many points are in none."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In the random hubness test at d = 128 with 200 points and K = 10, what did the counts look like?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Every point appeared in exactly 10 lists, the mean"
+        },
+        {
+          "id": "b",
+          "text": "Top point in 119 lists, 12.0 percent in none"
+        },
+        {
+          "id": "c",
+          "text": "The top point was in 16 lists and none had zero"
+        },
+        {
+          "id": "d",
+          "text": "The top point was in 10 lists and 50 percent were in none"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The mean count is 10 by construction. At d = 2 the maximum was 16 with no zeros, and the skewness grew from -0.62 to 3.70 by d = 128."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is an anti-hub?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A point in no neighbour list"
+        },
+        {
+          "id": "b",
+          "text": "A point in the neighbour lists of nearly every other point"
+        },
+        {
+          "id": "c",
+          "text": "A point with zero length, which no metric can place"
+        },
+        {
+          "id": "d",
+          "text": "A query that returns the same ten results as every other query"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "An anti-hub is never among anyone's nearest neighbours, so no query returns it, whatever its content. 0.6 to 3.4 percent of the real documents measured were in no list."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does the TwoNN estimator use for each point?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The full list of ten nearest neighbours and their labels"
+        },
+        {
+          "id": "b",
+          "text": "The variance along each principal axis"
+        },
+        {
+          "id": "c",
+          "text": "The distances to its first and second neighbours"
+        },
+        {
+          "id": "d",
+          "text": "The cosine between the point and the mean of all points"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Facco et al. build the estimate from the ratio of the second to the first nearest-neighbour distance, which is exact for uniform data."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "TwoNN gave 116.4 for 800 random 384-dimensional points. How should this be read?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The random data really has only 116 degrees of freedom"
+        },
+        {
+          "id": "b",
+          "text": "The estimator saturates; the true value is 384"
+        },
+        {
+          "id": "c",
+          "text": "The estimator is exact, so 384 was wrong"
+        },
+        {
+          "id": "d",
+          "text": "Random data is always about 100 dimensional"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "With 800 points in 384 dimensions the estimate underestimates. So the 14.8 to 17.1 for real embeddings are lower bounds from a small sample, and their gap to the random row is what to trust."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "PCA needed 142 to 192 components for 90 percent of the variance, while TwoNN gave about 15 to 17. Why do the two differ?",
+      "options": [
+        {
+          "id": "a",
+          "text": "One of them is a bug, since both measure the same thing"
+        },
+        {
+          "id": "b",
+          "text": "TwoNN counts every coordinate that is not exactly zero"
+        },
+        {
+          "id": "c",
+          "text": "PCA only looks at the first and second neighbours"
+        },
+        {
+          "id": "d",
+          "text": "PCA counts straight axes, TwoNN local freedom"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Data on a curved, crumpled sheet needs many straight axes to cover its variance, but only a few directions locally, which is what the neighbour-based estimate sees."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "When MiniLM vectors were cut from 384 to 128 numbers, which method kept the highest nDCG@10 among first-k, random projection and PCA with centring?",
+      "options": [
+        {
+          "id": "a",
+          "text": "PCA: 78.4"
+        },
+        {
+          "id": "b",
+          "text": "First k numbers: 79.0"
+        },
+        {
+          "id": "c",
+          "text": "Random projection: 77.9"
+        },
+        {
+          "id": "d",
+          "text": "All three tied at 80.5"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The full vectors scored 80.5. At 128 numbers: first k 77.3, random projection 72.4 and PCA with centring 78.4, so a learned rotation beat both the model's own first coordinates and a random one."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "At what point did the loss from reducing the MiniLM vectors turn steep, with PCA?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Immediately, at 256 numbers"
+        },
+        {
+          "id": "b",
+          "text": "Below about 64 numbers"
+        },
+        {
+          "id": "c",
+          "text": "Only below 8 numbers"
+        },
+        {
+          "id": "d",
+          "text": "It never turned steep: loss was linear in k"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "PCA kept 79.4 at 256, 78.4 at 128 and 73.1 at 64, then 64.8 at 32, 51.1 at 16 and 34.7 at 8."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "How did the k-d tree compare with a brute-force NumPy scan on 20,000 random points?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Faster at every d from 2 to 64, but by less each time"
+        },
+        {
+          "id": "b",
+          "text": "Slower at d = 2 and faster at d = 64"
+        },
+        {
+          "id": "c",
+          "text": "30 times faster at d = 4, 6.1 times slower at d = 64"
+        },
+        {
+          "id": "d",
+          "text": "The same speed at every dimension"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The tree took 0.031 ms per query at d = 4 against 0.948 ms for the scan, and 9.2 ms at d = 64 against 1.5 ms. Distances concentrate so little is pruned."
+    },
+    {
+      "id": "q17",
+      "type": "truefalse",
+      "text": "On data with 5 degrees of freedom stored in 64 numbers, the k-d tree was faster than brute force.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "It was 1.5 times slower (1.531 against 1.041 ms), though much closer than the 6.1 times slower on random 64-dimensional data."
+    },
+    {
+      "id": "q18",
+      "type": "multiple",
+      "text": "Which statements about the real embeddings (MiniLM, bge-small, gte-small) against random vectors of the same size are supported by the lesson? Select two.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Their nearest-to-farthest contrast was 0.73 to 0.82, against 0.18"
+        },
+        {
+          "id": "b",
+          "text": "Their TwoNN dimension was higher than that of random vectors"
+        },
+        {
+          "id": "c",
+          "text": "Their hubness skewness was 0.89 to 1.45, against 0.21"
+        },
+        {
+          "id": "d",
+          "text": "None of their documents appeared in zero neighbour lists"
+        }
+      ],
+      "answer": [
+        "a",
+        "c"
+      ],
+      "explanation": "The real vectors kept more contrast and had a lower TwoNN dimension (14.8 to 17.1 against 116.4), but were hubbier, with 0.6 to 3.4 percent of documents in no list."
+    },
+    {
+      "id": "q19",
+      "type": "truefalse",
+      "text": "A PCA fitted on the same documents that are searched can be trusted without a held-out check.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "The lesson fitted PCA on the 800 searched documents, which is usual for a corpus index but should be tested on held-out documents before relying on it."
+    }
+  ]
+}
