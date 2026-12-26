@@ -1,0 +1,542 @@
+{
+  "title": "GenAI RAG 00: Why RAG exists",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/09-retrieval-augmented-generation/00-why-rag-exists/README.md",
+  "description": "Parametric and non-parametric memory, when to retrieve rather than train or paste, the cost of stuffing a corpus against retrieving chunks, the two formulas of Lewis et al., and a 0.5B model with and without its documents.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In the paper that named RAG, what are the two memories?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Short-term memory (the prompt window) and long-term memory (the trained weights)"
+        },
+        {
+          "id": "b",
+          "text": "Episodic memory (the logged past answers) and semantic memory (the document index)"
+        },
+        {
+          "id": "c",
+          "text": "Parametric memory (the weights) and non-parametric memory (an index of Wikipedia)"
+        },
+        {
+          "id": "d",
+          "text": "Encoder memory (the query side of the model) and decoder memory (the answer side)"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Lewis et al. (2020) call the generator's weights the parametric memory and the document index the non-parametric memory. Only the second can be edited, filtered or deleted without training."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which of these can an index do that model weights cannot?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Honour an edit, a per-user permission or a deletion without training"
+        },
+        {
+          "id": "b",
+          "text": "Store the same facts in less space than the plain text of the documents takes"
+        },
+        {
+          "id": "c",
+          "text": "Answer questions about its contents without any search or lookup step at all"
+        },
+        {
+          "id": "d",
+          "text": "Raise the model's accuracy on reasoning tasks that it was never trained on"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The lesson's argument for the index is operational: upserts, deletes and filters on the index take effect at the next question, whereas a weight cannot be edited, filtered per user or deleted on request."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Program 1 prices stuffing a 2,000,000-token knowledge base into the prompt against retrieving 4 chunks of 300 tokens. What ratio does it print, at its made-up prices?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 1.6 to 1"
+        },
+        {
+          "id": "b",
+          "text": "About 12 to 1"
+        },
+        {
+          "id": "c",
+          "text": "About 160,000 to 1"
+        },
+        {
+          "id": "d",
+          "text": "About 1,184 to 1"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The prompts are 2,000,040 and 1,240 tokens, and cost is linear in prompt tokens plus a small answer term, so the ratio is 1,184 to 1. The prices are made-up round numbers; the ratio comes from the prompt lengths."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In Program 1's window loop, which of the windows 8,000, 32,768, 128,000, 1,000,000 and 2,048,000 tokens can hold the 2,000,040-token prompt?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The 1,000,000 and 2,048,000 windows"
+        },
+        {
+          "id": "b",
+          "text": "Only the 2,048,000-token window"
+        },
+        {
+          "id": "c",
+          "text": "All windows above 128,000 tokens"
+        },
+        {
+          "id": "d",
+          "text": "None of them, because the question also takes tokens"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The corpus plus a 40-token question needs 2,000,040 positions. Only 2,048,000 is larger. The last wrong option is false because 2,048,000 minus 2,000,040 leaves room for the question."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "With prompt caching priced at 10% (made-up) and a 99% hit rate, how much more than retrieval does stuffing the 2,000,000-token corpus still cost, according to Program 1?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About the same, since caching makes the prefix free"
+        },
+        {
+          "id": "b",
+          "text": "About 1.3 times as much"
+        },
+        {
+          "id": "c",
+          "text": "About 129 times as much"
+        },
+        {
+          "id": "d",
+          "text": "About 1,184 times as much, because caching changes nothing"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The caching loop prints 129.3x at a 99% hit rate, 225.1x at 90% and 1,183.7x at 0%. Caching lowers the ratio but does not remove it, and a high hit rate needs the prefix to stay unchanged between questions."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In the Lab, the corpus is cut to 3,000 tokens. What does the lesson say about retrieval against pasting everything?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The ratio falls to about 2 to 1, and pasting a cached prefix is reasonable"
+        },
+        {
+          "id": "b",
+          "text": "The ratio stays near 1,184 to 1, because the price per token is unchanged by corpus size"
+        },
+        {
+          "id": "c",
+          "text": "Retrieval becomes more expensive per question than pasting, so it should be dropped"
+        },
+        {
+          "id": "d",
+          "text": "Retrieval is still required, because a 3,000-token prompt cannot be cached at all"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Stuffing costs 0.00349 per question and retrieval 0.00169, a ratio of 2.07, and embedding 3,000 tokens costs 0.0003. RAG earns its place on size, change and permissions, not on principle."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why does Program 2 check the tenant before ranking the documents?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because ranking only works correctly on documents that belong to a single tenant"
+        },
+        {
+          "id": "b",
+          "text": "Because it makes the ranking function run faster than it would in any other order"
+        },
+        {
+          "id": "c",
+          "text": "Because the toy reader cannot handle documents from two different tenants at once"
+        },
+        {
+          "id": "d",
+          "text": "So a document a user may not read can never appear in their results"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The lesson stresses that the access check runs before ranking. Filtering after ranking can leak or starve results, which Lesson 05 measures."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do RAG-Sequence and RAG-Token differ in the 2020 paper?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Sequence retrieves once per word, while Token retrieves only once per sentence"
+        },
+        {
+          "id": "b",
+          "text": "Sequence uses one document for the whole answer; Token mixes documents per token"
+        },
+        {
+          "id": "c",
+          "text": "Sequence uses the BART generator, while Token uses the DPR retriever instead"
+        },
+        {
+          "id": "d",
+          "text": "Sequence needs the whole index in memory, while Token needs only the top document"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Sequence multiplies the token probabilities inside each document then sums over documents; Token sums over documents at each position then multiplies. Program 3 computes both."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "On Program 3's constructed numbers, which values do the two formulas give?",
+      "options": [
+        {
+          "id": "a",
+          "text": "RAG-Sequence 0.6148 and RAG-Token 0.6368"
+        },
+        {
+          "id": "b",
+          "text": "Both give 0.6368, as the formulas are algebraically equal"
+        },
+        {
+          "id": "c",
+          "text": "RAG-Sequence 0.6368 and RAG-Token 0.6148"
+        },
+        {
+          "id": "d",
+          "text": "RAG-Sequence 0.69 and RAG-Token 0.254, the probabilities of the first two documents"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The program prints 0.6368 for Sequence and 0.6148 for Token. They differ because Sequence multiplies inside each document first and Token sums across documents first. The numbers are constructed."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "From Qwen2.5-0.5B-Instruct's config.json, what is the KV cache per token that the lesson computes?",
+      "options": [
+        {
+          "id": "a",
+          "text": "12,288 bytes: 2 x 24 layers x 2 KV heads x 64 x 2 bytes"
+        },
+        {
+          "id": "b",
+          "text": "1,792 bytes: 896 hidden size x 2 bytes"
+        },
+        {
+          "id": "c",
+          "text": "86,016 bytes: 2 x 24 layers x 14 heads x 64 head dim x 2 bytes"
+        },
+        {
+          "id": "d",
+          "text": "49,152 bytes: 24 layers x 2 KV heads x 1,024 x 2 bytes"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Keys and values (factor 2), 24 layers, 2 key-value heads (grouped-query attention), head dimension 896/14 = 64, 2 bytes per bfloat16 number. Using all 14 heads would give the seven-times larger figure in the second option."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What happened when Qwen2.5-0.5B-Instruct answered the 16 Brindle questions with no documents?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It answered 0 of 16 and said that it did not know every single time"
+        },
+        {
+          "id": "b",
+          "text": "It answered 9 of 16, because small models memorise company policies well"
+        },
+        {
+          "id": "c",
+          "text": "It answered 13 of 16, the same as it did with the right document"
+        },
+        {
+          "id": "d",
+          "text": "It answered 1 of 16, and that one hit was a lucky guess of 5"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Closed-book answers were fluent and wrong, such as 10,000 requests per minute for a constructed 600. The single hit was 'retried up to 5 times', which matches the constructed number by coincidence."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "With the one right document in the prompt, the same model scored 13 of 16. What were the three misses?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Retrieval errors: the wrong document was handed to the model every time"
+        },
+        {
+          "id": "b",
+          "text": "Tokenisation errors: the numbers were split into pieces that the model could not read"
+        },
+        {
+          "id": "c",
+          "text": "Reading errors: a wrong SKU number, an 'I don't know', and a 'Yes' on regions"
+        },
+        {
+          "id": "d",
+          "text": "Context-length errors: the prompts were longer than the model's 32,768 positions"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The document was in the prompt each time. The model took 10% from the SKU-ENT-2025 line, said 'I don't know' to the 99.5 percent question, and answered yes to a region change that the document says cannot happen."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "The refund question was asked with only the archived policy in the prompt. What did the model answer?",
+      "options": [
+        {
+          "id": "a",
+          "text": "14 days, because the model knew the 2026 policy"
+        },
+        {
+          "id": "b",
+          "text": "30 days, in the same confident tone as a correct answer"
+        },
+        {
+          "id": "c",
+          "text": "I don't know, because the context was marked archived"
+        },
+        {
+          "id": "d",
+          "text": "It refused, as the archived policy said not to use it"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The model repeats whatever it is given. With both documents it answered 14 days in both orders, but that is four runs of one question and does not show that models resolve conflicts."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In the 2020 paper's index hot-swapping experiment, what were the accuracies with matching and mismatched indexes?",
+      "options": [
+        {
+          "id": "a",
+          "text": "70% and 68% when matched; 12% and 4% when mismatched"
+        },
+        {
+          "id": "b",
+          "text": "95% and 94% when matched; 50% and 48% when the indexes were mismatched"
+        },
+        {
+          "id": "c",
+          "text": "70% and 68% when matched; 69% and 67% when the indexes were mismatched"
+        },
+        {
+          "id": "d",
+          "text": "30% and 32% when matched; 12% and 4% when the indexes were mismatched"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The authors asked about 82 world leaders who changed between the December 2016 and December 2018 dumps. Only the index changed, so the weights are not what decided the result."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which description of the paper's retriever, generator and index is correct?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A BM25 retriever, a T5-11B generator and 5M sentence-level chunks in a Lucene index"
+        },
+        {
+          "id": "b",
+          "text": "A cross-encoder retriever, a GPT-3 generator and 1M 512-token chunks in a SQL table"
+        },
+        {
+          "id": "c",
+          "text": "A DPR retriever, a BART-large generator and 100M overlapping 400-word chunks in FAISS"
+        },
+        {
+          "id": "d",
+          "text": "DPR retriever, BART-large (400M) generator, 21M 100-word chunks in FAISS with HNSW"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Section 2 gives DPR and BART-large with 400M parameters; Section 3 gives the December 2018 dump split into 21M disjoint 100-word chunks, indexed with FAISS and an HNSW approximation."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "The lesson put the gold document first, in the middle and last among 11 others and got 13, 12 and 14 of 16. What does it conclude?",
+      "options": [
+        {
+          "id": "a",
+          "text": "That position never matters for any model, since the three counts were so close"
+        },
+        {
+          "id": "b",
+          "text": "That the middle is the worst place, which confirms the finding of Liu et al."
+        },
+        {
+          "id": "c",
+          "text": "Nothing about lost-in-the-middle: a two-question spread on one small model"
+        },
+        {
+          "id": "d",
+          "text": "That the end is the best place, so the answer passage should always go last"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The text says the run neither reproduces nor refutes the effect: 985 tokens is far shorter than the paper's contexts, and 16 questions cannot resolve a difference of two. The advice is to run the same loop on your own model."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "What did Ovadia et al. (2023) conclude about adding knowledge to a model?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Fine-tuning consistently outperformed RAG, but only for new knowledge"
+        },
+        {
+          "id": "b",
+          "text": "RAG consistently beat unsupervised fine-tuning, for old and new knowledge"
+        },
+        {
+          "id": "c",
+          "text": "Fine-tuning and RAG performed identically on every topic"
+        },
+        {
+          "id": "d",
+          "text": "RAG outperformed fine-tuning only when the corpus fitted in the context window"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Their abstract says fine-tuning gave some improvement but RAG consistently outperformed it, and that models struggle to learn new facts by unsupervised fine-tuning. The lesson notes it says nothing about style or format."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "By the lesson's decision diagram, where should a fact that changes weekly and is visible to one customer only live?",
+      "options": [
+        {
+          "id": "a",
+          "text": "In the weights, through a weekly fine-tune"
+        },
+        {
+          "id": "b",
+          "text": "In the system prompt, pasted for every user"
+        },
+        {
+          "id": "c",
+          "text": "In a long-context prompt cached across all customers"
+        },
+        {
+          "id": "d",
+          "text": "In the index, retrieved per question"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The first test in the diagram is 'does it change, or is it per user?', and a yes goes to the index. Weights cannot honour a per-user permission, and a prompt shared across customers would expose the fact."
+    },
+    {
+      "id": "q19",
+      "type": "multiple",
+      "text": "Which statements does the lesson support? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Retrieval can return a stale document, and the model will repeat it"
+        },
+        {
+          "id": "b",
+          "text": "Putting the right document in the prompt guarantees a correct answer"
+        },
+        {
+          "id": "c",
+          "text": "An index can be edited at question time without retraining the model"
+        },
+        {
+          "id": "d",
+          "text": "A 2,000,000-token corpus fits in Qwen2.5-0.5B-Instruct's 32,768-token window"
+        }
+      ],
+      "answer": [
+        "a",
+        "c"
+      ],
+      "explanation": "The archived-policy run answered 30 days and the hot-swap experiment shows the index can be replaced alone. The 13 of 16 open-book result shows right text does not guarantee a right answer, and the corpus is about 61 times the window."
+    },
+    {
+      "id": "q20",
+      "type": "truefalse",
+      "text": "True or false: according to the lesson, adding retrieval makes the generator faithful to the retrieved text.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Retrieval changes where facts come from, not whether the model reads them correctly. The open-book run still misread three of 16 documents, and Gao et al. and Barnett et al. are cited for the failure modes that remain."
+    }
+  ]
+}
