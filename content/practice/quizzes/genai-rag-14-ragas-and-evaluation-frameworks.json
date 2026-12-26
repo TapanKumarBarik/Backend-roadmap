@@ -1,0 +1,487 @@
+{
+  "title": "GenAI RAG 14: RAGAS and evaluation frameworks",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/09-retrieval-augmented-generation/14-ragas-and-evaluation-frameworks/README.md",
+  "description": "What RAGAS, TruLens and DeepEval metrics compute: faithfulness, context precision and recall, response relevancy, judge calls counted on the real library, a scripted judge and a 0.5B judge, RAGAS context precision against precision@k, model-free metrics matched to hand-computed ones, and a judge-token cost model.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What are the parts of a RAGAS-style metric in this lesson?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A dataset, a leaderboard, a seed and a metric name"
+        },
+        {
+          "id": "b",
+          "text": "A retriever, a chunker, an embedding model and a vector store"
+        },
+        {
+          "id": "c",
+          "text": "A prompt, a judge, a parser and a formula"
+        },
+        {
+          "id": "d",
+          "text": "A tokenizer, an index, a reranker and a threshold"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Each part can fail: the prompt can lead the judge, the judge can be wrong, the output can fail to parse, and the formula may not compute what its name suggests."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How is faithfulness computed?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Supported statements divided by statements in the response, judged against the chunks"
+        },
+        {
+          "id": "b",
+          "text": "Retrieved relevant chunks divided by the relevant chunks that exist in the corpus"
+        },
+        {
+          "id": "c",
+          "text": "The share of the answer words that also appear in the question text itself"
+        },
+        {
+          "id": "d",
+          "text": "Mean cosine similarity between the answer and the retrieved chunks, over all chunks"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The metric first splits the answer into statements, then gets a verdict for each, and divides supported by total."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How many judge calls did the library make per sample for faithfulness, context recall and context precision (chunks = 2)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "3, 3 and 3"
+        },
+        {
+          "id": "b",
+          "text": "2, 2 and 1"
+        },
+        {
+          "id": "c",
+          "text": "1, 1 and 1"
+        },
+        {
+          "id": "d",
+          "text": "2, 1 and 2"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Faithfulness: one call to split and one for verdicts (2). Recall: one call (1). Context precision: one call per retrieved chunk, so 2 for two chunks."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why does going from 5 to 10 retrieved chunks make an evaluation run about 1.69 times as expensive in the lesson's cost model?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Faithfulness makes one judge call per retrieved chunk as well"
+        },
+        {
+          "id": "b",
+          "text": "Only context precision grows with the chunk count: one call per chunk"
+        },
+        {
+          "id": "c",
+          "text": "The price per token doubles for prompts that are longer than a limit"
+        },
+        {
+          "id": "d",
+          "text": "Context recall calls are repeated once for each of the chunks too"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Faithfulness and context recall are single prompts per sample. Context precision tokens double and the others do not, so the total rises by 1.69."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "One relevant chunk is first of five and four irrelevant chunks follow. What do RAGAS context precision and precision@5 give?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.2 and 0.2"
+        },
+        {
+          "id": "b",
+          "text": "1.0 and 0.2"
+        },
+        {
+          "id": "c",
+          "text": "0.2 and 1.0"
+        },
+        {
+          "id": "d",
+          "text": "1.0 and 1.0"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Context precision is the mean of precision@k over the ranks that hold a relevant chunk (here only rank 1, so 1.0); precision@5 is 1/5."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "The same single relevant chunk is last of five. What is RAGAS context precision?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1.0, because the chunk is still retrieved in the list"
+        },
+        {
+          "id": "b",
+          "text": "0.0, because the chunk is outside of the top three"
+        },
+        {
+          "id": "c",
+          "text": "0.5, because only half of the whole list is checked"
+        },
+        {
+          "id": "d",
+          "text": "0.2: the only relevant rank is 5 and precision@5 is 1/5"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The score is the precision at the rank of the relevant chunk, 1/5, so it is sensitive to position and not to how many relevant chunks are missing."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What does RAGAS context precision ignore?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Relevant chunks that were never retrieved at all"
+        },
+        {
+          "id": "b",
+          "text": "The chunks that were judged to be relevant by the judge model"
+        },
+        {
+          "id": "c",
+          "text": "The number of retrieved chunks that are present in the list"
+        },
+        {
+          "id": "d",
+          "text": "The order in which the retrieved chunks were ranked by the retriever"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Its denominator is the number of relevant chunks found, so a list with one relevant chunk first scores 1.0 whether two others are missing or not. Pair it with recall."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "On 300 SciFact queries, NonLLMContextPrecisionWithReference gave 0.6681 and IDBasedContextPrecision gave 0.1680 on the same run. Why do they differ?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The non-LLM variant rounds up to the nearest 0.1"
+        },
+        {
+          "id": "b",
+          "text": "They use different judge models"
+        },
+        {
+          "id": "c",
+          "text": "One is average precision over the relevant hits and the other is precision@5"
+        },
+        {
+          "id": "d",
+          "text": "One of them was run on a different retrieval"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Both are called context precision. The ID-based one equals precision@5 (a query with one relevant abstract can score at most 0.2), the other equals my average precision over the relevant hits."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Response relevancy gives 0.000 when every generated question is flagged noncommittal. What follows?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The embedding model is broken and must be replaced by another"
+        },
+        {
+          "id": "b",
+          "text": "The score is rescaled to 1 in that case, so the user sees no change"
+        },
+        {
+          "id": "c",
+          "text": "An honest \"I don't know\" scores zero here, so abstention needs its own metric"
+        },
+        {
+          "id": "d",
+          "text": "The answer was irrelevant to the question and should be removed"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The code multiplies the mean cosine by 0 when all generated questions are noncommittal. Averaging all metrics into one number would hide it."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "With a Qwen2.5-0.5B judge inside ragas, what happened on the three constructed samples?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Calls parsed; context precision was 0.0 for all, and a 30-day answer scored faithful"
+        },
+        {
+          "id": "b",
+          "text": "The judge refused to answer for lack of a key, as no key was set"
+        },
+        {
+          "id": "c",
+          "text": "Every call failed to parse and all of the scores were NaN values"
+        },
+        {
+          "id": "d",
+          "text": "All scores matched the hand values that were worked out in advance"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "No exception, no NaN, no retries: a wrong score is not announced by an error, which is why a small judge needs calibration."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What was the point of the scripted rule judge in Step 2?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To make the scores look higher than a real judge model would give"
+        },
+        {
+          "id": "b",
+          "text": "To avoid having to write down the formula of the metric at all"
+        },
+        {
+          "id": "c",
+          "text": "To replace a language model judge in production use for good"
+        },
+        {
+          "id": "d",
+          "text": "To run the real prompts, parsers and formulas with deterministic verdicts and no key"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "It is a few lines of string matching, labelled as not a model. It makes the plumbing and the call counts testable."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "The rule judge scored faithfulness 0.5 for \"The free trial lasts 14 days. Cards are not charged during the trial.\" against a chunk saying \"needs no card\". Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The trial length in the first sentence was wrong in the answer"
+        },
+        {
+          "id": "b",
+          "text": "A word-matching judge cannot see that \"needs no card\" supports \"cards are not charged\""
+        },
+        {
+          "id": "c",
+          "text": "The chunk order was wrong, which lowers the faithfulness score"
+        },
+        {
+          "id": "d",
+          "text": "Faithfulness ignores every sentence after the first one in an answer"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The rule is word coverage, and the paraphrase uses different words. A human reading gives 1.0."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "IDBasedContextRecall and NonLLMContextRecall both gave 0.7684 on the SciFact hybrid run. Why do they agree exactly?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Both of them ask a language model for the verdicts on every chunk"
+        },
+        {
+          "id": "b",
+          "text": "The retrieved text is the reference text, so similarity finds what identity finds"
+        },
+        {
+          "id": "c",
+          "text": "Both are hard-coded to the same value in the installed library version"
+        },
+        {
+          "id": "d",
+          "text": "Recall can only take a single value for any given value of the cutoff k"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "In the retrieval test the retrieved chunk and the reference chunk are the same document, so the similarity test and the id test pick the same hits."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does DeepEval's documentation say about the default pass threshold of a metric?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It defaults to 0.9, and a metric passes when the score is below it"
+        },
+        {
+          "id": "b",
+          "text": "There is no threshold at all: the metrics only print their scores"
+        },
+        {
+          "id": "c",
+          "text": "The threshold is fixed in the library and cannot be changed by the user"
+        },
+        {
+          "id": "d",
+          "text": "It defaults to 0.5, and a metric passes when the score is at least that"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "It is settable per metric, and a threshold is a policy: look at the score distribution of answers you consider good and bad before you choose it."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which three checks make the RAG triad in TruLens?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Context relevance, groundedness and answer relevance"
+        },
+        {
+          "id": "b",
+          "text": "Recall, precision and F1"
+        },
+        {
+          "id": "c",
+          "text": "Latency, cost and throughput"
+        },
+        {
+          "id": "d",
+          "text": "Faithfulness, correctness and fluency"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Groundedness is described as splitting the response into claims and looking for evidence for each in the context."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "After an evaluation library upgrade the faithfulness of an unchanged system fell by 0.08. What do you do first?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Delete the old scores so that the trend line is not confusing"
+        },
+        {
+          "id": "b",
+          "text": "Retrain the generator on a larger set of examples at once"
+        },
+        {
+          "id": "c",
+          "text": "Treat it like a judge upgrade: run old and new versions on a labelled set"
+        },
+        {
+          "id": "d",
+          "text": "Lower the threshold of the gate until the evaluation passes again"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Prompts, examples and parsers change between versions. Pin the version, store it with every score, and re-calibrate before comparing across it."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "What should be recorded next to every metric number?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The total size of the corpus that the retrieval index was built from"
+        },
+        {
+          "id": "b",
+          "text": "Only the name of the metric, as it is printed by the framework"
+        },
+        {
+          "id": "c",
+          "text": "The library and version, class name, judge model and prompt version"
+        },
+        {
+          "id": "d",
+          "text": "The date of the last commit of the repository that was used here"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The same name can mean different formulas between libraries and versions, as the two context precision numbers showed."
+    },
+    {
+      "id": "q18",
+      "type": "truefalse",
+      "text": "A model-free metric such as ID-based recall can replace a judge-based faithfulness check.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "ID-based recall measures retrieval by identity. Faithfulness compares the answer's claims with the context and needs a judge or an inference model."
+    }
+  ]
+}
