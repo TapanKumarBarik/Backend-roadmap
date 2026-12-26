@@ -1,0 +1,514 @@
+{
+  "title": "GenAI Models 14: Small language models",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/06-openai-and-the-model-landscape/14-small-language-models/README.md",
+  "description": "What small means in memory and speed, the bandwidth ceiling on decode, embedding share and KV cache of small models, a 67M fine-tuned encoder against a 0.5B zero-shot model on SST-2, calibration, and a two-stage cascade checked on held-out halves.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why is single-token decoding on a CPU usually limited by memory rather than arithmetic?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Attention needs more arithmetic than all the other parts of the model put together"
+        },
+        {
+          "id": "b",
+          "text": "The tokenizer is slower than the forward pass is for a short prompt"
+        },
+        {
+          "id": "c",
+          "text": "The CPU cannot multiply numbers quickly enough to keep up with the memory"
+        },
+        {
+          "id": "d",
+          "text": "Each weight is read once for about two operations"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Each weight is read once per token and used for a multiply and an add, so time is spent waiting for memory. Time per token is about model bytes divided by bandwidth."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "The lesson measured 41.5 GB/s for a matrix-vector product. What ceiling does that give a 988,065,536-byte bf16 model?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 420 tokens per second"
+        },
+        {
+          "id": "b",
+          "text": "About 4 tokens per second"
+        },
+        {
+          "id": "c",
+          "text": "About 21 tokens per second"
+        },
+        {
+          "id": "d",
+          "text": "About 42 tokens per second"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "41.5e9 divided by 988,065,536 is about 42. At float32 (twice the bytes) the ceiling halves to about 21."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "The measured float32 runs reached 37% to 45% of the ceiling. What is the best reading?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Attention and Python overhead take time too"
+        },
+        {
+          "id": "b",
+          "text": "The ceiling was computed wrongly, by a very large factor, from the matrix test"
+        },
+        {
+          "id": "c",
+          "text": "The CPU lost memory bandwidth whenever it ran a language model at all"
+        },
+        {
+          "id": "d",
+          "text": "The models were quantised to 4 bits during loading, so they read fewer bytes"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The ceiling counts only weight reads. Attention, normalisation, sampling and overhead are extra, and other work shared the machine. The ceiling ranks choices and exposes impossible claims."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In the decode table, bytes read per second stayed between 15.4 and 18.6 GB/s as the models grew from 0.50 to 3.10 GB. What does that signature show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Larger models are always limited by arithmetic and never by memory"
+        },
+        {
+          "id": "b",
+          "text": "The GPU took over the work for the largest of the four models"
+        },
+        {
+          "id": "c",
+          "text": "Speed fell about in proportion to the bytes"
+        },
+        {
+          "id": "d",
+          "text": "Decode speed does not depend on the size of the model in any way"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Tokens per second times bytes is nearly constant: 30.9, 12.0, 9.4 and 5.7 tokens per second, which is how a memory-bound loop behaves."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What fraction of Qwen2.5-0.5B's parameters is the embedding table, per the Hub-metadata table?",
+      "options": [
+        {
+          "id": "a",
+          "text": "5.9% of all parameters"
+        },
+        {
+          "id": "b",
+          "text": "2.1% of all parameters"
+        },
+        {
+          "id": "c",
+          "text": "27.6% of all parameters"
+        },
+        {
+          "id": "d",
+          "text": "14.3% of all parameters"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "151,936 x 896 is about 136M of 494M parameters. The 7B sibling's table is 14.3% and SmolLM2-1.7B's is 5.9%, so the share is largest in the smallest models."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why does a tied embedding table still count in full as bytes read per decoded token?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is stored in the KV cache next to the keys and values"
+        },
+        {
+          "id": "b",
+          "text": "It is compressed in memory and costs nothing to read from it"
+        },
+        {
+          "id": "c",
+          "text": "It doubles as the output projection read at each step"
+        },
+        {
+          "id": "d",
+          "text": "It is only read when the vocabulary of the tokenizer is changed"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Tied means one table serves as input embedding and output projection. The output projection multiplies by the whole table for each new token."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Qwen2.5-1.5B needs 28,672 KV-cache bytes per token and SmolLM2-1.7B needs 196,608. Which config difference mostly explains it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Different tokenizer vocabularies"
+        },
+        {
+          "id": "b",
+          "text": "Different training token counts"
+        },
+        {
+          "id": "c",
+          "text": "2 KV heads against 32 KV heads"
+        },
+        {
+          "id": "d",
+          "text": "Different licences"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The cache is 2 x layers x KV heads x head dim x 2 bytes. Qwen has 2 KV heads and SmolLM2-1.7B has 32 (no grouped-query sharing)."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "At an 8,192-token context, how does SmolLM2-1.7B's KV cache compare with its 4-bit weights?",
+      "options": [
+        {
+          "id": "a",
+          "text": "96 MiB of cache against 816 MiB of 4-bit weights, a small share"
+        },
+        {
+          "id": "b",
+          "text": "1,536 MiB of cache, 816 MiB of weights"
+        },
+        {
+          "id": "c",
+          "text": "Both are about 800 MiB, since they have the same parameter count"
+        },
+        {
+          "id": "d",
+          "text": "Equal, because the cache is a copy of the weights kept for speed"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "196,608 bytes x 8,192 tokens is 1,536 MiB, which is 1.88 times the 4-bit weights. Parameter count alone would not predict that."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "On the 872 SST-2 validation reviews, how did the 67M DistilBERT and the 494M Qwen2.5-0.5B-Instruct compare?",
+      "options": [
+        {
+          "id": "a",
+          "text": "70% for DistilBERT and 92% for Qwen, a large gap in favour of the LLM"
+        },
+        {
+          "id": "b",
+          "text": "99% for DistilBERT and 60% for Qwen, a large gap in favour of the encoder"
+        },
+        {
+          "id": "c",
+          "text": "91.1% and 92.0% respectively"
+        },
+        {
+          "id": "d",
+          "text": "Both models scored exactly 85% on the 872 reviews of the set"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "DistilBERT (fine-tuned for the task) scored 91.1% in 11 seconds, Qwen scored 92.0% zero-shot in 373 seconds. A narrow model can match a general one on its own task."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is the main catch of the DistilBERT result?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is built for one task only"
+        },
+        {
+          "id": "b",
+          "text": "It is not allowed to be fine-tuned under the licence it ships with"
+        },
+        {
+          "id": "c",
+          "text": "It cannot run on a CPU at all, so a GPU was required for the test"
+        },
+        {
+          "id": "d",
+          "text": "It needs a GPU to produce the probabilities that the cascade uses"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The comparison is on the task's own validation set. The encoder has a two-label classification head, while the LLM can do many tasks with a prompt."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How did the lesson get a confidence from Qwen without free-form generation?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Asked the model to rate its own certainty on a scale from 0 to 100"
+        },
+        {
+          "id": "b",
+          "text": "Compared the logits of two single-token answers"
+        },
+        {
+          "id": "c",
+          "text": "Counted how many words the model wrote in its free-form answer"
+        },
+        {
+          "id": "d",
+          "text": "Ran the model twice with sampling and compared the two answers"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A two-way softmax over the logits of two one-token answers gives the answer and its confidence in one forward pass."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In the confidence table, which DistilBERT bin was the most accurate?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.70 to 0.90: 95% of 26 reviews"
+        },
+        {
+          "id": "b",
+          "text": "Every bin was within one point of the others"
+        },
+        {
+          "id": "c",
+          "text": "0.90 to 0.99: 98% of 96 reviews"
+        },
+        {
+          "id": "d",
+          "text": "Above 0.999: 98.5% of 536 reviews"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Accuracy was 57.7% at 0.7 to 0.9 and 67.7% at 0.9 to 0.99, so confidence is informative at the extremes and not in the middle."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What did escalating the 15.6% of reviews below confidence 0.99 achieve?",
+      "options": [
+        {
+          "id": "a",
+          "text": "91.1% accuracy with no extra cost compared with the small model"
+        },
+        {
+          "id": "b",
+          "text": "92.9% at 0.079 s per review, against 92.0% at 0.428 s"
+        },
+        {
+          "id": "c",
+          "text": "Perfect accuracy on the set, at the full cost of using the large model"
+        },
+        {
+          "id": "d",
+          "text": "The same cost per review as always using Qwen, with higher accuracy"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "That is 5.4 times cheaper per review with accuracy no lower on the full set."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Random escalation of the same 15.6% gave 91.2%. What does that comparison show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The confidence selects reviews where escalation helps"
+        },
+        {
+          "id": "b",
+          "text": "Random escalation is better than confidence"
+        },
+        {
+          "id": "c",
+          "text": "The threshold is too low"
+        },
+        {
+          "id": "d",
+          "text": "The large model is useless"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Escalating by confidence gave 92.9%, so the small model's uncertainty points at the reviews that benefit from the second model."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "The cascade beat Qwen alone by 1.8 points on the first 436 reviews and tied it on the last 436. What should you conclude?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The threshold should simply be raised to 1.0 for every future deployment"
+        },
+        {
+          "id": "b",
+          "text": "The labels were wrong in the second half, so that half should be dropped"
+        },
+        {
+          "id": "c",
+          "text": "The cascade is always worse than the large model on every half of a data set"
+        },
+        {
+          "id": "d",
+          "text": "The threshold was fitted on these data, so only the saving carried over"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The threshold of 0.99 was chosen by looking at the same reviews. Pick it on one set and report on another."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "DistilBERT was wrong on 8 of 872 reviews with confidence above 0.999. What does this say about confidence filters?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They catch every error once the threshold is made high enough"
+        },
+        {
+          "id": "b",
+          "text": "They fail only in the cases where the large model is also wrong"
+        },
+        {
+          "id": "c",
+          "text": "They only ever fail on reviews whose true label is positive"
+        },
+        {
+          "id": "d",
+          "text": "They cannot catch confident errors at any threshold"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Those answers are kept by construction. If confident errors are costly, add a check that does not share the model's blind spot, such as a second model's disagreement."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "In the constructed toy, the overconfident small model gave 0.825 accuracy at 61% escalation where the calibrated one gave 0.926. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It escalated fewer requests than the calibrated model did at the same threshold"
+        },
+        {
+          "id": "b",
+          "text": "It claimed 0.95 but was right about 66% of the time"
+        },
+        {
+          "id": "c",
+          "text": "The large model happened to be weaker in that particular run of the toy"
+        },
+        {
+          "id": "d",
+          "text": "It was more expensive per request than the calibrated model was"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Escalation shares were identical. The difference is that kept answers were wrong more often than their stated confidence implied."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "In the toy with uniform confidence, getting within one point of the large model's accuracy cost 9.07 of the large model's 10 units. Why so little saving?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The threshold had been set below 0.5, where nothing is escalated"
+        },
+        {
+          "id": "b",
+          "text": "The small model cost almost as much as the large model per request"
+        },
+        {
+          "id": "c",
+          "text": "The cost formula does not apply when confidence is spread out evenly"
+        },
+        {
+          "id": "d",
+          "text": "Most requests were uncertain, so most escalated"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A cascade saves where most requests are confident. With confidence spread evenly from 0.5 to 1, most are not."
+    },
+    {
+      "id": "q19",
+      "type": "truefalse",
+      "text": "True or false: because a 67M model matched a 0.5B model on SST-2, the 0.5B model is not needed for other tasks.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "False. The encoder was fine-tuned for sentiment and has a two-label head. The 0.5B model can be prompted for many tasks, so the match holds only for that task."
+    }
+  ]
+}
