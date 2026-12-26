@@ -1,0 +1,433 @@
+{
+  "title": "GenAI RAG 17: Capstone project",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/09-retrieval-augmented-generation/17-capstone-project/README.md",
+  "description": "Building a small RAG answerer and its ship gate: rules with thresholds, a development set apart from the gate set, a waiver, a failing starter and a passing reference, ten mutants caught 8 then 10, a tau sweep, the gate as a CI step, and the same gate rejecting a 0.5B generator.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "According to the golden rule, when is a RAG system ready to ship?",
+      "options": [
+        {
+          "id": "a",
+          "text": "When the model's average answer length matches the documents"
+        },
+        {
+          "id": "b",
+          "text": "When the demo answers the five questions the team tried first in a meeting"
+        },
+        {
+          "id": "c",
+          "text": "When a written gate passes and rejects broken versions"
+        },
+        {
+          "id": "d",
+          "text": "When the retrieval recall at k is above 0.9 on the training set"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The gate is only informative if you have seen it fail something. A gate that passes the system and also passes broken variants proves little."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is a mutant in this lesson?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A deliberately broken variant that the gate must reject"
+        },
+        {
+          "id": "b",
+          "text": "A user question that was rewritten by the retriever before search"
+        },
+        {
+          "id": "c",
+          "text": "A chunk that appears twice in the index after the job is run again"
+        },
+        {
+          "id": "d",
+          "text": "A document that has been changed in place after indexing was done"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Each mutant is a one-line change of configuration, such as k = 1, no citations or no abstention. A mutant that passes shows a hole in the gate."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "The first version of the gate caught 8 of 10 mutants. What did the two survivors teach?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The reference system was wrong and had to be rebuilt from the beginning"
+        },
+        {
+          "id": "b",
+          "text": "Mutation testing does not work for retrieval systems of any kind or size"
+        },
+        {
+          "id": "c",
+          "text": "The mutants were too weak and should be removed from the table of mutants"
+        },
+        {
+          "id": "d",
+          "text": "The gate had holes: no question needed the title, and padding passed containment"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The fixes were two added questions and a precision rule. After that the gate caught all 10."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why were four development questions kept apart from the nineteen gate questions?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The development questions were too hard for the gate to be run on"
+        },
+        {
+          "id": "b",
+          "text": "To choose the abstention threshold apart from the judging questions"
+        },
+        {
+          "id": "c",
+          "text": "Because the gate needs an even number of questions in total to compute rates"
+        },
+        {
+          "id": "d",
+          "text": "To give the retriever extra training examples before the gate is run"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A threshold chosen on the judging questions would make the verdict a tuning result. The development coverages were 0.27 and 1.00 answerable and 0.25 and 0.17 unanswerable."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How was tau = 0.26 chosen?",
+      "options": [
+        {
+          "id": "a",
+          "text": "From a hosted model's documentation, as its recommended default value"
+        },
+        {
+          "id": "b",
+          "text": "The midpoint of the dev-set gap: 0.25 unanswerable, 0.27 answerable"
+        },
+        {
+          "id": "c",
+          "text": "By raising it until the gate set showed no false abstentions at all"
+        },
+        {
+          "id": "d",
+          "text": "As the average coverage over all nineteen of the gate questions put together"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The gap on the dev set was only 0.02, which is why the lesson calls the value fragile and checks it with a sweep."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What did the tau sweep on the gate set show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The gate shipped only at exactly 0.26 and nowhere else"
+        },
+        {
+          "id": "b",
+          "text": "The gate failed for every value, because of the waived question"
+        },
+        {
+          "id": "c",
+          "text": "The gate shipped for every value between 0 and 0.60"
+        },
+        {
+          "id": "d",
+          "text": "The gate shipped from about 0.20 to 0.35 and failed outside it"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Low values fail the abstention rule and values from 0.40 up refuse answerable questions. The 0.15-wide band is partly the luck of 19 questions."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why does the gate include a precision rule on top of correctness?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Containment lets an answer that returns too much text still pass"
+        },
+        {
+          "id": "b",
+          "text": "Because precision is the same thing as recall at k in this lesson"
+        },
+        {
+          "id": "c",
+          "text": "Because the citations rule fails when the answers are very short ones"
+        },
+        {
+          "id": "d",
+          "text": "Because the precision rule makes the gate run a good deal faster"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The starter passed 13 of 16 answers with only 0.49 of its sentences holding a gold fact. Padding hides behind containment."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is a waiver in the gate?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A threshold that was lowered until the reference passed the gate"
+        },
+        {
+          "id": "b",
+          "text": "A rule that is switched off for every question in the gate set"
+        },
+        {
+          "id": "c",
+          "text": "A known gap with a reason, excluded from one rule and printed each run"
+        },
+        {
+          "id": "d",
+          "text": "A question that was removed from the gate set because it was too hard"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The near-miss question (Enterprise price) scores 0.59 on coverage and no lexical threshold separates it. The report prints it so it is not forgotten."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does the reference do on the waived question \"How much does the Enterprise plan cost per month?\"",
+      "options": [
+        {
+          "id": "a",
+          "text": "It fails to retrieve any document at all and returns nothing"
+        },
+        {
+          "id": "b",
+          "text": "It abstains, which is what the gate requires of it here"
+        },
+        {
+          "id": "c",
+          "text": "It answers with true sentences about Pro and Enterprise that do not answer it"
+        },
+        {
+          "id": "d",
+          "text": "It invents a price that is not in the corpus"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The extractive answerer cannot invent text. It returned two true sentences that do not answer the question."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What did Qwen2.5-0.5B do with the same question under the same gate?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It said \"120 dollars per month\", a number in no document"
+        },
+        {
+          "id": "b",
+          "text": "It refused every question in the set"
+        },
+        {
+          "id": "c",
+          "text": "It abstained correctly"
+        },
+        {
+          "id": "d",
+          "text": "It returned the same two sentences as the reference system did"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A generator can invent a fact, which the extractive reference cannot. This is why the gate must run on the system that will ship."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Qwen scored 12 of 16 on correctness. After reading the replies, what was the honest conclusion?",
+      "options": [
+        {
+          "id": "a",
+          "text": "All four misses were metric errors, so the model passed the gate"
+        },
+        {
+          "id": "b",
+          "text": "The model was right on 16 of 16 and the gate was wrong"
+        },
+        {
+          "id": "c",
+          "text": "The count was meaningless, so the gate should be ignored for generators"
+        },
+        {
+          "id": "d",
+          "text": "Two misses were the metric's, so 14 of 16 (0.875), still under the bar"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "\"The Enterprise plan has single sign-on.\" and \"5\" were right in other words. The sandbox reply (30 days) and the Pro limit (6000) were real errors."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "The gate runs in CI as a script with an exit code. What does the no-citations mutant show about its behaviour?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It fails every rule at once, which makes the message hard to read"
+        },
+        {
+          "id": "b",
+          "text": "It fails exactly the citation rule and passes the other six"
+        },
+        {
+          "id": "c",
+          "text": "It passes, because citations are optional in the spec"
+        },
+        {
+          "id": "d",
+          "text": "It exits with code 0 but prints a warning"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A small regression should fail only the rule it affects. The message then names which one."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "A teammate proposes changing the correctness threshold from 0.90 to 0.85 so that today's release passes. What do you do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Accept: thresholds are guidelines"
+        },
+        {
+          "id": "b",
+          "text": "Read the failures first: real or metric misses; then fix, waive or record an exception"
+        },
+        {
+          "id": "c",
+          "text": "Raise the threshold to 0.95 so that the gate stays strict for later"
+        },
+        {
+          "id": "d",
+          "text": "Delete the two questions that fail from the gate set and run it again"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Moving a threshold to match a result removes the gate's value, and the history of the change should be visible."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "After a launch, users report wrong answers about a new product area and the gate still passes. What is the first thing to check?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Whether the BM25 parameters were set to their defaults"
+        },
+        {
+          "id": "b",
+          "text": "Whether the CI runner has the same Python version as production"
+        },
+        {
+          "id": "c",
+          "text": "Whether the abstention threshold is a round number"
+        },
+        {
+          "id": "d",
+          "text": "Whether the gate set covers that product area"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A gate speaks only for its questions. Each production failure should leave a question behind, with the document that holds the answer."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "The k = 2 mutant of the reference passed the gate. What does that tell you?",
+      "options": [
+        {
+          "id": "a",
+          "text": "No gate question needs a third result, so k = 2 passes"
+        },
+        {
+          "id": "b",
+          "text": "The gate is broken and should be thrown away and rewritten"
+        },
+        {
+          "id": "c",
+          "text": "Mutation testing is not meaningful for a parameter like k"
+        },
+        {
+          "id": "d",
+          "text": "The reference was already using k = 2"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Whether it matters depends on the system. If a third result matters in production, add a question whose gold sentence ranks third."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "A gate that passes the reference system is enough evidence that the gate works.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "A gate also has to fail broken variants. A mutant that passes shows a hole in the gate."
+    }
+  ]
+}
