@@ -1,0 +1,514 @@
+{
+  "title": "GenAI RAG 12: Evaluating retrieval quality",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/09-retrieval-augmented-generation/12-evaluating-retrieval-quality/README.md",
+  "description": "Scoring a retriever on its own: hit rate, recall, precision, MRR, average precision and nDCG by hand, three DCG conventions, BM25 and embedding models on BEIR SciFact with paired bootstrap intervals, slices, the recall ceiling, an oracle ordering, and why a benchmark built from the documents lies.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why should the retriever be scored on its own before the generated answers are read?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Retrieval metrics are cheaper because they never need a language model, so they replace answer review"
+        },
+        {
+          "id": "b",
+          "text": "The generator is deterministic, so only the retriever can vary between runs of the system"
+        },
+        {
+          "id": "c",
+          "text": "A fluent generator can hide a weak retriever, or be blamed for evidence never fetched"
+        },
+        {
+          "id": "d",
+          "text": "Generated answers cannot be compared with each other, only retrieved lists can be compared"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The two halves fail differently. Scoring ranked lists against judgements separates a retrieval miss from a generation failure."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the worked example, runs A (d4, d9, d1, ...) and B (d1, d9, d4, ...) have the same hit rate, recall@3, precision@3, reciprocal rank and average precision@3. Which metric separates them?",
+      "options": [
+        {
+          "id": "a",
+          "text": "nDCG@3, because it reads the grades: B puts the grade-3 document first"
+        },
+        {
+          "id": "b",
+          "text": "Recall@3, because B's recall at 3 is higher than the recall of A"
+        },
+        {
+          "id": "c",
+          "text": "Reciprocal rank, because the first hit is at rank 1 in B and at rank 3 in A"
+        },
+        {
+          "id": "d",
+          "text": "MAP, because B retrieves more relevant documents than A does in its top 3"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Both lists contain two relevant documents at ranks 1 and 3, so the binary metrics tie. nDCG@3 is 0.692 for A and 0.905 for B because grade 3 is worth more than grade 2."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "A query has 4 relevant documents. The top 5 contain 2 of them. What are recall@5 and precision@5?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Recall 0.5 and precision 0.5"
+        },
+        {
+          "id": "b",
+          "text": "Recall 0.4 and precision 0.4"
+        },
+        {
+          "id": "c",
+          "text": "Recall 0.4 and precision 0.5"
+        },
+        {
+          "id": "d",
+          "text": "Recall 0.5 and precision 0.4"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Recall divides by the 4 relevant documents (2/4 = 0.5); precision divides by the 5 slots (2/5 = 0.4)."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A query has exactly one relevant document and k = 5. What is the highest precision@5 any retriever can score?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.5, because half of the five slots can hold evidence at most"
+        },
+        {
+          "id": "b",
+          "text": "0.2, because four of the five slots must hold other documents"
+        },
+        {
+          "id": "c",
+          "text": "It depends on the recall, so no maximum can be given"
+        },
+        {
+          "id": "d",
+          "text": "1.0, if the single relevant document is ranked first in the list"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "With one relevant document the best case is 1/5 = 0.2, which is why precision@k is a poor headline number when queries have a single answer."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "The first relevant document for a query is at rank 4 and k = 10. What is its reciprocal rank?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.4"
+        },
+        {
+          "id": "b",
+          "text": "0.25"
+        },
+        {
+          "id": "c",
+          "text": "4"
+        },
+        {
+          "id": "d",
+          "text": "0.1"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Reciprocal rank is 1 divided by the rank of the first relevant document: 1/4 = 0.25. It ignores anything after the first hit."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which statement about DCG conventions is true, according to the lesson?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The exponential gain 2^grade - 1 is the definition given in the 2002 paper"
+        },
+        {
+          "id": "b",
+          "text": "The conventions differ only when the judgements are binary"
+        },
+        {
+          "id": "c",
+          "text": "All libraries compute nDCG identically, so numbers can be compared across tools"
+        },
+        {
+          "id": "d",
+          "text": "The 2002 paper defines the gain as the grade, trec_eval and scikit-learn discount by log2(rank+1), many libraries use 2^grade - 1"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "On the toy query run A scored 0.691, 0.735 or 0.692 depending on the convention. With binary grades the gains 1 and 2^1 - 1 coincide, so the conventions then agree."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "On SciFact every judged pair has grade 1. What follows for the choice of metric?",
+      "options": [
+        {
+          "id": "a",
+          "text": "nDCG adds little over MAP, since no grades separate the documents"
+        },
+        {
+          "id": "b",
+          "text": "nDCG is more informative than MAP here because it uses the grades of the documents"
+        },
+        {
+          "id": "c",
+          "text": "nDCG cannot be computed at all when every document has the same grade"
+        },
+        {
+          "id": "d",
+          "text": "Grades are not needed for hit rate, so hit rate is the only valid metric to report"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "With binary labels nDCG still discounts by rank, but the grade-reading advantage is unused. 277 of 300 queries also have a single relevant abstract."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "The paired bootstrap interval for hybrid minus BM25 nDCG@10 was +0.055 with an interval of +0.031 to +0.078. What does that mean?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The result proves that hybrid will also be better on production traffic"
+        },
+        {
+          "id": "b",
+          "text": "The difference could still be zero, because the single-system intervals overlap each other"
+        },
+        {
+          "id": "c",
+          "text": "The interval excludes 0, and hybrid won on 71 queries and lost on 28"
+        },
+        {
+          "id": "d",
+          "text": "Hybrid is better than BM25 on every one of the 300 test queries"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A paired interval compares the systems query by query. It speaks about queries like these 300, not about other traffic."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Hybrid minus BGE on nDCG@10 was +0.001 with interval -0.029 to +0.030, and hybrid had recall@50 of 0.947 against BGE's 0.928. What is a sound conclusion?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The bootstrap failed, because an interval that includes both signs is invalid"
+        },
+        {
+          "id": "b",
+          "text": "Hybrid is worse, because the point estimate of the difference is positive but tiny"
+        },
+        {
+          "id": "c",
+          "text": "No nDCG@10 difference is shown; a reason to keep fusion is its recall at depth"
+        },
+        {
+          "id": "d",
+          "text": "BGE should be removed from the hybrid because it adds nothing at all to the score"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The interval includes 0, so the data do not separate them on nDCG@10. The recall ceiling is a different property, measured by recall@50."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "About how many queries are needed to halve the width of a confidence interval on a mean?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Four times as many"
+        },
+        {
+          "id": "b",
+          "text": "Ten times as many"
+        },
+        {
+          "id": "c",
+          "text": "The same number, with a different seed"
+        },
+        {
+          "id": "d",
+          "text": "Twice as many"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The standard error shrinks with the square root of the number of queries, so halving it needs four times as many."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "A new embedding model raises overall nDCG@10 from 0.68 to 0.70 but support reports worse part-number searches. What should you check first?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Whether the generator prompt mentions part numbers anywhere in its instructions"
+        },
+        {
+          "id": "b",
+          "text": "Whether BM25 can be removed from the fusion to simplify the system after all"
+        },
+        {
+          "id": "c",
+          "text": "Whether the average is above 0.70, since the model was already chosen on it"
+        },
+        {
+          "id": "d",
+          "text": "Whether the evaluation set has enough part-number queries in a slice, and its paired interval"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A slice of 45 queries had a 95% interval about 0.2 wide on SciFact; a handful of queries cannot protect a slice."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In the constructed slice gate, prose queries rose from 0.750 to 0.900 and SKU queries fell from 0.900 to 0.400. What happened to the overall hit rate, and what does the gate do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It fell by 0.5 and the gate fails"
+        },
+        {
+          "id": "b",
+          "text": "It rose from 0.780 to 0.800 and the gate fails on the SKU slice"
+        },
+        {
+          "id": "c",
+          "text": "It stayed at 0.780 and the gate passes"
+        },
+        {
+          "id": "d",
+          "text": "It rose from 0.780 to 0.800 and the gate passes because the mean improved"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The slices have 80 and 20 queries, so the average moves by only +0.020. The rule 'no slice may drop more than 0.03' blocks the change."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "The hybrid top 50 had recall@50 of 0.947. An oracle that orders those 50 perfectly scored nDCG@10 0.948, against 0.707 as retrieved. What does the gap tell you?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The oracle shows that the reranker used in the lesson is useless on this data"
+        },
+        {
+          "id": "b",
+          "text": "The candidates hold almost everything; about 0.24 of nDCG@10 is ordering headroom"
+        },
+        {
+          "id": "c",
+          "text": "nDCG@10 can never exceed recall@50, so the gap is a measurement error"
+        },
+        {
+          "id": "d",
+          "text": "Stage 1 is the problem, because the oracle shows that the candidates are bad"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The oracle uses the same 50 candidates, so the gap is about ordering within them. The 15 of 300 queries with nothing relevant in the top 50 are what only Stage 1 can fix."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why did reranking with the MS MARCO cross-encoder not help on SciFact in this lesson (0.692 against 0.707)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Recall@10 fell sharply, which pulled nDCG@10 down with it"
+        },
+        {
+          "id": "b",
+          "text": "A cross-encoder can never improve on the ranking of a hybrid run"
+        },
+        {
+          "id": "c",
+          "text": "The lesson shows that the reranker model file was broken or loaded wrongly"
+        },
+        {
+          "id": "d",
+          "text": "It was trained on web passages; 0.015 is inside the noise, so measure on your queries"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Recall@10 was about the same (0.822 against 0.817). The lesson reads the result as no gain on this data and not as a defect."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "BM25 was scored with the real claims (hit rate@5 0.757) and with the first sentence of each relevant abstract as the query. What did the second score show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1.000, because the query's words are the document's own words"
+        },
+        {
+          "id": "b",
+          "text": "0.0, because a query that leaks the answer is rejected by the retriever"
+        },
+        {
+          "id": "c",
+          "text": "0.757 again, because the retriever and the documents are unchanged by the new queries"
+        },
+        {
+          "id": "d",
+          "text": "About 0.9, a modest gain from queries that are somewhat longer than before"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A benchmark whose questions are copied from the documents is nearly solved before any tuning, so it leaves no signal."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What does a metric do with a document that annotators never judged?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Asks the retriever to retry"
+        },
+        {
+          "id": "b",
+          "text": "Ignores it"
+        },
+        {
+          "id": "c",
+          "text": "Treats it as not relevant"
+        },
+        {
+          "id": "d",
+          "text": "Treats it as relevant with grade 1"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Unjudged documents count as grade 0, so a retriever that finds a good unjudged document is penalised."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "The scores were checked against pytrec_eval. Why is that check worth five lines of code?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It removes the need for relevance judgements when the run is long enough"
+        },
+        {
+          "id": "b",
+          "text": "It makes the bootstrap intervals narrower by averaging two implementations"
+        },
+        {
+          "id": "c",
+          "text": "It catches silent errors in the discount, the ties or the cutoff"
+        },
+        {
+          "id": "d",
+          "text": "It makes the metric code run faster on large runs by moving the work into C"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Mine and trec_eval agreed to six decimals for nDCG@10 and recall@100, and running the toy query through each library reveals its DCG convention."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "Offline hit rate@5 is 0.95 and a hand-labelled sample of real queries gives 0.60. What is the most likely cause?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The offline queries are easier than real ones, for instance written from the passages"
+        },
+        {
+          "id": "b",
+          "text": "The metric was computed at the wrong k, which only affects the offline run"
+        },
+        {
+          "id": "c",
+          "text": "The language model is non-deterministic, so each evaluation run differs"
+        },
+        {
+          "id": "d",
+          "text": "BM25 uses a different tokenizer in the offline run than in production"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Compare offline and real queries for length, vocabulary overlap with the relevant document and the share with an answer in the corpus."
+    },
+    {
+      "id": "q19",
+      "type": "truefalse",
+      "text": "A reranker can recover a relevant document that Stage 1 did not put in its candidate list.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "A reranker only reorders the candidates it receives. Recall at the candidate depth is the ceiling."
+    }
+  ]
+}
