@@ -177,7 +177,7 @@ The last line of the output is the caveat to keep: the bare run hit the cap on 5
 
 ## 5. Practical CLI Workflows: Measuring Each Part
 
-These ran on this machine (CPU only, 4 threads) on 2026-12-26 with Python 3.13, `torch` 2.16.0 (CPU build) and `transformers` 5.27.1, model Qwen2.5-0.5B-Instruct in 32-bit floats, greedy decoding unless noted. The programs need `torch`, `transformers` and the checkpoint, so they are plain blocks. The 36 tickets are constructed for this lesson (8 per category and 12 that fit none), so the numbers measure this model on this set and nothing wider.
+These ran on this machine (CPU only, 4 threads) on 2026-12-26 with Python 3.13, `torch` 2.16.0 (CPU build) and `transformers` 5.27.1, model Qwen2.5-0.5B-Instruct in 32-bit floats, greedy decoding unless noted (greedy here keeps the repetition penalty of 1.1 that the instruct checkpoint ships in its `generation_config.json`; Lesson 04 shows such a default can move a score). The programs need `torch`, `transformers` and the checkpoint, so they are plain blocks. The 36 tickets are constructed for this lesson (8 per category and 12 that fit none), so the numbers measure this model on this set and nothing wider.
 
 ### Step 1: the ticket set
 

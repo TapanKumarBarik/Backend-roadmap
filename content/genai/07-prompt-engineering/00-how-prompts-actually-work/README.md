@@ -284,7 +284,7 @@ The three generations differ in kind, and the differences are the lesson.
 
 The last line of the output is a separate check: a conversation with only a user message "Hi" came out with a system turn the caller never wrote ("You are Qwen, created by Alibaba Cloud. You are a helpful assistant."). That default is part of this model's template, so it is part of every prompt sent through it.
 
-One run, greedy, one prompt: this shows the kinds of behaviour, it does not measure how often each happens. Lesson 02 is where measured rates over many prompts start.
+One run, greedy, one prompt (for the instruct model "greedy" means `do_sample=False` with the repetition penalty of 1.1 that its `generation_config.json` ships and that was not changed; the base model ships none; Lesson 04 measures how much such a default can move a score): this shows the kinds of behaviour, it does not measure how often each happens. Lesson 02 is where measured rates over many prompts start.
 
 ### Step 2: a prompt moves probabilities, it does not run rules
 
