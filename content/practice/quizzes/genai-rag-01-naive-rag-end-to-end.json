@@ -1,0 +1,515 @@
+{
+  "title": "GenAI RAG 01: Naive RAG end to end",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/09-retrieval-augmented-generation/01-naive-rag-end-to-end/README.md",
+  "description": "The load, split, embed, search, prompt and answer loop; chunk and byte arithmetic; document-level against answer-bearing hit rates; window sweep; identifiers the embedding cannot separate; stale documents, duplicates and off-topic questions measured with MiniLM and Qwen2.5-0.5B.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the order of the offline path of naive RAG?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Embed, load, store, split"
+        },
+        {
+          "id": "b",
+          "text": "Load, split, embed, store"
+        },
+        {
+          "id": "c",
+          "text": "Split, load, store, embed"
+        },
+        {
+          "id": "d",
+          "text": "Load, embed, split, store"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Documents are loaded into plain text, split into chunks, each chunk is embedded, and vectors, text and source ids are stored. A chunk cannot be embedded before it exists, so split comes before embed."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why must the question be embedded with the same model that embedded the chunks?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because the index software refuses queries that come from a different vendor's models"
+        },
+        {
+          "id": "b",
+          "text": "Because a different model would always produce longer vectors than the index stores"
+        },
+        {
+          "id": "c",
+          "text": "Because the question and the chunks need the same tokenizer when the prompt is built"
+        },
+        {
+          "id": "d",
+          "text": "Because both sets of vectors must live in one space to be comparable"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Each embedding model defines its own space. Cosine between vectors from different models is not meaningful, even when the dimensions match."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "14 documents of 671 words are split into windows of 40 words with an overlap of 8. How many chunks result, and how many words are stored?",
+      "options": [
+        {
+          "id": "a",
+          "text": "25 chunks and 759 words"
+        },
+        {
+          "id": "b",
+          "text": "21 chunks and 671 words"
+        },
+        {
+          "id": "c",
+          "text": "25 chunks and 671 words"
+        },
+        {
+          "id": "d",
+          "text": "28 chunks and 951 words"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Each document gives ceil((L - 8) / 32) chunks, 25 in all, and the overlap repeats 8 words per boundary, so 759 words are stored. 671 words is the no-overlap figure and 28 chunks and 951 words is an overlap of 20."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "The MiniLM model card says input longer than 256 word pieces is truncated. What does that mean for a chunk of 400 words?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The model embeds the chunk in two passes and averages the two vectors"
+        },
+        {
+          "id": "b",
+          "text": "The model raises an error and the whole chunk is skipped by the loader"
+        },
+        {
+          "id": "c",
+          "text": "Only its first 256 word pieces shape the vector"
+        },
+        {
+          "id": "d",
+          "text": "The model embeds the last 256 word pieces and drops the beginning"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The lesson states this as a hard constraint on the chunker: the text beyond the limit is cut off by default, however well the chunk reads to a person."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "25 chunks are embedded by a 384-dimension model into float32 vectors. How large is the matrix?",
+      "options": [
+        {
+          "id": "a",
+          "text": "9,600 bytes"
+        },
+        {
+          "id": "b",
+          "text": "76,800 bytes"
+        },
+        {
+          "id": "c",
+          "text": "153,600 bytes"
+        },
+        {
+          "id": "d",
+          "text": "38,400 bytes"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "25 x 384 x 4 bytes = 38,400. At one million chunks the raw vectors alone would be 1,536,000,000 bytes, about 1.43 GiB, before any search structure."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "The gold document was at rank 1 for 15 of 16 questions, but an answer-bearing chunk at rank 1 for only 12. What does that show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A document-level hit rate can overstate retrieval quality"
+        },
+        {
+          "id": "b",
+          "text": "The embedding model is not able to tell the documents apart at all"
+        },
+        {
+          "id": "c",
+          "text": "The questions were badly written and ought to be replaced by better ones"
+        },
+        {
+          "id": "d",
+          "text": "Chunks must always be larger than the whole documents they come from"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The right file came back but its top chunk did not contain the answer for four questions. The lesson uses both measures for that reason."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In the window sweep, answer-chunk hits at rank 1 were 6 of 16 for 10-word windows and 15 of 16 for whole documents. What is the safe reading?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Whole documents are always the best chunk size for any corpus of any size"
+        },
+        {
+          "id": "b",
+          "text": "Tiny windows cut an answer from its subject, here on 48-word documents"
+        },
+        {
+          "id": "c",
+          "text": "The embedding model works poorly on short texts of every kind and length"
+        },
+        {
+          "id": "d",
+          "text": "The result proves that a window of 40 words is the optimal choice for RAG"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The corpus is tiny, so windows of 80 words or more are nearly whole documents. The lesson says not to rank sizes from 16 questions, and not to read the last rows as a general recommendation."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "For the SKU-ENT-2026 question, which chunk scored higher with MiniLM and by how much?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The SKU-ENT-2026 line, by 0.2"
+        },
+        {
+          "id": "b",
+          "text": "The Starter plan line, by 0.05"
+        },
+        {
+          "id": "c",
+          "text": "The SKU-ENT-2025 line, by 0.0003"
+        },
+        {
+          "id": "d",
+          "text": "They scored exactly the same to four decimals"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The scores were 0.7969 for SKU-ENT-2025 and 0.7966 for SKU-ENT-2026. A general embedding model treats 2025 against 2026 as a small change, which is the case for hybrid search with keywords."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "The refund question returned the archived policy at 0.749 and the current one at 0.695. What is the right repair?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Add a sentence to the prompt saying which of the two policies is the newer one"
+        },
+        {
+          "id": "b",
+          "text": "Raise k until the current policy finally appears somewhere in the results"
+        },
+        {
+          "id": "c",
+          "text": "Re-embed the archived policy with a larger window so that it scores lower"
+        },
+        {
+          "id": "d",
+          "text": "Filter or delete by status so archived text is not searchable"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The index is a database, and anything in it is searchable. The lesson says not to rely on the prompt to tell the model which document is current, and adds the question to the test set."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Three off-topic questions scored 0.094 to 0.184, and the lowest answerable question scored 0.443. What conclusion does the lesson allow?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A floor of 0.3 is the correct choice for any embedding model and any corpus"
+        },
+        {
+          "id": "b",
+          "text": "A floor of about 0.2 to 0.4 would have split them here, and only here"
+        },
+        {
+          "id": "c",
+          "text": "Every question that scores below 0.443 can never be answered by this corpus"
+        },
+        {
+          "id": "d",
+          "text": "Off-topic questions will always score under 0.2 with cosine similarity scores"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The statement covers 3 off-topic and 16 on-topic questions and one model. A different model has a different score scale, and an on-topic question about a missing fact can score high."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Accuracy with the real generator was 11, 13 and 14 of 16 at k = 1, 3 and 6. What else changed with k?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The mean prompt grew from 110 to 211 to 367 tokens"
+        },
+        {
+          "id": "b",
+          "text": "The embedding time per question tripled with each step"
+        },
+        {
+          "id": "c",
+          "text": "The number of chunks in the index grew with k"
+        },
+        {
+          "id": "d",
+          "text": "The answers got shorter as more context was added"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Prompt tokens went from a mean of 110 at k = 1 to 211 at k = 3 and 367 at k = 6. The lesson calls a larger k a trade, not a cure: it fixed three questions and broke one."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "At k = 3 the refund question failed again. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The gold document was not retrieved at all by the search in that run of the loop"
+        },
+        {
+          "id": "b",
+          "text": "The prompt had grown beyond the model's 32,768-token window and was cut"
+        },
+        {
+          "id": "c",
+          "text": "The archived and draft policies sat next to the current one, and the model mixed them"
+        },
+        {
+          "id": "d",
+          "text": "The generator refused to answer because the prompt contained a draft document"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The retrieved documents were refunds_archive.md, refunds.md and billing_v1_DRAFT.md. The model built a confused answer around March 1. This is the stale-document failure, now inside the prompt."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "With three junk chunks and an instruction to use only the context, how many of the three off-topic questions did the model decline?",
+      "options": [
+        {
+          "id": "a",
+          "text": "All three"
+        },
+        {
+          "id": "b",
+          "text": "None of them"
+        },
+        {
+          "id": "c",
+          "text": "Two of three, the France and bread questions"
+        },
+        {
+          "id": "d",
+          "text": "One of three, the football question"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "It answered Paris and gave sourdough steps from its weights, and said 'I don't know' for the football question. The lesson concludes that a prompt instruction is a request, not a control, and a floor in code is needed."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "After the nightly job ran twice with append-only writes, the top 3 for ERR_4092 held rows 10 and 35 with the same score. What does that mean?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The index is correct, since a score that high deserves two slots in the results"
+        },
+        {
+          "id": "b",
+          "text": "One chunk fills two of three slots and a distinct neighbour is pushed out"
+        },
+        {
+          "id": "c",
+          "text": "Both rows are different chunks that just happen to have exactly equal text"
+        },
+        {
+          "id": "d",
+          "text": "The search function has a bug that makes it return every row twice"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Rows 10 and 35 are the same chunk written by two runs. The fix is ingestion: a stable id from content and source, and an upsert (Lesson 02)."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In Program 1, the toy answer to the SKU-ENT-2026 question was wrong. How did the lesson show that chunking was not the only cause?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Windows of 60 and 15 words gave 4 and 15 chunks, and the same wrong answer"
+        },
+        {
+          "id": "b",
+          "text": "A window of 60 words fixed the answer immediately, as the clause was no longer cut"
+        },
+        {
+          "id": "c",
+          "text": "A window of 15 words fixed the answer immediately, as every clause was kept apart"
+        },
+        {
+          "id": "d",
+          "text": "The answer changed with every window that was tried, but it was always wrong"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Three sentences tied on one shared word and the toy generator returned the first. The lesson's point is that a loop with two weak parts has two independent causes of a wrong answer."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In Program 2, the archived and current refund documents tied at 0.543. What does the lesson say about the order?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The current document is always listed first whenever two scores tie exactly"
+        },
+        {
+          "id": "b",
+          "text": "The archived document is listed first because it is the older of the two"
+        },
+        {
+          "id": "c",
+          "text": "The sort's handling of a tie decided it, not which document is correct"
+        },
+        {
+          "id": "d",
+          "text": "Ties are impossible with tf-idf cosine scores over a handful of documents"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "With equal scores the order is arbitrary, so the stale document can come first. A status filter, not a better tie-break, is the repair."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "Barnett et al. list seven failure points. Which one matches the model answering France's capital when it should have declined?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Wrong format: the model ignored the output structure that the prompt requested"
+        },
+        {
+          "id": "b",
+          "text": "Incomplete: the answer leaves out information that was available in the context"
+        },
+        {
+          "id": "c",
+          "text": "Incorrect specificity: the answer is too general or too detailed for the user"
+        },
+        {
+          "id": "d",
+          "text": "Missing content: the documents cannot answer it, yet the system answers"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The lesson matches its 'no floor' failure to their first point. The paper's other points include missed top-ranked documents, not in context, and not extracted."
+    },
+    {
+      "id": "q18",
+      "type": "multiple",
+      "text": "Which statements are supported by the lesson's measurements? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Embedding scores alone separated 2025 from 2026 SKUs by only 0.0003"
+        },
+        {
+          "id": "b",
+          "text": "Raising k from 1 to 6 improved the count from 11 to 14 of 16"
+        },
+        {
+          "id": "c",
+          "text": "A gold-document hit rate of 15 of 16 means the pipeline is nearly perfect"
+        },
+        {
+          "id": "d",
+          "text": "Windows of 40 words always give the best answer-chunk hits"
+        }
+      ],
+      "answer": [
+        "a",
+        "b"
+      ],
+      "explanation": "The SKU gap and the k sweep are in the lesson. The 15 of 16 document hit rate hid a 12 of 16 answer-chunk rate, and the 40-word row (12 of 16) was below the 30-word row (14 of 16)."
+    },
+    {
+      "id": "q19",
+      "type": "truefalse",
+      "text": "True or false: a hit rate computed on whole documents is enough to evaluate a chunking choice.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "The gold-document column moved from 14 to 15 of 16 across seven window sizes while the answer-chunk column moved from 6 to 15 of 16. Only the second reflects whether the answer survived the split."
+    }
+  ]
+}
