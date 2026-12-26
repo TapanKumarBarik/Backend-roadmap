@@ -1,0 +1,514 @@
+{
+  "title": "GenAI Models 15: On-device and edge inference",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/06-openai-and-the-model-landscape/15-on-device-and-edge-inference/README.md",
+  "description": "Reading a GGUF file (header, metadata, tensor table, alignment), bits per weight and block scales, budgeting weights plus KV cache, CPU decode against the bandwidth ceiling, the accuracy cost of Q8_0, Q4_K_M and Q2_K on 872 reviews with a paired test, and a runtime that stops at start-up.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does a GGUF file contain before the tensor data?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A Python pickle that the runtime executes to rebuild the model graph on load"
+        },
+        {
+          "id": "b",
+          "text": "Only a list of weights with no names, so the runtime must guess each shape from its position"
+        },
+        {
+          "id": "c",
+          "text": "A version, counts, key-value metadata and a table of tensors"
+        },
+        {
+          "id": "d",
+          "text": "Just the tokenizer, because the architecture is always inferred from the file name"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The file starts with the magic bytes GGUF, a version, the tensor count and the metadata count, then the metadata (architecture, sizes, the whole tokenizer), then one table entry per tensor (name, dimensions, type, offset), then padding to the alignment and the data."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why can a reader load one tensor of a GGUF file without reading the others?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The runtime decompresses the whole file first and then keeps only the tensor it wants"
+        },
+        {
+          "id": "b",
+          "text": "Every tensor is stored in a separate file that is named after the tensor and read on demand"
+        },
+        {
+          "id": "c",
+          "text": "The tensor table gives each tensor's type and offset"
+        },
+        {
+          "id": "d",
+          "text": "The metadata holds a copy of every tensor that is kept at a lower precision for quick lookups"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Offsets are counted from the start of the aligned data section, and each tensor's byte size follows from its shape and type, so the reader slices the file at the right place."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In the toy file the four tensors cost 16, 8.5, 4.5 and 32 bits per weight. What was the file's average?",
+      "options": [
+        {
+          "id": "a",
+          "text": "4.5 bits per weight, the lowest of the four, because the runtime keeps only that one"
+        },
+        {
+          "id": "b",
+          "text": "8.0 bits per weight, since quantised files are always rounded to whole bytes"
+        },
+        {
+          "id": "c",
+          "text": "6.646 bits per weight"
+        },
+        {
+          "id": "d",
+          "text": "15.25 bits per weight, the plain mean of the four numbers"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Bits per weight is total bytes times 8 over total weights, so it depends on how many weights sit at each rate: 213,248 weights in 177,152 bytes is 6.646. The plain mean of the four rates is not the answer."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why does Q8_0 cost 8.5 bits per weight and not 8?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Each block of 32 weights stores a scale: 34 bytes per block"
+        },
+        {
+          "id": "b",
+          "text": "The extra half bit is a checksum added by the Hub"
+        },
+        {
+          "id": "c",
+          "text": "The file stores each weight twice, once for reading and once for training"
+        },
+        {
+          "id": "d",
+          "text": "Eight bits only suffice for signed numbers, so a sign bit is added to each weight"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The gguf package reports Q8_0 as 32 weights in 34 bytes, which is 8.5 bits. The two bytes beyond the 32 values are the block's scale, which is needed to turn the integers back into numbers."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is Q4_K_M?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A recipe that picks a type for each tensor"
+        },
+        {
+          "id": "b",
+          "text": "A tokenizer setting that shortens the vocabulary of the model"
+        },
+        {
+          "id": "c",
+          "text": "A single quantisation type of exactly four bits for every weight in the file"
+        },
+        {
+          "id": "d",
+          "text": "A name for the 4,096-token context length of the model"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "It is not in the table of block layouts. The Qwen2.5-0.5B Q4_K_M file has five tensor types (Q5_0, Q8_0, Q6_K, Q4_K and F32), and only 24 of its 291 tensors are in the 4-bit K type or its 6-bit sibling."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "The Q4_K_M file works out at 7.96 bits per parameter of the 494,032,768 parameters. Why is that so far above 4.9?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The runtime pads every tensor to the size of the largest tensor"
+        },
+        {
+          "id": "b",
+          "text": "It stores 630,167,424 weights, the embedding counted twice"
+        },
+        {
+          "id": "c",
+          "text": "The file keeps a full 16-bit copy of the model next to the quantised one"
+        },
+        {
+          "id": "d",
+          "text": "The Hub counts the size of the tokenizer as part of the weights of the model"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The tensor table totals 630,167,424 stored weights at 6.163 bits on average. The tied embedding (136,134,656 weights) is stored twice, as input table and as output.weight, so dividing by the parameter count overstates the rate."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In the Q4_K_M file, which matrices received the K types?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Those with the largest values, chosen one by one by comparing the weights"
+        },
+        {
+          "id": "b",
+          "text": "Those whose row length is a multiple of 256"
+        },
+        {
+          "id": "c",
+          "text": "Those that belong to the attention part, never the feed-forward part"
+        },
+        {
+          "id": "d",
+          "text": "Those in the first layer of the model only, since early layers matter most"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "All 24 matrices with rows of a multiple of 256 got Q4_K or Q6_K; the other 146 (rows of 896) got Q5_0 or Q8_0. The lesson reports the correlation and says it is consistent with a fallback to 32-weight blocks, without having read the quantiser's code."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why does a quantised format use one scale per small block and not one per tensor?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The scale cannot be stored with more than one value per tensor in GGUF"
+        },
+        {
+          "id": "b",
+          "text": "A smaller block makes the file load faster because there are fewer scales to read"
+        },
+        {
+          "id": "c",
+          "text": "Outliers set a tensor-wide scale and blur the rest"
+        },
+        {
+          "id": "d",
+          "text": "Small blocks hold fewer weights, so the model is trained on fewer values"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "On real Qwen2.5-0.5B tensors the largest weight is 13 to 24 times the RMS, so a per-tensor 4-bit scale gave 54% to 82% error against about 10% for one scale per 32 weights."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "A budget of 2,048 MiB, a 4,096-token context and Q4_K_M: SmolLM2-1.7B needs 999 MiB of weights and 768 MiB of KV cache. What does this show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "SmolLM2-1.7B cannot run in any format at this budget because the cache is too large"
+        },
+        {
+          "id": "b",
+          "text": "The cache is 43% of its memory, against 11% for Qwen2.5-1.5B"
+        },
+        {
+          "id": "c",
+          "text": "The cache is negligible for every small model, so only weights matter"
+        },
+        {
+          "id": "d",
+          "text": "The cache is the same size for every model of this parameter count"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Its cache is 196,608 bytes per token (32 KV heads) against 28,672 for Qwen2.5-1.5B (2 KV heads): 768 of 1,767 MiB against 112 of 1,013 MiB."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How well did the formula parameters x bits / 8 predict the real Qwen2.5-0.5B Q4_K_M file?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The real file was 40% smaller than it predicted"
+        },
+        {
+          "id": "b",
+          "text": "The real file was 1.63 times larger than it predicted"
+        },
+        {
+          "id": "c",
+          "text": "It predicted the size to within a few kilobytes, as it does for an 8B model"
+        },
+        {
+          "id": "d",
+          "text": "It could not be applied because the file has no parameters in it"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The formula gave 302,249,247 bytes and the file is 491,400,032. The bits per weight came from an 8B model; a small model has a large embedding table stored twice and several tensors at higher precision. Read the sizes on the Hub."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why does the lesson leave the input embedding table out of the bytes read per decoded token?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The table is stored on the GPU and so does not count as memory"
+        },
+        {
+          "id": "b",
+          "text": "Embedding tables are not part of the weights of a language model"
+        },
+        {
+          "id": "c",
+          "text": "Only one row of it is looked up for each token"
+        },
+        {
+          "id": "d",
+          "text": "It is compressed to nothing by the Q5_0 type used for it"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "485,452,288 tensor bytes minus the 93,592,576 bytes of token_embd.weight leaves 391,859,712, and 41.5 GB/s over that is about 106 tokens per second. The separate output.weight matrix is read in full."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "The Q4_K_M file decoded at a best median of 16.8 tokens per second against a ceiling of about 106. What is the sound reading?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The runtime is memory-bound at exactly the ceiling, and the difference is rounding"
+        },
+        {
+          "id": "b",
+          "text": "The result proves that the Python wrapper is the cause of the shortfall"
+        },
+        {
+          "id": "c",
+          "text": "About 16% of the ceiling, measured on a busy machine, cause not profiled"
+        },
+        {
+          "id": "d",
+          "text": "The ceiling is wrong, since no runtime can reach less than 80% of it"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The lesson says it cannot tell whether the unpacking of blocks, the thread contention or the wrapper explains why the share is lower than PyTorch's 45%, because it did not profile."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "More threads (8 and 16) did not decode faster than 4. What follows?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The model was too small to use more than one thread at any setting"
+        },
+        {
+          "id": "b",
+          "text": "Treat the order as real and the digits as noisy, since other programs ran"
+        },
+        {
+          "id": "c",
+          "text": "Decode always gets slower with more threads on every machine"
+        },
+        {
+          "id": "d",
+          "text": "Sixteen threads is the best setting for any memory-bound model"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The medians were 16.8, 13.8 and 12.8 with run-to-run spread of up to 25%, on a machine shared with other work. One machine, one load: the cause is not established."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "The same Q4_K_M file, code and 4 threads gave 4.7 tokens per second in a later run, against 16.8 earlier. What is the lesson?",
+      "options": [
+        {
+          "id": "a",
+          "text": "On a shared device decode speed is a distribution, so take medians and note the load"
+        },
+        {
+          "id": "b",
+          "text": "The later file was corrupt and had to be downloaded again from the Hub"
+        },
+        {
+          "id": "c",
+          "text": "Decode speed is a fixed property of the file and the code, so the first number was a mistake"
+        },
+        {
+          "id": "d",
+          "text": "A lower quantisation level always slows down after the first run"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Nothing but the other work on the machine changed. Report the median of several runs, say what else was running, and never compare two quantisation levels measured under different load."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "On the 872 SST-2 reviews, how did the accuracy of the files compare with float32 (0.920)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Q8_0 0.80, Q4_K_M 0.80, Q2_K 0.80, all far below the original"
+        },
+        {
+          "id": "b",
+          "text": "Q8_0 0.854, Q4_K_M 0.903, Q2_K 0.913, with the lowest precision best"
+        },
+        {
+          "id": "c",
+          "text": "All three files scored exactly 0.920, since quantisation never changes answers"
+        },
+        {
+          "id": "d",
+          "text": "Q8_0 0.913, Q4_K_M 0.903, Q2_K 0.854"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The standard errors are 0.9 to 1.2 points, so the first two are within about one error of float32 when read as plain accuracies, and Q2_K is more than five errors below."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Q4_K_M changed 27 answers: 21 from right to wrong and 6 the other way (sign test p = 0.006). What does this show that the accuracies alone hide?",
+      "options": [
+        {
+          "id": "a",
+          "text": "That the sign test cannot be used on a binary task like this one"
+        },
+        {
+          "id": "b",
+          "text": "A real loss of 1.7 points, visible because the reviews are paired"
+        },
+        {
+          "id": "c",
+          "text": "That the loss is noise, since 1.7 points is below one standard error"
+        },
+        {
+          "id": "d",
+          "text": "That Q4_K_M is more accurate than float32, because 27 answers changed"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The same 872 reviews went through every file, so the changed answers can be compared directly. An unpaired comparison of 0.903 with 0.920 sits within about one standard error; the paired count of 21 against 6 does not look like a fair coin."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "The mean change in the model's probability grew from 0.020 (Q8_0) to 0.041 (Q4_K_M) to 0.124 (Q2_K). Why does that matter for a cascade?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It shows the file loads more slowly at each lower level of precision"
+        },
+        {
+          "id": "b",
+          "text": "It proves the answers of the 2-bit file are never confident"
+        },
+        {
+          "id": "c",
+          "text": "A confidence threshold tuned with one file may not carry over"
+        },
+        {
+          "id": "d",
+          "text": "It has no effect on a cascade, which only reads the label"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A cascade escalates on confidence. If quantisation moves the confidences, the share of requests above a threshold and the accuracy of those answers change with it, so re-fit the threshold on the file you ship."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "A prebuilt llama-cpp-python 0.3.38 wheel stopped the process with 0xc000001d at start-up, and 0.3.2 ran. What should an application team do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Test on the oldest chip, pin the tested version and report start-up failure"
+        },
+        {
+          "id": "b",
+          "text": "Ignore it, since a crash at start-up cannot depend on the processor"
+        },
+        {
+          "id": "c",
+          "text": "Reinstall the model file, since the error is caused by a damaged download"
+        },
+        {
+          "id": "d",
+          "text": "Raise the thread count so that the library finds the instruction it needs"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "0xc000001d is the Windows code for an illegal instruction: a binary built for CPU features this processor does not run. The cause was not isolated, which is why the advice is about the test matrix and the pinned version."
+    },
+    {
+      "id": "q19",
+      "type": "truefalse",
+      "text": "Memory-mapping a model file means the weights do not count against the memory the device needs while decoding.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "A decode step touches almost all weights, so the whole file is the working set even when it is mapped. Mapping avoids a second copy and lets the system drop clean pages under pressure, but it does not make the weights free."
+    }
+  ]
+}
