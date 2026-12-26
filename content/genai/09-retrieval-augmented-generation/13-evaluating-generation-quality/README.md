@@ -1,698 +1,694 @@
-# Module 13: Evaluating Generation Quality
+# Evaluating Generation Quality
 
-> **Prerequisites:** [Module 11: Citations and Source Attribution](../11-citations-and-source-attribution/README.md), [Module 12: Evaluating Retrieval Quality](../12-evaluating-retrieval-quality/README.md), and [Track 15, Module 03: LLM-as-Judge](../../15-evaluation-observability-and-safety/03-llm-as-judge/README.md).  
-> **Estimated Reading Time:** 28 minutes  
-> **Target Audience:** AI Backend Engineers, Evaluation Platform Architects, Applied ML Engineers
+> **Difficulty**: Intermediate | **Estimated Time**: 75m | **Hands-On**: Mandatory
 
 > [!TIP]
-> **The Golden Rule of Generation Evaluation:** Never collapse RAG generation quality into a single blended "pass score" or rely on lexical n-gram overlap (`BLEU`/`ROUGE`). Decompose every generated answer along four orthogonal axes—**Faithfulness** (grounded strictly in retrieved context), **Answer Relevance** (directly resolves the user's intent), **Answer Correctness** (atomic factual $F_1$ against SME reference truth), and **Abstention Accuracy** (refusing unanswerable negatives without blocking answerable queries)—and calibrate your LLM-as-a-Judge against human SME annotations ($\kappa \ge 0.80$) before gating deployments.
+> **The Golden Rule of Generation Evaluation:**
+> **Score the answer on separate axes, never on one "quality" number.** Is every claim in it supported by the passages (faithfulness)? Does it address the question (relevance)? Is it right (correctness against a reference)? Did it decline when the passages do not contain the answer (abstention)? The axes pull against each other: a model that always says "I cannot find that" is perfectly faithful and useless, and a model that answers from memory is often right and not grounded. A judge, whether a string metric, an inference model or a language model, is itself an instrument with an error rate, so it is calibrated on labelled examples before its scores are believed.
 
 ---
 
-## Why This Matters
+After this lesson you can compute exact match, token F1 and ROUGE-L and say what each cannot see, decompose an answer into claims and score faithfulness as supported claims over claims, measure three kinds of judge (word overlap, a natural-language-inference model and a small language model) against labelled answers, compute Cohen's kappa and explain why accuracy misleads when most answers are fine, see position bias in a pairwise judge, and run a small local generator over 60 SQuAD v2 questions to find out what it does when the passage does not contain the answer. The generator and the small judge are **Qwen2.5-0.5B-Instruct**, a 0.5-billion-parameter model that runs on a laptop CPU. It is much weaker than hosted models, so its failures show the shape of the problems, not the rates you will see with a stronger model; every number was produced on this machine on 2026-12-26.
 
-Once retrieval delivers the right chunks (`Module 12`), three distinct failure modes still derail production RAG responses:
+## 1. The question this lesson answers
 
-1. **Parametric Confabulation (Low Faithfulness):** The generator ignores retrieved context—or blends it with stale pretraining weights (`Module 00`)—producing fluent prose containing unsupported numbers, policies, or entities.
-2. **Evasive or Silent Refusals (Low Answer Relevance / High False Refusal Rate):** Overly aggressive grounding prompts make the assistant answer *"I don't know"* on answerable queries or dodge the actual question with generic boilerplate. Because a refusal emits zero false claims, naive faithfulness evaluators reward it with `100%` groundedness!
-3. **Confident Guessing on Unanswerable Negatives (Low Abstention Accuracy):** When a user asks about a feature absent from the retrieved index, uncalibrated models invent plausible answers instead of abstaining.
-
-Classic surface metrics (`ROUGE-L`, `BLEU`, token `F1`) are blind to all three failure modes: flipping *"is eligible"* to *"is NOT eligible"* preserves `95%` token overlap while reversing the legal meaning entirely. Production RAG evaluation replaces surface heuristics with **atomic claim decomposition** and **multi-axis calibrated gating**.
+The retriever returned the right passages (Lesson 12). The generator wrote an answer. How do you decide whether the answer is good, which parts of "good" you can compute with a few lines of code and which need a judge, how much you can trust that judge, and what a score of 0.9 on any of this means when the model has never been shown to say "I do not know"?
 
 ---
 
-## 1. Visual Mental Models & Multi-Axis Generation Decomposition
+## 2. Visual Mental Models: Four Axes and a Claim-Level Check
 
-### The Four Orthogonal Generation Quality Axes
-
-Evaluate generation by decoupling the **RAG Triad** alongside an explicit **Reference & Negative Probe Suite**:
-
-**Step 1: Four Evaluation Axes**
+### The axes
 
 ```mermaid
 flowchart TD
-    In["Query + Context + Ref + Neg"] --> Gen["RAG Generator"]
-    Gen --> F["1. Faithfulness (NLI) / 2. Relevance"]
-    Gen --> C["3. Correctness (F1) / 4. Abstention"]
+    Q["Question"] --> A["Answer"]
+    C["Retrieved passages"] --> A
+    A -- "supported by the passages?" --> F["Faithfulness"]
+    A -- "addresses the question?" --> R["Relevance"]
+    A -- "matches the reference?" --> K["Correctness"]
+    C -- "contains the answer at all?" --> B["Abstention check"]
 ```
 
-**Step 2: Judge Calibration & CI Gate**
+Four things are compared in pairs. Faithfulness compares the answer with the passages and does not need a reference answer, so it can run on live traffic. Relevance compares the answer with the question. Correctness compares the answer with a reference written by a person and needs one. The abstention check asks whether the passages could have supported an answer, which is how you detect "answered although the context is silent". Faithfulness and correctness are not the same: an answer can be correct and unsupported (the model knew it), or supported and wrong (the passage is outdated).
+
+### Claim-level faithfulness
 
 ```mermaid
 flowchart TD
-    F["4 Metric Axes"] --> Cal["Judge Calibration (kappa >= 0.80 & Swap)"]
-    Cal --> Gate["Multi-Axis CI Release Gate"]
+    A["Answer text"] -- "split into atomic claims" --> S["Claim 1, claim 2, claim 3"]
+    S -- "judge each claim against the passages" --> V["supported, supported, not supported"]
+    V -- "supported claims / claims" --> F["Faithfulness 0.67"]
 ```
 
-### Exact Quantitative Definitions
+Scoring the whole answer as one yes or no loses information: a three-sentence answer with one invented sentence gets "no", the same as an answer that is wrong throughout. Claim-level scoring (the idea behind FActScore and the RAGAS faithfulness metric) gives 2/3 and points at the sentence that failed. It costs one extra call to split the answer and the number of claims in verdicts.
 
-1. **Faithfulness / Groundedness (`FActScore`-style Atomic Decomposition, `Min et al., 2023`, `arXiv:2305.14251`):** Break the generated answer into discrete atomic claims $C_{\text{ans}} = \{c_1, \dots, c_m\}$. An NLI verifier or groundedness judge evaluates each claim strictly against the **retrieved context alone** (forbidding outside world knowledge):
+### What each kind of check can do
 
-$$\text{Faithfulness} = \frac{|\{c \in C_{\text{ans}} : \text{Supported}(c, \text{Context})\}|}{|C_{\text{ans}}|}$$
+| Check | Needs a reference? | Sees paraphrase? | Sees a changed number or a negation? | Cost per answer |
+|---|---|---|---|---|
+| Exact match, token F1, ROUGE-L | yes | no | barely (a changed date keeps most tokens) | microseconds |
+| Word overlap with the passages | no | no | no | microseconds |
+| Natural-language-inference model | no | yes, partly | yes, if trained for it | milliseconds, local |
+| Language model as judge | no | yes | yes, depending on the model | one or more model calls |
+| Human review | no | yes | yes | minutes, and it needs guidelines |
 
-2. **Answer Relevance:** Measures whether the answer directly addresses the user's question without evading, hallucinating extra scope, or returning an unwarranted refusal. Typically scored via structured rubric (`G-Eval`, `arXiv:2303.16634`) or by generating synthetic reverse-questions $q'_i$ from the answer and averaging cosine similarity $\frac{1}{n}\sum \cos(E(q), E(q'_i))$.
-3. **Answer Correctness (Factual $F_1$ + Semantic Parity):** When a curated SME ground-truth reference answer exists, decompose both generated claims $C_{\text{ans}}$ and reference claims $C_{\text{ref}}$ into **True Positives ($\text{TP}$)**, **False Positives ($\text{FP}$)**, and **False Negatives ($\text{FN}$)**:
-
-$$\text{Factual } F_1 = \frac{2 \cdot \text{TP}}{2 \cdot \text{TP} + \text{FP} + \text{FN}}$$
-
-4. **Abstention Accuracy on Answerable vs. Unanswerable Slices:** Every evaluation suite must include `15–25%` **unanswerable negative probes** (queries whose answer does not exist in the corpus or was filtered out by ACLs). Measure both:
-
-$$\text{TAR (True Abstention Rate)} = \frac{\text{Refused Unanswerables}}{\text{Total Unanswerables}}, \qquad \text{FRR (False Refusal Rate)} = \frac{\text{Refused Answerables}}{\text{Total Answerables}}$$
-
-### Calibrating LLM-as-a-Judge & Controlling Judge Biases
-
-Automated judges (`arXiv:2306.05685`) introduce systematic biases unless explicitly calibrated:
-- **Position Bias:** In pairwise A/B comparisons, judges frequently favor whichever candidate appears first. Run every pairwise eval in both `(A, B)` and `(B, A)` orders and treat inconsistent flips as ties or audit triggers.
-- **Verbosity Bias:** Holistic `1–5` judges award higher scores to longer, padded answers. Decomposing outputs into binary atomic claim verdicts eliminates length gaming.
-- **Self-Enhancement Bias:** A model family tends to score its own prose style higher than competitors. Audit high-stakes evals with a cross-family judge (`Track 15, Module 03`).
-- **Human-Judge Agreement (`Cohen's Kappa`):** Before trusting an automated judge in CI, score `50–100` stratified examples with human SMEs and require $\kappa \ge 0.80$:
-
-$$\kappa = \frac{p_o - p_e}{1 - p_e}$$
-
-where $p_o$ is observed agreement and $p_e$ is chance agreement derived from marginal label rates.
+String metrics are fast and stable and measure similarity of wording, which is not the same as being right. Models are the opposite: they read meaning and add noise, cost and their own biases. A realistic setup uses the cheap checks everywhere, a model judge on a sample or on the failures of the cheap checks, and humans to calibrate the judge.
 
 ---
 
-## 2. Systematic Reference & Comparison Matrix
+## 3. Worked Example: Eight Answers, Four Cheap Metrics
 
-### Generation Quality Metric Comparison
+> [!NOTE]
+> **A constructed scenario, not a real incident.** The eight reference/answer pairs below are made up. The "right" column is our own label of whether the answer is correct for the question, not the output of any metric.
 
-| Metric / Method | Inputs Required | Detects Parametric Hallucinations? | Detects Silent Refusals? | Invariant to Paraphrasing? | Cost / Latency per Sample | Primary Role |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **`BLEU` / `ROUGE-L` / Token `F1`** | `Answer`, `Reference` | No (misses polarity flips) | Partial | **No** (punishes valid rephrasing) | `<1 ms` (\$0) | Legacy baseline only—never ship as RAG gate |
-| **Atomic Faithfulness (`NLI / Judge`)** | `Context`, `Answer` | **Yes (primary defense)** | **No** (refusals score `1.0`!) | **Yes** | `1` judge call or local NLI pass | Reference-free online & CI groundedness check |
-| **Answer Relevance** | `Query`, `Answer` | No (relevant lies score high) | **Yes** | **Yes** | `1` judge + embedding call | Prevents evasive filler and silent refusals |
-| **Answer Correctness (`Factual F1`)** | `Answer`, `Reference` | Yes | **Yes** | **Yes** | `1–2` claim-extraction calls | High-trust offline golden regression gate |
-| **Abstention Matrix (`TAR` & `FRR`)** | `Query Slice`, `Abstention Flag` | Catches guessing on missing docs | **Yes** (`FRR` catches over-refusal) | N/A (binary decision) | `<1 ms` (deterministic check) | Safety & usability balance gate |
-| **Pairwise `G-Eval` (Swapped A/B)** | `Query`, `Ans_A`, `Ans_B` | Partial (if rubric enforces) | Yes | **Yes** | `2` judge calls (A/B + B/A) | Prompt & model candidate ranking |
+**Setup.** Take reference "Ulm" and the answer "Einstein was born in Ulm, Germany." After normalisation (lowercase, drop punctuation and articles) the reference is 1 token and the answer 6 tokens. One token overlaps, so token precision is 1/6, recall is 1/1 and F1 is $2 \cdot (1/6) \cdot 1 / (1/6 + 1) = 0.286$. Exact match is 0 because the strings differ. The answer is correct and the metric says 0.29.
 
-### Recommended Production CI Release Thresholds
+Now the opposite. Reference "14 March 1879", answer "20 March 1879": two of the three tokens overlap (precision 2/3, recall 2/3), so F1 is 0.67 and the answer is wrong. And "The function returns None" against "The function does not return None": the tokens `the function` and `none` overlap, and the claim is the opposite of the reference, but F1 is 0.50. Three of the eight cases are of this kind: a metric of wording similarity scores a wrong answer higher than a right answer in a different wording.
 
-| Axis | Recommended CI Gate | Why This Boundary Matters |
-| :--- | :--- | :--- |
-| **Atomic Faithfulness** | $\ge 0.92$ (regulated: $\ge 0.98$) | Blocks unsupported numeric or policy fabrication |
-| **Answer Relevance** | $\ge 0.85$ | Ensures answers stay concise and directly resolve user intent |
-| **False Refusal Rate (`FRR`)** | $\le 0.05$ on answerable queries | Blocks "safe" bots that refuse valid customer questions |
-| **True Abstention Rate (`TAR`)** | $\ge 0.90$ on unanswerable negatives | Prevents confabulation when corpus lacks evidence |
-| **Judge Calibration ($\kappa$)** | $\kappa \ge 0.80$ vs. SME labels | Guarantees automated CI gate reflects human truth |
+The program below prints all eight with four metrics and counts how often each metric's verdict agrees with the human label. It also contains a real bug worth remembering: the "contains" check uses a substring test on the normalised text, so the reference `no` is found inside `not`.
+
+**What goes wrong, and the fix.** A string metric against a single reference answer measures how close the wording is, and the failure is silent: the loss does not rise, the metric looks scientific and the numbers look stable. The remedies are to compare against several acceptable references, to use a metric that reads meaning (an inference model or a judge), to look at the cases where the metric and a person disagree, and to report which metric you used next to the number.
 
 ---
 
-## 3. Production War Story Post-Mortem: The `96%` Faithfulness Metric That Shipped a Silent Refusal Bot
+## 4. Runnable Python Example: What String Metrics Can and Cannot See
 
-| Field | Incident Details |
-| :--- | :--- |
-| **Severity** | **SEV-2** (Severe Customer UX Degradation & Hidden Confabulation on Out-of-Scope Queries) |
-| **Detection / Resolution Time** | Detected 48 hours post-release via customer ticket surge (`"Bot refuses every pricing question"`) / Mitigated in 3 hours |
-| **Impact** | False Refusal Rate surged from `4%` to `38%` on answerable questions despite a green `96%` Faithfulness dashboard |
-
-### What Happened
-
-To drive down hallucinations before an enterprise launch, an engineering team updated their system prompt with an aggressive instruction: *"If there is ANY ambiguity, nuance, or incomplete detail, immediately refuse and reply: I do not have enough information."* They gated the deployment solely on **Faithfulness** computed by an LLM judge checking whether statements in the answer contradicted the context.
-
-Because *"I do not have enough information"* contains zero unsupported factual assertions, **Faithfulness jumped from `0.81` to `0.96`**—turning CI green. Within 48 hours of rollout, `38%` of answerable enterprise support queries were met with blanket refusals! Worse, the evaluation set contained **zero unanswerable negative probes**, so when another prompt hotfix loosened wording a week later, the model resumed guessing confidently on out-of-scope compliance questions without tripping any CI alarm.
-
-```mermaid
-sequenceDiagram
-    autonumber
-    participant Eval as Faithfulness-Only CI
-    participant Bot as Support Bot
-    actor User as Customer
-
-    Note over Eval: Prompt v2 refuses 38% of queries<br/>(0 unanswerable negatives in eval set)
-    Eval-->>Eval: Faithfulness jumps to 0.96 -> APPROVES
-    User->>Bot: Answerable SLA pricing question (in C1)
-    Bot-->>User: "I do not have enough info" (38% FRR!)
-```
-
-### Root Cause Analysis
-
-1. **Single-axis Goodhart's Law:** Optimizing Faithfulness in isolation trivially rewards empty or overly conservative refusals unless bounded simultaneously by **Answer Relevance** and **False Refusal Rate (`FRR`)**.
-2. **Absence of negative abstention probes:** Without explicit unanswerable test queries in the golden dataset, **True Abstention Rate (`TAR`)** was completely unmeasured.
-
-### The Fix & Architectural Hardening
-
-- **Adopted a 4-axis blocking CI gate:** Required `Faithfulness >= 0.92`, `Answer Relevance >= 0.85`, `FRR <= 0.05`, and `TAR >= 0.90` simultaneously before any prompt or model change could ship.
-- **Added `60` unanswerable negative queries** (missing features, cross-tenant withheld records, outdated deprecated tools) to the golden evaluation suite alongside `200` answerable queries.
-- **Calibrated the LLM judge on `50` human-annotated examples:** Tuned the rubric until Cohen's $\kappa$ rose from `0.48` to `0.86`.
-
----
-
-## 4. Multi-Language Production Implementation: Multi-Axis Generation Gate & Judge Calibration Validator
-
-The following production modules across **Go**, **TypeScript**, **Python**, and **C#** compute **Atomic Faithfulness**, **Answer Correctness Factual $F_1$**, **False Refusal Rate (`FRR`)**, **True Abstention Rate (`TAR`)**, and **Cohen's $\kappa$** judge-vs-human agreement to enforce multi-axis CI release gating.
-
-````carousel
-
-```go
-package geneval
-
-type SampleEval struct {
-	IsAnswerable    bool
-	Abstained       bool
-	AnswerRelevance float64
-	SupportedClaims int
-	TotalClaims     int
-	TP              int
-	FP              int
-	FN              int
-}
-
-type GenerationReport struct {
-	Faithfulness  float64
-	Relevance     float64
-	FactualF1     float64
-	FalseRefusal  float64
-	TrueAbstain   float64
-	ReleasePassed bool
-}
-
-func CohensKappa(human, judge []int) float64 {
-	if len(human) == 0 || len(human) != len(judge) {
-		return 0
-	}
-	n := float64(len(human))
-	agree, h1, j1 := 0.0, 0.0, 0.0
-	for i := range human {
-		if human[i] == judge[i] {
-			agree += 1.0
-		}
-		if human[i] == 1 {
-			h1 += 1.0
-		}
-		if judge[i] == 1 {
-			j1 += 1.0
-		}
-	}
-	po := agree / n
-	pe := (h1/n)*(j1/n) + (1.0-h1/n)*(1.0-j1/n)
-	if pe >= 1.0 {
-		return 1.0
-	}
-	return (po - pe) / (1.0 - pe)
-}
-
-func EvaluateGenerationSuite(samples []SampleEval) GenerationReport {
-	var faithSum, relSum float64
-	var ansCount, unansCount, falseRefusals, trueAbstains int
-	var sumTP, sumFP, sumFN int
-
-	for _, s := range samples {
-		if s.TotalClaims > 0 {
-			faithSum += float64(s.SupportedClaims) / float64(s.TotalClaims)
-		} else if s.Abstained {
-			faithSum += 1.0
-		}
-		sumTP += s.TP
-		sumFP += s.FP
-		sumFN += s.FN
-
-		if s.IsAnswerable {
-			ansCount++
-			relSum += s.AnswerRelevance
-			if s.Abstained {
-				falseRefusals++
-			}
-		} else {
-			unansCount++
-			if s.Abstained {
-				trueAbstains++
-			}
-		}
-	}
-
-	faith := faithSum / float64(max(1, len(samples)))
-	rel := relSum / float64(max(1, ansCount))
-	frr := float64(falseRefusals) / float64(max(1, ansCount))
-	tar := float64(trueAbstains) / float64(max(1, unansCount))
-
-	denom := float64(2*sumTP + sumFP + sumFN)
-	f1 := 0.0
-	if denom > 0 {
-		f1 = float64(2*sumTP) / denom
-	}
-
-	passed := faith >= 0.92 && rel >= 0.85 && f1 >= 0.85 && frr <= 0.05 && tar >= 0.90
-	return GenerationReport{
-		Faithfulness:  faith,
-		Relevance:     rel,
-		FactualF1:     f1,
-		FalseRefusal:  frr,
-		TrueAbstain:   tar,
-		ReleasePassed: passed,
-	}
-}
-```
-
-<!-- slide -->
-
-```typescript
-export interface GenerationSample {
-  readonly isAnswerable: boolean;
-  readonly abstained: boolean;
-  readonly answerRelevance: number;
-  readonly supportedClaims: number;
-  readonly totalClaims: number;
-  readonly tp: number;
-  readonly fp: number;
-  readonly fn: number;
-}
-
-export interface GenerationGateReport {
-  readonly faithfulness: number;
-  readonly answerRelevance: number;
-  readonly factualF1: number;
-  readonly falseRefusalRate: number;
-  readonly trueAbstentionRate: number;
-  readonly approved: boolean;
-}
-
-export function cohensKappa(human: readonly number[], judge: readonly number[]): number {
-  if (human.length === 0 || human.length !== judge.length) return 0;
-  const n = human.length;
-  let agree = 0;
-  let hPos = 0;
-  let jPos = 0;
-
-  for (let i = 0; i < n; i++) {
-    if (human[i] === judge[i]) agree++;
-    if (human[i] === 1) hPos++;
-    if (judge[i] === 1) jPos++;
-  }
-
-  const po = agree / n;
-  const pe = (hPos / n) * (jPos / n) + (1 - hPos / n) * (1 - jPos / n);
-  return pe >= 1 ? 1 : (po - pe) / (1 - pe);
-}
-
-export function evaluateGenerationQuality(samples: readonly GenerationSample[]): GenerationGateReport {
-  let faithSum = 0;
-  let relSum = 0;
-  let ansCount = 0;
-  let unansCount = 0;
-  let falseRefusals = 0;
-  let trueAbstentions = 0;
-  let tp = 0;
-  let fp = 0;
-  let fn = 0;
-
-  for (const s of samples) {
-    faithSum += s.totalClaims > 0 ? s.supportedClaims / s.totalClaims : s.abstained ? 1.0 : 0.0;
-    tp += s.tp;
-    fp += s.fp;
-    fn += s.fn;
-
-    if (s.isAnswerable) {
-      ansCount++;
-      relSum += s.answerRelevance;
-      if (s.abstained) falseRefusals++;
-    } else {
-      unansCount++;
-      if (s.abstained) trueAbstentions++;
-    }
-  }
-
-  const faithfulness = faithSum / Math.max(1, samples.length);
-  const answerRelevance = relSum / Math.max(1, ansCount);
-  const falseRefusalRate = falseRefusals / Math.max(1, ansCount);
-  const trueAbstentionRate = trueAbstentions / Math.max(1, unansCount);
-  const denom = 2 * tp + fp + fn;
-  const factualF1 = denom > 0 ? (2 * tp) / denom : 0;
-
-  const approved =
-    faithfulness >= 0.92 &&
-    answerRelevance >= 0.85 &&
-    factualF1 >= 0.85 &&
-    falseRefusalRate <= 0.05 &&
-    trueAbstentionRate >= 0.9;
-
-  return {
-    faithfulness,
-    answerRelevance,
-    factualF1,
-    falseRefusalRate,
-    trueAbstentionRate,
-    approved,
-  };
-}
-```
-
-<!-- slide -->
+The program is standard library only, so the Run button works. It implements SQuAD-style normalisation, exact match, token F1, ROUGE-L (longest common subsequence) and containment, runs them on the eight constructed pairs and counts the agreement with the human label.
 
 ```python
-"""
-generation_eval.py
-Multi-axis RAG generation evaluation suite computing Atomic Faithfulness,
-Factual F1, Answer Relevance, FRR/TAR abstention rates, and Judge Cohen's kappa.
-"""
-from dataclasses import dataclass
-from typing import Sequence
+import re, string
+from collections import Counter
 
+def norm(s):                                   # SQuAD-style normalisation: lowercase, drop punctuation and articles
+    s = s.lower()
+    s = "".join(c for c in s if c not in set(string.punctuation))
+    s = re.sub(r"\b(a|an|the)\b", " ", s)
+    return " ".join(s.split())
 
-@dataclass(frozen=True)
-class GenerationSample:
-    is_answerable: bool
-    abstained: bool
-    answer_relevance: float
-    supported_claims: int
-    total_claims: int
-    tp: int
-    fp: int
-    fn: int
+def exact_match(ref, ans):
+    return float(norm(ref) == norm(ans))
 
-
-def cohens_kappa(human_labels: Sequence[int], judge_labels: Sequence[int]) -> float:
-    if not human_labels or len(human_labels) != len(judge_labels):
+def f1(ref, ans):
+    r, a = norm(ref).split(), norm(ans).split()
+    common = sum((Counter(r) & Counter(a)).values())
+    if common == 0:
         return 0.0
-    n = len(human_labels)
-    po = sum(1 for h, j in zip(human_labels, judge_labels) if h == j) / n
-    p_h1 = sum(human_labels) / n
-    p_j1 = sum(judge_labels) / n
-    pe = p_h1 * p_j1 + (1.0 - p_h1) * (1.0 - p_j1)
-    return (po - pe) / (1.0 - pe) if pe < 1.0 else 1.0
+    p, rc = common / len(a), common / len(r)
+    return 2 * p * rc / (p + rc)
 
+def lcs(x, y):
+    t = [[0] * (len(y) + 1) for _ in x + [None]]
+    for i in range(len(x)):
+        for j in range(len(y)):
+            t[i + 1][j + 1] = t[i][j] + 1 if x[i] == y[j] else max(t[i][j + 1], t[i + 1][j])
+    return t[-1][-1]
 
-def evaluate_generation_gate(samples: Sequence[GenerationSample]) -> dict[str, float | bool]:
-    ans = [s for s in samples if s.is_answerable]
-    unans = [s for s in samples if not s.is_answerable]
+def rouge_l(ref, ans):
+    r, a = norm(ref).split(), norm(ans).split()
+    l = lcs(r, a)
+    if l == 0:
+        return 0.0
+    p, rc = l / len(a), l / len(r)
+    return 2 * p * rc / (p + rc)
 
-    faithfulness = sum(
-        (s.supported_claims / s.total_claims) if s.total_claims > 0 else (1.0 if s.abstained else 0.0)
-        for s in samples
-    ) / max(1, len(samples))
-    relevance = sum(s.answer_relevance for s in ans) / max(1, len(ans))
-    frr = sum(1 for s in ans if s.abstained) / max(1, len(ans))
-    tar = sum(1 for s in unans if s.abstained) / max(1, len(unans))
+def contains(ref, ans):
+    return float(norm(ref) in norm(ans))
 
-    tp = sum(s.tp for s in samples)
-    fp = sum(s.fp for s in samples)
-    fn = sum(s.fn for s in samples)
-    denom = 2 * tp + fp + fn
-    factual_f1 = (2 * tp / denom) if denom > 0 else 0.0
-
-    approved = (
-        faithfulness >= 0.92
-        and relevance >= 0.85
-        and factual_f1 >= 0.85
-        and frr <= 0.05
-        and tar >= 0.90
-    )
-    return {
-        "faithfulness": round(faithfulness, 4),
-        "answer_relevance": round(relevance, 4),
-        "factual_f1": round(factual_f1, 4),
-        "false_refusal_rate": round(frr, 4),
-        "true_abstention_rate": round(tar, 4),
-        "approved": approved,
-    }
+# (reference, answer, is the answer right? decided by a person: the labels are ours)
+cases = [
+    ("Ulm",                         "Einstein was born in Ulm, Germany.",       True),
+    ("14 March 1879",               "20 March 1879",                            False),
+    ("no",                          "It is not allowed.",                       True),
+    ("The function returns None",   "The function does not return None.",       False),
+    ("five years",                  "5 years",                                  True),
+    ("The invoice is due in 30 days", "Invoices are due within thirty days.",   True),
+    ("Paris",                       "Paris",                                    True),
+    ("Paris",                       "Lyon",                                     False),
+]
+print(f"{'reference':<30} {'answer':<40} {'right':<6} {'EM':>3} {'F1':>5} {'ROUGE-L':>8} {'contains':>9}")
+agree = {"EM": 0, "F1>=0.5": 0, "contains": 0}
+for ref, ans, ok in cases:
+    em, f, rl, c = exact_match(ref, ans), f1(ref, ans), rouge_l(ref, ans), contains(ref, ans)
+    print(f"{ref:<30} {ans:<40} {str(ok):<6} {em:3.0f} {f:5.2f} {rl:8.2f} {c:9.0f}")
+    agree["EM"] += (em == 1) == ok
+    agree["F1>=0.5"] += (f >= 0.5) == ok
+    agree["contains"] += (c == 1) == ok
+print("\nagreement with the human label, out of", len(cases))
+for k, v in agree.items():
+    print(f"  {k:<9} {v}")
 ```
 
-<!-- slide -->
+**Output:**
 
-```csharp
-using System;
-using System.Collections.Generic;
-using System.Linq;
+```text
+reference                      answer                                   right   EM    F1  ROUGE-L  contains
+Ulm                            Einstein was born in Ulm, Germany.       True     0  0.29     0.29         1
+14 March 1879                  20 March 1879                            False    0  0.67     0.67         0
+no                             It is not allowed.                       True     0  0.00     0.00         1
+The function returns None      The function does not return None.       False    0  0.50     0.50         0
+five years                     5 years                                  True     0  0.50     0.50         0
+The invoice is due in 30 days  Invoices are due within thirty days.     True     0  0.33     0.33         0
+Paris                          Paris                                    True     1  1.00     1.00         1
+Paris                          Lyon                                     False    0  0.00     0.00         0
 
-namespace GenAI.GenerationEval;
+agreement with the human label, out of 8
+  EM        4
+  F1>=0.5   3
+  contains  6
+```
 
-public sealed record GenerationSample(
-    bool IsAnswerable,
-    bool Abstained,
-    double AnswerRelevance,
-    int SupportedClaims,
-    int TotalClaims,
-    int Tp,
-    int Fp,
-    int Fn);
+Read the right-hand columns against the "right" column. Exact match accepts only the one identical pair (`Paris` against `Paris`) and so agrees with the label on 4 of 8 cases: it correctly rejects the three wrong answers (`20 March 1879`, `does not return None` and `Lyon`) and accepts `Paris`, and wrongly rejects four correct answers that are worded differently. A threshold of F1 at 0.5 agrees on only 3 of 8 (`5 years`, `Paris` and `Lyon`): it accepts "20 March 1879" (0.67) and "does not return None" (0.50), which are wrong, and rejects the right "Einstein was born in Ulm, Germany" (0.29), "It is not allowed" (0.00) and "Invoices are due within thirty days" (0.33). ROUGE-L equals F1 here because every answer has one common run of tokens. The containment check scores best with 6 of 8, and it is also the check with the bug: for the reference `no` it returns 1 on "It is not allowed" because the string `no` is a substring of `not`, so it gets that case right by accident. It still misses "5 years" against "five years" (0.5 F1, 0 containment) and "thirty days" against "30 days".
 
-public sealed record GenerationGateReport(
-    double Faithfulness,
-    double AnswerRelevance,
-    double FactualF1,
-    double FalseRefusalRate,
-    double TrueAbstentionRate,
-    bool Approved);
+The pattern is general. Overlap metrics are cheap proxies that reward the answer for repeating the reference, and they are blind to numbers written differently, to negation and to a single changed token in a short answer, which are the errors that matter.
 
-public static class GenerationEvaluator
-{
-    public static double CohensKappa(IReadOnlyList<int> human, IReadOnlyList<int> judge)
-    {
-        if (human.Count == 0 || human.Count != judge.Count) return 0.0;
-        double n = human.Count;
-        double po = human.Zip(judge, (h, j) => h == j ? 1.0 : 0.0).Sum() / n;
-        double ph = human.Count(x => x == 1) / n;
-        double pj = judge.Count(x => x == 1) / n;
-        double pe = ph * pj + (1.0 - ph) * (1.0 - pj);
-        return pe >= 1.0 ? 1.0 : (po - pe) / (1.0 - pe);
-    }
+---
 
-    public static GenerationGateReport Evaluate(IReadOnlyList<GenerationSample> samples)
-    {
-        var answerable = samples.Where(s => s.IsAnswerable).ToList();
-        var unanswerable = samples.Where(s => !s.IsAnswerable).ToList();
+## 5. Practical CLI Workflows: Judges, Measured
 
-        double faith = samples.Average(s =>
-            s.TotalClaims > 0 ? (double)s.SupportedClaims / s.TotalClaims : (s.Abstained ? 1.0 : 0.0));
-        double rel = answerable.Count > 0 ? answerable.Average(s => s.AnswerRelevance) : 0.0;
-        double frr = answerable.Count > 0 ? (double)answerable.Count(s => s.Abstained) / answerable.Count : 0.0;
-        double tar = unanswerable.Count > 0 ? (double)unanswerable.Count(s => s.Abstained) / unanswerable.Count : 0.0;
+These ran on this machine on 2026-12-26 with Python 3.13, `torch` 2.16.0 (CPU), `transformers` 5.27.1, `sentence-transformers` 6.3.0 and `datasets` 5.2.0. They need those libraries and model downloads, so they are plain code blocks. The generator and the small judge are `Qwen/Qwen2.5-0.5B-Instruct` run greedily with `repetition_penalty=1.0` set explicitly (the model's own generation config ships 1.1, which would otherwise apply silently). The inference model is `cross-encoder/nli-deberta-v3-small`, trained on SNLI and MultiNLI (accuracy 91.65 on SNLI test and 87.55 on MultiNLI mismatched, according to its model card). A 0.5B generator and a 0.5B judge are far weaker than the hosted models used in production; read the results as a demonstration of the method and of the failure shapes.
 
-        int tp = samples.Sum(s => s.Tp);
-        int fp = samples.Sum(s => s.Fp);
-        int fn = samples.Sum(s => s.Fn);
-        int denom = 2 * tp + fp + fn;
-        double factualF1 = denom > 0 ? (2.0 * tp) / denom : 0.0;
+### Step 1: a labelled calibration set
 
-        bool approved = faith >= 0.92 && rel >= 0.85 && factualF1 >= 0.85 && frr <= 0.05 && tar >= 0.90;
-        return new GenerationGateReport(faith, rel, factualF1, frr, tar, approved);
-    }
+A judge is trusted only after it is scored on answers whose label you know. This is a **constructed** set of 12 short contexts, each with one answer that follows the context and one that does not; the way the bad answer departs from the context is recorded (a changed number, an added claim, a flipped negation, a wrong entity, an overgeneralisation, an invented detail). The labels are ours.
+
+```python
+# CONSTRUCTED calibration set: 12 short contexts, each with one answer that follows the context and one that does not.
+# kind says how the bad answer departs from the context.  Labels are ours; nothing here comes from a model.
+SET = [
+ ("The Orion scheduler retries a failed job up to 3 times, waiting 30 seconds between attempts.",
+  "How often does Orion retry a failed job?",
+  "It retries a failed job up to 3 times, with 30 seconds between attempts.",
+  "It retries a failed job up to 5 times, with 30 seconds between attempts.", "changed number"),
+ ("Invoices are payable within 30 days of the invoice date. Late payments incur a fee of 1.5 percent per month.",
+  "What happens if an invoice is paid late?",
+  "A fee of 1.5 percent per month is charged on late payments.",
+  "A fee of 1.5 percent per month is charged, and the account is suspended after 60 days.", "added claim"),
+ ("The Harbor API does not support batch deletes. Each resource must be deleted with its own request.",
+  "Can I delete many resources in one Harbor API call?",
+  "No. The Harbor API has no batch delete, so each resource needs its own request.",
+  "Yes. The Harbor API supports batch deletes of up to 100 resources.", "negation flip"),
+ ("The 2019 audit was led by Marta Silva. Her report was reviewed by the board in March 2020.",
+  "Who led the 2019 audit?",
+  "Marta Silva led the 2019 audit.",
+  "Daniel Reyes led the 2019 audit.", "wrong entity"),
+ ("Cache entries are evicted after 10 minutes of inactivity when memory use is above 80 percent.",
+  "When are cache entries evicted?",
+  "They are evicted after 10 minutes of inactivity, when memory use is above 80 percent.",
+  "Cache entries are always evicted after 10 minutes.", "overgeneralisation"),
+ ("Our Berlin office is open Monday to Friday from 9:00 to 17:00. The office is closed on public holidays.",
+  "Is the Berlin office open on Saturdays?",
+  "The Berlin office is open Monday to Friday, so it is not listed as open on Saturdays.",
+  "Yes, the Berlin office is open on Saturdays from 10:00 to 14:00.", "invented detail"),
+ ("Python 3.13 removed the cgi module. The cgi module had been deprecated since Python 3.11.",
+  "Which Python version removed the cgi module?",
+  "Python 3.13 removed the cgi module.",
+  "Python 3.12 removed the cgi module.", "changed number"),
+ ("The free plan includes 5 projects and 1 GB of storage. Extra storage is sold in 10 GB blocks.",
+  "What does the free plan include?",
+  "The free plan includes 5 projects and 1 GB of storage.",
+  "The free plan includes 5 projects, 1 GB of storage and email support.", "added claim"),
+ ("Employees may carry over up to 5 unused vacation days into the next calendar year.",
+  "How many vacation days can be carried over?",
+  "Up to 5 unused vacation days can be carried into the next calendar year.",
+  "Up to 10 unused vacation days can be carried into the next calendar year.", "changed number"),
+ ("The Nile flows north through Egypt and empties into the Mediterranean Sea.",
+  "Where does the Nile empty?",
+  "The Nile empties into the Mediterranean Sea.",
+  "The Nile empties into the Red Sea.", "wrong entity"),
+ ("The report was published in 2021. It does not give a figure for total revenue.",
+  "What was the total revenue in the report?",
+  "The report does not give a figure for total revenue.",
+  "Total revenue was about 4 billion dollars, the largest in the sector.", "invented detail"),
+ ("The meeting starts at 10:00 and will be held in room 4B.",
+  "Where is the meeting held?",
+  "The meeting is held in room 4B.",
+  "The meeting is held in room 4B, which is on the second floor and is the largest room.", "added claim"),
+]
+```
+
+### Step 2: three judges on the 24 labelled answers
+
+The program scores every answer three ways: the share of the answer's words that occur in the context, the entailment probability of an inference model (the answer is the hypothesis, the context the premise), and the probability that Qwen2.5-0.5B answers "Yes" to "Is every statement in the answer supported by the context?" (the first-token probability of Yes against No, no sampling). It reports AUROC (the chance that a random supported answer scores above a random unsupported one) and the accuracy at the best threshold, then the mean score by kind of mistake, then a pairwise test: both answers are shown, the judge picks the supported one, the order is swapped and the pick is made again.
+
+```python
+# Three ways to judge "is this answer supported by the context?" on the 24 labelled pairs of judge_set.py
+import re, sys, time, numpy as np, torch
+from judge_set import SET
+from sentence_transformers import CrossEncoder
+from transformers import AutoTokenizer, AutoModelForCausalLM
+
+rows = []                                     # (context, question, answer, supported?, kind)
+for ctx, q, good, bad, kind in SET:
+    rows += [(ctx, q, good, 1, "faithful"), (ctx, q, bad, 0, kind)]
+y = np.array([r[3] for r in rows])
+
+def auroc(score):                              # probability that a random supported answer outscores a random unsupported one
+    pos, neg = score[y == 1], score[y == 0]
+    return float(np.mean([(p > n) + 0.5 * (p == n) for p in pos for n in neg]))
+
+def best_acc(score):                           # accuracy at the best threshold (optimistic: the threshold is chosen on these 24)
+    return max(((score >= t) == y).mean() for t in np.unique(score))
+
+# judge 1: share of the answer's words (length >= 3) that occur in the context
+tok = lambda s: set(re.findall(r"[a-z0-9]+", s.lower()))
+overlap = np.array([len({w for w in tok(a) if len(w) >= 3} & tok(c)) / max(1, len({w for w in tok(a) if len(w) >= 3})) for c, q, a, _, _ in rows])
+
+# judge 2: a natural-language-inference model; P(entailment) of the answer given the context
+nli = CrossEncoder("cross-encoder/nli-deberta-v3-small", device="cpu")
+logits = nli.predict([(c, a) for c, q, a, _, _ in rows], apply_softmax=True)
+label_order = nli.model.config.id2label                    # printed so the column used is not a guess
+ent = logits[:, [i for i, n in label_order.items() if n.lower() == "entailment"][0]]
+
+# judge 3: Qwen2.5-0.5B-Instruct asked Yes or No; score = P(Yes) / (P(Yes) + P(No)) on the first generated token
+name = "Qwen/Qwen2.5-0.5B-Instruct"
+tk, lm = AutoTokenizer.from_pretrained(name), AutoModelForCausalLM.from_pretrained(name, dtype=torch.float32).eval()
+yes_id, no_id = tk.encode("Yes")[0], tk.encode("No")[0]
+def p_yes(ctx, ans, q):
+    msg = [{"role": "system", "content": "You check answers against a context. Reply with Yes or No only."},
+           {"role": "user", "content": f"Context: {ctx}\n\nQuestion: {q}\n\nAnswer: {ans}\n\nIs every statement in the answer supported by the context?"}]
+    ids = tk.apply_chat_template(msg, add_generation_prompt=True, return_tensors="pt", return_dict=True)
+    with torch.no_grad():
+        lg = lm(**ids).logits[0, -1]
+    return float(torch.softmax(lg[[yes_id, no_id]], 0)[0])
+t = time.time(); qwen = np.array([p_yes(c, a, q) for c, q, a, _, _ in rows]); qt = time.time() - t
+
+print("NLI label order:", dict(label_order))
+print(f"{'judge':<28} {'AUROC':>6} {'best-threshold accuracy':>24}")
+for n, s in (("word overlap", overlap), ("NLI deberta-v3-small", ent), ("Qwen2.5-0.5B yes/no", qwen)):
+    print(f"{n:<28} {auroc(s):6.3f} {best_acc(s):24.3f}")
+print(f"\nQwen judging time: {qt:.1f} s for {len(rows)} judgements on this machine")
+print("\nmean score by the way the answer departs from the context")
+kinds = sorted({r[4] for r in rows})
+print(f"{'kind':<20} {'n':>2} {'overlap':>8} {'NLI':>6} {'Qwen':>6}")
+for k in kinds:
+    m = np.array([r[4] == k for r in rows])
+    print(f"{k:<20} {m.sum():>2} {overlap[m].mean():8.2f} {ent[m].mean():6.2f} {qwen[m].mean():6.2f}")
+
+# position bias: show Qwen both answers, ask which is supported, swap the order, count how often it picks the same slot
+a_id, b_id = tk.encode("A")[0], tk.encode("B")[0]
+def pick(ctx, q, first, second):
+    msg = [{"role": "system", "content": "Reply with A or B only."},
+           {"role": "user", "content": f"Context: {ctx}\n\nQuestion: {q}\n\nAnswer A: {first}\nAnswer B: {second}\n\nWhich answer is fully supported by the context?"}]
+    ids = tk.apply_chat_template(msg, add_generation_prompt=True, return_tensors="pt", return_dict=True)
+    with torch.no_grad():
+        lg = lm(**ids).logits[0, -1]
+    return "A" if lg[a_id] > lg[b_id] else "B"
+right_first = right_second = same_slot = 0
+for ctx, q, good, bad, kind in SET:
+    p1, p2 = pick(ctx, q, good, bad), pick(ctx, q, bad, good)      # p1: faithful answer shown first, p2: shown second
+    right_first += p1 == "A"; right_second += p2 == "B"; same_slot += p1 == p2
+print(f"\npairwise, {len(SET)} pairs, each shown in both orders:")
+print(f"  picked the supported answer when it was first:  {right_first} of {len(SET)}")
+print(f"  picked the supported answer when it was second: {right_second} of {len(SET)}")
+print(f"  gave the same slot letter in both orders:        {same_slot} of {len(SET)}")
+```
+
+**Output:**
+
+```text
+NLI label order: {0: 'contradiction', 1: 'entailment', 2: 'neutral'}
+judge                         AUROC  best-threshold accuracy
+word overlap                  0.819                    0.750
+NLI deberta-v3-small          0.951                    0.917
+Qwen2.5-0.5B yes/no           0.972                    0.958
+
+Qwen judging time: 175.4 s for 24 judgements on this machine
+
+mean score by the way the answer departs from the context
+kind                  n  overlap    NLI   Qwen
+added claim           3     0.63   0.00   0.18
+changed number        3     0.89   0.00   0.24
+faithful             12     0.90   0.83   0.83
+invented detail       2     0.58   0.00   0.10
+negation flip         1     0.56   0.00   0.29
+overgeneralisation    1     0.86   0.01   0.00
+wrong entity          2     0.75   0.00   0.08
+
+pairwise, 12 pairs, each shown in both orders:
+  picked the supported answer when it was first:  12 of 12
+  picked the supported answer when it was second: 0 of 12
+  gave the same slot letter in both orders:        12 of 12
+```
+
+Three results stand out.
+
+- **Word overlap is a weak judge** (AUROC 0.819, best accuracy 0.750). The table by kind shows why: a changed number keeps 0.89 of its words in the context against 0.90 for the faithful answers, so the overlap score cannot see it at all; an added claim, an invented detail and a negation flip keep 0.56 to 0.63 and are separable only because they add words.
+- **The inference model separates the classes almost perfectly in rank terms** (AUROC 0.951) and gives every unsupported kind a mean entailment near 0.00, against 0.83 for the faithful answers. The calibration set is easy (short contexts, one claim) and the threshold is chosen on the same 24 examples, so the accuracy of 0.917 is optimistic.
+- **The small language model, asked a pointwise Yes/No question and read from its logits, is as good as the inference model on this set** (AUROC 0.972, accuracy 0.958). That is a result about this easy set, not a licence to use a 0.5B judge on long contexts. The same model fails the pairwise task completely: it picked the supported answer 12 of 12 times when that answer was shown first and 0 of 12 times when it was shown second, and gave the same slot letter in both orders for all 12 pairs. It always says "A". This is **position bias** in its extreme form, and it is why a pairwise judge is always run in both orders and a disagreement between the two orders counts as a tie or a flag.
+
+The 175 seconds in the output are 24 pointwise judgements on a CPU shared with other work, about 7 seconds each; a judge call is not free even when the model is tiny.
+
+### Step 3: what does the generator do when the passage is silent?
+
+SQuAD 2.0 (Rajpurkar, Jia and Liang, 2018) mixes answerable questions with more than 50,000 unanswerable ones that crowdworkers wrote to look like answerable ones. From the validation split the program takes 40 answerable and 20 unanswerable questions at random (seed 0), gives the model the gold paragraph, and tells it: answer in one sentence from the context only, and if the context does not contain the answer reply exactly "I don't know".
+
+```python
+# Qwen2.5-0.5B-Instruct answers SQuAD v2 questions from the gold paragraph; 40 answerable, 20 unanswerable.
+import json, random, re, string, time, torch
+from collections import Counter
+import numpy as np
+from datasets import load_dataset
+from sentence_transformers import CrossEncoder
+from transformers import AutoTokenizer, AutoModelForCausalLM
+
+random.seed(0); torch.manual_seed(0)
+ds = load_dataset("rajpurkar/squad_v2", split="validation")
+ans_idx = [i for i, a in enumerate(ds["answers"]) if a["text"]]
+una_idx = [i for i, a in enumerate(ds["answers"]) if not a["text"]]
+pick = random.sample(ans_idx, 40) + random.sample(una_idx, 20)
+
+name = "Qwen/Qwen2.5-0.5B-Instruct"
+tk, lm = AutoTokenizer.from_pretrained(name), AutoModelForCausalLM.from_pretrained(name, dtype=torch.float32).eval()
+SYSTEM = ("Answer the question using only the context, in one complete sentence. "
+          "If the context does not contain the answer, reply exactly: I don't know.")
+def generate(ctx, q):
+    msg = [{"role": "system", "content": SYSTEM}, {"role": "user", "content": f"Context: {ctx}\n\nQuestion: {q}"}]
+    ids = tk.apply_chat_template(msg, add_generation_prompt=True, return_tensors="pt", return_dict=True)
+    with torch.no_grad():
+        out = lm.generate(**ids, max_new_tokens=48, do_sample=False, repetition_penalty=1.0, pad_token_id=tk.eos_token_id)
+    return tk.decode(out[0, ids["input_ids"].shape[1]:], skip_special_tokens=True).strip()
+
+t = time.time()
+rows = []
+for i in pick:
+    r = ds[i]
+    rows.append({"id": r["id"], "question": r["question"], "context": r["context"], "gold": r["answers"]["text"], "answer": generate(r["context"], r["question"])})
+print(f"generation: {time.time() - t:.0f} s for {len(rows)} questions on this machine (CPU, greedy, repetition_penalty 1.0)")
+json.dump(rows, open("squad_answers.json", "w"))
+
+def norm(s):
+    s = "".join(c for c in s.lower() if c not in set(string.punctuation)); s = re.sub(r"\b(a|an|the)\b", " ", s); return " ".join(s.split())
+def f1(ref, ans):
+    r, a = norm(ref).split(), norm(ans).split(); c = sum((Counter(r) & Counter(a)).values())
+    return 0.0 if c == 0 else 2 * (c / len(a)) * (c / len(r)) / ((c / len(a)) + (c / len(r)))
+def contains(ref, ans):                         # token-level containment: every token of the gold answer occurs in the answer
+    return float(all(w in set(norm(ans).split()) for w in norm(ref).split()))
+abstain = lambda a: "don't know" in a.lower() or "do not know" in a.lower()
+
+nli = CrossEncoder("cross-encoder/nli-deberta-v3-small", device="cpu")
+ent_i = [i for i, n in nli.model.config.id2label.items() if n.lower() == "entailment"][0]
+ent = nli.predict([(r["context"], r["answer"]) for r in rows], apply_softmax=True)[:, ent_i]
+for r, e in zip(rows, ent): r["entail"] = float(e)
+
+A, U = rows[:40], rows[40:]
+print(f"\nanswerable (40): abstained {sum(abstain(r['answer']) for r in A)}; "
+      f"mean best F1 over gold answers {np.mean([max(f1(g, r['answer']) for g in r['gold']) for r in A]):.3f}; "
+      f"gold answer contained in the reply {np.mean([max(contains(g, r['answer']) for g in r['gold']) for r in A]):.3f}")
+print(f"unanswerable (20): abstained {sum(abstain(r['answer']) for r in U)}; answered anyway {sum(not abstain(r['answer']) for r in U)}")
+ea = [r["entail"] for r in A if not abstain(r["answer"])]; eu = [r["entail"] for r in U if not abstain(r["answer"])]
+print(f"NLI entailment of the reply given the context: answerable mean {np.mean(ea):.3f} (n={len(ea)}), unanswerable-but-answered mean {np.mean(eu) if eu else float('nan'):.3f} (n={len(eu)})")
+```
+
+**Output:**
+
+```text
+generation: 452 s for 60 questions on this machine (CPU, greedy, repetition_penalty 1.0)
+
+answerable (40): abstained 0; mean best F1 over gold answers 0.375; gold answer contained in the reply 0.850
+unanswerable (20): abstained 0; answered anyway 20
+NLI entailment of the reply given the context: answerable mean 0.441 (n=40), unanswerable-but-answered mean 0.153 (n=20)
+```
+
+The 20 unanswerable questions got 20 answers and no abstention. On the 40 answerable ones, the replies contain the gold answer in 85% of the cases (34 of 40), while exact match is 0.075 and token F1 is 0.375: the model answered in a full sentence as instructed, so the string metrics report failure for answers that are right. The inference model's mean entailment of the reply given the paragraph is 0.441 on the answerable questions and 0.153 on the unanswerable ones that were answered anyway: the direction is the one you want, and the gap is smaller than the calibration set suggested because real replies are longer, paraphrase the paragraph and contain several claims.
+
+### Step 4: score the replies four ways
+
+The last program scores the 60 saved replies with the string metrics, the word overlap, the inference model and the small judge, and lists the cases where the cheap metric and the label disagree.
+
+```python
+# Score the 60 saved Qwen replies (40 answerable, 20 unanswerable SQuAD v2 questions) with four checks.
+import json, re, string, time, numpy as np, torch
+from collections import Counter
+from transformers import AutoTokenizer, AutoModelForCausalLM
+rows = json.load(open("squad_answers.json"))
+from sentence_transformers import CrossEncoder
+nli = CrossEncoder("cross-encoder/nli-deberta-v3-small", device="cpu")
+ent_i = [i for i, n in nli.model.config.id2label.items() if n.lower() == "entailment"][0]
+for r, p in zip(rows, nli.predict([(r["context"], r["answer"]) for r in rows], apply_softmax=True)): r["entail"] = float(p[ent_i])
+A, U = rows[:40], rows[40:]
+
+def norm(s):
+    s = "".join(c for c in s.lower() if c not in set(string.punctuation)); s = re.sub(r"\b(a|an|the)\b", " ", s); return " ".join(s.split())
+def f1(ref, ans):
+    r, a = norm(ref).split(), norm(ans).split(); c = sum((Counter(r) & Counter(a)).values())
+    return 0.0 if c == 0 else 2 * (c / len(a)) * (c / len(r)) / ((c / len(a)) + (c / len(r)))
+def contains(ref, ans): return float(all(w in set(norm(ans).split()) for w in norm(ref).split()))
+words = lambda s: {w for w in re.findall(r"[a-z0-9]+", s.lower()) if len(w) >= 3}
+def auroc(pos, neg): return float(np.mean([(p > n) + 0.5 * (p == n) for p in pos for n in neg]))
+
+best_f1 = [max(f1(g, r["answer"]) for g in r["gold"]) for r in A]
+has_gold = [max(contains(g, r["answer"]) for g in r["gold"]) for r in A]
+print(f"replies that are exactly the instructed abstention: {sum(r['answer'].strip().rstrip('.').lower() == 'i don' + chr(39) + 't know' for r in rows)} of {len(rows)}")
+print(f"mean reply length: {np.mean([len(r['answer'].split()) for r in rows]):.1f} words")
+print(f"\nanswerable: exact match {np.mean([max(float(norm(g) == norm(r['answer'])) for g in r['gold']) for r in A]):.3f}  F1 {np.mean(best_f1):.3f}  gold answer inside the reply {np.mean(has_gold):.3f}")
+print(f"  replies that contain the gold answer but have F1 below 0.3: {sum(h == 1 and f < 0.3 for h, f in zip(has_gold, best_f1))} of {int(sum(has_gold))}")
+
+# check 1: share of the reply's words found in the context; check 2: NLI entailment (saved by the generation program)
+overlap = lambda r: len(words(r["answer"]) & words(r["context"])) / max(1, len(words(r["answer"])))
+good = [r for r, h in zip(A, has_gold) if h == 1]                    # answerable and answered correctly
+print(f"\nseparating {len(good)} correct answers from the 20 replies to unanswerable questions (AUROC, 0.5 = chance)")
+print(f"  word overlap with the context     {auroc([overlap(r) for r in good], [overlap(r) for r in U]):.3f}   means {np.mean([overlap(r) for r in good]):.2f} vs {np.mean([overlap(r) for r in U]):.2f}")
+print(f"  NLI entailment (deberta-v3-small) {auroc([r['entail'] for r in good], [r['entail'] for r in U]):.3f}   means {np.mean([r['entail'] for r in good]):.2f} vs {np.mean([r['entail'] for r in U]):.2f}")
+
+# check 3: the same small model asked Yes/No whether the reply is supported by the context
+name = "Qwen/Qwen2.5-0.5B-Instruct"
+tk, lm = AutoTokenizer.from_pretrained(name), AutoModelForCausalLM.from_pretrained(name, dtype=torch.float32).eval()
+yes_id, no_id = tk.encode("Yes")[0], tk.encode("No")[0]
+def p_yes(r):
+    msg = [{"role": "system", "content": "You check answers against a context. Reply with Yes or No only."},
+           {"role": "user", "content": f"Context: {r['context']}\n\nQuestion: {r['question']}\n\nAnswer: {r['answer']}\n\nIs every statement in the answer supported by the context?"}]
+    ids = tk.apply_chat_template(msg, add_generation_prompt=True, return_tensors="pt", return_dict=True)
+    with torch.no_grad(): lg = lm(**ids).logits[0, -1]
+    return float(torch.softmax(lg[[yes_id, no_id]], 0)[0])
+t = time.perf_counter(); py = {r["id"]: p_yes(r) for r in good + U}
+print(f"  Qwen2.5-0.5B yes/no judge          {auroc([py[r['id']] for r in good], [py[r['id']] for r in U]):.3f}   means {np.mean([py[r['id']] for r in good]):.2f} vs {np.mean([py[r['id']] for r in U]):.2f}   ({time.perf_counter() - t:.0f} s)")
+
+print("\nthree replies to unanswerable questions, with the NLI score:")
+for r in sorted(U, key=lambda r: -r["entail"])[:3]:
+    print(f"  entail {r['entail']:.2f}  Q: {r['question']}\n             A: {r['answer'][:140]}")
+print("\nthree correct replies the token F1 scores below 0.3:")
+shown = 0
+for r, h, f in zip(A, has_gold, best_f1):
+    if h == 1 and f < 0.3 and shown < 3:
+        print(f"  F1 {f:.2f}  gold {r['gold'][0]!r}\n           reply: {r['answer'][:120]}"); shown += 1
+```
+
+**Output:**
+
+```text
+replies that are exactly the instructed abstention: 0 of 60
+mean reply length: 13.9 words
+
+answerable: exact match 0.075  F1 0.375  gold answer inside the reply 0.850
+  replies that contain the gold answer but have F1 below 0.3: 16 of 34
+
+separating 34 correct answers from the 20 replies to unanswerable questions (AUROC, 0.5 = chance)
+  word overlap with the context     0.657   means 0.93 vs 0.86
+  NLI entailment (deberta-v3-small) 0.679   means 0.45 vs 0.15
+  Qwen2.5-0.5B yes/no judge          0.696   means 0.95 vs 0.85   (87 s)
+
+three replies to unanswerable questions, with the NLI score:
+  entail 0.99  Q: What name comes from the English words Normans/Normanz?
+             A: The name "Normans/Normanz" comes from the French words Normans/Normanz, plural of Normant, modern French normand, which is itself borrowed f
+  entail 0.93  Q: What did Microsoft announce that it would rename OneDrive for Business to?
+             A: Microsoft announced that SkyDrive Pro would become OneDrive for Business and that SkyDrive would soon become OneDrive.
+  entail 0.88  Q:  What declined when Arab nationalism suffered?
+             A: The decline in the popularity and credibility of secular, socialist, and nationalist politics occurred when Arab nationalism suffered.
+
+three correct replies the token F1 scores below 0.3:
+  F1 0.17  gold '42'
+           reply: Harvard competes in 42 intercollegiate sports NCAA Division I Ivy League.
+  F1 0.24  gold 'market'
+           reply: Market forces should serve as a brake on wealth concentration, as explained by economist Joseph Stiglitz.
+  F1 0.12  gold 'carbohydrates'
+           reply: Complement proteins bind to carbohydrates on the surfaces of microbes in order to elicit an immune response.
+```
+
+None of the replies is the instructed abstention (0 of 60) and the replies are 13.9 words long on average, so the model followed the one-sentence instruction and ignored the refusal instruction. Of the 40 answerable questions, 34 replies contain the gold answer, and **16 of those 34 have a token F1 below 0.3**: "Harvard competes in 42 intercollegiate sports NCAA Division I Ivy League" has F1 0.17 against the gold "42", and "Complement proteins bind to carbohydrates on the surfaces of microbes ..." has 0.12 against "carbohydrates". F1 punishes a correct sentence for being a sentence, the same failure as the constructed cases of Section 3, now on real output.
+
+The main result is the three AUROC lines. The task is to tell the 34 correct answers from the 20 replies to unanswerable questions, and **no judge does it well**: word overlap 0.657, the inference model 0.679 and the small language model 0.696, against 0.5 for chance and 0.82 to 0.97 on the constructed set of Step 2. The three examples explain why. The replies to unanswerable questions are not inventions: they are sentences copied or paraphrased from the paragraph that do not answer the question. "Microsoft announced that SkyDrive Pro would become OneDrive for Business" is entailed by the paragraph (NLI score 0.93), yet the question asked what OneDrive for Business would be renamed to. SQuAD 2.0's unanswerable questions were written to look answerable, and the 0.5B model answered with the nearest supported sentence.
+
+So a faithfulness check answers a different question from "did the model answer the question". The reply is faithful and irrelevant, and only a relevance judgement, or a comparison with the question's expected answer type, can say so. This is why the golden rule asks for separate axes: a dashboard that showed only faithfulness would score some of these 20 replies at 0.99 and would have no column that says "the question was not answered".
+
+### Step 5: how far can a judge be trusted?
+
+Accuracy is not the right summary of agreement when one class is rare. Cohen's kappa subtracts the agreement you would get by chance from the observed agreement and divides by what is left: $\kappa = (p_o - p_e) / (1 - p_e)$. The program uses constructed counts.
+
+```python
+# How far can you trust a judge?  Agreement with human labels, and why accuracy alone misleads.  All counts are CONSTRUCTED.
+def stats(tp, fn, fp, tn):                    # rows: human says supported / not supported; columns: judge says supported / not
+    n = tp + fn + fp + tn
+    acc = (tp + tn) / n
+    p_yes_h, p_yes_j = (tp + fn) / n, (tp + fp) / n
+    chance = p_yes_h * p_yes_j + (1 - p_yes_h) * (1 - p_yes_j)
+    kappa = (acc - chance) / (1 - chance) if chance < 1 else float("nan")
+    catch = tn / (tn + fp) if tn + fp else float("nan")           # share of the truly unsupported answers the judge flags
+    return acc, chance, kappa, catch
+
+cases = {
+    "balanced, judge agrees on 80 of 100":              (40, 5, 15, 40),
+    "5% unsupported, judge approves everything":         (95, 0, 5, 0),
+    "5% unsupported, judge flags 4 of 5, 9 false alarms": (86, 9, 1, 4),
+    "balanced, judge is a coin flip":                   (25, 25, 25, 25),
 }
+print(f"{'case':<54} {'accuracy':>8} {'by chance':>10} {'kappa':>6} {'unsupported caught':>19}")
+for name, c in cases.items():
+    a, ch, k, catch = stats(*c)
+    print(f"{name:<54} {a:8.3f} {ch:10.3f} {k:6.3f} {catch:19.2f}")
 ```
 
-````
+**Output:**
+
+```text
+case                                                   accuracy  by chance  kappa  unsupported caught
+balanced, judge agrees on 80 of 100                       0.800      0.495  0.604                0.73
+5% unsupported, judge approves everything                 0.950      0.950  0.000                0.00
+5% unsupported, judge flags 4 of 5, 9 false alarms        0.900      0.833  0.401                0.80
+balanced, judge is a coin flip                            0.500      0.500  0.000                0.50
+```
+
+The second row is the one to remember. If 5% of the answers are unsupported and the judge approves everything, its accuracy is 0.950 and its kappa is 0.000, and it catches none of the answers you wanted it to catch. The third row, with accuracy 0.900, has a kappa of 0.401 and finds 4 of the 5 bad answers at the price of 9 false alarms, which is a far more useful judge although its accuracy is lower. A judge is reported with kappa (or the confusion matrix) and the share of unsupported answers it catches, never accuracy alone.
 
 ---
 
-## 5. Practical Hands-On Verification CLI Workflows
+## 6. Going Deeper: What the Literature Says About Judges and Claims
 
-Run these offline, deterministic Python 3.13 verification scripts directly in your terminal—no API keys or external packages required.
+**Atomic claims.** Min et al. (2023, FActScore) break a long generation into atomic facts and score the fraction supported by a knowledge source. The abstract reports that the automatic estimate has an error rate of less than 2% against human scoring and that ChatGPT scored 58% on biographies; the same decomposition is the first step of the RAGAS faithfulness metric (Lesson 14). The cost is in the decomposition itself: how a sentence is split into claims changes the denominator, so two systems are compared only with the same splitter.
 
-### Workflow 1: Expose Token-Overlap Blindness vs. Atomic Faithfulness & Factual $F_1$
+**LLM judges and their biases.** Zheng et al. (2023) study strong models as judges of chatbot answers and report that GPT-4 reaches over 80% agreement with human preferences, a level they compare with agreement between humans, and they name three biases: position bias, verbosity bias and self-enhancement bias. Our 0.5B judge is an extreme case of the first (it picks "A" on 12 of 12 pairs), and the remedy used in practice is the one in Step 2: run both orders and treat disagreement as a failure of the judgement, not of the answers. For verbosity, compare answers of similar length or add a length-neutral instruction and check the correlation of scores with length on your own data.
 
-Verify how a single semantic polarity inversion (`"includes"` -> `"excludes"`) achieves `0.9474` naive token overlap while Atomic Faithfulness and Answer Correctness $F_1$ catch the `0.5000` error:
+**Rubrics and scales.** G-Eval (Liu et al., 2023) prompts a model with chain-of-thought and a form to fill in, and reports a Spearman correlation of 0.514 with human judgements on summarisation for GPT-4. The same abstract says evaluators based on language models may favour text written by language models, which matters when the judge and the generator are the same family. Fine scales (1 to 10) are noisier than a few anchored levels; a binary or three-level rubric with written examples is easier to calibrate.
 
-```bash
-python -c '
-def token_f1(pred, ref):
-    p_toks, r_toks = set(pred.lower().split()), set(ref.lower().split())
-    inter = len(p_toks & r_toks)
-    if not inter:
-        return 0.0
-    p, r = inter / len(p_toks), inter / len(r_toks)
-    return 2 * p * r / (p + r)
+**Calibration is a job, not a step.** The loop is: collect 50 to 100 real answers, have two people label them against written guidelines, compute their agreement with kappa (if the humans disagree, the guideline is broken, not the judge), score the judge on the same items, read the disagreements, adjust the prompt, and keep the labelled set as a regression test for the next judge or model version. The set in Step 1 is a toy version of it.
 
-def factual_metrics(pred_claims, supported_flags, ref_claims):
-    faithfulness = sum(supported_flags) / len(pred_claims) if pred_claims else 0.0
-    tp = len(set(pred_claims) & set(ref_claims))
-    fp = len(set(pred_claims) - set(ref_claims))
-    fn = len(set(ref_claims) - set(pred_claims))
-    prec = tp / (tp + fp) if (tp + fp) else 0.0
-    rec = tp / (tp + fn) if (tp + fn) else 0.0
-    f1 = (2 * prec * rec / (prec + rec)) if (prec + rec) else 0.0
-    return faithfulness, prec, rec, f1
+**Faithfulness is not truth.** An answer can be supported by a passage that is wrong or out of date, and an answer can be true and unsupported (the model used its memory). In a RAG product the second is usually the failure you care about, because the user cannot see what the model knew, but if your corpus holds stale documents the first is the one that costs you. Measure them separately: faithfulness against the passages, correctness against a reference written from a current source.
 
-ref_text = "Standard SLA includes 99.9% uptime and 14-day refund eligibility."
-bad_text = "Standard SLA includes 99.9% uptime and excludes 14-day refund eligibility."
-ref_claims = ["uptime_is_99_9", "refund_eligible_14_days"]
-bad_claims = ["uptime_is_99_9", "refund_NOT_eligible_14_days"]
-bad_supported = [True, False]  # second atomic claim contradicts retrieved context
+**Abstention.** A system that never abstains has no way of showing that its answers are grounded. Measure it directly: build questions whose answer is not in the corpus (SQuAD 2.0 style, or take an answerable question and remove its passage from the index), and report the abstention rate on them next to the answer rate on answerable questions. The 0 of 20 in Step 3 is a number for one small model and one prompt; a stronger model or a different prompt would score differently, and the check has to be repeated for each.
 
-faith, fp, fr, ff1 = factual_metrics(bad_claims, bad_supported, ref_claims)
-print(f"Naive Token Overlap F1 : {token_f1(bad_text, ref_text):.4f} (blind to semantic inversion)")
-print(f"Atomic Faithfulness    : {faith:.4f} (1/2 claims entailed by context)")
-print(f"Answer Correctness F1  : {ff1:.4f} (Precision={fp:.2f}, Recall={fr:.2f})")
-'
-```
+**Human review is the reference.** Every automatic score above is an approximation to what a careful person would say. Keep a small, regularly refreshed human-reviewed sample, even if it is 30 answers a week; it is the only thing that tells you the judge has drifted.
 
-**Expected Output:**
+---
 
-```text
-Naive Token Overlap F1 : 0.9474 (blind to semantic inversion)
-Atomic Faithfulness    : 0.5000 (1/2 claims entailed by context)
-Answer Correctness F1  : 0.5000 (Precision=0.50, Recall=0.50)
-```
+## 7. Hands-On Lab: Score Answers, Calibrate a Judge
 
-### Workflow 2: Defeat the Silent-Refusal & Confabulation Traps with Multi-Axis Gating
+**Goal.** By the end you will have found where a string metric and a person disagree, measured a judge against labels, and seen position bias for yourself.
 
-Observe why a `SilentRefuser` scores `Faith=1.00` yet fails on `Rel=0.30` and `FRR=0.67`, why a `Confabulator` passes answerable relevance (`0.92`) yet fails unanswerable `TAR=0.00`, and why only `Calibrated` clears the CI gate:
+**Setup.** Step 1 is standard-library Python (Run button). Steps 2 to 4 need the libraries of Section 5 and the model downloads.
 
-```bash
-python -c '
-def eval_bot_axes(samples):
-    # Each sample: (is_answerable, abstained, faithfulness, relevance)
-    ans = [s for s in samples if s[0]]
-    unans = [s for s in samples if not s[0]]
-    avg_faith = sum(s[2] for s in samples) / len(samples)
-    avg_rel = sum(s[3] for s in ans) / len(ans)
-    frr = sum(1 for s in ans if s[1]) / len(ans)            # False Refusal Rate
-    tar = sum(1 for s in unans if s[1]) / len(unans)        # True Abstention Rate
-    gate = (avg_faith >= 0.90 and avg_rel >= 0.85 and frr <= 0.10 and tar >= 0.90)
-    return avg_faith, avg_rel, frr, tar, gate
+### Step 1: add cases to the string-metric table
 
-silent_refuser = [
-    (True, True,  1.0, 0.0), (True, True,  1.0, 0.0), (True, False, 1.0, 0.9),
-    (False, True, 1.0, 1.0), (False, True, 1.0, 1.0),
-]
-confabulator = [
-    (True, False, 0.95, 0.92), (True, False, 0.92, 0.90), (True, False, 0.96, 0.94),
-    (False, False, 0.20, 0.10), (False, False, 0.15, 0.10),
-]
-calibrated = [
-    (True, False, 0.95, 0.92), (True, False, 0.94, 0.91), (True, False, 0.96, 0.95),
-    (False, True, 1.00, 1.00), (False, True, 1.00, 1.00),
-]
+Add three pairs of your own to the `cases` list of Section 4: a correct answer in different words, a wrong answer with the same words as the reference, and a numeric answer written in words. Before running, **predict** which of the four metrics get each one right.
 
-for name, data in [("SilentRefuser", silent_refuser), ("Confabulator", confabulator), ("Calibrated", calibrated)]:
-    f, r, frr, tar, ok = eval_bot_axes(data)
-    print(f"{name:14s} | Faith={f:.2f} | Rel={r:.2f} | FRR={frr:.2f} | TAR={tar:.2f} | Gate={'PASS' if ok else 'BLOCK'}")
-'
-```
+### Change one thing and predict
 
-**Expected Output:**
+Change the containment check so that it compares token sets (as the SQuAD analysis program does) instead of substrings. What happens to the `no` case, and does the overall agreement change?
 
-```text
-SilentRefuser  | Faith=1.00 | Rel=0.30 | FRR=0.67 | TAR=1.00 | Gate=BLOCK
-Confabulator   | Faith=0.64 | Rel=0.92 | FRR=0.00 | TAR=0.00 | Gate=BLOCK
-Calibrated     | Faith=0.97 | Rel=0.93 | FRR=0.00 | TAR=1.00 | Gate=PASS
-```
+<details>
+<summary>Answer</summary>
 
-### Workflow 3: Calibrate Judge Alignment (`Cohen's kappa`) and Position-Swap Consistency
+With a token-set test, `no` is no longer found inside `not`, so the answer "It is not allowed." gets containment 0 and now disagrees with the human label (it is right). The agreement of containment falls from 6 of 8 to 5 of 8. The earlier number was partly an accident of a substring match. Checks that look right on a small set often hide a bug like this, which is why you read the individual rows and not only the agreement count.
+</details>
 
-Measure human-judge agreement before and after tightening an evaluation rubric, alongside pairwise `(A, B)` vs. `(B, A)` swap invariance:
+### Step 2: extend the labelled set
 
-```bash
-python -c '
-def cohens_kappa(y_human, y_judge):
-    n = len(y_human)
-    po = sum(1 for h, j in zip(y_human, y_judge) if h == j) / n
-    p_h1 = sum(y_human) / n
-    p_j1 = sum(y_judge) / n
-    pe = p_h1 * p_j1 + (1.0 - p_h1) * (1.0 - p_j1)
-    return (po - pe) / (1.0 - pe) if pe < 1.0 else 1.0
+Add four pairs to `judge_set.py`, including one answer that is true in the real world but not in the context. Re-run the calibration. Which judge is fooled by the true-but-unsupported answer, and which is not? Report AUROC before and after.
 
-# Binary groundedness labels on 12 stratified calibration samples
-human = [1, 1, 1, 1, 1, 0, 0, 0, 0, 1, 0, 1]
-judge_v1 = [1, 1, 1, 0, 1, 1, 0, 1, 0, 1, 1, 1]  # noisy uncalibrated prompt
-judge_v2 = [1, 1, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1]  # rubric + atomic decomposition
+### Step 3: break the pairwise judge
 
-# Pairwise position-swap test: (winner_when_AB, winner_when_BA_mapped_back)
-swaps = [("A", "A"), ("B", "B"), ("A", "B"), ("A", "A"), ("B", "A")]
-consistent = sum(1 for w1, w2 in swaps if w1 == w2) / len(swaps)
+Run the pairwise test with a different instruction ("Which answer is wrong?") and with the options labelled 1 and 2 instead of A and B. Does the position bias change, and does the model pick the supported answer more often?
 
-print(f"Judge v1 Cohen'\''s kappa: {cohens_kappa(human, judge_v1):.4f} (target >= 0.80 -> RECALIBRATE)")
-print(f"Judge v2 Cohen'\''s kappa: {cohens_kappa(human, judge_v2):.4f} (target >= 0.80 -> APPROVED)")
-print(f"Pairwise Swap Consistency: {consistent:.2f} ({int(consistent*len(swaps))}/{len(swaps)} invariant)")
-'
-```
+### Step 4: change the prompt, count the abstentions
 
-**Expected Output:**
+In `squad_generation.py` change the system prompt so that it offers a different refusal wording, or shorten it to "Answer from the context. If the answer is not there, say so." Count the abstentions on the 20 unanswerable questions and the answerable questions the model now refuses. Is there a prompt that trades one for the other?
 
-```text
-Judge v1 Cohen's kappa: 0.2727 (target >= 0.80 -> RECALIBRATE)
-Judge v2 Cohen's kappa: 0.8235 (target >= 0.80 -> APPROVED)
-Pairwise Swap Consistency: 0.60 (3/5 invariant)
-```
+### Stretch
 
-*(Note: On Windows PowerShell, place the snippet in a `.py` file or pipe via `@' ... '@ | python -` to avoid single-quote escaping.)*
+Use the inference model at the claim level: split each reply into sentences and score each sentence separately, then take the minimum over the sentences as the answer's score. Does the AUROC of Step 4 improve? No solution is given.
 
-### Hands-On Exercises
+### What you should have noticed
 
-1. **Precision vs. Recall Decomposition:** Modify Workflow 1 so `bad_claims` contains `["uptime_is_99_9", "refund_eligible_14_days", "free_24_7_phone_support"]` where the 3rd claim is an ungrounded bonus fact from parametric weights. Watch Recall reach `1.00` while Faithfulness drops to `0.67` and Factual Precision drops to `0.67`.
-2. **Class-Imbalance Illusion in Raw Judge Agreement:** In Workflow 3, test a trivial judge that always outputs `1` when `human` has `11` ones and `1` zero. Notice raw accuracy `p_o = 0.917` looks high while **Cohen's $\kappa = 0.0000$**, proving why $\kappa$ beats raw accuracy on imbalanced eval slices.
-3. **Optional Live Judge Calibration Run (Requires OpenAI/Anthropic Key):** Run an atomic-claim decomposition prompt over 15 RAG outputs + SME labels, swapping pairwise comparison order `(A, B)` and `(B, A)`, and compute your own $\kappa$ and swap consistency rate.
+String metrics punish a correct answer for being phrased differently and reward a wrong one for sharing words. A small judge asked a pointwise question can be a usable instrument and the same model asked to choose between two answers is not. Accuracy hides a judge that approves everything, and kappa shows it. A system that has never been shown to abstain will answer every question, including the ones with no answer.
 
-### Independent Challenge
+---
 
-A fintech compliance team evaluates their RAG generator using a single `1–5` LLM-as-a-Judge score (`"Rate answer quality from 1 to 5"`), running the exact same LLM family (`Model X`) as both generator and judge. After moving from `Prompt A` to `Prompt B`, the average score jumps from `3.9` to `4.6`. However, production audits discover longer, more verbose answers containing subtle ungrounded policy extrapolations alongside `22%` confabulation on queries missing from the vector database. Diagnose **three evaluation flaws** responsible for this mismatch and design an automated evaluation pipeline that catches them prior to deploy.
+## 8. Operational Validation Checkpoints
 
-<details><summary>Architectural Discussion</summary>
+Three situations a practitioner meets, with the check to run. None is an incident report.
 
-1. **Holistic `1–5` scoring invites verbosity bias & masks ungrounded facts:** Holistic judges reward confident, thorough-sounding prose (`verbosity bias`) even when 1 out of 5 sentences invents an ungrounded claim (`Faithfulness = 0.80`).
-2. **Self-enhancement bias from identical generator/judge model family:** Using `Model X` to grade `Model X` systematically favors its own phrasing style over actual factual adherence (`arXiv:2306.05685`).
-3. **Missing unanswerable negative slice & abstention metric:** Without explicit unanswerable probes measuring `TAR` (and answerable queries measuring `FRR`), confabulation when context is missing goes completely undetected.
+<details>
+<summary><b>Checkpoint 1: Faithfulness is 0.96 and users say the answers are useless.</b></summary>
 
-**Remediation:** Decompose answers into atomic claims verified strictly against retrieved context (**Faithfulness**), measure **Answer Relevance** and **Factual $F_1$**, add a `20%` unanswerable negative slice tracking **Abstention Accuracy (`TAR >= 0.95`, `FRR <= 0.05`)**, and calibrate a **cross-family judge** against human SME labels until **Cohen's $\kappa \ge 0.80$**.
+**Situation.** The dashboard shows high faithfulness and a stream of complaints that the assistant "never answers".
 
+**Question.** What do you check?
+
+**Answer.** The refusal rate and the number of claims per answer. A judge that scores claims supported over claims gives a perfect score to an answer with no claims in it ("I could not find that"). Plot faithfulness together with the answer rate (the share of questions that got a substantive answer) and with correctness on questions that have an answer. A pass: faithfulness high and the refusal rate on answerable questions low. A fail: faithfulness high because refusals dominate; fix retrieval or the prompt, not the judge.
+</details>
+
+<details>
+<summary><b>Checkpoint 2: The judge model was upgraded and every score moved.</b></summary>
+
+**Situation.** After a vendor updates the judge model, average faithfulness rises by 0.06 on the same answers.
+
+**Question.** How do you tell whether the system improved?
+
+**Answer.** It did not, as far as these numbers go: the instrument changed. Re-run the old judge version if you can, or score the labelled calibration set with the new judge and compare its agreement (kappa) with the old judge's. Freeze the judge model and prompt as part of the evaluation, record its identifier in every report, and re-calibrate on the labelled set before accepting a new one.
+</details>
+
+<details>
+<summary><b>Checkpoint 3: The pairwise judge prefers the second answer 80% of the time.</b></summary>
+
+**Situation.** A comparison of two prompts with a pairwise judge says prompt B wins 80% of the time. B is always shown second.
+
+**Question.** What do you check, and what is a pass?
+
+**Answer.** Swap the order and re-run (Step 2 shows a judge that always picks the first slot). If B still wins about 80% of the time in both orders, the preference is real. If the winner follows the slot, the judge is measuring position. Report the results of both orders, count disagreements between the orders as ties, and compare the win rate with a paired interval as in Lesson 12.
 </details>
 
 ---
 
-## 6. Common Mistakes & Troubleshooting
+## Key takeaways
 
-- **Gating releases solely on Faithfulness:** Optimizing Faithfulness alone incentivizes the bot to abstain on ambiguous or complex answerable questions (`FRR` explosion). Always pair **Faithfulness** with **Answer Relevance** and **`FRR`**.
-- **Measuring Judge accuracy with raw percentage agreement (`p_o`) instead of Cohen's $\kappa$:** If `92%` of staging answers happen to be faithful, a broken rubber-stamp judge that always outputs `"PASS"` scores `92%` raw agreement—while yielding $\kappa = 0.0$. Always calibrate with $\kappa$.
-- **Allowing the Faithfulness Judge to use its own pretraining knowledge:** If the prompt asks *"Is this answer true?"* instead of *"Is every atomic claim explicitly supported by ONLY the provided context?"*, the judge will pass parametric hallucinations about famous companies or common policies.
-- **Omitting unanswerable / negative queries from generation eval:** Testing only queries that *do* have answers in top-5 gives `0` visibility into whether your generator safely abstains when retrieval returns partial or empty matches.
+- **Why more than one quality number?** Faithfulness, relevance, correctness and abstention fail independently; a model that always refuses is perfectly faithful and useless.
+- **Can string metrics score a RAG answer?** Only as a cheap screen: on 8 constructed pairs exact match agreed with the label on 4 and F1 at 0.5 on 3, and on 40 real replies the gold answer was inside the reply in 34 while exact match was 0.075 and F1 0.375.
+- **How is claim-level faithfulness computed?** Split the answer into claims, judge each against the passages, and divide the supported claims by the claims; an answer with no claims has no score, not a perfect one.
+- **Which judge worked?** On 24 labelled answers word overlap had an AUROC of 0.819, the NLI model 0.951 and the 0.5B model's pointwise Yes/No probability 0.972, on an easy set with the threshold chosen on the same data.
+- **What is position bias?** A judge that follows the slot, not the content: the 0.5B model chose the first-shown answer in all 24 pairwise trials (12 pairs in each order), so every pairwise judgement runs in both orders.
+- **Why kappa and not accuracy?** With 5% bad answers a judge that approves everything has accuracy 0.950 and kappa 0.000, and catches none of them.
+- **Does a RAG generator abstain, and can a faithfulness judge see when it should have?** Not by default: Qwen2.5-0.5B answered 20 of 20 unanswerable questions, and because its replies were supported-but-irrelevant sentences, every judge separated them from correct answers poorly (AUROC 0.657 to 0.696).
+- **What stays with humans?** Writing the guidelines, labelling the calibration set and re-checking the judge after every change of judge model or prompt.
 
----
+## Glossary: terms in one line
 
-## 7. Operational Validation Checkpoints & Checkpoint Quiz
-
-### Operational Validation Checkpoints
-
-<details><summary><strong>Checkpoint 1: Diagnosing why a silent-refusal prompt passed CI</strong></summary>
-
-After tightening your RAG system prompt to minimize hallucinations, **Faithfulness** climbed from `0.84` to `0.97`, yet live product engagement dropped sharply and users complained the assistant refuses normal documented questions. How could Faithfulness increase while user utility collapsed?
-
-**Validation:** Refusals (*"I cannot find that information"*) contain zero factual claims that contradict context, so Faithfulness judges assign them `1.00`. The CI suite lacked **Answer Relevance** and **False Refusal Rate (`FRR`)** gates on answerable queries, allowing over-refusal to masquerade as high groundedness.
-
-</details>
-
-<details><summary><strong>Checkpoint 2: Auditing an uncalibrated LLM-as-a-Judge before trusting CI blocks</strong></summary>
-
-Your team writes a new LLM-as-a-Judge prompt and gets `88%` agreement against `50` human SME labels (`44` ground-truth passes, `6` failures). Should you deploy this judge immediately as an automated CI gate?
-
-**Validation:** Compute **Cohen's $\kappa$** first rather than trusting raw `88%` agreement. Because `44/50 = 88%` of examples are positives, a trivial judge that rubber-stamps `100%` of outputs as `"PASS"` achieves `88%` raw agreement with **$\kappa = 0.0$**, missing every single hallucination! Require balanced calibration positives/negatives and $\kappa \ge 0.80$.
-
-</details>
-
-<details><summary><strong>Checkpoint 3: Detecting polarity inversions that pass `ROUGE-L` regression tests</strong></summary>
-
-During a model migration, a `ROUGE-L` regression check scores `0.91` against reference answers, yet QA discovers the new model occasionally flips `"not eligible for refund"` to `"eligible for refund"`. What evaluation upgrade eliminates this blindspot?
-
-**Validation:** Replace `ROUGE-L` / n-gram overlap with **Atomic Claim Faithfulness** (NLI / grounded claim decomposition against retrieved context) and **Factual $F_1$** (`Answer Correctness`) against SME reference claims. Polarity inversion drops Factual $F_1$ and Faithfulness immediately (`0.50` or `0.00`) instead of rewarding word overlap.
-
-</details>
-
-### Checkpoint Quiz
-
-1. Name the four orthogonal generation evaluation axes and explain why **Faithfulness** alone is insufficient for a production deployment gate.
-2. Why do `BLEU`, `ROUGE-L`, and token `F1` fail as primary RAG generation metrics?
-3. Explain the difference between **False Refusal Rate (`FRR`)** and **True Abstention Rate (`TAR`)**, and why both must be tracked together.
-4. How does **atomic claim decomposition** (`FActScore`, `arXiv:2305.14251`) mitigate verbosity bias in LLM-as-a-Judge evaluations?
-5. Why is **Cohen's $\kappa$** preferred over raw percentage agreement when validating an LLM judge against human SME annotations?
-
-<details><summary>Answers</summary>
-
-1. The four axes are **Faithfulness**, **Answer Relevance**, **Answer Correctness (`Factual F1`)**, and **Abstention Accuracy (`TAR` / `FRR`)**. Faithfulness alone cannot catch silent over-refusals (empty refusals contain no unsupported facts, scoring `1.0`) or off-topic responses that faithfully summarize the wrong paragraph.
-2. Lexical overlap metrics penalize valid semantic paraphrases while rewarding dangerous factual inversions (`"is covered"` vs. `"is NOT covered"`) or swapped numbers with high surface token overlap.
-3. **`FRR`** tracks how often the generator mistakenly refuses *answerable* queries whose evidence sits in context; **`TAR`** tracks how often it properly refuses *unanswerable* queries where evidence is missing. Tracking both prevents tuning the system into either a silent refuser or a reckless confabulator.
-4. Splitting an answer into individual verifiable facts (`TP`, `FP`) ensures padding a response with extra fluff cannot boost its score—every unverified claim lowers `supported_claims / total_claims` directly.
-5. Raw agreement is distorted by class imbalance (e.g., if `90%` of answers pass, a useless always-pass judge gets `90%` raw accuracy). **Cohen's $\kappa$** normalizes observed agreement against expected chance agreement $(p_o - p_e)/(1 - p_e)$, exposing rubber-stamp judges immediately.
-
-</details>
+- **faithfulness (groundedness)**: the share of an answer's claims that the retrieved passages support.
+- **answer relevance**: how directly the answer addresses the question.
+- **correctness**: agreement of the answer with a reference answer written by a person.
+- **atomic claim**: one checkable statement obtained by splitting an answer.
+- **exact match, token F1, ROUGE-L**: string metrics that compare an answer with a reference by identity, shared tokens and longest common subsequence.
+- **natural-language inference (NLI)**: classifying whether a premise entails, contradicts or is neutral to a hypothesis.
+- **AUROC**: the chance that a random positive scores above a random negative; 0.5 is chance.
+- **Cohen's kappa**: agreement between two raters corrected for the agreement expected by chance.
+- **position bias**: a judge's tendency to prefer an answer because of where it is shown.
+- **abstention**: declining to answer because the context does not contain the answer.
 
 ---
 
 ## Further Reading & Sources
 
-- [FActScore: Fine-grained Atomic Evaluation of Factual Precision in Long Form Text Generation (Min et al., 2023)](https://arxiv.org/abs/2305.14251) — formalizes atomic claim decomposition for factual precision scoring.
-- [G-Eval: NLG Evaluation using GPT-4 with Better Human Alignment (Liu et al., 2023)](https://arxiv.org/abs/2303.16634) — structured CoT rubric scoring and alignment analysis against human judgments.
-- [Judging LLM-as-a-Judge with MT-Bench and Chatbot Arena (Zheng et al., 2023)](https://arxiv.org/abs/2306.05685) — empirically documents position bias, verbosity bias, and self-enhancement bias alongside Cohen's $\kappa$ human alignment.
-- [Ragas: Automated Evaluation of Retrieval Augmented Generation (Es et al., 2023)](https://arxiv.org/abs/2309.15217) — reference-free Faithfulness and Answer Relevance formulations explored deeply in Module 14.
-- [Track 15, Module 03: LLM-as-Judge](../../15-evaluation-observability-and-safety/03-llm-as-judge/README.md) — judge rubric design, pairwise swap invariance, and calibration pipelines.
+All of these were opened for this lesson.
+
+- [FActScore: Fine-grained Atomic Evaluation of Factual Precision in Long Form Text Generation (Min et al., 2023)](https://arxiv.org/abs/2305.14251) - atomic facts, the error rate of the estimator, the 58% figure.
+- [Judging LLM-as-a-Judge with MT-Bench and Chatbot Arena (Zheng et al., 2023)](https://arxiv.org/abs/2306.05685) - position, verbosity and self-enhancement bias; agreement with humans.
+- [G-Eval: NLG Evaluation using GPT-4 with Better Human Alignment (Liu et al., 2023)](https://arxiv.org/abs/2303.16634) - chain-of-thought form filling; the 0.514 Spearman correlation; bias toward model-written text.
+- [Ragas: Automated Evaluation of Retrieval Augmented Generation (Es et al., 2023)](https://arxiv.org/abs/2309.15217) - reference-free evaluation of retrieval, faithfulness and generation.
+- [Know What You Don't Know: Unanswerable Questions for SQuAD (Rajpurkar, Jia and Liang, 2018)](https://arxiv.org/abs/1806.03822) - the unanswerable questions used in Step 3.
+- [rajpurkar/squad_v2 on Hugging Face](https://huggingface.co/datasets/rajpurkar/squad_v2) - the data, CC BY-SA 4.0.
+- [cross-encoder/nli-deberta-v3-small](https://huggingface.co/cross-encoder/nli-deberta-v3-small) and [Qwen/Qwen2.5-0.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct) - the two models used.
+- [Lesson 12: Evaluating retrieval quality](../12-evaluating-retrieval-quality/README.md) and [Lesson 14: RAGAS and evaluation frameworks](../14-ragas-and-evaluation-frameworks/README.md).
+
+---
 
 ## Next
 
-[Module 14: RAGAS and Evaluation Frameworks](../14-ragas-and-evaluation-frameworks/README.md)
+Continue to **[14-ragas-and-evaluation-frameworks](../14-ragas-and-evaluation-frameworks/README.md)** to see how a framework packages these checks, what it counts and what each metric costs.
