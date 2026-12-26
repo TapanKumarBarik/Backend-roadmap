@@ -1,0 +1,551 @@
+{
+  "title": "GenAI RAG 02: The Ingestion Pipeline",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/09-retrieval-augmented-generation/02-the-ingestion-pipeline/README.md",
+  "description": "Check your grasp of ledgers, content hashes, chunk id stability, atomic swaps, tombstones, batching with backoff, index deletion and model mismatch.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "A nightly ingestion job lists the source, hashes each document and finds that a document's hash equals the one in the ledger. What should the job do with that document?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Re-split it but skip the embedding call"
+        },
+        {
+          "id": "b",
+          "text": "Embed it again to be sure the vectors are current"
+        },
+        {
+          "id": "c",
+          "text": "Nothing at all: no parsing, no embedding"
+        },
+        {
+          "id": "d",
+          "text": "Delete its rows and write them again in a new version"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "An unchanged hash means the same bytes, so the stored chunks are still correct. Program 1's second run did 0 embed calls for exactly this reason."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why does the job key chunks by the hash of their text and not by document id and position?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A hash survives a shift, so only texts that were never seen before are embedded again, which positions cannot say"
+        },
+        {
+          "id": "b",
+          "text": "Hashes are shorter than positions, which saves a great deal of space in the index and the ledger"
+        },
+        {
+          "id": "c",
+          "text": "A position cannot be stored in a SQLite column next to a text hash in the same row"
+        },
+        {
+          "id": "d",
+          "text": "Hashes make the vectors more accurate than positions do, because they carry the full text"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Position cannot tell an edit from a shift. A content hash reuses the vector of any chunk whose text is already known."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In Program 1, a number is changed in one sentence of a document that has three chunks, and the job runs again. How many embed calls does run 3 make?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0"
+        },
+        {
+          "id": "b",
+          "text": "1"
+        },
+        {
+          "id": "c",
+          "text": "3"
+        },
+        {
+          "id": "d",
+          "text": "8"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Only the chunk that contains the changed number has a new text hash; the other chunks of the document keep theirs and reuse the stored vectors. Run 3 made 1 call."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why is the new version written with active = 0 and switched on in one transaction?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It lets two versions be searched at once and their results merged by score afterwards"
+        },
+        {
+          "id": "b",
+          "text": "It makes the embedding call run faster by batching the writes into a single statement"
+        },
+        {
+          "id": "c",
+          "text": "It removes the need for content hashes in the ledger, because versions are enough"
+        },
+        {
+          "id": "d",
+          "text": "Readers see one whole version at a time, and a crash before the flip changes nothing for them"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The swap is atomic: until the flip the old chunks are the live ones. A crash before the transaction commits leaves the old version active."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "A document disappears from the source. What does the lesson's job do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nothing, because the source no longer mentions it and the ledger only tracks what is listed"
+        },
+        {
+          "id": "b",
+          "text": "Marks it deleted in the ledger and turns its chunks off, with no embedding at all"
+        },
+        {
+          "id": "c",
+          "text": "Embeds an empty string to overwrite its vectors and keeps the old rows active"
+        },
+        {
+          "id": "d",
+          "text": "Deletes the whole database file and rebuilds it from the remaining documents"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Run 5 of Program 1 removed draft.md: 0 embed calls, the live chunks fell from 9 to 7, and the rows stayed inactive for rollback until a sweep."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Program 2 applies four edits to a 12-paragraph document. Which edit costs all 8 fixed 50-word windows but at most 1 paragraph chunk?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A sentence added at the top"
+        },
+        {
+          "id": "b",
+          "text": "One word changed in paragraph 9"
+        },
+        {
+          "id": "c",
+          "text": "A sentence added at the end"
+        },
+        {
+          "id": "d",
+          "text": "No edit does: both schemes always cost the same"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A top insertion shifts every later word, so every fixed window changes, while paragraphs keep their ids and one new paragraph is added. A changed word and an end append cost 1 for both."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "On docs/ARCHITECTURE.md (4,433 words, read at a fixed commit), adding a sentence at the top changed how many chunk ids with fixed 200-word windows and with paragraphs?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1 of 23 windows against 1 of 42 paragraphs, because only the first chunk holds the sentence"
+        },
+        {
+          "id": "b",
+          "text": "23 of 23 windows against 42 of 42 paragraphs, because the whole text hash changes"
+        },
+        {
+          "id": "c",
+          "text": "All 23 windows against 1 of 42 paragraphs, since every window starts at a new word"
+        },
+        {
+          "id": "d",
+          "text": "12 of 23 windows against 1 of 42 paragraphs, because half the windows move"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Step 1 printed 23 chunks and 23 ids to embed again for fixed windows, and 42 paragraph chunks with 1 id to embed again. At the end of the file both schemes changed 1."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why are append-only logs friendly to any chunker?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Logs contain only short paragraphs that never need splitting into several chunks"
+        },
+        {
+          "id": "b",
+          "text": "Appending changes every window equally, so the cost is always predictable in advance"
+        },
+        {
+          "id": "c",
+          "text": "Logs are hashed by position, and a position never changes once the line is written"
+        },
+        {
+          "id": "d",
+          "text": "Earlier boundaries do not move when text arrives at the end"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "An end append changed 1 id under fixed windows and 1 under paragraphs. Only edits near the top shift later boundaries."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In Program 3 the service answers 429 for a batch. What does the job do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Waits a random time under a cap that doubles each attempt, then tries again"
+        },
+        {
+          "id": "b",
+          "text": "Sends the same batch again immediately and keeps going until the service accepts it"
+        },
+        {
+          "id": "c",
+          "text": "Puts the whole batch on the dead-letter list at once and moves to the next one"
+        },
+        {
+          "id": "d",
+          "text": "Splits the batch into single chunks and sends each of them alone straight away"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "That is exponential backoff with full jitter. The 14 retries had waits between 0.4 and 6.0 time units."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "The fake service rejects a batch with 400 because one chunk contains POISON. Why does the job try each chunk alone and not retry the batch?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A 400 means the service is overloaded, and sending one chunk at a time is lighter on it"
+        },
+        {
+          "id": "b",
+          "text": "The 400 error is raised only for the first chunk of a batch, so the rest are fine"
+        },
+        {
+          "id": "c",
+          "text": "The input is invalid, and one bad chunk should cost one dead-letter entry"
+        },
+        {
+          "id": "d",
+          "text": "Single chunks are not subject to the rate limit that applies to whole batches"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A 400 is a property of the input, not of load. The job embedded 59 of 60 chunks and dead-lettered the 1 poison chunk."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Program 4 (made-up price, corpus of 1,000,000 chunks) compares nightly strategies. What ratio does 0.5% churn give against a full rebuild?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 20 times cheaper: 1.50 against 30.00 a night, as at 5% churn"
+        },
+        {
+          "id": "b",
+          "text": "About 200 times cheaper: 0.15 against 30.00"
+        },
+        {
+          "id": "c",
+          "text": "About 2 times cheaper: 15.00 against 30.00 a night, because the data is halved"
+        },
+        {
+          "id": "d",
+          "text": "The same cost, because requests are rounded up and every night needs at least one"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The cost is linear in the share of chunks embedded: 5% gives 1.50 (20 times cheaper), 0.5% gives 0.15 (200 times). Over a year, 54.75 against 10,950."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "The saving of an incremental job is described as 'the churn, not the corpus size'. What does that mean when chunk ids are unstable?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The saving disappears only when the corpus has grown past a million chunks in the index"
+        },
+        {
+          "id": "b",
+          "text": "The saving is the same whatever the chunker does, because hashing is free to run"
+        },
+        {
+          "id": "c",
+          "text": "Unstable ids make the embedding calls cheaper per chunk, because they are shorter"
+        },
+        {
+          "id": "d",
+          "text": "Churn becomes the share of documents touched, not the edit rate, so the saving shrinks a lot"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "If a small edit changes all windows of a document, every touched document is embedded again in full, so the effective churn is the share of documents edited."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In Step 2, going from batch size 1 to 32 on the same 29 paragraphs changed the time from 47.83 s to 4.82 s, and batch size 128 took 5.31 s. What should you conclude?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Batching helps a lot at first, then stops helping; the machine was shared so times are noisy"
+        },
+        {
+          "id": "b",
+          "text": "A larger batch is always faster, so use the largest batch the model will accept"
+        },
+        {
+          "id": "c",
+          "text": "Batch size has no effect on throughput, because the model work is the same"
+        },
+        {
+          "id": "d",
+          "text": "The batch size should always equal the number of CPU cores on the machine"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "About ten times faster at 32, nothing gained at 128 (within noise). The machine was shared, so treat it as a shape."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In Step 3, after the refund policy is edited and ingested, the best match for the refund question is still refunds_archive.md. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The ingestion job failed to write the edited chunks, so the old ones stayed active"
+        },
+        {
+          "id": "b",
+          "text": "The archive stays in the index and outscores the current page"
+        },
+        {
+          "id": "c",
+          "text": "The edit did not change the text hash of the document, so nothing was embedded"
+        },
+        {
+          "id": "d",
+          "text": "MiniLM cannot embed a changed number, so the old vector was kept for that chunk"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Two chunks were embedded and the old ones switched off, so the edit was ingested. The archive scored 0.711 before and after; only removing it at the source made refunds.md the best match."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which FAISS 1.16.1 indexes removed ids in Step 4, and which raised?",
+      "options": [
+        {
+          "id": "a",
+          "text": "All three removed them and reported 98 vectors afterwards"
+        },
+        {
+          "id": "b",
+          "text": "HNSW and IVF removed them, and the flat index raised an error"
+        },
+        {
+          "id": "c",
+          "text": "Flat and IVF removed the ids; HNSW raised a RuntimeError instead"
+        },
+        {
+          "id": "d",
+          "text": "None of them can remove ids, so a rebuild is the only way to delete"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "IndexFlatIP and IndexIVFFlat reported 98 vectors after removing 2. IndexHNSWFlat raised. This is the behaviour of that version on 100 random vectors, so check your own."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why must a query against a tombstoned index fetch more than k results?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because k results are never enough for a language model to write a good answer"
+        },
+        {
+          "id": "b",
+          "text": "Because HNSW always returns the nearest k minus two results, whatever k is"
+        },
+        {
+          "id": "c",
+          "text": "Because the tombstoned ids are counted in the score and must be offset"
+        },
+        {
+          "id": "d",
+          "text": "Tombstoned results are dropped afterwards, so fetching exactly k could return fewer than k"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The step fetched 7 to get 5 live results: ids 39, 91, 86, 79 and 82. Fetching exactly k and filtering afterwards loses results as tombstones accumulate."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "Queries embedded with bge-small-en-v1.5 are run against an index built with all-MiniLM-L6-v2 (both 384 dimensions). What did Step 5 find?",
+      "options": [
+        {
+          "id": "a",
+          "text": "7 of 16 gold documents at rank 1 against 15 with matching models, and no error"
+        },
+        {
+          "id": "b",
+          "text": "The search raised a dimension error, because the two models were not the same one"
+        },
+        {
+          "id": "c",
+          "text": "15 of 16, because the dimensions match and cosine is defined for any two vectors"
+        },
+        {
+          "id": "d",
+          "text": "0 of 16, because vectors from unrelated models can never be close to each other"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Same dimension, so no error, but the mean cosine of the same text across the two models was 0.265, and the gold document was found 7 times in 16 against 15 with the matching model."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "Step 5 found mxbai-embed-xsmall-v1 queries almost as good against the MiniLM index (15 of 16, mean cosine 0.994). What explains it, and what does it teach?",
+      "options": [
+        {
+          "id": "a",
+          "text": "All 384-dimension models share one space, so mixing models of that size is safe in general"
+        },
+        {
+          "id": "b",
+          "text": "The index normalises vectors on insert, so queries from any model end up comparable"
+        },
+        {
+          "id": "c",
+          "text": "It is built upon all-MiniLM-L6-v2: a lucky pair, not a rule"
+        },
+        {
+          "id": "d",
+          "text": "The test used too few questions to show any difference between the models at all"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The card read from the local copy says it is built upon all-MiniLM-L6-v2 and trained further. The other two models gave a mean cosine near 0.27."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "Which check in Step 6 would block bge queries against the MiniLM index, and which would not?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The dimension check blocks it, and the model name check passes at 384 dimensions"
+        },
+        {
+          "id": "b",
+          "text": "The model name check blocks it, since the dimension check passes at 384 for both"
+        },
+        {
+          "id": "c",
+          "text": "Both checks block it, since the two models differ in name and in dimension"
+        },
+        {
+          "id": "d",
+          "text": "Neither check blocks it, because both models are listed as sentence embedders"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Both models have 384 dimensions, so only the stored model name differs. The guard compares name and dimension and raised at startup."
+    },
+    {
+      "id": "q20",
+      "type": "multiple",
+      "text": "Which tests need no embedding model at all for an ingestion job?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Run twice and require zero changes and zero embeddings the second time"
+        },
+        {
+          "id": "b",
+          "text": "Edit one paragraph and require embeddings equal to the chunk ids that changed"
+        },
+        {
+          "id": "c",
+          "text": "Delete a document and require that searching its text returns nothing"
+        },
+        {
+          "id": "d",
+          "text": "Require that the top result always has a cosine above 0.9"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "c"
+      ],
+      "explanation": "The first three are counts and assertions on the ledger and the index. A fixed cosine threshold depends on the model and the data, and is not a test of ingestion."
+    }
+  ]
+}
