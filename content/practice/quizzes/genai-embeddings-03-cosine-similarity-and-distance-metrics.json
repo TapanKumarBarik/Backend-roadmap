@@ -1,0 +1,515 @@
+{
+  "title": "GenAI Embeddings 03: Cosine similarity and distance metrics",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/08-embeddings-and-vector-databases/03-cosine-similarity-and-distance-metrics/README.md",
+  "description": "Cosine, dot product and Euclidean distance on a worked example, the unit-vector identity and threshold conversion, the four pgvector operators and their signs, a measured unnormalised model under three metrics, and two floating-point traps.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In the worked example, the query is (1.0, 0.2) and document A is (4.0, 0.8). What is A's relation to the query?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Same length, rotated by a small angle, so cosine 0.902"
+        },
+        {
+          "id": "b",
+          "text": "Opposite direction and four times as long, so cosine -1.000"
+        },
+        {
+          "id": "c",
+          "text": "Same direction, four times as long, so cosine 1.000"
+        },
+        {
+          "id": "d",
+          "text": "Orthogonal and four times as long, so cosine 0.000"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A is exactly 4q: the dot product is 4.160, the cosine 1.000, and the L2 distance 3.059, the largest of the four documents."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which ranking does the dot product give for the four documents of the worked example?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A, C, B, D"
+        },
+        {
+          "id": "b",
+          "text": "A, B, C, D, the same order as the cosine"
+        },
+        {
+          "id": "c",
+          "text": "B, D, C, A, the order of the L2 distance"
+        },
+        {
+          "id": "d",
+          "text": "C, A, D, B, the order of the vector lengths"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Dot products are 4.160, 0.940, 2.300 and 0.480 for A, B, C and D. The long, misaligned C beats the short, aligned B. Cosine gives A, B, C, D and L2 gives B, D, C, A."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why does L2 distance rank the perfectly aligned document A last in the worked example?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A's direction differs from the query by more than any other"
+        },
+        {
+          "id": "b",
+          "text": "A's tip is far from the query's tip, because A is long"
+        },
+        {
+          "id": "c",
+          "text": "L2 distance ignores direction and only counts the number of coordinates"
+        },
+        {
+          "id": "d",
+          "text": "A has a negative dot product with the query"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "L2 is the gap between the two tips: 3.059 for A, against 0.990 for D, which points in an entirely different direction."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "After every vector is divided by its own length, what do the three metrics do in the worked example?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only cosine keeps A, B, C, D, while dot and L2 give new orders"
+        },
+        {
+          "id": "b",
+          "text": "Dot product and L2 swap their orders"
+        },
+        {
+          "id": "c",
+          "text": "The cosines change, but the dot products stay the same"
+        },
+        {
+          "id": "d",
+          "text": "All three rank A, B, C, D"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "With unit vectors the dot product equals the cosine, and L2 squared equals 2 - 2 cos, so all three give the same order."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "For two unit vectors with cosine 0.85, what is their L2 distance?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.5477, the root of 2 - 2 x 0.85"
+        },
+        {
+          "id": "b",
+          "text": "0.1500, which is one minus the cosine"
+        },
+        {
+          "id": "c",
+          "text": "0.8500, which equals the cosine"
+        },
+        {
+          "id": "d",
+          "text": "0.7225, which is the cosine squared"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The squared L2 distance is 2 - 2 cos = 0.30, and its square root is 0.5477. Cosine distance (1 - cos) is 0.15."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "A service filters on cosine >= 0.85 and is moved to an L2 index, with the filter changed to distance <= 0.85. What does it now admit?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Pairs with cosine down to 0.15"
+        },
+        {
+          "id": "b",
+          "text": "Pairs with cosine down to 0.63875"
+        },
+        {
+          "id": "c",
+          "text": "Only pairs with cosine of at least 0.85"
+        },
+        {
+          "id": "d",
+          "text": "Pairs with cosine down to 0.5477"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "An L2 distance of 0.85 means cosine = 1 - 0.85^2 / 2 = 0.63875. The correct L2 limit is 0.5477."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In the random simulation, how did the top-10 overlap with the cosine ranking change as the spread of lengths (sigma) grew from 0 to 1.0?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Both stayed at 10.0, since directions are random"
+        },
+        {
+          "id": "b",
+          "text": "Dot fell to 2.2 and L2 to 4.3"
+        },
+        {
+          "id": "c",
+          "text": "Dot fell from 10.0 to 4.3, L2 to 2.2"
+        },
+        {
+          "id": "d",
+          "text": "Dot rose above 10.0 as long vectors dominate"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "At sigma 0 all vectors have equal length and the rankings agree. With wide spreads the length term dominates both the dot product and L2."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In pgvector, what does the `<#>` operator return?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The cosine distance, which is one minus the cosine"
+        },
+        {
+          "id": "b",
+          "text": "The inner product, as its name says"
+        },
+        {
+          "id": "c",
+          "text": "The Hamming distance between binary vectors"
+        },
+        {
+          "id": "d",
+          "text": "The negative inner product"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The README says it returns the negative inner product, since Postgres only supports ascending-order index scans on operators."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "For query [3,1,2], the row [4,5,6] has inner product 29 and the identical row [3,1,2] has 14. Ordering by `<#>` ascending puts which first?",
+      "options": [
+        {
+          "id": "a",
+          "text": "[4,5,6], with -29.0"
+        },
+        {
+          "id": "b",
+          "text": "[3,1,2], since it is identical to the query"
+        },
+        {
+          "id": "c",
+          "text": "[-3,-1,-2], since it has the largest L2 distance"
+        },
+        {
+          "id": "d",
+          "text": "[1,2,3], since it has the smallest L1 distance"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "-29 is smaller than -14, so [4,5,6] comes first. The cosine operator puts [3,1,2] first, with distance 0."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is the cosine distance (`<=>`) between [3,1,2] and [-3,-1,-2]?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1.0, since the vectors are orthogonal"
+        },
+        {
+          "id": "b",
+          "text": "2.0, the top of its range"
+        },
+        {
+          "id": "c",
+          "text": "0.0, since they lie on the same line"
+        },
+        {
+          "id": "d",
+          "text": "-1.0, since the cosine is -1"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The cosine is -1, so 1 - cos = 2. Cosine distance ranges from 0 to 2. The L2 distance of that pair was 7.4833."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "A `WHERE score > 0.7` filter is applied to `embedding <#> query`. What happens?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Everything passes, since every inner product exceeds 0.7"
+        },
+        {
+          "id": "b",
+          "text": "Only the exact match passes"
+        },
+        {
+          "id": "c",
+          "text": "Nothing passes: good matches come out negative"
+        },
+        {
+          "id": "d",
+          "text": "The index rejects the query with an error"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Good matches have large positive inner products, so they appear as large negative numbers from `<#>`. Multiply by -1 to recover the score."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "For the raw (unnormalised) mxbai vectors, which result did the lesson find for nDCG@10?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Cosine 79.5, L2 79.4 and dot product 76.2"
+        },
+        {
+          "id": "b",
+          "text": "Cosine 76.2, L2 79.4 and dot product 79.5"
+        },
+        {
+          "id": "c",
+          "text": "All three 79.5, since the model was trained with cosine"
+        },
+        {
+          "id": "d",
+          "text": "Cosine 79.5, L2 76.2 and dot product 79.4"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The dot product lost 3.3 points against cosine, and shared 7.4 of 10 top results with it. L2 shared 8.7 of 10."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "For the unit-length MiniLM vectors, what did the three metrics give on the same data?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Different nDCG, with the dot product lowest"
+        },
+        {
+          "id": "b",
+          "text": "The same nDCG@10 (80.5) and identical top tens"
+        },
+        {
+          "id": "c",
+          "text": "The same nDCG but different top tens"
+        },
+        {
+          "id": "d",
+          "text": "An nDCG of 76.2 under dot and 80.5 under cosine"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "On unit vectors the dot product is the cosine and L2 is a monotone function of it, so the rankings must match."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "The raw mxbai document vectors had norms from 1.58 to 3.38, and the Spearman correlation between norm and document length in words was -0.37. What does this say?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Longer texts got longer vectors, which makes the dot product a relevance score"
+        },
+        {
+          "id": "b",
+          "text": "Norm and length are independent, so the dot product is safe"
+        },
+        {
+          "id": "c",
+          "text": "The correlation proves that the model truncates at 256 words"
+        },
+        {
+          "id": "d",
+          "text": "Longer texts tended to get shorter vectors, so length is not a neutral signal"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A norm that depends on the text's length, in an unplanned way, is one reason to avoid ranking by the dot product on raw output of such a model."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why did `np.arccos` return NaN for 353 of 800 self-similarities of MiniLM vectors?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Float32 rounding gave cosines just above 1.0"
+        },
+        {
+          "id": "b",
+          "text": "The model produced vectors with zero length for those documents"
+        },
+        {
+          "id": "c",
+          "text": "arccos is undefined for cosines of exactly 1.0"
+        },
+        {
+          "id": "d",
+          "text": "Those vectors had been rounded to float16"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The values ranged up to 1.00000048. Clipping to [-1, 1] before arccos removed all the NaN."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Rounding all vectors to float16 changed any cosine by at most 0.00007. What happened to the ranking quality?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Top-10 overlap fell to 7.4 of 10"
+        },
+        {
+          "id": "b",
+          "text": "nDCG@10 fell from 80.51 to 76.2"
+        },
+        {
+          "id": "c",
+          "text": "10.00 of 10 overlap, nDCG@10 unchanged at 80.51"
+        },
+        {
+          "id": "d",
+          "text": "The cosines exceeded 1.0, so the ranking was invalid"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "On this data float16 storage was invisible to the ranking and halves the memory. Test it on your own data before relying on it."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "According to the lesson, what is true of inner product as a 'distance'?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It satisfies the triangle inequality, so it suits any graph index"
+        },
+        {
+          "id": "b",
+          "text": "Not a metric: a row can beat an identical copy"
+        },
+        {
+          "id": "c",
+          "text": "It is always between 0 and 2, like cosine distance"
+        },
+        {
+          "id": "d",
+          "text": "It is the square of the Euclidean distance"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "In the pgvector example, [4,5,6] had a better inner product than [3,1,2] against the query [3,1,2]. A distance should be smallest at the query itself."
+    },
+    {
+      "id": "q18",
+      "type": "multiple",
+      "text": "Which statements follow from the lesson's measurements? Select two.",
+      "options": [
+        {
+          "id": "a",
+          "text": "On unit vectors, cosine, dot product and L2 give identical rankings"
+        },
+        {
+          "id": "b",
+          "text": "A cosine threshold of 0.85 equals an L2 threshold of 0.85 on unit vectors"
+        },
+        {
+          "id": "c",
+          "text": "On the raw mxbai vectors, the dot product matched the cosine top ten in 10 of 10 results"
+        },
+        {
+          "id": "d",
+          "text": "On the raw mxbai vectors, the dot product lost about 3 nDCG points against cosine"
+        }
+      ],
+      "answer": [
+        "a",
+        "d"
+      ],
+      "explanation": "Unit vectors make the three equivalent, and the raw-vector dot product scored 76.2 against 79.5 and overlapped 7.4 of 10. The L2 equivalent of cosine 0.85 is 0.5477."
+    },
+    {
+      "id": "q19",
+      "type": "truefalse",
+      "text": "A cosine of 0.85 means the same thing for every embedding model, so a threshold can be copied from one model to another.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "A threshold is a point on one metric's scale for one model and corpus. The lesson's own runs gave 0.393 for a related pair and 0.483 for two cooking sentences, and no conversion exists across models."
+    }
+  ]
+}
