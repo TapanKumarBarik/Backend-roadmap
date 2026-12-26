@@ -1,0 +1,489 @@
+{
+  "title": "GenAI Prompting 14: Prompt versioning and management",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/07-prompt-engineering/14-prompt-versioning-and-management/README.md",
+  "description": "What a prompt bundle contains, content hashes of canonical JSON, SemVer as a contract with the code, sticky canary routing by hash, sizing a canary alarm with the binomial, git and aliases as a registry, pinned model revisions and logging the digest on every inference.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What belongs in a prompt version according to the lesson?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The template, the model id and revision, the decoding parameters and the input and output schemas"
+        },
+        {
+          "id": "b",
+          "text": "The template and the name of the author, because accountability is what makes a version reproducible"
+        },
+        {
+          "id": "c",
+          "text": "The template and a sample of ten recent user inputs, so the version can be replayed on the same data"
+        },
+        {
+          "id": "d",
+          "text": "The template text alone, since that is the only part a writer edits and the only part a reviewer reads"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Any of the four can change what users see while the template stays byte for byte the same, so the whole bundle is versioned."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How is a bundle's identity computed?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A random identifier assigned at creation, which the author copies into the logs by hand"
+        },
+        {
+          "id": "b",
+          "text": "The date of the last edit followed by the first eight characters of the template text"
+        },
+        {
+          "id": "c",
+          "text": "SHA-256 of the canonical JSON of the whole bundle: sorted keys, compact separators, UTF-8"
+        },
+        {
+          "id": "d",
+          "text": "A counter that the registry increments each time anybody saves the bundle under the same name"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The identity is a content hash, so the same name always means the same bytes. A counter or a date says nothing about what the bundle contains."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Of eight edits, how many changed the bundle hash but were invisible to a hash of the template text alone?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2 of 8: the two edits to the template, since the other six were only changes of formatting"
+        },
+        {
+          "id": "b",
+          "text": "8 of 8, since a template-only hash cannot see any change made in the bundle"
+        },
+        {
+          "id": "c",
+          "text": "0 of 8, because every edit finally ends up as a change of text in the template"
+        },
+        {
+          "id": "d",
+          "text": "5 of 8: temperature, token limit, model revision, output schema and the version label"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Key order changed nothing in either hash, two edits touched the template text and changed both hashes, and five touched other fields."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why does canonicalisation matter before hashing?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Canonical JSON is the only kind of JSON that the model is able to read when the bundle is rendered into a prompt"
+        },
+        {
+          "id": "b",
+          "text": "Spelling, spacing, key order and Unicode forms change the bytes of one meaning"
+        },
+        {
+          "id": "c",
+          "text": "It keeps the hash secret, so that an attacker cannot work out which bundle is currently running in production"
+        },
+        {
+          "id": "d",
+          "text": "A canonical form is much shorter than the plain one, and the hash function only accepts inputs under 128 bytes in size"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Four serialisations of one dictionary gave four digests, and two constructions with the same meaning needed number spelling and Unicode normalised before they matched."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In the canonicalisation lab, after NFC normalisation of the text only, did the two bundles hash equally?",
+      "options": [
+        {
+          "id": "a",
+          "text": "No: the numbers were still spelled differently (1.0 against 1)"
+        },
+        {
+          "id": "b",
+          "text": "Yes, because NFC also rewrites the spelling of numbers whenever it is applied to a whole string of text"
+        },
+        {
+          "id": "c",
+          "text": "Yes, because the accent was the only one of the differences that mattered to the model that ran the prompt"
+        },
+        {
+          "id": "d",
+          "text": "No, because NFC changes the hash function that the registry uses and so adds a new difference"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The digests were 83cff0e26719 and bc4199126e11 at that point. Only writing the numbers one way as well made them equal."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does SemVer describe for a prompt bundle in this lesson?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The size of the template in tokens, with MAJOR for the longest"
+        },
+        {
+          "id": "b",
+          "text": "The contract with the application code, not the behaviour of the model"
+        },
+        {
+          "id": "c",
+          "text": "How good the outputs are, with MAJOR for the best versions"
+        },
+        {
+          "id": "d",
+          "text": "The date on which the model behind the bundle will be retired by its provider"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A PATCH reword can still change what the model says, which is why behaviour is judged by evaluation and not by the version number."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A new template needs a variable {customer_tier} that the running code never supplies. Which bump and which deploy decision?",
+      "options": [
+        {
+          "id": "a",
+          "text": "MINOR, because a new variable is always a backward-compatible addition"
+        },
+        {
+          "id": "b",
+          "text": "PATCH, because the template text only gained a few words"
+        },
+        {
+          "id": "c",
+          "text": "MAJOR, and a deployment that runs MAJOR 1 refuses it"
+        },
+        {
+          "id": "d",
+          "text": "No bump, because variables are not part of the bundle"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A new required variable is an incompatible change to the contract, so it is MAJOR and the running deployment, which accepts only MAJOR 1, refuses it."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why route sessions by a hash of the session id instead of flipping a coin for each turn?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A hash is encrypted, so the user cannot ever find out which version they were given by the service"
+        },
+        {
+          "id": "b",
+          "text": "A hash makes the candidate faster to run, since the model skips the whole part of the prompt that is shared"
+        },
+        {
+          "id": "c",
+          "text": "A session keeps one version: 0 of 20,000 saw both, against 40.5 percent with a coin flip"
+        },
+        {
+          "id": "d",
+          "text": "A coin flip cannot give a share near 5 percent at all, and a hash always lands on the target exactly"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A coin flip per turn mixes versions inside one conversation: 1 - 0.95^10 - 0.05^10 is about 40.1 percent for an ideal flip, and the simulation gave 40.5 percent."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does widening a hash-based canary from 5 percent to 25 percent do to the sessions already in the canary?",
+      "options": [
+        {
+          "id": "a",
+          "text": "All 4,951 of the 4,951 sessions stay in it, so nobody is moved back to the old version"
+        },
+        {
+          "id": "b",
+          "text": "They are all re-routed, which is why the lesson recommends changing the salt each time"
+        },
+        {
+          "id": "c",
+          "text": "About a fifth of them are moved back, because the buckets are redrawn at each change"
+        },
+        {
+          "id": "d",
+          "text": "They keep the old version, and only new sessions see the candidate"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Bucket = hash mod 100 and the rule is bucket below the percentage, so the groups are nested. Changing the salt, by contrast, reshuffles who is in the canary."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "A defect makes 1 percent of the candidate's outputs unparseable and the alarm rolls back at 5 failures. How many canary requests give 95 percent confidence of the alarm?",
+      "options": [
+        {
+          "id": "a",
+          "text": "20,000 requests, which is the size of the routing experiment"
+        },
+        {
+          "id": "b",
+          "text": "100 requests, which is the first hour of canary traffic"
+        },
+        {
+          "id": "c",
+          "text": "5 requests, since the alarm needs five failures and each request fails"
+        },
+        {
+          "id": "d",
+          "text": "913 requests, which is about 9.1 hours at 100 canary requests an hour"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "913 comes from the exact binomial tail. For a 5 percent rate it is 181, for 20 percent 44 and for 50 percent 16."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "At 100 canary requests per hour and a 1 percent defect, how likely is it that the alarm stays silent through the first hour?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1 percent, which is the same number as the failure rate of the defect in the candidate"
+        },
+        {
+          "id": "b",
+          "text": "50 percent, since the alarm is exactly as likely to fire in that hour as it is not to fire"
+        },
+        {
+          "id": "c",
+          "text": "0 percent, since a defect of any size always shows up in the very first hour of traffic"
+        },
+        {
+          "id": "d",
+          "text": "99.7 percent, since five failures in 100 requests is unlikely"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A 1 percent defect produces on average one failure per hundred requests, and the alarm needs five, so a quiet first hour is the normal case."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is the main difference between reverting in git and moving an alias back to an old digest?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A revert is always much faster because it needs no registry at all and it can never be reviewed by anyone"
+        },
+        {
+          "id": "b",
+          "text": "An alias move rewrites the old bundle so that it ends up matching the new one in every field"
+        },
+        {
+          "id": "c",
+          "text": "An alias move keeps history append-only and adds no duplicate commit"
+        },
+        {
+          "id": "d",
+          "text": "Only a revert can restore the model weights of the earlier version, because aliases only name text"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "After a revert, the tags v1.0.0 and v1.0.2 pointed at identical contents. An alias such as production just points at a digest and the old bundle is untouched."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "After the revert in the lab, what showed that the old bundle had been restored exactly?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The commit message began with the word Revert, which git checks against the original commit"
+        },
+        {
+          "id": "b",
+          "text": "The diff between the two tags was empty on its last line only, with the rest still different"
+        },
+        {
+          "id": "c",
+          "text": "Its digest equalled that of the file as first released"
+        },
+        {
+          "id": "d",
+          "text": "The tag v1.0.2 carried a later date than the tag v1.0.0 that marked the first release"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The digest 6a3bf27433e863e8 appeared both times. A message or a date says nothing about the bytes."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why does the bundle record the model revision as well as the model name?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The revision is a version number that the hub shows to every visitor on the public page of the model"
+        },
+        {
+          "id": "b",
+          "text": "A commit hash names the exact weights, and a name or alias can move"
+        },
+        {
+          "id": "c",
+          "text": "The revision decides how many tokens the model is permitted to produce in a single reply to the user"
+        },
+        {
+          "id": "d",
+          "text": "The revision is a secret value that identifies the account that originally downloaded the weights"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The lesson reads it from the cache folder named by the commit. Provider aliases can move, and pinned snapshot ids do not."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "The same bundle digest ran twice at temperature 0 on the same stack. What does the digest alone guarantee?",
+      "options": [
+        {
+          "id": "a",
+          "text": "That the prompt will pass the evaluation gate of the next lesson with the same score as before"
+        },
+        {
+          "id": "b",
+          "text": "The request specification was identical; identical outputs need deterministic decoding on one stack"
+        },
+        {
+          "id": "c",
+          "text": "That the provider is not able to change anything at all behind the model identifier that was named"
+        },
+        {
+          "id": "d",
+          "text": "That the outputs will always be identical on any hardware and on any version of the library that is used"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A digest identifies the request specification. Sampling, a different library, hardware or a provider-side change can still change outputs."
+    },
+    {
+      "id": "q16",
+      "type": "multiple",
+      "text": "Which two things belong in every inference log record according to the lesson?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The full text of any secret that appears in the rendered prompt"
+        },
+        {
+          "id": "b",
+          "text": "The name of the engineer who last edited the template"
+        },
+        {
+          "id": "c",
+          "text": "A reference to the case or input so the call can be replayed"
+        },
+        {
+          "id": "d",
+          "text": "The digest of the bundle that produced the output"
+        }
+      ],
+      "answer": [
+        "d",
+        "c"
+      ],
+      "explanation": "The digest ties an output to the bundle, and a case reference makes replay possible. Secrets stay out of logs, and an editor's name is in git."
+    },
+    {
+      "id": "q17",
+      "type": "multiple",
+      "text": "Which two statements about registries match the lesson's reading of the Langfuse and MLflow documentation?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A version is immutable and a mutable alias such as production points at it"
+        },
+        {
+          "id": "b",
+          "text": "Both services require the prompt to be stored in the application's git repository"
+        },
+        {
+          "id": "c",
+          "text": "Both services forbid rollback, since aliases cannot be moved once set"
+        },
+        {
+          "id": "d",
+          "text": "Model configuration stored with the prompt can be updated after the version exists in MLflow, which recreates the problem of a version that changes under its number"
+        }
+      ],
+      "answer": [
+        "a",
+        "d"
+      ],
+      "explanation": "Immutable versions and movable aliases are what rollbacks and A/B tests rely on. The mutable configuration is why the lesson hashes the configuration into the identity."
+    },
+    {
+      "id": "q18",
+      "type": "truefalse",
+      "text": "True or false: because a canary served 5 percent of traffic for two days without an alarm, the candidate is safe to promote.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "A quiet canary only rules out failures that the alarm can see at the traffic size served. A 1 percent parse failure needs about 913 requests, and a quality drop is not a parse error."
+    }
+  ]
+}
