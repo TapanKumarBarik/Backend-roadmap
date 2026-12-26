@@ -1,0 +1,522 @@
+{
+  "title": "GenAI Prompting 08: Structured output prompting",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/07-prompt-engineering/08-structured-output-prompting/README.md",
+  "description": "Why a prompt cannot guarantee valid JSON, constrained decoding as a logit mask over a finite-state machine, a runnable masked toy model, the four checks (complete, parses, fits, obeys), bounded repair, real constrained decoding on Qwen2.5-0.5B-Instruct, field order, pydantic schemas and what OpenAI's guide says about strict mode.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "A toy model writes a 9-token answer and slips with probability 0.05 at each token, independently. About what share of its answers are valid?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 95%, because each token is right 95% of the time"
+        },
+        {
+          "id": "b",
+          "text": "About 63%, since 0.95 to the power 9 is about 0.63"
+        },
+        {
+          "id": "c",
+          "text": "About 45%, since each slip halves the chance of a valid answer"
+        },
+        {
+          "id": "d",
+          "text": "About 100%, because a retry fixes any slip at no cost"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "(1 - 0.05) ** 9 is 0.6302. Per-token errors multiply across the length of the answer, which is why long structured outputs fail more often."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "With the same toy model and a retry-until-valid loop, about how many model calls does one valid answer cost at eps = 0.05?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1.05"
+        },
+        {
+          "id": "b",
+          "text": "1.59"
+        },
+        {
+          "id": "c",
+          "text": "2.57"
+        },
+        {
+          "id": "d",
+          "text": "0.63"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The expected calls are 1 divided by the valid probability, 1 / 0.63 = 1.59. At eps = 0.10 it is 2.57."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does constrained decoding do at each step?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It asks the model to try again, with the same prompt, until the output looks right"
+        },
+        {
+          "id": "b",
+          "text": "It lowers the temperature so that the model repeats the schema more often in the text"
+        },
+        {
+          "id": "c",
+          "text": "It retrains the model on examples of the schema while the text is being generated"
+        },
+        {
+          "id": "d",
+          "text": "It gives forbidden tokens a score of minus infinity before the choice is made"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The grammar state decides which tokens keep the text a valid prefix. Everything else is masked, and the model's own scores choose among the rest."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In the real run on Qwen2.5-0.5B-Instruct with the clear prompt and a 40-token limit, how many of 30 reviews gave valid output without the mask?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0 of 30"
+        },
+        {
+          "id": "b",
+          "text": "15 of 30"
+        },
+        {
+          "id": "c",
+          "text": "30 of 30"
+        },
+        {
+          "id": "d",
+          "text": "28 of 30"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The clear prompt named both keys and the model followed it every time. The lesson's point is that a grammar is not always needed, and that a weak prompt behaves differently."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "With the weak prompt (Classify the sentiment of the review. Return JSON.), what did the unconstrained model write?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Prose sentences with the sentiment word inside them, as a chat model normally writes"
+        },
+        {
+          "id": "b",
+          "text": "Valid JSON that lacked the score key, for example {\"sentiment\": \"positive\"}"
+        },
+        {
+          "id": "c",
+          "text": "JSON with an extra key called reason that the schema did not allow at all"
+        },
+        {
+          "id": "d",
+          "text": "An empty string, because the weak prompt had no key names in it to copy"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "It produced valid JSON that did not fit the two-key schema, so 0 of 30 passed. With the mask, 30 of 30 were valid and 28 of 30 labels were right."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In the step-by-step mask printout, why did the chosen token at step 6 differ from the model's preferred token?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The preferred token would close the object with no score, and the grammar disallowed it"
+        },
+        {
+          "id": "b",
+          "text": "The tokenizer had no entry for the preferred token in its vocabulary at that step"
+        },
+        {
+          "id": "c",
+          "text": "The GPU ran out of memory at that step, so the second-best token was taken instead"
+        },
+        {
+          "id": "d",
+          "text": "The model preferred a longer token than the grammar state was able to hold"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The preferred token was the one that closes the object after the sentiment. A valid output needs a score, so the best allowed token (a comma) was chosen instead."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In the 12-token-limit runs, how many outputs parsed, with and without the mask?",
+      "options": [
+        {
+          "id": "a",
+          "text": "30 of 30 with the mask and 0 of 30 without it, because the grammar finishes the text"
+        },
+        {
+          "id": "b",
+          "text": "30 of 30 in both runs, because 12 tokens are enough for either of them to finish"
+        },
+        {
+          "id": "c",
+          "text": "0 of 30 in both runs, since the output was cut before the closing brace"
+        },
+        {
+          "id": "d",
+          "text": "15 of 30 in both runs, because half of the reviews have shorter answers"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A valid answer is longer than 12 tokens, so the text was cut. A grammar controls which token comes next, not whether generation reaches the end."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the first check in the four-layer checker, before parsing?",
+      "options": [
+        {
+          "id": "a",
+          "text": "That the field names appear in alphabetical order in the output text"
+        },
+        {
+          "id": "b",
+          "text": "That the reported finish reason is a normal stop and not a length cut"
+        },
+        {
+          "id": "c",
+          "text": "That the JSON is pretty-printed so that a human can read the text"
+        },
+        {
+          "id": "d",
+          "text": "That the whole answer is under a hundred characters in total length"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "An output cut at the token limit is not worth parsing: retry with a larger limit or fail. The case in Program 2 was rejected for finish_reason 'length'."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In Program 2, the output {\"decision\": \"APPROVE\", \"amount\": 750, \"reason\": \"VIP\"} was rejected by which layer?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The parser, because the number 750 has too many digits for the parser to accept"
+        },
+        {
+          "id": "b",
+          "text": "The schema, because APPROVE is not one of the allowed values for the field"
+        },
+        {
+          "id": "c",
+          "text": "The finish-reason check, because the output stopped at the token limit"
+        },
+        {
+          "id": "d",
+          "text": "The cross-field rule, since both fields are valid taken one by one"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The pair is legal in form and breaks a rule that relates two fields: APPROVE is not allowed above 50 dollars. A JSON schema is not the place for that rule."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why is the repair loop bounded at a small number of attempts?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The API rejects any request that needs more than three calls to the model"
+        },
+        {
+          "id": "b",
+          "text": "Models always succeed on the third try, so a fourth attempt is never needed"
+        },
+        {
+          "id": "c",
+          "text": "It stops a systematic failure from becoming an unbounded bill and delay"
+        },
+        {
+          "id": "d",
+          "text": "Each repair makes the schema stricter, so later attempts would be unfair"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "If the model cannot fix an input, endless retries only spend money. Count repairs as a metric and alarm if they rise."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "A schema uses additionalProperties: false and lists every key as required. Which output does it reject?",
+      "options": [
+        {
+          "id": "a",
+          "text": "{\"sentiment\": \"positive\", \"score\": 4}"
+        },
+        {
+          "id": "b",
+          "text": "{\"sentiment\": \"positive\", \"score\": 4, \"why\": \"x\"}"
+        },
+        {
+          "id": "c",
+          "text": "{\"score\": 4, \"sentiment\": \"positive\"}"
+        },
+        {
+          "id": "d",
+          "text": "{\"sentiment\": \"neutral\", \"score\": 1}"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The extra key why is not permitted. Key order does not matter to the schema (the third output is valid), and the others fit."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In the field-order run (30 two-digit products), what scores did the two JSON shapes get?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Steps first scored 28 of 30 and answer first scored 24 of 30"
+        },
+        {
+          "id": "b",
+          "text": "Steps first scored 24 of 30 and answer first scored 28 of 30"
+        },
+        {
+          "id": "c",
+          "text": "Both orders scored 30 of 30, as the answer field was always found"
+        },
+        {
+          "id": "d",
+          "text": "Both orders scored 15 of 30, as the model guessed in each case"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The working field written before the answer scored higher in this small run, which is the direction a left-to-right argument predicts; it is 4 questions on one small model."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why does writing the working before the answer matter for a left-to-right model?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Longer outputs are always more accurate, whatever order the fields are in"
+        },
+        {
+          "id": "b",
+          "text": "JSON parsers require the longest field to come first in the object"
+        },
+        {
+          "id": "c",
+          "text": "The schema is easier to write when the working field is listed first"
+        },
+        {
+          "id": "d",
+          "text": "A field written first cannot depend on the text that comes after it"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "If the answer comes first, it is a guess that the working then explains. With the working first, the answer is conditioned on it."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "According to the OpenAI guide read for this lesson, what does Structured Outputs constrain?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Every response, refusals and incomplete responses included, however it ended"
+        },
+        {
+          "id": "b",
+          "text": "Only the length of the response, not its keys or its values"
+        },
+        {
+          "id": "c",
+          "text": "Completed, non-refusal output to the JSON Schema that was supplied"
+        },
+        {
+          "id": "d",
+          "text": "Only the keys of the response, with the values left unconstrained"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The page says it constrains completed, non-refusal output. A refusal is reported separately and an incomplete response (for example at the token limit) is possible."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What does the guide say about the first request with a new schema?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It has additional latency, and later requests that reuse the schema do not"
+        },
+        {
+          "id": "b",
+          "text": "It is always rejected, and must be sent a second time"
+        },
+        {
+          "id": "c",
+          "text": "It is billed at twice the normal rate, as a setup fee"
+        },
+        {
+          "id": "d",
+          "text": "It ignores the schema entirely until the second request arrives"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The page states that the first request with any schema has additional latency; later requests with the same schema do not incur it."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Tam et al. (2024) report what about format restrictions in their abstract?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Format restrictions always improve reasoning, as the format guides the model"
+        },
+        {
+          "id": "b",
+          "text": "Format restrictions have no effect on any task that was tested in the study"
+        },
+        {
+          "id": "c",
+          "text": "A significant decline in reasoning, larger with stricter constraints"
+        },
+        {
+          "id": "d",
+          "text": "Only restrictions to XML change accuracy; JSON and YAML do not"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The abstract reports a significant decline in reasoning abilities under format restrictions, with stricter constraints generally degrading more. Measure your own task with and without."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "A pydantic model has a validator that rejects negative sentiment with a score above 3. Does the generated JSON Schema contain that rule?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Yes, as a conditional keyword in the schema that a provider can read"
+        },
+        {
+          "id": "b",
+          "text": "Yes, but only when strict=True is set on the score field of the model class"
+        },
+        {
+          "id": "c",
+          "text": "No: the schema holds keys, enums and ranges, and the rule lives in the validator"
+        },
+        {
+          "id": "d",
+          "text": "No, and the validator is skipped when the model class is validated"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The printed schema had required keys, an enum, minimum and maximum and additionalProperties false. The rule fired only in the validator, on a schema-valid output."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "A service sees parse errors near the end of long answers only. What is the most likely cause to check first?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The tokenizer is the wrong version for the model that is being called"
+        },
+        {
+          "id": "b",
+          "text": "The output is cut at the token limit, leaving the JSON unfinished"
+        },
+        {
+          "id": "c",
+          "text": "The temperature is too high for the model to follow the schema"
+        },
+        {
+          "id": "d",
+          "text": "The schema has too many keys for the provider to hold in memory"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A cut answer ends mid-structure. Check the finish reason of the failing requests, then raise the limit or shorten the output."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "You must add a rule that a refund above 50 dollars cannot carry the decision APPROVE. Where does it go?",
+      "options": [
+        {
+          "id": "a",
+          "text": "In code that runs after the schema check, such as a validator on the class"
+        },
+        {
+          "id": "b",
+          "text": "Into the prompt only, written as a polite sentence near the top"
+        },
+        {
+          "id": "c",
+          "text": "Into the JSON Schema as a longer enum that lists the legal pairs"
+        },
+        {
+          "id": "d",
+          "text": "Into the tokenizer vocabulary as a special token for approvals"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A schema cannot relate two fields, and a prompt sentence is a request, not a guarantee. Put the rule in code and test it with a case that is valid in form."
+    }
+  ]
+}
