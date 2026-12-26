@@ -1,697 +1,619 @@
-# Module 15: Advanced RAG: GraphRAG and Agentic RAG
+# Advanced RAG: GraphRAG and Agentic RAG
 
-> **Prerequisites:** [Module 07: Hybrid Search](../07-hybrid-search/README.md), [Module 08: Query Rewriting and Expansion](../08-query-rewriting-and-expansion/README.md), [Module 09: Reranking With Cross-Encoders](../09-reranking-with-cross-encoders/README.md), and [Module 14: RAGAS and Evaluation Frameworks](../14-ragas-and-evaluation-frameworks/README.md)  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** AI Backend Engineers, Search & Knowledge Graph Architects, Agentic Systems Engineers
+> **Difficulty**: Advanced | **Estimated Time**: 80m | **Hands-On**: Mandatory
 
 > [!TIP]
-> **The Golden Rule of Advanced RAG:** Treat **Hybrid Search + Cross-Encoder Reranking** as your production default—it wins on cost, p95 latency, freshness, and tenant ACL isolation for 80%+ of enterprise Q&A. Escalate to **GraphRAG** strictly for corpus-wide thematic sensemaking or multi-hop relational bridges, and enforce hard **hop caps (`max_hops <= 3`), retrieval-confidence graders (CRAG), and cycle detection** before deploying **Agentic RAG** loops in production.
+> **The Golden Rule of Advanced RAG:**
+> **A more elaborate retrieval design is a hypothesis about one failure, so name the failure and measure how often it happens before you build.** A second search helps when the answer needs a fact that the question does not mention. A graph helps when the missing paragraph is linked to one you already have, and a summary index helps when the question is about the whole corpus and not about a passage. Each costs extra model calls, extra latency and extra things to break. Adopt a design when it moves the measured failure by more than it costs, and keep the plain system as the baseline in every comparison.
 
 ---
 
-## Why This Matters
+After this lesson you can say which kind of question each design is for (multi-hop, global, uncertain retrieval), run one search, two searches and a graph step on 300 real multi-hop questions from HotpotQA and read the table, explain why the same loop that helps bridge questions hurts comparison questions, count how many searches and model calls a design costs before you run it, see in a toy corpus how an iterative loop can walk to a confident wrong answer when the question has none, and describe what GraphRAG, Self-RAG and CRAG claim in the words of their papers. The data are 300 random questions from the HotpotQA distractor validation split (CC BY-SA 4.0) and the 2,957 paragraphs of their contexts. The retriever is `all-MiniLM-L6-v2`. The graph is a **title-mention graph** that I build in a few lines, not the LLM-built entity graph of Microsoft's GraphRAG, which I did not run (it needs a hosted model and a key). Every number was produced on this machine on 2026-12-26.
 
-Single-pass hybrid vector search (`top_k = 5–10` chunks $\to$ cross-encoder $\to$ LLM) handles localized factual lookup remarkably well. Yet two classes of production queries break flat chunk retrieval systematically:
+## 1. The question this lesson answers
 
-1. **Corpus-Wide Global Sensemaking (*"What are the top systemic outage causes across 12,000 post-mortems this year?"*):** No 10 chunks can summarize 12,000 documents; top-$k$ cosine similarity arbitrarily picks whichever 10 reports match the word `"outage"` best, yielding skewed, incomplete summaries.
-2. **Multi-Hop Relational Bridges & Low-Confidence Retrieval:** Answering *"Which Tier-1 vendors supplying Chip X ship through ports impacted by Q4 storms?"* requires bridging disconnected documents (`Vendor -> Chip` in Document 1, `Vendor -> Port` in Document 3, `Port -> Storm` in Document 4) that share zero surface keywords with the end question. Meanwhile, blind single-pass generation feeds weak or noisy chunks straight into the LLM instead of correcting retrieval.
-
-However, jumping blindly to **GraphRAG** or **unbounded Agentic RAG** introduces brutal operational penalties: LLM-driven graph indexing costs `100x–500x` more than flat embeddings, pre-computed cross-document community summaries shatter tenant ACL boundaries unless partitioned, and unconstrained agent loops burn tokens until gateway timeouts hit. Senior AI engineers know **both** how these architectures work internally and **when NOT to use them**.
+The plain pipeline does one search with the user's words and puts the top passages in the prompt. Some questions cannot be answered that way. "Where was the designer of the Harbor Bridge born?" shares words with the paragraph about the bridge and almost none with the paragraph about the designer. "What are the main themes in this corpus?" is not about any one passage. A retriever can also return the wrong thing with high confidence. What do the designs built for these cases (iterative and agentic retrieval, graph retrieval, summary indexes) do, which failures does each address, what do they cost, and how do you test whether you need one?
 
 ---
 
-## 1. Visual Mental Models & Core Architectures
+## 2. Visual Mental Models: Three Designs, Three Failures
 
-### Adaptive Query Routing Across Flat, Graph, and Corrective Loops
-
-Rather than forcing every query through the heaviest pipeline, route queries by complexity and enforce deterministic exit bounds:
-
-**Step 1: Adaptive Query Routing**
+### The failures and the designs that answer them
 
 ```mermaid
 flowchart TD
-    Q["Query + ACL"] --> Router{"Adaptive Router"}
-    Router -->|Single-Hop| Flat["Flat Hybrid +<br/>Reranker"]
-    Router -->|Multi-Hop| LocalG["GraphRAG<br/>Local"]
-    Router -->|Summary| GlobalG["GraphRAG<br/>Map-Reduce"]
+    F1["Second hop not in the question"] --> D1["Loop: read, rewrite, search again"]
+    F2["Missing paragraph linked to one you have"] --> D2["Graph step: follow links from top results"]
+    F3["Question about the whole corpus"] --> D3["Summary index: community summaries"]
 ```
 
-**Step 2: CRAG Grader & Bounded Retry**
+A fourth failure, retrieval that returns the wrong thing without anyone noticing, is the target of the evaluator designs below (CRAG). Each design is a patch for one named failure. The designs are not ordered by sophistication. A graph step (two lookups) is cheaper than a loop (several searches plus a model call per round), and a summary index (hundreds of model calls at index time) answers a different kind of question from either.
+
+### Where the cost goes
 
 ```mermaid
 flowchart TD
-    Flat["Flat Hybrid"] --> Grader{"CRAG Grade"}
-    Grader -->|CORRECT| Decomp["Decompose + Gen"]
-    Grader -->|AMBIGUOUS| Fallback["Strip + Fallback"]
-    Grader -->|INCORRECT| Hop["hop < max ?<br/>Rewrite : Abstain"]
+    A["Plain RAG: 1 embedding, 1 search, 1 generation"] --> B["Loop: n searches and n decisions, then 1 generation"]
+    A --> C["Graph step: 1 search plus index lookups"]
+    A --> E["Summary index: hundreds of calls at index time, many calls per global question"]
 ```
 
-### 1. Microsoft GraphRAG (`arXiv:2404.16130`, Edge et al., 2024)
+The cost differs in kind. A loop pays at query time, on every question, and its latency is the sum of its rounds. A graph or summary index pays at index time, once per document change, and then queries are cheap (graph step) or expensive (global map-reduce). A design is not good or bad: it is a trade of when you pay.
 
-Microsoft Research introduced **GraphRAG** (*From Local to Global: A Graph RAG Approach to Query-Focused Summarization*) specifically to solve global sensemaking across private corpora where vector RAG fails:
+### Self-RAG and CRAG in one paragraph each
 
-- **Graph Indexing Pipeline:**
-  1. Split documents into `TextUnits` (chunks).
-  2. Prompt an LLM to extract typed **Entities**, **Relationships**, and **Claims** into an entity knowledge graph $G = (V, E)$.
-  3. Partition $G$ hierarchically using the **Leiden community detection algorithm** into nested modular communities $\{C_0, C_1, \dots, C_L\}$ (coarse high-level themes at level `0`, granular sub-clusters at deeper levels).
-  4. Generate **bottom-up LLM Community Summaries** (reports) for every node cluster prior to any user query.
-- **Query Modes:**
-  - **Global Search (Map-Reduce QFS):** Shuffles community summaries at level $l$, executes parallel `Map` LLM calls scoring relevance and extracting partial points per community batch, and runs a `Reduce` LLM call synthesizing top-scored points into a comprehensive global answer.
-  - **Local Search:** Anchors on entities named/linked in the user query, expands `1–2`-hop graph neighborhoods (neighbors, relationships, community context), and attaches source `TextUnits` for grounded entity-specific answers.
-  - **DRIFT Search:** Combines an initial global community-report hypothesis with local entity traversal for balanced multi-aspect reasoning.
-
-#### GraphRAG Indexing Cost Reality
-
-Unlike flat indexing (one cheap embedding pass), building a GraphRAG index requires extraction completions per chunk *plus* summary completions per community:
-
-$$T_{\text{graph-index}} \approx N_{\text{chunks}} \cdot \bigl(T_{\text{prompt}} + T_{\text{chunk}} + T_{\text{extract-out}}\bigr) + \sum_{l=0}^{L} |C_l| \cdot \bigl(T_{\text{comm-in}} + T_{\text{comm-out}}\bigr)$$
-
-At `5,000` chunks (`3M` tokens), flat dense embedding at \$0.02/1M tokens costs **\$0.06**; full LLM entity extraction + Leiden community summarization at \$2.50/1M input and \$10.00/1M output costs roughly **\$32.95**—over **500x higher** indexing spend! And if documents mutate every 10 minutes, regenerating global Leiden communities creates severe **corpus churn bottlenecks**.
-
-### 2. Self-RAG (`arXiv:2310.11511`, Asai et al., 2023)
-
-Traditional RAG blindly fetches $K$ chunks on every prompt—even *"Write a Python quicksort function"*—and trusts retrieved passages uncritically. **Self-RAG** trains (or simulates via structured critique steps) an LLM emitting special **reflection tokens** interleaved with generation:
-
-- `[Retrieve]` (`Yes` / `No` / `Continue`): Adaptive on-demand decision whether external retrieval is needed at all.
-- `[IsREL]` (`Relevant` / `Irrelevant`): Evaluates each retrieved passage independently before conditioning generation.
-- `[IsSUP]` (`Fully supported` / `Partially supported` / `No support`): Audits the generated segment against the passage for hallucination.
-- `[IsUSE]` (`1..5`): Scores overall utility relative to the user's question.
-
-In production backend stacks where teams use frontier APIs (rather than fine-tuned 7B/13B reflection-token models), Self-RAG is implemented as an explicit **state-machine critique pipeline** (e.g., via LangGraph nodes) that runs retrieval only when routed and validates `[IsREL]` + `[IsSUP]` prior to returning the answer.
-
-### 3. Corrective RAG — CRAG (`arXiv:2401.15884`, Yan et al., 2024)
-
-**CRAG** focuses specifically on catching **bad retrieval before it poisons generation**. A lightweight retrieval evaluator scores the confidence of retrieved documents $[d_1, \dots, d_K]$ against query $q$ and branches into three deterministic regimes:
-
-1. **Confidence `CORRECT` ($s \ge \tau_{\text{high}}$):** Keep internal documents, apply **decompose-then-recompose** (split documents into sentence strips, filter out irrelevant strips with the lightweight grader, and pack only clean strips) so distractors cannot confuse generation.
-2. **Confidence `AMBIGUOUS` ($\tau_{\text{low}} \le s < \tau_{\text{high}}$):** Strip valid internal fragments and augment them with **bounded query rewriting** or sanctioned external/secondary index lookup.
-3. **Confidence `INCORRECT` ($s < \tau_{\text{low}}$):** Discard noisy internal passages entirely (preventing hallucination anchors!) and escalate to a rewritten query, web/fallback connector, or calibrated abstention.
-
-### 4. Agentic RAG & When Flat Hybrid + Cross-Encoder Beats Everything
-
-**Agentic RAG** equips an LLM with retrieval tools (`vector_search`, `bm25_exact`, `sql_lookup`, `graph_neighbors`) inside a multi-step reasoning loop (ReAct / state graph). To stay production-safe, an agentic loop MUST enforce:
-- **Hard Hop Cap (`max_hops <= 3`):** No unbounded `while True:` tool loops.
-- **Canonical Query-Hash Deduplication:** Hash normalized rewritten queries (`SHA-256(lower(strip(q)))`); if the agent emits a previously tried query, break immediately instead of spinning.
-- **Latency & Cumulative Token Budget:** Abort with an explicit partial-evidence abstention if remaining wall-clock budget drops below `500 ms` or cumulative tokens exceed the ceiling.
-
-#### When Flat Hybrid + Cross-Encoder Rerank Beats GraphRAG & Agentic RAG
-
-Do **not** deploy GraphRAG or multi-hop Agentic RAG if any of the following hold:
-1. **Strict `<300 ms`–`500 ms` p95 Latency SLO:** Single-pass BM25 + Dense + Cross-Encoder finishes in `80–220 ms` retrieval + streaming TTFT; Agentic multi-hop loops and GraphRAG map-reduce routinely take `2s–15s`.
-2. **High Document Churn (Minutes–Hourly Writes):** Flat vector + BM25 supports $O(1)$ incremental chunk upserts and tombstones (`Module 00`). Re-extracting entities and recomputing Leiden communities continuously explodes GPU/API cost.
-3. **Granular Row-Level Tenant ACLs:** Pre-computed GraphRAG community summaries aggregate facts across multiple documents—meaning a single community report built over mixed-permission docs creates a **cross-tenant privacy leak** unless separate graphs and summaries are maintained per tenant/ACL group.
+**Self-RAG** (Asai et al., 2023) trains one language model to decide on demand whether to retrieve and to write special reflection tokens as it generates: `Retrieve` (yes, no or continue), `ISREL` (is this passage relevant), `ISSUP` (is the statement fully, partially or not supported) and `ISUSE` (a 1 to 5 usefulness grade). **CRAG** (Yan et al., 2024) puts a lightweight retrieval evaluator in front of the generator; it quantifies the relevance of the retrieved documents into three confidence degrees that trigger the actions Correct, Incorrect and Ambiguous: refine the documents into smaller knowledge strips, discard them and search the web instead, or do both. Both are answers to "retrieval returned something and the generator will believe it".
 
 ---
 
-## 2. Systematic Reference & Comparison Matrix
+## 3. Worked Example: A Two-Hop Question in Eight Paragraphs
 
-| Architecture | Best Query Pattern | Indexing Cost & Churn Tolerance | Query p95 Latency | Tenant ACL Isolation | Primary Failure Risk |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **Flat Hybrid + Cross-Encoder** | Single-hop facts, policy/code lookup, exact IDs | **Lowest (\$0.02/1M)**; $O(1)$ real-time upsert/delete | **Fast (`80–250 ms` retrieval)** | **Trivial** (pre-filtered metadata ACL) | Fails on multi-hop cross-doc bridges & corpus-wide QFS |
-| **GraphRAG — Local Search** | Multi-hop entity relationships (`2–3` hops) | **High (`100x–500x`)**; slow incremental re-extraction | Moderate (`400 ms–1.5s`) | Moderate (requires subgraph ACL filtering on nodes/edges) | Entity resolution duplicates (`"Acme Inc"` vs `"Acme"`) break paths |
-| **GraphRAG — Global Map-Reduce** | Corpus-wide themes (*"Summarize all Q3 risks"*) | **Highest** (Leiden clustering + community LLM reports) | **Slow (`3s–15s+` map-reduce)** | **Hard** (shared community summaries leak across tenants!) | Stale community summaries; high map-phase token cost |
-| **CRAG (Corrective RAG)** | Messy queries needing fallback or distractor stripping | Same as flat index (+ tiny evaluator model) | Moderate (`300–800 ms`) | Preserved if fallback respects ACLs | Wrong $\tau_{\text{low}}/\tau_{\text{high}}$ thresholds trigger unnecessary rewrites |
-| **Bounded Agentic / Self-RAG** | Complex multi-tool decomposition (`SQL + Docs`) | Same as underlying indexes | **Variable (`1.5s–8s+`)** | Must propagate user ACL context into every tool call | Infinite rewrite loops on unanswerable queries without hop/hash caps |
+> [!NOTE]
+> **A constructed scenario, not a real incident.** The eight paragraphs are made up so that every step can be followed by hand. The retriever counts the words that a query and a paragraph share after dropping a short list of stop words, so no embedding model is involved. Section 5 repeats the experiment with a real model on real questions.
 
----
+**Setup.** The question is "Where was the designer of the Harbor Bridge born?" The answer needs two paragraphs: `Harbor Bridge` ("Its designer was Ilse Marlowe") and `Ilse Marlowe` ("Ilse Marlowe was born in Tallin"). After dropping stop words the question is {designer, harbor, bridge, born}. The `Harbor Bridge` paragraph shares three of these (harbor, bridge, designer). The paragraph that holds the answer, `Ilse Marlowe`, shares only `born`, so it scores 1, the same as `Harbor Tunnel` (harbor), `Ferry Services` (harbor) and `Bridge Inspection` (bridge), and the tie is broken by the listing order of the corpus. With k = 2 the top results are `Harbor Bridge` and `Harbor Tunnel`; the answer is not in them.
 
-## 3. Production War Story Post-Mortem: The Infinite CRAG Rewrite Loop & Shared Community Leak
+**One more search.** The first paragraph contains the missing piece of information, the designer's name. Searching again with the question plus the text of the paragraph just read adds the words `ilse` and `marlowe`, and `Ilse Marlowe` now shares {ilse, marlowe, born} with the new query, three words, the best unread paragraph. That is the whole idea of iterative retrieval: the answer to the first hop becomes part of the query for the second.
 
-| Field | Incident Details |
-| :--- | :--- |
-| **Severity** | **SEV-1** (Gateway `504` Exhaustion & Cross-Tenant Graph Summary Exposure) |
-| **Detection / Resolution Time** | Detected 4 hours post-beta launch via p99 latency paging & security QA / Mitigated in 45 minutes |
-| **Impact** | `148K` tokens burned per missing-fact query (`27` agent loops before `60s` timeout); confidential HR attrition notes surfaced via global GraphRAG community report |
+**One graph step.** If paragraphs are linked whenever one mentions the title of another, `Harbor Bridge` links to `Ilse Marlowe` (its text contains "Ilse Marlowe"). Taking the neighbours of the top result adds the missing paragraph without a second search.
 
-### What Happened
-
-A platform team replaced their fast hybrid RAG system with an experimental "Next-Gen Graph + Agentic RAG" backend without bounds or tenant graph partitioning:
-
-1. **Unbounded Agentic Rewrite Spin:** Whenever retrieval confidence scored `< 0.50`, an agentic CRAG node prompted an LLM to *"rewrite the query and try again"* with no `max_hops` cap or query-hash deduplication. When a user asked about an unindexed internal codename (`"Project Phantom SLA"`), the LLM alternated endlessly between `"Project Phantom SLA"` and `"Phantom SLA policy"` across **27 iterations**, consuming `148,000` tokens before Nginx terminated the request at `60s` with HTTP `504`.
-2. **Cross-Tenant Leiden Community Leak:** The team built one unified enterprise GraphRAG index across Confluence, Jira, and HR SharePoint folders, relying on chunk-level ACL checks *only* on final `TextUnits`. Because **Global Search** synthesized pre-computed Leiden community summaries rather than raw `TextUnits`, an executive community report summarizing *"Q3 Organization Restructuring"* aggregated HR attrition notes alongside public engineering roadmaps—exposing confidential layoff projections to non-HR engineers.
-
-**Failure 1: Unbounded CRAG Rewrite Spin**
-
-```mermaid
-sequenceDiagram
-    autonumber
-    actor User as Engineer
-    participant Agent as Unbounded CRAG Loop
-    participant Ret as Vector + Graph Index
-
-    User->>Agent: "Project Phantom SLA" (missing)
-    loop 27 times until 60s timeout
-        Agent->>Ret: Retrieve -> score 0.14 (INCORRECT)
-        Note over Agent: Rewrites oscillate between 2 strings
-    end
-    Agent-->>User: HTTP 504 (148K tokens burned)
-```
-
-**Failure 2: Cross-Tenant Leiden Community Leak**
-
-```mermaid
-sequenceDiagram
-    autonumber
-    actor User as Engineer
-    participant Agent as GraphRAG Agent
-    participant Graph as Global Community Report
-
-    User->>Agent: "Summarize Q3 org priorities"
-    Agent->>Graph: Query Shared Community Level 1
-    Note over Graph: Leiden report merged Eng + private HR docs
-    Graph-->>User: SEV-1 Leak: exposes HR attrition notes
-```
-
-### Root Cause Analysis
-
-1. **Missing Graph & Loop Termination Invariants:** No `max_hops`, no normalized `SHA-256` query deduplication set, and no cumulative token/deadline budget.
-2. **ACL Ignorance on Derived Graph Artifacts:** Enforcing ACLs only on leaf `TextUnits` fails completely when derived artifacts (community summaries, merged entity descriptions) aggregate facts across different permission domains.
-
-### The Fix & Architectural Hardening
-
-- **Restored Flat Hybrid + Rerank as Primary Path:** Kept `85%` of queries on `150 ms` flat hybrid retrieval with mandatory `tenant_id` pre-filtering.
-- **Hard-Capped Agentic Loops:** Set `max_hops = 3`, canonical query-hash cycle breaking, and a `4s` retrieval deadline returning explicit `ABSTAIN_NOT_FOUND` on low confidence.
-- **Tenant-Partitioned Graph Indexes:** Restricted GraphRAG builds strictly to single-tenant / single-ACL-boundary workspaces (`graph_namespace = acl_group_id`), forbidding cross-ACL community summarization outright.
+**What goes wrong.** Suppose the question is about a designer who does not exist in the corpus: "Where was the designer of the Harbor Ferry born?" The loop reads `Ferry Services`, then `Harbor Bridge` (it shares two words with the growing query), then `Ilse Marlowe`, and ends with a paragraph that names a birthplace, the birthplace of the wrong person. A relevance floor does not stop it because every step looks reasonable. The program below shows this.
 
 ---
 
-## 4. Multi-Language Production Implementation: Adaptive Query Router & Bounded CRAG State Machine
+## 4. Runnable Python Example: Three Designs on Eight Paragraphs
 
-The four production implementations below provide an **Adaptive RAG Strategy Router + Bounded CRAG Executor** in **Go**, **TypeScript**, **Python**, and **C#** with:
-1. Intent routing (`FACTUAL_LOCAL` $\to$ `HYBRID_RERANK`, `MULTI_HOP` $\to$ `LOCAL_GRAPH`, `GLOBAL_QFS` $\to$ `TENANT_SCOPED_GLOBAL_GRAPH`).
-2. Strict `ACLScope` verification before running any Global GraphRAG map-reduce synthesis.
-3. Hard `maxHops` cap, normalized SHA-256 query cycle breaking, and three-band CRAG confidence grading (`CORRECT`, `AMBIGUOUS`, `INCORRECT`).
-
-````carousel
-
-```go
-package advrag
-
-import (
-	"crypto/sha256"
-	"encoding/hex"
-	"errors"
-	"strings"
-)
-
-type Strategy string
-
-const (
-	StrategyHybridRerank Strategy = "HYBRID_RERANK"
-	StrategyLocalGraph   Strategy = "TENANT_LOCAL_GRAPH"
-	StrategyGlobalGraph  Strategy = "TENANT_GLOBAL_GRAPH"
-)
-
-type CragDecision struct {
-	Status       string
-	HopsUsed     int
-	FinalQuery   string
-	TopScore     float64
-	ActionTaken  string
-}
-
-// RouteQuery selects the cheapest architecture capable of answering safely within ACLs.
-func RouteQuery(query string, tenantGraphPartitioned bool) (Strategy, error) {
-	q := strings.ToLower(query)
-	if strings.Contains(q, "overall themes") || strings.Contains(q, "across all") || strings.Contains(q, "summarize entire") {
-		if !tenantGraphPartitioned {
-			return "", errors.New("global graphrag blocked: tenant-isolated community index required")
-		}
-		return StrategyGlobalGraph, nil
-	}
-	if strings.Contains(q, "shared supplier") || strings.Contains(q, "connected to") || strings.Contains(q, "downstream of") {
-		return StrategyLocalGraph, nil
-	}
-	return StrategyHybridRerank, nil
-}
-
-// RunBoundedCRAG enforces maxHops and normalized SHA-256 cycle detection over retrieval grades.
-func RunBoundedCRAG(
-	initialQuery string,
-	maxHops int,
-	tauLow, tauHigh float64,
-	retrieveScore func(q string) float64,
-	rewriteQuery func(q string, hop int) string,
-) CragDecision {
-	seen := make(map[string]bool, maxHops)
-	curr := initialQuery
-
-	for hop := 1; hop <= maxHops; hop++ {
-		norm := strings.ToLower(strings.TrimSpace(curr))
-		sum := sha256.Sum256([]byte(norm))
-		key := hex.EncodeToString(sum[:])[:12]
-		if seen[key] {
-			return CragDecision{Status: "ABSTAIN_CYCLE", HopsUsed: hop, FinalQuery: curr, ActionTaken: "cycle_broken"}
-		}
-		seen[key] = true
-
-		score := retrieveScore(curr)
-		if score >= tauHigh {
-			return CragDecision{Status: "CORRECT", HopsUsed: hop, FinalQuery: curr, TopScore: score, ActionTaken: "decompose_and_generate"}
-		}
-		if score >= tauLow {
-			return CragDecision{Status: "AMBIGUOUS", HopsUsed: hop, FinalQuery: curr, TopScore: score, ActionTaken: "strip_plus_fallback"}
-		}
-		curr = rewriteQuery(curr, hop)
-	}
-	return CragDecision{Status: "ABSTAIN_BUDGET", HopsUsed: maxHops, FinalQuery: curr, ActionTaken: "hop_limit_abstain"}
-}
-```
-
-<!-- slide -->
-
-```typescript
-import { createHash } from "node:crypto";
-
-export type RagStrategy = "HYBRID_RERANK" | "TENANT_LOCAL_GRAPH" | "TENANT_GLOBAL_GRAPH";
-
-export interface CragDecision {
-  readonly status: "CORRECT" | "AMBIGUOUS" | "ABSTAIN_CYCLE" | "ABSTAIN_BUDGET";
-  readonly hopsUsed: number;
-  readonly finalQuery: string;
-  readonly topScore: number;
-}
-
-export function routeAdaptiveRag(query: string, isTenantGraphIsolated: boolean): RagStrategy {
-  const q = query.toLowerCase();
-  if (q.includes("overall themes") || q.includes("across all") || q.includes("summarize entire")) {
-    if (!isTenantGraphIsolated) {
-      throw new Error("Blocked: Global GraphRAG requires strictly tenant-partitioned communities.");
-    }
-    return "TENANT_GLOBAL_GRAPH";
-  }
-  if (q.includes("shared supplier") || q.includes("connected to") || q.includes("downstream of")) {
-    return "TENANT_LOCAL_GRAPH";
-  }
-  return "HYBRID_RERANK";
-}
-
-export function runBoundedCrag(
-  initialQuery: string,
-  maxHops: number,
-  tauLow: number,
-  tauHigh: number,
-  retrieveScore: (q: string) => number,
-  rewriteQuery: (q: string, hop: number) => string
-): CragDecision {
-  const seenHashes = new Set<string>();
-  let curr = initialQuery;
-
-  for (let hop = 1; hop <= maxHops; hop++) {
-    const normalized = curr.trim().toLowerCase();
-    const qHash = createHash("sha256").update(normalized).digest("hex").slice(0, 12);
-    if (seenHashes.has(qHash)) {
-      return { status: "ABSTAIN_CYCLE", hopsUsed: hop, finalQuery: curr, topScore: 0 };
-    }
-    seenHashes.add(qHash);
-
-    const score = retrieveScore(curr);
-    if (score >= tauHigh) {
-      return { status: "CORRECT", hopsUsed: hop, finalQuery: curr, topScore: score };
-    }
-    if (score >= tauLow) {
-      return { status: "AMBIGUOUS", hopsUsed: hop, finalQuery: curr, topScore: score };
-    }
-    curr = rewriteQuery(curr, hop);
-  }
-  return { status: "ABSTAIN_BUDGET", hopsUsed: maxHops, finalQuery: curr, topScore: 0 };
-}
-```
-
-<!-- slide -->
+The program is standard library only, so the Run button works. It prints the single search, the bounded loop, the graph neighbours and the connected components (the crude stand-in for communities), then the question with no answer.
 
 ```python
-"""Adaptive RAG strategy router & bounded CRAG loop with SHA-256 cycle detection."""
+# Three retrieval designs on a CONSTRUCTED eight-paragraph corpus, standard library only.
+import re
+STOP = {"the", "a", "an", "of", "in", "is", "was", "where", "its", "and", "by", "for", "has", "are", "to", "every", "who", "which"}
+words = lambda s: {w for w in re.findall(r"[a-z0-9]+", s.lower()) if w not in STOP}
 
-import hashlib
-from dataclasses import dataclass
-from typing import Callable
+corpus = {                                                     # title -> paragraph, listed in this order (ties are broken by it)
+    "Harbor Tunnel":     "The Harbor Tunnel opened in 1975 and is 2 km long.",
+    "Ferry Services":    "Ferries cross the harbor every hour.",
+    "Harbor Bridge":     "The Harbor Bridge opened in 1932. Its designer was Ilse Marlowe.",
+    "Ilse Marlowe":      "Ilse Marlowe was born in Tallin and trained as an engineer.",
+    "Marlowe Prize":     "The Marlowe Prize is awarded for poetry.",
+    "Tallin Museum":     "The Tallin Museum holds a collection of old maps.",
+    "Bridge Inspection": "Bridges are inspected every two years by the city council.",
+    "Old Town":          "Tallin has a walled old town.",
+}
+def search(query, k, skip=()):
+    scored = [(len(words(query) & words(t + " " + p)), -i, t) for i, (t, p) in enumerate(corpus.items()) if t not in skip]
+    return [(t, s) for s, _, t in sorted(scored, reverse=True)[:k]]
 
+Q = "Where was the designer of the Harbor Bridge born?"
+print("question:", Q, "| supporting paragraphs: Harbor Bridge (who designed it) and Ilse Marlowe (where she was born)\n")
+print("1. one search, k = 2:      ", search(Q, 2))
+ties = [t for t, s in search(Q, 8) if s == 1]
+print(f"   (Ilse Marlowe shares only the word born with the question; {len(ties)} paragraphs score 1 and k = 2 has room for one of them: {ties})")
 
-@dataclass(frozen=True)
-class CragDecision:
-    status: str
-    hops_used: int
-    final_query: str
-    top_score: float
+def iterative(q, rounds, floor):
+    query, read, trace = q, [], []
+    for r in range(1, rounds + 1):
+        (best, score), = search(query, 1, skip=read)           # the best paragraph not read yet
+        if score < floor:
+            trace.append((r, f"stopped: best unread paragraph {best!r} scores {score}, below the floor of {floor}")); break
+        read.append(best); trace.append((r, best, score))
+        query = q + " " + corpus[best]                         # the next query adds the text of the paragraph just read
+    return trace
+print("\n2. read the best unread paragraph, search again with question + its text (cap 3 rounds, relevance floor 2):")
+for step in iterative(Q, 3, 2): print("  ", step)
 
+links = {t: {u for u in corpus if u != t and u.lower() in corpus[t].lower()} for t in corpus}
+print("\n3. graph edges (a paragraph whose text mentions another paragraph's title):")
+for t, ns in links.items():
+    if ns: print(f"   {t} -> {sorted(ns)}")
+top = search(Q, 1)[0][0]
+print(f"   one search, k = 1 gives {top!r}; its graph neighbours are {sorted(links[top])}")
 
-def route_query(query: str, tenant_graph_isolated: bool) -> str:
-    q = query.lower()
-    if any(k in q for k in ("overall themes", "across all", "summarize entire")):
-        if not tenant_graph_isolated:
-            raise PermissionError(
-                "Global GraphRAG blocked: community reports require tenant-isolated graphs."
-            )
-        return "TENANT_GLOBAL_GRAPH"
-    if any(k in q for k in ("shared supplier", "connected to", "downstream of")):
-        return "TENANT_LOCAL_GRAPH"
-    return "HYBRID_RERANK"
+seen, comps = set(), []
+undirected = {t: set(links[t]) | {u for u in corpus if t in links[u]} for t in corpus}
+for t in corpus:
+    if t in seen: continue
+    stack, comp = [t], set()
+    while stack:
+        n = stack.pop()
+        if n not in comp: comp.add(n); stack += undirected[n] - comp
+    seen |= comp; comps.append(sorted(comp))
+print("\nconnected components (the crude stand-in for communities):")
+for c in comps: print("  ", c)
 
-
-def run_bounded_crag(
-    initial_query: str,
-    retrieve_score: Callable[[str], float],
-    rewrite_query: Callable[[str, int], str],
-    max_hops: int = 3,
-    tau_low: float = 0.45,
-    tau_high: float = 0.75,
-) -> CragDecision:
-    seen_hashes: set[str] = set()
-    curr = initial_query
-
-    for hop in range(1, max_hops + 1):
-        norm = curr.strip().lower()
-        q_hash = hashlib.sha256(norm.encode("utf-8")).hexdigest()[:12]
-        if q_hash in seen_hashes:
-            return CragDecision("ABSTAIN_CYCLE", hop, curr, 0.0)
-        seen_hashes.add(q_hash)
-
-        score = retrieve_score(curr)
-        if score >= tau_high:
-            return CragDecision("CORRECT", hop, curr, score)
-        if score >= tau_low:
-            return CragDecision("AMBIGUOUS", hop, curr, score)
-        curr = rewrite_query(curr, hop)
-
-    return CragDecision("ABSTAIN_BUDGET", max_hops, curr, 0.0)
+Q2 = "Where was the designer of the Harbor Ferry born?"
+print("\nA question with no answer in the corpus:", Q2)
+print("  loop with a cap of 3 rounds and no floor:")
+for step in iterative(Q2, 3, 0): print("    ", step)
+print("  loop with a relevance floor of 2:")
+for step in iterative(Q2, 3, 2): print("    ", step)
 ```
 
-<!-- slide -->
+**Output:**
 
-```csharp
-using System;
-using System.Collections.Generic;
-using System.Security.Cryptography;
-using System.Text;
+```text
+question: Where was the designer of the Harbor Bridge born? | supporting paragraphs: Harbor Bridge (who designed it) and Ilse Marlowe (where she was born)
 
-namespace GenAI.AdvancedRag;
+1. one search, k = 2:       [('Harbor Bridge', 3), ('Harbor Tunnel', 1)]
+   (Ilse Marlowe shares only the word born with the question; 4 paragraphs score 1 and k = 2 has room for one of them: ['Harbor Tunnel', 'Ferry Services', 'Ilse Marlowe', 'Bridge Inspection'])
 
-public enum RagStrategy
-{
-    HybridRerank,
-    TenantLocalGraph,
-    TenantGlobalGraph
-}
+2. read the best unread paragraph, search again with question + its text (cap 3 rounds, relevance floor 2):
+   (1, 'Harbor Bridge', 3)
+   (2, 'Ilse Marlowe', 3)
+   (3, "stopped: best unread paragraph 'Harbor Tunnel' scores 1, below the floor of 2")
 
-public sealed record CragDecision(string Status, int HopsUsed, string FinalQuery, double TopScore);
+3. graph edges (a paragraph whose text mentions another paragraph's title):
+   Harbor Bridge -> ['Ilse Marlowe']
+   one search, k = 1 gives 'Harbor Bridge'; its graph neighbours are ['Ilse Marlowe']
 
-public static class AdaptiveRagController
-{
-    public static RagStrategy RouteQuery(string query, bool isTenantGraphIsolated)
-    {
-        string q = query.ToLowerInvariant();
-        if (q.Contains("overall themes") || q.Contains("across all") || q.Contains("summarize entire"))
-        {
-            if (!isTenantGraphIsolated)
-                throw new UnauthorizedAccessException("Global GraphRAG requires tenant-partitioned communities.");
-            return RagStrategy.TenantGlobalGraph;
-        }
-        if (q.Contains("shared supplier") || q.Contains("connected to") || q.Contains("downstream of"))
-            return RagStrategy.TenantLocalGraph;
+connected components (the crude stand-in for communities):
+   ['Harbor Tunnel']
+   ['Ferry Services']
+   ['Harbor Bridge', 'Ilse Marlowe']
+   ['Marlowe Prize']
+   ['Tallin Museum']
+   ['Bridge Inspection']
+   ['Old Town']
 
-        return RagStrategy.HybridRerank;
-    }
-
-    public static CragDecision RunBoundedCrag(
-        string initialQuery,
-        Func<string, double> retrieveScore,
-        Func<string, int, string> rewriteQuery,
-        int maxHops = 3,
-        double tauLow = 0.45,
-        double tauHigh = 0.75)
-    {
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        string curr = initialQuery;
-
-        for (int hop = 1; hop <= maxHops; hop++)
-        {
-            string norm = curr.Trim().ToLowerInvariant();
-            byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes(norm));
-            string key = Convert.ToHexString(hash)[..12];
-            if (!seen.Add(key))
-                return new CragDecision("ABSTAIN_CYCLE", hop, curr, 0.0);
-
-            double score = retrieveScore(curr);
-            if (score >= tauHigh)
-                return new CragDecision("CORRECT", hop, curr, score);
-            if (score >= tauLow)
-                return new CragDecision("AMBIGUOUS", hop, curr, score);
-
-            curr = rewriteQuery(curr, hop);
-        }
-        return new CragDecision("ABSTAIN_BUDGET", maxHops, curr, 0.0);
-    }
-}
+A question with no answer in the corpus: Where was the designer of the Harbor Ferry born?
+  loop with a cap of 3 rounds and no floor:
+     (1, 'Ferry Services', 2)
+     (2, 'Harbor Bridge', 2)
+     (3, 'Ilse Marlowe', 3)
+  loop with a relevance floor of 2:
+     (1, 'Ferry Services', 2)
+     (2, 'Harbor Bridge', 2)
+     (3, 'Ilse Marlowe', 3)
 ```
 
-````
+Read it in order. The single search returns `Harbor Bridge` and `Harbor Tunnel`, and the line below it lists the four paragraphs that score 1, which is why the answer paragraph lost the tie. The loop reads `Harbor Bridge` (score 3), then `Ilse Marlowe` (score 3) and stops at round 3 because the best unread paragraph scores 1, below the floor of 2. The graph has exactly one edge, `Harbor Bridge` to `Ilse Marlowe`, and the neighbour of the top result is the missing paragraph. The components show what a summary index would be built from: there are seven groups, six of them single paragraphs, and only one pair is linked.
+
+The last block is the one to keep. For the question with no answer the loop reads three paragraphs (`Ferry Services`, `Harbor Bridge`, `Ilse Marlowe`) and **the relevance floor never fires**, because each of them shares two or three words with the growing query. A generator given those three paragraphs would say "Tallin": a fluent, supported answer to a question about a different designer. A loop with a budget (a cap of three rounds) bounds the cost and does not detect that the chain went wrong; for that you need a check of the *question* against the final evidence, or an abstention test (Lesson 13).
 
 ---
 
-## 5. Practical Hands-On CLI Verification Workflows
+## 5. Practical CLI Workflows: Multi-hop Retrieval on a Real Dataset
 
-All three workflows below execute offline in standard Python 3.13 with zero third-party packages or API keys.
+These ran on this machine on 2026-12-26 with Python 3.13, `sentence-transformers` 6.3.0, `datasets` 5.2.0, `networkx` 3.7, `torch` 2.16.0 (CPU) and `transformers` 5.27.1. They need those libraries, so they are plain code blocks. A problem you may meet: the machine was shared with other jobs and one run failed with "not enough memory" on a 6 MB allocation; setting `OPENBLAS_NUM_THREADS=4` and re-running worked, and the numbers below are the same in every complete run.
 
-### Workflow 1: Quantify GraphRAG Indexing Economics vs. Flat Hybrid Index
-
-Measure the exact token and dollar disparity between indexing `5,000` chunks (`3M` tokens) into a flat embedding index versus running LLM entity extraction + Leiden community summarization (`420` communities):
+### Step 0: the commands
 
 ```bash
-python -c '
-def graphrag_vs_flat_index_cost(
-    num_chunks=5_000,
-    tokens_per_chunk=600,
-    extract_out_tokens=350,
-    communities=420,
-    summary_in_tokens=2_200,
-    summary_out_tokens=450,
-    embed_per_m=0.02,
-    llm_in_per_m=2.50,
-    llm_out_per_m=10.00,
-):
-    flat_tokens = num_chunks * tokens_per_chunk
-    flat_usd = (flat_tokens / 1e6) * embed_per_m
+# a fresh environment (versions as used for this lesson, CPU only)
+uv venv --python 3.13 .venv
+uv pip install --python .venv sentence-transformers datasets networkx transformers torch
 
-    extract_in = num_chunks * (tokens_per_chunk + 300)
-    extract_out = num_chunks * extract_out_tokens
-    comm_in = communities * summary_in_tokens
-    comm_out = communities * summary_out_tokens
-
-    graph_usd = (
-        ((extract_in + comm_in) / 1e6) * llm_in_per_m
-        + ((extract_out + comm_out) / 1e6) * llm_out_per_m
-    )
-    print(f"Flat Hybrid Index (5k chunks): {flat_tokens:,} embed tokens | ${flat_usd:.4f}")
-    print(f"GraphRAG Build (entities+Leiden): {extract_in+comm_in:,} in / {extract_out+comm_out:,} out tokens | ${graph_usd:.2f}")
-    print(f"Indexing Cost Multiplier        : {graph_usd / flat_usd:,.1f}x")
-
-graphrag_vs_flat_index_cost()
-'
+# the four programs of this lesson, in order (the first downloads HotpotQA and the models)
+OPENBLAS_NUM_THREADS=4 python multihop.py          # about 1.5 minutes on a CPU
+python index_cost.py                                # arithmetic only
+python multihop_generate.py                         # 160 short generations, about 10 minutes on a CPU
 ```
 
-**Expected Output:**
+### Step 1: the dataset
+
+HotpotQA (Yang et al., 2018) has 113,000 Wikipedia-based question-answer pairs that need several supporting documents, with the supporting sentences marked. In its "distractor" setting each question comes with ten paragraphs, two of them the supporting ones. Questions are of two types: **bridge** (the second paragraph is found through an entity named in the first, like the designer of a bridge) and **comparison** (two entities are compared, and both are named in the question).
+
+The program below prints the first bridge question of the sample and its ten paragraphs, with the two supporting ones starred.
+
+```python
+# One HotpotQA question: what a bridge question and its ten paragraphs look like.
+import random
+from datasets import load_dataset
+ds = load_dataset("hotpotqa/hotpot_qa", "distractor", split="validation")
+random.seed(0); idx = random.sample(range(len(ds)), 300)
+r = next(ds[i] for i in idx if ds[i]["type"] == "bridge")
+print("type:", r["type"], "| level:", r["level"])
+print("question:", r["question"])
+print("answer:", r["answer"])
+print("supporting titles:", sorted(set(r["supporting_facts"]["title"])))
+print("the ten paragraphs of the context:")
+for t, s in zip(r["context"]["title"], r["context"]["sentences"]):
+    mark = "*" if t in r["supporting_facts"]["title"] else " "
+    print(f"  {mark} {t[:40]:<40} {len(' '.join(s).split()):>3} words  {' '.join(s)[:70]!r}")
+```
+
+**Output:**
 
 ```text
-Flat Hybrid Index (5k chunks): 3,000,000 embed tokens | $0.0600
-GraphRAG Build (entities+Leiden): 5,424,000 in / 1,939,000 out tokens | $32.95
-Indexing Cost Multiplier        : 549.2x
+type: bridge | level: hard
+question: Who set Nietzche's philosophical novel to music? 
+answer: Richard Strauss
+supporting titles: ['Also sprach Zarathustra (Strauss)', 'Thus Spoke Zarathustra']
+the ten paragraphs of the context:
+  * Thus Spoke Zarathustra                    85 words  'Thus Spoke Zarathustra: A Book for All and None (German: "Also sprach '
+    Ishmael (novel)                          101 words  'Ishmael is a 1992 philosophical novel by Daniel Quinn.  It examines th'
+    The Fall (Camus novel)                   135 words  'The Fall (French: La Chute ) is a philosophical novel by Albert Camus.'
+    Sidney (novel)                            29 words  'Sidney is a philosophical novel by the American writer Margaret Deland'
+    Theologus Autodidactus                   106 words  'Theologus Autodidactus ("The Self-taught Theologian"), originally titl'
+    The Time of the Angels                    80 words  'The Time of the Angels is a philosophical novel by British novelist Ir'
+  * Also sprach Zarathustra (Strauss)         53 words  'Also sprach Zarathustra , Op. 30 (Thus Spoke Zarathustra or Thus Spake'
+    Marius the Epicurean                     108 words  'Marius the Epicurean: his sensations and ideas is a historical and phi'
+    Hermsprong                                41 words  'Hermsprong: or, Man As He Is Not is a 1796 philosophical novel by Robe'
+    The Cream of the Jest                     61 words  'The Cream of the Jest : A Comedy of Evasions is a comical and philosop'
 ```
 
-### Workflow 2: Local 2-Hop Graph Traversal vs. Flat Top-1 Vector Blindness
+The question says "philosophical novel" and names Nietzsche (the data keep the misspelling). The starred first paragraph is that novel; the answer, Richard Strauss, is in the second starred paragraph, a tone poem "inspired by Friedrich Nietzsche's philosophical novel of the same name". The other eight paragraphs are all philosophical novels by the look of their first words: distractors chosen to look similar. In our pool the distractors of all 300 questions are mixed together, so a search sees 2,957 paragraphs and not ten, which makes it harder than the original setting and makes every number in this lesson specific to that pool.
 
-See why a flat similarity search on `"Gateway_Pro Storm_Alert_Q4"` returns `doc_2` (`0` hits on the `doc_3`/`doc_4` supplier bridge), whereas a `2`-hop entity neighborhood traversal recovers the complete causal chain across `4` disconnected documents:
+### Step 2: one search, two searches, a graph step, a loop
 
-```bash
-python -c '
-from collections import deque
+The program samples 300 questions (239 bridge and 61 comparison, seed 0), pools the paragraphs of all their contexts (2,957 unique paragraphs of about 90 words) and embeds them. It then tests four designs, always scoring the same event: **both supporting paragraphs are in the final list** (in the first 5 unless stated). The designs are:
 
-edges = {
-    "doc_1": [("Vendor_Alpha", "supplies", "Chip_X")],
-    "doc_2": [("Chip_X", "used_in", "Gateway_Pro")],
-    "doc_3": [("Vendor_Alpha", "ships_via", "Port_Rotterdam")],
-    "doc_4": [("Port_Rotterdam", "impacted_by", "Storm_Alert_Q4")],
-}
+1. One search with the question, top 5.
+2. Two searches: the second query is the question plus the text of the best paragraph of the first, and the final list is the first search's best paragraph plus the top 4 new ones of the second.
+3. One search plus a graph step: link two paragraphs when one's text mentions the other's title (without a trailing parenthesis, so "Ed Wood (film)" matches "Ed Wood"), take the neighbours of the top 3 of one search and add the 2 neighbours most similar to the question.
+4. A bounded loop of up to three rounds that keeps adding the paragraphs of each new search to the list it has seen, stopping early when a round brings nothing new.
 
-adj = {}
-for doc_id, triples in edges.items():
-    for s, r, o in triples:
-        adj.setdefault(s, []).append((r, o, doc_id))
+```python
+# Multi-hop retrieval on HotpotQA (distractor setting, validation split): one search, two searches, and a graph step.
+# 300 random questions; the pool is every paragraph that appears in their 10-paragraph contexts.
+import random, re, time, json
+import numpy as np, networkx as nx
+from datasets import load_dataset
+from sentence_transformers import SentenceTransformer
 
-def local_graph_hop(start_entity, max_hops=2):
-    visited = {start_entity}
-    q = deque([(start_entity, 0, [])])
-    paths = []
-    while q:
-        node, depth, trail = q.popleft()
-        if depth >= max_hops:
-            continue
-        for rel, nxt, doc_id in adj.get(node, []):
-            new_trail = trail + [(node, rel, nxt, doc_id)]
-            paths.append(new_trail)
-            if nxt not in visited:
-                visited.add(nxt)
-                q.append((nxt, depth + 1, new_trail))
-    return paths
+random.seed(0)
+ds = load_dataset("hotpotqa/hotpot_qa", "distractor", split="validation")
+idx = random.sample(range(len(ds)), 300)
+qs, pool = [], {}
+for i in idx:
+    r = ds[i]
+    for t, sents in zip(r["context"]["title"], r["context"]["sentences"]):
+        pool.setdefault(t, " ".join(s.strip() for s in sents))
+    qs.append({"id": r["id"], "q": r["question"], "a": r["answer"], "type": r["type"], "gold": sorted(set(r["supporting_facts"]["title"]))})
+titles = list(pool)
+tpos = {t: i for i, t in enumerate(titles)}
+print(f"{len(qs)} questions ({sum(q['type'] == 'bridge' for q in qs)} bridge, {sum(q['type'] == 'comparison' for q in qs)} comparison), pool of {len(titles)} paragraphs, "
+      f"mean {np.mean([len(pool[t].split()) for t in titles]):.0f} words each, every question has {set(len(q['gold']) for q in qs)} supporting paragraphs")
 
-flat_top1_docs = {"doc_2"}
-bridge_docs = {"doc_3", "doc_4"}
-found_paths = local_graph_hop("Vendor_Alpha", max_hops=2)
-print(f"Flat top-1 bridge hits: {len(flat_top1_docs & bridge_docs)}")
-for p in found_paths:
-    chain = " -> ".join(f"{a} -[{r}:{d}]-> {b}" for a, r, b, d in p)
-    print("Graph 2-Hop Path:", chain)
-'
+model = SentenceTransformer("sentence-transformers/all-MiniLM-L6-v2", device="cpu")
+t0 = time.perf_counter()
+E = model.encode([t + ". " + pool[t] for t in titles], batch_size=16, normalize_embeddings=True)
+Q = model.encode([q["q"] for q in qs], batch_size=16, normalize_embeddings=True)
+print(f"embedded {len(titles)} paragraphs and {len(qs)} questions in {time.perf_counter() - t0:.0f} s on this machine")
+
+def search(vec, k, exclude=()):
+    s = E @ vec; out = []
+    for j in np.argsort(-s):
+        if titles[j] not in exclude:
+            out.append(titles[j])
+        if len(out) == k: break
+    return out
+
+K = 5
+def report(name, final, calls):
+    both = np.array([set(q["gold"]) <= set(f[:K]) for q, f in zip(qs, final)])
+    rec = np.array([len(set(q["gold"]) & set(f[:K])) / 2 for q, f in zip(qs, final)])
+    bt = np.array([q["type"] == "bridge" for q in qs])
+    print(f"{name:<42} both in top 5: {both.mean():.3f} (bridge {both[bt].mean():.3f}, comparison {both[~bt].mean():.3f})  recall@5 {rec.mean():.3f}  searches per question {calls:.1f}")
+    return both
+
+# 1. one search with the question
+s1 = [search(Q[i], K) for i in range(len(qs))]
+both1 = report("1. one search, question only", s1, 1)
+
+# 2. two searches: the second query is the question plus the text of the best paragraph of the first search
+s2 = []
+for i, q in enumerate(qs):
+    first = search(Q[i], K)
+    v2 = model.encode(q["q"] + " " + pool[first[0]], normalize_embeddings=True)
+    second = search(v2, K, exclude={first[0]})
+    s2.append([first[0]] + second[:K - 1])
+both2 = report("2. two searches (query + top paragraph)", s2, 2)
+
+# 3. a graph step: edges join paragraphs whose text mentions another paragraph's title
+low = {t: pool[t].lower() for t in titles}
+G = nx.Graph(); G.add_nodes_from(titles)
+bare = lambda t: re.sub(r"\s*\(.*?\)\s*$", "", t).lower()          # "Ed Wood (film)" is mentioned as "Ed Wood"
+for a in titles:
+    for b in titles:
+        if a != b and len(bare(b)) >= 4 and bare(b) in low[a]:
+            G.add_edge(a, b)
+comp = list(nx.connected_components(G)); com = nx.community.louvain_communities(G, seed=0)
+print(f"\ntitle-mention graph: {G.number_of_nodes()} nodes, {G.number_of_edges()} edges, {len(comp)} connected components (largest {max(map(len, comp))}), "
+      f"{len(com)} Louvain communities (largest {max(map(len, com))}, median {int(np.median([len(c) for c in com]))})")
+linked = np.array([G.has_edge(*q["gold"]) for q in qs]); bt = np.array([q["type"] == "bridge" for q in qs])
+print(f"questions whose two supporting paragraphs are joined by an edge: {linked.mean():.3f} (bridge {linked[bt].mean():.3f}, comparison {linked[~bt].mean():.3f})")
+
+s3 = []
+for i, q in enumerate(qs):
+    top = search(Q[i], 3)
+    neigh = {n for t in top for n in G.neighbors(t)} - set(top)
+    ranked = sorted(neigh, key=lambda n: -float(E[tpos[n]] @ Q[i]))
+    s3.append(top + ranked[:K - 3] + [t for t in search(Q[i], K) if t not in top][:max(0, K - 3 - len(ranked))])
+both3 = report("3. one search + graph neighbours of top 3", s3, 1)
+
+# 4. a bounded loop: keep searching with the question plus the last top paragraph until nothing new appears or 3 rounds
+rounds_used, per_round, final4 = [], {1: [], 2: [], 3: []}, []
+for i, q in enumerate(qs):
+    seen = []; cur = Q[i]; hits_by_round = []
+    for r in range(1, 4):
+        res = search(cur, K, exclude=set(seen[:1]) if r > 1 else ())
+        new = [t for t in res if t not in seen]
+        seen += new
+        hits_by_round.append(set(q["gold"]) <= set(seen[:K + 2 * (r - 1)]))
+        if not new or r == 3: break
+        cur = model.encode(q["q"] + " " + pool[res[0]], normalize_embeddings=True)
+    rounds_used.append(r); final4.append(seen)
+    for rr in (1, 2, 3): per_round[rr].append(hits_by_round[min(rr, len(hits_by_round)) - 1])
+s1_wide = [search(Q[i], 9) for i in range(len(qs))]
+for kk in (5, 7, 9): print(f"for comparison, ONE search with k = {kk}: both supporting paragraphs in the list {np.mean([set(q['gold']) <= set(f[:kk]) for q, f in zip(qs, s1_wide)]):.3f}")
+print(f"\nbounded loop: rounds used {dict(sorted({r: rounds_used.count(r) for r in set(rounds_used)}.items()))}, mean {np.mean(rounds_used):.2f} searches per question")
+for rr in (1, 2, 3): print(f"  after round {rr}: both supporting paragraphs among the paragraphs seen so far {np.mean(per_round[rr]):.3f}")
+json.dump({"qs": qs, "s1": s1, "s2": s2, "s3": s3, "pool": pool}, open("multihop_runs.json", "w"))
 ```
 
-**Expected Output:**
+**Output:**
 
 ```text
-Flat top-1 bridge hits: 0
-Graph 2-Hop Path: Vendor_Alpha -[supplies:doc_1]-> Chip_X
-Graph 2-Hop Path: Vendor_Alpha -[ships_via:doc_3]-> Port_Rotterdam
-Graph 2-Hop Path: Vendor_Alpha -[supplies:doc_1]-> Chip_X -> Chip_X -[used_in:doc_2]-> Gateway_Pro
-Graph 2-Hop Path: Vendor_Alpha -[ships_via:doc_3]-> Port_Rotterdam -> Port_Rotterdam -[impacted_by:doc_4]-> Storm_Alert_Q4
+300 questions (239 bridge, 61 comparison), pool of 2957 paragraphs, mean 90 words each, every question has {2} supporting paragraphs
+embedded 2957 paragraphs and 300 questions in 93 s on this machine
+1. one search, question only               both in top 5: 0.583 (bridge 0.498, comparison 0.918)  recall@5 0.775  searches per question 1.0
+2. two searches (query + top paragraph)    both in top 5: 0.573 (bridge 0.548, comparison 0.672)  recall@5 0.760  searches per question 2.0
+
+title-mention graph: 2957 nodes, 3256 edges, 888 connected components (largest 1899), 927 Louvain communities (largest 150, median 1)
+questions whose two supporting paragraphs are joined by an edge: 0.703 (bridge 0.883, comparison 0.000)
+3. one search + graph neighbours of top 3  both in top 5: 0.763 (bridge 0.762, comparison 0.770)  recall@5 0.860  searches per question 1.0
+for comparison, ONE search with k = 5: both supporting paragraphs in the list 0.583
+for comparison, ONE search with k = 7: both supporting paragraphs in the list 0.663
+for comparison, ONE search with k = 9: both supporting paragraphs in the list 0.713
+
+bounded loop: rounds used {3: 300}, mean 3.00 searches per question
+  after round 1: both supporting paragraphs among the paragraphs seen so far 0.583
+  after round 2: both supporting paragraphs among the paragraphs seen so far 0.717
+  after round 3: both supporting paragraphs among the paragraphs seen so far 0.743
 ```
 
-### Workflow 3: Bounded CRAG State Machine & Cycle-Breaker Drill
+The table of the first three designs carries the main lesson of the lesson.
 
-Verify that a recoverable low-confidence retrieval rewrites cleanly at `hop=2` (`CORRECT`), while an unanswerable query whose rewrite collapses to an identical hash terminates deterministically via cycle detection (`ABSTAIN_CYCLE`) instead of burning tokens:
+- **One search** finds both supporting paragraphs for 0.583 of the questions, and the split by type is the point: 0.918 for comparison questions (the two entities are named in the question, so both paragraphs are near it) and 0.498 for bridge questions (the second paragraph is about an entity the question does not name).
+- **Two searches** raise bridge questions to 0.548 and **lower comparison questions from 0.918 to 0.672**, for an overall 0.573, a net loss against one search at twice the number of searches. The second query, built from the best paragraph, drifts toward that paragraph's entity and away from the other one the question names. The same loop that helps one type of question hurts the other, and an average hides it.
+- **The graph step** reaches 0.763 overall with one search (bridge 0.762, comparison 0.770): +0.264 on bridge questions at the cost of a lookup. The reason is in the graph statistics: **88.3% of bridge questions have their two supporting paragraphs joined by an edge**, and 0% of comparison questions do (comparison paragraphs do not mention each other). A graph cannot help a question whose paragraphs are not linked, which is why, when a top paragraph has too few neighbours, the graph design fills the leftover slots from positions 4 and 5 of the plain search.
+- The graph itself has 3,256 edges over 2,957 paragraphs, 888 connected components (the largest holds 1,899 paragraphs) and 927 Louvain communities, of which most are single paragraphs; the median community has 1 paragraph. A graph of this kind is a few lines of string matching, and with a pool this small the title mentions are unusually informative; in a full Wikipedia many more titles would match.
 
-```bash
-python -c '
-import hashlib
+A fair comparison for the loop needs the same number of paragraphs. The three "one search with k = 5, 7, 9" lines give 0.583, 0.663 and 0.713. The loop's three rounds read up to 5, 7 and 9 paragraphs and reach 0.583, 0.717 and 0.743, so at equal paragraphs the loop is ahead of one wider search by 0.054 at round 2 and 0.030 at round 3, for two or three times the searches. The loop used all three rounds for all 300 questions, which means the stopping rule "nothing new in the results" **never fired**: each query is different, so each search brings something new. In practice it is the cap that stops a loop, which is why the cap and a relevance or sufficiency test are the first things to specify.
 
-def run_bounded_crag(query, corpus_scores, max_hops=3):
-    seen_hashes = set()
-    curr_query = query
-    trace = []
-    for hop in range(1, max_hops + 1):
-        q_hash = hashlib.sha256(curr_query.strip().lower().encode()).hexdigest()[:12]
-        if q_hash in seen_hashes:
-            trace.append(f"hop={hop} CYCLE_DETECTED({q_hash}) -> ABSTAIN")
-            return "ABSTAIN_CYCLE", trace
-        seen_hashes.add(q_hash)
+### Step 3: does better retrieval change the answers?
 
-        top_score = corpus_scores.get(curr_query, 0.15)
-        if top_score >= 0.75:
-            trace.append(f"hop={hop} CRAG=CORRECT(score={top_score:.2f}) -> GENERATE")
-            return "ANSWER_GROUNDED", trace
-        if top_score >= 0.45:
-            trace.append(f"hop={hop} CRAG=AMBIGUOUS(score={top_score:.2f}) -> STRIP+FALLBACK")
-            return "ANSWER_WITH_FALLBACK", trace
+On 40 bridge questions (random, seed 1) Qwen2.5-0.5B-Instruct answers with four different contexts: none, the top 5 of one search, the top 5 of the graph design, and the two supporting paragraphs themselves (an oracle, the best case for retrieval). Greedy decoding, `repetition_penalty=1.0` set explicitly, at most 16 new tokens, and the answer is scored as correct when the normalised gold answer occurs in the normalised reply. A 0.5B generator is far weaker than hosted models and is bad at multi-hop reasoning even with the right paragraphs, so the oracle row is the ceiling to compare against.
 
-        trace.append(f"hop={hop} CRAG=INCORRECT(score={top_score:.2f}) -> REWRITE")
-        curr_query = f"{query} refined_v{hop}" if "missing" not in query else query
-    trace.append(f"hop_budget_exhausted(max_hops={max_hops}) -> ABSTAIN")
-    return "ABSTAIN_BUDGET", trace
-
-for q in ["auth rate limit policy", "missing project phantom sla"]:
-    status, logs = run_bounded_crag(q, {"auth rate limit policy refined_v1": 0.84})
-    print(f"Query: {q!r} => {status}")
-    for line in logs:
-        print("  ", line)
-'
+```python
+# Does better retrieval change the answers?  Qwen2.5-0.5B-Instruct on 40 bridge questions with four different contexts.
+import json, random, re, string, time, torch
+from collections import Counter
+import numpy as np
+from transformers import AutoTokenizer, AutoModelForCausalLM
+d = json.load(open("multihop_runs.json")); qs, pool = d["qs"], d["pool"]
+random.seed(1); bridge = [i for i, q in enumerate(qs) if q["type"] == "bridge"]; pick = random.sample(bridge, 40)
+name = "Qwen/Qwen2.5-0.5B-Instruct"
+tk, lm = AutoTokenizer.from_pretrained(name), AutoModelForCausalLM.from_pretrained(name, dtype=torch.float32).eval()
+def ask(question, titles):
+    ctx = "\n\n".join(f"[{t}] {pool[t]}" for t in titles)
+    msg = [{"role": "system", "content": "Answer the question using only the context. Reply with the shortest possible answer, a few words."},
+           {"role": "user", "content": (f"Context:\n{ctx}\n\n" if titles else "") + f"Question: {question}"}]
+    ids = tk.apply_chat_template(msg, add_generation_prompt=True, return_tensors="pt", return_dict=True)
+    with torch.no_grad():
+        out = lm.generate(**ids, max_new_tokens=16, do_sample=False, repetition_penalty=1.0, pad_token_id=tk.eos_token_id)
+    return tk.decode(out[0, ids["input_ids"].shape[1]:], skip_special_tokens=True).strip(), ids["input_ids"].shape[1]
+norm = lambda s: " ".join(re.sub(r"\b(a|an|the)\b", " ", "".join(c for c in s.lower() if c not in set(string.punctuation))).split())
+ok = lambda gold, ans: norm(gold) in norm(ans)
+conds = {"no context": lambda i: [], "one search, top 5": lambda i: d["s1"][i], "one search + graph neighbours, top 5": lambda i: d["s3"][i], "the two supporting paragraphs (oracle)": lambda i: qs[i]["gold"]}
+res = {c: [] for c in conds}; toks = {c: [] for c in conds}; t0 = time.perf_counter()
+for i in pick:
+    for c, f in conds.items():
+        a, n = ask(qs[i]["q"], f(i)); res[c].append(ok(qs[i]["a"], a)); toks[c].append(n)
+print(f"{len(pick)} bridge questions, 4 contexts each, {time.perf_counter() - t0:.0f} s on this machine")
+print(f"{'context given to the model':<42} {'answer contains gold':>21} {'mean prompt tokens':>19}   both supporting paragraphs present")
+for c in conds:
+    present = np.mean([set(qs[i]["gold"]) <= set(conds[c](i)) for i in pick]) if c != "no context" else float("nan")
+    print(f"{c:<42} {np.mean(res[c]):>21.3f} {np.mean(toks[c]):>19.0f}   {present:.3f}")
+both = {c: np.array([set(qs[i]["gold"]) <= set(conds[c](i)) for i in pick]) for c in list(conds)[1:3]}
+for c, b in both.items():
+    r = np.array(res[c]); print(f"  {c}: answer correct when both paragraphs present {r[b].mean() if b.any() else float('nan'):.3f} (n={b.sum()}), when not {r[~b].mean() if (~b).any() else float('nan'):.3f} (n={(~b).sum()})")
 ```
 
-**Expected Output:**
+**Output:**
 
 ```text
-Query: 'auth rate limit policy' => ANSWER_GROUNDED
-   hop=1 CRAG=INCORRECT(score=0.15) -> REWRITE
-   hop=2 CRAG=CORRECT(score=0.84) -> GENERATE
-Query: 'missing project phantom sla' => ABSTAIN_CYCLE
-   hop=1 CRAG=INCORRECT(score=0.15) -> REWRITE
-   hop=2 CYCLE_DETECTED(bc9da96e7d55) -> ABSTAIN
+40 bridge questions, 4 contexts each, 578 s on this machine
+context given to the model                  answer contains gold  mean prompt tokens   both supporting paragraphs present
+no context                                                 0.025                  57   nan
+one search, top 5                                          0.125                 719   0.475
+one search + graph neighbours, top 5                       0.175                 703   0.775
+the two supporting paragraphs (oracle)                     0.425                 284   1.000
+  one search, top 5: answer correct when both paragraphs present 0.211 (n=19), when not 0.048 (n=21)
+  one search + graph neighbours, top 5: answer correct when both paragraphs present 0.226 (n=31), when not 0.000 (n=9)
 ```
 
-### Hands-On Exercises
+Read it with the size of the sample in mind: 40 questions, so one question is 2.5 points and a difference of two questions is not a finding.
 
-1. **Incremental Churn Cost Sweep:** Modify Workflow 1 to simulate a `5,000`-chunk corpus where `5%` of documents change daily across `30` days (`150` batches/month). Calculate the monthly cost of full GraphRAG community rebuilds vs. $O(1)$ flat hybrid re-embedding.
-2. **CRAG Decompose-Then-Recompose Strip Filter:** Extend Workflow 3 with a sentence-level relevance filter (`keep sentence iff cosine(q, sent) >= 0.65`) and measure how many noisy distractor tokens are stripped before final prompt assembly.
-3. **Optional Live Graph / LangGraph Prototype (Requires API Key + `langgraph`):** Implement a 4-node LangGraph workflow (`route` $\to$ `retrieve` $\to$ `grade_docs` $\to$ `rewrite` / `generate`) with `recursion_limit=6` and inspect span latency on a single-hop vs. multi-hop query.
+- **No context** gives 0.025, one question out of 40 (a lucky guess or a fact the model knows).
+- **One search** gives 0.125 (5 of 40) with both supporting paragraphs present for 0.475 of the questions (19 of 40).
+- **The graph design** gives 0.175 (7 of 40) with both paragraphs present for 0.775 (31 of 40). The retrieval gain is large (+0.300 in "both present" on these 40 questions) and the answer gain is two questions, which this sample cannot separate from noise.
+- **The oracle**, with exactly the two supporting paragraphs and 284 prompt tokens instead of about 710, gives 0.425 (17 of 40). **This is the ceiling for this generator**: even with perfect retrieval the 0.5B model finds the gold answer in the reply for fewer than half of the bridge questions, because it has to chain two facts. Hosted models are much better at this, and a fair test of a retrieval design needs a generator that can use perfect context.
+- The two last lines split the questions by whether both paragraphs were present. For one search the answer was right for 0.211 of the 19 questions with both and 0.048 of the 21 without; for the graph design 0.226 (n = 31) and 0.000 (n = 9). The direction is the one the theory predicts (the answer is more often right when the evidence is there) and the counts are small.
 
-### Independent Challenge
+Three things to take away. Retrieval quality was necessary and not sufficient: better paragraphs raised the share of answerable questions from 0.475 to 0.775 and the model could use only a part of that. A retrieval design is evaluated on retrieval metrics first (it is cheap and has a clean target) and on answers second, with a generator strong enough to show the effect. And a prompt of 700 tokens full of near-misses did not beat 284 tokens of the right evidence: more context is not the same as better context.
 
-A fast-growing SaaS support platform serves `200` enterprise tenants (`1.5M` help-center articles + `400K` private tenant runbooks updated every 15 minutes, strict `<400 ms` p95 retrieval latency). An architect proposes replacing their hybrid search + cross-encoder reranker with a single unified Microsoft **GraphRAG** deployment using Global Map-Reduce across all `1.9M` documents.
+### Step 4: what would a summary index cost?
 
-Identify **three distinct architectural flaws** with this plan and propose the right production topology.
+GraphRAG (Edge et al., 2024) builds its index with a language model: it extracts entities and relationships from each chunk of text, builds a graph, partitions it into hierarchical communities with the Leiden algorithm and pre-writes a summary for each community. The paper reports an indexing run with 600-token chunks on a podcast-transcript dataset of about 1 million tokens (a graph of 8,564 nodes and 20,691 edges) that took 281 minutes with gpt-4-turbo on a virtual machine with a public endpoint. The program below does arithmetic on this lesson's pool; it does not run GraphRAG.
 
-<details><summary>Architectural Discussion</summary>
+```python
+# What would a GraphRAG-style index cost to build for this pool?  Arithmetic on measured counts, not a run of GraphRAG.
+import json, math, re
+import networkx as nx
+from transformers import AutoTokenizer
+pool = json.load(open("multihop_runs.json"))["pool"]
+tk = AutoTokenizer.from_pretrained("Qwen/Qwen2.5-0.5B-Instruct")
+tokens = sum(len(tk.encode(t + ". " + p)) for t, p in pool.items())
+titles = list(pool); low = {t: pool[t].lower() for t in titles}
+bare = lambda t: re.sub(r"\s*\(.*?\)\s*$", "", t).lower()
+G = nx.Graph(); G.add_nodes_from(titles)
+for a in titles:
+    for b in titles:
+        if a != b and len(bare(b)) >= 4 and bare(b) in low[a]: G.add_edge(a, b)
+com = nx.community.louvain_communities(G, seed=0)
+multi = [c for c in com if len(c) >= 2]
+print(f"pool: {len(titles)} paragraphs, {tokens:,} tokens (Qwen tokenizer)")
+window = 600                                                    # the chunk size the GraphRAG paper used for its indexing run
+chunks = math.ceil(tokens / window)
+print(f"chunks of {window} tokens: {chunks}")
+print(f"communities with at least 2 nodes: {len(multi)} of {len(com)} (the other {len(com) - len(multi)} are single paragraphs)")
+print(f"LLM calls to build the index, if one call extracts entities per chunk and one call summarises each multi-node community: {chunks + len(multi):,}")
+print(f"LLM calls for a vector index: 0 (one embedding pass over the same {tokens:,} tokens)")
+print(f"query time, one vector search: 1 embedding; one global question answered map-reduce over every community summary: {len(multi)} partial answers + 1 final = {len(multi) + 1} LLM calls")
+```
 
-1. **Cross-Tenant ACL Violation in Global Summaries:** Pre-computing Leiden community reports across shared graphs aggregates private tenant runbooks into multi-document summaries, creating severe cross-tenant data leakage even if leaf chunks carry ACL tags.
-2. **Latency & Unit Economics Mismatch:** GraphRAG Map-Reduce takes seconds per query (`3s–15s`), violating the `<400 ms` latency budget, and entity extraction over `1.9M` documents updated every 15 minutes creates prohibitive continuous re-indexing cost.
-3. **Wrong Default Pattern:** Help-center and runbook troubleshooting queries are predominantly localized factual lookups where **Flat Hybrid Search (BM25 + Dense RRF) + Cross-Encoder Reranking** with strict `tenant_id` pre-filters delivers `<200 ms` latency, $O(1)$ 15-minute upserts, and zero cross-tenant bleed. Reserve GraphRAG strictly for isolated, single-tenant, offline/async batch executive analytics.
+**Output:**
 
+```text
+pool: 2957 paragraphs, 404,360 tokens (Qwen tokenizer)
+chunks of 600 tokens: 674
+communities with at least 2 nodes: 121 of 927 (the other 806 are single paragraphs)
+LLM calls to build the index, if one call extracts entities per chunk and one call summarises each multi-node community: 795
+LLM calls for a vector index: 0 (one embedding pass over the same 404,360 tokens)
+query time, one vector search: 1 embedding; one global question answered map-reduce over every community summary: 121 partial answers + 1 final = 122 LLM calls
+```
+
+The pool is 404,360 tokens, so 674 chunks of 600 tokens would be sent through an extraction prompt, and the 121 multi-paragraph communities of the title-mention graph would each need a summary: 795 model calls to build the index, against none for a vector index. A global question, answered the way the paper describes (each community summary produces a partial answer and the partial answers are summarised into a final one), would need 122 calls, against 1 for a plain RAG question. The numbers are a floor for a pipeline that really uses an entity extractor (it is a different graph, and extraction prompts can run more than once per chunk), but the shape is the point: the index is paid for by model calls per chunk, and a global answer by model calls per community.
+
+---
+
+## 6. Going Deeper: What the Papers Claim
+
+**GraphRAG is for a different question.** The abstract of Edge et al. says RAG "fails on global questions directed at an entire text corpus, such as 'What are the main themes in the dataset?'" because these are query-focused summarisation tasks and not retrieval tasks. For "a class of global sensemaking questions over datasets in the 1 million token range" the paper reports substantial improvements over a vector-RAG baseline in the comprehensiveness and diversity of answers: win rates of 72 to 83% for comprehensiveness on the podcast dataset and 72 to 80% on the news dataset, judged by a language model, with vector RAG remaining the most direct (the paper's control criterion). Nothing in that result says GraphRAG beats a plain retriever on multi-hop factoid questions like the ones in Step 2, and the graph step of this lesson is a smaller idea (follow links from the top results) than the paper's pipeline. Use the right tool for the question: a summary index for "what are the themes", links or loops for "what is the birthplace of the designer".
+
+**Self-RAG.** The paper's point is that retrieving a fixed number of passages "regardless of whether retrieval is necessary, or passages are relevant" can reduce quality. It trains one model (7B and 13B) with reflection tokens so that retrieval happens on demand and the model critiques its own output. The cost is a training run and a model you host; with a hosted model you cannot add the tokens, and you approximate the behaviour with separate prompts (a relevance grader, a support check), which is the pattern of Lesson 13's judges.
+
+**CRAG.** The evaluator is lightweight by design and the three actions give the system a defined path when retrieval is poor. Two things to check before copying it: the evaluator needs calibrating on your data (a confidence threshold is a number you have to choose, with a labelled set), and the web-search fallback sends the query outside your system, which is a privacy decision.
+
+**Agentic RAG, as a loop with a budget.** Whatever the framework, an agent that retrieves is a loop with four parts to specify: a decision (search again, answer, or abstain), a query rewrite, a budget (maximum rounds, maximum tokens, a deadline) and a trace (every query and result logged). Step 2 and the toy program measured three consequences. Rounds multiply latency and cost. A stopping rule based on "nothing new" does not fire. And a loop can follow a plausible chain to an answer to a different question; the safeguards are a cap, a check of the final evidence against the question, and an abstention path that is measured (Lesson 13).
+
+**Evaluating a design.** The comparison that decides adoption is on your questions, by type, at equal budget: the same number of paragraphs in the prompt, the same latency budget, the failure counted by slice and an interval on the difference (Lesson 12). The Step 2 table is the template: overall, by type, searches per question, and the baseline widened to the same k.
+
+**What stays simple.** Better chunking, hybrid search, a reranker and query rewriting (Lessons 03 to 09) fix most failures at a lower cost. Reach for a loop or a graph when the failure analysis of Lesson 16 shows the second hop is what is missing.
+
+---
+
+## 7. Hands-On Lab: Test a Design Before You Adopt It
+
+**Goal.** By the end you will have changed one parameter of each design, predicted the effect and read the result by question type.
+
+**Setup.** Step 1 is standard-library Python (Run button). Steps 2 to 4 need the libraries of Section 5 and the HotpotQA download.
+
+### Step 1: break the toy loop
+
+In `toy_hops.py` change the relevance floor in the first loop from 2 to 3 and, before running, **predict** what happens to the answerable question and to the unanswerable one.
+
+### Change one thing and predict
+
+With a floor of 3, which paragraphs does each loop read?
+
+<details>
+<summary>Answer</summary>
+
+For the answerable question the loop reads `Harbor Bridge` (score 3) and `Ilse Marlowe` (score 3), the same as before, because both scores are at least 3, and stops at round 3 as before. For the question with no answer the first paragraph read is `Ferry Services` with a score of 2, which is below 3, so the loop stops in round 1 with nothing read. A higher floor stops the wrong chain, and would also stop a correct chain whose first hop is weakly related to the question, so a floor has to be chosen on labelled questions and not by looking at two examples.
+</details>
+
+### Step 2: change the merge of the two-search design
+
+In `multihop.py` change design 2 so that the final list is the top 3 of the first search plus the top 2 new ones of the second. Report both-in-top-5 for bridge and for comparison questions. Does the loss on comparison questions shrink?
+
+### Step 3: a different edge rule
+
+Replace the title-mention edge by an edge between paragraphs that share at least two capitalised words. Report the share of bridge questions whose supporting paragraphs are joined, the number of edges, and both-in-top-5 for the graph design.
+
+### Step 4: price your own corpus
+
+Edit `index_cost.py` for a corpus of your own (the number of tokens and an assumed number of communities) and compute the model calls of the index and of one global question. Say what you assumed.
+
+### Stretch
+
+Add a router that sends a question to the graph step when its text contains a capitalised entity that is not a title in the pool, and to a plain search otherwise. Measure both-in-top-5 by type. No solution is given.
+
+### What you should have noticed
+
+The loop helped one type of question and hurt the other, and the overall number hid it. A graph can only help where the paragraphs are linked. A "nothing new" stopping rule never fires. The costs of the designs differ in kind: per query for a loop, per index build for a graph.
+
+---
+
+## 8. Operational Validation Checkpoints
+
+Three situations a practitioner meets, with the check to run. None is an incident report.
+
+<details>
+<summary><b>Checkpoint 1: An agentic loop raised average quality and some questions got worse.</b></summary>
+
+**Situation.** Overall answer accuracy rose by 3 points after you replaced one search with a loop. A support lead says comparison-style questions are worse.
+
+**Question.** What do you check?
+
+**Answer.** Split the questions by type and compare per slice with a paired interval (Lesson 12): the Step 2 table shows the two-search design gaining 0.050 on bridge and losing 0.246 on comparison questions in the same run. A pass: no slice drops by more than your tolerance. A fail: one slice drops. A common remedy is a router that sends only the question types the loop helps to it.
+</details>
+
+<details>
+<summary><b>Checkpoint 2: The loop never stops early.</b></summary>
+
+**Situation.** Your agent is configured to stop when a round returns nothing new, and the logs show every question using the maximum number of rounds.
+
+**Question.** Why, and what do you change?
+
+**Answer.** Each round's query is different, so each search returns something new; in Step 2 all 300 questions used all three rounds. Replace "nothing new" by a test of sufficiency (a judge or an evaluator that says whether the evidence answers the question, calibrated as in Lesson 13) and keep the round cap and the deadline as the hard stop. Check the rounds-used histogram before and after.
+</details>
+
+<details>
+<summary><b>Checkpoint 3: Someone proposes GraphRAG for a FAQ bot.</b></summary>
+
+**Situation.** The corpus is 400 short FAQ entries, questions are about one entry each, and a graph index is proposed.
+
+**Question.** What do you ask first?
+
+**Answer.** Which failure it addresses. Questions about one entry are local, and a vector or hybrid index answers them with one search. A summary index addresses global questions, which this bot does not receive. Measure the failure the graph would fix (how often is the answer split across entries, how often is a global question asked) on a sample of real questions; if it is rare, do not build it. The arithmetic of Step 4 gives the build cost to weigh against that frequency.
 </details>
 
 ---
 
-## 6. Common Mistakes & Troubleshooting
+## Key takeaways
 
-- **Deploying GraphRAG for simple factual Q&A:** Paying `500x` indexing cost and multi-second map-reduce latency for queries like *"What is the API rate limit for tier Pro?"* slows down your product and worsens precision compared to hybrid BM25 + cross-encoder reranking.
-- **Sharing one knowledge graph across multiple ACL roles or tenants:** Derived community summaries erase per-document metadata boundaries unless the entire graph and Leiden hierarchy are partitioned strictly by tenant/ACL scope.
-- **Letting Agentic RAG rewrite queries without hop limits or hash deduplication:** When a fact genuinely does not exist in the corpus, unguarded agents loop endlessly rewriting synonymous queries until hitting token limits or gateway `504` timeouts.
-- **Skipping Self-RAG / CRAG grading on noisy retrievals:** Passing `score < 0.3` off-topic chunks straight into generation tricks the LLM into grounding hallucinations on irrelevant passages instead of abstaining or rewriting once.
+- **What is each advanced design for?** A loop for a second hop that the question does not name, a graph step for a missing paragraph that is linked to one you have, a summary index for questions about the whole corpus, an evaluator for retrieval that returns the wrong thing.
+- **Does a second search always help?** No: on 300 HotpotQA questions it lifted bridge questions from 0.498 to 0.548 and lowered comparison questions from 0.918 to 0.672, a net loss overall (0.583 to 0.573) at twice the searches.
+- **When does a graph step work?** When the supporting paragraphs are linked: 88.3% of bridge pairs had a title-mention edge, 0% of comparison pairs, and the graph step raised bridge questions to 0.762 with one search.
+- **Does a loop stop when nothing new appears?** Not in practice: all 300 questions used all three rounds, so the cap is the real stopping rule.
+- **Is a loop honest about questions with no answer?** No: on the toy corpus it read three paragraphs and landed on the birthplace of the wrong designer, and a relevance floor of 2 did not stop it.
+- **What is GraphRAG for?** Global sensemaking questions over a corpus; the paper reports comprehensiveness win rates of 72 to 83% on podcast transcripts, and an indexing run of 281 minutes for about 1 million tokens, which is why you price an index before building it.
+- **How do you compare designs fairly?** By question type, at the same number of paragraphs and the same latency, with an interval on the difference; the loop's 0.743 at 9 paragraphs is compared with one search at k = 9 (0.713), not k = 5.
+- **What do the costs look like?** A loop pays per query (searches and decisions), a graph or summary index pays per index build, and a global question pays one model call per community.
 
----
+## Glossary: terms in one line
 
-## 7. Operational Validation Checkpoints & Checkpoint Quiz
-
-### Operational Validation Checkpoints
-
-<details><summary><strong>Checkpoint 1: Selecting GraphRAG vs. Flat Hybrid + Rerank</strong></summary>
-
-You are building two features over the same `50,000` engineering incident reports: (A) a real-time Slack bot answering *"Which config flag fixed Incident INC-4821?"* (`<300 ms` SLO), and (B) a weekly executive brief answering *"What systemic reliability themes emerged across all Q3 incidents?"*. Which retrieval architecture fits each feature?
-
-**Validation:** Feature (A) belongs on **Flat Hybrid Search (BM25 + Dense RRF) + Cross-Encoder Reranking**—exact ticket IDs (`INC-4821`) require BM25 lexical precision and sub-300 ms single-pass lookup. Feature (B) is the textbook fit for **GraphRAG Global Map-Reduce**, because summarizing thematic patterns across `50,000` reports is a Query-Focused Summarization (QFS) task that top-$k$ vector lookup cannot cover without arbitrary selection bias.
-
-</details>
-
-<details><summary><strong>Checkpoint 2: Explaining Self-RAG vs. CRAG mechanisms</strong></summary>
-
-How do **Self-RAG** (`arXiv:2310.11511`) and **CRAG** (`arXiv:2401.15884`) differ in *what* they evaluate and *how* they react when retrieval is poor?
-
-**Validation:** **Self-RAG** governs the end-to-end decision loop using reflection signals: whether to retrieve at all (`[Retrieve]`), whether chunks are relevant (`[IsREL]`), and whether the *generated answer* is supported (`[IsSUP]`) and useful (`[IsUSE]`). **CRAG** acts as a dedicated pre-generation retrieval quality gate: a lightweight evaluator classifies retrieved docs into `CORRECT`, `AMBIGUOUS`, or `INCORRECT`, applying sentence-level *decompose-then-recompose* to strip noise and discarding bad chunks in favor of query rewriting or external fallback search.
-
-</details>
-
-<details><summary><strong>Checkpoint 3: Preventing infinite agentic loops and cross-tenant leaks</strong></summary>
-
-An Agentic GraphRAG service experiences `60s` timeouts on missing-topic queries and leaks private Project X details during Global Search queries. Name the two exact invariants missing from the system.
-
-**Validation:** (1) **Bounded Loop Termination:** enforce `max_hops <= 3`, canonical `SHA-256` query-hash cycle breaking, and a hard wall-clock/token deadline triggering explicit abstention; and (2) **Tenant-Scoped Graph & Summary Isolation:** partition entity graphs and Leiden community reports strictly per tenant/ACL scope rather than summarizing mixed-permission documents into shared community nodes.
-
-</details>
-
-### Checkpoint Quiz
-
-1. Why does naive top-$k$ vector RAG fail on **Global Query-Focused Summarization (QFS)** tasks like *"What are the main themes across 10,000 customer interviews?"*
-2. What role does the **Leiden algorithm** play inside Microsoft's **GraphRAG** indexing pipeline?
-3. What are the three retrieval confidence classifications in **CRAG**, and what action corresponds to `INCORRECT`?
-4. When does **Flat Hybrid Search + Cross-Encoder Reranking** decisively outperform GraphRAG?
-5. Name three mandatory guardrails required in any production **Agentic RAG** loop.
-
-<details><summary>Answers</summary>
-
-1. Top-$k$ similarity fetches only a handful of locally similar snippets (`5–15` chunks), missing the remaining `99.9%` of the corpus and failing to synthesize corpus-wide themes.
-2. Leiden partitions the extracted entity-relationship graph into hierarchical, densely connected communities so an LLM can pre-generate bottom-up community summaries used during Global Map-Reduce queries.
-3. `CORRECT`, `AMBIGUOUS`, and `INCORRECT`. On `INCORRECT`, CRAG discards the low-confidence internal chunks (avoiding distractor poisoning) and triggers bounded query rewriting, external fallback search, or abstention.
-4. When queries are localized/single-hop, p95 latency must stay under `<300–500 ms`, documents update continuously (high churn), or granular row-level tenant ACLs preclude shared pre-computed community reports.
-5. (a) Hard `max_hops` cap (`2–3`), (b) normalized query-hash deduplication/cycle detection, and (c) cumulative token + wall-clock deadline budgets with explicit abstention fallback.
-
-</details>
+- **multi-hop question**: a question that needs facts from two or more documents, chained together.
+- **bridge question**: a multi-hop question whose second document is reached through an entity named in the first.
+- **comparison question**: a question that compares two entities, both named in the question.
+- **iterative retrieval**: searching again with a query rewritten from what was just read.
+- **agentic RAG**: retrieval driven by a loop with decisions, a query rewrite, a budget and a trace.
+- **knowledge graph (here)**: nodes for paragraphs or entities and edges for links such as title mentions.
+- **community detection**: partitioning a graph into groups of closely linked nodes (Leiden and Louvain are two algorithms).
+- **community summary**: a model-written summary of one community, used to answer global questions.
+- **global question**: a question about the whole corpus, such as its main themes.
+- **reflection token**: a special token with which Self-RAG's model marks retrieval, relevance, support and usefulness.
 
 ---
 
 ## Further Reading & Sources
 
-- [From Local to Global: A Graph RAG Approach to Query-Focused Summarization (Edge et al., 2024)](https://arxiv.org/abs/2404.16130) — Microsoft GraphRAG architecture, Leiden communities, Local vs. Global Map-Reduce, and QFS evaluation.
-- [Microsoft GraphRAG Official Documentation](https://microsoft.github.io/graphrag/) — indexing pipelines, Local/Global/DRIFT search configuration, and prompt tuning.
-- [Self-RAG: Learning to Retrieve, Generate, and Critique through Self-Reflection (Asai et al., 2023)](https://arxiv.org/abs/2310.11511) — adaptive retrieval and `[IsREL]` / `[IsSUP]` / `[IsUSE]` reflection tokens.
-- [Corrective Retrieval Augmented Generation (Yan et al., 2024)](https://arxiv.org/abs/2401.15884) — retrieval confidence grading, decompose-then-recompose filtering, and external fallback routing.
-- [LangChain Official Documentation](https://docs.langchain.com/) — stateful cyclic graph orchestration patterns for Adaptive RAG, CRAG, and Self-RAG.
+All of these were opened for this lesson.
+
+- [From Local to Global: A Graph RAG Approach to Query-Focused Summarization (Edge et al., 2024)](https://arxiv.org/abs/2404.16130) - the abstract, the pipeline, the 600-token indexing run of 281 minutes, the graph sizes and the win rates; read from the PDF.
+- [Self-RAG: Learning to Retrieve, Generate, and Critique through Self-Reflection (Asai et al., 2023)](https://arxiv.org/abs/2310.11511) - on-demand retrieval and the reflection tokens of Table 1.
+- [Corrective Retrieval Augmented Generation (Yan et al., 2024)](https://arxiv.org/abs/2401.15884) - the lightweight evaluator and the actions Correct, Incorrect and Ambiguous.
+- [HotpotQA: A Dataset for Diverse, Explainable Multi-hop Question Answering (Yang et al., 2018)](https://arxiv.org/abs/1809.09600) - 113k questions with supporting facts, comparison questions.
+- [hotpotqa/hotpot_qa on Hugging Face](https://huggingface.co/datasets/hotpotqa/hotpot_qa) - the distractor configuration, 7,405 validation examples, CC BY-SA 4.0.
+- [sentence-transformers/all-MiniLM-L6-v2](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2) and [Qwen/Qwen2.5-0.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct) - the models used.
+- [Lesson 12: Evaluating retrieval quality](../12-evaluating-retrieval-quality/README.md), [Lesson 13: Evaluating generation quality](../13-evaluating-generation-quality/README.md) and [Lesson 16: RAG failure modes](../16-rag-failure-modes/README.md).
+
+---
 
 ## Next
 
-[Module 16: RAG Failure Modes](../16-rag-failure-modes/README.md)
+Continue to **[16-rag-failure-modes](../16-rag-failure-modes/README.md)** to classify what goes wrong in a RAG system and which check finds it.
