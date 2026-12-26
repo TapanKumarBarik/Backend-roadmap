@@ -1,0 +1,541 @@
+{
+  "title": "GenAI RAG 06: Keyword search and BM25",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/09-retrieval-augmented-generation/06-keyword-search-and-bm25/README.md",
+  "description": "BM25 by hand and in code, idf, saturation and length normalisation, the effect of k1, b, stemming and chunking on BEIR SciFact, why rank_bm25 differs from Lucene, and where keyword search beats a small embedding model and where it does not.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which three factors does BM25 multiply for each query term?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Query term count, position in the document, age of the document"
+        },
+        {
+          "id": "b",
+          "text": "Embedding cosine, document length, number of matching documents"
+        },
+        {
+          "id": "c",
+          "text": "Rarity in the corpus, saturating term count, length discount"
+        },
+        {
+          "id": "d",
+          "text": "Term length in characters, corpus count, title bonus"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "idf (rarity), the term-frequency factor with saturation controlled by k1, and length normalisation controlled by b. The three are multiplied per term and the terms are summed."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the four-document worked example, `early` occurs once in d1 and twice in d4. What are their contributions for that term?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.7157 and 0.8075, so doubling the count adds 13%"
+        },
+        {
+          "id": "b",
+          "text": "0.7157 for d1 and 1.4314 for d4, so the contribution doubles"
+        },
+        {
+          "id": "c",
+          "text": "0.8075 for d1 and 0.7157 for d4, as d4 is longer and loses more"
+        },
+        {
+          "id": "d",
+          "text": "0.6931 for both, since idf alone decides it"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "With idf 0.6931, K 1.131 for d1 and 1.777 for d4: d1 gives 0.6931*1*2.2/(1+1.131) = 0.7157 and d4 gives 0.6931*2*2.2/(2+1.777) = 0.8075."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "With N = 4 documents, a term found in 2 of them has what idf under Lucene's formula ln(1 + (N - n + 0.5)/(n + 0.5))?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1.3863"
+        },
+        {
+          "id": "b",
+          "text": "0.3567"
+        },
+        {
+          "id": "c",
+          "text": "0.5000"
+        },
+        {
+          "id": "d",
+          "text": "0.6931"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "ln(1 + 2.5/2.5) = ln 2 = 0.6931. The 0.3567 belongs to `fee`, which is in 3 of the 4 documents."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the largest idf that the 5,183-abstract SciFact corpus can give a term?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1.000, because idf is capped at 1 for rare terms"
+        },
+        {
+          "id": "b",
+          "text": "8.148, for a term in one abstract"
+        },
+        {
+          "id": "c",
+          "text": "5,183, the number of documents"
+        },
+        {
+          "id": "d",
+          "text": "4.074, half of the natural logarithm of 5,183"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "ln(1 + (5183 - 1 + 0.5)/(1 + 0.5)) = 8.148. A term in every document gets 0.0001."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "Under Lucene's idf, the word `the` (in 5,159 of 5,183 SciFact abstracts) has a weight of about 0.005, so removing stopwords from the index barely changes the ranking.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Its idf is 0.005, and removing 28 common words moved nDCG@10 only from 0.660 to 0.663."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "With k1 = 1.2 and a document of average length, what is the most that the term-frequency factor can approach as the count grows?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1.2, which is k1"
+        },
+        {
+          "id": "b",
+          "text": "2.2, which is k1 + 1"
+        },
+        {
+          "id": "c",
+          "text": "Unbounded, because every occurrence adds the same amount"
+        },
+        {
+          "id": "d",
+          "text": "1.0, because the first occurrence already gives the full value"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The factor is tf(k1+1)/(tf+k1) at average length, which tends to k1 + 1 = 2.2. At 10 occurrences it is 1.964 and at 1,000 it is 2.197."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What does b = 0 do in BM25?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It turns term-frequency saturation off, so every occurrence counts the same"
+        },
+        {
+          "id": "b",
+          "text": "It removes idf, so every term has the same weight"
+        },
+        {
+          "id": "c",
+          "text": "It sets every document length to zero, so all scores are zero"
+        },
+        {
+          "id": "d",
+          "text": "It turns length normalisation off"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "b scales the length term (1 - b + b*dl/avgdl). With b = 0 that is 1 for every document. Saturation is controlled by k1 and idf is independent of both."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What defaults do the Lucene and Elasticsearch documentation give for BM25?",
+      "options": [
+        {
+          "id": "a",
+          "text": "k1 = 1.2 and b = 0.75"
+        },
+        {
+          "id": "b",
+          "text": "k1 = 2.0 and b = 0.5"
+        },
+        {
+          "id": "c",
+          "text": "k1 = 1.5 and b = 0.25"
+        },
+        {
+          "id": "d",
+          "text": "k1 = 0.75 and b = 1.2"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Both pages list k1 = 1.2 and b = 0.75. Robertson and Zaragoza mention b = 0.5 with k1 = 2 as a common combination in published versions, which is a different thing."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "The rank_bm25 package and the Lucene-style ranker, with the same tokenizer, k1 and b, gave the same top 10 on how many of the 300 SciFact queries?",
+      "options": [
+        {
+          "id": "a",
+          "text": "140"
+        },
+        {
+          "id": "b",
+          "text": "290"
+        },
+        {
+          "id": "c",
+          "text": "10"
+        },
+        {
+          "id": "d",
+          "text": "300"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Only 10 of 300, with nDCG@10 of 0.655 against 0.660. rank_bm25 uses an idf without the 1 + and replaces negative values by an epsilon times the average idf, so `the` weighs 1.810 instead of 0.005."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "A teammate says their BM25 number does not match yours although both use 'BM25'. Which statement is best supported by the lesson?",
+      "options": [
+        {
+          "id": "a",
+          "text": "One of the two has a bug, because BM25 is one fixed formula"
+        },
+        {
+          "id": "b",
+          "text": "The difference must come from k1 and b, since nothing else is set"
+        },
+        {
+          "id": "c",
+          "text": "Differences below 0.01 nDCG always come from random seeds"
+        },
+        {
+          "id": "d",
+          "text": "Compare idf, tokenizer and fields before comparing scores"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "rank_bm25 and the Lucene-style code disagreed on 290 of 300 top-10 lists with identical k1, b and tokenizer, because of the idf. The benchmark paper's run also used another engine and fields."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "The average SciFact query touched 14,941 postings while the corpus has 5,183 documents. What does this show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The index is broken, because it should never visit more entries than documents"
+        },
+        {
+          "id": "b",
+          "text": "Common words have posting lists nearly as long as the corpus"
+        },
+        {
+          "id": "c",
+          "text": "BM25 scores every document once for each query word"
+        },
+        {
+          "id": "d",
+          "text": "Natural-language queries hold about three rare words each"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Dropping the terms with idf below 0.1 cut the work to 6,446 postings with the same nDCG@10 and recall."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Over three values of k1 and five of b, SciFact nDCG@10 ranged from 0.642 to 0.666 and the default scored 0.660. What is the sensible conclusion?",
+      "options": [
+        {
+          "id": "a",
+          "text": "k1 and b are the main levers, so always grid search them first"
+        },
+        {
+          "id": "b",
+          "text": "b must be 0, because length normalisation hurts scientific text"
+        },
+        {
+          "id": "c",
+          "text": "Start with the defaults and put the effort into the tokenizer"
+        },
+        {
+          "id": "d",
+          "text": "BM25 cannot be tuned, because every setting gives one score"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The spread is 0.024, and b = 0 was the worst column in each row. The tokenizer changed nDCG@10 by 0.027 with stemming, more than any setting of k1 and b did."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What did Snowball stemming do to BM25 on SciFact?",
+      "options": [
+        {
+          "id": "a",
+          "text": "nDCG@10 rose from 0.660 to 0.687"
+        },
+        {
+          "id": "b",
+          "text": "nDCG@10 fell from 0.660 to 0.640, since stemming merges unrelated words"
+        },
+        {
+          "id": "c",
+          "text": "It changed nothing, because idf already handles word forms"
+        },
+        {
+          "id": "d",
+          "text": "It raised nDCG@10 to 0.760 and halved the index"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The stemmed index also has fewer terms (26,414 against 35,734). A stemmer that keeps five letters scored the same 0.687."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which risk of stemming does the lesson show with real stemmer output?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It turns `cancel` into `cancellation`, so queries become too specific"
+        },
+        {
+          "id": "b",
+          "text": "It deletes every query term that has more than five letters"
+        },
+        {
+          "id": "c",
+          "text": "It cuts `postgres` to `postgr`, so names need an exact field"
+        },
+        {
+          "id": "d",
+          "text": "It lifts the idf of stopwords from 0.005 to 1.8"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The same run also shows `cancellation` and `cancel` merged, which helps prose. Two fields, one stemmed and one exact, keep both behaviours."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Abstracts were split into 50-word chunks and each document scored by its best chunk. What happened to nDCG@10?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It stayed at 0.606 to 0.612 for every b, about 0.05 below whole abstracts"
+        },
+        {
+          "id": "b",
+          "text": "It rose above 0.70, because short chunks are tighter units that match more precisely"
+        },
+        {
+          "id": "c",
+          "text": "It fell to zero at b = 0 and recovered completely at b = 0.25 and above"
+        },
+        {
+          "id": "d",
+          "text": "It matched whole abstracts exactly, since chunks hold the same words"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The claim is supported by several sentences of an abstract together and a 50-word window sees only some of them. b changed the result by 0.006 at most."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "On SciFact, how did BM25 and all-MiniLM-L6-v2 compare on the 300 queries?",
+      "options": [
+        {
+          "id": "a",
+          "text": "BM25 found every query the model found, so the model added nothing"
+        },
+        {
+          "id": "b",
+          "text": "The model won on all 300 queries, because it understands meaning"
+        },
+        {
+          "id": "c",
+          "text": "Both found exactly the same 252 queries, so combining them is pointless"
+        },
+        {
+          "id": "d",
+          "text": "0.660 against 0.648, with 217 queries found by both and 48 by one only"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The two methods disagree on 48 queries (25 + 23), which is the room hybrid search uses. Both had recall@10 of 0.788."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "In the constructed error-code corpus (each code unique, 30 shared meanings), what did the top-1 accuracy look like for the query `ERR_xxxx`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Both were right on every query at every size"
+        },
+        {
+          "id": "b",
+          "text": "BM25 was always right, MiniLM fell to 40 of 100 at 1,000 lines"
+        },
+        {
+          "id": "c",
+          "text": "MiniLM was always right and BM25 fell as the corpus grew larger and more repetitive"
+        },
+        {
+          "id": "d",
+          "text": "Both fell at about the same rate as the corpus grew and the lines became more alike"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A code that occurs in exactly one line has the highest idf there is. The embedding of a number sits close to the embedding of other numbers, and near-ties multiply as lines are added."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "In the 46-chunk Brindle corpus, the embedding model found ERR_4092 at rank 1, just as BM25 did. What was the warning sign in the margin?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The cosine to the right line was only 0.1, below any threshold"
+        },
+        {
+          "id": "b",
+          "text": "A cosine gap of only 0.07 (0.543 against 0.470)"
+        },
+        {
+          "id": "c",
+          "text": "The model returned one line for both ERR_4092 and ERR_4029"
+        },
+        {
+          "id": "d",
+          "text": "BM25 returned two results and the model only one"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A small margin is what turns into wrong top-1 answers when there are hundreds of similar lines. The constructed test shows it."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "The query `1,000 genomes project ...` was tokenized by the simple word tokenizer. What happened to `1,000`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It stayed one token and matched only one abstract"
+        },
+        {
+          "id": "b",
+          "text": "It was dropped as a stopword"
+        },
+        {
+          "id": "c",
+          "text": "It was converted to the number 1000 and matched by value"
+        },
+        {
+          "id": "d",
+          "text": "It became two tokens, `1` and `000`"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The tokenizer splits on any non-alphanumeric character. This is a tokenizer decision, not a BM25 one, and it is visible in the per-term breakdown."
+    },
+    {
+      "id": "q20",
+      "type": "single",
+      "text": "For the query SKU-ENT-2025, the gold plan line was ranked second under both tokenizers. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The changelog line names both SKU ids, so it matches more terms"
+        },
+        {
+          "id": "b",
+          "text": "The plan line was longer than average, so length normalisation pushed it below the changelog line"
+        },
+        {
+          "id": "c",
+          "text": "The tokenizer dropped the number 2025, as it does with other stopwords"
+        },
+        {
+          "id": "d",
+          "text": "BM25 cannot rank two documents that share a rare term"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The query held no word like `cancel` that would favour the plan line. A reranker or a stemmed second field is what separates them (the full question has `cancel` against `cancellation`, which unstemmed words do not match)."
+    }
+  ]
+}
