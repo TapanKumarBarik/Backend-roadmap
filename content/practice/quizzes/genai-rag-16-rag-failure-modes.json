@@ -1,0 +1,514 @@
+{
+  "title": "GenAI RAG 16: RAG failure modes",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/09-retrieval-augmented-generation/16-rag-failure-modes/README.md",
+  "description": "The seven failure points of Barnett et al., a triage that assigns each wrong answer to its first failing stage, and what 100 real questions showed: 9 retrieval misses, 7 packing cuts and 26 extraction failures, the generator's ceiling, gold position, abstention at zero, a budget table, and a string-match metric read by hand.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does the golden rule of this lesson tell you to do with a wrong answer?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Switch to a larger model before anything else is investigated at all"
+        },
+        {
+          "id": "b",
+          "text": "Rewrite the prompt first, because it is the cheapest change to try out"
+        },
+        {
+          "id": "c",
+          "text": "Assign it to the first failing stage and fix the biggest bucket"
+        },
+        {
+          "id": "d",
+          "text": "Add more documents to the corpus until the answer appears in it"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The symptom is the same for every cause, and the fixes differ by stage, so you count by stage in pipeline order and work on the largest bucket."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which failure point is defined as the answer being present in the context while the model fails to extract it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "FP4 Not Extracted"
+        },
+        {
+          "id": "b",
+          "text": "FP7 Incomplete"
+        },
+        {
+          "id": "c",
+          "text": "FP2 Missed the Top Ranked Documents"
+        },
+        {
+          "id": "d",
+          "text": "FP3 Not in Context"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Barnett et al. describe FP4 as typically caused by noise or contradicting information in the context."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "A document with the answer was retrieved at rank 3, but the context budget fits only two documents. Which failure point is this?",
+      "options": [
+        {
+          "id": "a",
+          "text": "FP4: the model could not extract the answer"
+        },
+        {
+          "id": "b",
+          "text": "FP1: the corpus had no content for the question"
+        },
+        {
+          "id": "c",
+          "text": "FP2: the document ranked too low to be returned"
+        },
+        {
+          "id": "d",
+          "text": "FP3: retrieved but did not make it into the context"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "FP3 is a packing or consolidation failure after retrieval. The retriever did its job, so the fix is in the packer."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In the triage function, why is the order of the checks part of the method?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Python evaluates the conditions of an if statement in a fixed order, top to bottom"
+        },
+        {
+          "id": "b",
+          "text": "A failure upstream hides what comes after it, so the first failing stage wins"
+        },
+        {
+          "id": "c",
+          "text": "Later stages are cheaper to compute, so they are always checked last of all"
+        },
+        {
+          "id": "d",
+          "text": "The order of the failure points was chosen alphabetically by the authors"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A trace can fail at two stages at once, and the triage reports the first. After fixing it, the trace may reappear at a later stage."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "A user is asked about something the corpus does not contain and the bot answers confidently. How does the triage label it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "ok, because the reply was fluent"
+        },
+        {
+          "id": "b",
+          "text": "FP1 missing content"
+        },
+        {
+          "id": "c",
+          "text": "FP2 missed the top ranked"
+        },
+        {
+          "id": "d",
+          "text": "FP4 not extracted"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "When the corpus has no answer, the right behaviour is to abstain. A confident answer is the failure."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "With the gold paragraph in the context and the reply \"I don't know\", what does the triage report?",
+      "options": [
+        {
+          "id": "a",
+          "text": "FP1, because the model did abstain from it"
+        },
+        {
+          "id": "b",
+          "text": "ok (abstained)"
+        },
+        {
+          "id": "c",
+          "text": "FP2, because retrieval had failed to find it"
+        },
+        {
+          "id": "d",
+          "text": "FP4, because the model failed to extract it"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "An abstention is only correct when the corpus lacks the answer. With the gold in the context it is a failure to extract."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What must a pipeline log per request for the triage to tell FP2, FP3 and FP4 apart?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The ranked list, the packed context and the reply"
+        },
+        {
+          "id": "b",
+          "text": "Only the final reply and a thumbs-up or thumbs-down"
+        },
+        {
+          "id": "c",
+          "text": "The embedding model name and its version string"
+        },
+        {
+          "id": "d",
+          "text": "The total latency of the request and the tokens it used"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Without the ranked ids and the ids that survived packing, the same wrong reply cannot be assigned to a stage."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Of the 42 wrong answers out of 100 in the pipeline run, how many were FP2, FP3 and FP4?",
+      "options": [
+        {
+          "id": "a",
+          "text": "26, 9 and 7"
+        },
+        {
+          "id": "b",
+          "text": "9, 26 and 7"
+        },
+        {
+          "id": "c",
+          "text": "9, 7 and 26"
+        },
+        {
+          "id": "d",
+          "text": "7, 9 and 26"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "FP2 9, FP3 7, FP4 26. That is 62 percent of the failures with the gold paragraph already in the prompt."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What did the gold-paragraph-alone condition measure?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The number of unanswerable questions that the model refused"
+        },
+        {
+          "id": "b",
+          "text": "The cost of the distractors on the retriever's recall at k"
+        },
+        {
+          "id": "c",
+          "text": "The generator's ceiling: 68 of 100 with perfect retrieval"
+        },
+        {
+          "id": "d",
+          "text": "The share of paragraphs that fit the 400-token budget in the run"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The model missed about a third of the questions with only the gold paragraph, so no retrieval fix can lift accuracy past about that level."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What follows from the ceiling of 0.68 against the pipeline's 0.58?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Retrieval fixes gain about ten points at most; the rest is the generator"
+        },
+        {
+          "id": "b",
+          "text": "Retrieval is responsible for most of the failures in this pipeline run"
+        },
+        {
+          "id": "c",
+          "text": "The generator is perfect and only retrieval needs more work to improve"
+        },
+        {
+          "id": "d",
+          "text": "The budget of 400 tokens is the cause of every wrong answer in the run here"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Perfect retrieval and packing would bring accuracy to about the ceiling, so the remaining gap is on the generator side."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What did the budget table (no new generation) show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The budget made no difference for any value between 200 and 1,200 tokens of context"
+        },
+        {
+          "id": "b",
+          "text": "Raising the budget to 800 tokens raised accuracy by exactly the number of questions recovered"
+        },
+        {
+          "id": "c",
+          "text": "Only 3 gold paragraphs were ever cut, at every one of the budgets"
+        },
+        {
+          "id": "d",
+          "text": "Gold retrieved but cut: 14 questions at 400 tokens, 6 at 600, 2 at 800, 0 at 1,200"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The counts recount which retrieved paragraphs fit. They show what a larger budget could recover, and not how many would then be answered correctly."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why was the FP3 count 7 when the gold paragraph was cut for 14 questions?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Seven of the cut paragraphs were shorter than the others and fitted"
+        },
+        {
+          "id": "b",
+          "text": "Seven of the cut questions were answered correctly anyway, and the triage only labels wrong answers"
+        },
+        {
+          "id": "c",
+          "text": "The other seven were counted as FP2 by mistake"
+        },
+        {
+          "id": "d",
+          "text": "The budget counted tokens twice for half of the paragraphs"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Triage is for failures: a right answer is not assigned a stage, even if the gold paragraph was not in its context."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "With the gold paragraph at position 1, 3 and 5 among four distractors (50 questions), what did the replies show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A clear lost-in-the-middle effect, with position 3 far worse than the rest of them"
+        },
+        {
+          "id": "b",
+          "text": "32, 29 and 35 of 50: a small pattern, not separable from noise"
+        },
+        {
+          "id": "c",
+          "text": "Identical counts at all three positions, with no differences seen at all in them"
+        },
+        {
+          "id": "d",
+          "text": "Position 1 was best by a wide margin, at 45 of 50 correct replies in total"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The paired counts differ by a few questions. The published effect is for long contexts, and 50 questions of a short prompt cannot confirm or refute it."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "With the gold paragraph removed and four same-article paragraphs given, how often did the 0.5B model abstain?",
+      "options": [
+        {
+          "id": "a",
+          "text": "On 40 of 50, but with wrong replies for the remainder"
+        },
+        {
+          "id": "b",
+          "text": "On every question, so false abstentions became the main problem"
+        },
+        {
+          "id": "c",
+          "text": "On about half of the questions, as the prompt instructed"
+        },
+        {
+          "id": "d",
+          "text": "On 0 of 50, so an instruction alone did not make it abstain"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "That is FP1 in its plain form: the model answered every question. Abstention needs a mechanism that does not rely on the model's cooperation, and its own measurement."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How good was the containment metric at identifying FP4 replies, by the author's reading of all 26?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 7 of 26 were right in other words, so read before you act"
+        },
+        {
+          "id": "b",
+          "text": "None of the 26 replies were genuine misses, they were all correct"
+        },
+        {
+          "id": "c",
+          "text": "It overcounted by about 20 of the 26 replies that it flagged as wrong"
+        },
+        {
+          "id": "d",
+          "text": "Perfect: all 26 were genuine misses, and none of them was a paraphrase"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Examples were spelling variants, a list without \"and\", \"recently\" for \"in recent decades\". A string test is a first filter, and a sample read is part of the method."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which failure point can no rule-based triage detect?",
+      "options": [
+        {
+          "id": "a",
+          "text": "FP3 not in context"
+        },
+        {
+          "id": "b",
+          "text": "FP5 wrong format"
+        },
+        {
+          "id": "c",
+          "text": "FP6 incorrect specificity"
+        },
+        {
+          "id": "d",
+          "text": "FP1 missing content"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "FP5 and FP7 can be checked with a format pattern and a list of required parts. A level of detail that is wrong for the user needs a judge or a person."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "After fixing the 9 FP2 failures, some of those questions fail again at a later stage. What explains this?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The generator changes its behaviour when the retrieval gets better"
+        },
+        {
+          "id": "b",
+          "text": "The fix introduced new bugs in the retriever code that was changed"
+        },
+        {
+          "id": "c",
+          "text": "The triage reports only the first failing stage, so a later failure shows up"
+        },
+        {
+          "id": "d",
+          "text": "The counts were wrong before the fix and are right after it was made"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A trace that missed at FP2 could also have been wrong at FP4. Stage counts after each fix are the evidence, not the counts before."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "The team plans three prompt rewrites for fifty collected wrong answers. What is the first step in this lesson's method?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Triage the fifty from logged traces and see which bucket leads"
+        },
+        {
+          "id": "b",
+          "text": "Increase the number of retrieved documents to eight for all questions"
+        },
+        {
+          "id": "c",
+          "text": "Ask users to rephrase their questions to be more specific and shorter"
+        },
+        {
+          "id": "d",
+          "text": "Run all three prompts on the fifty and keep the best one of them"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "If the buckets are mostly FP2 or FP3, the model never saw the fact and a prompt change cannot help."
+    },
+    {
+      "id": "q19",
+      "type": "truefalse",
+      "text": "Raising the context budget fixes FP4 failures.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "A larger budget can recover paragraphs the packer cut (FP3). A model that misses a fact it already has in front of it is an FP4 failure, and the budget does not change that."
+    }
+  ]
+}
