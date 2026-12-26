@@ -1,0 +1,543 @@
+{
+  "title": "GenAI Models 03: Streaming responses",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/06-openai-and-the-model-landscape/03-streaming-responses/README.md",
+  "description": "Time to first token against time to the whole answer, server-sent events parsed incrementally at every cut position, the two OpenAI stream dialects, what a buffering proxy does, the four endings of a stream (finished, failed, dropped, cut) and what the official SDK does in each, lost usage chunks and moderation, with a local stand-in and no key.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In the lesson's constructed table, a 200-token answer at 20 tokens per second took 10.30 s without streaming. With streaming, when did the first token arrive and when did the whole answer finish?",
+      "options": [
+        {
+          "id": "a",
+          "text": "At 0.35 s and at 10.30 s, the same finish time as without streaming"
+        },
+        {
+          "id": "b",
+          "text": "At 0.35 s and at 5.30 s, because streamed tokens are generated in parallel with the prefill"
+        },
+        {
+          "id": "c",
+          "text": "At 10.30 s and at 10.30 s, because the client must wait for the whole stream before rendering"
+        },
+        {
+          "id": "d",
+          "text": "At 0.35 s and at 0.35 s, since the chunks arrive faster than the model can write them"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The wait without streaming is prefill plus tokens divided by rate, and the first token with streaming is prefill plus one token. Generation speed is unchanged, so the end time is too."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does streaming improve for the user?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The total time to the end of the answer, because tokens are delivered while they are being written"
+        },
+        {
+          "id": "b",
+          "text": "The time until the first words appear, which matters most for long answers from slow models"
+        },
+        {
+          "id": "c",
+          "text": "The accuracy of the answer, since the model can correct itself between pieces"
+        },
+        {
+          "id": "d",
+          "text": "The number of tokens billed, since pieces already sent are not charged twice"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Streaming changes when the client may start showing text, not how fast the model generates it. Billing and content are the same."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In the lesson's byte table, 50 tokens cost 7,290 bytes streamed against 343 bytes in one response. Where does the difference come from?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The model produces a longer answer when streaming, with extra filler words between the pieces"
+        },
+        {
+          "id": "b",
+          "text": "TLS adds a new handshake to every streamed chunk, which a single response avoids by sending one record"
+        },
+        {
+          "id": "c",
+          "text": "Each piece gets its own JSON envelope and framing"
+        },
+        {
+          "id": "d",
+          "text": "Streamed text is always sent uncompressed, while every single response is compressed by the provider"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The text is the same. One `data:` line carrying a chunk object per token is the cost; the provider's chunks may add an `obfuscation` field on top."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "According to the WHATWG server-sent events rules used in the lesson, what ends an event and makes the parser deliver it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A line starting with a colon, which closes the current event"
+        },
+        {
+          "id": "b",
+          "text": "The end of each network chunk, since the sender flushes once per event"
+        },
+        {
+          "id": "c",
+          "text": "A line that holds only the word `end`, which is reserved for the purpose"
+        },
+        {
+          "id": "d",
+          "text": "A blank line"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A blank line dispatches the event. A line starting with a colon is a comment and is ignored, and network chunk boundaries have nothing to do with events."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "A stream line reads `: keep-alive`. What should a standard-conforming parser do with it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Ignore it, since a line starting with a colon is a comment"
+        },
+        {
+          "id": "b",
+          "text": "Treat it as an event named `keep-alive` with empty data"
+        },
+        {
+          "id": "c",
+          "text": "Raise an error, because the line has no field name before the colon"
+        },
+        {
+          "id": "d",
+          "text": "Close the connection and report a clean end of the stream"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Comment lines are allowed by the standard so that a sender can keep a connection open. The parser delivers no event for them."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "The lesson's cut-everywhere test split the 1,780-byte stream at each of 1,779 positions. What did it show for the incremental parser?",
+      "options": [
+        {
+          "id": "a",
+          "text": "All the cuts gave the same 13 events as the uncut parse"
+        },
+        {
+          "id": "b",
+          "text": "Cuts inside a JSON string gave one event less, since the string was incomplete"
+        },
+        {
+          "id": "c",
+          "text": "Only cuts that fell on a line break gave the same events"
+        },
+        {
+          "id": "d",
+          "text": "Cuts after the usage chunk lost the final `[DONE]` marker"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The parser keeps unfinished lines and bytes until the rest arrives, so the events do not depend on the cut. The same held for 200 random seven-piece splits and byte-by-byte delivery."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "The naive per-chunk `decode(\"utf-8\")` raised `UnicodeDecodeError` for how many of the 1,779 two-piece cuts, and why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "For none, because each half of a stream is valid UTF-8 on its own"
+        },
+        {
+          "id": "b",
+          "text": "For 4, the positions inside multi-byte characters"
+        },
+        {
+          "id": "c",
+          "text": "For all 1,779, because decoding any partial buffer of a multi-byte stream always fails"
+        },
+        {
+          "id": "d",
+          "text": "For about half of them, those where the cut falls at an odd byte offset"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A cut that splits a multi-byte character leaves an incomplete sequence. The one position inside é and the three inside the emoji gave 4 failures. The incremental decoder holds the bytes back."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "With the official SDK, a streaming server closes the HTTP body cleanly after 20 pieces, with no terminal event. What does the client loop do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It raises `APIConnectionError`, like a dropped TCP connection"
+        },
+        {
+          "id": "b",
+          "text": "It raises `APIError` with the message of the last event"
+        },
+        {
+          "id": "c",
+          "text": "It ends normally, with no exception and no `finish_reason`"
+        },
+        {
+          "id": "d",
+          "text": "It retries the request from the start, since the SDK retries by default"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The lesson's `cut-model` run ended normally with a `finish_reason` of None. The provider's guide warns that the iterator can end without an exception when the response is unfinished."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How should an application decide that a Responses API stream is complete?",
+      "options": [
+        {
+          "id": "a",
+          "text": "When the HTTP connection closes without a transport error"
+        },
+        {
+          "id": "b",
+          "text": "When the iteration over the events stops, whatever the last event was"
+        },
+        {
+          "id": "c",
+          "text": "When `response.completed` has been received"
+        },
+        {
+          "id": "d",
+          "text": "When the text delta of an event is an empty string"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The guide says to keep streamed text provisional until `response.completed`, and to handle `response.incomplete`, `response.failed` and `error` separately."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In a Chat Completions stream with `include_usage`, what is special about the last chunk before `[DONE]`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It repeats the whole text of the answer, so a client can check what it assembled"
+        },
+        {
+          "id": "b",
+          "text": "It has an empty `choices` list and a `usage` object"
+        },
+        {
+          "id": "c",
+          "text": "It has a `finish_reason` of `usage`, which replaces `stop`"
+        },
+        {
+          "id": "d",
+          "text": "It is sent as a separate `event: usage` line, and the other chunks have none"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The SDK's description says choices can be empty on the last chunk when `include_usage` is set, and usage is null in every other chunk. Chat chunks have only `data:` lines."
+    },
+    {
+      "id": "q11",
+      "type": "multiple",
+      "text": "Which of these are normal-end signals of a Chat Completions stream in the lesson? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "A chunk whose `finish_reason` is `stop` or `length`"
+        },
+        {
+          "id": "b",
+          "text": "The literal line `data: [DONE]`"
+        },
+        {
+          "id": "c",
+          "text": "With `include_usage`, a final chunk with a `usage` object"
+        },
+        {
+          "id": "d",
+          "text": "The server closing the TCP connection"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "c"
+      ],
+      "explanation": "A closed connection is not a signal: the `cut-model` case closes cleanly and the answer is still unfinished. The other three are the lesson's terminal evidence."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Streaming works against the application directly but arrives in blocks behind an ingress. What is the first measurement to take?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The time to the first byte, direct and through the ingress"
+        },
+        {
+          "id": "b",
+          "text": "The size of the model, since large models always write their output in blocks"
+        },
+        {
+          "id": "c",
+          "text": "The number of tokens in the prompt, since long prompts always make the output bursty"
+        },
+        {
+          "id": "d",
+          "text": "The version of the SDK on the server, which alone determines the chunk size"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "If the second time is much larger, a hop is buffering. Check `proxy_buffering` (on by default in nginx) and the `X-Accel-Buffering` header."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which two cures for nginx buffering does the lesson name from the nginx documentation?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Raise `proxy_read_timeout` above the answer time, and switch the ingress to HTTP/2 for every route"
+        },
+        {
+          "id": "b",
+          "text": "Switch `proxy_buffering` off, or send `X-Accel-Buffering: no`"
+        },
+        {
+          "id": "c",
+          "text": "Compress the stream with gzip, and announce a `Content-Length` header before the first byte"
+        },
+        {
+          "id": "d",
+          "text": "Add padding to every chunk, and raise the proxy buffer to 64 KB so that it fills more slowly"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The documentation says buffering is on by default and can be switched per response with the header `X-Accel-Buffering`. A larger buffer makes the delay worse, not better."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In the buffer-size experiment, the toy proxy held 16,384 bytes and the whole stream was about 7,600 bytes. When did the first token reach the client?",
+      "options": [
+        {
+          "id": "a",
+          "text": "At about 0.12 s, as with no proxy"
+        },
+        {
+          "id": "b",
+          "text": "At about 0.25 s, since a quarter of the stream was enough"
+        },
+        {
+          "id": "c",
+          "text": "At about 0.69 s, the same as with a 4,096-byte buffer"
+        },
+        {
+          "id": "d",
+          "text": "At about 1.15 s, together with the end of the answer"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The buffer never filled, so nothing was released until the upstream ended. When the buffer exceeds the answer, streaming has no effect for the user."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "A dashboard sums `usage` from streamed calls and is lower than the provider's invoice. Which is a cause named in the lesson?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The usage chunk can be missing for interrupted streams"
+        },
+        {
+          "id": "b",
+          "text": "Streamed calls are billed at a flat rate per request that ignores the token counts in the usage chunk"
+        },
+        {
+          "id": "c",
+          "text": "The provider bills the `obfuscation` field of every chunk as extra output tokens on the streamed call"
+        },
+        {
+          "id": "d",
+          "text": "Usage is reported only in the first chunk of a stream, and every later chunk leaves it out"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The SDK's description says the final usage chunk may be missing if the stream is interrupted or cancelled. Count what was received, mark it as estimated and reconcile."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why is moderation harder with streaming?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Moderation models cannot read any text that arrives in several separate pieces"
+        },
+        {
+          "id": "b",
+          "text": "The provider disables its safety training for every streamed response"
+        },
+        {
+          "id": "c",
+          "text": "A stream can only ever be moderated by the client application, never by the provider"
+        },
+        {
+          "id": "d",
+          "text": "Text is shown before the whole output can be checked"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The guide says moderation scores are not included with partial output deltas, so a policy that must keep unsafe text away from users has to hold back or retract text."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "A function call streams its arguments as fragments. When is it safe to parse the JSON and run the tool?",
+      "options": [
+        {
+          "id": "a",
+          "text": "After the first fragment, as soon as it contains a closing brace"
+        },
+        {
+          "id": "b",
+          "text": "After joining the fragments, at the end of the call"
+        },
+        {
+          "id": "c",
+          "text": "Never while streaming, because tools can only be run for responses that were not streamed"
+        },
+        {
+          "id": "d",
+          "text": "After each fragment, by trying to parse it and ignoring every failure silently"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A partial buffer is not valid JSON and a fragment that happens to parse can still be incomplete. Wait for the end of the call."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "What does `stream_options.include_obfuscation` set to false do, according to the SDK's description?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It removes the padding field that normalizes chunk sizes, saving bytes"
+        },
+        {
+          "id": "b",
+          "text": "It hides the model name from the chunks, to protect the provider's identity"
+        },
+        {
+          "id": "c",
+          "text": "It encrypts the delta text, so that proxies cannot read it"
+        },
+        {
+          "id": "d",
+          "text": "It switches off the usage chunk, so that stream totals are no longer reported"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The `obfuscation` string is added to normalize chunk sizes against side-channel attacks. It is included by default and omitted when the option is false."
+    },
+    {
+      "id": "q19",
+      "type": "truefalse",
+      "text": "True or false: if a stream arrives in 52 chunks and the client's `for` loop ends without an exception, the answer is complete.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "The loop can end without an exception on a clean cut. Completeness is shown by the terminal event or the finish reason, not by the loop ending."
+    },
+    {
+      "id": "q20",
+      "type": "single",
+      "text": "A streaming UI shows the first 20 words and the connection then drops (`APIConnectionError`). What should the application store and do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Store the 20 words as the final answer, since the user has already seen them on the screen"
+        },
+        {
+          "id": "b",
+          "text": "Discard the 20 words and show nothing, because partial text is never of any use to a user"
+        },
+        {
+          "id": "c",
+          "text": "Store them as interrupted and decide on a retry"
+        },
+        {
+          "id": "d",
+          "text": "Resume the same stream from word 21 by sending the `Last-Event-ID` request header"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The partial text stays marked partial, and the client decides about a retry. Nothing read for the lesson says a dropped OpenAI chat stream can be resumed with `Last-Event-ID`; background responses use an event cursor."
+    }
+  ]
+}
