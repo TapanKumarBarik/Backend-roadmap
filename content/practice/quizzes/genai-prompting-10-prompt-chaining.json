@@ -1,0 +1,522 @@
+{
+  "title": "GenAI Prompting 10: Prompt chaining",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/07-prompt-engineering/10-prompt-chaining/README.md",
+  "description": "Error compounding in a chain (p to the power k), gates and bounded retries, token growth of transcript chains against pruned state, checkpointed replay and idempotency, and a real three-pipeline run on Qwen2.5-0.5B-Instruct: one prompt against a chain with a grounding gate and a decision made in code.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "A pipeline has 8 stages and each is right 90% of the time, independently. About what share of runs are right end to end?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 90%, since every stage is good"
+        },
+        {
+          "id": "b",
+          "text": "About 80%, since errors cancel out"
+        },
+        {
+          "id": "c",
+          "text": "About 43%, since 0.9 to the power 8 is about 0.43"
+        },
+        {
+          "id": "d",
+          "text": "About 7%, since each stage fails 10% of the time"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "0.9 ** 8 = 0.4305. A chain multiplies per-stage success, so many good stages can make a poor pipeline."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is a gate in a prompt chain?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A check between stages, preferably code, that passes, retries or rejects"
+        },
+        {
+          "id": "b",
+          "text": "A second, larger model that rewrites the answer before it moves on"
+        },
+        {
+          "id": "c",
+          "text": "The first stage of every chain, which splits the task into sub-tasks"
+        },
+        {
+          "id": "d",
+          "text": "A limit on how many tokens a stage is allowed to read from the input"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A gate turns a vague failure into a named one: the extracted amount is not in the email, the JSON does not parse, a value is out of range."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In the simulation, a gate noticing 90% of errors with at most 2 retries raised the 8-stage chain from 42.9% to about what, at what cost in calls?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 91%, at 16 calls per run"
+        },
+        {
+          "id": "b",
+          "text": "About 100%, at 24 calls per run"
+        },
+        {
+          "id": "c",
+          "text": "About 60%, at 8 calls per run"
+        },
+        {
+          "id": "d",
+          "text": "About 91%, at 8.42 calls per run on average"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The per-stage success becomes 0.90 * (1 + 0.09 + 0.0081) = 0.988, and 0.988 ** 8 is about 0.91. The average is 8.42 calls because retries are rare."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does a gate with detection rate d = 0 do in that model?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It retries every stage twice, whether or not the stage was wrong"
+        },
+        {
+          "id": "b",
+          "text": "It never triggers a retry, so the chain falls back to p ** k"
+        },
+        {
+          "id": "c",
+          "text": "It rejects every output, so no chain can ever finish a run"
+        },
+        {
+          "id": "d",
+          "text": "It doubles the accuracy of each stage by running it twice"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A gate that notices nothing cannot cause a retry, and the end-to-end success is p to the power k again."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In the token model, why does a transcript chain's input grow with the square of the stage count?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Each stage re-reads all earlier outputs, so one more is added at every step"
+        },
+        {
+          "id": "b",
+          "text": "The model repeats its own instructions for every token that it reads"
+        },
+        {
+          "id": "c",
+          "text": "Output tokens cost more than input tokens, so the bill grows faster"
+        },
+        {
+          "id": "d",
+          "text": "The tokenizer splits long chains into a larger number of pieces"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Stage j reads the base instructions plus j earlier outputs, so the total is BASE * k + OUT * k * (k - 1) / 2."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "With 400 tokens of instructions, 300 per output and a 60-token state, what were the input tokens of an 8-stage chain, transcript against pruned?",
+      "options": [
+        {
+          "id": "a",
+          "text": "3,620 against 11,600"
+        },
+        {
+          "id": "b",
+          "text": "11,600 against 11,600"
+        },
+        {
+          "id": "c",
+          "text": "11,600 against 3,620"
+        },
+        {
+          "id": "d",
+          "text": "2,400 against 3,620"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The transcript chain read 11,600 tokens and the pruned chain 3,620, a ratio of 3.2."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Four sequential stages take 1.2, 0.8, 0.5 and 2.0 seconds. If the middle two are independent and run in parallel, the total is what?",
+      "options": [
+        {
+          "id": "a",
+          "text": "4.5 seconds"
+        },
+        {
+          "id": "b",
+          "text": "3.7 seconds"
+        },
+        {
+          "id": "c",
+          "text": "4.0 seconds"
+        },
+        {
+          "id": "d",
+          "text": "2.0 seconds"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Parallel stages cost the longest of them: 1.2 + 0.8 + 2.0 = 4.0. Sequentially it is 4.5."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In Program 3, stage 3 times out on the first run. How many stage calls does the replay make?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Three, because a replay always restarts from the beginning of the chain"
+        },
+        {
+          "id": "b",
+          "text": "Two, namely stage 2 and stage 3, as stage 1 is always skipped"
+        },
+        {
+          "id": "c",
+          "text": "Zero, because the failure itself is cached with the other results"
+        },
+        {
+          "id": "d",
+          "text": "One, stage 3 only, since stages 1 and 2 were stored"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Results are stored under the stage name and a hash of the stage's input. Stages 1 and 2 hit; stage 3 runs again; the total is four calls over both runs."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does a replay of an already finished run add in Program 3?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Three calls"
+        },
+        {
+          "id": "b",
+          "text": "One call"
+        },
+        {
+          "id": "c",
+          "text": "Zero calls"
+        },
+        {
+          "id": "d",
+          "text": "One call per stage that has a side effect"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Every stage result is stored, so every key hits. A stage that must run again needs a changed key, for example a version string in its name."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which stage should hold an idempotency key that the receiving system enforces?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The stage with a side effect, such as sending mail or moving money"
+        },
+        {
+          "id": "b",
+          "text": "The first extraction stage, since it reads the raw email text"
+        },
+        {
+          "id": "c",
+          "text": "Any stage that calls a model, because models are not deterministic"
+        },
+        {
+          "id": "d",
+          "text": "The gate, since it decides which outputs are allowed to pass"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A replay is safe for pure stages. A stage that acts on the world must not run twice, so the receiver checks a key and the stage sits last."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the real run, how many of 30 decisions did a single prompt get right, on a 15 and 15 split of APPROVE and ESCALATE?",
+      "options": [
+        {
+          "id": "a",
+          "text": "28 of 30, the same as its extraction score"
+        },
+        {
+          "id": "b",
+          "text": "15 of 30, which a constant answer would also score"
+        },
+        {
+          "id": "c",
+          "text": "29 of 30, the same as the chain with the gate"
+        },
+        {
+          "id": "d",
+          "text": "5 of 30, far below what a constant answer scores"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The 0.5B model extracted well (28 of 30) but its decision was at chance. The decision is a comparison, which code does exactly."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In pipeline B, the model was asked whether the extracted amount is at most 50. What did it score and how many model calls?",
+      "options": [
+        {
+          "id": "a",
+          "text": "29 of 30, with 31 calls"
+        },
+        {
+          "id": "b",
+          "text": "15 of 30, with 30 calls"
+        },
+        {
+          "id": "c",
+          "text": "29 of 30, with 60 calls"
+        },
+        {
+          "id": "d",
+          "text": "15 of 30, with 60 calls"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The second call did not help: 15 of 30 decisions right, and twice as many calls (60) as the single prompt."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In pipeline C, what did the gate check?",
+      "options": [
+        {
+          "id": "a",
+          "text": "That the order id and the amount both appear in the email text"
+        },
+        {
+          "id": "b",
+          "text": "That the reply was under 20 tokens long"
+        },
+        {
+          "id": "c",
+          "text": "That the model's reported confidence was above 0.9"
+        },
+        {
+          "id": "d",
+          "text": "That the email contained the word refund somewhere"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A grounding check against the source text. It is deterministic and needs no second model."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What happened on the email about three shirts in order 5070?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The gate repaired the order id itself by searching the email text"
+        },
+        {
+          "id": "b",
+          "text": "The first extraction was right and passed the gate on its first try"
+        },
+        {
+          "id": "c",
+          "text": "First extraction gave order_id 1 and failed the check; the retry had no JSON; a human got it"
+        },
+        {
+          "id": "d",
+          "text": "The model refused to answer the first time and was not asked again"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The id 1 is not in the email, so the check failed. The retry reply had no JSON and the gate gave up, which kept a wrong extraction from going downstream."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why was pipeline C's 29 of 30 decisions better than B's 15 of 30 even though both extracted 29 of 30?",
+      "options": [
+        {
+          "id": "a",
+          "text": "C used a larger model for the second stage of the chain"
+        },
+        {
+          "id": "b",
+          "text": "C removed the emails with large amounts before the decision"
+        },
+        {
+          "id": "c",
+          "text": "C ran the extraction twice for every email and took the majority"
+        },
+        {
+          "id": "d",
+          "text": "C compared the amount with code, which is exact, and did not ask the 0.5B model"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The extraction was similar; the difference is who compared the amount with 50."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Anthropic's prompting guide says explicit chaining is still useful when what?",
+      "options": [
+        {
+          "id": "a",
+          "text": "You want the prompt to be hidden from the person using the product"
+        },
+        {
+          "id": "b",
+          "text": "You need to inspect intermediate outputs or enforce a pipeline structure"
+        },
+        {
+          "id": "c",
+          "text": "The model has a short context window and cannot read the task"
+        },
+        {
+          "id": "d",
+          "text": "You want the model to ignore what the earlier stages produced"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "It also says the most common pattern is self-correction: draft, review against criteria, refine, each as its own call so you can log, evaluate or branch."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "What should a stage pass to the next stage?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The whole text of its reply, plus the transcript of earlier stages"
+        },
+        {
+          "id": "b",
+          "text": "Only a confidence score between zero and one"
+        },
+        {
+          "id": "c",
+          "text": "A small typed object that is checked against a schema"
+        },
+        {
+          "id": "d",
+          "text": "Nothing, because all stages share one global variable"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A typed object keeps the next prompt small and avoids carrying stray text, including instructions hidden in data, forward."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "A new sixth stage doubled the pipeline's input tokens. What is the likely cause and check?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Each stage re-reads earlier outputs; print per-stage input tokens and look for growth"
+        },
+        {
+          "id": "b",
+          "text": "The tokenizer changed, so check its version in the deployment"
+        },
+        {
+          "id": "c",
+          "text": "The temperature rose, so lower it to stop the model from rambling"
+        },
+        {
+          "id": "d",
+          "text": "The gate is too strict, so relax its rules until more outputs pass"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Quadratic growth is the signature of a transcript chain. Per-stage token counts show it, and pruning the state removes it."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "Which gate is cheapest and most reliable when it applies?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Another model that grades the output on a scale of one to ten"
+        },
+        {
+          "id": "b",
+          "text": "A deterministic check such as a schema, a range or a substring test"
+        },
+        {
+          "id": "c",
+          "text": "A person who reviews every output before it is sent onward"
+        },
+        {
+          "id": "d",
+          "text": "A random sample of one percent of outputs, reviewed once a week"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Deterministic gates add no model error and almost no cost. A model-based gate has its own error rate and should be measured."
+    }
+  ]
+}
