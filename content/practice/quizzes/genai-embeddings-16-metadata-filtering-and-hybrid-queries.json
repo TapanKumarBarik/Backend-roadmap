@@ -1,0 +1,495 @@
+{
+  "title": "GenAI Embeddings 16: Metadata filtering and hybrid queries",
+  "topic": "genai",
+  "difficulty": "advanced",
+  "module": "genai/08-embeddings-and-vector-databases/16-metadata-filtering-and-hybrid-queries/README.md",
+  "description": "Post-filter, in-graph and exact pre-filter recall by selectivity on a real index, Qdrant payload indexes and the full-scan planner, and hand-worked and measured RRF and weighted fusion with a local Qdrant.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "A filter keeps 10% of the points and is unrelated to the query. About how many of the 10 nearest results does a plain post-filter keep?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 5, because half of any result list survives a filter"
+        },
+        {
+          "id": "b",
+          "text": "About 10, because the nearest points ignore the filter"
+        },
+        {
+          "id": "c",
+          "text": "About 1, one tenth of the ten results fetched"
+        },
+        {
+          "id": "d",
+          "text": "About 0, because post-filtering always returns an empty list"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A share s of the results survive on average: 10 x 0.10 = 1. The toy gave 1.1 results at 10% and the real index returned fewer than 10 for all 200 queries."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why did fetching ten times more before filtering fail for a filter on a different category from the query's?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The nearest hundred are nearly all in the query's own category"
+        },
+        {
+          "id": "b",
+          "text": "The extra results are cut off by the server before the filter runs"
+        },
+        {
+          "id": "c",
+          "text": "Fetching more always lowers the quality of the first results returned"
+        },
+        {
+          "id": "d",
+          "text": "The filter is applied to the query vector and not to the stored points"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Anti-correlated filters leave nothing among the nearest points: the toy returned 0.1 results out of 10 and the real index reached only 0.072 recall."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "On the real index, a filter on the query's own category (7% of points) gave recall of 0.831 for a plain post-filter. What did the same share give for a different category?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.931, a little better than the same category"
+        },
+        {
+          "id": "b",
+          "text": "0.431, about half of the same-category value"
+        },
+        {
+          "id": "c",
+          "text": "0.013, close to zero"
+        },
+        {
+          "id": "d",
+          "text": "0.831, since recall depends only on the share"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Same share, different relation to the query: 0.013 for a plain post-filter and 0.171 for in-graph filtering. The filter's relation to the query matters as much as its share."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "For a random attribute that keeps 1% of points, what recall did in-graph filtering give at efSearch 40, and what widened it to 0.995?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.372 at efSearch 40; efSearch 2,560 brought it to 0.995"
+        },
+        {
+          "id": "b",
+          "text": "0.995 at efSearch 40; efSearch 2,560 added nothing more"
+        },
+        {
+          "id": "c",
+          "text": "0.093 at efSearch 40; a payload index brought it to 0.995"
+        },
+        {
+          "id": "d",
+          "text": "0.372 at efSearch 40; the exact scan brought it to 0.995"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The curve at 1% was 0.372, 0.695, 0.936, 0.995 for efSearch 40, 160, 640 and 2,560: narrower filters need a much wider search."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which strategy is the best answer for a filter that allows only 57 of the 50,000 vectors?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Post-filtering with a very large fetch size from the approximate index"
+        },
+        {
+          "id": "b",
+          "text": "In-graph filtering with efSearch left at its default value of 40"
+        },
+        {
+          "id": "c",
+          "text": "Rebuilding the HNSW graph with a larger M for the whole collection"
+        },
+        {
+          "id": "d",
+          "text": "An exact scan over just the allowed vectors (0.017 ms)"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Every approximate strategy was below 0.1 recall at 0.1%, while the exact scan of 57 vectors is exact and took 0.017 ms."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "The first Qdrant filter run gave recall 1.000 in every cell. What was the most likely reason, and how did the lesson test it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Payload indexes make HNSW search exact for every filter and every collection size"
+        },
+        {
+          "id": "b",
+          "text": "Exact scans under the default threshold, shown by lowering it to 10 kB"
+        },
+        {
+          "id": "c",
+          "text": "Qdrant ignores filters when a collection has fewer than 100,000 points"
+        },
+        {
+          "id": "d",
+          "text": "The recall function compared each result list with itself by mistake"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "3,558 vectors are 5.5 MB, under the default 10,000 kB threshold, so a full scan was likely used. With the threshold at 10 kB recall fell to 0.900 to 0.998."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "With full_scan_threshold at 10 kB, Plant recall at hnsw_ef 16 was 0.900 with the payload index created before loading and 0.831 with it created after. How much weight does the lesson put on the gap?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is proof that the index must always be created before loading"
+        },
+        {
+          "id": "b",
+          "text": "It shows that the payload index has no effect on recall at all"
+        },
+        {
+          "id": "c",
+          "text": "It is suggestive only: one run of 100 queries on a busy machine"
+        },
+        {
+          "id": "d",
+          "text": "It is a rounding artifact of the exact search used as ground truth"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The documentation advises indexing before loading and the order is consistent with it, but one unrepeated run cannot size the effect."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What did the collection with no payload index show in the filtered Qdrant runs?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Recall of 0.0, since filters need an index to work at all"
+        },
+        {
+          "id": "b",
+          "text": "Similar recall but 15 to 16 ms against 1.6 to 4.4 ms"
+        },
+        {
+          "id": "c",
+          "text": "Higher recall than the indexed collections at hnsw_ef 16"
+        },
+        {
+          "id": "d",
+          "text": "The same server time as the indexed collections, but lower recall"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Without an index every candidate's payload must be read to test the condition: recall was 0.837 and 0.870 at hnsw_ef 16 and the median time 15 to 16 ms."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In the hand example, d3 (dense rank 3, keyword rank 2) beat d6 (keyword rank 1 only) under RRF with k = 60. What decided it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The keyword score of 14.2 for d6 is capped at the same value as 2.1"
+        },
+        {
+          "id": "b",
+          "text": "d3 appears in both lists and so collects a contribution from each"
+        },
+        {
+          "id": "c",
+          "text": "RRF always puts the document with the highest dense score first"
+        },
+        {
+          "id": "d",
+          "text": "d6 was removed from the keyword list for being a single-list document"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "At k = 60 one list's whole rank 1 to 3 spread is 0.0005, so the number of lists a document is in decides: d3 got 0.0320 and d6 only 0.0164."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does reciprocal rank fusion throw away?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The ranks of the documents in each list that is fused"
+        },
+        {
+          "id": "b",
+          "text": "The identity of the documents that appear in only one list"
+        },
+        {
+          "id": "c",
+          "text": "The margin, such as BM25 14.2 against 2.1"
+        },
+        {
+          "id": "d",
+          "text": "The order of the lists given to the function"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "RRF uses only ranks, so a unique keyword match scoring far above the rest looks the same as a marginal rank 1."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "On the rare-word queries, RRF put the target in the top 10 for all 300 queries but first for only 23.7%. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It ties with the dense list's top document"
+        },
+        {
+          "id": "b",
+          "text": "RRF removes documents that rank first in one list from the final merged list"
+        },
+        {
+          "id": "c",
+          "text": "The target was ranked below 100 in the keyword list for most of the queries"
+        },
+        {
+          "id": "d",
+          "text": "RRF multiplies the two list scores together, and the dense score was near zero"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Only the keyword leg knows the answer, and a rank 1 in one list scores the same as a rank 1 in the other: a tie that position settles. Qdrant's tie order gave 0.613 on the same queries."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Weighted fusion with alpha 0.5 ranked the rare-word target first for 0.650 of queries, and alpha 0.75 for 0.073. What explains the collapse at 0.75?",
+      "options": [
+        {
+          "id": "a",
+          "text": "BM25 scores become negative once alpha is above one half"
+        },
+        {
+          "id": "b",
+          "text": "Scaling stretches small dense differences to a full 0 to 1 range"
+        },
+        {
+          "id": "c",
+          "text": "The vector index returns fewer candidates when alpha is set above 0.5"
+        },
+        {
+          "id": "d",
+          "text": "Weighted fusion cannot use alpha values other than one half"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "After scaling, dense scores of 0.66 to 0.71 span 0 to 1 just as the keyword scores do, so at a high alpha the dense side outvotes the exact match."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why did alpha 0.5 give 1.000 in the first run and 0.650 in the second on rare words?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The queries were different in the two runs of the same script and sets"
+        },
+        {
+          "id": "b",
+          "text": "The random seed of the sparse index changed between the two separate runs"
+        },
+        {
+          "id": "c",
+          "text": "The first run used a smaller BM25 index built on fewer documents of the corpus"
+        },
+        {
+          "id": "d",
+          "text": "Zero-score padding changed the min-max ranges"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Padding the keyword top 100 with documents that share no word with the query changed the smallest and largest scores used for scaling, and so every scaled score."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Measured top BM25 scores on the three query sets ranged from 0.0 to 78.2. What does the lesson conclude about the old claim that a BM25 score 'exceeds 45.0'?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The claim is exactly right for every rare identifier query"
+        },
+        {
+          "id": "b",
+          "text": "The scales differ widely, but 45 was not measured"
+        },
+        {
+          "id": "c",
+          "text": "BM25 scores were always below 5, so the claim was false in every case measured"
+        },
+        {
+          "id": "d",
+          "text": "BM25 scores cannot be compared with cosine scores at all, whatever scaling is used"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Rare-word tops were 4.8 to 17.4 and clean titles reached 78.2; typos could score zero. The scales differ and vary a lot, but 45 was not measured."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What did Qdrant's server-side RRF compute, according to the check over 40 queries?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1/(60 + rank), the value from the original RRF paper"
+        },
+        {
+          "id": "b",
+          "text": "1/(k + rank) with k = 1, ranks from 1"
+        },
+        {
+          "id": "c",
+          "text": "The sum of the two raw scores of each document"
+        },
+        {
+          "id": "d",
+          "text": "1/(rank + 60), with the rank counted from zero, as in the paper"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Scores were 0.5, 0.333, 0.25 for ranks 1, 2, 3: all ten scores matched k = 1 on 40 of 40 queries. It is far more top-heavy than k = 60."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Where should a metadata filter go in a hybrid query that fuses a dense and a keyword search?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Inside each sub-query, before the fusion step"
+        },
+        {
+          "id": "b",
+          "text": "On the fused list only, after the two are merged"
+        },
+        {
+          "id": "c",
+          "text": "On the dense sub-query only, since keywords ignore it"
+        },
+        {
+          "id": "d",
+          "text": "Nowhere: filters cannot be combined with fusion"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Filtering the fused list can leave nothing when the filter is narrow. With the filter inside both legs, all five results were in the target's category."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "In the exact pre-filter timing, why was the 50% filter (24,880 vectors) slower than the full scan of 50,000?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Half of the vectors needed to be re-indexed before the scan could even start"
+        },
+        {
+          "id": "b",
+          "text": "The scan used two threads for the filtered set and only one for the full set"
+        },
+        {
+          "id": "c",
+          "text": "Gathering the rows is a copy that cost more than scoring"
+        },
+        {
+          "id": "d",
+          "text": "Exact search over a filtered set must also check each payload on disk"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "At 50% the gather took 40.6 ms against about 6.9 ms for a full scan: the copy dominates, and the advantage of exact search disappears around a tenth of the corpus."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "A hybrid query for a rare tenant returns nothing, though the tenant has documents. What is the most likely cause?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The embedding model cannot represent tenant names in its vectors"
+        },
+        {
+          "id": "b",
+          "text": "The keyword leg scored zero for every document in the tenant"
+        },
+        {
+          "id": "c",
+          "text": "RRF drops lists that have fewer than ten documents in them"
+        },
+        {
+          "id": "d",
+          "text": "The filter ran after fusing two whole-corpus lists"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Each leg returned its top 100 over all tenants and the filter then removed nearly everything. Apply the filter inside both legs."
+    }
+  ]
+}
