@@ -5,15 +5,25 @@
 > **Target Audience:** AI Backend Engineers, Inference Engine Developers, Transformer Systems Architects
 
 > [!TIP]
-> **The Golden Rule of KV Caching:** Because causal attention forbids earlier tokens from ever attending to future tokens, their **Key (`K`) and Value (`V`) vectors are mathematically immutable** once computed. Caching `[K_1..t, V_1..t]` cuts per-step decoding projection work from **$O(N^2)$ full-prefix recomputation down to $O(N)$ incremental steps**—trading VRAM capacity (tamed by **GQA**, **MLA**, and **Automatic Prefix Caching**) to eliminate orders-of-magnitude redundant FLOPs.
+> **What the KV cache saves.** During causal decoding with an unchanged prefix, each layer can reuse the keys and values it already computed. For a new token, it projects one new row. With full attention, that row still reads the entire visible history. The cache grows by one key and one value per KV head per layer for each additional position.
 
 ---
 
 ## Why This Matters
 
-Suppose you generate a `4,096`-token response token by token **without** caching intermediate attention states. To predict token `4,096`, the model projects `K` and `V` for token #1 **all over again**—for the `4,096`th time! Across the whole response, the GPU performs over `1,366x` more QKV projection work than necessary (`8.39 million` token projections instead of `4,096`), collapsing throughput to a crawl.
+Suppose the prompt is **The train leaves** and the model continues with **at six.** For this example, each word and the period take one token. Stop as soon as the period appears.
 
-Enabling the **KV Cache** eliminates every redundant projection instantaneously, producing **bit-for-bit identical output logits** (up to floating-point associativity). Yet that bargain swaps a compute bottleneck for a **VRAM capacity and HBM bandwidth problem**: caching `K` and `V` across dozens of concurrent `32K`-context users consumes tens of gigabytes of GPU memory—which is why modern frontier models evolved from **MHA** to **GQA** (`Llama-3`, `Qwen-2.5`) and **MLA** (`DeepSeek-V2/V3`), and why serving engines implement **Automatic Prefix Caching (APC)**.
+| Prediction | Input if we start over | New input with a cache | Positions stored after this pass |
+| --- | --- | --- | ---: |
+| at | The train leaves | The train leaves | 3 |
+| six | The train leaves at | at | 4 |
+| . | The train leaves at six | six | 5 |
+
+**Why does the screen show six tokens when the cache holds five?** The last pass processed “six” to predict the period. We would only feed the period back in if we needed another prediction.
+
+Count the input rows at one layer. Rebuilding the prefix processes **3 + 4 + 5 = 12** rows. Reusing the prefix processes **3 + 1 + 1 = 5**. For one full-attention head, count the allowed query–key pairs as well. Rebuilding all three causal triangles costs **6 + 10 + 15 = 31** pairs. Reusing the first triangle and computing just the two new rows costs **6 + 4 + 5 = 15**.
+
+Those counts describe different operations. Neither predicts the speedup on a GPU. As the prefix grows, reading the stored values can dominate the cost of decoding. [Calculate how many conversations fit in memory](../04-kv-cache-memory-math/README.md).
 
 ---
 
@@ -664,9 +674,9 @@ public sealed class PrefixKvCacheManager
 
 Run these deterministic Python 3.13 scripts offline—no GPU or third-party dependencies required.
 
-### Workflow 1: Exact Mathematical Equivalence & Compute Speedup of KV Caching
+### Workflow 1: Check the outputs and count projection work
 
-Implement scaled causal dot-product attention **without** vs. **with** KV caching from scratch in pure Python, assert exact numerical equivalence (`max_diff = 0.00e+00`), and measure exact QKV projection Multiply-Accumulates (`MACs`) across sequence lengths up to `4,096`:
+This one-head Python example starts with one token. Both runs compute only the newest query. The uncached run rebuilds all keys and values at each step. At step $t$ that takes $2t + 1$ projections, compared with three for the cached run. Over $N$ steps the ratio is $(N+2)/3$, which gives 1,366 for 4,096 steps. The script counts multiply-accumulates (MACs) and compares the two outputs.
 
 ```bash
 python -c '
@@ -887,7 +897,7 @@ Your team runs a multi-tenant AI support agent backed by `Llama-3-70B` (`80` lay
 
 A skeptical ML engineer worries that caching historical `K` and `V` vectors in an LLM serving engine is a lossy approximation compared to recomputing the full prefix from scratch at each step. Prove why it is mathematically lossless.
 
-**Validation:** In a causal decoder Transformer, additive masking sets attention scores $S_{i, j} = -\infty$ for all $j > i$, guaranteeing token $i$'s hidden representation $h_i$ across all layers depends *solely* on tokens $1 \dots i$. Appending token $t$ never changes $h_1 \dots h_{t-1}$, so $k_i = x_i W_K$ and $v_i = x_i W_V$ remain bit-for-bit invariant across steps (up to floating-point addition order), cutting QKV projection work from $O(N^2)$ to $O(N)$.
+**Validation:** In a causal decoder Transformer, additive masking sets attention scores $S_{i, j} = -\infty$ for all $j > i$, guaranteeing token $i$'s hidden representation $h_i$ across all layers depends *solely* on tokens $1 \dots i$. Appending token $t$ never changes $h_1 \dots h_{t-1}$, so $k_i = x_i W_K$ and $v_i = x_i W_V$ are unchanged in exact arithmetic for the same model, mask and positions. In inference mode, compare outputs within a numerical tolerance because different kernels can round differently. Across the sequence, caching reduces QKV projection work from $O(N^2)$ to $O(N)$.
 
 </details>
 

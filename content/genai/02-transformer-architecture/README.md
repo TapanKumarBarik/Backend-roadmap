@@ -7,6 +7,8 @@ nothing heavier), computes self-attention by hand on a tiny example, and
 ends with you implementing a working mini-transformer in PyTorch. No
 research-paper notation assumed.
 
+For a guided tour of the original paper, [watch Attention Is All You Need](../00-genai-foundations/06-the-transformer-moment/README.md). Follow one translation through the encoder and decoder, then use the chapters to revisit each calculation.
+
 ## Modules
 
 1. [The Problem Transformers Solve](00-the-problem-transformers-solve/README.md)
