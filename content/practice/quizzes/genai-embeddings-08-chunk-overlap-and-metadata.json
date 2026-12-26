@@ -1,0 +1,515 @@
+{
+  "title": "GenAI Embeddings 08: Chunk overlap and metadata",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/08-embeddings-and-vector-databases/08-chunk-overlap-and-metadata/README.md",
+  "description": "The overlap guarantee L at most O + 1 checked by brute force, index inflation, how much of it survives top-k retrieval on 20 real questions, chunk records with content-hash ids, citations from offsets, re-index cost after an edit, and pre- against post-filtering by tenant.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Windows of W = 64 tokens overlap by O = 16. Which answer lengths are guaranteed to sit whole in some chunk?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Up to 48 tokens, which is the stride between window starts"
+        },
+        {
+          "id": "b",
+          "text": "Up to 64 tokens, which is the whole window length W"
+        },
+        {
+          "id": "c",
+          "text": "Up to 17 tokens: L must be at most O + 1"
+        },
+        {
+          "id": "d",
+          "text": "Up to 16 tokens, because L must stay strictly below the overlap O"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The windows start every W - O = 48 tokens, so an answer of up to W - (W - O) + 1 = O + 1 = 17 tokens always fits. The brute-force program found that the first length that can be cut is O + 2."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the brute-force check, what was the smallest answer length that could be cut for O = 16?",
+      "options": [
+        {
+          "id": "a",
+          "text": "18, which is O + 2"
+        },
+        {
+          "id": "b",
+          "text": "16, since the overlap itself is 16 tokens long"
+        },
+        {
+          "id": "c",
+          "text": "17, since O + 1 is the last length that is guaranteed"
+        },
+        {
+          "id": "d",
+          "text": "34, since the stride is 48 and 48 minus 14 leaves 34"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The smallest length that can be cut is O + 2: 2, 10, 18 and 34 for O = 0, 8, 16 and 32."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the index inflation for W = 128 and O = 32?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1.14"
+        },
+        {
+          "id": "b",
+          "text": "2.00"
+        },
+        {
+          "id": "c",
+          "text": "1.25 (the overlap as a share, 32 / 128, added to 1)"
+        },
+        {
+          "id": "d",
+          "text": "1.33"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Inflation is W / (W - O) = 128 / 96 = 1.33. A share of 25 percent overlap is 1.33 times, not 1.25 times, because the stride shrinks."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A document has 2,000 tokens, W = 64, O = 16. How many chunks does the program produce?",
+      "options": [
+        {
+          "id": "a",
+          "text": "32"
+        },
+        {
+          "id": "b",
+          "text": "42"
+        },
+        {
+          "id": "c",
+          "text": "31"
+        },
+        {
+          "id": "d",
+          "text": "63"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The first window covers 64 tokens and each further one adds a stride of 48, so 1 + ceil(1936 / 48) = 42. Without overlap it is 32."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "With no overlap and W = 64, what fraction of start positions keep a 16-token answer whole in the program's document?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.250"
+        },
+        {
+          "id": "b",
+          "text": "0.766"
+        },
+        {
+          "id": "c",
+          "text": "0.984"
+        },
+        {
+          "id": "d",
+          "text": "1.000"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A 16-token answer is cut at 23.4 percent of the start positions, so 0.766 survive. With O = 16 all of them do."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "With 128-token windows, how many of the 20 real answers were whole in some chunk of the index for O = 0, 32 and 64?",
+      "options": [
+        {
+          "id": "a",
+          "text": "5, 10 and 15"
+        },
+        {
+          "id": "b",
+          "text": "20, 20 and 20"
+        },
+        {
+          "id": "c",
+          "text": "11, 11 and 11"
+        },
+        {
+          "id": "d",
+          "text": "11, 17 and 19"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The index ceiling rose with the overlap: 11 at O = 0 (1.00 times), 17 at O = 32 (1.33 times), 19 at O = 64 (1.98 times). The one answer that no 128-token window holds is the 374-token build order."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What did an overlap of 96 add over an overlap of 64 for W = 128?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nothing: both held 19 answers (4.00 and 2.00 times)"
+        },
+        {
+          "id": "b",
+          "text": "Two more answers whole in the index, since 96 is larger than 64"
+        },
+        {
+          "id": "c",
+          "text": "Four more answers whole in the index, because every window then overlaps three others"
+        },
+        {
+          "id": "d",
+          "text": "It lowered the number of answers held, since the stride became too small"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The answers still unprotected were 374 tokens long, so more overlap bought no further answers."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "For W = 128, what were the whole-answer counts at k = 3 for O = 0, 16, 32 and 64?",
+      "options": [
+        {
+          "id": "a",
+          "text": "10, 12, 14 and 16"
+        },
+        {
+          "id": "b",
+          "text": "8, 10, 12 and 14"
+        },
+        {
+          "id": "c",
+          "text": "10, 9, 10 and 13"
+        },
+        {
+          "id": "d",
+          "text": "13, 13, 13 and 13"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Only the largest overlap raised k = 3, from 10 to 13, for about twice the index. The k = 2 counts were 10, 8, 9 and 10."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why was the gain from overlap in top-k retrieval smaller than the gain in the index?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The embedding model ignores any text that it has already seen once"
+        },
+        {
+          "id": "b",
+          "text": "Overlap lowers the cosine similarity of the correct chunk to its question"
+        },
+        {
+          "id": "c",
+          "text": "Overlap makes the answer span longer in tokens and so harder to hold"
+        },
+        {
+          "id": "d",
+          "text": "Neighbouring chunks share text, rank together and use several of the k slots"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "At O = 64 and k = 3 the retrieved chunks totalled 381 tokens but 327 after joining overlapping ranges, so 54 tokens on average were handed over twice."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which was cheaper for holding 19 of the 20 answers in the index?",
+      "options": [
+        {
+          "id": "a",
+          "text": "W = 128 with O = 64 at 1.98 times"
+        },
+        {
+          "id": "b",
+          "text": "W = 256 with O = 64 at 1.32 times"
+        },
+        {
+          "id": "c",
+          "text": "W = 64 with O = 32 at 1.99 times"
+        },
+        {
+          "id": "d",
+          "text": "W = 128 with O = 96 at 4.00 times"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A larger window reached the same ceiling at two thirds of the cost, provided its vector is not blurred (lesson 06)."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What happens to the chunk id when the id is a hash of the document id and the content hash, and a passage elsewhere in the document is edited?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It changes for every chunk after the edit, because positions shift"
+        },
+        {
+          "id": "b",
+          "text": "It changes for every chunk of the document, since the document hash changed"
+        },
+        {
+          "id": "c",
+          "text": "It stays the same for every chunk whose text is unchanged"
+        },
+        {
+          "id": "d",
+          "text": "It becomes the chunk's position, so the id is no longer content-based"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The id depends on the chunk's own text, so only chunks with changed text get new ids and need new vectors."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "One 12-word sentence was inserted into the second section of ARCHITECTURE.md. How many of the 68 fixed 128-token chunks were unchanged?",
+      "options": [
+        {
+          "id": "a",
+          "text": "None: 0 of 68, since every later window shifted"
+        },
+        {
+          "id": "b",
+          "text": "67, since only the chunk with the edit changes"
+        },
+        {
+          "id": "c",
+          "text": "34, about half, since the edit is near the top"
+        },
+        {
+          "id": "d",
+          "text": "61, since the model reads only 254 tokens of each window"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Every later token moved, so every window changed: 8,697 tokens, 100 percent, had to be embedded again. With an overlap of 32 it was 91 of 91."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "For the same edit, how much did the recursive chunker of 128 tokens and the Markdown chunker of 256 tokens have to re-embed?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 50 percent and 30 percent"
+        },
+        {
+          "id": "b",
+          "text": "100 percent for both"
+        },
+        {
+          "id": "c",
+          "text": "About 3 percent and 2 percent"
+        },
+        {
+          "id": "d",
+          "text": "About 30 percent and 60 percent"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "3 of 88 recursive chunks changed (233 tokens) and 1 of 48 Markdown chunks (179 tokens): the next paragraph or section boundary re-synchronises the cuts."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In the constructed handbook of the second program, one sentence was added to the first section. What did the two chunkers keep?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Fixed windows kept 0 of 15, sections kept 7 of 8"
+        },
+        {
+          "id": "b",
+          "text": "Fixed windows kept 15 of 15, sections kept 0 of 8"
+        },
+        {
+          "id": "c",
+          "text": "Both kept all but one chunk"
+        },
+        {
+          "id": "d",
+          "text": "Both kept nothing"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The insert shifts every later word, so no fixed 40-word window kept its text, while only the first section changed."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What does storing start and end character offsets with each chunk make possible?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A higher cosine similarity between the chunk and the query it answers"
+        },
+        {
+          "id": "b",
+          "text": "A smaller embedding dimension for the stored vector of each chunk"
+        },
+        {
+          "id": "c",
+          "text": "Removal of the need for a content hash when re-indexing a document"
+        },
+        {
+          "id": "d",
+          "text": "A citation (file, lines, commit) that can be checked against the source"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The lesson turned the offsets into docs/<file>#L77-L84@81f0cb9d and checked for 20 of 20 questions that the first line of the answer was inside the cited lines."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "With 12 of 112 chunks in tenant A and a post-filter, how many of the top 5 results reached a user of tenant A on average?",
+      "options": [
+        {
+          "id": "a",
+          "text": "5.00"
+        },
+        {
+          "id": "b",
+          "text": "0.55"
+        },
+        {
+          "id": "c",
+          "text": "2.50"
+        },
+        {
+          "id": "d",
+          "text": "12"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The top 5 of all chunks held 0.55 chunks of A and 4.45 of B. Filtering before the search returns 5. The tenant labels were constructed, one in ten."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "Which metadata did the lesson say belongs in the embedded text, and which in stored fields?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Tenant in the text; heading path as a stored field only"
+        },
+        {
+          "id": "b",
+          "text": "Heading path in the text; tenant, offsets and hash as fields"
+        },
+        {
+          "id": "c",
+          "text": "Everything in the text, so that the vector has the full context"
+        },
+        {
+          "id": "d",
+          "text": "Everything as fields and nothing in the text of the chunk"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The heading path carries meaning the embedding can use. The tenant, commit, offsets and hash would be noise in the vector and are needed as fields to filter, cite and refresh."
+    },
+    {
+      "id": "q18",
+      "type": "multiple",
+      "text": "Which statements are supported by the lesson? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Overlap raised what the index could hold much more than what top-k retrieval returned"
+        },
+        {
+          "id": "b",
+          "text": "A 50 percent overlap clearly improved whole answers at k = 2"
+        },
+        {
+          "id": "c",
+          "text": "An answer of L tokens is guaranteed whole when L is at most O + 1"
+        },
+        {
+          "id": "d",
+          "text": "The post-filter order has no effect on the number of results"
+        }
+      ],
+      "answer": [
+        "a",
+        "c"
+      ],
+      "explanation": "a and c are measured in Steps 1 and 2. At k = 2 the whole counts were 10, 8, 9 and 10, and filtering order changed 5 results to 0.55 for the small tenant."
+    },
+    {
+      "id": "q19",
+      "type": "truefalse",
+      "text": "True or false: the Chroma report that the lesson cites found that reducing overlap lowers IoU, because less text is retrieved.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "False. It reports that reducing overlap improves IoU, because the metric penalises redundant tokens, while for all-MiniLM-L6-v2 a 250-token window with 125 overlap reached the highest recall (82.4 against 77.1 without)."
+    }
+  ]
+}
