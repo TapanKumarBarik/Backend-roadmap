@@ -1,0 +1,515 @@
+{
+  "title": "GenAI Prompting 02: Zero-shot prompting",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/07-prompt-engineering/02-zero-shot-prompting/README.md",
+  "description": "Zero-shot prompting read as label probabilities on a small model: the last-named-label bias, wording sensitivity, null-prior calibration and its over-correction, margin abstention, label tokens and spellings, and the token cost of demonstrations.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does a zero-shot model return at the answer position?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A single label that the model has already decided on internally"
+        },
+        {
+          "id": "b",
+          "text": "A confidence score that the API attaches to the label it returns"
+        },
+        {
+          "id": "c",
+          "text": "A list of the training examples that it used to decide the label"
+        },
+        {
+          "id": "d",
+          "text": "Probabilities over next tokens, with a label picked by a rule"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The label is a decision rule applied to token probabilities. The biases enter in that step."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the lesson's label-order experiment, which label did the raw rule choose most often?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The label named first in the instruction, in all three of the label orders"
+        },
+        {
+          "id": "b",
+          "text": "The label named last (LOGIN 23 of 24 when last, BILLING 20 and 21 when last)"
+        },
+        {
+          "id": "c",
+          "text": "The label whose tickets were the most common ones in the labelled set"
+        },
+        {
+          "id": "d",
+          "text": "The label that came first in alphabetical order in the instruction"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "In all three orders one label took almost every prediction and it was the one named last. Gold was 8, 8, 8."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "The label SHIPPING received how many raw predictions across the three label orders?",
+      "options": [
+        {
+          "id": "a",
+          "text": "None in any order"
+        },
+        {
+          "id": "b",
+          "text": "About a third of them, as it was a third of the tickets"
+        },
+        {
+          "id": "c",
+          "text": "Only when it was named last"
+        },
+        {
+          "id": "d",
+          "text": "Only when it was named first"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "SHIPPING had 0 raw predictions in every order and wording. Its first token is the fragment SH, a candidate explanation the lesson lists to check by renaming the labels."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In the worked example the raw probabilities are (0.10, 0.02, 0.88) and the null prior (0.12, 0.01, 0.87). What does calibration choose and why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "LOGIN, because it still has the largest raw probability after the correction"
+        },
+        {
+          "id": "b",
+          "text": "BILLING, because its prior is the highest of the three labels' priors"
+        },
+        {
+          "id": "c",
+          "text": "SHIPPING, because its ratio to the prior is 2.0 against 1.01 for LOGIN"
+        },
+        {
+          "id": "d",
+          "text": "No label can be chosen, because the margin between the top two is zero"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Ratios are 0.833, 2.0 and 1.011, which normalise to 0.217, 0.520 and 0.263. The ticket raised SHIPPING to twice its prior."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why is the content-free input ('N/A') useful?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It teaches the model the label set before the real ticket arrives"
+        },
+        {
+          "id": "b",
+          "text": "It shows what the prompt alone produces: the bias to divide out"
+        },
+        {
+          "id": "c",
+          "text": "It makes the model answer faster because the prompt is already cached"
+        },
+        {
+          "id": "d",
+          "text": "It resets the model's stored state before the real question is asked"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "With no information in the input, any preference between labels comes from the wording, the order and the label tokens."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "With the saved readouts, raw accuracy was 9 of 24 and calibrated accuracy 12 of 24. What does the calibrated predicted-label histogram show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "8, 8 and 8, the gold counts, so that calibration worked perfectly here"
+        },
+        {
+          "id": "b",
+          "text": "24 LOGIN, which is the same histogram as the raw rule produced"
+        },
+        {
+          "id": "c",
+          "text": "12 BILLING, 12 LOGIN and 0 SHIPPING, a different default from the raw one"
+        },
+        {
+          "id": "d",
+          "text": "20 SHIPPING, 2 BILLING and 2 LOGIN: one default was replaced by another"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A prior of about 0.0 for SHIPPING is divided into a huge boost. The accuracy gain is real but the histogram shows an over-correction."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What happens if the calibration prior is uniform, (1/3, 1/3, 1/3)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The predictions equal the raw ones, since a constant never changes the largest label"
+        },
+        {
+          "id": "b",
+          "text": "Every label gets exactly a third of the predictions, which balances the output"
+        },
+        {
+          "id": "c",
+          "text": "Accuracy rises to the maximum that the labelled set allows for this prompt"
+        },
+        {
+          "id": "d",
+          "text": "The model abstains on every ticket, because the margin is always zero"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Dividing every probability by the same constant and renormalising leaves the ranking unchanged, so it is the identity."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "The five wordings of one question gave scores between 8 and 13 of 24. Which pair of default labels did two of the wordings reach?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Both predicted SHIPPING for most of the tickets in the set"
+        },
+        {
+          "id": "b",
+          "text": "Both predicted OTHER for most of the tickets in the set of 24"
+        },
+        {
+          "id": "c",
+          "text": "'which team' gave BILLING for all 24 and 'classify' gave LOGIN for 21"
+        },
+        {
+          "id": "d",
+          "text": "Both predicted the same single label for exactly 12 of the tickets"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The raw histograms were 3/0/21, 24/0/0, 1/0/23, 23/0/1 and 10/0/14 for BILLING/SHIPPING/LOGIN."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which wording scored best (13 of 24) and what did its predictions look like?",
+      "options": [
+        {
+          "id": "a",
+          "text": "'which team', with all 24 tickets predicted as BILLING by the model"
+        },
+        {
+          "id": "b",
+          "text": "'classify', with 21 tickets predicted as LOGIN and 3 as BILLING"
+        },
+        {
+          "id": "c",
+          "text": "'route', with 23 tickets predicted as BILLING and 1 as LOGIN"
+        },
+        {
+          "id": "d",
+          "text": "'label': 10 BILLING, 0 SHIPPING and 14 LOGIN, using two classes"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The best score also had the least concentrated histogram. The lesson advises preferring prompts that spread predictions across labels over ones that score a ticket or two higher."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does the abstention table say about requiring a calibrated margin of at least 0.4?",
+      "options": [
+        {
+          "id": "a",
+          "text": "All 24 tickets answered, with 100% of the answers right at that margin"
+        },
+        {
+          "id": "b",
+          "text": "9 of 24 answered, 8 right (89%), against 12 of 24 right (50%) for all"
+        },
+        {
+          "id": "c",
+          "text": "9 of 24 answered and 9 right, so a margin of 0.4 gives a perfect result"
+        },
+        {
+          "id": "d",
+          "text": "12 of 24 answered, with 75% of the answered tickets wrong at that margin"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Raising the threshold trades coverage for precision: 14 answered at 0.2 (64% right), 12 at 0.3 (75%), 9 at 0.4 (89%)."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How does BILLING tokenise in Qwen2.5-0.5B-Instruct, and why does it matter for a first-token readout?",
+      "options": [
+        {
+          "id": "a",
+          "text": "As BILL and ING, so the readout looks at the fragment BILL"
+        },
+        {
+          "id": "b",
+          "text": "As one token, so the readout is exact"
+        },
+        {
+          "id": "c",
+          "text": "As three tokens, so the readout multiplies three probabilities"
+        },
+        {
+          "id": "d",
+          "text": "It is not tokenised, because it is upper case"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "BILLING is BILL + ING, SHIPPING is SH + IPPING, LOGIN and OTHER are single tokens."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "For the label 'needs manual review', the per-token probabilities were 0.305, 0.998 and 0.999. What follows?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The whole label has probability about 0.998, the largest per-token value"
+        },
+        {
+          "id": "b",
+          "text": "The label collapses to nearly 0, because the three probabilities multiply"
+        },
+        {
+          "id": "c",
+          "text": "The whole label has probability about 0.304, close to the first token's"
+        },
+        {
+          "id": "d",
+          "text": "The first token is irrelevant, since only the last token decides the label"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "After the first token the rest was nearly certain, so the whole-label probability was 0.3040. The lesson did not see multi-token decay; the first token carried the risk."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "The first-token probabilities of 'Needs' and 'needs' were 0.3606 and 0.3050. What is the lesson?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The upper-case spelling is always the correct one to read for any label"
+        },
+        {
+          "id": "b",
+          "text": "The lower-case spelling is always the correct one to read for any label"
+        },
+        {
+          "id": "c",
+          "text": "Only one of the two spellings is a valid token in the tokenizer"
+        },
+        {
+          "id": "d",
+          "text": "Spellings are different tokens that share one answer's mass: sum the accepted ones"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Reading only the lower-case token would understate the answer by more than half (0.305 of about 0.67)."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "A prompt of 35 tokens gets eight demonstrations of about 17.2 tokens each. How long is it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "52 tokens, which is 17 more"
+        },
+        {
+          "id": "b",
+          "text": "173 tokens, nearly five times the zero-shot length"
+        },
+        {
+          "id": "c",
+          "text": "69 tokens, as with two demonstrations"
+        },
+        {
+          "id": "d",
+          "text": "280 tokens, since each demonstration doubles the prompt"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "35 + 138 = 173 tokens. The measured values were 69, 104 and 173 for 2, 4 and 8 demonstrations."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why does the lesson say zero-shot results are a property of a prompt and a model, not of a task?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because wording and label order moved scores and defaults on the same 24 tickets"
+        },
+        {
+          "id": "b",
+          "text": "Because zero-shot prompting never works at all on classification tasks of any kind"
+        },
+        {
+          "id": "c",
+          "text": "Because the set of tickets was changed between the runs that were compared"
+        },
+        {
+          "id": "d",
+          "text": "Because the model weights were updated between the runs that were compared"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Same model, same tickets, same labels: only the wording or order changed, and the scores and histograms moved."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or false: Zhao et al.'s abstract reports that calibration with a content-free input raised accuracy on this lesson's tickets.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "The paper's gains (up to 30.0% absolute) are on GPT-3 and GPT-2 few-shot prompts. The lesson's own runs, on a small instruct model, show gains of 3 to 5 tickets of 24 in three orders, which are separate results."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "What did the lesson do with the idea that SHIPPING's first token, the fragment SH, explains why it was never chosen?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It proved the cause by renaming the labels to single tokens and rerunning"
+        },
+        {
+          "id": "b",
+          "text": "It rejected the idea outright, because Shipping is a single token"
+        },
+        {
+          "id": "c",
+          "text": "It names it as a candidate cause and leaves the single-token check as an exercise"
+        },
+        {
+          "id": "d",
+          "text": "It ignored the question and attributed the result to the ticket set"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Step 3 shows BILLING as BILL + ING and SHIPPING as SH + IPPING, and says plainly that the single-token spelling was not run."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "What does the lesson recommend when two prompt wordings differ by a ticket or two out of 24?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Always keep the wording with the higher score, since any gain is a gain"
+        },
+        {
+          "id": "b",
+          "text": "Treat it as inside the paraphrase spread and prefer a wording that spreads predictions over labels"
+        },
+        {
+          "id": "c",
+          "text": "Always keep the shorter wording, since it costs fewer tokens per request"
+        },
+        {
+          "id": "d",
+          "text": "Average the two prompts into a single sentence that contains both wordings"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Five paraphrases gave 8 to 13 of 24, so a difference of a ticket or two is within what wording alone moves."
+    },
+    {
+      "id": "q19",
+      "type": "multiple",
+      "text": "Which statements are supported by the lesson? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Instruction tuning removes position biases, so the small model's histograms are an artefact"
+        },
+        {
+          "id": "b",
+          "text": "Checking the predicted-label histogram is needed because calibration can over-correct"
+        },
+        {
+          "id": "c",
+          "text": "The single-token spelling of SHIPPING was run and proved the first-token fragment was the cause"
+        },
+        {
+          "id": "d",
+          "text": "A larger model might show these biases less, which is a prediction to test, not a result"
+        }
+      ],
+      "answer": [
+        "b",
+        "d"
+      ],
+      "explanation": "The lesson shows a 20-SHIPPING histogram after calibration and hedges on larger models. Renaming the labels is an exercise, not a run, so the cause of SHIPPING's absence is a candidate explanation."
+    }
+  ]
+}
