@@ -1,0 +1,535 @@
+{
+  "title": "GenAI Models 10: The Anthropic Claude API",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/06-openai-and-the-model-landscape/10-the-anthropic-claude-api/README.md",
+  "description": "The Messages API contract (version header, required max_tokens, top-level system), the tool loop with tool_result pairing, an OpenAI-to-Messages adapter, stop reasons, errors and retries, prompt caching arithmetic, streaming events and thinking, run against a local stand-in with the real SDK.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which version header did the SDK in the lesson send, and with what value?",
+      "options": [
+        {
+          "id": "a",
+          "text": "x-anthropic-version, with the value 2023-06-01 that has stayed unchanged since the first release"
+        },
+        {
+          "id": "b",
+          "text": "api-version, passed as a query-string parameter on the URL of every request"
+        },
+        {
+          "id": "c",
+          "text": "anthropic-version, with the value 2026-10-21"
+        },
+        {
+          "id": "d",
+          "text": "openai-version, with a value copied across from the OpenAI client by the adapter"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Program 1 printed anthropic-version: 2026-10-21 among the headers the SDK sent. The versioning page lists 2026-10-21 as the latest value."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What happens when you call client.messages.create without max_tokens?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The SDK raises a TypeError before any request is sent"
+        },
+        {
+          "id": "b",
+          "text": "The server fills in the model's maximum and the reply comes back as normal, with no warning"
+        },
+        {
+          "id": "c",
+          "text": "The server returns a 400 and the SDK retries twice before it raises the error to you"
+        },
+        {
+          "id": "d",
+          "text": "The request is sent and the reply is cut at a default of 1,024 tokens by the server"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "max_tokens is a required argument in the SDK signature. Program 1 showed the TypeError and a request count that stayed at 1."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Where does the system prompt go in a Messages request?",
+      "options": [
+        {
+          "id": "a",
+          "text": "As the first entry of messages with the role developer, as in OpenAI requests"
+        },
+        {
+          "id": "b",
+          "text": "In an anthropic-system header, which the server reads before it reads the body"
+        },
+        {
+          "id": "c",
+          "text": "Inside the first tool definition, as the description text of that tool"
+        },
+        {
+          "id": "d",
+          "text": "In the top-level system field of the request body"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The reference describes the top-level system parameter as the way to include a system prompt, and Program 3's adapter moves the developer text there."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How does the Messages API carry a tool's result back to the model?",
+      "options": [
+        {
+          "id": "a",
+          "text": "In a message with the role tool, the same as in OpenAI Chat Completions"
+        },
+        {
+          "id": "b",
+          "text": "As a tool_result block inside a user turn"
+        },
+        {
+          "id": "c",
+          "text": "In an assistant turn after the tool_use block, as an extra text block"
+        },
+        {
+          "id": "d",
+          "text": "In a separate top-level tool_results array placed beside the messages"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "There is no tool role in the lesson's contract. The handle-tool-calls page puts tool_result blocks in a user message, and the stand-in rejected a message with the role tool."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "The model asked for two tools in one turn. How should the results be sent?",
+      "options": [
+        {
+          "id": "a",
+          "text": "In two user messages, one for each call, sent in the order of the ids"
+        },
+        {
+          "id": "b",
+          "text": "In no message at all, because the SDK collects results and fills them in"
+        },
+        {
+          "id": "c",
+          "text": "In one user message holding both tool_result blocks"
+        },
+        {
+          "id": "d",
+          "text": "In one user message for the first call and a further request for the second"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Program 2 and Lab step 2: one user message with one tool_result for each tool_use was accepted; a split into two messages was rejected by the stand-in."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In a user message that holds tool results and some text, where must the text go?",
+      "options": [
+        {
+          "id": "a",
+          "text": "After all of the tool_result blocks"
+        },
+        {
+          "id": "b",
+          "text": "Before them, so that the model reads the question first and the results second"
+        },
+        {
+          "id": "c",
+          "text": "In a separate assistant message placed between the results and the question"
+        },
+        {
+          "id": "d",
+          "text": "Anywhere in the array, because the order of blocks is never checked by the API"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The documentation says tool_result blocks must come first in the content array and any text after them. Program 2 showed text-first rejected and text-last accepted."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A tool fails (the city is unknown). What does the lesson's loop send back?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nothing, so that the model times out and retries the call by itself later"
+        },
+        {
+          "id": "b",
+          "text": "An HTTP 500 status from your own server, which the model reads as the error"
+        },
+        {
+          "id": "c",
+          "text": "A new request with the tool_use block removed from the earlier history"
+        },
+        {
+          "id": "d",
+          "text": "A tool_result with is_error true and a message saying what went wrong"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Program 2's second question: the result carried is_error true and the next turn was a normal end_turn that mentioned the error."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which stop_reason means that the reply was cut by your max_tokens limit?",
+      "options": [
+        {
+          "id": "a",
+          "text": "end_turn, since the model simply stopped producing any further tokens"
+        },
+        {
+          "id": "b",
+          "text": "max_tokens"
+        },
+        {
+          "id": "c",
+          "text": "length, the same word that OpenAI uses for finish_reason in its replies"
+        },
+        {
+          "id": "d",
+          "text": "truncated, with a partial flag that is set in the usage block of the reply"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Program 4's cut off row had stop_reason max_tokens and only 80 of the 200 characters of the scripted answer. The text alone gives no hint."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How is a reply with stop_reason refusal delivered?",
+      "options": [
+        {
+          "id": "a",
+          "text": "As an HTTP 403 error with a permission_error body that names the policy"
+        },
+        {
+          "id": "b",
+          "text": "As an HTTP 400 error with an invalid_request_error body for the prompt"
+        },
+        {
+          "id": "c",
+          "text": "As a normal HTTP 200 response, not as an error"
+        },
+        {
+          "id": "d",
+          "text": "As a dropped connection with no body, which the SDK reports as a timeout"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The stop-reasons page says safety classifiers return refusal as a normal 200 response, not an error. Program 4 handled it as a reply, not an exception."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What should your code do with a stop_reason value it does not recognise?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Log it and handle it safely, because new values can appear"
+        },
+        {
+          "id": "b",
+          "text": "Treat it as end_turn, since every value that is unknown means the answer is complete"
+        },
+        {
+          "id": "c",
+          "text": "Raise an exception and stop the whole process, since an unknown value means corruption"
+        },
+        {
+          "id": "d",
+          "text": "Retry the identical request until a value that the code knows comes back to it"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The versioning page says new enum-like output values can be added within a version. Program 4's last line fails safe instead of treating the reply as a success."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does the lesson say about temperature in API version 2026-10-21?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is allowed, but only between 0 and 1 where it was between 0 and 2 before"
+        },
+        {
+          "id": "b",
+          "text": "It is allowed only on models that are not set to use any form of thinking"
+        },
+        {
+          "id": "c",
+          "text": "It is renamed to sampling_temperature and keeps the same range of values"
+        },
+        {
+          "id": "d",
+          "text": "It is removed: a request that sends it returns a 400"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The versioning page lists temperature, top_p and top_k as removed, with a 400 on every model. The SDK's create() has no such parameters, and Lab step 1 contrasted 2026-10-21 with 2023-06-01."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which way of requesting thinking does the lesson recommend now?",
+      "options": [
+        {
+          "id": "a",
+          "text": "thinking with type enabled and a budget_tokens of at least 1,024 tokens"
+        },
+        {
+          "id": "b",
+          "text": "thinking with type adaptive, plus an effort level"
+        },
+        {
+          "id": "c",
+          "text": "thinking with type always and a budget given as a percentage of max_tokens"
+        },
+        {
+          "id": "d",
+          "text": "A separate model name that ends in -thinking, with no field in the request"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The extended-thinking page marks the budget form as legacy and deprecated, and says Claude 4.7 and later reject it. The adaptive page gives thinking type adaptive and the effort levels."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is the documented rule for budget_tokens in the enabled form?",
+      "options": [
+        {
+          "id": "a",
+          "text": "At most 1,024 and less than half of whatever max_tokens is set to"
+        },
+        {
+          "id": "b",
+          "text": "Any value at all, because max_tokens overrides the budget in every case"
+        },
+        {
+          "id": "c",
+          "text": "At least 1,024 and less than max_tokens"
+        },
+        {
+          "id": "d",
+          "text": "At least equal to max_tokens, so that the final answer is never cut short"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Program 8's stand-in applied this rule: budgets of 512, and 2,000 with max_tokens 1,000, were rejected; 2,000 with max_tokens 4,000 was accepted."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which multipliers does the lesson give for cache writes?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1.25x for a 5-minute write and 2x for a 1-hour write"
+        },
+        {
+          "id": "b",
+          "text": "0.1x for each write and 1.25x for every read that finds the prefix in the cache"
+        },
+        {
+          "id": "c",
+          "text": "2x for a 5-minute write and 1.25x for a 1-hour write, the other way round"
+        },
+        {
+          "id": "d",
+          "text": "The same as ordinary input for both lifetimes, with only the reads discounted"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The caching page gives 1.25x for 5-minute writes, 2x for 1-hour writes and 0.1x for reads on most models (0.05x on some). Program 5 used them."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "With a 5-minute write at 1.25x and reads at 0.1x, from which request does the cache win, if all requests fall inside the lifetime?",
+      "options": [
+        {
+          "id": "a",
+          "text": "From the tenth request, once the cost of the first write is paid back"
+        },
+        {
+          "id": "b",
+          "text": "From the fourth request, because reads are only cheap after three of them"
+        },
+        {
+          "id": "c",
+          "text": "From the third request, which is the same point as for the 1-hour cache"
+        },
+        {
+          "id": "d",
+          "text": "From the second request"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Two requests cost 1.25 + 0.1 = 1.35 units against 2 uncached. The 1-hour write (2x) needs a third request: 2.2 against 3. Lab step 4 printed both."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Ten requests with a 40,000-token prefix arrive 6 minutes apart, with a 5-minute cache. What do they cost at the made-up price?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.0860, the same as when the requests arrive one minute apart"
+        },
+        {
+          "id": "b",
+          "text": "0.5000, which is more than the 0.4000 uncached"
+        },
+        {
+          "id": "c",
+          "text": "0.4000, exactly the same as without a cache, because the cache does nothing"
+        },
+        {
+          "id": "d",
+          "text": "0.1160, the same as the 1-hour cache costs for the same ten requests"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Each request arrives after the lifetime ended, so all ten are writes at 1.25x: 10 x 40,000 x 1.25 = 500,000 units, 0.5000. Uncached is 0.4000 and the 1-hour cache is 0.1160."
+    },
+    {
+      "id": "q17",
+      "type": "multiple",
+      "text": "Which statements about prompt caching are supported by the lesson? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "A cache hit refreshes the lifetime of the cached prefix"
+        },
+        {
+          "id": "b",
+          "text": "A prefix below the model's minimum is processed without caching and without an error"
+        },
+        {
+          "id": "c",
+          "text": "Changing one character of the cached prefix still reads the old entry from the cache"
+        },
+        {
+          "id": "d",
+          "text": "cache_read_input_tokens reports how many tokens were read from the cache"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "d"
+      ],
+      "explanation": "The caching page says each use refreshes the lifetime and that short prompts are processed without caching and return no error; usage reports cache reads. Program 5's third call, with the prefix edited, wrote again instead of reading."
+    },
+    {
+      "id": "q18",
+      "type": "truefalse",
+      "text": "True or false: with the SDK's default settings, a 429 response is retried twice, so the server sees three attempts in all.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "The errors page says the SDK retries up to two times by default, and Program 7 counted three attempts for the 429 and the 529 and one with max_retries set to 0."
+    },
+    {
+      "id": "q19",
+      "type": "truefalse",
+      "text": "True or false: in a streamed tool call, each input_json_delta fragment can be parsed as a complete JSON object when it arrives.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "The deltas are partial JSON strings. Program 6's first ten characters failed to parse, and the page says to join them and parse at the block's stop event or use the SDK helper."
+    },
+    {
+      "id": "q20",
+      "type": "single",
+      "text": "An error event arrives in the middle of a streamed 200 response. What did the SDK do in the lesson's run?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It skipped the event and carried on with the remaining text deltas of the reply"
+        },
+        {
+          "id": "b",
+          "text": "It retried the whole stream at once and joined the two halves of the answer"
+        },
+        {
+          "id": "c",
+          "text": "It ended the iteration with an exception, and did not retry inside the stream"
+        },
+        {
+          "id": "d",
+          "text": "It returned the text received so far as a complete message with end_turn"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Program 6 received 'Hello from ' and then an APIStatusError. The errors page says the SDK does not retry an error in a stream."
+    }
+  ]
+}
