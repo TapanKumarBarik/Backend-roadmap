@@ -746,7 +746,11 @@ Three situations a practitioner meets, with the check to run. None is an inciden
 
 ## Further Reading & Sources
 
-This capstone builds on the lessons of the track and on pages opened for them on 2026-12-26; no new external page was opened for it.
+This capstone builds on the lessons of the track. The external pages below were opened on 2026-12-26 for Lessons 16 and 17, and the stand-in's shapes and error codes follow them; no further page was opened for the capstone.
+
+- [OpenAI: Rate limits](https://developers.openai.com/api/docs/guides/rate-limits) - the `retry-after-ms` header, the 429 error codes (including the credit and spend codes of the no-retry list) and the SDK retry sentences.
+- [Anthropic: Rate limits](https://platform.claude.com/docs/en/api/rate-limits) - the spend-cap 429 with `enforced_spend_limit_reached` and no `retry-after`, and the token bucket statement.
+- [Anthropic: Messages API reference](https://platform.claude.com/docs/en/api/messages) and [OpenAI: Chat Completions](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create) and [Gemini: generateContent](https://aistudio.google.com/api-reference/generate-content) - the three wire shapes behind the adapters in `kit.py`.
 
 - [Lesson 17: Provider Abstraction and Model Routing](../17-provider-abstraction-and-model-routing/README.md) - the adapters, the pairing rules and the breaker, with the reference pages for the three wire formats.
 - [Lesson 16: Pricing, Rate Limits and Quotas](../16-pricing-rate-limits-and-quotas/README.md) - the error classification, the SDK retry behaviour, the budget guard and the provider pages on limits.
