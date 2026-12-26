@@ -1,0 +1,497 @@
+{
+  "title": "GenAI RAG 04: PDFs, Tables and Complex Documents",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/09-retrieval-augmented-generation/04-pdfs-tables-and-complex-documents/README.md",
+  "description": "Check your grasp of PDF extraction: reading order, headers and footers, scanned pages, tables as row sentences, fidelity checks and what a small retrieval test cannot show.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does a PDF store about a page of text?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A tree of headings, paragraphs and tables, as an HTML page does"
+        },
+        {
+          "id": "b",
+          "text": "A list of sentences in reading order, with the page layout kept as metadata"
+        },
+        {
+          "id": "c",
+          "text": "Glyphs drawn at positions, with no notion of paragraphs, columns or tables"
+        },
+        {
+          "id": "d",
+          "text": "The text as a single stream that every extractor reads the same way"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The extractor has to guess reading order and table structure from positions or from the order of the drawing commands, and different extractors guess differently."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "On the handbook page with two columns, what did pdfplumber's default extract_text return?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Line pairs that cross the gutter, such as 'Refund policy Service levels' on one line"
+        },
+        {
+          "id": "b",
+          "text": "The left column and then the right column, with every sentence intact and in order"
+        },
+        {
+          "id": "c",
+          "text": "Only the left column, because the right column has no text layer in the file"
+        },
+        {
+          "id": "d",
+          "text": "An empty string, because the page has two columns and the extractor refuses them"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "pdfplumber groups characters at the same height into one line, so the two columns were interleaved row by row. pypdf and pymupdf kept each column whole."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In twocol_reversed.pdf the right column was drawn first. What did pypdf and pymupdf return?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The two columns interleaved line by line, as pdfplumber does"
+        },
+        {
+          "id": "b",
+          "text": "Only the left column, because it is the one drawn last on the page"
+        },
+        {
+          "id": "c",
+          "text": "An error, because the drawing order of the two columns was unusual for a PDF"
+        },
+        {
+          "id": "d",
+          "text": "The right column first, sentences intact"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "They follow the order of the drawing commands. The sentences are whole and the column order is wrong, which is less harmful than interleaving but still a change."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How does the lesson detect a scanned page?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The extractor raises an exception on every image-only page it is given"
+        },
+        {
+          "id": "b",
+          "text": "Its text layer has 0 characters and the page holds an image, with no error raised"
+        },
+        {
+          "id": "c",
+          "text": "The page has more than one column, so the extractor loses the text"
+        },
+        {
+          "id": "d",
+          "text": "The file is larger than a megabyte, since scans are stored as large pictures"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Step 2 found 0 characters, 1 image and an empty string from pypdf, with no error. The detection is a per-page character count."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "An ingestion job marks a 40-page PDF as ingested although 12 pages were scans. What went wrong?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It treated empty extractions as success and did not report the pages"
+        },
+        {
+          "id": "b",
+          "text": "The embedding model rejected the scans silently and the job did not see it"
+        },
+        {
+          "id": "c",
+          "text": "pypdf cannot open documents with more than 10 pages, so it read only the first ten"
+        },
+        {
+          "id": "d",
+          "text": "The chunker removes every page with fewer than 100 words before embedding"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "An empty string is not an error to the extractor. The job must count characters per page and report or route the empty pages."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why does Program 1 replace digits by # before counting repeated lines?",
+      "options": [
+        {
+          "id": "a",
+          "text": "So that numbers cannot be embedded into the vectors of the remaining text"
+        },
+        {
+          "id": "b",
+          "text": "To remove the page numbers from the body text of every page as well"
+        },
+        {
+          "id": "c",
+          "text": "So that 'Page 1 of 3' and 'Page 2 of 3' count as the same line on every page"
+        },
+        {
+          "id": "d",
+          "text": "Because digits are not allowed in a dictionary key of the counter"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "With the digits normalised, the footer appears on every page and crosses the 60% threshold, so it is removed."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is a risk of removing every line that appears on more than 60% of the pages?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The first page is always removed, because every line on it is counted twice"
+        },
+        {
+          "id": "b",
+          "text": "A heading repeated on every page of a short file is removed"
+        },
+        {
+          "id": "c",
+          "text": "Lines that contain digits can never be removed, whatever the threshold is"
+        },
+        {
+          "id": "d",
+          "text": "The threshold makes the file larger, because the removed lines are stored again"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A fixed threshold fails in both directions, so the result needs a check as well."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why is a table row better indexed as a sentence such as 'Plan = SKU-ENT-2026, Term = 12 months, Fee = 25'?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Sentences are always shorter than table rows, so they cost fewer tokens to embed"
+        },
+        {
+          "id": "b",
+          "text": "Embedding models cannot read cells separated by spaces, only full sentences"
+        },
+        {
+          "id": "c",
+          "text": "The sentence form removes the need for a footnote on any table"
+        },
+        {
+          "id": "d",
+          "text": "The caption and column names stay with the value, so the number keeps its meaning"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Flattened to 'SKU-ENT-2026 12 months 25', the 25 has lost what it measures. The row sentence carries the caption, the column names and the unit."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In Program 2, the plan family 'Enterprise' spans two rows. What does the extractor give for the second row, and what repairs it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "An empty string, repaired by filling down that column"
+        },
+        {
+          "id": "b",
+          "text": "A repeated value in every row, repaired by deleting the duplicates afterwards"
+        },
+        {
+          "id": "c",
+          "text": "The text 'None', repaired by dropping the row and counting it as missing"
+        },
+        {
+          "id": "d",
+          "text": "A merged cell object, repaired by joining the cells with commas"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A merged cell comes out as a value in the first row and an empty string below it. Fill-down restores the family."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "A table continues on the next page without its header. What does the loader of Program 2 do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Drops the rows because they have no header of their own on that page"
+        },
+        {
+          "id": "b",
+          "text": "Indexes them as plain text without any column names, as the extractor gave them"
+        },
+        {
+          "id": "c",
+          "text": "Carries the header of the first page over to the rows that continue on the next page"
+        },
+        {
+          "id": "d",
+          "text": "Asks the language model to guess the header from the rows at answer time"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The rows on the second page are bare names and numbers. The program applies the first page's header to them."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why does Program 2 end with a count check (4 data rows found, 4 expected)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The count is needed to compute the embedding cost of the table before indexing"
+        },
+        {
+          "id": "b",
+          "text": "A row can be dropped silently, and a count notices it cheaply"
+        },
+        {
+          "id": "c",
+          "text": "SQLite requires a row count before an insert of sentences can be made"
+        },
+        {
+          "id": "d",
+          "text": "Tables with fewer than 5 rows cannot be embedded by a sentence model at all"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Page breaks and merged cells can lose rows without an error. Whether the expected count is known depends on the source."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In Step 3, which extractor failed the phrases that cross a line break inside a column of the handbook?",
+      "options": [
+        {
+          "id": "a",
+          "text": "pypdf, because it reads the file in stream order and so mixes the columns"
+        },
+        {
+          "id": "b",
+          "text": "pymupdf, because its plain text mode always sorts by height"
+        },
+        {
+          "id": "c",
+          "text": "All three extractors, since a gutter breaks every library in the same way"
+        },
+        {
+          "id": "d",
+          "text": "pdfplumber's default extract_text, which groups characters by height"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "pdfplumber failed 3 of 5 handbook phrases and all 3 phrases of the reversed file. pypdf and pymupdf passed them all."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "pypdf passed every phrase on the reversed file although it returned the right column first. What does that show about the phrase test?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It checks sentences, not the order of the columns"
+        },
+        {
+          "id": "b",
+          "text": "The test is wrong and should be dropped from the checks of the loader"
+        },
+        {
+          "id": "c",
+          "text": "The reversed file is not really reversed, since pypdf passed all the phrases"
+        },
+        {
+          "id": "d",
+          "text": "pypdf reads the file in reading order after all, whatever the drawing order was"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "To catch column order, add a phrase that spans two consecutive sentences or check the first and last sentence of each page."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Step 4 compared three versions of the handbook text. What did the repaired text do to the answer chunk at rank 1?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It raised it from 2 of 6 to 6 of 6, the largest gain of the three versions"
+        },
+        {
+          "id": "b",
+          "text": "It raised it from 3 of 6 to 5 of 6, which was the largest gain of the run"
+        },
+        {
+          "id": "c",
+          "text": "5 of 6, against 6 of 6 for the pypdf text: no gain on this small test"
+        },
+        {
+          "id": "d",
+          "text": "It lowered it to 0 of 6, because the row chunks pushed out the prose chunks"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The top-3 hit was 6 of 6 for all three. With ten chunks and six questions, one question moves the figure by 17 points."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What did the repairs change in Step 4 that can be counted?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The number of questions fell from 6 to 5, because one question was merged"
+        },
+        {
+          "id": "b",
+          "text": "Chunks with header or footer text fell from 3 and 6 to 0"
+        },
+        {
+          "id": "c",
+          "text": "The embedding model's dimension changed from 384 to 768 for the repaired text"
+        },
+        {
+          "id": "d",
+          "text": "The page count of the PDF changed when the table rows were moved into chunks"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The count of chunks carrying furniture text went from 3 (pypdf) and 6 (pdfplumber) to 0, and the table became three row chunks with caption and column names."
+    },
+    {
+      "id": "q16",
+      "type": "multiple",
+      "text": "Which statements about OCR does the lesson support?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A page with no text layer and an image is a page for OCR or for a report"
+        },
+        {
+          "id": "b",
+          "text": "This lesson ran an OCR engine and measured its accuracy on the scan"
+        },
+        {
+          "id": "c",
+          "text": "pdfplumber's README says it works best on machine-generated PDFs and does not provide OCR"
+        },
+        {
+          "id": "d",
+          "text": "OCR text is lower-trust and the page number should travel with the chunk"
+        }
+      ],
+      "answer": [
+        "a",
+        "c",
+        "d"
+      ],
+      "explanation": "pymupdf4llm warned that its OCR package was missing, so no OCR result was produced and no accuracy is reported."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "Why does the lesson choose an extractor by phrase tests on your own pages and not by reputation?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Libraries change their behaviour every day, so a ranking is out of date at once"
+        },
+        {
+          "id": "b",
+          "text": "One library is always best, but its name has to be found by testing it first"
+        },
+        {
+          "id": "c",
+          "text": "Phrase tests are required by the PDF standard for any conforming extractor"
+        },
+        {
+          "id": "d",
+          "text": "The same library read one file well and another in the wrong order, and another did the opposite"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "pdfplumber was worst on both two-column files here, but its default table finder matched pymupdf. Behaviour depends on the file and the version."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "What is the retrieval test in Step 4 too small to show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Whether the repair helps: ten chunks put the answer in the top 3 anyway"
+        },
+        {
+          "id": "b",
+          "text": "Whether MiniLM can embed sentences of the length that the chunker produced"
+        },
+        {
+          "id": "c",
+          "text": "Whether PDFs can be read at all by any of the three extractors that were tried"
+        },
+        {
+          "id": "d",
+          "text": "Whether the chunk size matters for the number of tokens in the prompt"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A retrieval test needs enough competing chunks, and questions about the furniture or the table, to exercise the repair."
+    }
+  ]
+}
