@@ -377,12 +377,13 @@ def embed(texts):
     return model().encode(texts, normalize_embeddings=True, batch_size=64, show_progress_bar=False)
 
 
-def evaluate(chunks_by_doc, docs, gold, ks=(1, 3, 5), budget=None):
-    """chunks_by_doc: {doc: [(s, e), ...]}. Rank all chunks of all docs for each question.
+def evaluate(chunks_by_doc, docs, gold, ks=(1, 3, 5)):
+    """chunks_by_doc: {doc: [(s, e), ...]}; a chunk may also be (s, e, prefix), and then the text that is embedded
+    and handed on is the prefix (a heading path, say) followed by the source text from s to e. Rank all chunks of all docs for each question.
     Returns dict of metrics. hit: a retrieved chunk overlaps the answer span; whole: one retrieved chunk
     contains the whole span; cover: the union of the retrieved chunks contains the whole span."""
-    flat = [(d, s, e) for d, cs in chunks_by_doc.items() for s, e in cs]
-    texts = [docs[d][s:e] for d, s, e in flat]
+    flat = [(d, c[0], c[1]) for d, cs in chunks_by_doc.items() for c in cs]
+    texts = [(c[2] if len(c) > 2 else "") + docs[d][c[0]:c[1]] for d, cs in chunks_by_doc.items() for c in cs]
     E = embed(texts)
     Q = embed([g["q"] for g in gold])
     S = Q @ E.T
