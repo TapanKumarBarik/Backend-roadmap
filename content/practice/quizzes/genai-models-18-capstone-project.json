@@ -1,0 +1,387 @@
+{
+  "title": "GenAI Models 18: Capstone, a multi-provider AI gateway",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/06-openai-and-the-model-landscape/18-capstone-project/README.md",
+  "description": "Specifying a gateway as tests, the order of a call (filter, budget, try, settle), retry and breaker rules, mutation checks, equivalent mutants, the acceptance gate and what the capstone does not prove.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why does the capstone start from a starter whose tests all fail?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It makes the stand-in respond faster"
+        },
+        {
+          "id": "b",
+          "text": "It shows the tests do not pass by accident"
+        },
+        {
+          "id": "c",
+          "text": "It lets the grader skip reading your code"
+        },
+        {
+          "id": "d",
+          "text": "It is required by the provider's terms of use"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "With complete() raising NotImplementedError, 13 of 13 tests fail; with the reference, 13 of 13 pass. A suite that is green on an empty implementation would prove nothing."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In what order must the gateway handle one call?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Try the entries first, then settle, then filter, then reserve a budget"
+        },
+        {
+          "id": "b",
+          "text": "Reserve a budget first, then try the entries, then filter, then settle"
+        },
+        {
+          "id": "c",
+          "text": "Filter, reserve, try, settle"
+        },
+        {
+          "id": "d",
+          "text": "Settle first, then filter, then try the entries, then reserve a budget"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A request that may not go to a provider must not reserve money on it, and a refusal after the call has been paid for is not a refusal. Settling runs last, and the reservation is released even when the call fails."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why do the tests assert on kit.HITS and not on what the gateway returns?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The stand-in's request counts show what really happened"
+        },
+        {
+          "id": "b",
+          "text": "HITS is faster to read than a return value"
+        },
+        {
+          "id": "c",
+          "text": "The gateway cannot return any information about the calls"
+        },
+        {
+          "id": "d",
+          "text": "Return values are never deterministic in Python"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A gateway can claim to have skipped an entry and still have sent a request. The count of requests the stand-in received is evidence that does not depend on the gateway's own account."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why is sleep injected into the gateway?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Tests see the wait without waiting"
+        },
+        {
+          "id": "b",
+          "text": "Real sleeping is forbidden on Windows by the standard library"
+        },
+        {
+          "id": "c",
+          "text": "The gateway must never wait for a provider, whatever the status code is"
+        },
+        {
+          "id": "d",
+          "text": "The stand-in measures time on its own clock and tells the gateway"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The test passes sleep=self.slept.append, so the gateway does not really sleep, and the test can check that it asked to wait at least the server's 20 ms."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does R4 require when a provider answers a 429 with a spend or credit code?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Retry three times with full jitter between the attempts and then give up"
+        },
+        {
+          "id": "b",
+          "text": "Raise BadRequest and stop all fallback to the other entries"
+        },
+        {
+          "id": "c",
+          "text": "No retry, open the breaker, next entry"
+        },
+        {
+          "id": "d",
+          "text": "Wait for the retry-after header that the response carries and then retry"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A spend limit is not cured by waiting. The test shows entry a receives one request and is then skipped while entry b serves both calls."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does R5 require on a 400?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Raise BadRequest, with no failover"
+        },
+        {
+          "id": "b",
+          "text": "Open the breaker for the entry"
+        },
+        {
+          "id": "c",
+          "text": "Retry on the same entry with a longer wait"
+        },
+        {
+          "id": "d",
+          "text": "Fail over to the next entry at once"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A 400 is a bug in the request. Failing over would hide it behind another provider, so only the one request is made."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What does R2 do past the soft limit of the budget?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Switches to the most expensive entry for quality"
+        },
+        {
+          "id": "b",
+          "text": "Refuses every request"
+        },
+        {
+          "id": "c",
+          "text": "Doubles the retries of the preferred entry"
+        },
+        {
+          "id": "d",
+          "text": "Uses the cheapest eligible entry"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Past the soft limit the candidates are sorted by worst-case cost; past the cap the call is refused with BudgetExceeded and no request is made."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the breaker test with trip_after=2, cool_calls=3 and eight calls to a failing entry, how many requests reach it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2"
+        },
+        {
+          "id": "b",
+          "text": "6"
+        },
+        {
+          "id": "c",
+          "text": "4"
+        },
+        {
+          "id": "d",
+          "text": "8"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Calls 1 and 2 fail and trip it, calls 3 to 5 skip it, calls 6 and 7 try it again and trip it again, call 8 skips it: four requests."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What did the mutation check show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Mutants cannot be run without a real provider"
+        },
+        {
+          "id": "b",
+          "text": "None of the mutants was caught"
+        },
+        {
+          "id": "c",
+          "text": "Only the privacy mutant was caught"
+        },
+        {
+          "id": "d",
+          "text": "All 8 mutants were caught by at least one test"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Each mutant broke one rule (retry of spend limits, failover on 400, no breaker, no privacy filter, no cap, no attempts limit, ignored server wait, no degrading) and the suite went red on each."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "The first 'one attempt too many' mutant survived. What was the correct reading?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The tests were missing and the whole suite had to be deleted and rewritten"
+        },
+        {
+          "id": "b",
+          "text": "It was equivalent: the exit check ended the loop at the same place"
+        },
+        {
+          "id": "c",
+          "text": "Mutation testing cannot find attempt limits in any kind of retry loop"
+        },
+        {
+          "id": "d",
+          "text": "The reference was wrong and had to be rewritten from the specification"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Changing only the loop bound did nothing, because attempt == max_attempts left the loop first. The fix was to change the bound and the check together; a survivor must be read before it is blamed on the suite."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does the acceptance gate add to the unit tests?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A check against the live providers with a real key and a real spend cap"
+        },
+        {
+          "id": "b",
+          "text": "A second copy of the same thirteen tests, run once more on a different day"
+        },
+        {
+          "id": "c",
+          "text": "A simulated day, invariants and an exit code"
+        },
+        {
+          "id": "d",
+          "text": "A measurement of answer quality on a labelled set of reviews"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "It runs 300 requests with entry a down for requests 100 to 199 and a spend event at 250, checks the cap, the ledger and the request bounds, and exits 0 or 1."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In the simulated day, how many requests reached entry a with and without the breaker?",
+      "options": [
+        {
+          "id": "a",
+          "text": "407 with the breaker, 207 without"
+        },
+        {
+          "id": "b",
+          "text": "The same number, since the breaker only changes latency"
+        },
+        {
+          "id": "c",
+          "text": "100 with the breaker, 300 without"
+        },
+        {
+          "id": "d",
+          "text": "207 with the breaker, 407 without"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Without a breaker every call during the outage tries entry a for its attempts before falling over; the breaker skips it after repeated failures."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "With cool_calls raised from 4 to 20, what happened in the lesson's run?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nothing changed"
+        },
+        {
+          "id": "b",
+          "text": "Entry a received fewer requests and served fewer calls"
+        },
+        {
+          "id": "c",
+          "text": "Entry a received more requests and served more calls"
+        },
+        {
+          "id": "d",
+          "text": "The gateway refused all calls"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Entry a received 130 requests (against 207) and served 100 calls (against 105): a longer cool-off wastes fewer requests but delays the return to the preferred entry."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which of these does the capstone explicitly not prove?",
+      "options": [
+        {
+          "id": "a",
+          "text": "That a 400 does not fail over to the next entry in the list"
+        },
+        {
+          "id": "b",
+          "text": "That the ledger rows sum to the spend of the whole simulated day"
+        },
+        {
+          "id": "c",
+          "text": "Concurrency and real providers"
+        },
+        {
+          "id": "d",
+          "text": "That private requests are refused when there is no local entry at all"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The kit has no threaded test and the stand-in is not a provider. Before launch, add a concurrency test and run an acceptance run against each real provider with a separate key that has a hard spend limit."
+    }
+  ]
+}
