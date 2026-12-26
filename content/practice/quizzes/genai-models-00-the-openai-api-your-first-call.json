@@ -1,0 +1,516 @@
+{
+  "title": "GenAI Models 00: The OpenAI API, your first call",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/06-openai-and-the-model-landscape/00-the-openai-api-your-first-call/README.md",
+  "description": "A hosted model as a stateless HTTP endpoint: the request and response parts, finish_reason and null content, which errors to retry (429 has two kinds), jittered backoff, the SDK defaults, X-Client-Request-Id, a cost calculation, and a local stand-in server that follows the documented shape.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does it mean that a hosted chat completions endpoint is stateless?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The server stores the whole conversation under your key and replays it to the model, so you send only the newest message"
+        },
+        {
+          "id": "b",
+          "text": "The model weights are reloaded from disk for every call, which is why each call has a slow start"
+        },
+        {
+          "id": "c",
+          "text": "The server keeps nothing between calls, so every call must carry the messages the model needs"
+        },
+        {
+          "id": "d",
+          "text": "The endpoint refuses a second call on the same key until the first answer has been fully read and acknowledged"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A call is one POST. If the model should know earlier turns, they are in the messages list you send now, which is also why a growing chat costs more per call."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Where does the API key go in a raw HTTP call to the OpenAI API, according to the API reference?",
+      "options": [
+        {
+          "id": "a",
+          "text": "In the `Authorization` header as `Bearer` followed by the key"
+        },
+        {
+          "id": "b",
+          "text": "In the JSON body, as a field next to `model`"
+        },
+        {
+          "id": "c",
+          "text": "In the URL query string, so that proxies can log it for debugging"
+        },
+        {
+          "id": "d",
+          "text": "In `X-Client-Request-Id`, which the server uses to look up the account"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The reference gives `Authorization: Bearer ...`. A key in a URL ends up in logs, and `X-Client-Request-Id` is a client-chosen correlation id, not a credential."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "A call returns status 200 with `finish_reason` set to `length`. What should the client conclude?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The model refused to answer and the text is in `refusal`"
+        },
+        {
+          "id": "b",
+          "text": "The answer stopped at the token cap and may end in mid-sentence"
+        },
+        {
+          "id": "c",
+          "text": "The request was rate limited and must be retried after a pause"
+        },
+        {
+          "id": "d",
+          "text": "The server stopped because the stop sequence appeared in the text"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "In the lesson's case 2 a 4-token cap gave `length` and the text 'Stand-in reply to: What'. A client that ignores `finish_reason` shows that fragment as a finished answer."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A response has `content` equal to null and a filled `refusal`. Which client code is correct?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`text = message['content'].strip()`, because the documentation guarantees that content is always a string on a 200"
+        },
+        {
+          "id": "b",
+          "text": "Retry the call at once, because a null content means the server dropped the text on its way to you"
+        },
+        {
+          "id": "c",
+          "text": "Raise an error and page someone, because a 200 with no text is not a valid response from the API"
+        },
+        {
+          "id": "d",
+          "text": "Read `refusal`, `tool_calls` and `finish_reason` before touching the text, and treat null as empty"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The reference types `content` and `refusal` as string or null. A refusal fills `refusal` and leaves `content` null, and tool calls leave it null as well."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "The client gets HTTP 429 with `error.code` equal to `credit_balance_exhausted`. What should it do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Retry with exponential backoff and jitter up to five times, since 429 always means that you are sending too many requests"
+        },
+        {
+          "id": "b",
+          "text": "Stop retrying and alert a person, since waiting does not refill a balance"
+        },
+        {
+          "id": "c",
+          "text": "Retry once immediately, and if that fails too then switch to a smaller and cheaper model"
+        },
+        {
+          "id": "d",
+          "text": "Treat it like a 503 overload and wait for the delay in `Retry-After-Ms` before the next attempt"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "429 is one status for two kinds of problem. Rate limits and `slow_down` need a pause. The balance and spend-limit codes need a human. Case 9 of the lesson returns after one attempt and zero waits."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which of these statuses should a client NOT retry with the same request and key?",
+      "options": [
+        {
+          "id": "a",
+          "text": "429 whose code is a plain rate limit"
+        },
+        {
+          "id": "b",
+          "text": "500 returned by the provider"
+        },
+        {
+          "id": "c",
+          "text": "503 with `server_is_overloaded`"
+        },
+        {
+          "id": "d",
+          "text": "401 for a revoked key"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A 401 says the credentials are wrong, so the same call fails again. 429 for rate, 500 and 503 are the provider-side or pacing problems where a retry can work."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "For a 503 `server_is_overloaded`, in what order does the error-codes page say to look for a delay?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`Retry-After-Ms`, then `Retry-After`, then backoff with jitter"
+        },
+        {
+          "id": "b",
+          "text": "`Retry-After`, then `Retry-After-Ms`, then retry immediately once both are missing or invalid"
+        },
+        {
+          "id": "c",
+          "text": "Exponential backoff with jitter first, and use the two headers only to shorten that computed delay"
+        },
+        {
+          "id": "d",
+          "text": "`x-request-id`, then `openai-processing-ms`, then a fixed 1 second delay"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The page says to wait for `Retry-After-Ms`, else use `Retry-After` (seconds or an HTTP date), else back off with jitter, and to stop on `x-should-retry: false`."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the lesson's simulation, 48 clients fail at the same instant. What did fixed 1 s delays and uniform 0 to 1 s jitter give for the busiest 100 ms window?",
+      "options": [
+        {
+          "id": "a",
+          "text": "9 requests with the fixed delay and 48 with jitter"
+        },
+        {
+          "id": "b",
+          "text": "24 requests for both, since the average delay is the same"
+        },
+        {
+          "id": "c",
+          "text": "48 requests with the fixed delay and 9 at most with jitter"
+        },
+        {
+          "id": "d",
+          "text": "1 request for both, because retries are queued by the server"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Fixed delays make clients that failed together retry together. The jittered run spread the 48 retries so that no 100 ms window held more than 9 (one seed, an illustration of the shape)."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is `X-Client-Request-Id` for, according to the overview page?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Deduplicating retries, so that a second call with the same value returns the result of the first one"
+        },
+        {
+          "id": "b",
+          "text": "Authenticating the client in place of the Bearer key when the key is missing from the request"
+        },
+        {
+          "id": "c",
+          "text": "Letting support find a request when a timeout hid `x-request-id`"
+        },
+        {
+          "id": "d",
+          "text": "Choosing which data centre and which model replica handles the call"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "It is client-supplied, ASCII, at most 512 characters, and logged for chat completions, embeddings and responses. It is a correlation id and not an idempotency key."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which statement about the official `openai` Python SDK defaults is supported by the source read in the lesson (version 3.76.1)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It never retries on its own, so every 429 raises an exception at once and the caller must loop"
+        },
+        {
+          "id": "b",
+          "text": "It retries 408, 409, 429 and 5xx up to 2 times, with a doubling delay from 0.5 s"
+        },
+        {
+          "id": "c",
+          "text": "It retries every status code including 401 and 403, up to 10 times, with a fixed 1 second delay"
+        },
+        {
+          "id": "d",
+          "text": "It retries only on network errors such as a dropped connection, never on a response that carries a status code"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "`DEFAULT_MAX_RETRIES` is 2, the delay starts at 0.5 s and doubles to a cap of 8 s, reduced by a random 0 to 25%, and a `Retry-After` of up to two minutes is honoured."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "The SDK's default read timeout is 600 seconds. What does the lesson advise for a request a user is waiting on?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Keep it as it is, since a long timeout avoids false failures on slow answers"
+        },
+        {
+          "id": "b",
+          "text": "Add your own retry loop on top of the SDK and leave its retries on, for more safety"
+        },
+        {
+          "id": "c",
+          "text": "Set the timeout to zero so that the call returns at once"
+        },
+        {
+          "id": "d",
+          "text": "Set your own shorter timeout and keep one retry loop with a deadline"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The error-codes page says to use one retry loop with a deadline and to disable SDK retries if your application handles retries. Two loops multiply the attempts."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "With the lesson's made-up prices (2.00 and 8.00 dollars per million input and output tokens), what does a call with 700 input tokens and 90 output tokens cost?",
+      "options": [
+        {
+          "id": "a",
+          "text": "$0.00072"
+        },
+        {
+          "id": "b",
+          "text": "$0.00212"
+        },
+        {
+          "id": "c",
+          "text": "$0.00140"
+        },
+        {
+          "id": "d",
+          "text": "$0.00700"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "700 x 2.00 / 1,000,000 = 0.00140 and 90 x 8.00 / 1,000,000 = 0.00072, together 0.00212. At 50,000 calls a day that is the $106.00 of the worked example."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In the worked example, the input became five times larger and the daily cost went from $50.00 to $106.00. Why did it not rise fivefold?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Long inputs are discounted automatically by the provider once they pass a size threshold"
+        },
+        {
+          "id": "b",
+          "text": "The history is compressed on the server before it is billed, so repeated text costs less"
+        },
+        {
+          "id": "c",
+          "text": "The output side did not grow, and it was a large part of the cost"
+        },
+        {
+          "id": "d",
+          "text": "The calls were retried less often when the input was larger, which lowered the total"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Input and output are priced separately. 140 tokens in and 90 out cost $0.001000, with the output the larger share. A fivefold input raised only the input part. The made-up table is not a real price."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "A call to a reasoning model fails with a 400 whose `error.param` is `max_tokens`. What is the most likely fix?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Retry with backoff, since a 400 is a transient overload of the provider"
+        },
+        {
+          "id": "b",
+          "text": "Send `max_completion_tokens` instead, since `max_tokens` is deprecated"
+        },
+        {
+          "id": "c",
+          "text": "Switch the Authorization header to an organization-scoped key and send the same body"
+        },
+        {
+          "id": "d",
+          "text": "Add an `X-Client-Request-Id` header so that the server accepts the request"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The chat reference says `max_tokens` is deprecated and reasoning models reject it. `max_completion_tokens` covers visible output and reasoning tokens."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why does the lesson run its examples against a local stand-in server?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because the real API cannot be called from Python without a paid enterprise contract"
+        },
+        {
+          "id": "b",
+          "text": "Because a stand-in is more accurate than the real service when you test how good a model is"
+        },
+        {
+          "id": "c",
+          "text": "Because the SDK refuses to run unless its `base_url` points at a server on localhost"
+        },
+        {
+          "id": "d",
+          "text": "Because no key is used, and a stand-in tests how a client handles each field and error"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The stand-in follows the documented shape. It tests your handling of fields, errors and retries and says nothing about how good a real model's answers are."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "A key was committed to a public repository. Which first step does the overview page support?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Rewrite the git history first, and revoke the key only once the public history is clean"
+        },
+        {
+          "id": "b",
+          "text": "Revoke the key at once, since revocations usually take effect within seconds"
+        },
+        {
+          "id": "c",
+          "text": "Wait 15 minutes to see whether anyone uses the key before you revoke it"
+        },
+        {
+          "id": "d",
+          "text": "Move the key into an environment variable and keep using the same key"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The page gives both numbers. Revoking comes first and cleaning the history second, because anyone who copied the key still has it. An environment variable keeps a key out of the repository, not out of a process listing."
+    },
+    {
+      "id": "q17",
+      "type": "multiple",
+      "text": "Which fields should a client check on a 200 response before showing the text to a user? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "`choices[0].finish_reason`"
+        },
+        {
+          "id": "b",
+          "text": "`choices[0].message.refusal`"
+        },
+        {
+          "id": "c",
+          "text": "`choices[0].message.tool_calls`"
+        },
+        {
+          "id": "d",
+          "text": "`openai-version` in the response headers"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "c"
+      ],
+      "explanation": "A cut answer (`length`), a refusal and a tool call all leave the text missing or incomplete. The `openai-version` header names the REST version and says nothing about the content."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "The system message 'Answer in one line.' has 4 words. In the lesson's run, how many `o200k_base` tokens did it have, and what does that show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "4 tokens, which shows that one word is always exactly one token"
+        },
+        {
+          "id": "b",
+          "text": "12 tokens, which shows that every system message is expanded with hidden text before counting"
+        },
+        {
+          "id": "c",
+          "text": "0 tokens, since system messages are not billed and not counted"
+        },
+        {
+          "id": "d",
+          "text": "5 tokens: a word count is a rough guide, and the billed number is the server's `usage`"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The system message had 5 tokens and the user message 7 tokens for 7 words. A word count differs from a tokenizer count, more so for code, numbers or other languages."
+    },
+    {
+      "id": "q19",
+      "type": "truefalse",
+      "text": "True or false: a 200 status means the answer is correct and complete.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "A 200 means the request worked. `finish_reason`, null content and the quality of the text are separate questions."
+    }
+  ]
+}
