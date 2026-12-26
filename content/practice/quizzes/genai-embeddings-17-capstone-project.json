@@ -1,0 +1,441 @@
+{
+  "title": "GenAI Embeddings 17: Capstone project",
+  "topic": "genai",
+  "difficulty": "advanced",
+  "module": "genai/08-embeddings-and-vector-databases/17-capstone-project/README.md",
+  "description": "A multi-tenant hybrid search service with a planner, RRF and a router, and an acceptance gate measured on three runs: the first design, a wider search and a naive post-filter.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why does the capstone write its acceptance gate before tuning the service?",
+      "options": [
+        {
+          "id": "a",
+          "text": "So the rules are requirements, not tuned to pass"
+        },
+        {
+          "id": "b",
+          "text": "So the gate can pick the index parameters automatically from the data"
+        },
+        {
+          "id": "c",
+          "text": "So the service never needs to be measured again after the first run"
+        },
+        {
+          "id": "d",
+          "text": "So the harness can run faster than the service it measures"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A gate whose rules move until the design passes is not a gate. The typos floor of 0.40 was fixed before the run and the design that missed it was changed instead."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which tenants did the planner send to the exact scan, with a threshold of 5,000 records?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The three biggest tenants, with more than 5,000 records each, whose graph walk is cheaper"
+        },
+        {
+          "id": "b",
+          "text": "Only the single smallest tenant, with 102 records, and no other tenant at all"
+        },
+        {
+          "id": "c",
+          "text": "Every tenant, since an exact scan is the only exact method available to the planner"
+        },
+        {
+          "id": "d",
+          "text": "The ten tenants of 4,953 records or fewer"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Tenant sizes were 15,131, 10,208, 7,440, then 4,953 and smaller: the first three used the filtered graph and the other ten exact scans."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "For a tenant with 15% of the records, the planner widens the graph walk to about efSearch 430. What is the rule?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A fixed efSearch of 430 for every tenant above the exact threshold, whatever its size"
+        },
+        {
+          "id": "b",
+          "text": "efSearch equals 100 times the tenant's share of the corpus, rounded up"
+        },
+        {
+          "id": "c",
+          "text": "efSearch = 64 / share, at least the pool of 100 and at most 2,560"
+        },
+        {
+          "id": "d",
+          "text": "efSearch equal to the tenant's number of records divided by 17, rounded down"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "At a share of 0.149, 64 / 0.149 = 430. Narrower filters get a wider walk, following Lesson 16's finding that in-graph recall needs a wider search as the filter narrows."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In the first run with efSearch 64, which gate check failed and what was the measured value?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Worst tenant recall, 0.711 against a floor of 0.95"
+        },
+        {
+          "id": "b",
+          "text": "Typos hit@10, 0.383 against a floor of 0.40"
+        },
+        {
+          "id": "c",
+          "text": "Clean title hit@1, 0.787 against a floor of 0.97"
+        },
+        {
+          "id": "d",
+          "text": "Tenant isolation, with one record of another tenant returned"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Seven of eight checks passed. The dense leg's recall on typo queries was lower at efSearch 64 than for exact search (0.343 against 0.400 in the top 10)."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What was the right response to the failed typos check?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Lower the floor to 0.35 so that the check passes at once"
+        },
+        {
+          "id": "b",
+          "text": "Remove typo queries from the evaluation set as unrepresentative"
+        },
+        {
+          "id": "c",
+          "text": "Widen the dense search to efSearch 256 and run the gate again"
+        },
+        {
+          "id": "d",
+          "text": "Replace RRF with weighted fusion without measuring the change"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The service's typos hit@10 went from 0.383 to 0.420 and the gate passed. Lowering the floor would have changed the report and not the service."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "The worst tenant's recall was 0.982 at both efSearch 64 and efSearch 256. Why did it not change?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Tenant queries use the planner's path, not --ef"
+        },
+        {
+          "id": "b",
+          "text": "The tenant map is rebuilt for every run, so the numbers repeat themselves"
+        },
+        {
+          "id": "c",
+          "text": "efSearch has no effect on any query that the harness runs"
+        },
+        {
+          "id": "d",
+          "text": "The harness always measures the same single tenant in both runs"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The --ef setting applies to unfiltered queries. Per tenant, small ones are scanned exactly and large ones use a width derived from the share."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "On the rare-word queries, what did plain RRF and the service with its router give for hit@1 at efSearch 256?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.210 for plain RRF and 1.000 with the router"
+        },
+        {
+          "id": "b",
+          "text": "1.000 for both, since both fuse the same two lists"
+        },
+        {
+          "id": "c",
+          "text": "0.037 for plain RRF and 0.210 with the router"
+        },
+        {
+          "id": "d",
+          "text": "1.000 for plain RRF and 0.210 with the router"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Plain RRF ties the unique keyword match with the top dense hit; the router puts a keyword hit on a word found in at most 5 records first."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the naive run, tenant isolation passed with 0 violations while the worst tenant's recall was 0.003. What does this show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "That the isolation check is broken and cannot detect a leak of any kind at all"
+        },
+        {
+          "id": "b",
+          "text": "A post-filter can be isolated and return almost nothing"
+        },
+        {
+          "id": "c",
+          "text": "That isolation and recall always move in the same direction, so one check is enough"
+        },
+        {
+          "id": "d",
+          "text": "That the naive service had no tenant filter of any kind, so it returned every tenant"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A post-filter drops other tenants' records, so it never leaks, but it often returns nothing. Isolation is a hard zero; recall per tenant needs its own check."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Five checks failed in the naive run. What did a recall of 0.752 against exact search correspond to?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The naive service's choice of the keyword leg alone for every query it was given"
+        },
+        {
+          "id": "b",
+          "text": "A widened walk of efSearch 2,560 on a tiny tenant of 102 records in the corpus"
+        },
+        {
+          "id": "c",
+          "text": "A walk with efSearch 10, measured at 0.752 in Lesson 13"
+        },
+        {
+          "id": "d",
+          "text": "The loss from the router sending the queries to keyword search every time"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The naive mode used efSearch 10, and Lesson 13's recall for this graph at efSearch 10 was 0.752."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Where did nearly all of the service's latency go, according to the leg timings?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The HNSW search, at 44 ms median"
+        },
+        {
+          "id": "b",
+          "text": "Fusion of the lists, whose cost grows with the pool size"
+        },
+        {
+          "id": "c",
+          "text": "The exact scan of tenants, at 44 ms median"
+        },
+        {
+          "id": "d",
+          "text": "BM25 scoring: 44.45 ms median, against 0.84 ms for HNSW"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "rank_bm25 scores every document for each query word. The dense search took 0.84 ms and an exact 5,000-vector scan 1.80 ms."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does the lesson conclude about the p95 bound of the gate?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It describes this implementation, so replace the keyword leg first"
+        },
+        {
+          "id": "b",
+          "text": "It is a universal limit that any production search service must meet"
+        },
+        {
+          "id": "c",
+          "text": "It is meaningless because latency cannot be measured on a shared machine"
+        },
+        {
+          "id": "d",
+          "text": "It proves that BM25 is unsuitable for any search service"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The cost belongs to a package that scans all documents, not to keyword search as such, and the numbers are single runs on a shared machine."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why does the harness measure recall for every tenant separately instead of overall?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because tenants have different embedding models in the corpus"
+        },
+        {
+          "id": "b",
+          "text": "An average hides one tenant that regressed"
+        },
+        {
+          "id": "c",
+          "text": "Because per-tenant recall is much faster to compute than overall recall is"
+        },
+        {
+          "id": "d",
+          "text": "Because the exact scan is only defined for a single tenant at a time"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "In the constructed run B, overall recall stayed 0.968 while one tenant fell to 0.711 and the gate failed on the worst-tenant line."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is the plan for a tenant of 5,001 records, and what changes for one of 4,999?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Exact scan for 5,001 and graph walk for 4,999, since larger tenants are scanned exactly"
+        },
+        {
+          "id": "b",
+          "text": "Graph walk at efSearch 639 for 5,001; exact scan for 4,999"
+        },
+        {
+          "id": "c",
+          "text": "Both are exact scans because they are within one share point of each other"
+        },
+        {
+          "id": "d",
+          "text": "Both use the graph with efSearch 100 because the pool is 100"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The threshold is a step: 4,999 is at most 5,000 and is scanned exactly; 5,001 goes to the filtered graph at 64 / 0.10002, which is 639."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does the capstone's hybrid design buy, according to the three query classes?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The best score on all three classes of query at once, in every run"
+        },
+        {
+          "id": "b",
+          "text": "The best score on typos, at the expense of clean titles"
+        },
+        {
+          "id": "c",
+          "text": "A big gain on clean titles, where dense and keyword differ the most of all"
+        },
+        {
+          "id": "d",
+          "text": "Adequate on every class: rare 1.000, titles 0.977, typos 0.210"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Keyword was best on rare words, keyword and RRF on clean titles (0.980), dense and RRF on typos (0.220 to 0.227): the service is never the worst."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which statement about the capstone's synthetic tenants is true?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They are real customers, so isolation was tested on real data from the corpus"
+        },
+        {
+          "id": "b",
+          "text": "Random skewed weights, so the filter is unrelated to the text"
+        },
+        {
+          "id": "c",
+          "text": "They follow the category of each record, so the filters are topical"
+        },
+        {
+          "id": "d",
+          "text": "There is only one tenant, and the others are copies of it"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The corpus has categories but no tenants, so 13 tenants were assigned randomly (15,131 down to 102 records). That is the easy case for a filter, and the lesson says so."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which of these does the lesson say the gate does NOT test?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Recall against exact search for each tenant of the corpus"
+        },
+        {
+          "id": "b",
+          "text": "Whether any answer contains a record of another tenant"
+        },
+        {
+          "id": "c",
+          "text": "Human relevance judgements, updates, deletions and concurrent load"
+        },
+        {
+          "id": "d",
+          "text": "Whether a record can be found by its own vector"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The gate's ground truth is exact nearest neighbours or the record a query was made from; human relevance, updates and load are listed as not measured."
+    }
+  ]
+}
