@@ -1,6 +1,286 @@
 {
   "corrections": [
     {
+      "date": "2026-12-26",
+      "page": "genai/06-openai-and-the-model-landscape",
+      "title": "Track 06: OpenAI & the Model Landscape",
+      "wrong": "Lessons in this track carried a \"Production War Story\" or \"Post-Mortem\" section: an outage or loss with a severity level, a duration, a cost and percentages. These incidents were written for the lesson and did not happen; the track's lessons were presented as if they were drawn from production.",
+      "changed": "Every lesson of the track was rebuilt. Each incident is replaced by a worked example that says it is constructed, or by measurements from a real run, and every printed output comes from a run. The old Go, TypeScript and C# copies of the code were removed. No paid or keyed API was called: provider behaviour is taken from the documentation pages that were opened, and code is run against a local stand-in or a small local model, and labelled as such. Claims that could not be checked were removed."
+    },
+    {
+      "date": "2026-12-26",
+      "page": "genai/07-prompt-engineering",
+      "title": "Track 07: Prompt Engineering",
+      "wrong": "Lessons in this track carried a \"Production War Story\" or \"Post-Mortem\" section: an outage or loss with a severity level, a duration, a cost and percentages. These incidents were written for the lesson and did not happen; the track's lessons were presented as if they were drawn from production.",
+      "changed": "Every lesson of the track was rebuilt. Each incident is replaced by a worked example that says it is constructed, or by measurements from a real run, and every printed output comes from a run. The old Go, TypeScript and C# copies of the code were removed. No paid or keyed API was called: provider behaviour is taken from the documentation pages that were opened, and code is run against a local stand-in or a small local model, and labelled as such. Claims that could not be checked were removed."
+    },
+    {
+      "date": "2026-12-26",
+      "page": "genai/08-embeddings-and-vector-databases",
+      "title": "Track 08: Embeddings & Vector Databases",
+      "wrong": "Lessons in this track carried a \"Production War Story\" or \"Post-Mortem\" section: an outage or loss with a severity level, a duration, a cost and percentages. These incidents were written for the lesson and did not happen; the track's lessons were presented as if they were drawn from production.",
+      "changed": "Every lesson of the track was rebuilt. Each incident is replaced by a worked example that says it is constructed, or by measurements from a real run, and every printed output comes from a run. The old Go, TypeScript and C# copies of the code were removed. No paid or keyed API was called: provider behaviour is taken from the documentation pages that were opened, and code is run against a local stand-in or a small local model, and labelled as such. Claims that could not be checked were removed."
+    },
+    {
+      "date": "2026-12-26",
+      "page": "genai/09-retrieval-augmented-generation",
+      "title": "Track 09: Retrieval-Augmented Generation",
+      "wrong": "Lessons in this track carried a \"Production War Story\" or \"Post-Mortem\" section: an outage or loss with a severity level, a duration, a cost and percentages. These incidents were written for the lesson and did not happen; the track's lessons were presented as if they were drawn from production.",
+      "changed": "Every lesson of the track was rebuilt. Each incident is replaced by a worked example that says it is constructed, or by measurements from a real run, and every printed output comes from a run. The old Go, TypeScript and C# copies of the code were removed. No paid or keyed API was called: provider behaviour is taken from the documentation pages that were opened, and code is run against a local stand-in or a small local model, and labelled as such. Claims that could not be checked were removed."
+    },
+    {
+      "date": "2026-12-26",
+      "page": "genai/06-openai-and-the-model-landscape/00-the-openai-api-your-first-call",
+      "title": "The OpenAI API: Your First Call",
+      "wrong": "The lesson called the X-Client-Request-Id header an idempotency UUID, named insufficient_quota as the 429 error code, gave a \"Tier 4, 10k RPM\" limit and described a client-side sk- key-prefix rule. The documentation describes the header as a correlation id (ASCII, at most 512 characters, logged for support), lists credit_balance_exhausted and spend and usage limit codes among the 429 errors, and gives none of the other two.",
+      "changed": "The header is described as a correlation id, the error codes are the ones in the error-codes page, and the invented tier figure and the key-prefix rule are removed."
+    },
+    {
+      "date": "2026-12-26",
+      "page": "genai/06-openai-and-the-model-landscape/01-chat-completions-deep-dive",
+      "title": "Chat Completions Deep Dive",
+      "wrong": "The \"expected wire output\" counts in the lesson were typed, not run, and the context_length_exceeded error was named without a source.",
+      "changed": "Every printed output is pasted from a run, and the unverified error name is removed."
+    },
+    {
+      "date": "2026-12-26",
+      "page": "genai/06-openai-and-the-model-landscape/02-the-responses-api-and-statefulness",
+      "title": "The Responses API and Statefulness",
+      "wrong": "The lesson said Chat Completions flattens or hides reasoning, named 404 codes (response_not_found, invalid_previous_response_id) and a conv_ id prefix, and said responses expire after 30 days. None of the first three was on the pages that were read, and the SDK says responses are stored for at least 30 days by default.",
+      "changed": "The lesson states storage as \"30 days by default\" and drops the claims it could not source."
+    },
+    {
+      "date": "2026-12-26",
+      "page": "genai/06-openai-and-the-model-landscape/04-model-families-and-generations",
+      "title": "Model Families and Generations",
+      "wrong": "The lesson typed shutdown_date as an integer Unix timestamp (the reference and the SDK type it as an optional string), said a 404 \"model not found\" confirms a model is retired (the deprecations page says model_not_found alone does not), and claimed the weights of a pinned snapshot are strictly immutable under SLAs (no source). Its model registry was out of date: on 2026-12-26 the deprecations page lists gpt-4o-2024-08-06 and gpt-4o-mini-2024-07-18 as shut down on 2027-01-14 and o3-mini-2025-01-31 on 2026-10-23. A price and context table and a \"104 models\" output were also unsourced.",
+      "changed": "The lesson uses the documented field types, hedges the 404 claim, drops the immutability and price claims, and reads the deprecation dates from the page with the date it was read."
+    },
+    {
+      "date": "2026-12-26",
+      "page": "genai/06-openai-and-the-model-landscape/05-reasoning-models-and-test-time-compute",
+      "title": "Reasoning Models and Test-Time Compute",
+      "wrong": "The lesson said temperature and top_p are fixed to 1.0 and penalties to 0.0 on reasoning models, with an invented rationale, and said Cobbe et al. 2021 shows verifier exploitation. Neither is in the pages and paper abstract that were opened; the guide only warns that some sampling fields can cause 400 errors.",
+      "changed": "The sampling claim is removed, the verifier point is labelled an untested risk, and the token-limit parameters are described from the SDK."
+    },
+    {
+      "date": "2026-12-26",
+      "page": "genai/06-openai-and-the-model-landscape/06-function-calling-basics",
+      "title": "Module 06: Function Calling Basics",
+      "wrong": "The lesson called Anthropic's schema handling \"prompt-enforced\" (Anthropic has strict: true on tools), quoted a specific OpenAI 400 error text it could not source, and named OWASP \"LLM07 Insecure Plugin Design\", which is the 2023 name; in the 2025 list LLM07 is System Prompt Leakage and the relevant entries are LLM01, LLM06 and LLM10.",
+      "changed": "The comparison with Anthropic is corrected, the unsourced error text is removed, and the OWASP entries are cited from the 2025 list."
+    },
+    {
+      "date": "2026-12-26",
+      "page": "genai/06-openai-and-the-model-landscape/07-structured-outputs-and-json-schema",
+      "title": "Module 07: Structured Outputs and JSON Schema",
+      "wrong": "The lesson said Tier 1 is \"about 85% reliable\", that JSON mode needs the literal word JSON in the prompt, that schemas use grammar-based logit masking cached across the cluster (with 3,200 ms and 350 ms figures), and that adherence is 100%. The API reference says only that a system or user message must instruct the model to produce JSON, and the guide says only that the first request with a schema has extra latency. The mechanism and the figures had no source.",
+      "changed": "The reliability and latency figures and the mechanism are removed, the JSON-mode requirement is stated as the reference words it, and \"100%\" is replaced by the caveats (refusals, truncation, content validity)."
+    },
+    {
+      "date": "2026-12-26",
+      "page": "genai/06-openai-and-the-model-landscape/08-the-embeddings-api",
+      "title": "Module 08: The Embeddings API",
+      "wrong": "The lesson called the 300,000-token request limit undocumented (the documentation gives 1 to 2,048 inputs, 8,192 tokens per input and 300,000 tokens per request), said base64 output is \"70% smaller and 40x faster\", and made claims about truncated-vector norms (0.35 to 0.50) and cross-model accuracy collapsing to zero. The size and speed ratios and the norm claims had no source.",
+      "changed": "The limits are quoted from the documentation, the base64 saving is measured on random vectors (2.6 to 4.2 times under two stated JSON writers), and the unsupported claims are removed."
+    },
+    {
+      "date": "2026-12-26",
+      "page": "genai/06-openai-and-the-model-landscape/09-vision-and-audio-inputs",
+      "title": "Module 09: Vision and Audio Inputs",
+      "wrong": "The lesson said a 2048x1024 image is 4 tiles and 765 tokens (the guide gives 6 tiles and 1,105 tokens; 765 is the 1024x1024 case), a 20 MB request payload limit (the guide gives 512 MB per request and 1,500 images), and 12.5 audio tokens per second (the guide gives about 600 context tokens and 1,200 priced tokens per minute). It also applied tile-based figures to every model and named outdated audio models: the speech-to-text page now lists gpt-transcribe and says whisper-1 is deprecated, with a shutdown date of 2027-02-26.",
+      "changed": "The token arithmetic and limits follow the guide, the tile figures are marked as applying to tile-based models only, and the audio models are the ones the page lists."
+    },
+    {
+      "date": "2026-12-26",
+      "page": "genai/06-openai-and-the-model-landscape/10-the-anthropic-claude-api",
+      "title": "Module 10: The Anthropic Claude API",
+      "wrong": "The lesson was out of date against the documentation read on 2026-12-26. It used anthropic-version 2023-06-01 (the docs and SDK 2.25.0 use 2026-10-21), called x-api-key the primary credential (Authorization: Bearer is primary and x-api-key a legacy fallback), said a role: system message is never allowed, used temperature, top_p and top_k (removed in 2026-10-21; a request that sends them returns 400), used thinking {type: enabled, budget_tokens} (deprecated; the current form is {type: adaptive} with an effort level), and gave a \"90% discount\" for cache reads (reads cost 0.1x or 0.05x; writes 1.25x for 5 minutes and 2x for 1 hour). The error messages it quoted were invented.",
+      "changed": "The lesson follows the current documentation and SDK, with the date it was read, and runs the real SDK against a local stand-in whose output is labelled as such."
+    },
+    {
+      "date": "2026-12-26",
+      "page": "genai/06-openai-and-the-model-landscape/11-the-google-gemini-api",
+      "title": "Module 11: The Google Gemini API",
+      "wrong": "The lesson gave Gemini 1.5 Pro a context of 2,097,152 tokens with \"near-100% needle retrieval\" and advised a 1.5M-token COBOL workflow (unsourced and tied to an old model), advised BLOCK_ONLY_HIGH to relax safety thresholds (the safety page says the default threshold is Off for Gemini 2.5 and later), and said temperature, topP and topK work on every model (they are silently ignored on Gemini 3.6 Flash and newer). The documentation now leads with the Interactions API, with generateContent fully supported.",
+      "changed": "The model table and retrieval claims are removed, the safety and sampling notes follow the current pages, and the lesson shows both API styles with a warning where the reply shape is reconstructed from fragments and SDK types."
+    },
+    {
+      "date": "2026-12-26",
+      "page": "genai/06-openai-and-the-model-landscape/12-open-weight-models-llama-mistral-qwen",
+      "title": "Open-Weight Models: Llama, Mistral, Qwen",
+      "wrong": "The lesson said Qwen2.5 has a native context of 128,000 tokens (its config sets max_position_embeddings to 32,768; 131,072 needs YaRN rope scaling per the model card), that Qwen2.5-7B uses 8 KV heads (it has 4; the 72B has 8), and used 152,064 as the vocabulary (that is the embedding row count; the tokenizer has 151,665 entries). Its KV-cache example \"8k context x 32 requests = 18.8 GB\" does not match the Llama-3.1-8B shape (32 GiB), and a Mistral NeMo and Large 2 row could not be verified.",
+      "changed": "The figures are read from the model configs and cards, the KV-cache example is recomputed, and the unverifiable row is dropped."
+    },
+    {
+      "date": "2026-12-26",
+      "page": "genai/06-openai-and-the-model-landscape/13-the-hugging-face-ecosystem",
+      "title": "The Hugging Face Ecosystem",
+      "wrong": "The lesson said SafeTensors \"cuts load time from minutes to seconds\" without a measurement.",
+      "changed": "The lesson measures it: 8.4 ms against 630 ms with a warm cache on a 0.5B model, reported as one run on one machine."
+    },
+    {
+      "date": "2026-12-26",
+      "page": "genai/07-prompt-engineering/06-system-prompts-and-personas",
+      "title": "System Prompts and Personas",
+      "wrong": "The lesson said OpenAI caches automatically above 1,024 tokens in 128-token steps (this depends on the model, per the current page), said personas give \"negligible or zero gain\" (a study of 162 personas, Zheng et al., arXiv 2311.10054, is the source to cite).",
+      "changed": "The caching claim is hedged, the persona claim is replaced by the study, and model names are removed from the command-line snippets."
+    },
+    {
+      "date": "2026-12-26",
+      "page": "genai/07-prompt-engineering/07-prompt-templates-and-variables",
+      "title": "Prompt Templates and Variables",
+      "wrong": "The lesson said logs and multilingual text average 3.0 to 3.5 characters per token. On the Qwen tokenizer, measured: 2.02 for JSON, 1.98 for logs and 1.12 for Hindi.",
+      "changed": "The lesson reports the measured values for that tokenizer and says they differ between tokenizers."
+    },
+    {
+      "date": "2026-12-26",
+      "page": "genai/07-prompt-engineering/08-structured-output-prompting",
+      "title": "Structured Output Prompting",
+      "wrong": "The lesson framed constrained output as \"100% compliance\" and referred to a finish_reason field that the OpenAI Responses page does not document; it uses status \"incomplete\" with incomplete_details.reason \"max_output_tokens\".",
+      "changed": "The compliance claim is removed and the incomplete-response fields are the documented ones."
+    },
+    {
+      "date": "2026-12-26",
+      "page": "genai/07-prompt-engineering/11-reflection-and-self-critique",
+      "title": "Module 11: Reflection and Self-Critique",
+      "wrong": "The lesson quoted \"flip-matrix\" numbers attributed to Huang et al. that could not be checked, and said 75 to 85% of traffic exits early with a self-critique loop (no source).",
+      "changed": "The lesson uses only a measured run of 30 items on a 0.5B model (review 11 to 7, doubt 11 to 7, calculator verdict 11 to 15) and says what that does and does not show."
+    },
+    {
+      "date": "2026-12-26",
+      "page": "genai/07-prompt-engineering/13-defending-against-injection",
+      "title": "Defending Against Prompt Injection",
+      "wrong": "The lesson said four layers with miss rates 0.05, 0.02, 0.10 and 0.005 give 5 x 10^-8; the product is 5 x 10^-7 (its own program printed 0.00005000%). It also gave 1-(0.95)^1000 as \"99.999999%\", where the value is 100% to many digits.",
+      "changed": "The arithmetic is corrected, and the defences are compared by measurement on 84 attack cases against a small local model, with the limits of that model stated."
+    },
+    {
+      "date": "2026-12-26",
+      "page": "genai/08-embeddings-and-vector-databases/02-embedding-models-compared",
+      "title": "Embedding Models Compared: Architecture, Benchmarks, and Production Selection",
+      "wrong": "The lesson gave the OpenAI embedding input limit as 8,191 tokens (the embeddings guide lists 8,192 for text-embedding-3-small and -large) and carried a table of prices, dimensions and limits for hosted models (Voyage, Cohere, Google and others) that could not be verified.",
+      "changed": "The limit is 8,192 as the guide states, and the hosted-model table is removed; the models compared are the ones run in the lesson."
+    },
+    {
+      "date": "2026-12-26",
+      "page": "genai/08-embeddings-and-vector-databases/06-chunking-fixed-size-strategies",
+      "title": "Chunking: Fixed-Size Strategies and Boundary Mechanics",
+      "wrong": "The lesson said token-based splitting preserves word boundaries (in a measured run, 37 of 67 boundaries of 128-token windows fell between non-space characters), said a 256-token limit gives an exact fit (the limit includes 2 special tokens, so 254 content tokens), gave the chance that a cut splits an answer as L/W (the exact form is (L-1)/W) and called regex tokens \"subword tokens\".",
+      "changed": "The three statements are corrected and the boundary figure is measured in the lesson."
+    },
+    {
+      "date": "2026-12-26",
+      "page": "genai/08-embeddings-and-vector-databases/10-pgvector-and-postgres",
+      "title": "pgvector and Postgres",
+      "wrong": "The lesson gave HNSW index size as 1.5 to 2.5 times the raw data and IVFFlat as 0.1 to 0.2 times (measured on 100,000 x 384 vectors: 195 MiB, 1.33 times, and 158 MiB, 1.08 times), HNSW \"95 to 99% recall under 5 ms\" (measured recall was 0.798, 0.945, 0.990 and 1.000 at ef_search 10, 40, 100 and 200), and iterative scan \"from pgvector 0.8.0\" with ivfflat.probes defaulting to 1. The server it was run on (PostgreSQL 17.12, pgvector 1.0.0) reports hnsw.ef_search 40, hnsw.iterative_scan strict_order, hnsw.max_scan_tuples 20,000 and ivfflat.probes -1 (square root of lists). The \"recall 94% to 61% over two months\" and bloat figures were invented.",
+      "changed": "The sizes, recall and settings are the measured and reported values, with the server version stated, and index drift is measured (IVFFlat recall 0.21 for new-region queries at one probe, 0.97 after REINDEX)."
+    },
+    {
+      "date": "2026-12-26",
+      "page": "genai/08-embeddings-and-vector-databases/11-chroma-and-local-development",
+      "title": "Chroma and Local Development",
+      "wrong": "The lesson used the heartbeat URL /api/v1/heartbeat (it returns HTTP 410 in Chroma 1.5.9; the current one is /api/v2/heartbeat), quoted a dimension error (\"1536 does not match 384\") that is not what 1.5.9 prints, described the package as HNSWlib C++ bindings behind FastAPI (it calls Rust bindings), said the default embedding comes from sentence-transformers (it is all-MiniLM-L6-v2 run through ONNX, matching sentence-transformers at cosine 1.0), and described a \"database is locked\" failure with four workers that could not be reproduced. The default distance space, l2, is squared L2.",
+      "changed": "The lesson uses behaviour observed on Chroma 1.5.9, including a different failure that was reproduced (a fresh client count() failing after four embedded writers), and says where behaviour is unexplained."
+    },
+    {
+      "date": "2026-12-26",
+      "page": "genai/08-embeddings-and-vector-databases/12-pinecone-weaviate-and-qdrant",
+      "title": "Pinecone, Weaviate, and Qdrant",
+      "wrong": "The lesson made claims about internals and limits that the vendors' documentation does not support: Pinecone \"proprietary C++\", a Kafka write-ahead log, eventual consistency, a cold start of 50 to 150 ms and \"about 80% savings\"; Qdrant \"P99 under 3 ms\" and Raft strong consistency; Weaviate \"tunable consistency ONE, QUORUM or ALL via Raft\". An alpha sweep in it depended on a BM25 pool padded with zero-score documents (rare-word recall 1.000 at alpha 0.5 and 0.320 at 0.75; 0.650 and 0.073 without the padding).",
+      "changed": "The unsupported claims are removed, vendors are described from their documentation and from running Qdrant locally, and the alpha-sweep caveat is stated."
+    },
+    {
+      "date": "2026-12-26",
+      "page": "genai/08-embeddings-and-vector-databases/14-hnsw-explained",
+      "title": "HNSW Explained",
+      "wrong": "The lesson gave rules without a source: M=16 for dimensions up to 768 and M=32 to 64 above, and efConstruction of at least 2 to 4 times M. The HNSW paper gives M between 5 and 48 and a recall criterion instead.",
+      "changed": "The rules are removed; the lesson builds a small HNSW and reports measured recall."
+    },
+    {
+      "date": "2026-12-26",
+      "page": "genai/08-embeddings-and-vector-databases/15-ivf-product-quantization-and-other-indexes",
+      "title": "IVF, Product Quantization, and Other Indexes",
+      "wrong": "The lesson gave \"SQ8 loses under 1% recall\" as a golden rule (measured 0.9 points, recall 0.991, on one corpus), carried an unsourced FP16 and PQ recall table, and said binary quantization of 1,536-dimension vectors from a named commercial model gives recall under 15% (not reproduced: raw sign bits gave 0.485 and mean-centred bits 0.496 on the corpus used).",
+      "changed": "The figures are measured in the lesson on a named corpus and labelled as such, and the unreproduced claim is removed."
+    },
+    {
+      "date": "2026-12-26",
+      "page": "genai/08-embeddings-and-vector-databases/16-metadata-filtering-and-hybrid-queries",
+      "title": "Metadata Filtering and Hybrid Queries",
+      "wrong": "The lesson said a BM25 score above 45.0 marks a strong match (measured top scores were 4.8 to 17.4 for rare words and up to 78.2 for clean titles), said RRF guarantees a balanced merge (in the measured run plain RRF put the rare-word target first for only 21 to 24% of queries), called k=60 the industry default (Qdrant's server-side RRF matched 1/(k+rank) with k=1 on 40 of 40 queries; the paper uses 60), and gave latencies of under 0.05 ms and under 2 ms without a source. Its diagram applied the filter after fusion; measurement shows it belongs inside each leg.",
+      "changed": "The claims are replaced by the measurements, and the diagram filters inside each leg."
+    },
+    {
+      "date": "2026-12-26",
+      "page": "genai/09-retrieval-augmented-generation/00-why-rag-exists",
+      "title": "Why RAG Exists",
+      "wrong": "The lesson gave a monthly cost of $58,911.75, a time to first token of 7.6 s and a ratio of \"84.2x cheaper\" with no derivation.",
+      "changed": "The figures are removed."
+    },
+    {
+      "date": "2026-12-26",
+      "page": "genai/09-retrieval-augmented-generation/03-document-loaders-and-parsing",
+      "title": "Document Loaders and Parsing",
+      "wrong": "The lesson listed aria-hidden=\"true\" as an invisible DOM node (it hides content from assistive technology, not from sight), stated a link-density threshold of 0.45 as a fact (on docs.python.org the measured values were 0.84 for the sidebar, 0.72 for the related bar and 0.02 for the main text; it is a rule of thumb), and said iterating over a Word file's text merges tracked insertions and deletions (that is true of itertext(), giving \"30 days14 days\", but python-docx 1.2.0 instead drops the inserted run).",
+      "changed": "Hidden content is described with display:none, visibility:hidden and the hidden attribute, the threshold is a rule of thumb with the measured values, and both tracked-change behaviours are shown."
+    },
+    {
+      "date": "2026-12-26",
+      "page": "genai/09-retrieval-augmented-generation/04-pdfs-tables-and-complex-documents",
+      "title": "PDFs, Tables and Complex Documents",
+      "wrong": "The lesson said raw pypdf is \"broken\" on two-column pages while PyMuPDF and pdfplumber are \"High (XY-Cut)\". On constructed two-column PDFs the reverse was measured: pypdf 7.4.2 and pymupdf 2.3 followed stream order and kept columns intact, while pdfplumber 0.11.11 with default settings interleaved them (3 of 5 handbook phrases failed, and all 3 on the reversed file). Per-tier prices and latencies in it had no source.",
+      "changed": "The comparison is measured on the files shown in the lesson, which says they are constructed, and the price and latency figures are removed."
+    },
+    {
+      "date": "2026-12-26",
+      "page": "genai/09-retrieval-augmented-generation/05-the-retrieval-step",
+      "title": "The Retrieval Step",
+      "wrong": "The lesson gave score ranges for embedding models (OpenAI 0.72 to 0.88, BGE and E5 0.55 to 0.80), \"exact scan under 2 ms\" and typical ef_search and threshold tables, none of them sourced.",
+      "changed": "The ranges and tables are removed."
+    },
+    {
+      "date": "2026-12-26",
+      "page": "genai/09-retrieval-augmented-generation/06-keyword-search-and-bm25",
+      "title": "Keyword Search and BM25",
+      "wrong": "The lesson said b should be 0.25 to 0.45 for chunks. On BEIR SciFact the whole k1 by b grid spans only 0.642 to 0.666 nDCG@10. It also said Postgres ts_rank lacks IDF (not verified) and gave document-frequency and latency figures without a source.",
+      "changed": "The tuning advice is replaced by the measured grid, and the unverified claims are removed."
+    },
+    {
+      "date": "2026-12-26",
+      "page": "genai/09-retrieval-augmented-generation/07-hybrid-search",
+      "title": "Hybrid Search",
+      "wrong": "The lesson said the RRF constant k=60 is not critical (on SciFact, k from 1 to 10 scored about 0.02 higher: 0.706 against 0.684) and that dense search collapses identifiers (true only as the corpus grows: on a constructed code corpus a MiniLM model found 25 of 30 at the smallest size and 40 of 100 at the largest).",
+      "changed": "Both statements are replaced by the measurements."
+    },
+    {
+      "date": "2026-12-26",
+      "page": "genai/09-retrieval-augmented-generation/09-reranking-with-cross-encoders",
+      "title": "Reranking with Cross-Encoders",
+      "wrong": "The lesson said a cross-encoder resolves direction and exception cases that a bi-encoder collapses (with ms-marco-MiniLM-L6-v2 the top two scores were 9.66 and 9.63 for a reversed direction and 7.96 and 7.88 for a negated condition), that batch_size=1 wastes 80% or more of throughput (on CPU 32 pairs took 1.61, 1.62 and 1.63 s at batch sizes 1, 8 and 32; GPU not tested), and that reranking a hybrid list helps (+0.007 nDCG@10, 95% interval -0.018 to +0.030; only the embedding-only list gained clearly, +0.041). A 40 to 120 ms latency table and ColBERT figures had no source.",
+      "changed": "The lesson reports the measured results with their intervals and removes the unsourced tables."
+    },
+    {
+      "date": "2026-12-26",
+      "page": "genai/09-retrieval-augmented-generation/10-context-assembly-and-prompt-construction",
+      "title": "Context Assembly and Prompt Construction",
+      "wrong": "The lesson said 60% of the context budget is wasted on duplicates and that KV reuse is 0% (no source), and called U-shaped placement of the best chunk \"empirical proof\". Measured on a 0.5B model: first position best (92%), middle worst (71%), last 75%, which is not a symmetric U.",
+      "changed": "The unsourced percentages are removed and the position test is reported as measured, on one small model."
+    },
+    {
+      "date": "2026-12-26",
+      "page": "genai/09-retrieval-augmented-generation/11-citations-and-source-attribution",
+      "title": "Citations and Source Attribution",
+      "wrong": "The lesson said models invent citation ids such as [DOC-409] and linked to a Structured Outputs page that was not opened. In the 12 by-id citations that were run, none was invented.",
+      "changed": "The claim is stated as a limit of the run, not as proof, and the unopened link is removed."
+    },
+    {
+      "date": "2026-12-26",
+      "page": "genai/09-retrieval-augmented-generation/12-evaluating-retrieval-quality",
+      "title": "Evaluating Retrieval Quality",
+      "wrong": "The lesson credited the 2^rel-1 gain in nDCG to Jarvelin and Kekalainen (2002); the paper uses the grade itself as the gain and log2(rank) from rank 2. Its link, arxiv.org/abs/cs/0003003, is an unrelated paper.",
+      "changed": "The lesson cites the paper by its DOI (10.1145/582415.582418) and cross-checks its nDCG against pytrec_eval to 6 decimals."
+    },
+    {
       "date": "2026-12-25",
       "page": "genai/04-training-fine-tuning-and-alignment/13-qlora-and-quantized-fine-tuning",
       "title": "Module 13: QLoRA and Quantized Fine-Tuning",
