@@ -1,652 +1,509 @@
-# Module 02: Zero-Shot Prompting
+# Zero-Shot Prompting
 
-> **Prerequisites:** [Module 01: Anatomy of a Good Prompt](../01-anatomy-of-a-good-prompt/README.md), [Track 01, Module 15: Next-Token Prediction](../../01-tokens-and-language-modeling/15-next-token-prediction-from-logits-to-probabilities/README.md), and [Track 01, Module 16: Sampling Strategies](../../01-tokens-and-language-modeling/16-sampling-strategies-greedy-temperature-top-k-top-p/README.md)  
-> **Estimated Reading Time:** 28 minutes  
-> **Target Audience:** AI Backend Engineers, ML Platform Engineers, Applied NLP Architects
+> **Difficulty**: Intermediate | **Estimated Time**: 80m | **Hands-On**: Mandatory
 
 > [!TIP]
 > **The Golden Rule of Zero-Shot Prompting:**
-> Zero-shot prompting ($k = 0$ demonstrations) minimizes input token cost and maximizes prefix KV cache generality by relying directly on instruction-tuned priors—yet raw next-token argmax is systematically distorted by **common-token bias, majority-label priors, and multi-token verbalizer decay** (Zhao et al., 2021). Always anchor zero-shot classifiers with **single-token canonical verbalizers** and **content-free contextual calibration** before trusting raw model confidence.
+> **A zero-shot prompt gives the model an instruction and no examples, and what you get back is a probability for every possible next token, not a decision.** Before the probabilities are turned into a label they carry biases that have nothing to do with the input: the model leans toward the label named last, toward labels whose first token is common, and toward whatever the exact wording suggests. In the runs below, the same 24 tickets and the same model gave 8 to 13 correct answers across five wordings, and the predicted label flipped from LOGIN for 21 of the 24 tickets to BILLING for all 24 when one sentence changed. Read probabilities, not just text; test more than one wording and more than one label order; and calibrate or abstain when the margin is small.
 
 ---
 
-## Why This Matters
+After this lesson you can say what zero-shot prompting is and when it is the right first attempt, read the probabilities a model assigns to your label words instead of only its text, show that the label order and the wording of a prompt change the answers for the same inputs, calibrate a classifier with a content-free input and say honestly when calibration helps and when it over-corrects, choose label words that are one token and one spelling, and gate low-confidence answers with a margin. The model is Qwen2.5-0.5B-Instruct on this machine's CPU, on the 24 in-scope tickets of Lesson 01. It is small, so biases are large and easy to see; do not read the numbers as describing a larger model.
 
-Every production AI team reaches for **zero-shot prompting** first: describe the task, specify labels, send the input with zero demonstration examples ($k = 0$), and ship. Modern alignment (`SFT + RLHF/DPO`) makes zero-shot remarkably capable on general summarization, triage, and schema extraction—while saving hundreds of input demonstration tokens per call.
+## 1. The question this lesson answers
 
-Yet in production routing and classification pipelines, naive zero-shot prompting exhibits three silent failure modes that masquerade as "model stupidity":
+Zero-shot is the cheapest thing you can do: write an instruction, send the input, read the answer. It needs no examples, costs the fewest tokens and is the baseline every other technique is compared with. The question is how far the answer can be trusted and what to do when it cannot. Lesson 01 ended with a model that answered LOGIN to almost every ticket. This lesson takes that behaviour apart:
 
-1. **Common-Token & Prior Label Bias:** In pretraining and SFT corpora, generic words like `"Normal"`, `"Yes"`, `"Positive"`, or `"Other"` have vastly higher baseline unigram probability than domain-specific terms like `"Fraud"` or `"Outage"`. Without calibration, borderline inputs default silently to high-frequency labels.
-2. **Verbalizer Probability Splitting:** If a model assigns `0.26` to `"Refund"`, `0.18` to `"refund"`, and `0.07` to `"REFUND"` (`0.51` total semantic mass), greedy decoding (`argmax`) may still pick `"Escalate"` (`0.34`) because `"Escalate"` holds the single highest surface token probability!
-3. **Multi-Token Label Collapse:** Autoregressive likelihood multiplies token probabilities sequentially ($P(w_1, w_2, w_3) = \prod_{i=1}^{3} P(w_i \mid w_{<i})$). A concise 1-token label (`"DENY"`) naturally carries higher unnormalized sequence probability than a 3-token label (`"Needs Manual Review"`), creating structural length bias.
+1. What exactly does a zero-shot model return, and how do you read it as probabilities?
+2. How much of the answer comes from the input, and how much from the wording, the label order and the spelling of the labels?
+3. What does calibration with a content-free input do, and what are its limits?
+4. When should a classifier refuse to answer?
+5. What does it cost to move from zero-shot to a few examples, so you know what the next lesson is spending?
 
 ---
 
-## 1. Architectural Mental Model: Zero-Shot Priors & Contextual Calibration
+## 2. Visual Mental Models
 
-### How Instruction-Tuned Priors Shape Zero-Shot Inference
-
-When $k = 0$, the model receives no local demonstration pairs to anchor label boundaries. Instead, generation depends on the joint shift between the **task specification prior** and the **raw unigram language model prior** at position $N + 1$.
-
-**Step 1: Offline Null Calibration & Live Logprobs**
+### From a prompt to a label, with and without correction
 
 ```mermaid
 flowchart TD
-    Prompt["Zero-Shot Prompt (k = 0)"] --> NullRun["Offline Pass: Null Input (N/A)"] --> Prior["Baseline Prior p_cf(y) = P(y | N/A)"]
-    Prompt --> LiveRun["Live Pass: Query x"] --> Raw["Raw Logprobs P(y | x)"] --> Split["Sum Surface Variants"]
+    P["Zero-shot prompt: instruction and input"] --> L["Model: probabilities of the label tokens"]
+    L --> R["Raw choice: the largest probability"]
+    L -- "divide by the prior" --> C["Calibrated choice"]
+    C --> M{"Margin to runner-up large enough?"}
+    M -- "yes" --> A["Answer"]
+    M -- "no" --> X["Abstain or escalate"]
 ```
 
-**Step 2: Prior Division & Abstention Gate**
+The model never outputs a label; it outputs numbers for tokens, and a label is a decision rule applied to them. The raw rule is "take the largest". The corrected rule divides each probability by the probability the same prompt gives to that label when the input says nothing, so that a label the prompt always favours stops winning by default. The last box is a gate: if the best calibrated label is not clearly ahead, say so instead of guessing.
+
+### Three places where the answer can come from
 
 ```mermaid
 flowchart TD
-    Cal["s_cal(y|x) = P(y|x) / p_cf(y)"] --> Gate{"Margin >= Tau?"}
-    Gate -->|Yes| Emit["Emit Label"]
-    Gate -->|No| Abstain["Abstain / Escalate"]
+    I["The input: what the ticket says"] --> O["Output probabilities"]
+    W["The prompt: wording and label order"] --> O
+    T["The labels: which tokens they are"] --> O
 ```
 
-### Mathematical Formulation of Contextual Calibration (Zhao et al., 2021)
-
-In *Calibrate Before Use* (Zhao et al., 2021, `arXiv:2102.09690`), the authors demonstrate that both zero-shot and few-shot language models suffer from three systematic biases independent of the test input: **Majority Label Bias**, **Recency Bias**, and **Common Token Bias** (preferring tokens that occur frequently in pretraining text).
-
-To measure this baseline skew without touching model weights, pass a **content-free input** $x_{\text{null}}$ (such as `"N/A"`, `""`, or `"[MASK]"`) through the exact same zero-shot prompt template to obtain the content-free prior distribution $\mathbf{p}_{\text{cf}} = \mathbf{p}(y \mid x_{\text{null}})$ over the $C$ candidate labels.
-
-Then define a diagonal affine calibration matrix $W = \text{diag}(\mathbf{p}_{\text{cf}})^{-1}$ with bias $\mathbf{b} = \mathbf{0}$ so that the calibrated probability on a neutral input becomes uniform ($\frac{1}{C}$ across all classes):
-
-$$\hat{\mathbf{q}}(y \mid x) = \text{normalize}\!\left(W \cdot \mathbf{p}(y \mid x)\right) = \frac{p(y \mid x) / p(y \mid x_{\text{null}})}{\sum_{y' \in \mathcal{Y}} p(y' \mid x) / p(y' \mid x_{\text{null}})}$$
-
-Equivalently, in log-probability space (Pointwise Mutual Information style calibration), you subtract the cached null-input log-probability from the live log-probability for each label $y$:
-
-$$s_{\text{cal}}(y \mid x) = \log P_{\theta}(y \mid x) - \log P_{\theta}(y \mid x_{\text{null}})$$
-
-This removes any constant prior skew toward `"Normal"` or `"Positive"` in **$O(1)$ per request**, because $\log P_{\theta}(y \mid x_{\text{null}})$ is computed **once offline per prompt version** and cached in memory!
-
-### Verbalizer Engineering & Multi-Token Bias
-
-Because next-token probability distributions operate over BPE subwords rather than semantic concepts:
-
-1. **Sum Surface Equivalence Classes:** Map all case/whitespace surface tokens belonging to class $c$ (`V_c = {"Refund", " refund", "REFUND"}`) into a unified class probability before calibrating:
-   $$P(c \mid x) = \sum_{v \in V_c} P_{\theta}(v \mid x)$$
-2. **Choose Single-Token Disjoint Verbalizers:** Keep labels to single tokens with orthogonal prefixes (`APPROVE`, `DENY`, `ESCALATE`, or numeric IDs `1`, `2`, `3`) whenever extracting probabilities via `logprobs=true`. Never mix 1-token labels with 4-token labels in unconstrained completion classifiers.
+Only the first arrow is what you want. The other two are what Zhao et al. call biases of the model, and the abstract of their paper names two of them: answers placed near the end of the prompt, and answers that are common in the pre-training data. The measurements below show both in a small model: the last-named label wins in all three label orders, and the label whose first token is weak (SHIPPING, which starts with the token `SH`) is almost never chosen.
 
 ---
 
-## 2. Systematic Reference & Comparison Matrix
-
-### Zero-Shot Variants & Decision Boundaries
-
-| Method | Additional Input Cost | Extra Inference Latency | Calibration Resilience | Best Production Use Case | Key Failure Mode |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **Raw Unconstrained Zero-Shot** | Minimum (`0` shots) | Lowest (`1` forward call) | Poor (vulnerable to common-token skew) | Open-ended summarization, drafting, clear tasks | Silent majority/common-token bias + prose drift |
-| **Structured Enum Zero-Shot** | Minimal (JSON Schema) | Low (constrained decode mask) | Moderate (eliminates syntax/surface split) | Entity extraction, typed routing enums | Underlying logit prior still skews borderline classes |
-| **Calibrated Zero-Shot (`logprobs`)** | `0` runtime overhead (`x_null` cached offline) | `0ms` extra runtime call | High (cancels common-token prior mathematically) | High-volume multi-class triage, sentiment, SLA routing | Requires API `logprobs` / top-$k$ token visibility |
-| **Zero-Shot + Abstention Gate** | `0` extra tokens | Low (`1` pass; escalates low margin) | Very High (routes low-margin edge cases) | Financial fraud, medical/legal triage | Over-abstains if threshold $\tau$ is miscalibrated |
-
-### Verbalizer Design Matrix
-
-| Verbalizer Style | Example Labels | Token Count | Surface Split Risk | Probability Calibration Cleanliness | Recommendation |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **Single-Token Uppercase Codes** | `APPROVE`, `DENY`, `HOLD` | `1` token each | Low (unique prefixes) | Excellent (exact top-$k$ logprob lookup) | **Recommended** for production classification |
-| **Single-Digit / Letter IDs** | `A`, `B`, `C`, `D` | `1` token each | Very Low | High (watch out for option-position prior `A > D`) | Strong for dynamic label sets; apply null calibration |
-| **Multi-Word Phrases** | `Needs Manual Review`, `Likely Fraud` | `3–5` tokens | High | Poor (multiplicative token length penalty) | Avoid for raw logprob scoring; map via short IDs |
-| **Mixed-Case Free Words** | `Yes`, `yes`, `Positive` | `1` token | High (`Yes` vs `yes` splits mass) | Moderate (requires summing `V_c`) | Normalize or force strict schema enum |
-
----
-
-## 3. Production War Story Post-Mortem: Uncalibrated Common-Token Bias Dropped Fraud Recall to 31%
-
-| Field | Incident Details |
-| :--- | :--- |
-| **Severity** | **SEV-1** (Silent Fraud Triage Misrouting & SLA Breach) |
-| **Detection / Resolution Time** | Detected 48 hours post-deploy via chargeback anomaly spike / Mitigated in 40 minutes |
-| **Impact** | `69%` of borderline `Fraud` and `Outage` support tickets were misclassified as `Normal`, causing `\$38,400` in delayed chargeback freezes |
-
-### What Happened
-
-A fintech support platform replaced an expensive fine-tuned BERT classifier with a zero-shot LLM router categorizing incoming tickets into four buckets: `Normal`, `Billing`, `Fraud`, and `Needs Immediate Escalation`. The prompt defined the categories clearly, requested `temperature=0.0`, and accepted the raw model output string.
-
-During live production traffic, borderline fraud alerts (`"My card was charged 3 times from an unfamiliar device in another country—please check"`) repeatedly came back labeled `Normal`. Offline log inspection revealed two interacting flaws:
-1. On a blank `"N/A"` input, the model's uncalibrated baseline probability heavily favored `Normal` (`0.64`) over `Fraud` (`0.10`) and `Needs Immediate Escalation` (`0.03`).
-2. `Needs Immediate Escalation` tokenized into 3 subwords (`["Needs", " Immediate", " Escalation"]`), depressing its sequence probability relative to 1-token `Normal`.
-
-```mermaid
-sequenceDiagram
-    autonumber
-    participant Router as Triage Router
-    participant LLM as LLM (T=0)
-    participant Queue as Ticket Queue
-
-    Router->>LLM: Zero-shot prompt (mixed 1-tok & 3-tok labels)
-    Note over LLM: Prior P(Normal|N/A)=0.64 dominates raw logits
-    LLM-->>Router: Argmax picks "Normal" (0.34 vs Fraud 0.31)
-    Router->>Queue: Routes urgent fraud to 48h Normal backlog
-    Note over Router,Queue: Fix: 1-token codes + cached null-prompt calibration
-```
-
-### Root Cause Analysis
-
-1. **Uncalibrated Common-Token Bias:** Even when `Fraud` carried strong semantic lift relative to baseline ($0.31 / 0.10 = 3.1\times$ lift!), raw argmax picked `Normal` ($0.34 > 0.31$) purely because `Normal` started with a `6.4x` higher uncalibrated baseline prior.
-2. **Asymmetric Label Token Lengths:** Mixing 1-token `"Normal"` against 3-token `"Needs Immediate Escalation"` imposed an automatic multiplicative probability penalty on escalation.
-
-### Architectural Hardening & Verified Fix
-
-- **Standardized Single-Token Verbalizers:** Renamed labels in the prompt to orthogonal 1-token uppercase codes (`NORMAL`, `BILLING`, `FRAUD`, `ESCALATE`) mapped back to human-readable descriptions in application code.
-- **Added Cached Content-Free Calibration (`x_null = "N/A"`):** Computed $\log P_{\theta}(y \mid \text{"N/A"})$ once at prompt deployment (`{"NORMAL": -0.45, "BILLING": -1.71, "FRAUD": -2.30, "ESCALATE": -2.53}`) and scored live requests via `logprob(y|x) - logprob(y|x_null)` with `top_logprobs=20`.
-- **Added Margin Abstention Gate:** Whenever top-1 vs top-2 calibrated log-odds margin fell below `0.40`, tickets routed to a secondary escalation queue. Fraud recall jumped from `31%` to `93%` without spending a single extra demonstration token.
-
----
-
-## 4. Multi-Language Production Implementation: Zero-Shot Calibrated Classifier & Verbalizer Normalizer
-
-The implementations below perform **surface-variant aggregation** across top-$k$ token logprobs, subtract **cached content-free null priors** ($\log P(y \mid x_{\text{null}})$), renormalize calibrated posteriors, and apply a **margin-based abstention gate** before returning a routing label.
-
-````carousel
-
-```go
-package zeroshot
-
-import (
-	"errors"
-	"math"
-	"sort"
-	"strings"
-)
-
-type TokenLogProb struct {
-	Token   string
-	LogProb float64
-}
-
-type CalibratedPrediction struct {
-	Label      string
-	Confidence float64
-	Margin     float64
-	Abstain    bool
-}
-
-type CalibratedClassifier struct {
-	CanonicalMap  map[string]string  // lowercase surface token -> canonical label
-	NullLogPriors map[string]float64 // cached log P(label | "N/A")
-	MinMargin     float64
-}
-
-// AggregateClassProbs sums probability mass across casing/whitespace variants of each label.
-func (c *CalibratedClassifier) AggregateClassProbs(topTokens []TokenLogProb) map[string]float64 {
-	mass := make(map[string]float64)
-	for _, tp := range topTokens {
-		norm := strings.ToLower(strings.TrimSpace(tp.Token))
-		if canon, ok := c.CanonicalMap[norm]; ok {
-			mass[canon] += math.Exp(tp.LogProb)
-		}
-	}
-	return mass
-}
-
-// Predict applies Zhao et al. contextual calibration: P_cal(y|x) proportional to P(y|x) / P(y|"N/A").
-func (c *CalibratedClassifier) Predict(topTokens []TokenLogProb) (CalibratedPrediction, error) {
-	rawMass := c.AggregateClassProbs(topTokens)
-	if len(rawMass) == 0 {
-		return CalibratedPrediction{}, errors.New("no verbalizer tokens found in model top_logprobs")
-	}
-
-	type scored struct {
-		label string
-		prob  float64
-	}
-	scores := make([]scored, 0, len(c.NullLogPriors))
-	sumCal := 0.0
-
-	for label, nullLogP := range c.NullLogPriors {
-		rawP := math.Max(rawMass[label], 1e-9)
-		nullP := math.Max(math.Exp(nullLogP), 1e-9)
-		ratio := rawP / nullP
-		scores = append(scores, scored{label: label, prob: ratio})
-		sumCal += ratio
-	}
-
-	for i := range scores {
-		scores[i].prob /= sumCal
-	}
-	sort.Slice(scores, func(i, j int) bool { return scores[i].prob > scores[j].prob })
-
-	top := scores[0]
-	runnerUp := 0.0
-	if len(scores) > 1 {
-		runnerUp = scores[1].prob
-	}
-	margin := top.prob - runnerUp
-	return CalibratedPrediction{
-		Label:      top.label,
-		Confidence: top.prob,
-		Margin:     margin,
-		Abstain:    margin < c.MinMargin,
-	}, nil
-}
-```
-
-<!-- slide -->
-
-```typescript
-export interface TokenLogProb {
-  readonly token: string;
-  readonly logprob: number;
-}
-
-export interface CalibratedDecision {
-  readonly label: string;
-  readonly probability: number;
-  readonly margin: number;
-  readonly abstain: boolean;
-}
-
-export class ZeroShotCalibratedRouter {
-  constructor(
-    private readonly surfaceToCanonical: ReadonlyMap<string, string>,
-    private readonly nullPriors: ReadonlyMap<string, number>, // cached P(label | "N/A")
-    private readonly minConfidenceMargin = 0.12
-  ) {}
-
-  public classify(topLogProbs: readonly TokenLogProb[]): CalibratedDecision {
-    const classMass = new Map<string, number>();
-
-    for (const { token, logprob } of topLogProbs) {
-      const canonical = this.surfaceToCanonical.get(token.trim().toLowerCase());
-      if (!canonical) continue;
-      classMass.set(canonical, (classMass.get(canonical) ?? 0) + Math.exp(logprob));
-    }
-
-    if (classMass.size === 0) {
-      throw new Error("Verbalizer miss: none of topLogProbs matched canonical label tokens.");
-    }
-
-    const unnormalized: Array<[string, number]> = [];
-    let total = 0;
-
-    for (const [label, priorProb] of this.nullPriors.entries()) {
-      const rawP = Math.max(classMass.get(label) ?? 1e-9, 1e-9);
-      const safePrior = Math.max(priorProb, 1e-9);
-      const ratio = rawP / safePrior;
-      unnormalized.push([label, ratio]);
-      total += ratio;
-    }
-
-    const ranked = unnormalized
-      .map(([label, score]) => ({ label, probability: score / total }))
-      .sort((a, b) => b.probability - a.probability);
-
-    const best = ranked[0];
-    const second = ranked[1]?.probability ?? 0;
-    const margin = best.probability - second;
-
-    return {
-      label: best.label,
-      probability: best.probability,
-      margin,
-      abstain: margin < this.minConfidenceMargin,
-    };
-  }
-}
-```
-
-<!-- slide -->
-
-```python
-"""Zero-shot contextual calibration & verbalizer aggregation classifier."""
-
-from __future__ import annotations
-
-from dataclasses import dataclass
-import math
-
-
-@dataclass(frozen=True)
-class CalibratedPrediction:
-    label: str
-    calibrated_prob: float
-    margin: float
-    abstain: bool
-
-
-class ZeroShotCalibratedClassifier:
-    """Applies Zhao et al. (2021) null-input calibration over aggregated verbalizers."""
-
-    def __init__(
-        self,
-        surface_map: dict[str, str],
-        null_priors: dict[str, float],
-        min_margin: float = 0.12,
-    ) -> None:
-        if not null_priors:
-            raise ValueError("null_priors must contain baseline probabilities from content-free input")
-        self.surface_map = {k.strip().lower(): v for k, v in surface_map.items()}
-        self.null_priors = null_priors
-        self.min_margin = min_margin
-
-    def predict(self, top_token_logprobs: dict[str, float]) -> CalibratedPrediction:
-        aggregated: dict[str, float] = {}
-        for tok, logp in top_token_logprobs.items():
-            canon = self.surface_map.get(tok.strip().lower())
-            if canon is not None:
-                aggregated[canon] = aggregated.get(canon, 0.0) + math.exp(logp)
-
-        if not aggregated:
-            raise ValueError("No candidate verbalizer tokens present in top_token_logprobs")
-
-        ratios = {
-            label: max(aggregated.get(label, 1e-9), 1e-9) / max(prior, 1e-9)
-            for label, prior in self.null_priors.items()
-        }
-        denom = sum(ratios.values())
-        probs = sorted(
-            ((label, val / denom) for label, val in ratios.items()),
-            key=lambda kv: kv[1],
-            reverse=True,
-        )
-
-        best_label, best_prob = probs[0]
-        second_prob = probs[1][1] if len(probs) > 1 else 0.0
-        margin = best_prob - second_prob
-        return CalibratedPrediction(
-            label=best_label,
-            calibrated_prob=best_prob,
-            margin=margin,
-            abstain=margin < self.min_margin,
-        )
-```
-
-<!-- slide -->
-
-```csharp
-using System;
-using System.Collections.Generic;
-using System.Linq;
-
-namespace GenAI.PromptEngineering;
-
-public sealed record TokenLogProb(string Token, double LogProb);
-
-public sealed record CalibratedPrediction(string Label, double Probability, double Margin, bool Abstain);
-
-public sealed class ZeroShotCalibratedClassifier
-{
-    private readonly IReadOnlyDictionary<string, string> _surfaceMap;
-    private readonly IReadOnlyDictionary<string, double> _nullPriors;
-    private readonly double _minMargin;
-
-    public ZeroShotCalibratedClassifier(
-        IReadOnlyDictionary<string, string> surfaceMap,
-        IReadOnlyDictionary<string, double> nullPriors,
-        double minMargin = 0.12)
-    {
-        if (nullPriors.Count == 0)
-            throw new ArgumentException("Null priors cannot be empty.", nameof(nullPriors));
-
-        _surfaceMap = surfaceMap.ToDictionary(
-            kv => kv.Key.Trim().ToLowerInvariant(),
-            kv => kv.Value,
-            StringComparer.Ordinal);
-        _nullPriors = nullPriors;
-        _minMargin = minMargin;
-    }
-
-    public CalibratedPrediction Classify(IEnumerable<TokenLogProb> topTokenLogProbs)
-    {
-        var aggregated = new Dictionary<string, double>(StringComparer.Ordinal);
-        foreach (TokenLogProb item in topTokenLogProbs)
-        {
-            string norm = item.Token.Trim().ToLowerInvariant();
-            if (_surfaceMap.TryGetValue(norm, out string? canon))
-            {
-                aggregated[canon] = aggregated.GetValueOrDefault(canon) + Math.Exp(item.LogProb);
-            }
-        }
-
-        if (aggregated.Count == 0)
-            throw new InvalidOperationException("No matching verbalizer tokens found in topTokenLogProbs.");
-
-        var ratios = new Dictionary<string, double>(StringComparer.Ordinal);
-        double total = 0.0;
-        foreach (var (label, prior) in _nullPriors)
-        {
-            double raw = Math.Max(aggregated.GetValueOrDefault(label, 1e-9), 1e-9);
-            double safePrior = Math.Max(prior, 1e-9);
-            double ratio = raw / safePrior;
-            ratios[label] = ratio;
-            total += ratio;
-        }
-
-        var ranked = ratios
-            .Select(kv => (Label: kv.Key, Prob: kv.Value / total))
-            .OrderByDescending(x => x.Prob)
-            .ToList();
-
-        double margin = ranked[0].Prob - (ranked.Count > 1 ? ranked[1].Prob : 0.0);
-        return new CalibratedPrediction(ranked[0].Label, ranked[0].Prob, margin, margin < _minMargin);
-    }
-}
-```
-
-````
-
----
-
-## 5. Practical Hands-On CLI Verification Workflows
-
-### Workflow 1 (Offline Python 3.13): Common-Token Bias & Contextual Calibration
-
-Reproduce Zhao et al. (2021) contextual calibration on a 4-class ticket router where `Normal` carries a `0.64` baseline bias on `"N/A"`. Verify how raw argmax misroutes borderline `Fraud` and `Billing` queries while dividing by $\mathbf{p}_{\text{cf}}$ restores `100%` classification accuracy:
-
-```bash
-python - << 'EOF'
-import math
-
-print("=== M02 WORKFLOW 1: Common-Token Bias & Contextual Calibration ===")
-classes = ["Normal", "Billing", "Fraud", "Outage"]
-p_null = {"Normal": 0.64, "Billing": 0.18, "Fraud": 0.10, "Outage": 0.08}
-
-queries = [
-    ("Card charged 3x from unknown IP", {"Normal": 0.34, "Billing": 0.25, "Fraud": 0.31, "Outage": 0.10}, "Fraud"),
-    ("HTTP 503 across EU checkout nodes", {"Normal": 0.33, "Billing": 0.07, "Fraud": 0.05, "Outage": 0.55}, "Outage"),
-    ("Need duplicate charge credit note", {"Normal": 0.44, "Billing": 0.41, "Fraud": 0.07, "Outage": 0.08}, "Billing"),
-    ("How do I change dark mode theme", {"Normal": 0.78, "Billing": 0.10, "Fraud": 0.06, "Outage": 0.06}, "Normal"),
-]
-
-raw_ok = cal_ok = 0
-for text, p_raw, gold in queries:
-    raw_pred = max(classes, key=lambda c: p_raw[c])
-    cal_scores = {c: p_raw[c] / p_null[c] for c in classes}
-    cal_sum = sum(cal_scores.values())
-    p_cal = {c: cal_scores[c] / cal_sum for c in classes}
-    cal_pred = max(classes, key=lambda c: p_cal[c])
-    raw_ok += int(raw_pred == gold)
-    cal_ok += int(cal_pred == gold)
-    print(f"Query: {text[:30]:<30} | gold={gold:<7} | raw={raw_pred:<7} ({p_raw[raw_pred]:.2f}) | cal={cal_pred:<7} ({p_cal[cal_pred]:.2f})")
-print(f"Accuracy -> Uncalibrated: {raw_ok}/{len(queries)} ({100*raw_ok/len(queries):.0f}%) | Calibrated: {cal_ok}/{len(queries)} ({100*cal_ok/len(queries):.0f}%)")
-EOF
-```
-
-**Expected Output:**
-
-```text
-=== M02 WORKFLOW 1: Common-Token Bias & Contextual Calibration ===
-Query: Card charged 3x from unknown I | gold=Fraud   | raw=Normal  (0.34) | cal=Fraud   (0.49)
-Query: HTTP 503 across EU checkout no | gold=Outage  | raw=Outage  (0.55) | cal=Outage  (0.83)
-Query: Need duplicate charge credit n | gold=Billing | raw=Normal  (0.44) | cal=Billing (0.49)
-Query: How do I change dark mode them | gold=Normal  | raw=Normal  (0.78) | cal=Normal  (0.39)
-Accuracy -> Uncalibrated: 2/4 (50%) | Calibrated: 4/4 (100%)
-```
-
-### Workflow 2 (Offline Python 3.13): Verbalizer Probability Splitting & Multi-Token Collapse
-
-Demonstrate how splitting probability mass across surface variants (`Refund`, `refund`, `REFUND`) causes raw argmax to select the wrong class (`Escalate`), and quantify the multiplicative probability decay of a 3-token label (`"Needs Manual Review"`):
-
-```bash
-python - << 'EOF'
-import math
-
-print("=== M02 WORKFLOW 2: Verbalizer Splitting & Multi-Token Collapse ===")
-raw_top_tokens = {
-    "Refund": 0.26,
-    "refund": 0.18,
-    "REFUND": 0.07,
-    "Escalate": 0.34,
-    "Deny": 0.15,
-}
-canonical_map = {"refund": "REFUND", "escalate": "ESCALATE", "deny": "DENY"}
-merged = {}
-for tok, prob in raw_top_tokens.items():
-    key = canonical_map[tok.lower()]
-    merged[key] = merged.get(key, 0.0) + prob
-
-print(f"Raw top-1 token winner     : {max(raw_top_tokens, key=raw_top_tokens.get)} (prob={max(raw_top_tokens.values()):.2f}) <- SPLIT MASS ERROR")
-print(f"Canonicalized label scores : " + ", ".join(f"{k}:{v:.2f}" for k, v in merged.items()))
-print(f"Canonicalized winner       : {max(merged, key=merged.get)} (prob={max(merged.values()):.2f})")
-
-single_tok_p = 0.82
-three_tok_probs = [0.82, 0.71, 0.68]
-multi_tok_joint = math.prod(three_tok_probs)
-print(f"Single-token ('REFUND')    : P={single_tok_p:.3f}")
-print(f"3-token ('Needs Manual Rev'): P={multi_tok_joint:.3f} (decay={100*(1-multi_tok_joint/single_tok_p):.1f}%)")
-EOF
-```
-
-**Expected Output:**
-
-```text
-=== M02 WORKFLOW 2: Verbalizer Splitting & Multi-Token Collapse ===
-Raw top-1 token winner     : Escalate (prob=0.34) <- SPLIT MASS ERROR
-Canonicalized label scores : REFUND:0.51, ESCALATE:0.34, DENY:0.15
-Canonicalized winner       : REFUND (prob=0.51)
-Single-token ('REFUND')    : P=0.820
-3-token ('Needs Manual Rev'): P=0.396 (decay=51.7%)
-```
-
-### Workflow 3 (Optional Live API Verification): Extracting `top_logprobs` & Null Prior Calibration
+## 3. Worked Example: One Ticket, by Hand
 
 > [!NOTE]
-> **Optional Cloud API Check:** Requires `OPENAI_API_KEY` and `openai>=1.50.0`. Compute the `null` baseline once at build time and cache it alongside your prompt version.
+> **A constructed scenario, not a real incident.** The probabilities below are made up to show the arithmetic. They are shaped like the real readouts in Section 5 (a prompt that favours LOGIN), but they are not measurements. The program after them computes every number.
+
+**Setup.** A parcel ticket is classified zero-shot as BILLING, SHIPPING or LOGIN. The model gives (0.10, 0.02, 0.88) to the three label tokens: it puts 88% on LOGIN. The same prompt with the ticket replaced by the content-free input "N/A" gives (0.12, 0.01, 0.87): with no information at all, the model still says LOGIN with 87%. That second readout is the **prior** of the prompt: what the wording and the label order alone produce.
+
+**The correction.** Divide each raw probability by its prior and renormalise. The ratios are 0.10 / 0.12 = 0.833, 0.02 / 0.01 = 2.0 and 0.88 / 0.87 = 1.011, and after normalising to sum to 1 the calibrated probabilities are 0.217, 0.520 and 0.263. SHIPPING wins with a margin over the runner-up of 0.257. The ticket did say something: it raised SHIPPING to twice its prior, while LOGIN barely moved. Raw argmax ignored this because LOGIN's large prior swamped it.
 
 ```python
-import math, os
-from openai import OpenAI
-
-client = OpenAI(api_key=os.environ["OPENAI_API_KEY"])
-SYSTEM_PROMPT = "Classify the ticket into exactly one token: NORMAL, BILLING, FRAUD, or OUTAGE."
-
-def fetch_label_probs(ticket_text: str) -> dict[str, float]:
-    resp = client.chat.completions.create(
-        model="gpt-4o-mini",
-        temperature=0.0,
-        max_tokens=1,
-        logprobs=True,
-        top_logprobs=20,
-        messages=[
-            {"role": "system", "content": SYSTEM_PROMPT},
-            {"role": "user", "content": f"Ticket: {ticket_text}"},
-        ],
-    )
-    top = resp.choices[0].logprobs.content[0].top_logprobs
-    out = {}
-    for item in top:
-        tok = item.token.strip().upper()
-        if tok in {"NORMAL", "BILLING", "FRAUD", "OUTAGE"}:
-            out[tok] = out.get(tok, 0.0) + math.exp(item.logprob)
-    return out
-
-null_prior = fetch_label_probs("N/A")
-live_probs = fetch_label_probs("Card charged 3 times from unknown overseas IP.")
-calibrated = {k: live_probs.get(k, 1e-6) / max(null_prior.get(k, 1e-6), 1e-6) for k in ("NORMAL", "BILLING", "FRAUD", "OUTAGE")}
-print("Calibrated winner:", max(calibrated, key=calibrated.get), calibrated)
+labels = ["BILLING", "SHIPPING", "LOGIN"]
+raw   = [0.10, 0.02, 0.88]      # CONSTRUCTED: what the model says for a parcel ticket
+prior = [0.12, 0.01, 0.87]      # CONSTRUCTED: what it says for the content-free input "N/A"
+ratio = [r / p for r, p in zip(raw, prior)]
+cal = [x / sum(ratio) for x in ratio]
+print("ratio raw / prior:", [round(x, 3) for x in ratio])
+print("calibrated:       ", [round(x, 3) for x in cal])
+print("raw argmax:", labels[raw.index(max(raw))], "| calibrated argmax:", labels[cal.index(max(cal))], "| margin:", round(sorted(cal)[-1] - sorted(cal)[-2], 3))
 ```
 
----
+**Output:**
 
-## 6. Hands-On Exercises & Independent Challenge
+```text
+ratio raw / prior: [0.833, 2.0, 1.011]
+calibrated:        [0.217, 0.52, 0.263]
+raw argmax: LOGIN | calibrated argmax: SHIPPING | margin: 0.257
+```
 
-### Hands-On Exercises
-
-1. **Null-Prompt Sensitivity Check:** Modify Workflow 1 to test two different content-free inputs (`"N/A"` vs `""`) and check whether a slight shift in $\mathbf{p}_{\text{cf}}$ (`Normal: 0.58` vs `0.64`) changes any ranking order on borderline queries.
-2. **Abstention Gate Thresholding:** Add a `min_margin = 0.15` abstention check to Workflow 1 (`p_top1 - p_top2 < 0.15`) and observe which tickets trigger manual/LLM-escalation fallback.
-3. **Logit-Space Numerical Stability:** Rewrite `cal_scores = p_raw[c] / p_null[c]` in log-space (`log(p_raw[c]) - log(p_null[c])`) using the log-sum-exp trick so extremely small probabilities (`1e-12`) never underflow floating-point precision.
-
-### Independent Challenge
-
-A healthcare triage team uses a zero-shot classifier without `logprobs` access (using a provider API that only returns sampled text JSON enums `{"priority": "ROUTINE|URGENT|CRITICAL"}`). Evaluation reveals that `ROUTINE` is over-predicted by `22%` on ambiguous nurse notes because of common-token bias. Without switching providers or adding few-shot exemplars, how can you diagnose and mitigate majority-label skew using prompt engineering and confidence estimation?
-
-<details><summary>Architectural Discussion</summary>
-
-1. **Verbalizer Re-Mapping to Neutral Enum Codes:** Replace natural language frequency-skewed labels (`ROUTINE`, `URGENT`, `CRITICAL`) with balanced neutral single-letter or numeric codes (`P1`, `P2`, `P3` or `A`, `B`, `C`) mapped inside the JSON schema description (`"A=Immediate Life/Safety Risk, B=Same-Day Urgent, C=Routine"`), reducing pretraining unigram frequency asymmetry. (Also randomize or balance option descriptions if position bias toward `A` emerges.)
-2. **Threshold & Cost-Sensitive Framing:** Embed explicit asymmetric tie-breaking inside `<constraints>` (`"If symptoms sit on the boundary between ROUTINE and URGENT, always classify as URGENT"`), shifting decision logits explicitly toward high-recall safety classes.
-3. **Sampled Empirical Calibration via Low-Temperature Consistency:** Even without `logprobs`, you can query `x_null = "N/A"` `10` times at `temperature=0.7` to detect whether the prompt leans heavily toward `ROUTINE`, and run lightweight `w=3` voting ([Module 05](../05-self-consistency-and-voting/README.md)) on borderline cases to quantify uncertainty.
-
-</details>
+**What can go wrong.** The correction multiplies by the inverse of the prior, so a label with a prior near zero is boosted enormously and a small, noisy raw probability can win. That is the failure Section 5 measures: with the real model the prior for SHIPPING rounds to 0.000, and calibration swung predictions from "all LOGIN" to "mostly SHIPPING". Calibration removes one bias and can introduce another, so check the predicted-label histogram, not only the accuracy.
 
 ---
 
-## 7. Common Mistakes & Troubleshooting
+## 4. Runnable Python Example: Calibration and Abstention on Saved Readouts
 
-- **Assuming Zero-Shot Always Means Uncalibrated:** Even modern instruction-tuned models exhibit prior skew across uneven semantic labels (`Normal` vs `Fraud`). Always inspect predictions on `"N/A"` or empty inputs during evaluation!
-- **Using Multi-Word Labels in Logprob Classifiers:** Multi-token labels suffer cumulative likelihood decay and cannot be read cleanly from `choices[0].logprobs.content[0].top_logprobs`. Always map classes to 1-token IDs (`A`, `B`, `C` or `DENY`, `ALLOW`, `HOLD`).
-- **Forgetting to Sum Casing & Whitespace Variants:** Tokenizers treat `"Refund"`, `" Refund"`, `"refund"`, and `"REFUND"` as distinct token IDs! Always canonicalize and sum probabilities over the equivalence class before picking argmax.
-- **Forcing Zero-Shot on Highly Idiosyncratic Enterprise Taxonomies:** When label boundaries reflect internal company policy (`Tier-2 Escalation` vs `Billing Ops`) that never existed in web corpora, zero-shot hits an accuracy ceiling—switch to **Few-Shot Prompting** ([Module 03](../03-few-shot-prompting/README.md)).
+The program below needs no model. It contains the real label probabilities read from Qwen2.5-0.5B-Instruct for the 24 in-scope tickets (columns BILLING, SHIPPING, LOGIN, renormalised over those three tokens) and the readouts for three content-free inputs ("N/A", the empty string, "[MASK]"), all saved by the program of Section 5. It computes the prior as the mean of the three, then raw and calibrated accuracy, and then what happens if the classifier abstains when the calibrated margin is small.
+
+```python
+# Label probabilities read from Qwen2.5-0.5B-Instruct (Step 2): one row per ticket, columns BILLING, SHIPPING, LOGIN,
+# renormalised over the three label tokens. Prompt order: BILLING, SHIPPING or LOGIN. Saved here so this program needs no model.
+LABELS = ["BILLING", "SHIPPING", "LOGIN"]
+ROWS = [
+    [0.3385, 0.0008, 0.6607],
+    [0.2091, 0.0008, 0.7901],
+    [0.1505, 0.0007, 0.8488],
+    [0.2169, 0.0005, 0.7826],
+    [0.1645, 0.001, 0.8345],
+    [0.3082, 0.002, 0.6898],
+    [0.5453, 0.0025, 0.4522],
+    [0.2607, 0.0018, 0.7375],
+    [0.2141, 0.002, 0.784],
+    [0.1836, 0.0009, 0.8156],
+    [0.1738, 0.0029, 0.8233],
+    [0.0912, 0.0013, 0.9075],
+    [0.2095, 0.0014, 0.7891],
+    [0.3333, 0.0354, 0.6312],
+    [0.1461, 0.0018, 0.8521],
+    [0.1956, 0.0066, 0.7979],
+    [0.0631, 0.0004, 0.9365],
+    [0.0816, 0.0004, 0.9181],
+    [0.1373, 0.0008, 0.8619],
+    [0.0207, 0.0001, 0.9792],
+    [0.1154, 0.0006, 0.884],
+    [0.1073, 0.0004, 0.8922],
+    [0.0014, 0.0, 0.9985],
+    [0.1212, 0.0019, 0.8769],
+]
+NULLS = [
+    [0.1006, 0.0004, 0.899],
+    [0.1609, 0.0004, 0.8387],
+    [0.1021, 0.0003, 0.8976],
+]      # the same prompt with the ticket replaced by "N/A", "" and "[MASK]"
+GOLD = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2]
+
+def normalise(v):
+    s = sum(v); return [x / s for x in v]
+
+prior = normalise([sum(col) / len(NULLS) for col in zip(*NULLS)])
+print("null prior (mean of three content-free inputs):", [round(p, 3) for p in prior])
+
+def predict(row, calibrate):
+    p = normalise([x / q for x, q in zip(row, prior)]) if calibrate else row
+    top = sorted(range(3), key=lambda i: -p[i])
+    return top[0], p[top[0]] - p[top[1]]                      # label index and the margin to the runner-up
+
+for calibrate in (False, True):
+    preds = [predict(r, calibrate) for r in ROWS]
+    right = sum(p == g for (p, _), g in zip(preds, GOLD))
+    counts = [sum(p == i for p, _ in preds) for i in range(3)]
+    print(f"{'calibrated' if calibrate else 'raw':<11} right {right}/24, predictions {dict(zip(LABELS, counts))}")
+
+print("\nabstain when the calibrated margin is below a threshold:")
+preds = [predict(r, True) for r in ROWS]
+for thr in (0.0, 0.1, 0.2, 0.3, 0.4):
+    kept = [(p == g) for (p, m), g in zip(preds, GOLD) if m >= thr]
+    if kept: print(f"  margin >= {thr:.1f}: answers {len(kept):>2}/24, right {sum(kept):>2} ({100 * sum(kept) / len(kept):.0f}% of the answered)")
+    else: print(f"  margin >= {thr:.1f}: answers  0/24")
+```
+
+**Output:**
+
+```text
+null prior (mean of three content-free inputs): [0.121, 0.0, 0.878]
+raw         right 9/24, predictions {'BILLING': 1, 'SHIPPING': 0, 'LOGIN': 23}
+calibrated  right 12/24, predictions {'BILLING': 2, 'SHIPPING': 20, 'LOGIN': 2}
+
+abstain when the calibrated margin is below a threshold:
+  margin >= 0.0: answers 24/24, right 12 (50% of the answered)
+  margin >= 0.1: answers 20/24, right 12 (60% of the answered)
+  margin >= 0.2: answers 14/24, right  9 (64% of the answered)
+  margin >= 0.3: answers 12/24, right  9 (75% of the answered)
+  margin >= 0.4: answers  9/24, right  8 (89% of the answered)
+```
+
+The null prior is (0.121, 0.0, 0.878): without any ticket, this prompt says LOGIN 88% of the time and SHIPPING essentially never. The raw rule gives 9 of 24 right, with 23 LOGIN predictions and none for SHIPPING; a constant LOGIN predictor would get 8 of 24, so the raw model is only one ticket better than ignoring the input. Calibration gives 12 of 24, but look at the histogram: 20 SHIPPING predictions, 2 BILLING and 2 LOGIN. The correction removed the LOGIN bias and made SHIPPING the new default, because a prior near 0.0 for SHIPPING means dividing by a tiny number. The accuracy gain is real and the improvement is not the one the method promises, which is why the histogram matters.
+
+The abstention table is the more useful result. Answering all 24 gives 12 right (50%). Requiring a calibrated margin of at least 0.2 answers 14 and 9 are right (64%); at 0.3 it answers 12 and 9 are right (75%); at 0.4 it answers 9 and 8 are right (89%). Raising the threshold trades coverage for precision, which is the right shape: the margin carries information about which answers to trust. In a real system the refused tickets go to a person or to a stronger model, and the threshold is chosen on a labelled set, not on the 24 tickets that the numbers came from.
 
 ---
 
-## 8. Operational Validation Checkpoints & Checkpoint Quiz
+## 5. Practical CLI Workflows: Measuring the Biases
 
-### Operational Validation Checkpoints
+These ran on this machine (CPU, 4 threads) on 2026-12-26 with Python 3.13, `torch` 2.16.0 (CPU build) and `transformers` 5.27.1, Qwen2.5-0.5B-Instruct in 32-bit floats. The ticket set is the one in Lesson 01 (`l01_tickets.py`; the 24 in-scope tickets are used here, 8 per label). In every program the answer is read from the model's next-token probabilities at the answer position, limited to the first token of each label and renormalised, rather than from generated text. The programs need `torch`, `transformers` and the checkpoint, so they are plain blocks.
 
-<details><summary><strong>Checkpoint 1: Diagnosing a 64% Prior Bias in Zero-Shot Routing</strong></summary>
+### Step 1: does the label order change the answer, and does calibration fix it?
 
-A zero-shot router outputs `Normal` (`0.38`), `Fraud` (`0.35`), and `Outage` (`0.27`) on an input ticket. When you pass `"N/A"` through the exact same prompt template, the model outputs `Normal` (`0.60`), `Fraud` (`0.10`), and `Outage` (`0.30`). Which class wins after Zhao et al. contextual calibration, and why?
+The program asks the same question with the labels listed in three different orders, reads the probabilities, and reports raw and calibrated accuracy together with the predicted-label histogram and the prior. The prior comes from the three content-free inputs.
 
-**Validation:** Compute raw-to-prior lift $p(y \mid x) / p(y \mid \text{"N/A"})$: `Normal`: $0.38 / 0.60 = 0.63$; `Fraud`: $0.35 / 0.10 = 3.50$; `Outage`: $0.27 / 0.30 = 0.90$. Normalizing gives **`Fraud` (`69.6%`)** as the clear winner! The ticket strongly activated `Fraud` ($3.5\times$ lift over baseline), which raw argmax hid beneath `Normal`'s massive `0.60` baseline prior.
+```python
+import itertools, torch
+from transformers import AutoTokenizer, AutoModelForCausalLM
+from l01_tickets import TICKETS
+torch.set_grad_enabled(False); torch.set_num_threads(4)
+name = "Qwen/Qwen2.5-0.5B-Instruct"
+tok = AutoTokenizer.from_pretrained(name); model = AutoModelForCausalLM.from_pretrained(name, dtype=torch.float32).eval()
+SCOPE = [(t, g) for t, g in TICKETS if g != "OTHER"]                  # 24 tickets, three labels, 8 each
+NULLS = ["N/A", "", "[MASK]"]                                          # content-free inputs for the prior
 
+def label_probs(order, ticket):
+    q = f"Classify the support ticket as {', '.join(order[:-1])} or {order[-1]}.\nAnswer with exactly one of these words and nothing else.\nTicket: {ticket}"
+    chat = tok.apply_chat_template([{"role": "user", "content": q}], tokenize=False, add_generation_prompt=True)
+    x = tok(chat, return_tensors="pt", add_special_tokens=False)
+    p = torch.softmax(model(**x).logits[0, -1], -1)
+    v = torch.tensor([float(p[tok(l, add_special_tokens=False)["input_ids"][0]]) for l in order])
+    return v / v.sum()                                                 # renormalise over the three label tokens
+
+def evaluate(order):
+    P = torch.stack([label_probs(order, t) for t, _ in SCOPE])
+    prior = torch.stack([label_probs(order, n) for n in NULLS]).mean(0)
+    cal = P / prior; cal = cal / cal.sum(1, keepdim=True)
+    gold = torch.tensor([order.index(g) for _, g in SCOPE])
+    raw_pred, cal_pred = P.argmax(1), cal.argmax(1)
+    share = lambda pred: " ".join(f"{l[:4]} {int((pred == i).sum()):>2}" for i, l in enumerate(order))
+    return (int((raw_pred == gold).sum()), share(raw_pred), int((cal_pred == gold).sum()), share(cal_pred), prior)
+
+print(f"{'label order in the prompt':<30}{'raw right':>10}  {'raw predictions':<26}{'calibrated right':>17}  {'calibrated predictions':<26}")
+for order in (["BILLING", "SHIPPING", "LOGIN"], ["LOGIN", "SHIPPING", "BILLING"], ["SHIPPING", "LOGIN", "BILLING"]):
+    r, rs, c, cs, prior = evaluate(order)
+    print(f"{', '.join(order):<30}{r:>7}/24  {rs:<26}{c:>14}/24  {cs:<26}  prior {[round(float(v), 2) for v in prior]}")
+```
+
+**Output:**
+
+```text
+label order in the prompt      raw right  raw predictions            calibrated right  calibrated predictions    
+BILLING, SHIPPING, LOGIN            9/24  BILL  1 SHIP  0 LOGI 23               12/24  BILL  2 SHIP 20 LOGI  2     prior [0.12, 0.0, 0.88]
+LOGIN, SHIPPING, BILLING           12/24  LOGI  4 SHIP  0 BILL 20               17/24  LOGI  4 SHIP  8 BILL 12     prior [0.46, 0.0, 0.54]
+SHIPPING, LOGIN, BILLING           11/24  SHIP  0 LOGI  3 BILL 21               15/24  SHIP  3 LOGI 13 BILL  8     prior [0.02, 0.2, 0.78]
+```
+
+Look at the raw predictions. In all three orders, one label takes almost everything and it is the label **named last in the instruction**: LOGIN 23 times when LOGIN is last, BILLING 20 and 21 times when BILLING is last. SHIPPING gets 0 raw predictions in every order, whatever its position. That is two biases at once: a preference for the last-named label (the recency bias that Zhao et al. describe as answers "placed near the end of the prompt") and a penalty on a label whose first token is a short fragment (`SH`), which Step 3 shows. Raw accuracy is 9, 12 and 11 of 24, between 1 and 4 tickets above the 8 of 24 of a constant predictor.
+
+Calibration helped in every order: 12, 17 and 15 of 24. It did not make the answers balanced. In the first order it produced 20 SHIPPING predictions (the over-correction from Section 3, with a prior of 0.0 for SHIPPING), and in the second it left the histogram at LOGIN 4, SHIPPING 8, BILLING 12 (gold is 8, 8, 8 in each case). Zhao et al. report that contextual calibration "substantially improves GPT-3 and GPT-2's average accuracy (up to 30.0% absolute)" and lowers variance across prompt choices. The direction matches on this small model, in three orders, with one null-input set, on 24 tickets; the improvement of 3 to 5 tickets is real in these runs and small enough that no ranking of the three orders is justified.
+
+### Step 2: does the wording change the answer?
+
+Five ways of asking the same thing, with the same labels in the same order. Only the wording differs. The answer is the label with the largest first-token probability (raw rule, no calibration).
+
+```python
+import torch
+from transformers import AutoTokenizer, AutoModelForCausalLM
+from l01_tickets import TICKETS
+torch.set_grad_enabled(False); torch.set_num_threads(4)
+name = "Qwen/Qwen2.5-0.5B-Instruct"
+tok = AutoTokenizer.from_pretrained(name); model = AutoModelForCausalLM.from_pretrained(name, dtype=torch.float32).eval()
+SCOPE = [(t, g) for t, g in TICKETS if g != "OTHER"]
+LABELS = ["BILLING", "SHIPPING", "LOGIN"]
+first = [tok(l, add_special_tokens=False)["input_ids"][0] for l in LABELS]
+WORDINGS = {
+    "classify":    "Classify the support ticket as BILLING, SHIPPING or LOGIN.\nAnswer with one word.\nTicket: {t}",
+    "which team":  "Which team should handle this ticket: BILLING, SHIPPING or LOGIN?\nAnswer with one word.\nTicket: {t}",
+    "category is": "Support ticket: {t}\nThe category of this ticket (BILLING, SHIPPING or LOGIN) is:",
+    "route":       "Route the ticket below to one queue (BILLING, SHIPPING or LOGIN). Reply with the queue name only.\n\n{t}",
+    "label":       "Ticket: {t}\n\nLabel (one of BILLING, SHIPPING, LOGIN):",
+}
+print(f"{'wording':<14}{'right of 24':>12}   predictions BILL / SHIP / LOGIN")
+for name_, tpl in WORDINGS.items():
+    pred = []
+    for t, g in SCOPE:
+        chat = tok.apply_chat_template([{"role": "user", "content": tpl.format(t=t)}], tokenize=False, add_generation_prompt=True)
+        x = tok(chat, return_tensors="pt", add_special_tokens=False)
+        p = torch.softmax(model(**x).logits[0, -1], -1)[first]
+        pred.append(int(p.argmax()))
+    right = sum(LABELS[p] == g for p, (_, g) in zip(pred, SCOPE))
+    print(f"{name_:<14}{right:>9}/24   {pred.count(0):>4} / {pred.count(1):>4} / {pred.count(2):>5}")
+```
+
+**Output:**
+
+```text
+wording        right of 24   predictions BILL / SHIP / LOGIN
+classify             10/24      3 /    0 /    21
+which team            8/24     24 /    0 /     0
+category is           8/24      1 /    0 /    23
+route                 9/24     23 /    0 /     1
+label                13/24     10 /    0 /    14
+```
+
+The scores go from 8 to 13 of 24, and the histograms show why the spread is more serious than the numbers: "classify" predicts LOGIN for 21 tickets, "which team" predicts BILLING for all 24, "category is" predicts LOGIN for 23, "route" predicts BILLING for 23, and "label" splits 10 BILLING and 14 LOGIN, which is the only one that predicts two classes and scores best at 13. SHIPPING is never predicted. Two wordings of the same question flip the model's default from the last label to the first. This is the measurement behind the claim that few-shot results depend heavily on "the choice of prompt format, training examples, and even the order of the training examples", the abstract's own words about few-shot prompting; the zero-shot readouts show the prompt-format part of that before any examples are added. A zero-shot result is therefore a property of a prompt and a model, not of a task: report it with the wording, try several, and prefer the one that spreads predictions across labels over the one that happens to score a ticket or two higher.
+
+### Step 3: the tokens of the label words
+
+Reading the first token of each label assumes that each label has its own first token. The program prints how the label words split and then compares different spellings of one answer for a different question, "positive or needs manual review", where one label has three tokens.
+
+```python
+import torch
+from transformers import AutoTokenizer, AutoModelForCausalLM
+torch.set_grad_enabled(False)
+name = "Qwen/Qwen2.5-0.5B-Instruct"
+tok = AutoTokenizer.from_pretrained(name); model = AutoModelForCausalLM.from_pretrained(name, dtype=torch.float32).eval()
+
+print("how label words split into tokens:")
+for w in ["BILLING", "SHIPPING", "LOGIN", "OTHER", "Billing", "Shipping", "Shipment", "Needs manual review", "positive", "negative", "pos"]:
+    ids = tok(w, add_special_tokens=False)["input_ids"]
+    print(f"  {w!r:<24} {len(ids)} token(s): {[tok.decode([i]) for i in ids]}")
+
+# the same question, answered with a multi-token label: first-token probability against the whole label
+q = "Classify the review as positive or needs manual review.\nAnswer with exactly one of these phrases and nothing else.\nReview: The battery lasts all day but the screen scratches easily."
+chat = tok.apply_chat_template([{"role": "user", "content": q}], tokenize=False, add_generation_prompt=True)
+base = tok(chat, return_tensors="pt", add_special_tokens=False)["input_ids"]
+def sequence_logprob(label):
+    lab = tok(label, add_special_tokens=False, return_tensors="pt")["input_ids"]
+    ids = torch.cat([base, lab], dim=1)
+    lp = torch.log_softmax(model(ids).logits[0], -1)
+    steps = [float(lp[base.shape[1] - 1 + i, lab[0, i]]) for i in range(lab.shape[1])]
+    return steps
+for label in ["positive", "needs manual review"]:
+    steps = sequence_logprob(label)
+    import math
+    print(f"\n{label!r}: per-token probabilities {[round(math.exp(s), 3) for s in steps]}, whole label {math.exp(sum(steps)):.4f}")
+
+# the same answer written in different surface forms: each is a different token, and the mass is split between them
+p_next = torch.softmax(model(base).logits[0, -1], -1)
+print("\nfirst-token probability of different spellings of the same answer:")
+total = 0.0
+for w in ["Positive", "positive", "POSITIVE", " positive", "Needs", "needs", "NEEDS"]:
+    i = tok(w, add_special_tokens=False)["input_ids"][0]
+    print(f"  {w!r:<12} -> {tok.decode([i])!r:<12} {float(p_next[i]):.4f}")
+```
+
+**Output:**
+
+```text
+how label words split into tokens:
+  'BILLING'                2 token(s): ['BILL', 'ING']
+  'SHIPPING'               2 token(s): ['SH', 'IPPING']
+  'LOGIN'                  1 token(s): ['LOGIN']
+  'OTHER'                  1 token(s): ['OTHER']
+  'Billing'                1 token(s): ['Billing']
+  'Shipping'               1 token(s): ['Shipping']
+  'Shipment'               2 token(s): ['Sh', 'ipment']
+  'Needs manual review'    3 token(s): ['Needs', ' manual', ' review']
+  'positive'               1 token(s): ['positive']
+  'negative'               1 token(s): ['negative']
+  'pos'                    1 token(s): ['pos']
+
+'positive': per-token probabilities [0.012], whole label 0.0123
+
+'needs manual review': per-token probabilities [0.305, 0.998, 0.999], whole label 0.3040
+
+first-token probability of different spellings of the same answer:
+  'Positive'   -> 'Positive'   0.0155
+  'positive'   -> 'positive'   0.0123
+  'POSITIVE'   -> 'POS'        0.0000
+  ' positive'  -> ' positive'  0.0000
+  'Needs'      -> 'Needs'      0.3606
+  'needs'      -> 'needs'      0.3050
+  'NEEDS'      -> 'NE'         0.0000
+```
+
+Four things to read. First, the upper-case labels split into fragments: BILLING is `BILL` + `ING` and SHIPPING is `SH` + `IPPING`, while LOGIN and OTHER are single tokens, and the capitalised words `Billing` and `Shipping` are single tokens. The readout in Steps 1 and 2 looks only at the first token, so BILLING is represented by `BILL` and SHIPPING by `SH`, and a token like `SH` is a generic fragment the model rarely puts first. This is one candidate explanation for SHIPPING never being predicted; this lesson did not run the single-token spelling to confirm it, which is exercise 2 of the lab. Second, a near collision: `Shipment` starts with `Sh`, a different token from `SH`, so labels with similar first letters are not necessarily colliding, but you can only know by printing the ids.
+
+Third, for the three-token label "needs manual review" the per-token probabilities are 0.305, 0.998 and 0.999, so the probability of the whole label is 0.3040: almost exactly the first-token probability. The old claim that multi-token labels lose probability along the way was not seen here; once the first token is chosen the rest follows. What does go wrong is the first token. Fourth, spellings split the mass: `Needs` has 0.3606 and `needs` 0.3050, a total of about 0.67 across two spellings of the same answer, so reading only the lower-case token would understate the answer by more than half. For the other label, `Positive` has 0.0155 and `positive` 0.0123, and the upper-case `NEEDS` starts with the token `NE` at 0.0000. A reliable readout sums over the spellings (case and leading-space variants) you accept, or uses labels that the model naturally writes in one form.
+
+### Step 4: what moving to a few examples costs
+
+The next lesson adds examples. The cost of that choice can be read off the tokenizer.
+
+```python
+from transformers import AutoTokenizer
+from l01_tickets import TICKETS
+tok = AutoTokenizer.from_pretrained("Qwen/Qwen2.5-0.5B-Instruct")
+HEAD = "Classify the support ticket as BILLING, SHIPPING or LOGIN.\nAnswer with exactly one of these words and nothing else.\n"
+SHOTS = [TICKETS[0], TICKETS[8], TICKETS[16], TICKETS[1], TICKETS[9], TICKETS[17], TICKETS[2], TICKETS[10]]   # balanced: B S L B S L B S
+def n_tokens(text): return len(tok(text, add_special_tokens=False)["input_ids"])
+query = "Ticket: I was charged twice for my March invoice."
+base = n_tokens(HEAD + query)
+print(f"zero-shot prompt text: {base} tokens (instructions {n_tokens(HEAD)}, ticket {n_tokens(query)})")
+for k in (2, 4, 8):
+    demos = "".join(f"Ticket: {t}\nLabel: {g}\n\n" for t, g in SHOTS[:k])
+    n = n_tokens(HEAD + demos + query)
+    print(f"{k}-shot prompt text: {n} tokens, {n - base} more than zero-shot ({(n - base) / k:.1f} per demonstration)")
+```
+
+**Output:**
+
+```text
+zero-shot prompt text: 35 tokens (instructions 24, ticket 11)
+2-shot prompt text: 69 tokens, 34 more than zero-shot (17.0 per demonstration)
+4-shot prompt text: 104 tokens, 69 more than zero-shot (17.2 per demonstration)
+8-shot prompt text: 173 tokens, 138 more than zero-shot (17.2 per demonstration)
+```
+
+The zero-shot prompt text is 35 tokens, of which the ticket is 11. Every demonstration (a ticket and its label) adds 17.2 tokens, so eight examples add 138 tokens and make the prompt 173 tokens, nearly five times as long. These are the text tokens before any chat template. With a stable prefix the demonstrations are reusable across requests (Lesson 00), so the real cost depends on the cache hit rate; what the numbers fix is the size of the bet that the next lesson makes.
+
+---
+
+## 6. Going Deeper
+
+**What the abstract of Zhao et al. says.** The paper (opened 2026-12-25; only the abstract was read for this lesson) reports that few-shot results of GPT-3 depend heavily on the prompt format, the training examples and their order, attributes that instability to bias toward answers near the end of the prompt or common in pre-training data, and proposes estimating the bias with a content-free input such as "N/A" and fitting parameters so that the prediction for it is uniform. The calibration in Sections 3 and 4 divides by the null prior, the simplest form of that idea: a diagonal correction that makes the content-free input come out near uniform. The paper's own experiments are on GPT-2 and GPT-3 with few-shot prompts; this lesson applies the idea to a small instruct model with zero shots and does not reproduce their numbers.
+
+**Why the last label wins.** A readout at the answer position asks which token comes next. One plausible account is that the last label is the most recent token in context when the model starts to answer. This is a guess about the pattern in Step 1, not a mechanism this lesson tested. Two wordings in Step 2 flipped the default to BILLING, which is the first label: the mechanism is not simply "last word", and the safe reading is that the prompt shape sets a default and you have to measure it.
+
+**Calibration is a patch for bias, not for missing knowledge.** With a prior of 0.0 for one label the correction over-boosts it. Smoothing the prior (adding a small constant before dividing), averaging more content-free inputs, or fitting the correction on a small labelled set are common refinements; all of them are cheap to try and none is claimed as better here, because the lesson did not run them.
+
+**Instruction-tuned models can still be biased this way.** A common assumption is that instruction tuning removes position and token biases. In these runs the instruct model shows them clearly. A larger model can be expected to show them less, which is a prediction to test with this same program on your own model, not a fact established here.
+
+**When zero-shot is the right choice.** When the labels are common words the model reads correctly, when the cost of a wrong answer is low or checked, when you can calibrate or gate, and when you have no examples to show. Once you have labelled data, measure zero-shot against a few examples and against a fine-tune (Lesson 03 and the tuning track) on the same fixed set before choosing.
+
+**What the old version of this lesson claimed and this one does not.** The earlier text described a fraud-routing incident with dollar figures and recall numbers; it was constructed and is removed. Its worked probabilities (a null prior of 0.64 for one label) were illustrations, not measurements; the numbers here come from a run.
+
+---
+
+## 7. Hands-On Lab: Find Your Own Prior
+
+**Goal.** By the end you will have computed a prior for a prompt, applied the correction, and decided with a histogram whether it helped. Step 1 is standard-library Python (Run button); the other steps need `torch`, `transformers` and the checkpoint.
+
+### Step 1: abstention thresholds
+
+Run the program of Section 4 and read the abstention table. Change the thresholds to 0.05, 0.15, 0.25 and 0.35. Where does precision first reach 70% and how many tickets does that cost you?
+
+### Change one thing and predict
+
+Replace the prior in the Section 4 program by the uniform prior `[1/3, 1/3, 1/3]` and **predict** the calibrated accuracy and the predicted-label histogram before running.
+
+<details>
+<summary>Answer</summary>
+
+Dividing every probability by the same constant and renormalising does not change which label is largest, so the predictions are exactly the raw ones: 9 of 24 right, with 1 BILLING, 0 SHIPPING and 23 LOGIN. A calibration with a uniform prior is the identity. All of the effect of calibration comes from the prior being non-uniform, and its size from how far from uniform it is.
 </details>
 
-<details><summary><strong>Checkpoint 2: Fixing Surface Probability Splitting Without Fine-Tuning</strong></summary>
+### Step 2: single-token labels
 
-Inspecting `top_logprobs` on a zero-shot binary classifier shows: `"Yes": 0.28`, `" yes": 0.22`, `"YES": 0.09`, `"No": 0.35`, `" no": 0.06`. Greedy decoding returns `"No"`. Is `"No"` actually the model's highest-probability semantic class?
+In `l02_calib.py` replace the labels by `Billing`, `Shipping` and `Login` (check with the tokenizer which are single tokens) and rerun. Does SHIPPING get any raw predictions now? If it does, the first-token fragment `SH` was part of the cause; if it does not, the cause is elsewhere. Report both numbers.
 
-**Validation:** **No.** Summing surface equivalence classes yields `YES` $= 0.28 + 0.22 + 0.09 = 0.59$ versus `NO` $= 0.35 + 0.06 = 0.41$. Greedy decoding picked `"No"` only because `"Yes"` fragmented its `0.59` probability mass across three capitalization/whitespace tokens. Enforce strict uppercase/JSON constraints or aggregate token probabilities over canonical verbalizer sets.
+### Step 3: a better null input
 
+Add three more content-free inputs to `NULLS` (for example "none", "...", "ticket") and report how the prior and the calibrated histogram change. Is the prior stable across null inputs? A prior that moves a lot is a sign that the correction is noisy.
+
+### Step 4: your own task
+
+Pick a three-class task of your own with 20 labelled examples, read the first-token probabilities for two wordings and two label orders, and print the four histograms. Which prompt shape is least biased?
+
+### Stretch
+
+Find a wording of the instruction (not the model, not the labels) under which the 24 tickets are predicted across all three classes with at least 5 predictions for each and report the accuracy. If you cannot, say what you tried. No solution is given.
+
+### What you should have noticed
+
+The prompt, not the input, sets the default answer; the wording and the order of the labels flip it; calibration helps and can over-correct; the margin tells you which answers to trust.
+
+---
+
+## 8. Operational Validation Checkpoints
+
+Three situations a practitioner meets, with the check to run. None is an incident report.
+
+<details>
+<summary><b>Checkpoint 1: The classifier looks accurate on a balanced test set and dull in production.</b></summary>
+
+**Situation.** Overall accuracy on a labelled set is acceptable, yet in production almost every request lands in the same category.
+
+**Question.** What do you check?
+
+**Answer.** Print the predicted-label histogram, not just accuracy, and compare it with the gold histogram and with a constant predictor's score. Then reorder the labels in the instruction and rerun. In the lesson's runs the raw histogram followed the label order (LOGIN 23 when LOGIN was last, BILLING 20 and 21 when BILLING was last). A **pass** is a histogram close to the gold one that stays close after reordering the labels; a **fail** is a histogram that moves with the label order.
 </details>
 
-<details><summary><strong>Checkpoint 3: Computing Runtime Cost of Offline Null Calibration</strong></summary>
+<details>
+<summary><b>Checkpoint 2: A prompt rewrite that "means the same" changes the results.</b></summary>
 
-Your zero-shot prompt serves `2,000,000` API calls per day. Your team worries that running `x_null = "N/A"` calibration will double API billing (`4,000,000` calls/day). Is that concern valid?
+**Situation.** Someone rewords the instruction for clarity and the pass rate on the regression set moves by several points.
 
-**Validation:** **No.** Contextual calibration's null prior $\mathbf{p}_{\text{cf}} = P(y \mid x_{\text{null}})$ depends **only on the static prompt template and model version**, never on the incoming user query $x$. You compute $\mathbf{p}_{\text{cf}}$ **once during CI/deploy**, cache the $C$ floats in service config, and incur **`0` extra API calls** and **`<1` microsecond** of division overhead per live request.
+**Question.** How do you decide whether the new wording is better or just different?
 
+**Answer.** Run several paraphrases on the same fixed set, as Step 2 does, and look at the spread and the histograms. Here five wordings of one task gave 8 to 13 of 24 and default labels from LOGIN to BILLING, so a change of a few tickets between two single wordings is inside the noise of wording alone. A **pass** is a candidate that is better than the spread of paraphrases of the old prompt (not better than one old prompt) and whose histogram is no more concentrated; a **fail** is a gain smaller than the spread, or a gain that comes with a more concentrated histogram.
 </details>
 
-### Checkpoint Quiz
+<details>
+<summary><b>Checkpoint 3: A label is never predicted, or one answer splits across spellings.</b></summary>
 
-1. What are the three systematic biases identified by Zhao et al. (2021) in zero-shot and few-shot prompting?
-2. Write the exact mathematical formula for content-free contextual calibration in log-probability space.
-3. Why does a 3-token label (`"Needs Manual Review"`) lose systematically against a 1-token label (`"Normal"`) under uncalibrated sequence likelihood?
-4. When does zero-shot prompting reach its architectural ceiling even after verbalizer normalization and calibration?
-5. Why does aggregating `choices[0].logprobs.content[0].top_logprobs` across case variants prevent spurious class flips?
+**Situation.** One label has zero predictions across a few hundred requests, or the share of "needs review" looks lower than it should.
 
-<details><summary>Answers</summary>
+**Question.** What do you check?
 
-1. **Majority Label Bias**, **Recency Bias**, and **Common Token Bias** (favoring tokens with high baseline pretraining frequency).
-2. $s_{\text{cal}}(y \mid x) = \log P_{\theta}(y \mid x) - \log P_{\theta}(y \mid x_{\text{null}})$ (equivalently dividing raw class probability by $P_{\theta}(y \mid x_{\text{null}})$ and renormalizing).
-3. Sequence probability multiplies subword probabilities ($P(t_1, t_2, t_3) = P(t_1)P(t_2|t_1)P(t_3|t_1,t_2)$), causing multi-token labels to suffer compounding probability decay unless single-token IDs are used.
-4. When tasks rely on **idiosyncratic enterprise decision boundaries, rare output dialects, or domain conventions** absent from general instruction-tuning corpora—where demonstration examples are needed to anchor the distribution.
-5. BPE tokenizers assign separate token IDs to `"Refund"`, `" refund"`, and `"REFUND"`; summing probabilities within each canonical label's surface equivalence set recovers the true total semantic mass before argmax.
-
+**Answer.** Print the token ids of every label you read, in every spelling you accept. In the lesson the label SHIPPING starts with the fragment `SH` and had 0 predictions in every order and wording, and the answer "needs manual review" had 0.3606 on `Needs` and 0.3050 on `needs`, so a lower-case readout alone would miss more than half of it. A **pass** is one first token per label that is not a shared fragment, with the accepted spellings summed; a **fail** is a label whose first token is a common fragment, a label that shares its first token with another, or a readout that ignores a spelling the model uses.
 </details>
+
+---
+
+## Key takeaways
+
+- **What does a zero-shot model return?** Probabilities for the next token, not a label; the label is a rule applied to them, and the rule is where biases enter.
+- **Does the label order matter?** Yes: in all three orders tried, the raw rule chose mostly the label named last (23 of 24 LOGIN when last, 20 and 21 BILLING when last).
+- **Does the wording matter?** Five wordings of one question gave 8 to 13 of 24 and flipped the default from LOGIN (21 and 23 predictions) to BILLING (24 and 23 predictions).
+- **What does calibration with a content-free input do?** It divides each probability by the prompt's prior (here (0.121, 0.0, 0.878) for "N/A", empty and "[MASK]") and raised accuracy from 9, 12 and 11 to 12, 17 and 15 of 24, while over-correcting toward SHIPPING in the first order.
+- **What is the limit of calibration?** A prior near zero is divided into a huge boost, so check the predicted-label histogram, not only accuracy.
+- **When should the classifier refuse?** When the calibrated margin is small: requiring a margin of at least 0.4 answered 9 of 24 tickets with 89% right, against 50% right when answering all 24.
+- **Which label words are safe to read?** Words with a distinctive single first token, summed over the spellings you accept: `Needs` and `needs` held 0.3606 and 0.3050 of one answer, and `SH` as the first token of SHIPPING was never chosen.
+- **What does moving to examples cost?** Each demonstration added 17.2 tokens here, so eight demonstrations took a 35-token prompt to 173.
+
+## Glossary: terms in one line
+
+- **zero-shot prompting**: instruction and input only, with no worked examples in the prompt.
+- **logit readout**: reading the probabilities of chosen answer tokens instead of decoding text.
+- **verbalizer**: the word or words that stand for a class in the prompt and in the readout.
+- **recency bias**: a preference for the answer named or shown last.
+- **prior (null prior)**: the probabilities a prompt gives when the input is content-free.
+- **contextual calibration**: dividing the probabilities by the null prior and renormalising.
+- **margin**: the gap between the top two (calibrated) probabilities, used to decide whether to answer.
+- **abstention**: refusing to answer, or escalating, when the margin is below a threshold.
+- **constant predictor**: a baseline that always gives one label, the score to beat.
 
 ---
 
 ## Further Reading & Sources
 
-- [Calibrate Before Use: Improving Few-Shot Performance of Language Models (Zhao et al., 2021)](https://arxiv.org/abs/2102.09690) - Foundational analysis of common-token, majority-label, and recency biases plus contextual calibration.
-- [OpenAI Documentation: Prompt Engineering Guide](https://platform.openai.com/docs/guides/prompt-engineering) - Official patterns for zero-shot task specification and structured classification.
-- [Anthropic Documentation: Prompt Engineering Overview](https://docs.anthropic.com/en/docs/build-with-claude/prompt-engineering/overview) - Best practices for clear zero-shot instructions and deterministic formatting.
-- [Module 01: Anatomy of a Good Prompt](../01-anatomy-of-a-good-prompt/README.md) - Modular five-component prompt decomposition and Zone 1–3 KV caching.
+Opened for this lesson (dates are when they were read).
+
+- [Calibrate Before Use: Improving Few-Shot Performance of Language Models (Zhao et al., 2021)](https://arxiv.org/abs/2102.09690) - the abstract: prompt format, examples and order matter, bias toward answers near the end or common in pre-training data, calibration with a content-free input such as "N/A", gains of up to 30.0% absolute on GPT-3 and GPT-2 (2026-12-25; only the abstract was read).
+- [Qwen/Qwen2.5-0.5B-Instruct model card](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct) - the model used in every run (2026-12-25).
+- [Lesson 01: Anatomy of a good prompt](../01-anatomy-of-a-good-prompt/README.md) - the ticket set and the observation that the model answers LOGIN.
+
+---
 
 ## Next
 
-[Module 03: Few-Shot Prompting](../03-few-shot-prompting/README.md)
+Continue to **[03-few-shot-prompting](../03-few-shot-prompting/README.md)** to spend those 17 tokens per example and measure what demonstrations change, and what their order does.
