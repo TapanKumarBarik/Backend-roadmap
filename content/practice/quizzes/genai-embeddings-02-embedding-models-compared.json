@@ -1,0 +1,515 @@
+{
+  "title": "GenAI Embeddings 02: Embedding models compared",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/08-embeddings-and-vector-databases/02-embedding-models-compared/README.md",
+  "description": "Reading an embedding model's folder and card, recall, MRR and nDCG by hand, a measured comparison of five 384-number models on an 800-document SciFact subset with bootstrap intervals, prefixes and instructions, and what cutting vectors costs with and without renormalisation.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "A system returns ten documents for a query, and the only relevant one is at rank 3. What are its reciprocal rank and its nDCG@10?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.333 and 0.333, since both measures use one over the rank"
+        },
+        {
+          "id": "b",
+          "text": "0.333 and 0.500"
+        },
+        {
+          "id": "c",
+          "text": "0.500 and 0.333, the first measure discounts less than the second"
+        },
+        {
+          "id": "d",
+          "text": "1.000 and 0.500, since the document is in the top ten"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "MRR uses 1/rank = 1/3. nDCG discounts by 1/log2(rank + 1) = 1/log2(4) = 0.5, and the ideal list scores 1, so 0.500."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the worked example, query 3 has relevant documents at ranks 7, 8 and 9. Its recall@3 is 0. Which statement about its nDCG@10 (0.446) is right?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Above zero: all three hits are in the ten"
+        },
+        {
+          "id": "b",
+          "text": "It is zero, because nothing relevant is in the top three"
+        },
+        {
+          "id": "c",
+          "text": "It is 1.000, because recall@10 is 1.000"
+        },
+        {
+          "id": "d",
+          "text": "It is undefined, because recall@3 is zero"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "nDCG@10 counts every hit in the ten, discounted by rank: (1/log2 8 + 1/log2 9 + 1/log2 10) divided by the ideal 2.131 gives 0.446."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "When d9 for query 4 moved from rank 10 to rank 2, which of the lesson's numbers did NOT change?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Mean MRR@10, which stayed at 0.515"
+        },
+        {
+          "id": "b",
+          "text": "Mean nDCG@10, which stayed at 0.617"
+        },
+        {
+          "id": "c",
+          "text": "Mean recall@10 at 1.000"
+        },
+        {
+          "id": "d",
+          "text": "Mean recall@3, which stayed at 0.500"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "MRR rose to 0.595, nDCG to 0.685 and recall@3 to 0.700. Recall at a fixed k is blind to the order inside the list, and the document was already inside the ten."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In the lesson's SciFact comparison, which model had the highest nDCG@10, and what was it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "bge-small with its instruction at 84.3"
+        },
+        {
+          "id": "b",
+          "text": "e5-small with prefixes at 84.3"
+        },
+        {
+          "id": "c",
+          "text": "MiniLM-L6 at 84.3"
+        },
+        {
+          "id": "d",
+          "text": "gte-small at 84.3"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The table gave gte-small 84.3, bge-small 83.1 (83.2 without the instruction), e5-small 81.9, MiniLM-L6 80.5 and mxbai-xsmall 79.5."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why did the lesson build an 800-document subset of SciFact instead of using all 5,183 documents?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To save encoding time, giving higher scores"
+        },
+        {
+          "id": "b",
+          "text": "Because SciFact's licence forbids using more than 800 documents"
+        },
+        {
+          "id": "c",
+          "text": "Because the models cannot encode more than 800 documents at a time"
+        },
+        {
+          "id": "d",
+          "text": "Because the subset removes the relevant documents, making the test harder"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The subset holds all 283 documents any of the 300 queries judges relevant, plus random others. Fewer distractors means the numbers are higher than on the full corpus."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which model in the comparison pools with the [CLS] token instead of the mean of the token vectors?",
+      "options": [
+        {
+          "id": "a",
+          "text": "all-MiniLM-L6-v2, which the lesson shows pooling by the first token"
+        },
+        {
+          "id": "b",
+          "text": "e5-small-v2, which the lesson shows pooling by the first token"
+        },
+        {
+          "id": "c",
+          "text": "bge-small-en-v1.5"
+        },
+        {
+          "id": "d",
+          "text": "gte-small, which the lesson shows pooling by the first token"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The 1_Pooling config of bge-small has pooling_mode_cls_token true. The other four use mean pooling. Code that assumes mean pooling would be wrong for bge."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What did the lesson find about mxbai-embed-xsmall-v1's output vectors?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They are normalised, like MiniLM's, with norms of exactly 1"
+        },
+        {
+          "id": "b",
+          "text": "They are not normalised: norms of 4.93 and 5.99 in the test"
+        },
+        {
+          "id": "c",
+          "text": "They are stored in 4096 dimensions, one per context position"
+        },
+        {
+          "id": "d",
+          "text": "They contain a hidden prefix of 64 numbers that must be removed"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Its module list is Transformer and Pooling, with no Normalize step. The comparison therefore passed normalize_embeddings=True for every model."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What does the e5-small-v2 card say about the 'query: ' and 'passage: ' prefixes?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They are optional style hints that the model ignores"
+        },
+        {
+          "id": "b",
+          "text": "They are needed only for documents, never for queries"
+        },
+        {
+          "id": "c",
+          "text": "They are needed only when the vectors are truncated"
+        },
+        {
+          "id": "d",
+          "text": "They were part of the training"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The card says that without them you will see a performance degradation, and recommends 'query: ' on both sides for symmetric tasks."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "On SciFact, removing the e5 prefixes lowered nDCG@10 from 81.9 to 81.3, and removing the bge instruction changed 83.1 to 83.2. What is the right conclusion?",
+      "options": [
+        {
+          "id": "a",
+          "text": "300 queries of one claim-style dataset cannot show that prefixes never matter, so follow the card"
+        },
+        {
+          "id": "b",
+          "text": "Prefixes do not matter for any corpus, so the cards can be ignored"
+        },
+        {
+          "id": "c",
+          "text": "The e5 prefixes help and the bge instruction harms the model"
+        },
+        {
+          "id": "d",
+          "text": "Both prefixes are harmless because they change only the query side"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The effects were small and 300 queries cannot resolve 0.6 points. The lesson says not to read this as proof that prefixes never matter."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "The bootstrap compared each model with MiniLM-L6 over 300 queries. Which statement matches the output?",
+      "options": [
+        {
+          "id": "a",
+          "text": "gte (+3.7) and bge (+2.6) were above zero"
+        },
+        {
+          "id": "b",
+          "text": "All four models had intervals entirely above zero"
+        },
+        {
+          "id": "c",
+          "text": "mxbai-xsmall (-1.0) was significantly worse than MiniLM"
+        },
+        {
+          "id": "d",
+          "text": "e5-small (+1.4) was significantly better than MiniLM"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "gte-small: +1.3 to +6.3. bge-small: +0.4 to +4.9. e5-small: -0.9 to +3.6 and mxbai-xsmall: -2.3 to +0.3 both include zero."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "The two bge rows in the timing column encode identical documents and took 270 s and 236 s. What does that show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The instruction prefix makes the document encoding 14 percent slower"
+        },
+        {
+          "id": "b",
+          "text": "The model with the instruction caches more of its output"
+        },
+        {
+          "id": "c",
+          "text": "A shared machine gives noisy timings"
+        },
+        {
+          "id": "d",
+          "text": "The CLS pooling needs an extra 34 seconds"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The document side never receives the query instruction, so the difference is load on the machine. The lesson defers speed measurement to a quiet run."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "With renormalisation, what share of its full-vector nDCG@10 did MiniLM keep after cutting 384 numbers to 64?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 82 percent (66.0 of 80.5)"
+        },
+        {
+          "id": "b",
+          "text": "About 99 percent (79.2 of 80.5), for the 256 cut"
+        },
+        {
+          "id": "c",
+          "text": "About 65 percent (52.1 of 80.5), for the 32 cut"
+        },
+        {
+          "id": "d",
+          "text": "About 96 percent (77.3 of 80.5), for the 128 cut"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "At 64 numbers MiniLM scored 66.0. The 99 percent figure is closer to the 256-number cut, and 52.1 is the 32-number score."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which model degraded most when cut to 64 numbers with renormalisation?",
+      "options": [
+        {
+          "id": "a",
+          "text": "gte-small, which kept 40 percent of its full score at 64 numbers"
+        },
+        {
+          "id": "b",
+          "text": "mxbai-xsmall, which kept 50 percent of its score at 64 numbers"
+        },
+        {
+          "id": "c",
+          "text": "e5-small, which kept 65 percent (52.9 of 81.9)"
+        },
+        {
+          "id": "d",
+          "text": "bge-small, which kept 30 percent of its score at 64 numbers"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "e5-small fell from 81.9 to 52.9. The Matryoshka-trained mxbai kept 81 percent, and gte-small kept 82 percent."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Did the Matryoshka-trained mxbai-embed-xsmall-v1 clearly beat the ordinary MiniLM when truncated?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Yes: it kept more than 95 percent at every cut down to 32 numbers"
+        },
+        {
+          "id": "b",
+          "text": "No: mxbai kept 99 percent, MiniLM 98"
+        },
+        {
+          "id": "c",
+          "text": "Yes: MiniLM lost 40 percent at 256 numbers while mxbai lost 5"
+        },
+        {
+          "id": "d",
+          "text": "No: mxbai failed at every cut because its vectors are not normalised"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "At 64 numbers mxbai scored 64.5 and MiniLM 66.0. The lesson concludes that truncation must be measured on your own corpus, model by model."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "A pipeline cuts stored vectors to 64 numbers, does not renormalise, and ranks by dot product. What happened to e5-small in the lesson's test?",
+      "options": [
+        {
+          "id": "a",
+          "text": "nDCG@10 fell from 81.9 to 52.9, the same as with renormalisation"
+        },
+        {
+          "id": "b",
+          "text": "nDCG@10 stayed at 81.9, since angles do not change"
+        },
+        {
+          "id": "c",
+          "text": "nDCG@10 rose, since long vectors score higher"
+        },
+        {
+          "id": "d",
+          "text": "nDCG@10 fell from 81.9 to 12.8"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Dot products on cut vectors are dominated by their lengths, not their angles. With renormalisation the same cut gave 52.9."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What does truncate_dim=64 in sentence-transformers do to MiniLM's output?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The first 64 numbers, norms of 0.405"
+        },
+        {
+          "id": "b",
+          "text": "It returns 64 numbers renormalised to norm 1"
+        },
+        {
+          "id": "c",
+          "text": "It refits the model with a 64-number output layer"
+        },
+        {
+          "id": "d",
+          "text": "It returns the last 64 numbers, where the signal is concentrated"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The output equals a[:, :64] exactly. The lesson's measured norms were 0.4054 and 0.4043, so the caller must renormalise."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "According to OpenAI's embeddings guide as read for the lesson, what must you do if you shorten embeddings manually?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nothing, because the API normalises every slice automatically"
+        },
+        {
+          "id": "b",
+          "text": "Normalise them yourself, since the guide says you need to"
+        },
+        {
+          "id": "c",
+          "text": "Re-embed with a different model that has fewer dimensions"
+        },
+        {
+          "id": "d",
+          "text": "Store them as integers to keep the norm at 1"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The guide recommends the dimensions parameter, and says you must be sure to normalise when you shorten manually. The old lesson's 8,191-token limit is 8,192 in the guide's table."
+    },
+    {
+      "id": "q18",
+      "type": "multiple",
+      "text": "Which statements are supported by the lesson's measurements? Select two.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Differences of about one point between models measured on 300 queries can be noise"
+        },
+        {
+          "id": "b",
+          "text": "A larger public-leaderboard score proves a model is better on your documents"
+        },
+        {
+          "id": "c",
+          "text": "Averages of nDCG hide that 6 to 10 percent of queries got no relevant document in the top ten for every model"
+        },
+        {
+          "id": "d",
+          "text": "Cutting vectors never needs renormalisation if the index uses cosine on unit vectors of the full length"
+        }
+      ],
+      "answer": [
+        "a",
+        "c"
+      ],
+      "explanation": "The intervals for e5-small and mxbai-xsmall included zero, and the per-query view showed 6.0 to 10.3 percent of queries with nothing relevant in the top ten. A leaderboard does not prove performance on your data, and cut vectors are not unit length."
+    },
+    {
+      "id": "q19",
+      "type": "truefalse",
+      "text": "The 66.7 MB weights file of gte-small equals its 33.4 million parameters times 4 bytes.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "gte-small has 33.4 million parameters, which would be about 133 MB in float32. Its 66.7 MB file means half precision, which is why the lesson loads every model in float32."
+    }
+  ]
+}
