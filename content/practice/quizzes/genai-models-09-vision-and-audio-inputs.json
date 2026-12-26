@@ -1,0 +1,488 @@
+{
+  "title": "GenAI Models 09: Vision and audio inputs",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/06-openai-and-the-model-landscape/09-vision-and-audio-inputs/README.md",
+  "description": "Typed content parts in Chat Completions and Responses, image token cost by the tile and patch rules, detail settings, base64 and data URLs, audio upload and decoded limits, transcript against audio understanding, and real speech transcribed locally with a bad split shown.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How is the content of a multimodal user message structured?",
+      "options": [
+        {
+          "id": "a",
+          "text": "As an array of typed parts such as text, image and audio"
+        },
+        {
+          "id": "b",
+          "text": "As one long string with the image addresses written into the text"
+        },
+        {
+          "id": "c",
+          "text": "As a single object with separate image and audio keys on it"
+        },
+        {
+          "id": "d",
+          "text": "As a list of tool calls, with one tool call for each file sent"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Both APIs use typed parts: text and image_url or input_audio in Chat Completions, input_text, input_image and input_audio in Responses."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Where does the URL of an image sit in a Chat Completions part, compared with Responses?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A flat string in Chat Completions and a nested object in Responses, the other way round"
+        },
+        {
+          "id": "b",
+          "text": "Nested object in Chat; flat string beside detail in Responses"
+        },
+        {
+          "id": "c",
+          "text": "Nested in both APIs, under a key called file that holds the address"
+        },
+        {
+          "id": "d",
+          "text": "In a separate top-level list called images, in both of the APIs"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Program 2 printed both: {type image_url, image_url: {url, detail}} against {type input_image, image_url: string, detail}."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Under the tile rule (85 base, 170 per tile), a 4032 x 3024 photo at high detail costs how many tokens?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2,942, from 2,451 patches at a multiplier of 1.2"
+        },
+        {
+          "id": "b",
+          "text": "1,105, from 6 tiles of a 1536 x 768 canvas"
+        },
+        {
+          "id": "c",
+          "text": "765, from 4 tiles of a 1024 x 768 canvas"
+        },
+        {
+          "id": "d",
+          "text": "85, which is the base tokens only, whatever the size"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Fit 2048, shortest side to 768 gives 1024 x 768, which needs 2 x 2 = 4 tiles: 85 + 4 x 170 = 765."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "The same photo under the patch rule shown in the lesson costs how many tokens?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2,942, from 2,451 patches after shrinking, at 1.2 per patch"
+        },
+        {
+          "id": "b",
+          "text": "765, which is the same as the count under the tile rule"
+        },
+        {
+          "id": "c",
+          "text": "11,970, which is one token for every patch of the full image"
+        },
+        {
+          "id": "d",
+          "text": "85, which is a flat fee for any image at all"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The photo needs 126 x 95 = 11,970 patches, over the 2,500 budget, so it is shrunk to 1824 x 1368 = 2,451 patches and ceil(2,451 x 1.2) = 2,942."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "A 48-megapixel photo and a 12-megapixel photo are sent under the tile rule. What is the difference in cost?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The larger photo costs four times as much as the smaller one does"
+        },
+        {
+          "id": "b",
+          "text": "None: both end on a 1024 x 768 canvas, 765 tokens"
+        },
+        {
+          "id": "c",
+          "text": "The larger photo is rejected by the API as being too big for it"
+        },
+        {
+          "id": "d",
+          "text": "The larger photo costs exactly 85 tokens less than the smaller one"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Program 1's table gave 765 for both. Resolution above the cap does not change the cost under this rule."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What did the lesson find wrong in the old example of a 2048 x 1024 image?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is 2 tiles and 425 tokens, from a canvas of 1024 x 512"
+        },
+        {
+          "id": "b",
+          "text": "It is rejected by the API for being much too wide for a tile"
+        },
+        {
+          "id": "c",
+          "text": "It costs the same 765 tokens, but for a different set of reasons"
+        },
+        {
+          "id": "d",
+          "text": "It is 6 tiles and 1,105 tokens, not 4 and 765"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Shortest side 1024 is over 768, so the image is scaled to 1536 x 768, which needs 3 x 2 = 6 tiles: 85 + 6 x 170 = 1,105."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which detail values does the image guide document?",
+      "options": [
+        {
+          "id": "a",
+          "text": "low, high, original and auto; auto is the default"
+        },
+        {
+          "id": "b",
+          "text": "low and high only, with high as the default for both of the APIs"
+        },
+        {
+          "id": "c",
+          "text": "small, medium and large, with medium as the default setting"
+        },
+        {
+          "id": "d",
+          "text": "auto and manual, with manual as the default for every model"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The guide lists four values and says detail defaults to auto in both APIs; original is supported only by some models."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What does the guide say happens to an image over 30,000 patches after resizing?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is resized to fit and billed anyway"
+        },
+        {
+          "id": "b",
+          "text": "The request is rejected"
+        },
+        {
+          "id": "c",
+          "text": "It is split into several images automatically"
+        },
+        {
+          "id": "d",
+          "text": "It is converted to detail low"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Images above the 30,000-patch limit are rejected, not resized to fit."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the size ratio of a base64 string to the file it encodes?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Exactly 2 to 1, twice as large"
+        },
+        {
+          "id": "b",
+          "text": "The same size, since base64 is only a rename"
+        },
+        {
+          "id": "c",
+          "text": "Exactly 4 to 3, one third larger"
+        },
+        {
+          "id": "d",
+          "text": "About 1 to 3, a third of the size"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Program 2 printed 1.333 for every image: base64 writes 4 characters for each 3 bytes."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which limit does the speech-to-text guide give for an uploaded file?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2 GB, in the wav format only, with no other format accepted"
+        },
+        {
+          "id": "b",
+          "text": "100 KB, given as a base64 string inside a JSON request body"
+        },
+        {
+          "id": "c",
+          "text": "No limit on size, but a maximum of twenty minutes per file"
+        },
+        {
+          "id": "d",
+          "text": "25 MB, in formats such as flac, mp3, wav and webm"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The page says files can be up to 25 MB and lists nine formats. The 20-minute limit belongs to audio understanding."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How many minutes of 16 kHz mono 16-bit WAV fit in 25 x 10^6 bytes?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 13 minutes (781 seconds)"
+        },
+        {
+          "id": "b",
+          "text": "About 2.4 minutes"
+        },
+        {
+          "id": "c",
+          "text": "About 26 minutes"
+        },
+        {
+          "id": "d",
+          "text": "About 41 minutes"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "That format is 32,000 bytes per second, and 25,000,000 / 32,000 = 781 seconds. CD-quality stereo at 176,400 bytes per second fits only 142 seconds."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "A 20-minute MP3 of 18.3 MiB is rejected with audio_too_large. What is the likely cause?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It exceeds the 100 MiB upload limit, counted as a file on disk"
+        },
+        {
+          "id": "b",
+          "text": "It exceeds the 64 MiB decoded limit once expanded"
+        },
+        {
+          "id": "c",
+          "text": "It is longer than the 25 MB limit of the transcription endpoint"
+        },
+        {
+          "id": "d",
+          "text": "It has a constant bitrate, which the decoder cannot handle at all"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The guide says a compressed file can fit the upload limit and still exceed the decoded limit. The lesson's 201.9 MiB figure assumes 44.1 kHz stereo samples and is labelled as an assumption."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What audio token figures does the audio understanding guide give?",
+      "options": [
+        {
+          "id": "a",
+          "text": "600 tokens for every second of audio, for both context and pricing"
+        },
+        {
+          "id": "b",
+          "text": "12.5 tokens for every second, for both context and pricing"
+        },
+        {
+          "id": "c",
+          "text": "About 600 context tokens a minute, 1,200 a minute for pricing"
+        },
+        {
+          "id": "d",
+          "text": "A flat fee of 85 tokens for each recording, whatever its length"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The guide's figures, for the one model it names, make 20 minutes 12,000 context tokens and 24,000 input tokens for pricing. The old lesson's 12.5 tokens per second was not verified."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What did the SDK send for the transcription call in the stand-in run?",
+      "options": [
+        {
+          "id": "a",
+          "text": "multipart/form-data, with a model field and a file field"
+        },
+        {
+          "id": "b",
+          "text": "A JSON body in which the audio was carried as a base64 string"
+        },
+        {
+          "id": "c",
+          "text": "A GET request with the file name written in the address"
+        },
+        {
+          "id": "d",
+          "text": "A JSON body that holds only a file_id from the Files API"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The stand-in logged multipart/form-data with fields model and file (64,044 bytes). A gateway must therefore pass multipart bodies."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In the real transcription run, why was cutting the recording at 3.4 seconds a bad choice?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It cut the file down to below the 25 MB limit, which made it invalid"
+        },
+        {
+          "id": "b",
+          "text": "It split the sentence between Please and call us"
+        },
+        {
+          "id": "c",
+          "text": "It changed the sample rate of the audio that the model received"
+        },
+        {
+          "id": "d",
+          "text": "It removed the silence at the start of the file before the model heard it"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The first half ended with Please and the second began with call us; the guide advises against splitting in the middle of a sentence."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What does the lesson say about the transcription model it ran locally?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The OpenAI service itself, reached through a free key kept in a variable"
+        },
+        {
+          "id": "b",
+          "text": "A model that the local stand-in server simulates with regular expressions"
+        },
+        {
+          "id": "c",
+          "text": "An open Whisper model run locally, not an OpenAI service model"
+        },
+        {
+          "id": "d",
+          "text": "A text-to-speech model that writes the audio file out of a sentence"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The demonstration shows the principle of chunking; the service's limits are separate. The speech was synthesised with the Windows speech engine."
+    },
+    {
+      "id": "q17",
+      "type": "multiple",
+      "text": "Which statements are supported by the lesson? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "The same image can cost different token counts under different model families"
+        },
+        {
+          "id": "b",
+          "text": "The stand-in looks at the picture and describes it"
+        },
+        {
+          "id": "c",
+          "text": "The guide says a compressed audio file can still exceed the decoded limit"
+        },
+        {
+          "id": "d",
+          "text": "Token cost is the same for a URL and for base64 input, per the guide"
+        }
+      ],
+      "answer": [
+        "a",
+        "c"
+      ],
+      "explanation": "765 against 2,942 tokens for one photo; the audio understanding guide warns about decoded size. The stand-in only reads headers, and the image guide does not say whether URL and base64 differ."
+    },
+    {
+      "id": "q18",
+      "type": "truefalse",
+      "text": "True or false: with the tile rule, sending a 48-megapixel photo instead of a 12-megapixel one is a good way to get a more detailed reading of it, because the cost stays the same.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "The cost stays 765 tokens because both are scaled to the same 1024 x 768 canvas, so the extra pixels are discarded. The model sees no more detail from the larger file."
+    }
+  ]
+}
