@@ -1,0 +1,522 @@
+{
+  "title": "GenAI Embeddings 13: Exact vs. approximate search",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/08-embeddings-and-vector-databases/13-exact-vs-approximate-search/README.md",
+  "description": "Recall@k by hand and in code, the measured cost of an exact scan from 10,000 to 1,000,000 vectors, a toy inverted file, the real recall and latency curves of HNSW and IVF on 50,000 embeddings, per-query tails, tolerance-based recall, and a recall gate that exits non-zero.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "An index returns [a, c, b, x, y] for a query whose exact top-5 is {a, b, c, d, e}. What is recall@5?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.4, because two of the five returned ids are wrong"
+        },
+        {
+          "id": "b",
+          "text": "0.8, because a, b and c are in the right order"
+        },
+        {
+          "id": "c",
+          "text": "0.6"
+        },
+        {
+          "id": "d",
+          "text": "1.0, because every returned id is among the nearest ten"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Three true neighbours (a, b, c) were returned: 3/5 = 0.6. Order inside the five does not count."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is the mean recall of an index not enough on its own?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is always computed from only the first query in the whole query set"
+        },
+        {
+          "id": "b",
+          "text": "It hides a tail: 19 of 500 queries found under half their neighbours"
+        },
+        {
+          "id": "c",
+          "text": "It cannot be computed on a machine that has no graphics processor"
+        },
+        {
+          "id": "d",
+          "text": "It ignores the queries on which the index happens to be perfect"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Per-query recall varies. 207 queries were perfect, 19 were below 0.5 and the worst found none."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In the measured scan on 1,000,000 vectors of 384 float32 values, what was the best of 60 runs, and what does it mean for planning?",
+      "options": [
+        {
+          "id": "a",
+          "text": "108.93 ms; plan with the slower runs, as the median was 207 ms"
+        },
+        {
+          "id": "b",
+          "text": "10.9 ms; an exact scan is therefore always cheap enough to use"
+        },
+        {
+          "id": "c",
+          "text": "1,090 ms; an exact scan therefore never fits inside any latency budget"
+        },
+        {
+          "id": "d",
+          "text": "108.93 ms; the median and the best run were the same on this machine"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The best matvec took 108.93 ms and the median 207.07 ms, so a service should plan with the slow end and measure on its own hardware."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "According to the lesson, why does an exact scan's time grow linearly with N?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The matrix must be re-sorted from scratch for each query"
+        },
+        {
+          "id": "b",
+          "text": "Top-k selection dominates the time and is linear in k itself"
+        },
+        {
+          "id": "c",
+          "text": "Each query trains a small model on the stored vectors first"
+        },
+        {
+          "id": "d",
+          "text": "Every byte is read once per query, and reading memory sets the speed"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A scan is limited by how fast the matrix can be read; 15 MB took 0.32 ms at best and 1,536 MB took 108.93 ms."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What did batching 200 queries into one matrix product show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1.02 ms per query against 1.86 to 4.63 ms alone, as the matrix is read once"
+        },
+        {
+          "id": "b",
+          "text": "Batching made each query slower because the results had to be merged"
+        },
+        {
+          "id": "c",
+          "text": "Batching changed which neighbours were returned for the first few queries"
+        },
+        {
+          "id": "d",
+          "text": "Batching only helps on graphics processors and not on a CPU"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "One product over 200 queries took 203 ms, 1.02 ms each, so the matrix read is shared."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why can the lesson's numpy and faiss flat timings (1.86 ms and 9.25 ms best) not be compared as 'numpy is faster'?",
+      "options": [
+        {
+          "id": "a",
+          "text": "faiss does not support the inner-product metric at all"
+        },
+        {
+          "id": "b",
+          "text": "numpy skips the top-k selection step entirely in its matrix product"
+        },
+        {
+          "id": "c",
+          "text": "faiss had one thread while numpy's product may use several, unpinned"
+        },
+        {
+          "id": "d",
+          "text": "The faiss index held a different dataset from the numpy matrix"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The lesson states the two were not run under the same thread setting, so the comparison is not fair."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In the toy inverted-file program, what did nprobe = 4 give?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Recall 0.620 while scoring 306 of the 2,000 vectors"
+        },
+        {
+          "id": "b",
+          "text": "Recall 1.000 while scoring about half of the 2,000 vectors"
+        },
+        {
+          "id": "c",
+          "text": "Recall 0.270 while scoring only 99 of the 2,000 vectors"
+        },
+        {
+          "id": "d",
+          "text": "Recall 0.820 while scoring 576 of the 2,000 vectors"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "nprobe 1 gave 0.270 at 99, 2 gave 0.418, 4 gave 0.620 at 306 and 8 gave 0.820 at 576."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "With 60 list centres instead of 30 in the toy, at nprobe = 4, what happened?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Recall and cost both rose compared with 30 centres"
+        },
+        {
+          "id": "b",
+          "text": "Recall rose to 0.7 while the cost fell compared with 30 centres"
+        },
+        {
+          "id": "c",
+          "text": "Recall fell while the cost rose compared with 30 centres"
+        },
+        {
+          "id": "d",
+          "text": "Recall fell to 0.544 and cost fell to 197 vectors scored"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Smaller lists mean each probe covers less. At similar cost, 60 centres at nprobe 8 reached 0.732 against 0.620."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which statement about the HNSW curve (M = 16, efConstruction = 100) on this corpus is supported?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Recall 0.752 at efSearch 10 and 0.993 at 320, time 0.089 to 1.652 ms"
+        },
+        {
+          "id": "b",
+          "text": "Recall reached 1.000 at efSearch 160 and stayed there for larger values"
+        },
+        {
+          "id": "c",
+          "text": "Time per query did not change at all as efSearch was raised"
+        },
+        {
+          "id": "d",
+          "text": "Recall fell as efSearch grew past 80 because the beam became too wide"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Recall rose monotonically (0.752, 0.864, 0.938, 0.970, 0.986, 0.993) with time (0.089 to 1.652 ms)."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why does going from recall 0.970 to 0.993 cost more than going from 0.752 to 0.864?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The index had to be rebuilt between the two settings"
+        },
+        {
+          "id": "b",
+          "text": "The last points need a much larger list: efSearch 80 to 320 took 3.7x the time"
+        },
+        {
+          "id": "c",
+          "text": "The scoring function was switched from inner product to distance"
+        },
+        {
+          "id": "d",
+          "text": "A different set of queries was used for the higher settings"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Time grew from 0.443 to 1.652 ms (3.7x) for 0.023 of recall, while the earlier steps were cheap."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is the effect of k on recall for HNSW at efSearch = max(40, k)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Recall@100 was the highest of the three values that were measured"
+        },
+        {
+          "id": "b",
+          "text": "Recall was identical for every k since the same index answered"
+        },
+        {
+          "id": "c",
+          "text": "It fell slightly as k grew: 0.950, 0.938 and 0.924"
+        },
+        {
+          "id": "d",
+          "text": "Recall@10 was the highest of the three, at about 0.99"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The nearest point is found slightly more often than all of the nearest ten or hundred."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "The median exact rank of the neighbours the index returned but the exact top-10 did not contain was 12. What does this suggest?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The index returns random vectors for a share of the queries"
+        },
+        {
+          "id": "b",
+          "text": "Most misses sit near the cut-off, so identity recall understates quality"
+        },
+        {
+          "id": "c",
+          "text": "The ground truth was computed on a different corpus by mistake"
+        },
+        {
+          "id": "d",
+          "text": "The queries were far out of distribution compared to the data"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The misses were mostly 11th to 13th best, and the mean cosine of the returned ten was only 0.0054 below the exact ten."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What did a cosine tolerance of 0.005 do to the efSearch 40 recall?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It lowered it from 0.938 to 0.90 by counting near-misses as errors"
+        },
+        {
+          "id": "b",
+          "text": "It raised it from 0.938 to 0.973"
+        },
+        {
+          "id": "c",
+          "text": "It left it at 0.938, since the tolerance only applies to ids"
+        },
+        {
+          "id": "d",
+          "text": "It raised it to 1.000 since every miss was within the tolerance"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Counting a returned neighbour as correct when its score is within 0.005 of the exact 10th gave 0.973."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What warning does the lesson give about quoting recall numbers?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Never quote recall unless it was measured on a graphics processor"
+        },
+        {
+          "id": "b",
+          "text": "Recall is meaningless for any value that is below 1.0"
+        },
+        {
+          "id": "c",
+          "text": "Do not compare an id-based recall with a target set under a tolerance"
+        },
+        {
+          "id": "d",
+          "text": "Only ever quote recall@1, never a larger k"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The identity version is pessimistic and unambiguous; the tolerance version is closer to user value; mixing them misleads."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What does the lesson's recall gate do at efSearch 40 with threshold 0.95?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Prints PASS and exits 0, because the mean was above one half"
+        },
+        {
+          "id": "b",
+          "text": "Raises an exception from faiss because efSearch is below k"
+        },
+        {
+          "id": "c",
+          "text": "Prints only the p5 value and then exits with code 0"
+        },
+        {
+          "id": "d",
+          "text": "Prints FAIL and exits 1, since the mean was 0.938"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "At efSearch 80 the mean was 0.970 and the gate passed with exit code 0."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In Checkpoint 2, recall dropped from 0.96 to 0.91 with unchanged index code. What is checked first?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Whether the ground truth is stale: computed on older vectors"
+        },
+        {
+          "id": "b",
+          "text": "Whether the machine that runs the gate now has more cores than before"
+        },
+        {
+          "id": "c",
+          "text": "Whether HNSW is really logarithmic in the number of vectors stored"
+        },
+        {
+          "id": "d",
+          "text": "Whether the gate threshold could simply be lowered to restore a pass"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A stale ground truth compares two different corpora; recompute exact ground truth on the current vectors, then look at data drift and query drift."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "A team wants HNSW on 30,000 vectors at 5 queries per second with a 100 ms budget. What does the lesson recommend?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Build it immediately, since every collection eventually needs an index"
+        },
+        {
+          "id": "b",
+          "text": "Move the search to a GPU so that the budget is never an issue"
+        },
+        {
+          "id": "c",
+          "text": "Switch to IVF with nlist set to 30,000 so every vector has a list"
+        },
+        {
+          "id": "d",
+          "text": "Time a p99 exact scan under load, project growth, probably keep exact"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "In the best case, 5 ms covers about 46,000 vectors, so exact fits comfortably; the index would add build, memory and sub-1.0 recall."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "Which claim does the lesson explicitly refuse to make about HNSW?",
+      "options": [
+        {
+          "id": "a",
+          "text": "That recall rises with efSearch"
+        },
+        {
+          "id": "b",
+          "text": "That HNSW has logarithmic cost on the reader's data"
+        },
+        {
+          "id": "c",
+          "text": "That the index file is about 84 MB for 50,000 vectors"
+        },
+        {
+          "id": "d",
+          "text": "That the build is slower than a flat index"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The paper's abstract claims logarithmic scaling in its setting; the lesson only measured cost at one N and does not assert it for other data."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "Why does ANN-Benchmarks run single-CPU, and what follows for QPS figures?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It measures one core per query, so its QPS is not a server's QPS"
+        },
+        {
+          "id": "b",
+          "text": "It could not parallelise the algorithms that it benchmarks at all"
+        },
+        {
+          "id": "c",
+          "text": "Multi-threading lowers recall for every graph-based method tested"
+        },
+        {
+          "id": "d",
+          "text": "Single-CPU runs are always faster than multi-core runs by design"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The repository states it enforces that only one CPU is saturated; a server shares bandwidth among many concurrent queries."
+    }
+  ]
+}
