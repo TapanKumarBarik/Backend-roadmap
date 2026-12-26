@@ -1,0 +1,522 @@
+{
+  "title": "GenAI Models 16: Pricing, rate limits and quotas",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/06-openai-and-the-model-landscape/16-pricing-rate-limits-and-quotas/README.md",
+  "description": "A cost function checked against a pricing page's worked example, cache and batch break-even, token buckets, the binding limit of requests against tokens, retry storms and jitter, what the official SDKs do on a 429, an error-reading retry policy and a budget guard.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "A request fails with HTTP 429. What is the first thing a retry policy should do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Read the error code in the body"
+        },
+        {
+          "id": "b",
+          "text": "Double the number of parallel workers to clear the queue"
+        },
+        {
+          "id": "c",
+          "text": "Switch to a smaller model at once"
+        },
+        {
+          "id": "d",
+          "text": "Wait one second and send the same request again"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A 429 can be a rate limit that a short wait cures or a spend, credit or billing limit that no wait cures. The status code is the same, so the policy has to read the code in the body."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "The cost function in the lesson was checked against the worked example on the Anthropic pricing page. What did it reproduce?",
+      "options": [
+        {
+          "id": "a",
+          "text": "$0.58 without cache hits and $0.428 with 40,000 cached input tokens"
+        },
+        {
+          "id": "b",
+          "text": "$0.0135 for a cached prefix read once"
+        },
+        {
+          "id": "c",
+          "text": "$4,000 a month for one million requests of 2,000 input and 500 output tokens"
+        },
+        {
+          "id": "d",
+          "text": "$50.85 for a month of 12,000 requests without a guard"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The page's one-hour session (50,000 input tokens, 15,000 output tokens, a 0.05 hit multiplier, $0.08 per session-hour) costs $0.58, or $0.428 when 40,000 input tokens are cache reads, and the function printed both."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "With a 1.25x cache write and a 0.1x cache hit, how many reads does it take for a 5-minute cache to be cheaper than no cache?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Five"
+        },
+        {
+          "id": "b",
+          "text": "It is never cheaper, however many reads there are"
+        },
+        {
+          "id": "c",
+          "text": "Two"
+        },
+        {
+          "id": "d",
+          "text": "One"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "For a 10,000-token prefix at $1 per million tokens: no cache $0.0200 against cache $0.0135 after one read. With zero reads the cache costs $0.0125 against $0.0100."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A 1-hour cache write costs 2x the input price. How many reads does it need to beat no cache at a 0.1x hit price?",
+      "options": [
+        {
+          "id": "a",
+          "text": "One"
+        },
+        {
+          "id": "b",
+          "text": "Zero"
+        },
+        {
+          "id": "c",
+          "text": "Two"
+        },
+        {
+          "id": "d",
+          "text": "Ten"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "After one read: $0.0210 against $0.0200, still a loss. After two reads: $0.0220 against $0.0300, a win. This matches the pricing page's statement about the 1-hour cache."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "One million requests a month, each with 2,000 input and 500 output tokens, at $1 and $4 per million tokens. What does the Batch discount of 50 percent do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It leaves $4,000 unchanged, since discounts apply only to cached tokens"
+        },
+        {
+          "id": "b",
+          "text": "$4,000 becomes $2,000, if the work can wait for the window"
+        },
+        {
+          "id": "c",
+          "text": "$4,000 becomes $3,500, because only the output is discounted"
+        },
+        {
+          "id": "d",
+          "text": "It turns $4,000 into $400, a 90 percent saving on every request"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Each request costs 2,000 x $1 + 500 x $4 per million, $0.004, so $4,000 a month. Both pages say 50 percent on input and output, and both attach a completion window of up to 24 hours."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why can a client be refused by a limit of 60 requests per minute while sending far fewer than 60 a minute on average?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Limits are reset only at the start of each hour of the day"
+        },
+        {
+          "id": "b",
+          "text": "The provider counts only requests that succeed"
+        },
+        {
+          "id": "c",
+          "text": "The limit applies to the size of each response and not to the count"
+        },
+        {
+          "id": "d",
+          "text": "The limit may be enforced as about one request per second"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The Anthropic page says a rate of 60 RPM might be enforced as 1 request per second, so short bursts can trigger errors. In the lesson's bucket a one-second capacity accepted 1 of 10 requests sent in half a second."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How does the token bucket described on the Anthropic rate-limits page replenish capacity?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Once a day, at midnight in the provider's time zone"
+        },
+        {
+          "id": "b",
+          "text": "All at once, at the start of each minute"
+        },
+        {
+          "id": "c",
+          "text": "Only after the client has waited for a retry-after header"
+        },
+        {
+          "id": "d",
+          "text": "Continuously, up to the maximum"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The page says capacity is continuously replenished up to the maximum, rather than being reset at fixed intervals. In the lesson's refill table one request was accepted at each whole second after the bucket emptied."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "With limits of 1,000 requests and 400,000 tokens per minute, which limit binds for 4,000-token requests, and what throughput results?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Tokens: 400 requests per minute"
+        },
+        {
+          "id": "b",
+          "text": "Requests: 1,000 requests per minute"
+        },
+        {
+          "id": "c",
+          "text": "Tokens: 100 requests per minute"
+        },
+        {
+          "id": "d",
+          "text": "Neither binds, so the throughput is unlimited"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "400,000 / 4,000 is 100, below 1,000, so the token budget runs out first. The crossover is at 400 tokens per request: below it the request limit binds."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "On the Anthropic page, which input tokens count toward the ITPM limit?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Every input token in the request, whether it was read from cache or not"
+        },
+        {
+          "id": "b",
+          "text": "Only the output tokens of the previous response in the conversation"
+        },
+        {
+          "id": "c",
+          "text": "Only the tokens of the system prompt at the start of each request"
+        },
+        {
+          "id": "d",
+          "text": "Fresh input and cache writes only"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Cache reads do not count. With 10,000-token requests an 80% hit rate leaves 2,000 counted tokens, so 2,000,000 ITPM allows 1,000 requests per minute instead of 200."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What do the OpenAI and Anthropic pages say about setting a high max_tokens?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Both pages say that a high max_tokens doubles the price of every request sent"
+        },
+        {
+          "id": "b",
+          "text": "Both pages say that a high max_tokens is always free of any effect on rate limits"
+        },
+        {
+          "id": "c",
+          "text": "OpenAI says that it has no effect, and Anthropic warns that it can cause errors"
+        },
+        {
+          "id": "d",
+          "text": "OpenAI warns of errors, Anthropic sees no downside"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The OpenAI guide: an output limit that is too high can cause rate limit errors, without a formula. The Anthropic page: OTPM limits count only tokens that the model generates, and a higher max_tokens has no rate limit downside."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the retry-storm simulation, what did exponential backoff without jitter do compared with the fixed one-second wait?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Sent far fewer requests than the fixed wait and finished sooner than it did"
+        },
+        {
+          "id": "b",
+          "text": "The same 1,100 requests, finishing much later"
+        },
+        {
+          "id": "c",
+          "text": "Sent exactly 200 requests in total, one per client, with no retries needed"
+        },
+        {
+          "id": "d",
+          "text": "Never completed anything, because every client gave up after the first refusal"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "All refused clients wait the same time and return together, so the waste is the same 1,100 requests and the last client is served at second 318 against 9 for the fixed wait."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What did full jitter change in that simulation?",
+      "options": [
+        {
+          "id": "a",
+          "text": "670 requests, not 1,100, ending at second 18"
+        },
+        {
+          "id": "b",
+          "text": "It halved the finishing time of the last client and doubled the requests sent"
+        },
+        {
+          "id": "c",
+          "text": "It removed all of the refusals, so that every client succeeded in the first second"
+        },
+        {
+          "id": "d",
+          "text": "It made every client wait the same random time, which kept them in step"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Random waits between zero and the cap spread the retries: 470 refusals instead of 900, in exchange for a later last finish. The saving matters when refusals are not free for the server."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "The stand-in always answered a spend error with a 429. With max_retries=2, how many requests did the server see from each official SDK?",
+      "options": [
+        {
+          "id": "a",
+          "text": "One"
+        },
+        {
+          "id": "b",
+          "text": "Three"
+        },
+        {
+          "id": "c",
+          "text": "Two"
+        },
+        {
+          "id": "d",
+          "text": "Zero, since a spend error is never sent"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Two retries mean up to three attempts, and both the openai and anthropic clients retried the spend and credit errors as well. With max_retries=5 it was six requests over about 13 seconds."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "A wrapper makes up to 3 attempts per call around an SDK client left at its default of 2 retries. How many requests can one call send?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Five"
+        },
+        {
+          "id": "b",
+          "text": "Six"
+        },
+        {
+          "id": "c",
+          "text": "Nine"
+        },
+        {
+          "id": "d",
+          "text": "Three"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Each wrapper attempt can make 1 + 2 SDK attempts, so 3 x 3 = 9. The OpenAI guide's advice is to disable SDK retries when your worker manages retries."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which of these should the policy treat as 'stop, do not retry'?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A 429 with the code enforced_spend_limit_reached"
+        },
+        {
+          "id": "b",
+          "text": "A 503 overloaded response that clears itself after two attempts"
+        },
+        {
+          "id": "c",
+          "text": "A 429 whose error code is rate_limit_exceeded, from a busy minute"
+        },
+        {
+          "id": "d",
+          "text": "A 429 that carries a retry-after-ms header of 30 milliseconds"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A spend cap is not cured by waiting: access resumes when the month turns or the cap is raised, and the response carries no retry-after. The others are transient."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "A response carries x-should-retry: false and also a retry-after-ms header. What does the OpenAI guide say to do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Wait for the delay, then retry once"
+        },
+        {
+          "id": "b",
+          "text": "Retry immediately, ignoring both headers"
+        },
+        {
+          "id": "c",
+          "text": "Retry only if the status code is 503"
+        },
+        {
+          "id": "d",
+          "text": "Stop retrying even though a delay is included"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The guide says that if x-should-retry is false you should stop retrying even if a delay is included."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "What does a guard that reserves the worst case before each call, degrades at a soft limit and refuses at the cap do in the lesson's month?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Spends $41.08 and serves all 12,000 requests, 2,573 on the small model"
+        },
+        {
+          "id": "b",
+          "text": "Refuses half the requests and spends $20"
+        },
+        {
+          "id": "c",
+          "text": "Spends $50.85, the same as with no guard at all"
+        },
+        {
+          "id": "d",
+          "text": "Serves only the first 6,000 requests of the month"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The soft limit of $40 was crossed on day 24. Without the guard the same traffic cost $50.85, over the $50 cap."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "On the Anthropic page, what happens when you reach a spend limit that you set yourself below the tier's cap?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Requests are served at half price until the month ends, then at full price"
+        },
+        {
+          "id": "b",
+          "text": "HTTP 400 with invalid_request_error"
+        },
+        {
+          "id": "c",
+          "text": "Nothing happens, because your own limit is only a dashboard setting for display"
+        },
+        {
+          "id": "d",
+          "text": "Requests return a 429 with a retry-after header that says when to try again"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Reaching the tier's own cap gives a 429 rate_limit_error with enforced_spend_limit_reached and no retry-after; a limit you set returns 400. A client that handles only 429 misses one of the two."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "Why does the lesson say to compare models by cost per request on your own data and not by the price column alone?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Prices are always identical across models of the same size and the same family"
+        },
+        {
+          "id": "b",
+          "text": "Output tokens are always priced the same as input tokens on every price list"
+        },
+        {
+          "id": "c",
+          "text": "Tokenizers count the same text differently"
+        },
+        {
+          "id": "d",
+          "text": "The price column already includes the caching and the batch discounts of the provider"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The Anthropic pricing page says its newer tokenizer produces approximately 30 percent more tokens for the same text than the older one, so a price per million tokens cannot be compared without your own token counts."
+    }
+  ]
+}
