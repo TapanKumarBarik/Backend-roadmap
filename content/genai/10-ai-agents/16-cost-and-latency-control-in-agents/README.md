@@ -1,694 +1,614 @@
-# Module 16: Cost and Latency Control in Agents
+# Cost and Latency Control in Agents
 
-> **Prerequisites:** [Module 02: The ReAct Loop](../02-the-react-loop/README.md), [Module 07: The Agent Loop: Termination and Limits](../07-the-agent-loop-termination-and-limits/README.md), [Module 14: An Agent Design Pattern Catalog](../14-an-agent-design-pattern-catalog/README.md), and [Module 15: Agent Failure Modes and Debugging](../15-agent-failure-modes-and-debugging/README.md).  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** AI Backend Engineers, FinOps / LLMOps Architects, Inference Infrastructure Engineers
+**Prerequisites:** [The Agent Loop: Termination and Limits](../07-the-agent-loop-termination-and-limits/README.md), [An Agent Design Pattern Catalog](../14-an-agent-design-pattern-catalog/README.md) and [Agent Failure Modes and Debugging](../15-agent-failure-modes-and-debugging/README.md).
+
+> **Difficulty**: Intermediate | **Estimated Time**: 75m | **Hands-On**: Mandatory
 
 > [!TIP]
-> **The Golden Rule of Agent Economics:** Never scale an agent loop on raw unpruned observations or inject dynamic timestamps at the start of your system prompt. Pin an **immutable static prefix** (`system_prompt + sorted_tool_schemas`) for KV prompt caching, compress every tool observation to a hard token ceiling, dispatch independent tools in parallel, route simple turns to small models, and enforce hard per-request and per-tenant dollar quotas before every inference call.
+> **The Golden Rule of Agent Economics:**
+> **An agent bills for its whole history on every step, so control the size of what is re-sent, keep the front of the prompt byte-identical from call to call, and spend tokens and seconds where a check says they are needed.** The cost of a loop is not steps times a price. It grows with the square of the steps when every step re-reads everything before it. Four levers move that number: shrink what you send, make the prefix cacheable, run independent work in parallel, and send easy work to a cheaper model behind a check. Pull them in that order, and measure each one on your own traces.
 
 ---
 
-## Why This Matters
+After this lesson you can compute what a loop of `k` steps really sends to the model, count it with a tokenizer, compare ways to keep the history short, explain what makes a provider's prompt cache hit or miss and reproduce a cache-busting bug on your machine, cut wall-clock time with parallel tool calls and a result cache, stop a run at a deadline, and price a small-model-first cascade with a check. You will have timed a real 0.5B model's prompt processing and seen what reusing a prefix is worth.
 
-In a single-turn RAG chatbot, passing `2,000` extra input tokens happens once and costs fractions of a cent. In a multi-step agent loop, every unpruned message and verbose tool response stays inside the conversation array and gets **re-prefilled from scratch on every subsequent step**. A single raw `SELECT *` JSON dump or HTML scrape injected at step `1` is re-billed and re-computed on steps `2, 3, ..., k`—turning linear step growth into **quadratic $O(k^2)$ token spend and tail latency**.
+No paid API is used and no key exists. The prices in the code are **made-up round numbers** (1.00 per million input tokens, 3.00 per million output tokens), chosen so the arithmetic is easy to follow. Real prices change; Section 6 says where to read them. Token counts come from a real tokenizer (`tiktoken`, `cl100k_base`, a stand-in: another model's tokenizer counts differently). The latency programs use a real clock on this machine, and Section 5 uses a real small model on this machine's CPU.
 
-Meanwhile, a seemingly harmless engineering convenience—putting `Current time: 2026-11-11T08:00:00Z` or `trace_id` on line 2 of the system prompt—silently invalidates provider KV prompt caches (`85%` hit rate drops to `0%`), erasing `75%–90%` cache-read discounts and multiplying Time-to-First-Token (`TTFT`). Controlling agent unit economics requires treating tokens, KV cache prefixes, model tiers, concurrency, and tenant budgets as first-class distributed systems primitives.
+## 1. The question this lesson answers
+
+An agent that works in a demo can be too slow and too expensive in use, and the reason is rarely the model's price. It is the loop: each step sends the system prompt, the tool descriptions and every earlier thought and observation again. So the question is: **what does a loop actually cost in tokens and seconds, which parts of that cost can be removed without changing the answer, and how do you keep it bounded when a run goes wrong?**
+
+The lesson answers in four steps. First the growth law of a loop and how to measure it. Then the three ways to reduce what is re-sent (keep less, cache the part that never changes, route the easy part elsewhere). Then the latency levers that do not touch tokens at all (parallel calls, result caches, deadlines). Last, the controls that keep a runaway run from becoming a surprise bill: a budget checked before every call, in the same way as the stopping rules of Lesson 7 and Lesson 12.
 
 ---
 
-## 1. Quantitative Cost & Latency Mechanics
+## 2. Visual Mental Models
 
-### The $O(k^2)$ ReAct Token Growth Law
-
-Suppose an agent begins at turn $t = 0$ with a base prompt of $P_0 = P_{\text{sys}} + P_{\text{tools}} + P_{\text{query}}$ tokens, and each completed turn appends $\Delta = O_{\text{act}} + O_{\text{obs}}$ tokens (model action/reasoning plus tool observation) to the conversation history. At step $t \in \{0, 1, \dots, k - 1\}$, the prompt sent to the LLM contains $I_t = P_0 + t \cdot \Delta$ input tokens.
-
-Summing across all $k$ turns yields the exact cumulative input token count:
-
-$$T_{\text{input}}(k) = \sum_{t=0}^{k-1} (P_0 + t \cdot \Delta) = k P_0 + \frac{k(k - 1)}{2}\Delta$$
-
-Adding $k \cdot O_{\text{act}}$ generated output tokens gives total processed tokens:
-
-$$T_{\text{total}}(k) = k(P_0 + O_{\text{act}}) + \frac{k(k - 1)}{2}\Delta$$
-
-Consider concrete production numbers: with $P_0 = 2{,}500$, $O_{\text{act}} = 200$, and an uncompressed tool payload $O_{\text{obs}} = 1{,}600$ ($\Delta = 1{,}800$), a **`10`-step agent run processes**:
-
-$$T_{\text{input}}(10) = 10(2{,}500) + \frac{10 \times 9}{2}(1{,}800) = 25{,}000 + 81{,}000 = 106{,}000 \text{ input tokens}$$
-
-Notice that `76.4%` of all billed input tokens come purely from the quadratic $\frac{k(k-1)}{2}\Delta$ term! Compressing $O_{\text{obs}}$ from `1,600` to `300` tokens (`\Delta = 500`) immediately slashes $T_{\text{input}}(10)$ from `106,000` down to `47,500`—before prompt caching even kicks in.
-
-### Prompt-Cache Prefix Stability & Effective Billed Cost
-
-Modern inference engines (OpenAI automatic prompt caching, Anthropic `cache_control` breakpoints, vLLM Prefix Caching) retain computed Key-Value (`KV`) attention tensors in GPU HBM when the **byte-exact leading token prefix** matches a recent request. Let $\alpha_{\text{cache}} \in [0.10, 0.25]$ denote the discounted cache-read price multiplier (`90%` discount at $\alpha_{\text{cache}} = 0.10$). Over an append-only $k$-step trajectory with compressed $\Delta_{\text{comp}}$:
-
-- Only the *initial* $P_0$ plus the *newly appended* $(k - 1)\Delta_{\text{comp}}$ tokens pay full uncached prefill price ($1.0\times$).
-- All previously seen prefix tokens $T_{\text{cached}}(k) = T_{\text{input}}(k) - \bigl(P_0 + (k - 1)\Delta_{\text{comp}}\bigr)$ hit the KV cache at $\alpha_{\text{cache}}$:
-
-$$T_{\text{effective\_input}}(k) = \bigl(P_0 + (k - 1)\Delta_{\text{comp}}\bigr) + \alpha_{\text{cache}} \cdot \Bigl[(k - 1)P_0 + \frac{(k - 1)(k - 2)}{2}\Delta_{\text{comp}}\Bigr]$$
-
-Crucially, **one single byte mutation at offset `0` of the prefix** (e.g., an incrementing timestamp, random UUID, or unsorted JSON tool schema dictionary) forces $T_{\text{cached}}(k) = 0$ and eliminates the entire discount.
-
-### End-to-End Agent Latency & Streaming TTFT
-
-Total wall-clock latency across $k$ turns depends on uncached prefill (`TTFT`), decode speed $R_{\text{tok/s}}$, and whether tools execute sequentially or concurrently:
-
-$$L_{\text{agent}} = \sum_{t=0}^{k-1} \left( L_{\text{TTFT}}(I_t^{\text{uncached}}) + \frac{O_{\text{act}, t}}{R_{\text{tok/s}}} + \max_{j \in \text{batch}_t} L_{\text{tool}, j} \right)$$
-
-**Step 1: Quota Gate & Tier Routing**
+### What one step sends
 
 ```mermaid
 flowchart TD
-    Req["Request + Tenant ID"] --> Quota{"1. Quota OK?"}
-    Quota -->|"Exhausted"| Reject["HTTP 429 ($0 Burn)"]
-    Quota -->|"Allowed"| Router["2. Tier Router -> 3. Prefix"]
+    A["Stable prefix: system prompt and tool schemas"] --> D["One model call"]
+    B["Goal and history: every earlier step"] --> D
+    C["New observation"] --> D
+    D --> E["Output tokens: thought and action"]
 ```
 
-**Step 2: Streaming Inference & Tool Dispatch**
+Three kinds of text go into every call. The stable prefix is identical every time. The history grows by one action and one observation per step. The observation is new at this step and becomes history at the next. Cost has two parts: the input (everything above the call box, billed every time) and the output (small, but slow, because it is produced one token at a time). Almost every saving in this lesson is a way to make the top two boxes cheaper without changing what the model sees as meaning.
+
+### Where the tokens go over a run
 
 ```mermaid
 flowchart TD
-    LLM["4. Streaming Inference (TTFT + Cache)"]
-    LLM -->|"Final Answer"| Out["7. Stream to Caller"]
-    LLM -->|"Tool Calls"| Step3["To Step 3: Tool Batch"]
+    S1["Step 1: prefix and goal"] --> S2["Step 2: plus 1 observation"]
+    S2 --> S3["Step 3: plus 2 observations"]
+    S3 --> S4["Step k: plus k minus 1 observations"]
+    S4 --> T["Total input: the sum of all of these"]
 ```
 
-**Step 3: Concurrent Tool Batch & Observation Compression**
+Each box is one call, and each is larger than the one before. If every observation had the same size `d`, the call at step `s` would send `P + (s - 1) * d` tokens, where `P` is the prefix and goal. The total over `k` steps is `k * P + d * k * (k - 1) / 2`. The second term is the quadratic one. Doubling the steps more than doubles the bill, and one huge early observation is re-sent in every later call.
+
+### The four levers, in the order to pull them
 
 ```mermaid
 flowchart TD
-    Exec["5. Concurrent Tool Batch (max L_j)"] --> Comp["6. Observation Compressor (Cap T_obs)"]
-    Comp -->|"Update Ledger & TurnGroup"| Next["Loop to Step 1 Quota Check"]
+    L1["1. Send less: truncate or summarise old observations"] --> L2["2. Cache the prefix: keep the front identical"]
+    L2 --> L3["3. Do work at the same time: parallel tools and result caches"]
+    L3 --> L4["4. Route: a cheap model first, a check, then escalate"]
 ```
+
+The order is by risk. Sending less changes what the model sees and can hurt accuracy, so it needs an evaluation, but it is also the first thing to do because a short history makes everything after it cheaper. Caching changes nothing the model sees and is nearly free to adopt. Parallel work changes only the clock. Routing is the lever that can lower the price the most and the one that most needs a check on its own quality.
 
 ---
 
-## 2. Systematic Comparison Matrix: Cost & Latency Control Levers
+## 3. Worked Example: Twelve Steps Reading Logs
 
-| Control Lever | Typical Token / Cost Reduction | Wall-Latency Impact | Implementation Complexity | Accuracy / Quality Risk | Primary Failure Mode if Misconfigured |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **1. KV Prompt-Cache Pinning** | `45%–80%` input spend reduction on multi-turn loops | `2x–4x` lower `TTFT` on cached turns | Low (move dynamic state to suffix + sort tools) | Zero (bit-exact attention equivalence) | Injecting timestamps, request IDs, or shuffled schemas inside prefix drops hit rate to `0%` |
-| **2. Observation Payload Compression** | `50%–85%` cumulative token reduction via $\Delta$ shrinkage | Lower `TTFT` and prevents context-overflow trims | Medium (field allowlisting + artifact spillover) | Moderate if critical status flags are stripped | Dropping `error_code` or pagination `next_cursor` triggers `FM-1`/`FM-2` loops |
-| **3. Model Routing & Cascading** | `60%–90%` savings on triage, parsing, and simple lookups | `2x–5x` faster `TTFT` & higher `tok/s` on small tiers | Medium (classifier + fallback escalation rule) | Low when hard synthesis stays on frontier tier | Over-routing complex multi-constraint reasoning to weak small models |
-| **4. Parallel / Speculative Tool Execution** | `0%` direct token savings (can reduce intermediate turns) | `2x–6x` lower tool-wait wall time ($\max L_j$ vs $\sum L_j$) | Low–Medium (`errgroup` / `Promise.all` / `asyncio.gather`) | Low (only parallelize independent reads) | Running dependent or conflicting mutations concurrently creates race conditions |
-| **5. Sliding History Compaction** | Caps max context growth at $O(1)$ window beyond step $W$ | Stabilizes late-turn `TTFT` on `20+` step jobs | High (requires atomic `TurnGroup` + summary) | Moderate (lossy abstraction over early facts) | Splitting `tool_call_id` pairs (`FM-3`) or breaking KV cache prefix continuously |
-| **6. Per-Request & Per-Tenant Quotas** | Caps worst-case tail burn (`100%` runaway protection) | Prevents queue starvation across noisy neighbors | Low (integer microdollar ledger pre-check) | None when sized for p99 legitimate jobs | Setting overly tight caps mid-transaction without clean partial-state handoff |
+> [!NOTE]
+> **A constructed scenario, not a real incident.** The transcript is generated by the program below: twelve steps of an agent reading log excerpts, with observations from 173 to 1,391 tokens. The agent, the logs and the prices are made up.
 
----
+**The task.** "Find why latency rose." The agent reads a log part per step, 12 steps, and writes about 40 output tokens per step. The static prefix (system prompt plus six tool schemas) is 549 tokens.
 
-## 3. Production War Story Post-Mortem: The \$31,500 Cache-Busting Timestamp & SQL Dump Meltdown
+**What the first call and the last call send.** Counted with the tokenizer: the first call sends 555 tokens. The twelfth sends 10,074. The sum over the run is 61,338 input tokens, against 12 times 555 = 6,660 if the history were not re-sent. The history is where 89% of the input goes. The output is 12 x 40 = 480 tokens.
 
-| Field | Incident Details |
-| :--- | :--- |
-| **Severity** | **SEV-1** (Weekend FinOps Spend Spike & `p95` Latency SLA Breach) |
-| **Detection / Resolution Time** | Detected 38 hours after Friday deploy via provider spend anomaly alert / Mitigated in 75 minutes via prefix pinning + SQL row-cap hotfix |
-| **Impact** | **\$31,500** unexpected API bill over 38 hours; cost per task jumped `48x` (\$0.04 -> \$1.92); `p95` latency degraded from `4.1s` to `18.6s` |
+**What the price is.** At the made-up prices the run costs 0.06278 units (input plus output). Three changes follow, none of which touches the model: truncating each old observation to its first 40 tokens after two steps brings the sum to 27,519 and the cost to 0.02896; replacing old steps with one 60-token running summary brings it to 24,819 and 0.02626; and letting the provider's cache serve the unchanged beginning of each prompt brings the cost of the full history to 0.01916, while sending the same 61,338 tokens. These are the outputs of Program 1, with a made-up summary size and made-up prices, and they show a direction and an order of magnitude, not a promise.
 
-### What Happened
-
-An internal Revenue Ops analytics agent answered Slack data questions by generating warehouse queries via `run_sql_analytics` and summarizing metrics. On Friday afternoon, two seemingly minor changes shipped together:
-
-1. **Prefix-Busting Observability Header:** An engineer injected `"Current UTC Timestamp: {iso_now} | Slack Trace ID: {uuid}"` at line `2` of the system prompt (`offset 0`) to help the model understand `"today"`. Every single inference turn now had a unique leading string, plummeting KV prompt-cache hit rates from `89%` to `0%`.
-2. **Uncapped SQL Observation Payloads:** The `run_sql_analytics` tool executed arbitrary `SELECT` queries without forcing `LIMIT 25` or trimming columns, returning up to `45,000` tokens of raw wide-table JSON rows directly into scratchpad history whenever an analyst asked an open question.
-3. **Quadratic Retry Amplification:** When the model spotted formatting issues or missing columns, it retried `run_sql_analytics` `6`–`8` times—re-prefilling uncached `45,000+`-token SQL dumps on every turn at full `1.0x` input rates.
-
-```mermaid
-sequenceDiagram
-    autonumber
-    participant Agent as Analytics Agent
-    participant Cache as Provider KV Cache
-    participant SQL as Uncapped Warehouse Tool
-
-    Note over Agent: Slack spike: ts at offset 0 busts prefix every turn
-    loop 7 retries per task with 45k-token JSON dumps
-        Agent->>Cache: Prefill with unique UTC ts (0% cache hit)
-        Cache-->>Agent: Full 1.0x input billing + slow TTFT
-        Agent->>SQL: run_sql_analytics (no row/byte cap)
-        SQL-->>Agent: Returns 45,000-token raw JSON into history
-    end
-    Note over Agent,SQL: 89% cache hit -> 0% ($31,500 burned in 38h, 18.6s p95)
-```
-
-### Root Cause Analysis
-
-- **Dynamic Metadata Inside Static Prefix:** Placing mutable timestamps and trace IDs before static instructions and tool JSON schemas invalidated the entire KV cache prefix on every turn.
-- **Unbounded Tool Observations ($\Delta$ Uncapped):** Letting a raw database tool emit unbounded JSON directly into LLM message history triggered severe $O(k^2)$ token explosion (`Module 15` `FM-2` + quadratic prefill cost).
-
-### The Fix & Architectural Hardening
-
-- **Immutable Prefix + Tail `<runtime_context>`:** Moved `current_date` (day granularity, not millisecond!) and `trace_id` to a dynamic suffix placed *after* the pinned static system prompt and canonically sorted tool schemas, restoring `87%` KV cache hits.
-- **Observation Compressor & Artifact Spillover:** Capped inline SQL observations at `25` rows / `1,200` tokens (`truncated: true`, `artifact_id`), storing full CSVs in object storage while giving the model column summaries + `query_artifact` slicing.
-- **Microdollar Quota Ledger & Tiered Routing:** Enforced hard **\$0.25/run** and per-tenant daily sliding-window dollar caps alongside a fast router model for simple metadata lookups.
+**The catch.** The first two reductions removed information the agent might have needed in step 9 from step 2. Whether it matters is a question about the task, answered by running the task set both ways, not by the token count. The cache changed no information and cost nothing in accuracy, and for that reason it comes before any pruning that is not clearly safe.
 
 ---
 
-## 4. Multi-Language Production Implementation: Cache-Stable Prompt, Compressor, Quota Ledger & Parallel Tools
+## 4. Runnable Python Example: Count, Cache, Parallelise, Route
 
-Below is a cohesive **Cost & Latency Control Engine** across **Go**, **TypeScript**, **Python**, and **C#** implementing: (1) **Cache-Stable Prefix Assembly**, (2) **Observation Payload Compression**, (3) **Integer Microdollar Tenant Quota Ledger + Tiered Model Router**, and (4) **Parallel Tool Batch Execution**.
+Programs 2 and 4 are standard library only. Programs 1 and 3 also need `pip install tiktoken`. Save each program in its own folder and run `python pN.py`.
 
-````carousel
-
-```go
-package agentfinops
-
-import (
-	"context"
-	"crypto/sha256"
-	"encoding/hex"
-	"errors"
-	"fmt"
-	"sort"
-	"strings"
-	"sync"
-)
-
-type ModelTier string
-
-const (
-	TierFast     ModelTier = "fast-mini"
-	TierFrontier ModelTier = "frontier-pro"
-)
-
-type CacheStablePrompt struct {
-	StaticPrefix     string // Pinned: System rules + canonically sorted tool schemas
-	StaticPrefixHash string
-	DynamicSuffix    string // Dynamic: Runtime timestamp, trace_id, turn history
-}
-
-// BuildCacheStablePrompt pins static rules & sorted schemas at offset 0 for maximum KV hits.
-func BuildCacheStablePrompt(systemRules string, toolSchemas map[string]string, runtimeMeta, query string) CacheStablePrompt {
-	names := make([]string, 0, len(toolSchemas))
-	for k := range toolSchemas {
-		names = append(names, k)
-	}
-	sort.Strings(names)
-
-	var sb strings.Builder
-	sb.WriteString(systemRules)
-	sb.WriteString("\n<tools>\n")
-	for _, name := range names {
-		sb.WriteString(fmt.Sprintf("%s:%s\n", name, toolSchemas[name]))
-	}
-	sb.WriteString("</tools>")
-	prefix := sb.String()
-	sum := sha256.Sum256([]byte(prefix))
-
-	suffix := fmt.Sprintf("<runtime_context>\n%s\n</runtime_context>\n<query>%s</query>", runtimeMeta, query)
-	return CacheStablePrompt{
-		StaticPrefix:     prefix,
-		StaticPrefixHash: hex.EncodeToString(sum[:6]),
-		DynamicSuffix:    suffix,
-	}
-}
-
-// CompressObservation caps tool payloads by char/token proxy while keeping truncation hints.
-func CompressObservation(raw string, maxChars int) string {
-	if len(raw) <= maxChars {
-		return raw
-	}
-	head := raw[:maxChars]
-	return fmt.Sprintf("%s\n...[TRUNCATED total_chars=%d kept=%d; narrow query filters]", head, len(raw), maxChars)
-}
-
-func RouteModelTier(needsDeepSynthesis bool, stepIdx int) ModelTier {
-	if !needsDeepSynthesis && stepIdx == 0 {
-		return TierFast
-	}
-	return TierFrontier
-}
-
-// QuotaLedger tracks exact microdollars (1 USD = 1,000,000 microdollars) avoiding float drift.
-type QuotaLedger struct {
-	mu           sync.Mutex
-	tenantLimit  map[string]int64
-	tenantSpent  map[string]int64
-}
-
-func NewQuotaLedger(defaultMicroUSD int64) *QuotaLedger {
-	return &QuotaLedger{
-		tenantLimit: map[string]int64{"default": defaultMicroUSD},
-		tenantSpent: map[string]int64{},
-	}
-}
-
-func (q *QuotaLedger) Reserve(tenantID string, estMicroUSD int64) error {
-	q.mu.Lock()
-	defer q.mu.Unlock()
-	limit, ok := q.tenantLimit[tenantID]
-	if !ok {
-		limit = q.tenantLimit["default"]
-	}
-	if q.tenantSpent[tenantID]+estMicroUSD > limit {
-		return fmt.Errorf("tenant %s quota exceeded (spent=%d est=%d limit=%d microUSD)", tenantID, q.tenantSpent[tenantID], estMicroUSD, limit)
-	}
-	q.tenantSpent[tenantID] += estMicroUSD
-	return nil
-}
-
-// ExecuteToolsParallel bounds wall latency to max(tool_j) instead of sum(tool_j).
-func ExecuteToolsParallel(ctx context.Context, calls []string, fn func(context.Context, string) (string, error)) ([]string, error) {
-	results := make([]string, len(calls))
-	errs := make([]error, len(calls))
-	var wg sync.WaitGroup
-	for i, c := range calls {
-		wg.Add(1)
-		go func(idx int, call string) {
-			defer wg.Done()
-			results[idx], errs[idx] = fn(ctx, call)
-		}(i, c)
-	}
-	wg.Wait()
-	for _, err := range errs {
-		if err != nil {
-			return nil, errors.Join(errs...)
-		}
-	}
-	return results, nil
-}
-```
-
-<!-- slide -->
-
-```typescript
-import { createHash } from "node:crypto";
-
-export type ModelTier = "fast-mini" | "frontier-pro";
-
-export interface CacheStablePrompt {
-  readonly staticPrefix: string;
-  readonly staticPrefixHash: string;
-  readonly dynamicSuffix: string;
-}
-
-export function buildCacheStablePrompt(
-  systemRules: string,
-  toolSchemas: Readonly<Record<string, string>>,
-  runtimeMeta: string,
-  query: string,
-): CacheStablePrompt {
-  const sortedSchemas = Object.keys(toolSchemas)
-    .sort()
-    .map((k) => `${k}:${toolSchemas[k]}`)
-    .join("\n");
-
-  const staticPrefix = `${systemRules}\n<tools>\n${sortedSchemas}\n</tools>`;
-  const staticPrefixHash = createHash("sha256").update(staticPrefix).digest("hex").slice(0, 12);
-  const dynamicSuffix = `<runtime_context>\n${runtimeMeta}\n</runtime_context>\n<query>${query}</query>`;
-
-  return { staticPrefix, staticPrefixHash, dynamicSuffix };
-}
-
-export function compressObservation(raw: string, maxChars = 4800): string {
-  if (raw.length <= maxChars) return raw;
-  return `${raw.slice(0, maxChars)}\n...[TRUNCATED total_chars=${raw.length} kept=${maxChars}; use narrower filters]`;
-}
-
-export function routeModelTier(needsDeepSynthesis: boolean, stepIdx: number): ModelTier {
-  return !needsDeepSynthesis && stepIdx === 0 ? "fast-mini" : "frontier-pro";
-}
-
-export class MicroDollarQuotaLedger {
-  private readonly spent = new Map<string, number>();
-
-  constructor(private readonly defaultLimitMicroUsd: number) {}
-
-  reserve(tenantId: string, estMicroUsd: number, customLimitMicroUsd?: number): void {
-    const limit = customLimitMicroUsd ?? this.defaultLimitMicroUsd;
-    const current = this.spent.get(tenantId) ?? 0;
-    if (current + estMicroUsd > limit) {
-      throw new Error(`Tenant ${tenantId} budget exceeded (${current} + ${estMicroUsd} > ${limit} microUSD)`);
-    }
-    this.spent.set(tenantId, current + estMicroUsd);
-  }
-}
-
-export async function executeToolsParallel<T>(
-  calls: readonly string[],
-  runner: (call: string) => Promise<T>,
-): Promise<T[]> {
-  return Promise.all(calls.map((c) => runner(c)));
-}
-```
-
-<!-- slide -->
+### Program 1: what a twelve-step loop sends, and three ways to shrink it
 
 ```python
-"""
-agent_finops.py
-Cache-stable prompt pinning, observation compression, microdollar tenant quotas, and parallel tool batching.
-"""
+# Program 1: what does a 12-step agent loop really send? Counted with a real tokenizer (tiktoken cl100k_base, a stand-in:
+# other models count differently). The transcript is CONSTRUCTED; the prices are MADE-UP round numbers (1.00 per million
+# input tokens, 3.00 per million output tokens, cache read 0.1 x input, cache write 1.25 x input).
+import json, tiktoken
+enc = tiktoken.get_encoding("cl100k_base")
+def n(s): return len(enc.encode(s))
+
+SYSTEM = "You are a support agent for a cloud company. Use the tools. Think briefly, then act. Never guess a number. " * 12
+TOOL_SCHEMAS = json.dumps([{"name": f"tool_{i}", "description": "Look something up and return text.", "parameters": {"type": "object", "properties": {"q": {"type": "string"}}}} for i in range(6)])
+STATIC = n(SYSTEM) + n(TOOL_SCHEMAS)
+def observation(step):                       # constructed tool output: a log excerpt whose size varies per step
+    lines = 6 + 14 * (step % 4)
+    return "\n".join(f"2026-03-0{1 + step % 9} 12:{i:02d}:07 INFO worker-{i % 3} handled request id={1000 + step * 50 + i} status=200 ms={20 + i * 3}" for i in range(lines))
+ACTION = lambda s: json.dumps({"thought": f"check part {s} of the logs", "action": "read_logs", "args": {"part": s}})
+STEPS, OUT_PER_STEP = 12, 40
+
+def episode(strategy):
+    """Return (list of input tokens per call, total output tokens). The model is called once per step."""
+    hist = []                                                   # list of (action_text, observation_text)
+    per_call = []
+    for s in range(1, STEPS + 1):
+        body = 0
+        for j, (a, o) in enumerate(hist):
+            age = len(hist) - j
+            if strategy == "truncate old" and age > 2: o = enc.decode(enc.encode(o)[:40]) + " ...[cut]"
+            if strategy == "summarize old" and age > 2: a, o = "", ""                # replaced by one summary line below
+            body += n(a) + n(o)
+        if strategy == "summarize old" and len(hist) > 2: body += 60                  # a 60-token running summary (assumed size)
+        per_call.append(STATIC + n("Goal: find why latency rose") + body)
+        hist.append((ACTION(s), observation(s)))
+    return per_call, STEPS * OUT_PER_STEP
+
+P_IN, P_OUT, R, W = 1.00e-6, 3.00e-6, 0.1, 1.25
+print(f"static prefix (system + 6 tool schemas): {STATIC} tokens; one observation: {min(n(observation(k)) for k in range(1, 13))} to {max(n(observation(k)) for k in range(1, 13))} tokens")
+print(f"{'strategy':<26}{'last call':>10}{'sum of inputs':>15}{'cost (made-up price)':>22}")
+for strat in ("keep everything", "truncate old", "summarize old"):
+    calls, out = episode(strat); tot = sum(calls)
+    print(f"{strat:<26}{calls[-1]:>10}{tot:>15}{tot * P_IN + out * P_OUT:>22.5f}")
+calls, out = episode("keep everything")
+cost = P_IN * W * calls[0]                                      # first call writes the whole prompt to the cache
+for i in range(1, len(calls)): cost += P_IN * (R * calls[i - 1] + W * (calls[i] - calls[i - 1]))   # read the old prompt, write the new part
+print(f"{'keep everything + cache':<26}{calls[-1]:>10}{sum(calls):>15}{cost + out * P_OUT:>22.5f}   (each call reads the previous prompt from cache)")
+print("tokens per call:", calls)
+```
+
+**Output** (a real run; the transcript is constructed, the tokenizer is real):
+
+```text
+static prefix (system + 6 tool schemas): 549 tokens; one observation: 173 to 1391 tokens
+strategy                   last call  sum of inputs  cost (made-up price)
+keep everything                10074          61338               0.06278
+truncate old                    3635          27519               0.02896
+summarize old                   3047          24819               0.02626
+keep everything + cache        10074          61338               0.01916   (each call reads the previous prompt from cache)
+tokens per call: [555, 1162, 2175, 3594, 3795, 4402, 5415, 6834, 7035, 7642, 8655, 10074]
+```
+
+Read the "tokens per call" row: 555, 1,162, 2,175, 3,594 and so on, rising at every step, by between 201 and 1,419 tokens, because the observations vary in size. Read the table: keeping everything sends 61,338 tokens in total. Truncating old observations to 40 tokens sends 27,519, and summarising sends 24,819. In the last row, the cache does not reduce the tokens sent. It reduces what they cost, because each call re-reads the previous prompt at one tenth of the price, and the new tokens are charged a premium of 1.25 times to be written. The assumption inside the last row is the one that matters: it holds only if each prompt starts with exactly the previous prompt. Program 3 shows how easily that breaks.
+
+### Program 2: latency levers, with a real clock
+
+```python
+# Program 2: three latency levers with a real clock: parallel tool calls, a result cache, and a wall-clock deadline.
+# The tools are local functions that sleep to stand in for a slow service. The times are from THIS machine, one run each.
+import time, functools
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
-import hashlib
-import threading
-from typing import Callable, Mapping, Sequence
 
+def slow_lookup(key):                       # stands in for a 300 ms network call
+    time.sleep(0.3); return f"value-of-{key}"
 
-@dataclass(frozen=True)
-class CacheStablePrompt:
-    static_prefix: str
-    static_prefix_hash: str
-    dynamic_suffix: str
+keys = ["plan", "limits", "refunds", "sla"]
+t = time.perf_counter(); seq = [slow_lookup(k) for k in keys]; t_seq = time.perf_counter() - t
+t = time.perf_counter()
+with ThreadPoolExecutor(max_workers=4) as pool: par = list(pool.map(slow_lookup, keys))
+t_par = time.perf_counter() - t
+print(f"4 independent lookups: sequential {t_seq:.2f} s, in parallel {t_par:.2f} s, same results: {seq == par}")
 
+# a dependent chain cannot be parallel: the second call needs the first call's answer
+t = time.perf_counter(); a = slow_lookup("plan"); b = slow_lookup(a); t_dep = time.perf_counter() - t
+print(f"2 dependent lookups: {t_dep:.2f} s (no gain from threads)")
 
-def build_cache_stable_prompt(
-    system_rules: str,
-    tool_schemas: Mapping[str, str],
-    runtime_meta: str,
-    query: str,
-) -> CacheStablePrompt:
-    schema_lines = "\n".join(f"{name}:{tool_schemas[name]}" for name in sorted(tool_schemas))
-    static_prefix = f"{system_rules}\n<tools>\n{schema_lines}\n</tools>"
-    prefix_hash = hashlib.sha256(static_prefix.encode("utf-8")).hexdigest()[:12]
-    dynamic_suffix = f"<runtime_context>\n{runtime_meta}\n</runtime_context>\n<query>{query}</query>"
-    return CacheStablePrompt(
-        static_prefix=static_prefix,
-        static_prefix_hash=prefix_hash,
-        dynamic_suffix=dynamic_suffix,
-    )
+# a cache on a pure, read-only tool: a CONSTRUCTED stream of 40 calls where agents ask for the same few keys
+import random
+rng = random.Random(5); stream = [rng.choice(["plan", "limits", "plan", "refunds", "plan", "limits", "sla"]) for _ in range(40)]
+@functools.lru_cache(maxsize=128)
+def cached_lookup(key): return slow_lookup(key)
+t = time.perf_counter(); [cached_lookup(k) for k in stream]; t_c = time.perf_counter() - t
+info = cached_lookup.cache_info()
+print(f"40 calls over {len(set(stream))} distinct keys: {t_c:.2f} s with the cache vs about {40 * 0.3:.1f} s without; hits {info.hits}, misses {info.misses}")
 
-
-def compress_observation(raw: str, max_chars: int = 4800) -> str:
-    if len(raw) <= max_chars:
-        return raw
-    return (
-        f"{raw[:max_chars]}\n"
-        f"...[TRUNCATED total_chars={len(raw)} kept={max_chars}; add filter or pagination cursor]"
-    )
-
-
-def route_model_tier(needs_deep_synthesis: bool, step_idx: int) -> str:
-    return "fast-mini" if (not needs_deep_synthesis and step_idx == 0) else "frontier-pro"
-
-
-class MicroDollarQuotaLedger:
-    def __init__(self, default_limit_micro_usd: int) -> None:
-        self._default_limit = default_limit_micro_usd
-        self._spent: dict[str, int] = {}
-        self._lock = threading.Lock()
-
-    def reserve(self, tenant_id: str, est_micro_usd: int, limit_override: int | None = None) -> int:
-        limit = limit_override if limit_override is not None else self._default_limit
-        with self._lock:
-            current = self._spent.get(tenant_id, 0)
-            if current + est_micro_usd > limit:
-                raise PermissionError(
-                    f"Quota exceeded for tenant={tenant_id}: {current + est_micro_usd} > {limit} microUSD"
-                )
-            self._spent[tenant_id] = current + est_micro_usd
-            return self._spent[tenant_id]
-
-
-def execute_tools_parallel(calls: Sequence[str], fn: Callable[[str], str]) -> list[str]:
-    if not calls:
-        return []
-    with ThreadPoolExecutor(max_workers=min(8, len(calls))) as pool:
-        return list(pool.map(fn, calls))
+# a deadline: stop starting new steps once the wall-clock budget is gone, and say so
+def run_with_deadline(steps, seconds):
+    start = time.perf_counter(); done = 0
+    for _ in range(steps):
+        if time.perf_counter() - start + 0.3 > seconds: return done, "STOPPED: deadline"
+        slow_lookup("x"); done += 1
+    return done, "finished"
+print("deadline 1.0 s, 6 steps of 0.3 s:", run_with_deadline(6, 1.0))
 ```
 
-<!-- slide -->
+**Output** (one run on this machine, a stand-in service that sleeps for 300 ms):
 
-```csharp
-using System;
-using System.Collections.Concurrent;
-using System.Collections.Generic;
-using System.Linq;
-using System.Security.Cryptography;
-using System.Text;
-using System.Threading;
-using System.Threading.Tasks;
-
-namespace GenAI.AgentFinOps;
-
-public sealed record CacheStablePrompt(
-    string StaticPrefix,
-    string StaticPrefixHash,
-    string DynamicSuffix);
-
-public sealed class MicroDollarQuotaLedger
-{
-    private readonly long _defaultLimitMicroUsd;
-    private readonly ConcurrentDictionary<string, long> _spent = new(StringComparer.Ordinal);
-    private readonly object _gate = new();
-
-    public MicroDollarQuotaLedger(long defaultLimitMicroUsd) => _defaultLimitMicroUsd = defaultLimitMicroUsd;
-
-    public long Reserve(string tenantId, long estMicroUsd, long? customLimit = null)
-    {
-        long limit = customLimit ?? _defaultLimitMicroUsd;
-        lock (_gate)
-        {
-            long current = _spent.GetValueOrDefault(tenantId, 0);
-            if (current + estMicroUsd > limit)
-                throw new InvalidOperationException($"Tenant {tenantId} budget exceeded ({current + estMicroUsd} > {limit} microUSD).");
-            long updated = current + estMicroUsd;
-            _spent[tenantId] = updated;
-            return updated;
-        }
-    }
-}
-
-public static class AgentCostLatencyControls
-{
-    public static CacheStablePrompt BuildCacheStablePrompt(
-        string systemRules,
-        IReadOnlyDictionary<string, string> toolSchemas,
-        string runtimeMeta,
-        string query)
-    {
-        var sortedSchemas = string.Join("\n", toolSchemas.OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv => $"{kv.Key}:{kv.Value}"));
-        string prefix = $"{systemRules}\n<tools>\n{sortedSchemas}\n</tools>";
-        string hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(prefix)))[..12].ToLowerInvariant();
-        string suffix = $"<runtime_context>\n{runtimeMeta}\n</runtime_context>\n<query>{query}</query>";
-        return new CacheStablePrompt(prefix, hash, suffix);
-    }
-
-    public static string CompressObservation(string raw, int maxChars = 4800) =>
-        raw.Length <= maxChars
-            ? raw
-            : $"{raw[..maxChars]}\n...[TRUNCATED total_chars={raw.Length} kept={maxChars}; apply tighter filter]";
-
-    public static string RouteModelTier(bool needsDeepSynthesis, int stepIdx) =>
-        !needsDeepSynthesis && stepIdx == 0 ? "fast-mini" : "frontier-pro";
-
-    public static Task<string[]> ExecuteToolsParallelAsync(
-        IEnumerable<string> calls,
-        Func<string, CancellationToken, Task<string>> runnerAsync,
-        CancellationToken ct = default) =>
-        Task.WhenAll(calls.Select(c => runnerAsync(c, ct)));
-}
+```text
+4 independent lookups: sequential 1.21 s, in parallel 0.30 s, same results: True
+2 dependent lookups: 0.60 s (no gain from threads)
+40 calls over 4 distinct keys: 1.20 s with the cache vs about 12.0 s without; hits 36, misses 4
+deadline 1.0 s, 6 steps of 0.3 s: (3, 'STOPPED: deadline')
 ```
 
-````
+Four independent lookups took 1.21 s one after another and 0.30 s together: the time of the slowest one, not the sum. Two dependent lookups take the sum, because the second needs the first one's answer, so the model's plan decides how much can be parallel; a plan that issues independent calls in one turn is faster than one that issues them across turns. The cache turns 40 calls over four distinct keys into 4 slow calls (the misses) and 36 hits, 1.20 s in place of about 12 s, which is why a cache is a good fit for a pure, read-only tool and a bad one for a tool whose answer changes. Last, the deadline stops before starting a step that cannot finish inside the budget, and says that it stopped: three steps ran in a 1.0 s budget, and the result is labelled `STOPPED`, not silently cut.
+
+### Program 3: what breaks a prompt cache
+
+This program is a stand-in for a provider's cache. It does what the documentation describes in outline: a call can reuse the part of the previous prompt that is identical from the first token, and only if that shared part is long enough. It then runs the same twelve-step run in four variants of how the prompt is assembled.
+
+```python
+# Program 3: what breaks a prompt-prefix cache? A STAND-IN provider cache that does exactly what the docs describe in outline:
+# a call can reuse the cached part of the PREVIOUS prompt only as far as the two prompts are identical from the first token,
+# and only if that shared prefix is at least MIN_PREFIX tokens. Tokens are counted with tiktoken cl100k_base (a stand-in tokenizer).
+# Prices are MADE UP: input 1.00 per million, cache read 0.1 x, cache write 1.25 x. Writes usage.jsonl for the CLI report.
+import json, random, tiktoken
+enc = tiktoken.get_encoding("cl100k_base")
+MIN_PREFIX, P_IN, READ, WRITE = 1024, 1.00e-6, 0.1, 1.25
+
+SYSTEM = "You are a support agent for a cloud company. Use the tools. Think briefly, then act. Never guess a number. " * 14
+TOOLS = [{"name": f"tool_{i}", "description": "Look something up and return text.", "parameters": {"type": "object", "properties": {"q": {"type": "string"}}}} for i in range(6)]
+def observation(step): return "\n".join(f"worker-{i % 3} handled request id={1000 + step * 50 + i} status=200" for i in range(12 + 6 * (step % 3)))
+
+def build_prompt(variant, step, rng):
+    hist = "".join(f"\n[step {s}] action=read_logs part={s}\n{observation(s)}" for s in range(1, step))
+    tools = list(TOOLS)
+    stamp = f"Current time: 2026-03-02T12:{step:02d}:{rng.randrange(60):02d}Z request {rng.randrange(10**6)}\n"
+    if variant == "stable prefix": return SYSTEM + json.dumps(tools) + "\nGoal: find why latency rose" + hist
+    if variant == "timestamp first": return stamp + SYSTEM + json.dumps(tools) + "\nGoal: find why latency rose" + hist
+    if variant == "tools reshuffled": rng.shuffle(tools); return SYSTEM + json.dumps(tools) + "\nGoal: find why latency rose" + hist
+    if variant == "timestamp last": return SYSTEM + json.dumps(tools) + "\nGoal: find why latency rose" + hist + "\n" + stamp
+
+def run(variant, steps=12):
+    rng = random.Random(11); prev = []; rows = []
+    for step in range(1, steps + 1):
+        ids = enc.encode(build_prompt(variant, step, rng)); shared = 0
+        for a, b in zip(prev, ids):
+            if a != b: break
+            shared += 1
+        cached = shared if shared >= MIN_PREFIX else 0
+        written = len(ids) - cached
+        cost = P_IN * (READ * cached + WRITE * written)
+        rows.append({"variant": variant, "step": step, "input_tokens": len(ids), "cached_tokens": cached, "cost": round(cost, 7)})
+        prev = ids
+    return rows
+
+if __name__ == "__main__":
+    allrows = []
+    print(f"{'variant':<18}{'tokens sent':>12}{'tokens read from cache':>24}{'hit share':>11}{'cost (made-up)':>16}")
+    for v in ("stable prefix", "timestamp first", "tools reshuffled", "timestamp last"):
+        rows = run(v); allrows += rows
+        sent = sum(r["input_tokens"] for r in rows); hit = sum(r["cached_tokens"] for r in rows); cost = sum(r["cost"] for r in rows)
+        print(f"{v:<18}{sent:>12}{hit:>24}{hit / sent:>11.1%}{cost:>16.5f}")
+    uncached = sum(r["input_tokens"] for r in run("stable prefix")) * P_IN
+    print(f"no cache at all, same prompts:{uncached:>41.5f}")
+    with open("usage.jsonl", "w", newline="\n") as f:
+        for r in allrows: f.write(json.dumps(r) + "\n")
+```
+
+**Output** (counted with `tiktoken`; the cache is a stand-in, the prices are made up):
+
+```text
+variant            tokens sent  tokens read from cache  hit share  cost (made-up)
+stable prefix            23784                   18945      79.7%         0.00794
+timestamp first          24048                       0       0.0%         0.03006
+tools reshuffled         23784                       0       0.0%         0.02973
+timestamp last           24060                   18954      78.8%         0.00828
+no cache at all, same prompts:                                  0.02378
+```
+
+The stable prefix reads 79.7% of its input tokens from the cache. The first three calls are too short to cache: the shared part is under the 1,024-token minimum, so they pay the writing premium and read nothing. Then two cheap-looking conveniences cost everything. Putting a timestamp and a request id on the first line of the system prompt (`timestamp first`) makes every prompt differ from its predecessor at token 0, so nothing is ever shared: zero hits, and the cost is 0.03006, which is more than the 0.02378 of not having a cache at all, because the new tokens are charged the writing premium and never read back. Shuffling the order of the tool list (`tools reshuffled`) is the same bug in a quieter form: the shared part shrinks to the system prompt alone, shorter than the minimum, so the cache never applies. Moving the stamp to the end of the prompt (`timestamp last`) restores the hits, at 78.8%. The rule is simple and absolute: **everything that changes goes after everything that does not.**
+
+Two caveats. The numbers 1,024, 0.1 and 1.25 are parameters in this stand-in. Section 6 gives what the two provider pages said when they were opened, and those pages change. And this program measures the bookkeeping, not a provider's behaviour: the only way to know your hit rate is to read the usage fields your provider returns, which is what the CLI step below does with a file in the same shape.
+
+### Program 4: a cascade with a check
+
+A cascade sends every task to a cheap model first, runs a cheap check on the answer and escalates to the large model only if the check rejects. The formulas are short, and the program runs both the formulas and a simulation of the same rule.
+
+```python
+# Program 4: a two-model cascade, priced with MADE-UP round numbers. A cheap model answers first; a cheap check decides whether
+# to accept it; rejected tasks go to the large model. Formula and a Monte Carlo of the same rule, so the algebra is checked.
+import random
+C_SMALL, C_CHECK, C_LARGE = 0.2, 0.05, 3.0          # cost units per task (made up)
+A_SMALL, A_LARGE = 0.70, 0.92                        # accuracy of each model on this task mix (made up)
+def formula(tpr, fpr):
+    q = A_SMALL * tpr + (1 - A_SMALL) * fpr          # share of tasks the check accepts
+    acc = A_SMALL * tpr + (1 - q) * A_LARGE          # accepted-and-right, plus everything escalated
+    cost = C_SMALL + C_CHECK + (1 - q) * C_LARGE
+    return q, acc, cost
+def simulate(tpr, fpr, n=200000, seed=2):
+    rng = random.Random(seed); right = 0; cost = 0.0; acc_n = 0
+    for _ in range(n):
+        ok = rng.random() < A_SMALL; cost += C_SMALL + C_CHECK
+        accept = rng.random() < (tpr if ok else fpr)
+        if accept: acc_n += 1; right += ok
+        else: cost += C_LARGE; right += rng.random() < A_LARGE
+    return acc_n / n, right / n, cost / n
+print(f"all large : accuracy {A_LARGE:.3f}  cost {C_LARGE:.3f}     all small: accuracy {A_SMALL:.3f}  cost {C_SMALL:.3f}")
+print(f"{'check quality':<26}{'accepted':>9}{'accuracy':>10}{'cost':>8}   {'simulated: accepted, accuracy, cost'}")
+for name, tpr, fpr in (("sharp (tpr .95, fpr .10)", 0.95, 0.10), ("loose (tpr .95, fpr .40)", 0.95, 0.40), ("blind (accepts all)", 1.0, 1.0), ("timid (tpr .50, fpr .05)", 0.50, 0.05)):
+    q, a, c = formula(tpr, fpr); sq, sa, sc = simulate(tpr, fpr)
+    print(f"{name:<26}{q:>9.3f}{a:>10.3f}{c:>8.3f}   {sq:.3f}, {sa:.3f}, {sc:.3f}")
+print("cascade beats all-large on cost when C_SMALL + C_CHECK < q * C_LARGE, i.e. q >", round((C_SMALL + C_CHECK) / C_LARGE, 3))
+```
+
+**Output** (a formula and a Monte Carlo of the same made-up numbers):
+
+```text
+all large : accuracy 0.920  cost 3.000     all small: accuracy 0.700  cost 0.200
+check quality              accepted  accuracy    cost   simulated: accepted, accuracy, cost
+sharp (tpr .95, fpr .10)      0.695     0.946   1.165   0.696, 0.946, 1.163
+loose (tpr .95, fpr .40)      0.785     0.863   0.895   0.786, 0.863, 0.893
+blind (accepts all)           1.000     0.700   0.250   1.000, 0.701, 0.250
+timid (tpr .50, fpr .05)      0.365     0.934   2.155   0.366, 0.935, 2.153
+cascade beats all-large on cost when C_SMALL + C_CHECK < q * C_LARGE, i.e. q > 0.083
+```
+
+Read the four rows against the two baselines. A check that accepts 95% of the right answers and 10% of the wrong ones ("sharp") gets 0.946 accuracy, above the large model's 0.920, at cost 1.165 against 3.000. That looks too good and is: the check looked at the answer, and a check that is better at spotting wrong answers than the large model is at writing right ones is a strong assumption to meet. The accuracy comes out above 0.920 because rejected tasks get a second try from the large model, and the large model is correct on 0.92 of those. A "loose" check (accepts 40% of wrong answers) is cheaper (0.895) and loses 6 points of accuracy. A "blind" check that accepts everything is the all-small system with an extra bill, 0.250. A "timid" check rejects so much that the cascade costs 2.155, most of the way back to the large model, with 0.934 accuracy. The point is that the cascade's quality is the check's quality, and the check has to be measured with labelled examples before the cascade is switched on.
 
 ---
 
-## 5. Practical Hands-On Verification CLI Workflows
+## 5. Practical CLI Workflows: Usage Files and a Real Model's Clock
 
-Run these deterministic Python 3.13 verification scripts offline—zero third-party dependencies or API keys needed.
+### Step 1: read a usage export
 
-### Workflow 1: Verify the $O(k^2)$ Formula vs. Observation Compression + KV Caching Savings
+Program 3 wrote `usage.jsonl`, one JSON record per call with the same two fields a provider returns (input tokens and cached input tokens). Here is a small report over it.
 
-Assert step-by-step input summation matches the closed-form $T_{\text{input}}(k) = k P_0 + \frac{k(k-1)}{2}\Delta$ across $k \in \{2, 5, 10, 15\}$ and quantify combined compression (`1,600 -> 300` obs tokens) + `90%`-discounted KV prompt caching:
-
-```bash
-python -c '
-P0 = 2500
-OUT_PER_STEP = 200
-OBS_RAW = 1600
-OBS_COMPRESSED = 300
-IN_PRICE_PER_M = 3.00
-CACHE_READ_ALPHA = 0.10
-OUT_PRICE_PER_M = 15.00
-
-for k in (2, 5, 10, 15):
-    delta_raw = OUT_PER_STEP + OBS_RAW
-    iter_sum = sum(P0 + t * delta_raw for t in range(k))
-    formula_sum = k * P0 + (k * (k - 1) // 2) * delta_raw
-    assert iter_sum == formula_sum
-    raw_cost = (formula_sum * IN_PRICE_PER_M + k * OUT_PER_STEP * OUT_PRICE_PER_M) / 1_000_000
-
-    delta_comp = OUT_PER_STEP + OBS_COMPRESSED
-    comp_total_in = k * P0 + (k * (k - 1) // 2) * delta_comp
-    uncached_in = P0 + (k - 1) * delta_comp
-    cached_in = comp_total_in - uncached_in
-    opt_cost = ((uncached_in + CACHE_READ_ALPHA * cached_in) * IN_PRICE_PER_M + k * OUT_PER_STEP * OUT_PRICE_PER_M) / 1_000_000
-    saved = (1.0 - opt_cost / raw_cost) * 100
-    print(f"k={k:>2} | raw_in={formula_sum:>7,} (${raw_cost:.4f}) | comp+cache_eff_in={int(uncached_in + CACHE_READ_ALPHA * cached_in):>6,} (${opt_cost:.4f}) | saved={saved:.1f}%")
-'
+```python
+# CLI: read a JSONL file of per-call usage records and print a table per variant, the way you would read a provider's usage export.
+# usage:  python cost_report.py usage.jsonl [--variant "timestamp first"]
+import json, sys, collections
+args = sys.argv[1:]; path = args[0]; only = args[args.index("--variant") + 1] if "--variant" in args else None
+rows = [json.loads(l) for l in open(path, encoding="utf-8") if l.strip()]
+by = collections.OrderedDict()
+for r in rows:
+    if only and r["variant"] != only: continue
+    by.setdefault(r["variant"], []).append(r)
+for v, rs in by.items():
+    print(f"== {v}")
+    print(f"{'step':>5}{'input':>8}{'cached':>8}{'hit':>7}")
+    for r in rs: print(f"{r['step']:>5}{r['input_tokens']:>8}{r['cached_tokens']:>8}{r['cached_tokens'] / r['input_tokens']:>7.0%}")
+    zero = [r["step"] for r in rs if r["cached_tokens"] == 0]
+    print(f"   steps with no cache hit: {zero}")
 ```
-
-**Expected Output:**
 
 ```text
-k= 2 | raw_in=  6,800 ($0.0264) | comp+cache_eff_in= 3,250 ($0.0158) | saved=40.3%
-k= 5 | raw_in= 30,500 ($0.1065) | comp+cache_eff_in= 5,800 ($0.0324) | saved=69.6%
-k=10 | raw_in=106,000 ($0.3480) | comp+cache_eff_in=11,050 ($0.0631) | saved=81.9%
-k=15 | raw_in=226,500 ($0.7245) | comp+cache_eff_in=17,550 ($0.0977) | saved=86.5%
+== timestamp first
+ step   input  cached    hit
+    1     625       0     0%
+    2     871       0     0%
+    3    1195       0     0%
+    4    1363       0     0%
+== stable prefix
+ step   input  cached    hit
+    1     603       0     0%
+    2     849       0     0%
+    3    1173       0     0%
+    4    1341    1173    87%
+    5    1587    1341    84%
+    6    1911    1587    83%
+    7    2079    1911    92%
+    8    2325    2079    89%
+    9    2649    2325    88%
+   10    2817    2649    94%
+   11    3063    2817    92%
+   12    3387    3063    90%
+   steps with no cache hit: [1, 2, 3]
 ```
 
-### Workflow 2: Prompt-Cache Prefix Stability Simulator
-
-Verify why injecting a changing timestamp at offset `0` drops KV cache hits to `0.0%` across a `6`-turn trajectory while moving dynamic variables to the tail `<runtime_context>` achieves `83.3%` prefix reuse (`5/6` hits after initial turn `0` warm-up):
-
-```bash
-python -c '
-import hashlib
-
-static_sys = "ROLE: Production SRE Agent. RULES: Cite IDs. TOOLS: [query_logs, get_metrics, restart_pod]."
-
-def sim_prefix_cache(inject_ts_at_start):
-    seen_prefixes = set()
-    hits = 0
-    turns = 6
-    for t in range(turns):
-        ts = f"2026-11-11T08:00:0{t}Z"
-        if inject_ts_at_start:
-            prefix = f"ts={ts}\n{static_sys}"
-        else:
-            prefix = static_sys
-        phash = hashlib.sha256(prefix.encode()).hexdigest()[:12]
-        is_hit = phash in seen_prefixes
-        seen_prefixes.add(phash)
-        if is_hit:
-            hits += 1
-    return hits, turns, (hits / turns) * 100
-
-h_bad, n_bad, pct_bad = sim_prefix_cache(True)
-h_good, n_good, pct_good = sim_prefix_cache(False)
-print(f"Anti-pattern (ts in prefix)  : hits={h_bad}/{n_bad} ({pct_bad:.1f}%)")
-print(f"Pinned prefix + tail runtime : hits={h_good}/{n_good} ({pct_good:.1f}%)")
-'
-```
-
-**Expected Output:**
+The report makes the pattern visible: the stable run has hits from step 4 at 83% to 94%, and the "timestamp first" run shows 0% on every row. The column to alert on is the hit share over time: if it was 85% last week and is 0% today, someone changed the front of the prompt. A one-line check does the same for a variant:
 
 ```text
-Anti-pattern (ts in prefix)  : hits=0/6 (0.0%)
-Pinned prefix + tail runtime : hits=5/6 (83.3%)
+stable prefix      calls=12 hit-share=79.7%
+timestamp first    calls=12 hit-share=0.0%
+timestamp last     calls=12 hit-share=78.8%
+tools reshuffled   calls=12 hit-share=0.0%
 ```
 
-### Workflow 3: Tiered Model Cascade + Parallel Tool Batching Sweep
+### Step 2: time a real model on this machine
 
-Compare sequential frontier-only execution against a fast-model planner + parallel `6`-tool dispatch + single frontier synthesis call:
+A small model on a CPU shows the two phases of every call in an exaggerated form: processing the prompt (called prefill, which is parallel over the prompt's tokens) and producing the answer (decode, one token at a time). The program also reuses a stored prefix and compares. It uses Qwen2.5-0.5B-Instruct in 32-bit floats on the CPU, with `transformers`; it is a real model on a shared machine, so read the times as shapes and not as benchmarks.
 
-```bash
-python -c '
-tools_ms = [320, 410, 280, 520, 390, 450]
+```python
+# Real latency of a small model on this machine's CPU: prefill vs decode, and what reusing a cached prefix saves.
+# Qwen2.5-0.5B-Instruct, float32, greedy. transformers + torch CPU build. Times are one run each, so read them as shapes.
+import copy, time, warnings, torch
+warnings.filterwarnings("ignore")
+from transformers import AutoTokenizer, AutoModelForCausalLM, DynamicCache
+NAME = "Qwen/Qwen2.5-0.5B-Instruct"
+tok = AutoTokenizer.from_pretrained(NAME); lm = AutoModelForCausalLM.from_pretrained(NAME, dtype=torch.float32).eval()
+print("threads used by torch:", torch.get_num_threads())
+LOG = "\n".join(f"2026-03-02 12:{i % 60:02d}:07 INFO worker-{i % 3} handled request id={1000 + i} status=200 ms={20 + i % 17}" for i in range(400))
+def ids_of(n_tokens):
+    ids = tok(LOG, return_tensors="pt").input_ids[:, :n_tokens]; return ids
+def timed(fn):
+    t = time.perf_counter(); r = fn(); return r, time.perf_counter() - t
+with torch.no_grad():
+    lm(ids_of(32))                                                       # warm-up
+    print(f"{'prompt tokens':>14}{'prefill s':>11}{'ms per prompt token':>21}")
+    for n in (128, 512, 1024, 2048):
+        ids = ids_of(n); _, s = timed(lambda: lm(ids, use_cache=True)); print(f"{ids.shape[1]:>14}{s:>11.2f}{1000 * s / ids.shape[1]:>21.2f}")
+    ids = ids_of(512); mask = torch.ones_like(ids)
+    _, t1 = timed(lambda: lm.generate(ids, attention_mask=mask, max_new_tokens=1, do_sample=False))
+    _, t65 = timed(lambda: lm.generate(ids, attention_mask=mask, max_new_tokens=65, min_new_tokens=65, do_sample=False))
+    print(f"decode: 64 extra tokens after a 512-token prompt took {t65 - t1:.2f} s, {64 / (t65 - t1):.1f} tokens per second ({1000 * (t65 - t1) / 64:.0f} ms per token)")
 
-seq_llm_calls = 7
-seq_llm_ms = seq_llm_calls * 950
-seq_tools_ms = sum(tools_ms)
-seq_wall = seq_llm_ms + seq_tools_ms
-seq_cost = (7 * 4500 * 3.00 + 7 * 220 * 15.00) / 1_000_000
-
-opt_llm_ms = 280 + 950
-opt_tools_ms = max(tools_ms)
-opt_wall = opt_llm_ms + opt_tools_ms
-opt_cost = ((2500 * 0.15 + 240 * 0.60) + (4200 * 3.00 + 380 * 15.00)) / 1_000_000
-
-print(f"Frontier-Sequential : wall={seq_wall:>5} ms | cost=${seq_cost:.4f}")
-print(f"Cascade+Parallel    : wall={opt_wall:>5} ms | cost=${opt_cost:.4f}")
-print(f"Speedup / Savings   : {seq_wall / opt_wall:.2f}x faster | {(1.0 - opt_cost / seq_cost) * 100:.1f}% cheaper")
-'
+    # prefix reuse: a 1500-token stable prefix (instructions + logs) and three different 20-token questions
+    prefix = ids_of(1500); qs = ["Which worker handled id=1010?", "What was the status of id=1100?", "How many requests did worker-1 see?"]
+    q_ids = [tok(q, return_tensors="pt", add_special_tokens=False).input_ids for q in qs]
+    cache = DynamicCache(); _, s_build = timed(lambda: lm(prefix, past_key_values=cache, use_cache=True)); print(f"building the 1500-token prefix cache once: {s_build:.2f} s")
+    cold_t, warm_t, same = [], [], []
+    for q in q_ids:
+        full = torch.cat([prefix, q], dim=1); mask = torch.ones_like(full)
+        a, t1 = timed(lambda: lm.generate(full, attention_mask=mask, max_new_tokens=12, do_sample=False))
+        b, t2 = timed(lambda: lm.generate(full, attention_mask=mask, past_key_values=copy.deepcopy(cache), max_new_tokens=12, do_sample=False))
+        cold_t.append(t1); warm_t.append(t2); same.append(bool((a == b).all()))
+    print("cold (no cache):", [round(x, 2) for x in cold_t], "s | with cached prefix:", [round(x, 2) for x in warm_t], "s | identical output:", same)
 ```
 
-**Expected Output:**
+**Output** (one real run; the machine was also running other work):
 
 ```text
-Frontier-Sequential : wall= 9020 ms | cost=$0.1176
-Cascade+Parallel    : wall= 1750 ms | cost=$0.0188
-Speedup / Savings   : 5.15x faster | 84.0% cheaper
+threads used by torch: 16
+ prompt tokens  prefill s  ms per prompt token
+           128       0.85                 6.60
+           512       2.41                 4.71
+          1024       3.39                 3.31
+          2048       6.51                 3.18
+decode: 64 extra tokens after a 512-token prompt took 27.50 s, 2.3 tokens per second (430 ms per token)
+building the 1500-token prefix cache once: 5.41 s
+cold (no cache): [18.33, 9.66, 9.05] s | with cached prefix: [4.69, 4.24, 4.31] s | identical output: [True, True, True]
 ```
 
-### Hands-On Exercises
+Read the three results in turn.
 
-1. **Tool Schema Sorting Invariant:** Extend Workflow 2 to hash `json.dumps(tools_dict)` with random key insertion orders vs. `sort_keys=True`, proving unsorted schema serialization silently breaks KV cache hit rates across workers.
-2. **Sliding-Window Microdollar Quota Test:** Modify `MicroDollarQuotaLedger` in your chosen language (`Go`, `TypeScript`, `Python`, or `C#`) to track a per-run cap (\$0.25) *and* a per-tenant daily cap (\$25.00), ensuring an attempted \$0.08 step when \$0.21 is already spent fails before calling the LLM API.
-3. **Optional Live Prompt-Cache Telemetry Check (Requires API Key):** Send two sequential `2,000+`-token system-prompt requests to OpenAI or Anthropic (`usage.prompt_tokens_details.cached_tokens` / `usage.cache_read_input_tokens`) first with a dynamic timestamp at line 1 and then moved into the tail user message, and inspect the live API cache telemetry fields.
+**Prefill is per prompt token, and cheap compared with decode.** Processing a prompt took 0.85 s for 128 tokens, 2.41 s for 512, 3.39 s for 1,024 and 6.51 s for 2,048: from 1,000 tokens up, about 3.2 ms for each prompt token, and a fixed start-up cost that makes the short prompts look dearer per token. Producing output was slower by a factor of about a hundred: 64 extra tokens took 27.50 s, 430 ms each, or 2.3 tokens per second. That figure is noisy: this machine was running other jobs, and an earlier version of the same script, run a few minutes before, measured 3.7 tokens per second. The shape is stable and the digits are not. On a CPU one output token costs as much time as a hundred or more prompt tokens, and a large GPU narrows the ratio without removing it. That is why a verbose "thought" costs more latency than a long observation costs, and why a terse output format is a latency lever.
 
-### Independent Challenge
+**Reusing a stored prefix removed the prefill.** The 1,500-token prefix took 5.41 s to process once. A call that starts from the stored state and adds a 20-token question took 4.69, 4.24 and 4.31 s, against 18.33, 9.66 and 9.05 s for the same three calls without it, and the output was identical each time (`True, True, True`). The first cold figure includes start-up noise. The difference between the cold and warm medians, about 4.7 s, is what the prefill of 1,500 tokens costs at 3.2 ms each, and what is left in the warm time is mostly the 12 generated tokens. This is the mechanism behind a provider's prompt cache: the saved work is the processing of the unchanged prefix, so the saving is large when the prefix is long and the answer short, and small when the answer is long.
 
-A coding assistant agent edits a monorepo (`40` files) across `12` ReAct turns. Currently, `read_file` returns entire `1,200`-line files into message history, `run_tests` dumps full `3,000`-line verbose stack logs, and the agent updates a `"Step X of 12 | Elapsed: 14.2s"` counter inside its `system` message every turn. Its average task costs **\$0.69** and takes **52 seconds**. Design a 4-point optimization plan using the levers in this module to cut cost and latency by at least `70%` *without* lowering final test-pass accuracy.
+**What this does not show.** It is one run, on one machine, with a 0.5B model in 32-bit floats. It says nothing about the speed of any hosted model, and the numbers should not be used for capacity planning. The point is the shape: prefill is parallel and cheaper per token, decode is serial and slow, and a reusable prefix removes the first from the second call on.
 
-<details><summary>Architectural Discussion</summary>
+---
 
-1. **Pin the Static Prefix (Eliminate Dynamic System Counter):** Move `"Step X | Elapsed"` out of the `system` message into the appended dynamic user/runtime suffix. Removing that per-turn mutation unlocks multi-turn KV prompt caching (`~80%–90%` cache hit rates across steps `1..11` at `0.1x` read pricing).
-2. **Compress `read_file` & `run_tests` Observations:** Restrict `read_file` to targeted symbol/line ranges (`start_line`, `end_line`) plus outline maps rather than full `1,200`-line dumps, and parse `run_tests` to return only failing test names + last `30` relevant traceback lines (spilling full logs to an artifact file), shrinking $\Delta$ by `75%+` in the quadratic $\frac{k(k-1)}{2}\Delta$ term.
-3. **Model Cascading & Parallel Reads:** Route initial file-search and symbol triage to a fast small model (`tier="fast-mini"`) and batch independent `read_file` calls in parallel (`max L_j`).
-4. **Hard Budget & Streaming TTFT:** Stream reasoning/progress tokens immediately and enforce a per-run ceiling (\$0.15) to terminate thrashing loops early.
+## 6. Going Deeper: Caches, Budgets and Where Prices Come From
 
+**Why the history is billed again.** A chat-completions style API is stateless: the model sees only what is in the request, so the loop must send the whole conversation each time. Provider-side prompt caching does not change that contract. It lets the provider reuse the work it did on a prefix it has seen recently, and bills that part at a lower rate. Two documentation pages were opened for this lesson (2026-12-27); treat what follows as the state on that date.
+
+- *OpenAI* ([prompt caching guide](https://developers.openai.com/api/docs/guides/prompt-caching)): caching applies to a prefix match, so static content must come first and variable content last; the page gives 1,024 visible tokens as the minimum on the models it names, a default cache lifetime of about 30 minutes, cached input discounted by "up to 95%", and a `cached_tokens` count in the usage details of the response. It also gives separate rates for cache reads and writes on newer models; read the current table before computing anything.
+- *Anthropic* ([prompt caching](https://platform.claude.com/docs/en/build-with-claude/prompt-caching)): caching is switched on with `cache_control` markers, the prefix is built in the order tools, then system, then messages, the default lifetime is 5 minutes with a 1-hour option, writes cost 1.25 times (5 minutes) or 2 times (1 hour) the base input price, and reads cost 0.1 times; the usage fields are `cache_creation_input_tokens` and `cache_read_input_tokens`.
+
+Two consequences for the design of a prompt. A tool list is part of the prefix, so adding or reordering a tool invalidates everything after it. And the time-to-live means a quiet agent loses its cache between calls: a loop that waits for a human (Lesson 13) for longer than the lifetime pays the full price on resume.
+
+**Why not just cache everything.** Writing to a cache costs more than not caching, per Program 3's "timestamp first" row. Caching pays when a prefix is reused soon and often. For a prompt called once an hour it is a loss under write pricing.
+
+**Compression, truncation and summaries.** These lower both cost and latency and can silently lower quality. Truncate observations at the source when you can (a SQL tool that returns 20 rows and the count, not 20,000), because the model needs the shape of a large result, not its bytes. Keep the last few steps in full, as Program 1 does, since the model most often needs the latest. Summaries add a model call, lose detail and can carry an earlier mistake forward as fact; use them when the run is long and re-checkable, and measure the task-success rate with and without. A "memory" that is searched on demand (Lesson 11) trades the same detail for a lookup.
+
+**Latency is mostly output and sequence.** Input tokens are processed in parallel, so a long prompt costs less time per token than a long answer, as Section 5 shows on a CPU. For an interactive agent, three things matter more than a faster model: fewer sequential steps (batch independent tool calls in one turn), shorter outputs (a terse thought format), and showing progress while it works (streaming the first tokens makes a slow run feel faster, but changes no total). A pure-read tool called with identical arguments should be cached in the harness for the length of a run, and only for such tools.
+
+**Budgets are part of the loop.** A run should carry limits on steps (Lesson 7), tokens, money and wall-clock, checked **before** each model call and each tool call, never after, because a call that is already running cannot be refunded. When a limit is hit, end the run with a named status and the partial result (`STOPPED: token budget`) so a person can see why; do not let the model decide whether to continue past a budget. A per-user or per-tenant limit is the same check against a different counter.
+
+**Routing and the cheap model.** A cheap-first cascade works when the check is cheaper and more reliable than the model it protects. Good checks are structural: the answer parses against a schema, the SQL runs, the cited line exists, the unit tests pass. A model grading a model is a weaker check, and Program 4 shows how fast the benefit vanishes as the check gets looser. Another routing form needs no check: a rule picks the model by task type (classification to the small model, planning to the large one), which is what the routing pattern of Lesson 14 does.
+
+**What not to optimise first.** A cheaper model on the planning step, a more aggressive summary, or a shorter system prompt each risk quality for savings you may not need. Measure first: log input tokens, cached tokens, output tokens, latency and status per call; look at the distribution (the worst 1% of runs is usually the whole story); then pull the lever that targets the largest slice.
+
+---
+
+## 7. Hands-On Lab: Find the Slice, Break the Cache
+
+**Goal.** Compute the growth law by hand, check it by running code, break a cache on purpose and set a budget that fires.
+
+**Setup.** Programs 1 to 4 and the CLI report. Programs 1 and 3 need `tiktoken`.
+
+### Step 1: the growth formula
+
+For constant-size observations, the total input over `k` steps is `k * P + d * k * (k - 1) / 2`. With `P = 555` and `d = 800` (a constructed round number), compute it for `k` = 6, 12 and 24 by hand, then check.
+
+```text
+k= 6: formula    15330  summed    15330  share that is re-sent history 78%
+k=12: formula    59460  summed    59460  share that is re-sent history 89%
+k=24: formula   234120  summed   234120  share that is re-sent history 94%
+```
+
+Doubling the steps from 12 to 24 multiplies the input by about 3.9, not 2, and the history is the overwhelming majority of what is billed.
+
+### Step 2: break the cache yourself
+
+In Program 3 add a fifth variant, `tool order by name`, which sorts the tools by name in reverse before building the prompt (so the order is different from the original but the same on every call). **Predict** its hit share before you run it, then run it. You can add the branch by hand, or let this helper write `p3_sorted.py` for you. A correct prediction needs one fact from Section 4: only the shared prefix matters, not the content.
+
+```python
+# Lab helper: make p3_sorted.py = p3.py plus a fifth variant whose tool order is sorted by name (reversed), the same on every call.
+src = open("p3.py", encoding="utf-8").read()
+new_branch = '    if variant == "tool order by name":\n        tools.sort(key=lambda t: t["name"], reverse=True)\n        return SYSTEM + json.dumps(tools) + "\\nGoal: find why latency rose" + hist\n'
+src = src.replace('    if variant == "stable prefix":', new_branch + '    if variant == "stable prefix":', 1)
+src = src.replace('("stable prefix", "timestamp first"', '("stable prefix", "tool order by name", "timestamp first"', 1)
+open("p3_sorted.py", "w", encoding="utf-8", newline="\n").write(src)
+```
+
+```text
+variant            tokens sent  tokens read from cache  hit share  cost (made-up)
+stable prefix            23784                   18945      79.7%         0.00794
+tool order by name       23784                   18945      79.7%         0.00794
+timestamp first          24048                       0       0.0%         0.03006
+```
+
+The new order is the same on every call, so the prompts still share a prefix and the hit share is identical to the stable prefix's, 79.7%. Any order works if it is the same every time. The bug in "reshuffled" was the change between calls, not the order.
+
+### Step 3: a budget that fires
+
+Add a token-budget check to Program 1's episode so that a run stops, with a named status, before the call that would exceed 40,000 input tokens in total.
+
+```text
+STOPPED: input budget 40000 before step 10 | steps run: 9 | input tokens used: 34967
+```
+
+The check runs before each call, using the size the next call would have, which is known because the prompt is built before it is sent. A check after the call would spend the money first.
+
+### Change one thing and predict
+
+In Program 4 change `C_CHECK` from 0.05 to 1.50, a check that is itself a call to a model half as dear as the large one. **Predict** which of the four checks still beat the large model on cost.
+
+<details>
+<summary>Answer</summary>
+
+The cascade needs `C_SMALL + C_CHECK + (1 - q) * C_LARGE < C_LARGE`, which at `C_CHECK = 1.50` is `1.7 < q * 3.0`, so the check must accept more than 0.567 of tasks. The "sharp" check (q = 0.695), "loose" (0.785) and "blind" (1.0) still do, and "timid" (q = 0.365) no longer does: its cost becomes 0.2 + 1.5 + 0.635 * 3.0 = 3.605 against 3.0 for the large model alone. Run it to confirm.
+
+```text
+all large : accuracy 0.920  cost 3.000     all small: accuracy 0.700  cost 0.200
+check quality              accepted  accuracy    cost   simulated: accepted, accuracy, cost
+sharp (tpr .95, fpr .10)      0.695     0.946   2.615   0.696, 0.946, 2.613
+loose (tpr .95, fpr .40)      0.785     0.863   2.345   0.786, 0.863, 2.343
+blind (accepts all)           1.000     0.700   1.700   1.000, 0.701, 1.700
+timid (tpr .50, fpr .05)      0.365     0.934   3.605   0.366, 0.935, 3.603
+cascade beats all-large on cost when C_SMALL + C_CHECK < q * C_LARGE, i.e. q > 0.567
+```
+
+A cheap-first design is a bet that the first answer is accepted often enough to pay for the check. Raise the check's price or lower its acceptance and the bet turns over.
+</details>
+
+### Stretch
+
+Make Program 2's `cached_lookup` safe for a tool whose answer changes: add a time-to-live of 5 seconds (store the time with each value and refetch when older). Test it with a stand-in tool that returns a counter. No solution is given.
+
+### What you should have noticed
+
+The history, not the model's price, is most of the input bill, and it grows with the square of the steps. The cache is the lever with no cost to quality, and a timestamp at the front throws it away entirely. Parallel calls help only where the plan is independent. A cascade is exactly as good as its check. And every control, whether a budget, a deadline or a step limit, is cheapest to enforce before the call.
+
+---
+
+## 8. Operational Validation Checkpoints
+
+Three situations a practitioner meets, with the check to run. None is an incident report.
+
+<details>
+<summary><b>Checkpoint 1: The cache hit rate was high last week and is near zero today.</b></summary>
+
+**Situation.** Usage exports show the cached share of input tokens dropped from about 85% to about 0% after a release. Output quality is unchanged.
+
+**Question.** What do you check, in what order?
+
+**Answer.** Diff the first 1,500 tokens of a prompt from before the release against one after it. Anything that varies between calls and sits in the front is the cause: a timestamp or request id in the system prompt, a tool list in a different order (a dictionary built from a set), a feature flag, a user name before the instructions. Move variable content after the stable part, sort anything that must be listed, and re-run the CLI report on a day of traffic. A check in CI that builds two prompts for two requests and asserts that their first N tokens are equal is a cheap regression guard.
+</details>
+
+<details>
+<summary><b>Checkpoint 2: One run in a hundred costs thirty times the median.</b></summary>
+
+**Situation.** The average cost per run looks fine. The 99th percentile is far above it.
+
+**Question.** What do you look at, and what guards do you add?
+
+**Answer.** Look at the traces of those runs with the detectors of Lesson 15: the usual causes are a repeated call, a loop to the step limit, or one enormous observation that is re-sent every step. Add a per-run token and money budget checked before each call, an observation size cap at the tool, and a repeat-call stop. Alert on the tail (p99 input tokens per run), not the mean. A budget that stops a run with a named status is better than a cap that is only noticed on the invoice.
+</details>
+
+<details>
+<summary><b>Checkpoint 3: The agent is slow and the model is not the reason.</b></summary>
+
+**Situation.** Each run takes 14 seconds. Model time is about 4 seconds. The remaining 10 come from a sequence of tool calls.
+
+**Question.** What can you change without touching the model?
+
+**Answer.** Check whether the calls are independent: if the model asked for three lookups across three turns, let it request them in one turn and run them in parallel (the time becomes that of the slowest). Cache pure read-only tools within a run. Put a deadline on each tool call, so a slow service cannot take the whole budget. Then check the dependent calls: if the first always determines the second, a single combined tool may replace two. Re-measure with the same traces and compare the median and the 95th percentile.
 </details>
 
 ---
 
-## 6. Common Mistakes & Troubleshooting
+## Key takeaways
 
-- **Injecting `datetime.now()`, `uuid4()`, or dynamic user memory at the start of the `system` prompt:** Any single changing character prior to your static rules and tool definitions busts the entire KV cache (`0%` hit rate). Keep `[static_system -> sorted_tool_schemas -> static_few_shots]` strictly immutable and append dynamic fields at the tail.
-- **Using floating-point `float` arithmetic for real-time billing quotas:** Repeatedly adding `0.000013` across millions of calls accumulates IEEE-754 rounding drift. Store all token budgets and dollar caps as integer **microdollars** (`1 USD = 1_000_000`) or **microcents**.
-- **Compressing tool JSON with naive substring slicing `raw[:500]` without preserving status keys:** Blind string truncation cuts mid-JSON (`SyntaxError` if parsed) or discards `"status": "error"` / `"next_cursor"` fields at the bottom of the object, causing `FM-2` silent misreads. Parse structured JSON first, prune verbose array bodies, and preserve metadata keys + truncation markers.
-- **Parallelizing mutating or order-dependent tool calls (`create_order`, `apply_migration`):** Only dispatch concurrent read-only or provably independent tools in parallel (`Promise.all` / `errgroup`); serialize dependent state mutations.
+- **Why does an agent get expensive faster than its step count?** Each step re-sends everything before it, so total input grows with the square of the steps: in the example, 12 calls sent 61,338 tokens, not the 6,660 that the prefix alone would suggest.
+- **Which lever has no cost in accuracy?** Prompt caching, because it changes only how the unchanged prefix is billed, which is why it comes before any pruning that might remove something the model needs.
+- **What makes a cache miss?** Anything that differs from the previous prompt before the end of the shared prefix: a timestamp first gave 0% hits and a cost above not caching at all, and a reshuffled tool list gave 0% because the shared part fell under the minimum.
+- **Where do variable parts of a prompt go?** After everything that is stable: tools and system text first, then history, then the new observation, then anything that changes on every call.
+- **When does a parallel tool call help?** When the calls are independent: four 300 ms lookups took 1.21 s in sequence and 0.30 s together, and two dependent ones took 0.60 s either way.
+- **When is a result cache safe?** For a pure, read-only tool, for the length of a run or with a time-to-live; for a tool whose answer changes it returns wrong data quickly.
+- **What decides whether a cheap-first cascade pays?** The check: with the same models, a sharp check gave 0.946 accuracy at 1.165 cost, a loose one 0.863 at 0.895 and a blind one 0.700 at 0.250, so measure the check before routing.
+- **When is a budget checked?** Before each call, with the size of the call that is about to be made, and a run that hits it ends with a named status, not silently.
 
----
+## Glossary: terms in one line
 
-## 7. Operational Validation Checkpoints & Checkpoint Quiz
-
-### Operational Validation Checkpoints
-
-<details><summary><strong>Checkpoint 1: Computing exact $O(k^2)$ token growth for an unpruned agent</strong></summary>
-
-An uncached, unpruned ReAct agent starts with `P_0 = 3,000` input tokens and appends `Delta = 1,200` tokens (`action + raw observation`) after each completed step. Compute the exact total input tokens billed across a `k = 8` step run, and identify what fraction comes from the quadratic history growth term.
-
-**Validation:** Applying $T_{\text{input}}(k) = k P_0 + \frac{k(k - 1)}{2}\Delta$:
-- Linear base term: $8 \times 3{,}000 = 24{,}000$ tokens.
-- Quadratic growth term: $\frac{8 \times 7}{2} \times 1{,}200 = 28 \times 1{,}200 = 33{,}600$ tokens.
-- Total input tokens = $24{,}000 + 33{,}600 = 57{,}600$, of which $\frac{33{,}600}{57{,}600} = 58.3\%$ stems strictly from re-prefilling growing intermediate steps.
-
-</details>
-
-<details><summary><strong>Checkpoint 2: Debugging a `0%` KV prompt-cache hit rate in production</strong></summary>
-
-Your team upgrades to a provider supporting automatic KV prompt caching for prefixes `>= 1,024` tokens. Your system prompt + `12` tool schemas total `2,800` tokens, yet provider telemetry shows `cached_tokens = 0` on `100%` of requests. List the three most common causes and how to inspect them.
-
-**Validation:** Hash the exact serialized payload bytes sent to the API at `offset 0..2800` across two consecutive turns and diff them: (1) a dynamic variable (`timestamp`, `request_id`, user name, or RAG snippet) is placed *before* the static rules/tools; (2) tool schema dicts serialize with non-deterministic JSON key ordering across workers (`sort_keys=False`); or (3) a sliding-window history trimmer edits/summarizes an *early* message inside the cached prefix rather than evicting strictly behind a pinned prefix boundary.
-
-</details>
-
-<details><summary><strong>Checkpoint 3: Enforcing streaming TTFT & parallel batching without violating tool dependencies</strong></summary>
-
-An agent emits `4` tool calls in one assistant turn: `get_user_profile(u1)`, `get_recent_orders(u1)`, `get_billing_ledger(u1)`, and `compute_refund_preview(order_id)` where the first three are independent reads and the fourth requires data returned by `get_recent_orders`. Can all 4 run in one `asyncio.gather` batch?
-
-**Validation:** No—running `compute_refund_preview` concurrently before `get_recent_orders` completes either fails with a missing `order_id` or runs against stale data. Batch only the 3 independent read calls concurrently in turn `t` ($\max(L_1, L_2, L_3)$), pass their compressed results back, and execute `compute_refund_preview` in turn `t + 1` (or encode explicit DAG dependencies if using Plan-and-Execute).
-
-</details>
-
-### Checkpoint Quiz
-
-1. Write the closed-form formula for cumulative input tokens $T_{\text{input}}(k)$ over $k$ unpruned ReAct steps starting at $P_0$ with step growth $\Delta$.
-2. Why does placing `"Current date/time: {utc_now}"` on line 1 of a system prompt hurt both **cost** and **TTFT latency**?
-3. When compressing a `20,000`-token SQL JSON payload down to `< 1,200` tokens, which metadata fields MUST remain intact?
-4. Why should backend quota ledgers store budgets in **integer microdollars** rather than `float64` dollars?
-5. On a `6`-tool investigation taking `400 ms` per tool call and `900 ms` per LLM turn, compare sequential ReAct wall latency (`7` LLM turns + `6` serial tools) versus `Fast Router + Parallel Tool Batch + Frontier Synthesis` (`2` LLM turns + `1` parallel batch).
-
-<details><summary>Answers</summary>
-
-1. $T_{\text{input}}(k) = k P_0 + \frac{k(k - 1)}{2}\Delta$.
-2. Because changing even one token at the beginning of the prompt invalidates the KV cache for the entire prompt prefix (`0%` cache hits), forcing full `1.0x` input token billing and full prefill computation (`TTFT`) on every step.
-3. Execution status (`ok`/`error`/`truncated`), total row/byte count (`total_rows`), schema/column headers, and any pagination cursor (`next_cursor` or `artifact_id`) so the model knows the result is partial and how to narrow its next query.
-4. Integer microdollar math (`1 USD = 1,000,000 microUSD`) eliminates IEEE-754 floating-point accumulation drift and race-prone rounding errors during atomic quota reservations.
-5. Sequential ReAct: `7 * 900 + 6 * 400 = 6,300 + 2,400 = 8,700 ms`. Cascade + Parallel: `2 * 900 + max(400) = 2,200 ms` (nearly `4x` faster, and even faster when the first router step uses a `~250 ms` small model!).
-
-</details>
+- **prefix**: the beginning of a prompt that is byte-identical from one call to the next, the only part a prompt cache can reuse.
+- **prompt cache**: a provider feature that reuses work done on a recently seen prefix and bills it at a lower rate.
+- **cache hit**: a call whose prefix was found in the cache, reported by the provider as cached input tokens.
+- **time-to-live (TTL)**: how long a cached prefix is kept without being used again.
+- **prefill**: the processing of the prompt before the first output token, parallel over the prompt.
+- **decode**: producing output tokens one at a time, the slow part of a long answer.
+- **observation cap**: a limit on the size of a tool's result before it enters the history.
+- **cascade**: a cheap model answers first and a check decides whether a larger model is needed.
+- **budget**: a limit on steps, tokens, money or time, checked before each call.
+- **tail latency**: the time that the slowest few percent of runs take, often what users remember.
 
 ---
 
 ## Further Reading & Sources
 
-- [OpenAI API Docs: Prompt Caching](https://platform.openai.com/docs/guides/prompt-caching) — automatic prefix matching thresholds, cache-read billing rules, and static-prefix ordering guidance.
-- [Anthropic Docs: Prompt Caching](https://docs.anthropic.com/en/docs/build-with-claude/prompt-caching) — explicit `cache_control` breakpoints and multi-turn prefix reuse mechanics.
-- [Anthropic Docs: Tool Use with Prompt Caching](https://docs.anthropic.com/en/docs/agents-and-tools/tool-use/tool-use-with-prompt-caching) — pinning tool definitions and system instructions stably across agent loops.
-- [Module 07: The Agent Loop: Termination and Limits](../07-the-agent-loop-termination-and-limits/README.md) — hard iteration, wall-clock, and termination boundaries.
-- [Module 15: Agent Failure Modes and Debugging](../15-agent-failure-modes-and-debugging/README.md) — ensuring compression and history trimming never trigger `FM-2` misreads or `FM-3` `tool_call_id` corruption.
+Opened for this lesson (read on 2026-12-27). Prices and limits on these pages change, so read the current page before you rely on a number.
+
+- [OpenAI: Prompt caching](https://developers.openai.com/api/docs/guides/prompt-caching) - prefix matching, the minimum length, the default lifetime and the `cached_tokens` usage field.
+- [Anthropic: Prompt caching](https://platform.claude.com/docs/en/build-with-claude/prompt-caching) - `cache_control`, the order of tools, system and messages in the prefix, the two lifetimes and the usage fields.
+- [Anthropic: Building effective agents](https://www.anthropic.com/engineering/building-effective-agents) - start simple, add steps only where they pay, and put stopping conditions on loops.
+- Related lessons: [The Agent Loop: Termination and Limits](../07-the-agent-loop-termination-and-limits/README.md), [An Agent Design Pattern Catalog](../14-an-agent-design-pattern-catalog/README.md) and [Agent Failure Modes and Debugging](../15-agent-failure-modes-and-debugging/README.md).
+
+---
 
 ## Next
 
-[Module 17: Capstone Project](../17-capstone-project/README.md)
+Continue to **[Capstone Project](../17-capstone-project/README.md)** to put the loop, the tools, the approval gate, the failure detectors and the budgets together in one small agent with an evaluation.
