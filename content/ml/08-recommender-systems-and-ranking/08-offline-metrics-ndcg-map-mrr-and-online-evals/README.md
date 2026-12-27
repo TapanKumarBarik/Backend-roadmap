@@ -25,6 +25,8 @@ After this lecture you will be able to:
 > [!key]
 > Never promote a ranker on a single offline accuracy metric: pair `NDCG@K` with `ILD`, Coverage, and Gini guardrails offline, then validate via Team Draft Interleaving before a full A/B test.
 
+<!-- play: ml-recsys-ndcg-lab -->
+
 ---
 
 ## 1. Executive Overview & Industry Context
@@ -504,6 +506,32 @@ if __name__ == "__main__":
         print(f"  Pos {rank}: Item {item_id} -> Credited to: {team}")
 ```
 
+
+### Try It Live (Browser Python)
+
+Run this self-contained pure-Python snippet directly in the browser (no external packages required):
+
+```python
+import math
+
+# Offline ranking metrics: DCG@5, NDCG@5, MRR, and CUPED variance reduction
+rels = [3, 0, 2, 1, 0]  # Graded relevance at positions 1..5
+
+def dcg_at_k(r, k):
+    return sum((2 ** r[i] - 1) / math.log2(i + 2) for i in range(min(k, len(r))))
+
+dcg5 = dcg_at_k(rels, 5)
+idcg5 = dcg_at_k(sorted(rels, reverse=True), 5)
+ndcg5 = dcg5 / idcg5
+mrr = next((1.0 / (i + 1) for i, rel in enumerate(rels) if rel > 0), 0.0)
+
+rho = 0.72  # Pre-experiment covariate correlation
+var_ratio = 1.0 - rho ** 2
+
+print(f"DCG@5={dcg5:.4f}, IDCG@5={idcg5:.4f}, NDCG@5={ndcg5:.4f}, MRR={mrr:.4f}")
+print(f"CUPED variance remaining (rho={rho}): {var_ratio:.2%} (speedup={1/var_ratio:.2f}x)")
+```
+
 ---
 
 ## 5. Failure Modes, Edge Cases & Antipatterns
@@ -774,3 +802,13 @@ Whenever **either** the logging propensity model $\pi_0(a \mid x)$ **or** the re
 
 By subtracting $\theta(X_i - \mathbb{E}[X])$ using correlated pre-experiment user covariates $X_i$, reducing outcome variance by a factor of $(1 - \rho_{XY}^2)$.
 </details>
+
+---
+
+## Summary
+
+- **Position-discounted offline metrics**: `NDCG@K` handles graded relevance with logarithmic position decay, `MAP@K` evaluates binary precision across all relevant items, and `MRR` measures time to the first hit.
+- **Beyond accuracy**: Single-metric optimization hides filter bubbles and long-tail starvation—pair `NDCG@K` with Intra-List Diversity (`ILD`), Catalog Coverage, and Gini coefficient guardrails.
+- **Online validation**: Team Draft Interleaving detects ranking improvements with $10\times$ higher sensitivity than standard A/B tests, while `CUPED` cuts A/B experiment variance by $(1 - \rho^2)$.
+- **Rule of thumb**: Never ship a ranker on offline `NDCG` alone; validate with interleaving and guardrail-protected A/B tests before full rollout.
+- **Next**: [Lesson 09: Capstone — Two-Stage Personalized Feed Ranker](../09-capstone-two-stage-personalized-feed-ranker/README.md) integrates retrieval, multi-task scoring, and diversity re-ranking into a single production architecture.

@@ -34,6 +34,8 @@ After this lecture you will be able to:
 > [!key]
 > An ARIMA model is only production-safe when both its AR and MA characteristic roots lie strictly outside the unit circle and its Ljung-Box residuals pass white-noise checks at $\text{df} = K - p - q$.
 
+<!-- play: ml-ts-split-lab -->
+
 ---
 
 ## Executive Overview & Industry Context
@@ -731,6 +733,26 @@ $$\frac{\Phi(B)}{\Theta(B)} \approx \frac{(1 - 0.626 B)(1 - 0.20 B)}{(1 - 0.50 B
 
 ---
 
+### Try It Live (Browser Python)
+
+Run this self-contained standard-library example directly in your browser:
+
+```python
+# Multi-step conditional mean forecast for stationary AR(1): y_t = c + phi*y_{t-1}
+c, phi, y_curr = 4.0, 0.75, 22.0
+long_run_mean = c / (1.0 - phi)
+
+forecasts = []
+y_h = y_curr
+for h in range(1, 7):
+    y_h = c + phi * y_h
+    forecasts.append(round(y_h, 2))
+
+print(f"AR(1) h=1..6 forecasts: {forecasts}")
+print(f"Asymptotic mean mu = c/(1-phi) = {long_run_mean:.2f}")
+```
+---
+
 > [!cheatsheet] ARIMA & SARIMA — Master Cheat Sheet
 > ### 1. Backshift & Stability Conditions
 > - **SARIMA Form:** $\Phi_p(B)\tilde{\Phi}_P(B^s)(1-B)^d(1-B^s)^D Y_t = \Theta_q(B)\tilde{\Theta}_Q(B^s)\epsilon_t$.
@@ -804,3 +826,13 @@ When $\Phi(B)$ and $\Theta(B)$ share a nearly identical factor $(1 - cB)$, makin
 
 Under Wold's theorem, ARMA is the optimal linear MMSE predictor for stationary Gaussian series with far fewer parameters, catching over-engineered models that fail to beat parsimonious baselines.
 </details>
+
+---
+
+## Summary
+
+- **Check unit-circle root bounds:** Ensure all AR roots ($\Phi(z) = 0$) and MA roots ($\Theta(z) = 0$) lie strictly outside $|z| = 1$ for causality and invertibility.
+- **Watch for root cancellation:** Near-canceling AR and MA factors inflate parameter variance and destabilize MLE; simplify $(p, q)$ orders when roots overlap.
+- **Diagnose residuals with Ljung-Box:** Test white-noise residuals using $K - p - q$ degrees of freedom rather than raw $K$.
+- **Prefer parsimony:** Under Wold's theorem, low-order SARIMA models often match or beat complex models on stationary short-horizon series.
+- **What comes next:** In [Module 05: Prophet and Additive Decomposition Models](../05-prophet-and-additive-decomposition-models/README.md), we model piecewise trends, holiday spikes, and multi-period Fourier seasonality via GAMs.

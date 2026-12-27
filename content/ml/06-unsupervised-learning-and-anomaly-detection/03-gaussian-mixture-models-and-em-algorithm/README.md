@@ -30,6 +30,8 @@ After this lecture you will be able to:
 > [!key]
 > A production GMM is only as stable as its covariance regularization and numerical domain: always initialize with K-Means++, compute responsibilities in log-space via Log-Sum-Exp, and enforce a positive-definite floor on $\Sigma_k$.
 
+<!-- play: ml-kmeans-lab -->
+
 ---
 
 ## Why This Matters & Production Context
@@ -853,6 +855,34 @@ if __name__ == "__main__":
     run_gmm_verification()
 ```
 
+### Try It Live (Browser Python)
+
+Run 3 iterations of pure-Python 1D Expectation-Maximization on a bimodal dataset to observe log-likelihood climbing monotonically and component means converging:
+
+```python
+import math
+
+xs = [1.0, 1.5, 2.0, 8.0, 8.5, 9.0]
+pi, mu, var = [0.5, 0.5], [2.0, 7.0], [1.0, 1.0]
+
+def gauss(x, m, v):
+    return math.exp(-0.5 * (x - m) ** 2 / v) / math.sqrt(2 * math.pi * v)
+
+for it in range(1, 4):
+    resp, ll = [], 0.0
+    for x in xs:
+        p0, p1 = pi[0] * gauss(x, mu[0], var[0]), pi[1] * gauss(x, mu[1], var[1])
+        s = p0 + p1
+        ll += math.log(s)
+        resp.append((p0 / s, p1 / s))
+    for k in range(2):
+        nk = sum(r[k] for r in resp)
+        pi[k] = nk / len(xs)
+        mu[k] = sum(r[k] * x for r, x in zip(resp, xs)) / nk
+        var[k] = sum(r[k] * (x - mu[k]) ** 2 for r, x in zip(resp, xs)) / nk
+    print(f"iter {it}: loglik={ll:.3f}, mu={[round(m, 3) for m in mu]}, var={[round(v, 3) for v in var]}")
+```
+
 ---
 
 ## 7. Systematic Reference & Failure Modes
@@ -1156,6 +1186,13 @@ By shifting log-joint probabilities by $m_i = \max_k a_{ik}$, $\ln p(x_i) = m_i 
 
 The Normal-Inverse-Wishart (NIW) prior, whose Inverse-Wishart term $\exp(-\frac{1}{2}\text{Tr}(\Psi_0 \Sigma_k^{-1})) \to 0$ as $|\Sigma_k| \to 0$, creating an infinite $-\infty$ log-prior barrier against singular covariances.
 </details>
+
+## Summary
+
+- **Soft probabilistic clustering:** GMMs model data as a mixture of $K$ Gaussians, assigning fractional responsibilities $\gamma_{ik}$ via EM rather than hard Voronoi boundaries.
+- **Numerical stability:** Always compute responsibilities in log-space with Log-Sum-Exp and add a diagonal floor $\epsilon I$ to $\Sigma_k$ to prevent covariance singularity collapse.
+- **Model selection:** Balance fit against covariance parameter count using BIC (stronger complexity penalty) or AIC, choosing `diag` or `tied` covariances when $D$ is large.
+- **What comes next:** Before clustering or density estimation in high dimensions, learn how to project correlated features onto orthogonal variance axes in [Module 04: Principal Component Analysis (PCA)](../04-principal-component-analysis-pca/README.md).
 
 ---
 

@@ -26,6 +26,8 @@ After this lecture you will be able to:
 > [!key]
 > Prune in stages—fast variance/collinearity clustering, then non-linear MI or surrogate TreeSHAP/PFI—and always nest feature selection strictly inside cross-validation folds.
 
+<!-- play: ml-feature-leakage-lab -->
+
 ---
 
 ## Why This Matters & Production Incident Post-Mortem
@@ -502,6 +504,31 @@ if __name__ == "__main__":
     print("[VERIFIED] Nested selection correctly outputs negative/zero R^2, proving zero selection leakage.")
 ```
 
+### Try It Live (Browser Python)
+
+Run a two-stage filter screen in pure Python: drop zero-variance constant features, then compute pairwise Pearson correlation to flag collinear duplicates (`|r| > 0.90`).
+
+```python
+import math
+import statistics
+
+features = {
+    "x_signal": [1.0, 2.0, 3.0, 4.0, 5.0],
+    "x_scaled_copy": [2.0, 4.0, 6.0, 8.0, 10.0],
+    "x_constant": [7.0, 7.0, 7.0, 7.0, 7.0],
+}
+
+def pearson(a, b):
+    ma, mb = statistics.mean(a), statistics.mean(b)
+    num = sum((u - ma) * (v - mb) for u, v in zip(a, b))
+    den = math.sqrt(sum((u - ma) ** 2 for u in a) * sum((v - mb) ** 2 for v in b))
+    return 0.0 if den == 0 else num / den
+
+active = [name for name, vals in features.items() if statistics.pvariance(vals) > 1e-9]
+print("After variance filter:", active)
+print("r(x_signal, x_scaled_copy):", round(pearson(features["x_signal"], features["x_scaled_copy"]), 4))
+```
+
 ---
 
 ## 4. Common Pitfalls, Failure Modes & Antipatterns
@@ -813,3 +840,13 @@ Wrapper search scales as $\mathcal{O}(D \cdot \text{Train})$ or $\mathcal{O}(D^2
 
 Whenever $|w_j^{\text{OLS}}| \le \lambda$.
 </details>
+
+---
+
+## Summary
+
+- **Prune in stages:** Start with fast unsupervised filters (variance threshold + correlation/clustering deduplication), then apply Mutual Information, $L_1$ embedded selection, or Permutation Feature Importance (PFI) / TreeSHAP.
+- **Nest selection inside CV folds:** Selecting features on the full dataset before cross-validation leaks test labels and produces severely optimistic AUC/RMSE estimates.
+- **Beware collinearity traps:** Under strong correlation, $L_1$ Lasso arbitrarily picks one feature and zeros out its twin, while tree split counts dilute importance across correlated copies—evaluate PFI on clustered groups.
+- **Distinguish predictive vs. causal:** High feature importance does not imply causal effect; verify stability across bootstrap resamples before retiring production signals.
+- **Up next:** In Module 05, we compose imputers, scalers, encoders, and selectors into atomic, leak-free `Pipeline` and `ColumnTransformer` graphs.

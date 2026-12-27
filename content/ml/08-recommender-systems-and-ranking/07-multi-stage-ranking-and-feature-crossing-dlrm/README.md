@@ -25,6 +25,8 @@ After this lecture you will be able to:
 > [!key]
 > A Stage 2 ranker optimized on single-task `CTR` or uncalibrated probabilities will optimize for clickbait arbitrage; production systems pair `MMoE` multi-task scoring with streaming calibration and logged-impression negatives.
 
+<!-- play: ml-recsys-ndcg-lab -->
+
 ---
 
 ## 1. Executive Overview & Industry Context
@@ -468,6 +470,36 @@ if __name__ == "__main__":
     print(f"\nBackward Step Successful! Computed Loss: {loss.item():.4f}")
 ```
 
+
+### Try It Live (Browser Python)
+
+Run this self-contained pure-Python snippet directly in the browser (no external packages required):
+
+```python
+import math
+
+# DLRM-style pairwise dot-product feature interactions + eCPM auction score
+dense_proj = [0.6, -0.3]
+user_emb   = [0.8, 0.4]
+item_emb   = [0.7, 0.5]
+embs = [dense_proj, user_emb, item_emb]
+
+# Upper-triangle pairwise dot products (3 choose 2 = 3 crosses)
+crosses = []
+for i in range(len(embs)):
+    for j in range(i + 1, len(embs)):
+        crosses.append(sum(a * b for a, b in zip(embs[i], embs[j])))
+
+logit_ctr = -0.8 + sum(crosses)
+p_ctr = 1.0 / (1.0 + math.exp(-logit_ctr))
+p_cvr = 0.12
+bid = 2.50
+ecpm = p_ctr * p_cvr * bid * 1000.0
+
+print("Pairwise crosses:", [round(c, 4) for c in crosses])
+print(f"pCTR={p_ctr:.4f}, pCVR={p_cvr:.2f}, eCPM=${ecpm:.2f}")
+```
+
 ---
 
 ## 4. Failure Modes, Edge Cases & Antipatterns
@@ -754,3 +786,12 @@ When the calibration set is small ($< 1,000$ samples) and you want to avoid over
 Low-quality clickbait listings achieved high predicted `CTR` despite zero conversions, winning top ad slots and draining advertiser budgets with zero ROI until `pCVR` was multiplied into the auction formula.
 </details>
 
+---
+
+## Summary
+
+- **Explicit feature crossing (`DLRM`)**: `DLRM` projects dense features through a Bottom MLP, embeds sparse IDs, and computes pairwise dot products across all embedding vectors before feeding a Top MLP.
+- **Multi-task learning (`MMoE`)**: Predicting multiple objectives (`pCTR`, `pCVR`, dwell time) via Mixture-of-Experts prevents clickbait arbitrage and balances competing engagement signals.
+- **Serving & calibration**: Hybrid model parallelism shards giant embedding tables across CPU/NVMe while keeping MLPs on GPU; streaming calibration keeps predicted probabilities aligned with live base rates.
+- **Rule of thumb**: Always train Stage 2 rankers on logged impressions (never random catalog negatives) and multiply `pCTR * pCVR * bid` for revenue-aligned auctions.
+- **Next**: [Lesson 08: Offline Metrics (NDCG, MAP, MRR) & Online Evals](../08-offline-metrics-ndcg-map-mrr-and-online-evals/README.md) shows how to measure whether a new ranker actually improves user experience.

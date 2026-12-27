@@ -26,6 +26,8 @@ After this lecture you will be able to:
 > [!key]
 > Combine Point-in-Time multi-entity joins, a hermetic serialized Scikit-learn `Pipeline`, a sharded Redis online store, and automated parity checks to guarantee zero leakage and zero skew at scale.
 
+<!-- play: ml-feature-leakage-lab -->
+
 ---
 
 ## Why This Matters
@@ -660,6 +662,28 @@ if __name__ == "__main__":
     print("[✓] PARITY AUDIT PASSED: Zero Training-Serving Skew Verified.")
 ```
 
+### Try It Live (Browser Python)
+
+Verify the Zero-Skew Invariance Criterion $\|\mathbf{x}_{\text{offline}}(e, t) - \mathbf{x}_{\text{online}}(e, t)\|_\infty = 0$ across two independent entities (`user_id` and `merchant_id`) resolved at decision timestamp `t=25`.
+
+```python
+user_log = [("u1", 10, 42.0), ("u1", 30, 99.0)]
+merchant_log = [("m1", 15, 0.02), ("m1", 40, 0.15)]
+
+def resolve_asof(log, entity_id, t_decision):
+    candidates = [(t, v) for eid, t, v in log if eid == entity_id and t <= t_decision]
+    return max(candidates, key=lambda x: x[0])[1] if candidates else 0.0
+
+offline_vec = [resolve_asof(user_log, "u1", 25), resolve_asof(merchant_log, "m1", 25)]
+online_store = {"u1": 42.0, "m1": 0.02}  # state materialized at t=25
+online_vec = [online_store["u1"], online_store["m1"]]
+
+max_skew = max(abs(a - b) for a, b in zip(offline_vec, online_vec))
+print("Offline ASOF vector:", offline_vec)
+print("Online store vector:", online_vec)
+print(f"Max L-inf skew: {max_skew} (Zero-Skew Invariant: {max_skew == 0.0})")
+```
+
 ---
 
 ## 5. Common Pitfalls, Failure Modes & Antipatterns in Capstone Deployments
@@ -827,3 +851,13 @@ Same-AZ VPC peering bounds network RTT to $\le 0.8\text{ ms}$, while 16 shards w
 
 It mirrors 100% of live traffic asynchronously to `v2` without affecting real user decisions, validating latency SLAs, zero errors, and feature distributions before canary traffic shifting.
 </details>
+
+---
+
+## Summary
+
+- **Enforce Zero-Skew Invariance:** Guarantee $\|\mathbf{x}_{\text{offline}}(e, t) - \mathbf{x}_{\text{online}}(e, t)\|_\infty = 0$ by pairing Point-in-Time multi-entity ASOF joins with a single serialized Scikit-learn `Pipeline`.
+- **Anchor on server UTC timestamps:** Never use unsynchronized client `device_timestamp` values in ASOF joins; always resolve against immutable server ingestion logs.
+- **Keep inference stateless and thread-local:** Never store request DataFrames on shared service attributes; co-locate inference workers with sharded Redis clusters for sub-15ms p99 latency.
+- **Roll out safely:** Validate `v1 -> v2` pipeline migrations in Shadow Mode—verifying latency SLAs, zero errors, and distribution parity—before shifting live canary traffic.
+- **Module complete:** You now have the full toolkit for leak-free, production-grade feature engineering and feature store architecture.

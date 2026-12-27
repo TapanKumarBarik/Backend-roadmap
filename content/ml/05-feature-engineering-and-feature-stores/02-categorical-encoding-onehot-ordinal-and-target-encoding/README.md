@@ -26,6 +26,8 @@ After this lecture you will be able to:
 > [!key]
 > Never let a row's own label enter its encoded feature: use OOF folds + Empirical Bayes smoothing for batch target encoding, ordered permutations for CatBoost, and signed hashing for unbounded streaming vocabularies.
 
+<!-- play: ml-feature-leakage-lab -->
+
 ---
 
 ## Why This Matters & Production Incident Post-Mortem
@@ -536,6 +538,32 @@ if __name__ == "__main__":
     print("Leak-Free OOF correctly exhibits ~0.0 correlation, preventing model memorization.")
 ```
 
+### Try It Live (Browser Python)
+
+Compute Out-of-Fold (OOF) Empirical Bayes smoothed target encoding $\frac{n_c \bar{y}_c + m \bar{y}_{\text{global}}}{n_c + m}$ in pure Python. Notice how a rare category (`"VIP_Z"`) shrinks toward the fold's global prior instead of memorizing its own label.
+
+```python
+from collections import Counter
+import statistics
+
+rows = [("A", 1), ("A", 0), ("A", 1), ("B", 0), ("B", 0), ("VIP_Z", 1)]
+m = 2.0  # smoothing weight
+
+for fold in range(2):
+    train = [r for i, r in enumerate(rows) if i % 2 != fold]
+    val = [r for i, r in enumerate(rows) if i % 2 == fold]
+    prior = statistics.mean(y for _, y in train)
+    counts = Counter(c for c, _ in train)
+    sums = Counter()
+    for c, y in train:
+        sums[c] += y
+    encoded = [
+        (cat, round((sums[cat] + m * prior) / (counts[cat] + m), 3))
+        for cat, _ in val
+    ]
+    print(f"Fold {fold} (prior={prior:.3f}) -> {encoded}")
+```
+
 ---
 
 ## 4. Common Pitfalls, Failure Modes & Antipatterns
@@ -799,3 +827,13 @@ So that colliding distinct tokens cancel out in expectation ($\mathbb{E}[\xi(s)\
 
 It creates 42,000 sparse columns with tiny isolated splits ($1$ vs $K-1$), exploding training time, deepening trees, and increasing leaf variance.
 </details>
+
+---
+
+## Summary
+
+- **Match encoding to cardinality and model family:** Use `OneHotEncoder(handle_unknown="ignore")` for low-cardinality linear/neural inputs, `OrdinalEncoder` only when natural order exists, and smoothed target encoding for high-cardinality tabular features.
+- **Never let a row's label enter its own feature:** Batch target encoding must use Out-of-Fold (OOF) splits plus Empirical Bayes smoothing ($m$) so rare categories shrink safely toward the global mean.
+- **Streaming and unbounded vocabularies:** Use CatBoost-style ordered permutations for sequential logs, or the signed hashing trick (`FeatureHasher`) when category cardinality is unbounded and zero vocabulary RAM is required.
+- **Drop collinear dummies when unregularized:** Use `drop="first"` in unpenalized OLS to avoid the dummy variable trap, but keep full one-hot columns under $L_1/L_2$ regularization.
+- **Up next:** In Module 03, we move beyond static columns to text (TF-IDF, n-grams) and temporal features (shifted lags, rolling windows, and cyclical $\sin/\cos$ encodings).

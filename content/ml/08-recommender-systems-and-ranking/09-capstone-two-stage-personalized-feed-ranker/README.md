@@ -25,6 +25,8 @@ After this lecture you will be able to:
 > [!key]
 > A production feed ranker succeeds on systems discipline as much as ML math: `CQRS` read-only `ANN` replicas, fixed-shape GPU batches, pre-filtered retrieval, and log-space `DPP` downdates turn a notebook pipeline into a $40\text{ ms}$ P99 service.
 
+<!-- play: ml-recsys-ndcg-lab -->
+
 ---
 
 ## 1. Executive Overview & Industry Context
@@ -595,6 +597,42 @@ if __name__ == "__main__":
         )
 ```
 
+
+### Try It Live (Browser Python)
+
+Run this self-contained pure-Python snippet directly in the browser (no external packages required):
+
+```python
+import math
+
+# Capstone mini-pipeline: Cosine Retrieval -> Multi-Task Score -> MMR + Ad Floor
+user_vec = [0.8, 0.5, 0.2]
+items = [
+    {"id": "post_1", "vec": [0.9, 0.4, 0.1], "p_click": 0.18, "p_dwell": 0.65, "is_ad": False, "ecpm": 0.0},
+    {"id": "post_2", "vec": [0.88, 0.42, 0.1], "p_click": 0.17, "p_dwell": 0.60, "is_ad": False, "ecpm": 0.0},
+    {"id": "ad_1",   "vec": [0.5, 0.6, 0.4], "p_click": 0.09, "p_dwell": 0.20, "is_ad": True,  "ecpm": 1.80},
+    {"id": "post_3", "vec": [0.4, 0.7, 0.5], "p_click": 0.14, "p_dwell": 0.55, "is_ad": False, "ecpm": 0.0},
+]
+dot = lambda a, b: sum(x * y for x, y in zip(a, b))
+norm = lambda a: math.sqrt(dot(a, a))
+cos = lambda a, b: dot(a, b) / (norm(a) * norm(b) + 1e-12)
+
+# Multi-task score + ad floor check ($2.50 minimum eCPM)
+eligible = [it for it in items if (not it["is_ad"] or it["ecpm"] >= 2.50)]
+for it in eligible:
+    it["score"] = it["p_click"] + 2.0 * it["p_dwell"]
+
+# MMR selection (lambda=0.7)
+slate, pool = [], list(eligible)
+while pool and len(slate) < 2:
+    best = max(pool, key=lambda c: 0.7 * c["score"] - 0.3 * (max(cos(c["vec"], s["vec"]) for s in slate) if slate else 0.0))
+    slate.append(best)
+    pool.remove(best)
+
+print("Eligible after ad floor:", [x["id"] for x in eligible])
+print("Final diversified slate:", [(x["id"], round(x["score"], 3)) for x in slate])
+```
+
 ---
 
 ## 5. Failure Modes, Edge Cases & Antipatterns
@@ -827,3 +865,13 @@ $q_i = \exp(\alpha \hat{p}_{ui})$ scales the diagonal/volume by item quality, wh
 
 The ad slot fails over to an organic recommendation, protecting long-term user retention from low-quality spam ads.
 </details>
+
+---
+
+## Summary
+
+- **End-to-end architecture**: The capstone combines Stage 1 Two-Tower ANN retrieval, Stage 2 multi-task scoring (`pClick`, `pDwell`, `pShare`), and Stage 3 `DPP`/MMR re-ranking with ad-slot floors under a $40\text{ ms}$ P99 budget.
+- **Systems discipline**: `CQRS` read-only ANN replicas, pre-filtered retrieval masks, fixed-shape GPU inference batches, and circuit-breaker fallbacks prevent tail-latency cascades under traffic spikes.
+- **Safety & commercial balance**: Separating organic utility from sponsored `eCPM` floors ensures low-quality spam ads fail over cleanly to organic content.
+- **Rule of thumb**: Treat stage contracts (cardinality caps, gRPC deadlines, and embedding version locks) as hard runtime invariants, not optional guidelines.
+- **Next**: Review the [Track 08: Recommender Systems & Ranking Index](../README.md) or test your mastery across the lesson quizzes.

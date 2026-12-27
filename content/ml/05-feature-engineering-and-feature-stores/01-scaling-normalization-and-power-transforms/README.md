@@ -26,6 +26,8 @@ After this lecture you will be able to:
 > [!key]
 > Match your scaler to both the model family and the tail behavior of the feature: trees need no scaling, linear/neural models need well-conditioned or outlier-robust transforms, and unbounded streaming features should never use clipped `MinMaxScaler`.
 
+<!-- play: ml-feature-leakage-lab -->
+
 ---
 
 ## Why This Matters & Production Incident Post-Mortem
@@ -529,6 +531,31 @@ if __name__ == "__main__":
     print("Transformed Income Skewness after Yeo-Johnson:", pd.Series(X_yj[:, 0]).skew())
 ```
 
+### Try It Live (Browser Python)
+
+Compare `StandardScaler` (z-score), `RobustScaler` (median/IQR), and `log1p` on a skewed feature containing an extreme outlier (`1000.0`). Notice how z-score compresses the normal cluster while `log1p` and `RobustScaler` preserve separation.
+
+```python
+import math
+import statistics
+
+values = [10.0, 12.0, 14.0, 15.0, 1000.0]
+
+mu, sd = statistics.mean(values), statistics.pstdev(values)
+med = statistics.median(values)
+q1, q3 = sorted(values)[1], sorted(values)[3]
+iqr = q3 - q1
+
+z_scaled = [round((x - mu) / sd, 3) for x in values]
+robust_scaled = [round((x - med) / iqr, 3) for x in values]
+log1p_vals = [round(math.log1p(x), 3) for x in values]
+
+print("Raw:         ", values)
+print("Z-score:     ", z_scaled)
+print("Robust (IQR):", robust_scaled)
+print("log1p:       ", log1p_vals)
+```
+
 ---
 
 ## 4. Common Pitfalls, Failure Modes & Antipatterns
@@ -788,3 +815,13 @@ Streaming spend exceeded the historical non-holiday maximum ($\$4,200$), so clip
 
 Wrap the estimator in `TransformedTargetRegressor` so training scales $y$ inside each fold and `predict()` automatically applies `inverse_transform`.
 </details>
+
+---
+
+## Summary
+
+- **Scale for the optimizer, not the trees:** Linear models, SVMs, k-NN, and neural networks require well-conditioned feature scales ($\kappa(H) \approx 1$) and comparable magnitudes under $L_1/L_2$ penalties; decision trees are invariant to monotonic transformations.
+- **Defend against heavy tails:** Use `RobustScaler` (median/IQR) or power transforms (`log1p`, Yeo-Johnson) when outliers would collapse z-score variance or clip `MinMaxScaler` in streaming data.
+- **Preserve sparsity:** Never apply `with_mean=True` standardization to sparse TF-IDF or high-cardinality one-hot matrices—use `MaxAbsScaler` or `StandardScaler(with_mean=False)`.
+- **Never leak target or validation statistics:** Fit scalers strictly on training folds, and wrap target scaling in `TransformedTargetRegressor` so predictions invert automatically.
+- **Up next:** In Module 02, we tackle categorical variables—comparing one-hot, ordinal, Empirical Bayes target encoding, and feature hashing.

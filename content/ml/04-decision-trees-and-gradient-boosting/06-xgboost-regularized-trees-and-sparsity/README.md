@@ -29,6 +29,8 @@ After this lecture you will be able to:
 > [!key]
 > XGBoost's exact split gain $\frac{1}{2}\left[\frac{G_L^2}{H_L+\lambda} + \frac{G_R^2}{H_R+\lambda} - \frac{(G_L+G_R)^2}{H_L+H_R+\lambda}\right] - \gamma$ unifies second-order Newton optimization, $L_2$ leaf shrinkage, and cost-complexity pruning in one formula.
 
+<!-- play: ml-gbdt-residual-lab -->
+
 ---
 
 ## Why This Matters & Production Context
@@ -838,6 +840,44 @@ However, it is **not a pure Newton-Raphson optimization** in function space for 
 
 ---
 
+### Try It Live (Browser Python)
+
+Compute XGBoost's exact second-order split Gain and optimal leaf weights $w^* = -\frac{G}{H + \lambda}$, including sparsity-aware routing of a missing value (`None`):
+
+```python
+def leaf_weight(G, H, lam):
+    return -G / (H + lam)
+
+def split_gain(GL, HL, GR, HR, lam, gamma):
+    score = (GL ** 2) / (HL + lam) + (GR ** 2) / (HR + lam) - ((GL + GR) ** 2) / (HL + HR + lam)
+    return 0.5 * score - gamma
+
+# (x_or_None, grad, hess)
+rows = [(1.0, -0.4, 0.25), (2.0, -0.3, 0.25), (4.0, 0.5, 0.25), (5.0, 0.6, 0.25), (None, -0.2, 0.25)]
+lam, gamma = 1.0, 0.05
+
+obs = [r for r in rows if r[0] is not None]
+miss_g = sum(r[1] for r in rows if r[0] is None)
+miss_h = sum(r[2] for r in rows if r[0] is None)
+
+# Evaluate split at x <= 2.5 with missing routed LEFT vs RIGHT
+GL_obs = sum(r[1] for r in obs if r[0] <= 2.5)
+HL_obs = sum(r[2] for r in obs if r[0] <= 2.5)
+GR_obs = sum(r[1] for r in obs if r[0] > 2.5)
+HR_obs = sum(r[2] for r in obs if r[0] > 2.5)
+
+gain_left = split_gain(GL_obs + miss_g, HL_obs + miss_h, GR_obs, HR_obs, lam, gamma)
+gain_right = split_gain(GL_obs, HL_obs, GR_obs + miss_g, HR_obs + miss_h, lam, gamma)
+default_dir = "LEFT" if gain_left >= gain_right else "RIGHT"
+
+print(f"Gain (missing -> LEFT):  {gain_left:.4f}")
+print(f"Gain (missing -> RIGHT): {gain_right:.4f}")
+print(f"Learned default direction: {default_dir}")
+print(f"Left weight: {leaf_weight(GL_obs + (miss_g if default_dir=='LEFT' else 0), HL_obs + (miss_h if default_dir=='LEFT' else 0), lam):.4f}")
+```
+
+---
+
 ## Interview questions
 
 > [!interview]
@@ -893,6 +933,16 @@ It applies soft-thresholding to $G_j$: if $|G_j| \le \alpha$, the optimal leaf w
 
 Rare sparse features created tiny leaves with $H_j \to 0$ and unbounded weights, growing deep, bloated trees that blew past the $15\text{ ms}$ p99 latency SLA.
 </details>
+
+## Summary
+
+- **Second-Order Objective:** XGBoost minimizes $\sum_i [g_i f_t(x_i) + \frac{1}{2}h_i f_t^2(x_i)] + \gamma T + \frac{1}{2}\lambda \sum_j w_j^2$, giving closed-form leaf weights $w_j^* = -\frac{G_j}{H_j + \lambda}$.
+- **Structural Regularization:** $\lambda$ shrinks leaf weights (especially in small-Hessian leaves) while $\gamma$ enforces a minimum gain threshold before a split is accepted.
+- **Sparsity-Aware Split Finding:** Missing values and zeros are skipped during threshold scanning and routed to whichever branch (left or right) maximizes Gain, learning a default branch per node.
+- **Weighted Quantile Sketch:** Candidate thresholds are proposed from Hessian-weighted empirical distributions so splits focus on uncertain samples.
+- **Up Next:** [LightGBM and CatBoost: Categoricals and Speed](../07-lightgbm-and-catboost-categoricals-and-speed/README.md) scales GBDT to millions of rows and high-cardinality categoricals.
+
+---
 
 ---
 

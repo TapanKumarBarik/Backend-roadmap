@@ -34,6 +34,8 @@ After this lecture you will be able to:
 > [!key]
 > Never rely on homoskedastic $\hat{\mu} \pm 1.96\hat{\sigma}$ bands in production—combine quantile regression with conformal calibration (CQR) or online ACI so prediction intervals adapt to heteroskedasticity and distribution shift.
 
+<!-- play: ml-ts-split-lab -->
+
 ---
 
 ## Executive Overview & Industry Context
@@ -695,6 +697,29 @@ The learning rate $\gamma$ governs the adaptation velocity:
 
 ---
 
+### Try It Live (Browser Python)
+
+Run this self-contained standard-library example directly in your browser:
+
+```python
+import math
+
+# Split Conformal Prediction Interval & Winkler Interval Score
+cal_residuals = sorted([1.2, 0.5, 2.8, 1.9, 0.7, 3.1, 1.4, 2.2, 0.9])
+alpha = 0.20  # 80% target coverage
+n_cal = len(cal_residuals)
+k_idx = math.ceil((n_cal + 1) * (1.0 - alpha)) - 1
+q_hat = cal_residuals[min(k_idx, n_cal - 1)]
+
+y_true, y_hat = 104.5, 102.0
+lo, hi = y_hat - q_hat, y_hat + q_hat
+winkler = (hi - lo) + (2 / alpha) * max(0.0, lo - y_true) + (2 / alpha) * max(0.0, y_true - hi)
+
+print(f"Conformal q_hat={q_hat:.2f} -> 80% PI=[{lo:.2f}, {hi:.2f}]")
+print(f"Covered={lo <= y_true <= hi}, Winkler Score={winkler:.2f}")
+```
+---
+
 > [!cheatsheet] Probabilistic Forecasting & Conformal Intervals — Master Cheat Sheet
 > ### 1. Quantile Regression (Pinball Loss)
 > - **Loss:** $\rho_\tau(y, \hat{y}) = \max(\tau(y - \hat{y}), (\tau - 1)(y - \hat{y}))$.
@@ -768,3 +793,13 @@ $\alpha_{t+1}$ decreases by $\gamma(1 - \alpha)$, increasing the confidence leve
 
 The Winkler Interval Score (or Continuous Ranked Probability Score, CRPS, across the full distribution).
 </details>
+
+---
+
+## Summary
+
+- **Optimize Pinball Loss for asymmetric risk:** Train quantile regressors directly on $\rho_\tau(y, \hat{y})$ instead of assuming homoskedastic Gaussian $\hat{\mu} \pm 1.96\hat{\sigma}$ bands.
+- **Prevent quantile crossing:** Use joint multi-quantile heads, monotonic constraints, or isotonic post-sorting so $\hat{q}_{0.1} \le \hat{q}_{0.5} \le \hat{q}_{0.9}$ always holds.
+- **Calibrate with Conformal Prediction:** Split conformal and CQR deliver distribution-free, finite-sample $1 - \alpha$ coverage guarantees from held-out residuals.
+- **Adapt to regime shifts with ACI:** Adaptive Conformal Inference updates $\alpha_t$ online to recover coverage quickly when volatility spikes.
+- **What comes next:** In [Module 09: Capstone — Production Demand and Traffic Forecasting Service](../09-capstone-demand-and-traffic-forecasting-service/README.md), we assemble these components into a sub-100ms P99 forecasting microservice.

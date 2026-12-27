@@ -30,6 +30,8 @@ After this lecture you will be able to:
 > [!key]
 > Choosing a linkage criterion is choosing a cluster geometry: Ward's minimizes variance for compact spheres, Single traces density chains, and Average balances fidelity—while BIRCH pre-clustering is mandatory when $N$ exceeds tens of thousands.
 
+<!-- play: ml-kmeans-lab -->
+
 ---
 
 ## Why This Matters & Production Context
@@ -764,6 +766,37 @@ if __name__ == "__main__":
     run_hierarchical_verification()
 ```
 
+### Try It Live (Browser Python)
+
+Run this pure-Python single-linkage agglomerative clustering loop on 5 2D points to observe the exact merge sequence and dendrogram heights:
+
+```python
+import math
+
+nodes = {
+    0: [(0.0, 0.0)],
+    1: [(0.5, 0.5)],
+    2: [(3.0, 3.0)],
+    3: [(3.5, 3.2)],
+    4: [(8.0, 8.0)],
+}
+
+def dist(a, b):
+    return math.hypot(a[0] - b[0], a[1] - b[1])
+
+while len(nodes) > 1:
+    keys = sorted(nodes.keys())
+    best = (float("inf"), None, None)
+    for i in range(len(keys)):
+        for j in range(i + 1, len(keys)):
+            d = min(dist(p, q) for p in nodes[keys[i]] for q in nodes[keys[j]])
+            if d < best[0]:
+                best = (d, keys[i], keys[j])
+    d, u, v = best
+    nodes[u] = nodes[u] + nodes.pop(v)
+    print(f"merge ({u}, {v}) at height {d:.3f}")
+```
+
 ---
 
 ## 7. Systematic Reference & Failure Modes
@@ -1058,6 +1091,13 @@ SLINK (Single) and CLINK (Complete) run in $\mathcal{O}(N)$ space, whereas Neare
 
 Either apply a horizontal distance threshold $\tau$ (every branch crossing height $\tau$ becomes a cluster) or stop at the $(N - K)$-th merge from the bottom to obtain exactly $K$ clusters.
 </details>
+
+## Summary
+
+- **Linkage shapes geometry:** Single linkage traces elongated chains, Complete enforces tight diameters, Average balances both, and Ward's minimizes variance increase for compact spherical clusters.
+- **Dendrograms & cophenetic fidelity:** Cutting a dendrogram at height $\tau$ yields flat clusters without pre-specifying $K$, while cophenetic correlation measures how faithfully merge heights preserve pairwise distances.
+- **Scaling past $\mathcal{O}(N^2)$:** Naive agglomerative clustering requires quadratic memory; use Nearest-Neighbor Chain for $\mathcal{O}(N^2)$ time or BIRCH pre-clustering when $N$ grows large.
+- **What comes next:** When clusters have arbitrary non-convex shapes and noise outliers that shouldn't be forced into any branch, move to [Module 02: DBSCAN, HDBSCAN, and Density Clustering](../02-dbscan-hdbscan-and-density-clustering/README.md).
 
 ---
 

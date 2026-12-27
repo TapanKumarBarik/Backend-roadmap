@@ -29,6 +29,8 @@ After this lecture you will be able to:
 > [!key]
 > A GBDT tree discovers *where* to partition via MSE on pseudo-residuals, and a 1D Newton-Raphson step computes *how much* to shift each leaf's log-odds or target prediction.
 
+<!-- play: ml-gbdt-residual-lab -->
+
 ---
 
 ## Why This Matters & Production Context
@@ -816,6 +818,41 @@ Setting $\nu \le 0.1$ dampens this stochastic shock, ensuring that the ensemble 
 
 ---
 
+### Try It Live (Browser Python)
+
+Run 3 iterations of binary Log-Loss GBDT from scratch: compute initial log-odds $F_0$, probabilities $p_i = \sigma(F_i)$, pseudo-residuals $y_i - p_i$, and Newton leaf steps $\gamma = \frac{\sum r_i}{\sum p_i(1 - p_i)}$:
+
+```python
+import math
+
+def sigmoid(z):
+    return 1.0 / (1.0 + math.exp(-z))
+
+def log_loss(ys, fs):
+    return -sum(y * math.log(max(1e-12, sigmoid(f))) + (1 - y) * math.log(max(1e-12, 1 - sigmoid(f))) for y, f in zip(ys, fs)) / len(ys)
+
+# 6 samples split into left (x <= 2.5) and right (x > 2.5)
+xs = [1.0, 2.0, 2.4, 3.5, 4.0, 5.0]
+ys = [0, 0, 1, 1, 1, 1]
+lr = 0.5
+p_bar = sum(ys) / len(ys)
+F = [math.log(p_bar / (1.0 - p_bar))] * len(ys)
+
+print(f"Init F0={F[0]:.4f}, LogLoss={log_loss(ys, F):.4f}")
+for m in range(1, 4):
+    ps = [sigmoid(f) for f in F]
+    rs = [y - p for y, p in zip(ys, ps)]
+    for mask in ([i for i, x in enumerate(xs) if x <= 2.5], [i for i, x in enumerate(xs) if x > 2.5]):
+        num = sum(rs[i] for i in mask)
+        den = sum(ps[i] * (1.0 - ps[i]) for i in mask)
+        gamma = num / max(den, 1e-12)
+        for i in mask:
+            F[i] += lr * gamma
+    print(f"Iter {m}: LogLoss={log_loss(ys, F):.4f}, probs={[round(sigmoid(f), 3) for f in F]}")
+```
+
+---
+
 ## Interview questions
 
 > [!interview]
@@ -871,6 +908,16 @@ Differentiating $\frac{1}{2}(y_i - F)^2$ with respect to $F$ gives $-(y_i - F)$,
 
 When $p_i \to 0$ or $1$, the denominator $p_i(1 - p_i) \to 0$ and $\gamma_{jm}$ can blow up numerically; production engines add a small $\epsilon$ or L2 regularization $\lambda$ to the denominator.
 </details>
+
+## Summary
+
+- **Functional Gradient Descent:** GBDT optimizes in prediction space by fitting each regression tree to negative gradients $r_{im} = -\left[\frac{\partial L(y_i, F(x_i))}{\partial F(x_i)}\right]_{F=F_{m-1}}$.
+- **Optimal Leaf Values:** After fixing tree regions $R_{jm}$, leaf outputs are solved via exact line search or a single Newton-Raphson step $\gamma_{jm} = \frac{\sum r_i}{\sum h_i}$ (for Log-Loss, $h_i = p_i(1-p_i)$).
+- **Regularization via Shrinkage:** Scaling each tree by learning rate $\eta \in (0, 1]$ alongside subsampling (`subsample < 1`) trades more iterations $M$ for substantially lower generalization error.
+- **Robust Losses:** Huber loss and Log-Loss bound gradient magnitude on outliers, preventing the exponential explosion seen in AdaBoost.
+- **Up Next:** [XGBoost: Regularized Trees and Sparsity](../06-xgboost-regularized-trees-and-sparsity/README.md) embeds $L_1/L_2$ leaf regularization and missing-value routing directly into the split objective.
+
+---
 
 ---
 

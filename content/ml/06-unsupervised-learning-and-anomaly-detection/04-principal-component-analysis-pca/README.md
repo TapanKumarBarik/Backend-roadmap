@@ -30,6 +30,8 @@ After this lecture you will be able to:
 > [!key]
 > Never form $X^T X$ explicitly in production PCA: center $X$, run thin SVD directly, standardize features first, and verify that discarded low-variance components do not carry rare supervised signal.
 
+<!-- play: ml-kmeans-lab -->
+
 ---
 
 ## Why This Matters & Production Context
@@ -859,6 +861,36 @@ if __name__ == "__main__":
     run_pca_verification()
 ```
 
+### Try It Live (Browser Python)
+
+Run this pure-Python 2D PCA calculation to compute the sample covariance matrix, its eigenvalues, explained variance ratio, and the first principal component direction:
+
+```python
+import math, statistics
+
+data = [(1.0, 1.2), (2.0, 1.9), (3.0, 3.1), (4.0, 3.9), (5.0, 5.1)]
+mx = statistics.mean(p[0] for p in data)
+my = statistics.mean(p[1] for p in data)
+xc = [(p[0] - mx, p[1] - my) for p in data]
+n = len(data) - 1
+
+cxx = sum(a * a for a, _ in xc) / n
+cyy = sum(b * b for _, b in xc) / n
+cxy = sum(a * b for a, b in xc) / n
+
+tr = cxx + cyy
+det = cxx * cyy - cxy * cxy
+disc = math.sqrt((tr / 2) ** 2 - det)
+l1, l2 = tr / 2 + disc, tr / 2 - disc
+vx, vy = cxy, l1 - cxx
+norm = math.hypot(vx, vy)
+pc1 = (vx / norm, vy / norm)
+
+print(f"Eigenvalues: l1={l1:.3f}, l2={l2:.3f}")
+print(f"PC1 explained variance ratio: {l1 / (l1 + l2):.4f}")
+print(f"PC1 unit vector: ({pc1[0]:.3f}, {pc1[1]:.3f})")
+```
+
 ---
 
 ## 7. Systematic Reference & Failure Modes
@@ -1123,6 +1155,13 @@ $\|\alpha^{(k)}\|_2 = \frac{1}{\sqrt{\tilde{\lambda}_k}}$ so that the correspond
 
 Materializing and eigendecomposing the $N \times N$ Gram matrix $\tilde{K}$ requires $\mathcal{O}(N^2)$ memory and $\mathcal{O}(N^3)$ time.
 </details>
+
+## Summary
+
+- **SVD over $X^T X$:** Computing PCA via thin SVD on centered (and standardized) $X$ avoids squaring the condition number and preserves numerical precision.
+- **Scale sensitivity:** Unstandardized high-variance columns hijack PC1; always standardize features before PCA unless units are already commensurate.
+- **Variance vs. signal:** High explained variance is not synonymous with predictive power—check that discarded low-variance components do not carry rare class signal.
+- **What comes next:** When linear projections flatten non-linear manifolds and you need 2D/3D neighborhood embeddings, proceed to [Module 05: t-SNE and UMAP](../05-t-sne-and-umap-for-high-dimensional-data/README.md).
 
 ---
 

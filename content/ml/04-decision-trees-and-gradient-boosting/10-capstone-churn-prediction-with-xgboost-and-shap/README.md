@@ -29,6 +29,8 @@ After this lecture you will be able to:
 > [!key]
 > Combining point-in-time XGBoost features, calibrated probabilities, dollar-utility thresholding, and actionable TreeSHAP drivers turns a black-box classifier into a measurable retention profit engine.
 
+<!-- play: ml-gbdt-residual-lab -->
+
 ---
 
 ## Why This Matters
@@ -870,6 +872,36 @@ Directly exposing raw SHAP values to Customer Success Managers creates operation
 
 ---
 
+### Try It Live (Browser Python)
+
+Evaluate a churn model's calibration (Brier score), Precision@K, and net retention profit under asymmetric intervention costs to pick an optimal action threshold:
+
+```python
+# (predicted_churn_prob, actual_churn_y)
+preds = [
+    (0.88, 1), (0.81, 1), (0.74, 0), (0.68, 1), (0.55, 1),
+    (0.49, 0), (0.35, 1), (0.28, 0), (0.15, 0), (0.08, 0),
+]
+
+brier = sum((p - y) ** 2 for p, y in preds) / len(preds)
+print(f"Brier Score (lower is better): {brier:.4f}")
+
+# Business economics: saving a true churner nets +$200; outreach costs -$25
+save_value, contact_cost = 200.0, 25.0
+print("\nThreshold | Targeted | Precision | Recall | Net Profit ($)")
+print("----------+----------+-----------+--------+---------------")
+total_pos = sum(y for _, y in preds)
+for thr in [0.30, 0.50, 0.65, 0.75]:
+    sel = [(p, y) for p, y in preds if p >= thr]
+    tp = sum(y for _, y in sel)
+    prec = tp / len(sel) if sel else 0.0
+    rec = tp / total_pos if total_pos else 0.0
+    profit = tp * save_value - len(sel) * contact_cost
+    print(f"{thr:>9.2f} | {len(sel):>8} | {prec:>9.2f} | {rec:>6.2f} | {profit:>14.2f}")
+```
+
+---
+
 ## Interview questions
 
 > [!interview]
@@ -925,6 +957,16 @@ Customer Success Managers can act on mutable behavioral drivers (e.g., `login_ve
 
 A customer whose churn probability actually *increases* when contacted with a retention offer or reminder, resulting in negative treatment uplift.
 </details>
+
+## Summary
+
+- **Leakage-Free Tabular Pipeline:** Temporal train/validation/test splits, out-of-fold target encoding, and point-in-time feature joins prevent optimistic offline metrics from collapsing in production.
+- **Cost-Sensitive & Calibrated Decisions:** Under class imbalance, pair PR-AUC and Brier/log-loss calibration with business-driven probability thresholds rather than an arbitrary $0.50$ cutoff.
+- **Regularized GBDT + Optuna:** Combining XGBoost's second-order $L_1/L_2$ regularization, early stopping, and Optuna search delivers strong tabular generalization.
+- **Actionable Explainability & Monitoring:** TreeSHAP surfaces per-customer churn drivers for retention teams, while PSI feature drift, calibration decay, and p99 latency checks protect live SLAs.
+- **Track Complete:** Return to the [Decision Trees & Gradient Boosting Overview](../README.md) or continue to the [Curriculum Overview](../../README.md).
+
+---
 
 ---
 

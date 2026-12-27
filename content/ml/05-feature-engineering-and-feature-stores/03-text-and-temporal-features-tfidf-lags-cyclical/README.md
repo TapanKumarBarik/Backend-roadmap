@@ -26,6 +26,8 @@ After this lecture you will be able to:
 > [!key]
 > Shift every rolling/expanding window before aggregating, pair $\sin$ and $\cos$ for cyclical continuity in linear/neural models, and fit TF-IDF vocabularies strictly on training splits.
 
+<!-- play: ml-feature-leakage-lab -->
+
 ---
 
 ## Why This Matters & Production Incident Post-Mortem
@@ -561,6 +563,34 @@ if __name__ == "__main__":
     print("Vector Matrix L2 Norms (Should be ~1.0):", np.linalg.norm(tfidf_matrix, axis=1))
 ```
 
+### Try It Live (Browser Python)
+
+Verify three core recipes in pure Python: (1) cyclical `sin`/`cos` hour encoding makes `23:00 -> 01:00` equidistant to `01:00 -> 03:00`, (2) shifted 2-step rolling mean avoids leaking the current observation, and (3) smooth TF-IDF weighting over a 3-document corpus.
+
+```python
+from collections import Counter
+import math
+
+def cyclical_hour(h):
+    angle = 2 * math.pi * h / 24.0
+    return (math.sin(angle), math.cos(angle))
+
+print("Dist(23h, 01h):", round(math.dist(cyclical_hour(23), cyclical_hour(1)), 4))
+print("Dist(01h, 03h):", round(math.dist(cyclical_hour(1), cyclical_hour(3)), 4))
+
+series = [10, 12, 14, 20, 18, 22]
+shifted_ma2 = [None if i < 2 else (series[i - 1] + series[i - 2]) / 2 for i in range(len(series))]
+print("Leak-free shifted MA(2):", shifted_ma2)
+
+docs = [["fraud", "alert", "card"], ["card", "payment"], ["fraud", "chargeback"]]
+df = Counter(term for doc in docs for term in set(doc))
+tfidf_d0 = {
+    t: round((docs[0].count(t) / len(docs[0])) * math.log((1 + len(docs)) / (1 + df[t])), 3)
+    for t in set(docs[0])
+}
+print("Doc 0 TF-IDF:", tfidf_d0)
+```
+
 ---
 
 ## 4. Common Pitfalls, Failure Modes & Antipatterns
@@ -847,3 +877,13 @@ Row-based `.shift(1)` represents an arbitrary time gap $\Delta t$ (milliseconds 
 
 When text vocabularies are massive or unbounded in streaming systems, because `HashingVectorizer` is stateless, requires zero vocabulary RAM, and eliminates corpus-level training-serving skew.
 </details>
+
+---
+
+## Summary
+
+- **Shift before rolling:** Always apply `.shift(1)` (or strict `t_feature < t_decision` windows) before computing rolling means, stds, or cumulative aggregates so the current target never leaks into its own predictors.
+- **Pair $\sin$ and $\cos$ for periodicity:** Cyclical time features (hour, day-of-week, month) preserve boundary continuity at midnight/year-end for linear, distance, and neural models.
+- **Fit text vocabularies on training splits only:** Sublinear TF-IDF (`sublinear_tf=True`) dampens term-frequency spikes; switch to stateless `HashingVectorizer` when streaming vocabularies grow unbounded.
+- **Validate temporally:** Use `TimeSeriesSplit` or expanding-window backtests—never random K-Fold—whenever lag or rolling features are present.
+- **Up next:** In Module 04, we prune redundant and noisy predictors using filter, wrapper, and embedded feature selection.

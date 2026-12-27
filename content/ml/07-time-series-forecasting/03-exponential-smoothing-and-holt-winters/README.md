@@ -34,6 +34,8 @@ After this lecture you will be able to:
 > [!key]
 > Always prefer damped trend ($\text{ETS}(\cdot, A_d, \cdot)$) over undamped linear trend for multi-step production horizons—short-term slope shocks should decay geometrically, never extrapolate linearly to infinity.
 
+<!-- play: ml-ts-split-lab -->
+
 ---
 
 ## Executive Overview & Industry Context
@@ -722,6 +724,32 @@ If an **Additive Seasonality** model were deployed:
 
 ---
 
+### Try It Live (Browser Python)
+
+Run this self-contained standard-library example directly in your browser:
+
+```python
+import statistics
+
+# Damped Holt Linear Trend: ETS(A, Ad, N)
+sales = [120, 126, 131, 138, 142, 149, 153, 160]
+alpha, beta, phi = 0.4, 0.2, 0.85
+level, trend = float(sales[0]), float(sales[1] - sales[0])
+errors = []
+
+for y_t in sales[1:]:
+    y_hat = level + phi * trend
+    errors.append(abs(y_t - y_hat))
+    new_level = alpha * y_t + (1 - alpha) * (level + phi * trend)
+    trend = beta * (new_level - level) + (1 - beta) * phi * trend
+    level = new_level
+
+forecasts = [round(level + trend * sum(phi ** j for j in range(1, h + 1)), 2) for h in range(1, 5)]
+print(f"1-step MAE={statistics.mean(errors):.2f}")
+print(f"Damped h=1..4 forecasts: {forecasts}")
+```
+---
+
 > [!cheatsheet] Exponential Smoothing & ETS — Master Cheat Sheet
 > ### 1. Core Model Equations
 > - **SES $\text{ETS}(A,N,N)$:** $l_t = \alpha y_t + (1-\alpha)l_{t-1}$; flat forecast $\hat{y}_{t+h|t} = l_t$.
@@ -795,3 +823,13 @@ When the series contains zero or negative values ($y_t \le 0$), which can cause 
 
 AICc penalizes model complexity (number of initial states and smoothing parameters) with a small-sample correction, preventing overfitting on short series.
 </details>
+
+---
+
+## Summary
+
+- **Always damp multi-step trends:** Choosing $\text{ETS}(\cdot, A_d, \cdot)$ with $\phi \in [0.80, 0.98]$ prevents linear trend extrapolation from exploding over long horizons.
+- **Select error and seasonal modes carefully:** Use multiplicative errors/seasonality only when strictly positive series scale variance with level; fall back to additive when zeros or negatives occur.
+- **Single Source of Error (SSOE):** Hyndman's state-space ETS links all state updates to one innovation $\epsilon_t$, enabling exact analytical likelihoods and prediction intervals.
+- **Compare models with AICc:** Use small-sample corrected AICc to balance fit against initial-state and smoothing parameter count.
+- **What comes next:** In [Module 04: ARIMA and SARIMA Models](../04-arima-and-sarima-models/README.md), we generalize exponential smoothing to full autoregressive and moving-average backshift polynomials.

@@ -25,6 +25,8 @@ After this lecture you will be able to:
 > [!key]
 > Content-based filtering solves item cold-start on day zero, but unconstrained cosine matching with a single user centroid mathematically guarantees a filter bubble unless paired with multi-centroid profiling or `MMR`/diversity ceilings.
 
+<!-- play: ml-recsys-ndcg-lab -->
+
 ---
 
 ## 1. Executive Overview & Industry Context
@@ -568,6 +570,39 @@ if __name__ == "__main__":
         print(f"Cold Rank {rank}: [{item.item_id}] {item.title} (Decayed Pop Score: {score:.4f})")
 ```
 
+
+### Try It Live (Browser Python)
+
+Run this self-contained pure-Python snippet directly in the browser (no external packages required):
+
+```python
+import math
+
+# TF-IDF + L2-normalized cosine similarity for content-based retrieval
+docs = {
+    "doc1": ["ml", "ranking", "embeddings", "ranking"],
+    "doc2": ["python", "asyncio", "fastapi"],
+    "doc3": ["embeddings", "vector", "search", "ml"],
+}
+query = ["ml", "embeddings", "search"]
+vocab = sorted({t for d in docs.values() for t in d} | set(query))
+N = len(docs)
+idf = {t: math.log((N + 1) / (1 + sum(t in d for d in docs.values()))) + 1.0 for t in vocab}
+
+def tfidf(tokens):
+    vec = [tokens.count(t) * idf[t] for t in vocab]
+    norm = math.sqrt(sum(v * v for v in vec)) or 1.0
+    return [v / norm for v in vec]
+
+q_vec = tfidf(query)
+scores = sorted(
+    ((doc_id, sum(a * b for a, b in zip(q_vec, tfidf(toks)))) for doc_id, toks in docs.items()),
+    key=lambda x: x[1], reverse=True
+)
+for doc_id, sim in scores:
+    print(f"{doc_id}: cosine={sim:.4f}")
+```
+
 ---
 
 ## 5. Failure Modes, Edge Cases & Antipatterns
@@ -784,3 +819,13 @@ Pure lexical similarity cannot distinguish high-quality content from keyword-stu
 
 **Synonymy** (distinct words with the same meaning, e.g., "physician" vs. "doctor") and **polysemy** (identical words with different meanings, e.g., "apple" tech vs. "apple" fruit).
 </details>
+
+---
+
+## Summary
+
+- **Popularity baselines**: Raw click counts collapse to rich-get-richer feedback loops; Bayesian smoothing (Wilson / Dirichlet priors) and exponential time decay stabilize estimates for sparse or fresh items.
+- **TF-IDF & cosine similarity**: Sublinear TF scaling and smoothed IDF down-weight boilerplate terms, while L2 normalization lets cosine similarity run as a fast dot product over sparse vectors.
+- **Filter-bubble trap**: Matching a single user centroid $\mathbf{u}$ against item vectors $\mathbf{v}_i$ narrows recommendations over time—pair content retrieval with multi-centroid clustering or Stage 3 MMR diversity ceilings.
+- **Rule of thumb**: Use content-based TF-IDF or dense text embeddings as a day-zero retrieval tower alongside collaborative signals, never as the sole long-term ranker.
+- **Next**: [Lesson 02: Collaborative Filtering — User & Item kNN](../02-collaborative-filtering-user-and-item-knn/README.md) introduces behavioral co-occurrence patterns that capture taste beyond item metadata.

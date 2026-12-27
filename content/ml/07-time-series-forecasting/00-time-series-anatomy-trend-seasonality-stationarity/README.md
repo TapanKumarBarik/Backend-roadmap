@@ -34,6 +34,8 @@ After this lecture you will be able to:
 > [!key]
 > A forecasting model is only as reliable as the stationarity and variance-stabilization transforms applied before training—never regress un-differenced $I(1)$ levels without proving cointegration.
 
+<!-- play: ml-ts-split-lab -->
+
 ---
 
 ## Executive Overview & Industry Context
@@ -984,6 +986,23 @@ The MA polynomial is $\Theta(z) = 1 - z$. Setting $\Theta(z) = 0$ yields root $z
 
 ---
 
+### Try It Live (Browser Python)
+
+Run this self-contained standard-library example directly in your browser:
+
+```python
+import statistics
+
+# Compare raw trending levels vs. first-differenced series and Durbin-Watson
+raw = [100.0, 102.4, 105.1, 108.0, 111.5, 114.2, 118.0, 121.3, 124.8, 128.0]
+diff1 = [raw[t] - raw[t - 1] for t in range(1, len(raw))]
+dw = sum((raw[t] - raw[t - 1]) ** 2 for t in range(1, len(raw))) / sum(x ** 2 for x in raw)
+
+print(f"Raw levels -> mean={statistics.mean(raw):.2f}, stdev={statistics.stdev(raw):.2f}, DW={dw:.4f}")
+print(f"1st diff   -> mean={statistics.mean(diff1):.2f}, stdev={statistics.stdev(diff1):.2f}")
+```
+---
+
 > [!cheatsheet] Time Series Anatomy — Master Cheat Sheet
 > ### 1. Decomposition & Variance Stabilization
 > - **Additive ($Y_t = T_t + S_t + C_t + R_t$):** Constant seasonal swing independent of trend level; safe when $Y_t \le 0$.
@@ -1057,3 +1076,13 @@ Perron's phenomenon shows that an un-modeled shift in mean or trend mimics persi
 
 $R^2 > DW$ (high $R^2$ paired with a Durbin-Watson statistic near zero indicating non-stationary residuals).
 </details>
+
+---
+
+## Summary
+
+- **Non-i.i.d. by default:** Time ordering introduces directional autocorrelation and evolving distributions, making raw level regressions vulnerable to Granger-Newbold spurious correlation ($R^2 > DW$).
+- **Match decomposition to variance:** Use additive decomposition when seasonal swings stay constant, and log or Box-Cox multiplicative decomposition when seasonal amplitude scales with level ($Y_t > 0$).
+- **Pair ADF and KPSS before modeling:** Rejecting ADF ($H_0$: unit root) with MacKinnon critical values while failing to reject KPSS ($H_0$: stationary) confirms stationarity; disagreement signals trend stationarity or structural breaks.
+- **Avoid over-differencing:** Difference $I(1)$ stochastic trends once ($\Delta Y_t$), but detrend deterministic trends via time $t$ so you do not inject a non-invertible MA unit root.
+- **What comes next:** In [Module 01: Autocorrelation, ACF, PACF, and Seasonal Decomposition (STL)](../01-autocorrelation-acf-pacf-and-decomposition/README.md), we measure lag memory directly with ACF/PACF and isolate evolving seasonality with STL.

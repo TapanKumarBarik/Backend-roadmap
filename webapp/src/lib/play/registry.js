@@ -834,7 +834,13 @@ export const PLAYS = {
   'genai-training-pairs': { kind: 'Playground', title: 'Free training pairs from one sentence: causal, masked, and the label-shift bug' },
   'genai-mlm-masking': { kind: 'Playground', title: 'BERT\'s input corruption: which words are chosen and what each becomes' },
   'genai-bi-vs-cross': { kind: 'Playground', title: 'Bi-encoder search, a threshold and a cross-encoder re-rank, on stored scores' },
-  'genai-utf8-stream': { kind: 'Step through', title: 'A token cuts a character: decoding a stream byte by byte' }
+  'genai-utf8-stream': { kind: 'Step through', title: 'A token cuts a character: decoding a stream byte by byte' },
+  'ml-tree-split-lab': { kind: 'Playground', title: 'Decision tree split explorer: Gini vs Entropy across thresholds' },
+  'ml-gbdt-residual-lab': { kind: 'Step through', title: 'Gradient boosting stepper: residual fitting and learning rate' },
+  'ml-feature-leakage-lab': { kind: 'Playground', title: 'Feature pipeline leakage: full-dataset fit vs inside-fold fit' },
+  'ml-kmeans-lab': { kind: 'Step through', title: 'K-Means clustering: Lloyd iterations, centroids and WCSS' },
+  'ml-ts-split-lab': { kind: 'Playground', title: 'Time-series validation: expanding window vs random split and horizon error' },
+  'ml-recsys-ndcg-lab': { kind: 'Playground', title: 'Ranking metrics live: reorder candidates and watch NDCG and MRR move' }
 };
 
 /** Whether `name` is one of the pieces (not an inherited property of the object). */

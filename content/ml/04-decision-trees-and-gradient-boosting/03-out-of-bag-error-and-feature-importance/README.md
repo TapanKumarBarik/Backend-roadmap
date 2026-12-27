@@ -29,6 +29,8 @@ After this lecture you will be able to:
 > [!key]
 > MDI measures in-sample split frequency and favors high-cardinality noise; OOB Permutation Feature Importance measures out-of-sample metric degradation and reveals what actually drives generalization.
 
+<!-- play: ml-tree-split-lab -->
+
 ---
 
 ## Why This Matters
@@ -825,6 +827,46 @@ PFI grounds importance in true predictive generalization, completely neutralizin
 
 ---
 
+### Try It Live (Browser Python)
+
+Verify the $1/e \approx 36.8\%$ Out-of-Bag limit via bootstrap simulation, then compare MDI vs Permutation Importance when a noisy high-cardinality feature is present:
+
+```python
+import math
+import random
+
+rng = random.Random(7)
+N = 1000
+in_bag_fracs = []
+for _ in range(50):
+    drawn = {rng.randrange(N) for _ in range(N)}
+    in_bag_fracs.append(len(drawn) / N)
+
+avg_in = sum(in_bag_fracs) / len(in_bag_fracs)
+print(f"Empirical In-Bag: {avg_in:.4f} | OOB: {1 - avg_in:.4f} (1/e = {math.exp(-1):.4f})")
+
+# Toy OOB Permutation Importance on y = 1 if x_signal > 0 else 0
+rows = [(rng.uniform(-1, 1), rng.randrange(100), 0) for _ in range(200)]
+rows = [(x1, x_noise, 1 if x1 > 0 else 0) for x1, x_noise, _ in rows]
+
+def model_acc(dataset):
+    # Stump that predicts using x1 > 0
+    return sum((1 if r[0] > 0 else 0) == r[2] for r in dataset) / len(dataset)
+
+base_acc = model_acc(rows)
+perm_x1 = [r[0] for r in rows]
+rng.shuffle(perm_x1)
+acc_no_x1 = model_acc([(px, r[1], r[2]) for px, r in zip(perm_x1, rows)])
+
+perm_noise = [r[1] for r in rows]
+rng.shuffle(perm_noise)
+acc_no_noise = model_acc([(r[0], pn, r[2]) for pn, r in zip(perm_noise, rows)])
+
+print(f"Baseline Acc: {base_acc:.3f} | PFI(signal): {base_acc - acc_no_x1:.3f} | PFI(noise): {base_acc - acc_no_noise:.3f}")
+```
+
+---
+
 ## Interview questions
 
 > [!interview]
@@ -880,6 +922,16 @@ Randomly sampling individual transactions puts some of a user's transactions in-
 
 Instead of permuting one correlated feature at a time, Grouped PFI permutes all features in a highly correlated cluster together, measuring the combined predictive contribution of that underlying signal.
 </details>
+
+## Summary
+
+- **The $36.8\%$ OOB Limit:** Drawing $N$ samples with replacement leaves $(1 - 1/N)^N \to e^{-1} \approx 36.8\%$ of rows out-of-bag per tree, giving each row an unbiased ensemble prediction from ~37% of the forest.
+- **OOB Validation Caveat:** OOB error is valid only for i.i.d. rows; grouped, hierarchical, or temporal data leaks across bootstrap samples and requires Group/TimeSeries splits.
+- **MDI vs Permutation Importance:** Mean Decrease in Impurity (MDI) systematically inflates high-cardinality and continuous features on training data, whereas Permutation Feature Importance measures true held-out / OOB loss drop.
+- **Collinearity Split-Dilution:** When two features are strongly correlated, both MDI and standard PFI split or mask importance; grouped permutation or conditional importance is needed.
+- **Up Next:** [Boosting Intuition: AdaBoost to Residual Fitting](../04-boosting-intuition-adaboost-to-residual-fitting/README.md) shifts from parallel variance reduction to sequential bias reduction.
+
+---
 
 ---
 

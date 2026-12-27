@@ -34,6 +34,8 @@ After this lecture you will be able to:
 > [!key]
 > Decouple heavy feature generation and batch scoring from online serving—pre-compute nightly probabilistic envelopes into a key-value cache and reserve compiled ONNX/Treelite workers for real-time what-if overrides.
 
+<!-- play: ml-ts-split-lab -->
+
 ---
 
 ## Executive Overview & Industry Context
@@ -712,6 +714,26 @@ When an interactive user overrides assumptions (e.g., simulating an ad-hoc promo
 
 ---
 
+### Try It Live (Browser Python)
+
+Run this self-contained standard-library example directly in your browser:
+
+```python
+# Newsvendor optimal quantile + stale-feature fallback guard
+c_under, c_over = 18.0, 2.0
+tau_star = c_under / (c_under + c_over)
+
+def serve_forecast(lag1, seasonal_naive, model_pred=None):
+    if lag1 is None or model_pred is None:
+        return seasonal_naive, "FALLBACK_SEASONAL_NAIVE"
+    return round(0.7 * model_pred + 0.3 * seasonal_naive, 2), "PRIMARY_HYBRID"
+
+print(f"Optimal Newsvendor quantile tau* = {tau_star:.2f}")
+print("Healthy request:", serve_forecast(115.0, 110.0, 122.0))
+print("Stale feature:  ", serve_forecast(None, 110.0, None))
+```
+---
+
 > [!cheatsheet] Production Forecasting Microservice — Master Cheat Sheet
 > ### 1. Hybrid Ensemble & Economics
 > - **Hybrid Forecast:** $\hat{y}_{t+h}^{(\tau)} = \hat{y}_{t+h}^{\text{ETS-Damped}} + \hat{r}_{t+h}^{\text{GBDT}(\tau)}$.
@@ -785,3 +807,13 @@ Degrade gracefully to global hierarchical category/store priors rather than fail
 
 Pandas DataFrame indexing and rolling overhead easily consumes 30–80ms per request; compiled NumPy arrays or C-extensions execute the same lag transforms in under 2ms.
 </details>
+
+---
+
+## Summary
+
+- **Decouple batch from online serving:** Pre-materialize heavy lag/rolling features and batch forecasts into Redis, reserving Treelite/ONNX for sub-100ms P99 on-demand scoring.
+- **Align forecasts with business economics:** Map underage and overage costs $(c_u, c_o)$ directly to the Newsvendor optimal quantile $\tau^* = c_u / (c_u + c_o)$.
+- **Blend anchors with ML residuals:** Combining a damped Holt-Winters baseline with quantile-loss GBDT residuals preserves trend stability while capturing calendar and promo effects.
+- **Design for graceful degradation:** Enforce strict Pydantic V2 contracts, viral spike clipping, and deterministic seasonal-naive fallbacks when upstream telemetry goes stale.
+- **Track complete:** Review [Track 07: Time Series Forecasting](../README.md) or revisit any module to deepen your production forecasting toolkit.

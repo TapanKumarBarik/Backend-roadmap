@@ -29,6 +29,8 @@ After this lecture you will be able to:
 > [!key]
 > TreeSHAP provides exact, locally additive credit assignment ($\phi_0 + \sum \phi_j = f(x)$) in polynomial time, while ICE and ALE expose non-linear heterogeneity and correlated-feature artifacts that global averages hide.
 
+<!-- play: ml-gbdt-residual-lab -->
+
 ---
 
 ## Why This Matters
@@ -784,6 +786,45 @@ Client Request ---> API Gateway ---> Fast Scoring Engine (C++ / Treelite) ---> R
 
 ---
 
+### Try It Live (Browser Python)
+
+Compute exact Shapley values $\phi_1, \phi_2$ for a non-additive 2-feature model $f(x_1, x_2) = 10 x_1 + 5 x_2 + 20 x_1 x_2$ at $(x_1=1, x_2=1)$ over a 4-point uniform background, and verify the Efficiency axiom:
+
+```python
+import math
+
+def model(x1, x2):
+    return 10.0 * x1 + 5.0 * x2 + 20.0 * x1 * x2
+
+bg = [(0, 0), (0, 1), (1, 0), (1, 1)]
+x = (1, 1)
+
+def v(coalition):
+    # Marginalize absent features over the background distribution
+    vals = []
+    for bx1, bx2 in bg:
+        x1 = x[0] if 0 in coalition else bx1
+        x2 = x[1] if 1 in coalition else bx2
+        vals.append(model(x1, x2))
+    return sum(vals) / len(vals)
+
+M = 2
+phi = [0.0, 0.0]
+for i in range(M):
+    other = 1 - i
+    for S in ((), (other,)):
+        weight = math.factorial(len(S)) * math.factorial(M - len(S) - 1) / math.factorial(M)
+        phi[i] += weight * (v(S + (i,)) - v(S))
+
+base = v(())
+pred = model(*x)
+print(f"Baseline E[f(X)] = {base:.2f}, Prediction f(1,1) = {pred:.2f}")
+print(f"SHAP phi_1 = {phi[0]:.2f}, phi_2 = {phi[1]:.2f}")
+print(f"Efficiency check: base + phi_1 + phi_2 = {base + sum(phi):.2f}")
+```
+
+---
+
 ## Interview questions
 
 > [!interview]
@@ -839,6 +880,16 @@ Instead of integrating over the full marginal distribution of other features, AL
 
 No. SHAP explains how the *model* arrived at its prediction, not causal effects; $X_A$ could be a downstream proxy or correlated indicator rather than a causal lever.
 </details>
+
+## Summary
+
+- **Global vs Local Explanations:** PDP/ICE plots show marginal feature effects (and heterogeneity) but extrapolate into unrealistic combinations when features correlate; ALE plots avoid this via conditional differences.
+- **Shapley Axioms:** SHAP is the unique additive attribution satisfying Efficiency ($\phi_0 + \sum \phi_i = f(x)$), Symmetry, Dummy, and Additivity.
+- **TreeSHAP Complexity:** Exploiting tree path structure reduces exact Shapley computation from $O(2^d)$ to $O(T L D^2)$, making per-prediction explanations fast enough for production APIs.
+- **Background Choice Matters:** Interventional (marginal) vs observational (path-dependent) expectations answer different causal/associational questions—document which one your stakeholders see.
+- **Up Next:** [Capstone: Churn Prediction with XGBoost and SHAP](../10-capstone-churn-prediction-with-xgboost-and-shap/README.md) combines the entire track into an end-to-end production pipeline.
+
+---
 
 ---
 

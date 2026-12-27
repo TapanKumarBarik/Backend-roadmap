@@ -25,6 +25,8 @@ After this lecture you will be able to:
 > [!key]
 > A recommender trained on unweighted observational clicks optimizes for *historical exposure* rather than *true user relevance*—requiring causal propensity weighting (`IPS`/`SNIPS`) for debiasing and `DropoutNet`/bandits for cold entities.
 
+<!-- play: ml-recsys-ndcg-lab -->
+
 ---
 
 ## 1. Executive Overview & Industry Context
@@ -574,6 +576,30 @@ if __name__ == "__main__":
     ips_model.fit_sgd(synthetic_clicks, epochs=10)
 ```
 
+
+### Try It Live (Browser Python)
+
+Run this self-contained pure-Python snippet directly in the browser (no external packages required):
+
+```python
+import math
+
+# IPS debiasing vs naive CTR + UCB1 cold-start exploration bonus
+items = [
+    {"id": "popular", "clicks": 180, "impr": 1000, "propensity": 0.90},
+    {"id": "niche",   "clicks": 36,  "impr": 100,  "propensity": 0.25},
+    {"id": "cold",    "clicks": 2,   "impr": 5,    "propensity": 0.10},
+]
+total_impr = sum(x["impr"] for x in items)
+c_ucb = 0.25
+
+for it in items:
+    naive_ctr = it["clicks"] / it["impr"]
+    ips_rel = (it["clicks"] / it["propensity"]) / it["impr"]
+    ucb_score = naive_ctr + c_ucb * math.sqrt(math.log(total_impr) / it["impr"])
+    print(f"{it['id']:<8} | naive_CTR={naive_ctr:.3f} | IPS_rel={ips_rel:.3f} | UCB1={ucb_score:.3f}")
+```
+
 ---
 
 ## 5. Failure Modes, Edge Cases & Antipatterns
@@ -823,3 +849,13 @@ They encode the user's real-time in-session click sequence $[i_1, \dots, i_t]$ v
 
 The collaborative factor $\mathbf{v}_i$ is zeroed out, forcing the item tower $f_V$ to reconstruct the collaborative representation solely from content features $\psi_i$.
 </details>
+
+---
+
+## Summary
+
+- **Exposure & popularity bias**: Observational click logs conflate true relevance with historical exposure; Inverse Propensity Scoring (`IPS`) and `SNIPS` reweight clicks by $1 / P(O_{ui}=1)$ to debias training and offline evaluation.
+- **Cold-start bridging**: Hybrid models such as `DropoutNet` drop collaborative factors during training so content towers learn to reconstruct $\mathbf{v}_i$ from metadata alone on day zero.
+- **Exploration vs. exploitation**: Contextual bandits (`UCB1`, `Thompson Sampling`, `LinUCB`) allocate controlled exploration traffic to uncertain cold items without wrecking short-term relevance.
+- **Rule of thumb**: Clip extreme propensities (`min_p >= 0.05`) in `IPS`/`SNIPS` to prevent variance explosion, and cap cold-start exploration budgets at $5\%\text{--}10\%$ of impressions.
+- **Next**: [Lesson 05: Learning to Rank — Pointwise, Pairwise & Listwise](../05-learning-to-rank-pointwise-pairwise-listwise/README.md) shifts from rating prediction to directly optimizing ordering metrics.

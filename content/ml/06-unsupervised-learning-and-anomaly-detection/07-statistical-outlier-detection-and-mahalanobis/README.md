@@ -30,6 +30,8 @@ After this lecture you will be able to:
 > [!key]
 > Never trust empirical sample covariance $\hat{\Sigma}_{\text{MLE}}$ on contaminated data or isolated 1D thresholds on correlated sensors: pair FastMCD (or Ledoit-Wolf shrinkage when $p > N$) with $\chi^2_p$ Mahalanobis $p$-values for sub-millisecond multivariate detection.
 
+<!-- play: ml-kmeans-lab -->
+
 ---
 
 ## Why This Matters & Production Incident Post-Mortem
@@ -696,6 +698,31 @@ if __name__ == "__main__":
     print("Verification complete. Mathematical and algorithmic assertions verified.\n")
 ```
 
+### Try It Live (Browser Python)
+
+Run this pure-Python 2D Mahalanobis vs. Euclidean comparison on correlated points near $y \approx x$ to see why an off-axis anomaly `(1, 4)` has a smaller Euclidean distance than `(5, 5)` yet a $10\times$ larger Mahalanobis distance:
+
+```python
+import math, statistics
+
+pts = [(1, 1), (2, 2), (3, 3), (4, 4), (2, 2.2), (3, 2.8)]
+mx = statistics.mean(p[0] for p in pts)
+my = statistics.mean(p[1] for p in pts)
+n = len(pts) - 1
+
+sxx = sum((p[0] - mx) ** 2 for p in pts) / n
+syy = sum((p[1] - my) ** 2 for p in pts) / n
+sxy = sum((p[0] - mx) * (p[1] - my) for p in pts) / n
+det = sxx * syy - sxy * sxy
+inv = [[syy / det, -sxy / det], [-sxy / det, sxx / det]]
+
+for label, q in [("on-axis (5,5)", (5.0, 5.0)), ("off-axis (1,4)", (1.0, 4.0))]:
+    dx, dy = q[0] - mx, q[1] - my
+    euclid = math.hypot(dx, dy)
+    mahal = math.sqrt(dx * (inv[0][0] * dx + inv[0][1] * dy) + dy * (inv[1][0] * dx + inv[1][1] * dy))
+    print(f"{label}: Euclid={euclid:.2f}, Mahalanobis={mahal:.2f}")
+```
+
 ---
 
 ## 7. Failure Modes, Edge Cases & Antipatterns
@@ -1016,6 +1043,13 @@ Selecting the $h$ points with smallest $D_M$ under $(\hat{\mu}_1, \hat{\Sigma}_1
 
 Hotelling's $T^2$ measures Mahalanobis distance *within* the $k$-dimensional principal subspace, while the $Q$-statistic ($\|x - \hat{x}_{\text{PCA}}\|^2$) measures orthogonal residual error *outside* the subspace.
 </details>
+
+## Summary
+
+- **Covariance-aware geometry:** Mahalanobis distance $D_M(x)$ scales distances by $\Sigma^{-1}$, catching off-axis correlation breaks that univariate Z-scores and Euclidean thresholds miss.
+- **Robust estimation:** Empirical $\hat{\Sigma}_{\text{MLE}}$ suffers from masking under outliers; use FastMCD (up to 50% breakdown point) or Ledoit-Wolf shrinkage when $p > N$.
+- **Calibrated thresholding:** Under multivariate normality, $D_M^2(x) \sim \chi^2_p$, giving principled false-alarm-rate thresholds; for high-$p$ monitoring, combine Hotelling's $T^2$ with the orthogonal $Q$-statistic.
+- **What comes next:** Before deploying any clustering or segmentation model, learn how to rigorously score and stability-gate it in [Module 08: Evaluating Clustering: Silhouette, Davies-Bouldin & ARI](../08-evaluating-clustering-silhouette-and-davies-bouldin/README.md).
 
 ---
 

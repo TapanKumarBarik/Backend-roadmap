@@ -30,6 +30,8 @@ After this lecture you will be able to:
 > [!key]
 > K-Means is not a parameter-free black box: its Euclidean WCSS objective enforces convex, isotropic Voronoi cells, making feature scaling, K-Means++ seeding, and multi-metric $K$ validation mandatory for production reliability.
 
+<!-- play: ml-kmeans-lab -->
+
 ---
 
 ## Why This Matters & Production Context
@@ -798,6 +800,33 @@ if __name__ == "__main__":
     run_verification_suite()
 ```
 
+### Try It Live (Browser Python)
+
+Run this self-contained pure-Python (standard-library-only) Lloyd's K-Means loop on a 2D dataset to watch WCSS drop monotonically and centroids converge:
+
+```python
+pts = [(1.0, 1.0), (1.5, 2.0), (2.0, 1.0), (8.0, 8.0), (8.5, 9.0), (9.0, 8.0)]
+centers = [(1.0, 1.0), (1.5, 2.0)]
+
+for it in range(1, 5):
+    clusters = [[], []]
+    wcss = 0.0
+    for x, y in pts:
+        d0 = (x - centers[0][0]) ** 2 + (y - centers[0][1]) ** 2
+        d1 = (x - centers[1][0]) ** 2 + (y - centers[1][1]) ** 2
+        k = 0 if d0 <= d1 else 1
+        clusters[k].append((x, y))
+        wcss += min(d0, d1)
+    new_centers = [
+        (sum(p[0] for p in c) / len(c), sum(p[1] for p in c) / len(c))
+        for c in clusters
+    ]
+    print(f"iter {it}: WCSS={wcss:.3f}, centers={[(round(a, 2), round(b, 2)) for a, b in new_centers]}")
+    if new_centers == centers:
+        break
+    centers = new_centers
+```
+
 ---
 
 ## 7. Systematic Reference & Failure Modes
@@ -1076,6 +1105,13 @@ Its Voronoi boundaries are linear hyperplanes (enforcing convex cells) and its W
 
 As $d \to \infty$, the relative gap between nearest and farthest neighbors shrinks toward $0$, flattening WCSS and pulling centroids toward the origin. Mitigate it with dimensionality reduction (PCA/UMAP) or Spherical K-Means (cosine distance on L2-normalized vectors).
 </details>
+
+## Summary
+
+- **WCSS & Lloyd's convergence:** K-Means partitions data into convex Voronoi cells by alternating nearest-centroid assignment and mean updates, guaranteeing monotonic WCSS decrease to a local minimum.
+- **Scaling & K-Means++:** Always standardize (or log-transform) features before computing Euclidean distances, and use $D(x)^2$ K-Means++ seeding to achieve the $\mathcal{O}(\log K)$ expected approximation bound.
+- **Choosing $K$ & scaling up:** Automate elbow selection with normalized secant-chord knee detection cross-checked by Silhouette and Davies-Bouldin, and use Mini-Batch K-Means ($\eta_k = 1/v_k$) for streaming scale.
+- **What comes next:** When clusters are non-convex or you want a full multi-scale merge tree without fixing $K$ upfront, move to [Module 01: Hierarchical Clustering & Dendrograms](../01-hierarchical-clustering-and-dendrograms/README.md).
 
 ---
 

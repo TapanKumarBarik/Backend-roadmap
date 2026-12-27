@@ -30,6 +30,8 @@ After this lecture you will be able to:
 > [!key]
 > Use fast $\mathcal{O}(ND)$ centroid metrics ($DB$ and $CH$) to narrow candidate $K$ values, validate point-level separation with subsampled Silhouette, and gate deployment on bootstrap/seed $\text{ARI} \ge 0.85$ and minimum cohort size.
 
+<!-- play: ml-kmeans-lab -->
+
 ---
 
 ## Why This Matters & Production Incident Post-Mortem
@@ -637,6 +639,30 @@ if __name__ == "__main__":
     print("Verification complete. Vectorized evaluation routines verified.\n")
 ```
 
+### Try It Live (Browser Python)
+
+Run this pure-Python Silhouette Coefficient calculation on two 2D clusters to compute intra-cluster cohesion $a(i)$, nearest-cluster separation $b(i)$, and the mean Silhouette score:
+
+```python
+import math, statistics
+
+c0 = [(0.0, 0.0), (0.5, 0.0), (0.0, 0.5)]
+c1 = [(5.0, 5.0), (5.5, 5.0), (5.0, 5.5)]
+
+def dist(p, q):
+    return math.hypot(p[0] - q[0], p[1] - q[1])
+
+sils = []
+for cluster, other in [(c0, c1), (c1, c0)]:
+    for i, p in enumerate(cluster):
+        a = sum(dist(p, q) for j, q in enumerate(cluster) if j != i) / (len(cluster) - 1)
+        b = sum(dist(p, q) for q in other) / len(other)
+        sils.append((b - a) / max(a, b))
+
+print(f"Per-point silhouettes: {[round(s, 3) for s in sils]}")
+print(f"Mean Silhouette: {statistics.mean(sils):.4f}")
+```
+
 ---
 
 ## 8. Failure Modes, Edge Cases & Antipatterns
@@ -954,6 +980,13 @@ Assigning every single data point to its own singleton cluster ($K = N$) gives $
 
 Mean pairwise $\text{ARI} \ge 0.85$ across distinct random initialization seeds (or bootstrap resamples) to ensure clusters reflect real structure rather than seed artifacts.
 </details>
+
+## Summary
+
+- **Internal validation trade-offs:** Davies-Bouldin and Calinski-Harabasz run in $\mathcal{O}(ND)$ for fast $K$-sweeps, while Silhouette costs $\mathcal{O}(N^2 D)$ and should be subsampled on large datasets.
+- **Shape & density caveats:** Silhouette and Calinski-Harabasz favor convex spherical clusters and can penalize valid non-convex DBSCAN/HDBSCAN manifolds—use DBCV for density clusters.
+- **Stability as a deployment gate:** High internal scores mean nothing if clusters flip across seeds; require cross-seed or bootstrap $\text{ARI} \ge 0.85$ and minimum cohort sizes before shipping.
+- **What comes next:** Put clustering, standardization, Mahalanobis anomaly gating, and drift monitoring together in [Module 09: Capstone — Customer Segmentation & Anomaly Detector](../09-capstone-customer-segmentation-and-anomaly-detector/README.md).
 
 ---
 

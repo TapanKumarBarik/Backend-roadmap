@@ -34,6 +34,8 @@ After this lecture you will be able to:
 > [!key]
 > Every temporal feature computed at timestamp $t$ must depend strictly on observations at timestamps $< t$—and any tree model facing a trending target must predict detrended residuals or differences, never raw unbounded levels.
 
+<!-- play: ml-ts-split-lab -->
+
 ---
 
 ## Executive Overview & Industry Context
@@ -608,6 +610,28 @@ Train a shallow LightGBM model on the top 20 candidates across purged walk-forwa
 
 ---
 
+### Try It Live (Browser Python)
+
+Run this self-contained standard-library example directly in your browser:
+
+```python
+import statistics
+
+# Strictly causal shift(1) lag and rolling mean per SKU (zero cross-entity leakage)
+rows = [("SKU_A", 10), ("SKU_A", 14), ("SKU_A", 18), ("SKU_B", 50), ("SKU_B", 55)]
+prev_sku, history = None, []
+
+for sku, val in rows:
+    if sku != prev_sku:
+        history = []
+        prev_sku = sku
+    lag1 = history[-1] if history else None
+    roll2 = round(statistics.mean(history[-2:]), 2) if len(history) >= 2 else None
+    print(f"{sku} y={val:2d} -> lag1={lag1}, causal_roll2={roll2}")
+    history.append(val)
+```
+---
+
 > [!cheatsheet] Tabular ML for Time Series — Master Cheat Sheet
 > ### 1. Leak-Free Feature Construction
 > - **Causality Rule:** Always `df.groupby(entity)[target].shift(1).rolling(W).agg(...)` when predicting `y_t`.
@@ -682,3 +706,13 @@ Imputing `0` mixes true zero-demand events with missing history; tree learners r
 
 Cross-entity leakage: the first row of SKU B inherits the final observation of SKU A as its lag-1 feature.
 </details>
+
+---
+
+## Summary
+
+- **Enforce `shift(1)` and group boundaries:** Every lag, rolling, and EWM feature at timestamp $t$ must be computed strictly from $\le t - 1$ within each entity group.
+- **Encode cycles without cliff edges:** Map hour, day-of-week, and day-of-year to $\sin/\cos$ pairs so midnight or year-end transitions remain continuous.
+- **Fix tree flatlining on trends:** Tree ensembles cannot extrapolate outside training target bounds; difference the target, use a linear-trend + GBDT hybrid, or enable linear trees.
+- **Prune collinear feature bloat:** Screen candidate lags with PACF, Spearman clustering, and out-of-fold permutation importance before productionizing.
+- **What comes next:** In [Module 07: Multi-Horizon Forecasting](../07-multi-horizon-forecasting-direct-vs-recursive/README.md), we compare recursive, direct, DirRec, and MIMO strategies across horizons.

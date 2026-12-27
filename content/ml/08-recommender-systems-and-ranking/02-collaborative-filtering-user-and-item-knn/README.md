@@ -25,6 +25,8 @@ After this lecture you will be able to:
 > [!key]
 > Item-Item collaborative filtering turns an intractable $\mathcal{O}(M)$ real-time user search into an offline batch matrix multiply followed by $\mathcal{O}(1)$ Redis key-value lookups over the user's last $W$ clicks.
 
+<!-- play: ml-recsys-ndcg-lab -->
+
 ---
 
 ## 1. Executive Overview & Industry Context
@@ -445,6 +447,37 @@ if __name__ == "__main__":
         print(f"  Neighbor Item {model.idx_to_item[neighbor_idx]} -> Shrunk Similarity: {sim_score:.4f}")
 ```
 
+
+### Try It Live (Browser Python)
+
+Run this self-contained pure-Python snippet directly in the browser (no external packages required):
+
+```python
+import math
+
+# Item-based kNN with Adjusted Cosine Similarity (mean-centered per user)
+ratings = {
+    "u1": {"i1": 5.0, "i2": 4.0, "i3": 1.0},
+    "u2": {"i1": 4.0, "i2": 5.0, "i3": 2.0, "target": 5.0},
+    "u3": {"i1": 2.0, "i2": 1.0, "i3": 5.0, "target": 1.0},
+}
+u_mean = {u: sum(r.values()) / len(r) for u, r in ratings.items()}
+
+def adj_cos(item_a, item_b):
+    common = [u for u, r in ratings.items() if item_a in r and item_b in r]
+    num = sum((ratings[u][item_a] - u_mean[u]) * (ratings[u][item_b] - u_mean[u]) for u in common)
+    den_a = math.sqrt(sum((ratings[u][item_a] - u_mean[u]) ** 2 for u in common))
+    den_b = math.sqrt(sum((ratings[u][item_b] - u_mean[u]) ** 2 for u in common))
+    return num / (den_a * den_b + 1e-12)
+
+sims = {it: adj_cos("target", it) for it in ["i1", "i2", "i3"]}
+# Predict u1 rating for target item using top-2 positive neighbors
+num = sum(sims[it] * ratings["u1"][it] for it in ["i1", "i2"] if sims[it] > 0)
+den = sum(abs(sims[it]) for it in ["i1", "i2"] if sims[it] > 0)
+print("Adjusted Cosine vs target:", {k: round(v, 3) for k, v in sims.items()})
+print(f"Predicted rating for u1 on target: {num / den:.3f}")
+```
+
 ---
 
 ## 5. Failure Modes, Edge Cases & Antipatterns
@@ -692,3 +725,13 @@ $\mathcal{O}(|\mathcal{I}_u^{\text{recent}}| \cdot K)$, where $|\mathcal{I}_u^{\
 
 When interaction density drops below $\sim 0.05\%$ or users have zero direct item overlap (e.g., Tarantino vs. Sergio Leone fans with no shared movies), the co-occurrence graph shatters into disconnected islands.
 </details>
+
+---
+
+## Summary
+
+- **Item-Item over User-User**: Item catalogs change more slowly than user sessions, so Item-kNN precomputes sparse item-item similarity matrices offline and serves real-time recommendations in $\mathcal{O}(1)$ lookups over the user's recent $W$ interactions.
+- **Adjusted Cosine similarity**: Subtracting each user's mean rating $\bar{r}_u$ before computing cosine similarity removes harsh- vs. generous-rater bias, and significance weighting ($\frac{n_{ij}}{n_{ij} + \beta}$) shrinks noisy small-overlap pairs.
+- **Sparsity limits**: Below $\sim 0.05\%$ interaction density, direct co-occurrence graphs fragment into disconnected components—motivating latent factor models.
+- **Rule of thumb**: Cap neighborhood size $K$ (typically $20\text{--}100$) and apply shrinkage $\beta$ before deploying Item-kNN in production.
+- **Next**: [Lesson 03: Matrix Factorization, SVD & Implicit ALS](../03-matrix-factorization-svd-and-als-implicit-feedback/README.md) projects sparse interactions into low-rank latent embeddings to generalize across non-overlapping items.

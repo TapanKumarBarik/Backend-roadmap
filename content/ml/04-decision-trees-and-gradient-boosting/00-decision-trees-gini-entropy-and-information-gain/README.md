@@ -29,6 +29,8 @@ After this lecture you will be able to:
 > [!key]
 > A CART decision tree partitions $\mathbb{R}^d$ into axis-aligned hyper-rectangles by greedily maximizing strictly concave impurity reduction in $O(d \cdot n \log n)$ time using root pre-sorting and numerically stable midpoints.
 
+<!-- play: ml-tree-split-lab -->
+
 ---
 
 ## Why This Matters
@@ -612,6 +614,56 @@ Hence, candidate threshold $\theta_B$ can never uniquely maximize Information Ga
 
 ---
 
+### Try It Live (Browser Python)
+
+Run this pure-Python implementation of Gini Impurity, Shannon Entropy, and the $O(n)$ sorted prefix-sum split finder with IEEE 754 midpoint clamping:
+
+```python
+import math
+
+def gini(counts, total):
+    if total == 0:
+        return 0.0
+    return 1.0 - sum((c / total) ** 2 for c in counts)
+
+def entropy(counts, total):
+    if total == 0:
+        return 0.0
+    return -sum((c / total) * math.log2(c / total) for c in counts if c > 0)
+
+# Sorted (feature_value, binary_label) pairs
+samples = [(1.2, 0), (1.8, 0), (2.5, 0), (3.0, 1), (3.4, 0), (4.1, 1), (4.8, 1), (5.5, 1)]
+n = len(samples)
+total_counts = [sum(1 - y for _, y in samples), sum(y for _, y in samples)]
+parent_gini = gini(total_counts, n)
+parent_ent = entropy(total_counts, n)
+
+left_counts = [0, 0]
+best_gain, best_theta = -1.0, None
+
+for i in range(n - 1):
+    y = samples[i][1]
+    left_counts[y] += 1
+    a, b = samples[i][0], samples[i + 1][0]
+    if a == b or samples[i][1] == samples[i + 1][1]:
+        continue  # skip ties and monochromatic interiors
+    theta = a + (b - a) / 2.0
+    if theta >= b:
+        theta = a
+    n_l = i + 1
+    n_r = n - n_l
+    right_counts = [total_counts[0] - left_counts[0], total_counts[1] - left_counts[1]]
+    gain_gini = parent_gini - (n_l / n) * gini(left_counts, n_l) - (n_r / n) * gini(right_counts, n_r)
+    gain_ent = parent_ent - (n_l / n) * entropy(left_counts, n_l) - (n_r / n) * entropy(right_counts, n_r)
+    print(f"theta={theta:.2f} | GiniGain={gain_gini:.4f} | InfoGain={gain_ent:.4f}")
+    if gain_gini > best_gain:
+        best_gain, best_theta = gain_gini, theta
+
+print(f"Best split: x <= {best_theta:.2f} (Gini Gain = {best_gain:.4f})")
+```
+
+---
+
 ## Interview questions
 
 > [!interview]
@@ -667,6 +719,16 @@ When $a$ and $b$ are adjacent IEEE 754 floats separated by machine epsilon, $(a 
 
 The parent node's Gini impurity is already near zero ($G(S) \approx 0.002$), so any split isolating minority positives yields a tiny weighted impurity reduction unless cost-sensitive class weights $w_k = \frac{N}{K \cdot N_k}$ are applied.
 </details>
+
+## Summary
+
+- **Impurity & Taylor Equivalence:** Gini Impurity $G(p) = 1 - \sum p_k^2$ is the first-order Taylor expansion of Shannon Entropy around purity; both are strictly concave and select identical splits in $>98.5\%$ of cases, while Gini avoids $\log_2$ calls.
+- **Why Misclassification Error Fails:** $E(p) = 1 - \max_k p_k$ is piecewise linear rather than strictly concave, so splits that isolate pure nodes can tie with mixed splits and give zero splitting signal.
+- **Jensen's Inequality:** Strict concavity of $H(p)$ guarantees $\Delta H \ge 0$, with equality if and only if both children match the parent's class distribution.
+- **Fast, Safe Continuous Splitting:** Root pre-sorting keeps total training at $O(d \cdot n \log n)$, label-transition pruning skips monochromatic runs, and $\theta = a + (b - a)/2$ clamped below $b$ with `n_L > 0, n_R > 0` prevents IEEE 754 infinite recursion.
+- **Up Next:** [Pruning, Depth Limits, and Regression Trees](../01-pruning-depth-limits-and-regression-trees/README.md) extends recursive partitioning to continuous targets and cost-complexity pruning.
+
+---
 
 ---
 

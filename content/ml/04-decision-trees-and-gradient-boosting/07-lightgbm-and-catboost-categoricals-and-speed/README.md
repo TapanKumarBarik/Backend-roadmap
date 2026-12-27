@@ -29,6 +29,8 @@ After this lecture you will be able to:
 > [!key]
 > LightGBM wins on raw training throughput via 8-bit histograms, subtraction, and GOSS; CatBoost wins on high-cardinality categoricals and sub-millisecond inference via Ordered Target Statistics and symmetric oblivious trees.
 
+<!-- play: ml-gbdt-residual-lab -->
+
 ---
 
 ## Why This Matters & Production Context
@@ -761,6 +763,29 @@ An Oblivious Tree of depth $D$ uses the exact same split condition $(x_{f_d} > \
 
 ---
 
+### Try It Live (Browser Python)
+
+Compute CatBoost-style Ordered Target Statistics ($\hat{x}_i = \frac{\sum_{j < i} \mathbb{I}(c_j = c_i) y_j + a \cdot P}{\sum_{j < i} \mathbb{I}(c_j = c_i) + a}$) along a permutation to encode categoricals without target leakage:
+
+```python
+# Ordered (category, target_y) stream
+stream = [("visa", 1), ("mc", 0), ("visa", 0), ("amex", 1), ("visa", 1), ("mc", 1)]
+prior = sum(y for _, y in stream) / len(stream)
+a = 2.0  # smoothing weight
+
+counts, sums = {}, {}
+print(f"Global prior P = {prior:.3f}, smoothing a = {a}")
+for idx, (cat, y) in enumerate(stream):
+    c_prev = counts.get(cat, 0)
+    s_prev = sums.get(cat, 0.0)
+    ordered_ts = (s_prev + a * prior) / (c_prev + a)
+    print(f"Row {idx} ({cat:>4}, y={y}): prior_count={c_prev}, prior_sum={s_prev:.0f} -> encoded={ordered_ts:.4f}")
+    counts[cat] = c_prev + 1
+    sums[cat] = s_prev + y
+```
+
+---
+
 ## Interview questions
 
 > [!interview]
@@ -816,6 +841,16 @@ Only rows appearing strictly before $k$ in the random permutation ($j < k$), smo
 
 Every node at a given depth $d$ tests the exact same feature and threshold regardless of which path led to it, allowing all $D$ comparisons to be evaluated independently and indexed as a $D$-bit lookup.
 </details>
+
+## Summary
+
+- **LightGBM Speedups:** Histogram binning ($O(\text{\#bins})$), Gradient-Based One-Side Sampling (GOSS) keeping large-gradient rows, and Exclusive Feature Bundling (EFB) dramatically cut memory and scan cost.
+- **Leaf-Wise vs Depth-Wise:** LightGBM grows the leaf with maximum loss reduction (`num_leaves`), achieving lower loss per node than depth-wise trees but requiring `min_child_samples` and `max_depth` guards on small data.
+- **CatBoost Ordered Target Statistics:** Encoding categoricals using only preceding rows in a random permutation prevents target leakage and prediction shift.
+- **Oblivious (Symmetric) Trees:** Sharing the same feature and threshold across an entire depth level turns inference into fast bitwise/array indexing with built-in regularization.
+- **Up Next:** [Hyperparameter Tuning: Grid, Random, and Optuna](../08-hyperparameter-tuning-grid-random-and-optuna/README.md) systematically optimizes these tree and regularization knobs.
+
+---
 
 ---
 

@@ -25,6 +25,8 @@ After this lecture you will be able to:
 > [!key]
 > Never fit a clustering model on uncleaned heavy-tailed telemetry or deploy it as a frozen static artifact: sieve outliers first, regularize covariances, quarantine $> 3.5\sigma$ Mahalanobis points, and halt automated campaigns whenever feature $\text{PSI} > 0.2$.
 
+<!-- play: ml-kmeans-lab -->
+
 ---
 
 ## 1. Architectural System Overview
@@ -334,6 +336,28 @@ if __name__ == "__main__":
     print("\n[Complete] Enterprise Customer Segmentation & Anomaly Pipeline verified successfully.")
 ```
 
+### Try It Live (Browser Python)
+
+Run this pure-Python end-to-end mini segmentation and anomaly-gate pipeline on `(spend, frequency)` customer vectors to see z-score standardization, segment assignment, and outlier quarantine in action:
+
+```python
+import math, statistics
+
+custs = [(20, 2), (25, 3), (30, 2), (200, 15), (220, 18), (950, 1)]
+sp_m, sp_s = statistics.mean(c[0] for c in custs), statistics.stdev(c[0] for c in custs)
+fr_m, fr_s = statistics.mean(c[1] for c in custs), statistics.stdev(c[1] for c in custs)
+
+z_pts = [((s - sp_m) / sp_s, (f - fr_m) / fr_s) for s, f in custs]
+segs = [z_pts[0], z_pts[3]]  # Low-spend and high-engagement prototypes
+
+for idx, (z, raw) in enumerate(zip(z_pts, custs)):
+    d0 = math.hypot(z[0] - segs[0][0], z[1] - segs[0][1])
+    d1 = math.hypot(z[0] - segs[1][0], z[1] - segs[1][1])
+    dist = min(d0, d1)
+    tag = "ANOMALY (quarantine)" if dist > 1.5 else f"Segment {0 if d0 <= d1 else 1}"
+    print(f"customer {idx} {raw}: dist={dist:.2f} -> {tag}")
+```
+
 ---
 
 ## 3. Real-World Production Incident Post-Mortem
@@ -569,6 +593,13 @@ Standard t-SNE is non-parametric and has no `.transform()` method; projecting ne
 
 It prevents users who lie far outside all fitted persona ellipsoids from being forced into a VIP or promotional tier via blind `argmax` assignment.
 </details>
+
+## Summary
+
+- **Sieve before segmenting:** Always run a robust outlier sieve (e.g., Isolation Forest or FastMCD) before fitting customer segments so extreme bots or whales do not warp centroids.
+- **Quarantine at inference:** Never force far-out-of-distribution points into a persona via blind `argmax`; gate assignments with a Mahalanobis distance threshold ($> 3.5\sigma$).
+- **Monitor drift continuously:** Track feature Population Stability Index ($\text{PSI} > 0.2$) and cohort-proportion shifts to trigger retraining before downstream marketing budgets misfire.
+- **What comes next:** You have completed Track 06! Return to the [Track 06 Overview](../README.md) or advance to [Track 07: Recommender Systems & Ranking](../../07-recommender-systems-and-ranking/README.md) to apply embeddings and clustering to retrieval.
 
 ---
 

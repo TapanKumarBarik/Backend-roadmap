@@ -30,6 +30,8 @@ After this lecture you will be able to:
 > [!key]
 > Use DBSCAN when clusters share a uniform density scale and $\epsilon$ has a clear physical radius; switch to HDBSCAN whenever clusters span multiple density regimes or sparse bridges threaten to chain distinct modes together.
 
+<!-- play: ml-kmeans-lab -->
+
 ---
 
 ## Why This Matters & Production Context
@@ -706,6 +708,44 @@ if __name__ == "__main__":
     run_density_verification()
 ```
 
+### Try It Live (Browser Python)
+
+Run this pure-Python DBSCAN implementation ($\epsilon = 1.5$, $\text{MinPts} = 3$) on two dense 2D clusters plus an isolated outlier to see core-point expansion and `-1` noise labeling:
+
+```python
+import math
+
+pts = [
+    (0.0, 0.0), (0.8, 0.2), (0.2, 0.9), (0.9, 0.8),
+    (5.0, 5.0), (5.6, 5.1), (5.1, 5.7), (9.0, 0.0),
+]
+eps, min_pts = 1.5, 3
+nbrs = [
+    [j for j, q in enumerate(pts) if math.hypot(p[0] - q[0], p[1] - q[1]) <= eps]
+    for p in pts
+]
+core = {i for i, n in enumerate(nbrs) if len(n) >= min_pts}
+labels = [-1] * len(pts)
+cid = 0
+
+for i in range(len(pts)):
+    if labels[i] != -1 or i not in core:
+        continue
+    queue = [i]
+    labels[i] = cid
+    while queue:
+        cur = queue.pop(0)
+        if cur in core:
+            for nb in nbrs[cur]:
+                if labels[nb] == -1:
+                    labels[nb] = cid
+                    queue.append(nb)
+    cid += 1
+
+print("Core indices:", sorted(core))
+print("Cluster labels:", labels)
+```
+
 ---
 
 ## 7. Systematic Reference & Failure Modes
@@ -933,6 +973,13 @@ Traversing bottom-up, it selects the parent if $\mathcal{S}(C_{parent}) > \hat{\
 
 Project the vectors down to $d \le 10$ using PCA, UMAP, or an autoencoder before building spatial trees for DBSCAN or HDBSCAN.
 </details>
+
+## Summary
+
+- **Density reachability:** DBSCAN groups arbitrary non-convex shapes by expanding $\epsilon$-neighborhoods from core points ($\ge \text{MinPts}$ neighbors) while marking sparse points as noise (`-1`).
+- **Choosing $\epsilon$ vs. HDBSCAN:** Use the $k$-distance knee plot when density is uniform, and switch to HDBSCAN when clusters span varying densities so mutual-reachability distance prevents chaining.
+- **High-dimensional caveat:** Spatial trees degrade and distances concentrate above $d \approx 10$, so reduce dimensionality with PCA or UMAP before density clustering.
+- **What comes next:** When clusters overlap softly and you need calibrated membership probabilities rather than hard labels, continue to [Module 03: Gaussian Mixture Models & EM](../03-gaussian-mixture-models-and-em-algorithm/README.md).
 
 ---
 

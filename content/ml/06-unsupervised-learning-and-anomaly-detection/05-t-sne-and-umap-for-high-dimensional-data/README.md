@@ -30,6 +30,8 @@ After this lecture you will be able to:
 > [!key]
 > Treat t-SNE plots as local neighborhood maps whose cluster sizes and inter-cluster gaps are distorted by perplexity equalization and asymmetric KL—and reach for UMAP when macro-topology, scale, or out-of-sample projection matters.
 
+<!-- play: ml-kmeans-lab -->
+
 ---
 
 ## Why This Matters & Production Incident Post-Mortem
@@ -725,6 +727,33 @@ if __name__ == "__main__":
     print("Verification complete. Vectorized mathematical routines verified.\n")
 ```
 
+### Try It Live (Browser Python)
+
+Run this pure-Python binary search for the t-SNE Gaussian precision $\beta_i = 1/(2\sigma_i^2)$ that matches a target perplexity of `2.0` around point 0:
+
+```python
+import math
+
+pts = [(0.0, 0.0), (0.5, 0.0), (0.0, 0.5), (4.0, 4.0)]
+target_perp = 2.0
+d2 = [(pts[0][0] - q[0]) ** 2 + (pts[0][1] - q[1]) ** 2 for q in pts[1:]]
+
+lo, hi = 1e-4, 100.0
+for _ in range(40):
+    beta = 0.5 * (lo + hi)
+    w = [math.exp(-beta * d) for d in d2]
+    s = sum(w)
+    p = [wi / s for wi in w]
+    H = -sum(pi * math.log2(pi) for pi in p if pi > 1e-12)
+    if 2 ** H > target_perp:
+        lo = beta
+    else:
+        hi = beta
+
+print(f"beta={beta:.3f}, perplexity={2 ** H:.3f}")
+print("Conditional probabilities p_{j|0}:", [round(pi, 3) for pi in p])
+```
+
 ---
 
 ## 6. Failure Modes, Edge Cases & Antipatterns
@@ -1053,6 +1082,13 @@ Barnes-Hut uses a quadtree to approximate far-field repulsion in $\mathcal{O}(N 
 
 Perplexity equalization dynamically adapts $\sigma_i$ to local density, rendering tight dense clusters and loose diffuse clusters with roughly the same visual area in 2D.
 </details>
+
+## Summary
+
+- **Local vs. global structure:** t-SNE uses Student-t tails to avoid the crowding problem and preserve local neighborhoods, while UMAP's cross-entropy objective better preserves macro-topology and supports out-of-sample `.transform()`.
+- **Do not over-read 2D plots:** Perplexity equalization erases true cluster variance and inter-cluster distances in t-SNE; never feed 2D t-SNE coordinates into downstream clustering or classifiers.
+- **Scale & initialization:** Pre-reduce high-dimensional embeddings to ~50D with PCA before t-SNE, and use PCA/spectral initialization rather than random seeds for reproducible layouts.
+- **What comes next:** Shifting from visualization to flagging rare, unexpected records in production streams, move to [Module 06: Anomaly Detection: Isolation Forest & One-Class SVM](../06-anomaly-detection-isolation-forest-and-one-class-svm/README.md).
 
 ---
 

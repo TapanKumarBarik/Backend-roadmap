@@ -29,6 +29,8 @@ After this lecture you will be able to:
 > [!key]
 > Random Forests outperform Bagging because randomizing candidate features at every split drives down pairwise tree correlation $\rho$, breaking the $\rho \sigma^2$ variance floor without increasing ensemble bias.
 
+<!-- play: ml-tree-split-lab -->
+
 ---
 
 ## Why This Matters
@@ -789,6 +791,39 @@ For any test point $x$ lying outside the convex hull of the training feature spa
 
 ---
 
+### Try It Live (Browser Python)
+
+Simulate the ensemble variance formula $\mathrm{Var}(\bar{X}) = \rho\sigma^2 + \frac{1 - \rho}{B}\sigma^2$ for correlated Bagged trees ($\rho = 0.65$) vs decorrelated Random Forest trees ($\rho = 0.20$):
+
+```python
+import random
+
+def ensemble_var(sigma2, rho, B):
+    return rho * sigma2 + ((1.0 - rho) / B) * sigma2
+
+sigma2 = 1.0
+print("  B  | Bagging (rho=0.65) | Random Forest (rho=0.20)")
+print("-----+--------------------+-------------------------")
+for B in [1, 5, 20, 100, 500]:
+    v_bag = ensemble_var(sigma2, 0.65, B)
+    v_rf = ensemble_var(sigma2, 0.20, B)
+    print(f"{B:>4} | {v_bag:>18.4f} | {v_rf:>23.4f}")
+
+# Quick Monte Carlo check with correlated Gaussian draws
+rng = random.Random(42)
+trials, B = 2000, 50
+rho = 0.20
+means = []
+for _ in range(trials):
+    common = rng.gauss(0, 1) * (rho ** 0.5)
+    trees = [common + rng.gauss(0, 1) * ((1 - rho) ** 0.5) for _ in range(B)]
+    means.append(sum(trees) / B)
+emp_var = sum(m ** 2 for m in means) / len(means)
+print(f"\nMonte Carlo RF variance (B={B}, rho={rho}): {emp_var:.4f} (theory: {ensemble_var(1.0, rho, B):.4f})")
+```
+
+---
+
 ## Interview questions
 
 > [!interview]
@@ -844,6 +879,16 @@ Sampling once per tree (Random Subspaces) permanently blinds a tree to key featu
 
 Every tree routes the input to an outer semi-infinite leaf and outputs that leaf's training mean, so the forest flatlines within $[\min y_{\text{train}}, \max y_{\text{train}}]$.
 </details>
+
+## Summary
+
+- **Variance Reduction Theorem:** Averaging $B$ identically distributed trees with pairwise correlation $\rho$ yields $\mathrm{Var}(\bar{f}) = \rho\sigma^2 + \frac{1-\rho}{B}\sigma^2$.
+- **Why Bagging Plateaus:** Even as $B \to \infty$, Bagging cannot push variance below the correlation floor $\rho\sigma^2$ when strong features dominate every bootstrap tree's root split.
+- **Random Forest Decorrelation:** Sampling $m < d$ candidate features ($\lfloor\sqrt{d}\rfloor$ for classification, $\lfloor d/3\rfloor$ for regression) at every split breaks dominant-feature correlation and lowers $\rho$.
+- **Production Trade-offs:** Trees train independently in parallel, but inference latency and memory scale linearly with $B \times 2^{\text{depth}}$.
+- **Up Next:** [Out-of-Bag Error and Feature Importance](../03-out-of-bag-error-and-feature-importance/README.md) leverages the unsampled bootstrap rows for free validation and attribution.
+
+---
 
 ---
 

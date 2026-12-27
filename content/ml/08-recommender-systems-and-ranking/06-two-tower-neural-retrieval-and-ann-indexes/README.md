@@ -25,6 +25,8 @@ After this lecture you will be able to:
 > [!key]
 > A Two-Tower retriever is only as fast as its `ANN` index and only as valid as its version lock: never mix User Tower and Item Tower snapshots across training runs, and never fall back to brute-force scans in production.
 
+<!-- play: ml-recsys-ndcg-lab -->
+
 ---
 
 ## 1. Executive Overview & Industry Context
@@ -544,6 +546,35 @@ if __name__ == "__main__":
         print(f"  Rank {rank} -> Item ID: {item_id:04d} | Cosine Similarity: {sim:.4f}")
 ```
 
+
+### Try It Live (Browser Python)
+
+Run this self-contained pure-Python snippet directly in the browser (no external packages required):
+
+```python
+import math
+
+# Two-Tower In-Batch InfoNCE Loss with L2-normalized embeddings & temperature tau
+def l2_norm(v):
+    n = math.sqrt(sum(x * x for x in v))
+    return [x / n for x in v]
+
+users = [l2_norm([1.0, 0.2]), l2_norm([0.1, 1.0])]
+items = [l2_norm([0.9, 0.3]), l2_norm([0.2, 0.95])]
+tau = 0.2
+
+total_loss = 0.0
+for i, u in enumerate(users):
+    logits = [sum(u[d] * v[d] for d in range(2)) / tau for v in items]
+    m = max(logits)
+    exps = [math.exp(l - m) for l in logits]
+    prob_pos = exps[i] / sum(exps)
+    total_loss += -math.log(prob_pos)
+    print(f"User {i} logits={[round(l, 2) for l in logits]}, P(pos)={prob_pos:.4f}")
+
+print(f"Mean In-Batch InfoNCE Loss: {total_loss / len(users):.4f}")
+```
+
 ---
 
 ## 5. Failure Modes, Edge Cases & Antipatterns
@@ -795,3 +826,13 @@ Strictly through the **User Tower**, which runs online per request (~2 ms) and s
 
 Embedding spaces from different training runs do not share aligned coordinate axes, so dot products between $\mathbf{u}_{\text{old}}$ and $\mathbf{v}_{\text{new}}$ become random noise and retrieval recall collapses to near zero.
 </details>
+
+---
+
+## Summary
+
+- **Two-Tower architecture**: Separate User and Item neural encoders project heterogeneous features into a shared L2-normalized embedding space, preserving dot-product separability for Stage 1 retrieval.
+- **In-batch negatives & logQ correction**: In-batch InfoNCE softmax treats other batch items as negatives for free, but requires subtracting $\log Q(i)$ sampling probabilities to avoid penalizing popular items.
+- **ANN indexes (`HNSW`, `IVF-PQ`)**: Approximate Nearest Neighbor search trades a small recall loss ($1\%\text{--}3\%$) for sub-$10\text{ ms}$ query latency over $10^8$ vectors.
+- **Rule of thumb**: Strictly version-lock User Tower and Item Tower snapshots—mixing embeddings from different training runs destroys coordinate alignment and collapses recall.
+- **Next**: [Lesson 07: Multi-Stage Ranking & Feature Crossing (DLRM)](../07-multi-stage-ranking-and-feature-crossing-dlrm/README.md) covers Stage 2 heavy rankers that compute explicit feature crosses over retrieved candidates.

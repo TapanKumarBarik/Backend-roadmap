@@ -26,6 +26,8 @@ After this lecture you will be able to:
 > [!key]
 > Treat preprocessing and estimation as one atomic, named-column Scikit-learn `Pipeline` so `fit` learns state strictly inside training folds and serving executes read-only `transform` + `predict`.
 
+<!-- play: ml-feature-leakage-lab -->
+
 ---
 
 ## Why This Matters
@@ -574,6 +576,40 @@ if __name__ == "__main__":
         print(f"    {err}")
 ```
 
+### Try It Live (Browser Python)
+
+Simulate a `ColumnTransformer` + `Pipeline` in pure Python: learn numeric median/mean/std and categorical vocabulary strictly from `train_rows`, then transform an unseen test row (including an unknown category `"tablet"`) without crashing or leaking.
+
+```python
+import statistics
+
+train_rows = [
+    {"age": 25.0, "device": "ios"},
+    {"age": None, "device": "web"},
+    {"age": 35.0, "device": "ios"},
+]
+test_rows = [{"age": None, "device": "tablet"}]
+
+# fit() strictly on train_rows
+age_med = statistics.median(r["age"] for r in train_rows if r["age"] is not None)
+imputed_ages = [age_med if r["age"] is None else r["age"] for r in train_rows]
+age_mu = statistics.mean(imputed_ages)
+age_sd = statistics.pstdev(imputed_ages) or 1.0
+vocab = sorted({r["device"] for r in train_rows})
+
+def transform(rows):
+    out = []
+    for r in rows:
+        a = age_med if r["age"] is None else r["age"]
+        z_age = round((a - age_mu) / age_sd, 3)
+        ohe = [1 if r["device"] == v else 0 for v in vocab]
+        out.append([z_age] + ohe)
+    return out
+
+print("Learned vocab:", vocab)
+print("Transformed test:", transform(test_rows))
+```
+
 ---
 
 ## 5. Common Pitfalls, Failure Modes & Antipatterns
@@ -889,3 +925,13 @@ Configure `handle_unknown="ignore"` (all zeros) or `handle_unknown="infrequent_i
 
 `GridSearchCV` retains cloned estimators across folds; caching raw DataFrames or attached autograd graphs causes massive memory leaks and OOM crashes.
 </details>
+
+---
+
+## Summary
+
+- **One atomic artifact:** Bundle all preprocessing (`ColumnTransformer`, custom `BaseEstimator`/`TransformerMixin` classes) and the final estimator inside a single Scikit-learn `Pipeline` so `fit` and `predict` share one invariant execution graph.
+- **Route by explicit column names:** Never index by integer positions; use named column lists or `make_column_selector` so upstream schema shifts fail loudly rather than corrupting features silently.
+- **Safe serialization and tuning:** Tune preprocessing + model parameters jointly via `step__param` in `GridSearchCV` or `Optuna`, and serialize with `skops` (or `joblib` in trusted environments) alongside an explicit schema contract.
+- **Keep custom transformers stateless at `transform()` time:** Store learned state only in trailing-underscore attributes (`self.means_`) during `fit()`, never mutating `self` during inference.
+- **Up next:** In Module 06, we systematically audit pipelines for training-serving skew and subtle temporal target leakage.

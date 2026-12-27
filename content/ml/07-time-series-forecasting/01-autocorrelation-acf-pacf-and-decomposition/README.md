@@ -34,6 +34,8 @@ After this lecture you will be able to:
 > [!key]
 > Always pre-whiten or STL-decompose calendar and outlier artifacts before reading ACF/PACF—otherwise deterministic billing or cron spikes masquerade as high-order autoregressive lags.
 
+<!-- play: ml-ts-split-lab -->
+
 ---
 
 ## Executive Overview & Industry Context
@@ -816,6 +818,26 @@ As $k$ grows, $\phi_{k,k}$ decays geometrically at rate $\theta^k$, oscillating 
 
 ---
 
+### Try It Live (Browser Python)
+
+Run this self-contained standard-library example directly in your browser:
+
+```python
+import math, statistics
+
+# Sample ACF using biased N denominator (preserves PSD Toeplitz matrix)
+y = [2.1, 1.5, 1.2, 0.8, 0.5, 0.9, 1.4, 1.7, 1.1, 0.6, 0.4, 0.7]
+n = len(y)
+mu = statistics.mean(y)
+gamma0 = sum((x - mu) ** 2 for x in y) / n
+acf = [sum((y[t] - mu) * (y[t - k] - mu) for t in range(k, n)) / n / gamma0 for k in range(1, 4)]
+bound = 1.96 / math.sqrt(n)
+
+print("Sample ACF(1..3):", [round(r, 3) for r in acf])
+print(f"95% white-noise bound: +/-{bound:.3f}")
+```
+---
+
 > [!cheatsheet] ACF, PACF & STL — Master Cheat Sheet
 > ### 1. Process Identification Signatures
 > - **AR($p$):** ACF decays exponentially/oscillatory; **PACF cuts off after lag $p$**.
@@ -890,3 +912,13 @@ To compute bi-square robustness weights from the residuals $R_t$ so extreme outl
 
 Spectral leakage occurs: the trend absorbs seasonal oscillations and the estimated seasonal component collapses toward zero.
 </details>
+
+---
+
+## Summary
+
+- **Read the dual signatures:** $\text{AR}(p)$ decays geometrically in ACF and cuts off after lag $p$ in PACF; $\text{MA}(q)$ cuts off after lag $q$ in ACF and decays geometrically in PACF.
+- **Preserve positive semi-definiteness:** Divide sample autocovariance by $N$ (not $N - k$) so Durbin-Levinson stays numerically stable in $\mathcal{O}(K^2)$ time.
+- **Respect asymptotic bounds:** Use Bartlett's variance inflation for ACF beyond lag $q$, and Quenouille's $\pm 1.96/\sqrt{N}$ bound for PACF beyond true order $p$.
+- **Pre-whiten before lag pruning:** Run STL with outer-loop robustness weights and `trend_window >= 1.5 * period / (1 - 1.5 / seasonal_window)` so outliers and calendar artifacts do not masquerade as lags.
+- **What comes next:** In [Module 02: Time Series Cross-Validation and Rolling Windows](../02-time-series-cross-validation-and-rolling-windows/README.md), we design leak-free temporal validation splits that mirror production retraining.

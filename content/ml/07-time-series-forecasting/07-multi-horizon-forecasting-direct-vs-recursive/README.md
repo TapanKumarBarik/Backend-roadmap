@@ -34,6 +34,8 @@ After this lecture you will be able to:
 > [!key]
 > Never evaluate a recursive model solely on 1-step-ahead validation error—always benchmark the full $H$-step trajectory in walk-forward CV against a Direct or MIMO baseline.
 
+<!-- play: ml-ts-split-lab -->
+
 ---
 
 ## Executive Overview & Industry Context
@@ -611,6 +613,27 @@ Unless $f$ is strictly linear ($f'' = 0$), the recursive forecast is systematica
 
 ---
 
+### Try It Live (Browser Python)
+
+Run this self-contained standard-library example directly in your browser:
+
+```python
+# Compare Recursive vs Direct 4-step forecasts on a drifting AR(1)
+def recursive_forecast(y0, phi, b, H):
+    out, y_prev = [], y0
+    for _ in range(H):
+        y_prev = phi * y_prev + b
+        out.append(round(y_prev, 2))
+    return out
+
+def direct_forecast(y0, phi, b, H):
+    return [round((phi ** h) * y0 + b * h, 2) for h in range(1, H + 1)]
+
+print("Recursive h=1..4:", recursive_forecast(10.0, 0.8, 1.5, 4))
+print("Direct    h=1..4:", direct_forecast(10.0, 0.8, 1.5, 4))
+```
+---
+
 > [!cheatsheet] Multi-Horizon Forecasting — Master Cheat Sheet
 > ### 1. Architecture Comparison ($H$ Steps)
 > - **Recursive:** 1 model iterated $H$ times; $\mathcal{O}(1)$ models, compounding bias $\approx \frac{1}{2}f''\sigma^2$ for non-linear $f$.
@@ -686,3 +709,13 @@ Adding simulated prediction noise $\eta_k \sim \mathcal{N}(0, \hat{\sigma}_k^2)$
 
 1-step evaluation uses pristine ground-truth lags and completely hides the compounding Jensen bias and error-feedback drift that appear at $h = 7$ or $h = 14$.
 </details>
+
+---
+
+## Summary
+
+- **Recursive forecasts accumulate Jensen bias:** Feeding non-linear $\hat{y}_{t+1}$ back as an input introduces $\frac{1}{2}f''(\cdot)\sigma^2$ drift and compounds errors over long horizons.
+- **Direct models eliminate error feedback:** Training $H$ horizon-specific models removes recursive drift at the cost of $H\times$ training compute and potential horizon inconsistency.
+- **Use MIMO for large $H$:** Joint multi-output neural architectures preserve cross-horizon covariance in a single forward pass when $H \ge 30$ or trajectory coherence is required.
+- **Evaluate at every target horizon:** Always report MAE/RMSE per horizon $h \in \{1, \dots, H\}$—never rely on 1-step validation to proxy multi-step performance.
+- **What comes next:** In [Module 08: Probabilistic Forecasting and Prediction Intervals](../08-probabilistic-forecasting-and-prediction-intervals/README.md), we replace point estimates with calibrated quantile and conformal prediction intervals.

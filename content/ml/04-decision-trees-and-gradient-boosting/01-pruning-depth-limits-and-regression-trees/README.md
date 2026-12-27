@@ -29,6 +29,8 @@ After this lecture you will be able to:
 > [!key]
 > Grow first, prune second: unconstrained trees capture deep interactions, and weakest-link cost-complexity pruning ($\alpha$) systematically collapses subtrees whose error reduction does not justify their leaf count.
 
+<!-- play: ml-tree-split-lab -->
+
 ---
 
 ## Why This Matters
@@ -841,6 +843,40 @@ Regression trees are bounded within the convex hull of training target labels: $
 
 ---
 
+### Try It Live (Browser Python)
+
+Run this pure-Python regression split finder (Variance Reduction) and Breiman's cost-complexity $\alpha$ calculation for pruning a subtree:
+
+```python
+def sse(values):
+    if not values:
+        return 0.0
+    mean = sum(values) / len(values)
+    return sum((v - mean) ** 2 for v in values)
+
+# Sorted (x, y) regression points
+data = [(1.0, 2.1), (2.0, 2.3), (3.0, 2.5), (4.0, 8.9), (5.0, 9.2), (6.0, 9.5)]
+parent_sse = sse([y for _, y in data])
+
+best_red, best_split = -1.0, None
+for i in range(len(data) - 1):
+    left_y = [y for _, y in data[: i + 1]]
+    right_y = [y for _, y in data[i + 1 :]]
+    red = parent_sse - (sse(left_y) + sse(right_y))
+    theta = data[i][0] + (data[i + 1][0] - data[i][0]) / 2.0
+    if red > best_red:
+        best_red, best_split = red, (theta, sse(left_y), sse(right_y))
+
+theta, sse_l, sse_r = best_split
+# Cost-complexity alpha for collapsing this 2-leaf subtree back to 1 node:
+alpha_eff = (parent_sse - (sse_l + sse_r)) / (2 - 1)
+print(f"Parent SSE: {parent_sse:.3f}")
+print(f"Best split: x <= {theta:.2f} | Child SSEs: {sse_l:.3f} + {sse_r:.3f}")
+print(f"Variance reduction: {best_red:.3f} | Effective pruning alpha: {alpha_eff:.3f}")
+```
+
+---
+
 ## Interview questions
 
 > [!interview]
@@ -896,6 +932,16 @@ Without `min_samples_leaf` or pruning, the tree can isolate that outlier into a 
 
 No. Every leaf prediction is an average of training targets inside that leaf, so all predictions are strictly bounded within $[\min(y_{\text{train}}), \max(y_{\text{train}})]$.
 </details>
+
+## Summary
+
+- **Regression Splitting:** CART regression trees replace Gini/Entropy with Variance (SSE) Reduction, predicting the conditional sample mean in each leaf.
+- **The Myopic Pre-Pruning Trap:** Aggressive `min_impurity_decrease` or shallow `max_depth` can halt growth before a weak root split unlocks a high-value interaction (such as XOR).
+- **Breiman's Cost-Complexity Pruning:** Growing a deep tree and pruning weakest links via $R_\alpha(T) = R(T) + \alpha |T|$ produces a nested sequence of optimal subtrees indexed by $\alpha_{\text{eff}} = \frac{R(t) - R(T_t)}{|T_t| - 1}$.
+- **Complexity & Serving:** Training scales as $O(d \cdot n \log n)$, while inference is $O(\text{depth})$, making bounded depth critical for low-latency serving.
+- **Up Next:** [Bagging and Random Forests](../02-bagging-and-random-forests/README.md) shows how averaging deep, low-bias trees slashes variance.
+
+---
 
 ---
 

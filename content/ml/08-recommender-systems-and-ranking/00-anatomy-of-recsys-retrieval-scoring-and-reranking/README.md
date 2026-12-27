@@ -25,6 +25,8 @@ After this lecture you will be able to:
 > [!key]
 > Stage 1 retrieval acts as an irreversible information filter: no amount of Stage 2 heavy-ranker complexity can recover a relevant item that Stage 1 failed to retrieve.
 
+<!-- play: ml-recsys-ndcg-lab -->
+
 ---
 
 ## 1. Executive Overview & Industry Context
@@ -579,6 +581,47 @@ if __name__ == "__main__":
         )
 ```
 
+
+### Try It Live (Browser Python)
+
+Run this self-contained pure-Python snippet directly in the browser (no external packages required):
+
+```python
+import math
+
+# Mini 3-stage funnel: Retrieval -> Heavy Scoring -> MMR Re-Ranking
+user_vec = [0.8, 0.5, 0.2]
+catalog = [
+    {"id": "A1", "cat": "tech",  "vec": [0.9, 0.4, 0.1], "price": 199.0},
+    {"id": "A2", "cat": "tech",  "vec": [0.85, 0.45, 0.1], "price": 249.0},
+    {"id": "B1", "cat": "books", "vec": [0.6, 0.6, 0.4], "price": 25.0},
+    {"id": "C1", "cat": "fit",   "vec": [0.3, 0.7, 0.5], "price": 60.0},
+]
+dot = lambda a, b: sum(x * y for x, y in zip(a, b))
+norm = lambda a: math.sqrt(dot(a, a))
+cos = lambda a, b: dot(a, b) / (norm(a) * norm(b) + 1e-12)
+
+# Stage 1: Separable dot-product retrieval (top 3)
+retrieved = sorted(catalog, key=lambda x: dot(user_vec, x["vec"]), reverse=True)[:3]
+
+# Stage 2: Heavy scoring (pCTR via sigmoid with price penalty)
+for item in retrieved:
+    logit = -0.5 + 2.5 * cos(user_vec, item["vec"]) - 0.25 * math.log1p(item["price"])
+    item["pctr"] = 1.0 / (1.0 + math.exp(-logit))
+ranked = sorted(retrieved, key=lambda x: x["pctr"], reverse=True)
+
+# Stage 3: MMR diversity re-ranking (lambda=0.65)
+lam, slate, pool = 0.65, [], list(ranked)
+while pool and len(slate) < 2:
+    best = max(pool, key=lambda c: lam * c["pctr"] - (1 - lam) * (max(cos(c["vec"], s["vec"]) for s in slate) if slate else 0.0))
+    slate.append(best)
+    pool.remove(best)
+
+print("Stage 1 Retrieved:", [x["id"] for x in retrieved])
+print("Stage 2 Ranked:   ", [(x["id"], round(x["pctr"], 3)) for x in ranked])
+print("Stage 3 MMR Slate:", [x["id"] for x in slate])
+```
+
 ---
 
 ## 6. Failure Modes, Edge Cases & Antipatterns
@@ -856,3 +899,13 @@ As $\lambda \to 1$, MMR ignores similarity to already-selected items and collaps
 
 Pushing heavy cross-features or unindexed catalog scans into Stage 1 retrieval, or dumping millions of items directly into Stage 2—destroying either P99 latency/GPU memory or retrieval recall.
 </details>
+
+---
+
+## Summary
+
+- **Three-stage funnel**: Industrial recommenders split $10^8$ items into Stage 1 Retrieval ($10^3$ candidates, $<10\text{ ms}$), Stage 2 Heavy Scoring ($10^2$ candidates, $20\text{--}35\text{ ms}$), and Stage 3 Re-Ranking ($10^1$ slate items, $<6\text{ ms}$) to stay within sub-$100\text{ ms}$ P99 SLAs.
+- **Separability vs. expressiveness**: Stage 1 restricts scoring to $\langle \psi(u, c), \phi(i) \rangle$ for $\mathcal{O}(\log N)$ ANN lookup; Stage 2 drops separability to compute non-linear cross-features; Stage 3 optimizes slate-level diversity via MMR or DPP.
+- **Implicit feedback & bias**: Unobserved $y_{ui}=0$ is Positive-Unlabelled (PU) rather than a hard negative, requiring confidence weighting ($c_{ui} = 1 + \alpha r_{ui}$) or propensity debiasing.
+- **Rule of thumb**: Never bypass Stage 1 retrieval or push heavy cross-features into it—Stage 1 Recall@$K$ sets an irreversible ceiling on downstream NDCG.
+- **Next**: [Lesson 01: Popularity, Content-Based & TF-IDF Recommenders](../01-popularity-content-based-and-tf-idf-recommenders/README.md) builds the foundational retrieval baselines that solve day-zero item cold-start.

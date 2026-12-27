@@ -26,6 +26,8 @@ After this lecture you will be able to:
 > [!key]
 > Never reconstruct training features with retroactive joins or dual codebases: enforce $t_{\text{feature}} \le t_{\text{decision}}$ in historical tables, log live serving vectors, and gate deployments on univariate/PSI audits.
 
+<!-- play: ml-feature-leakage-lab -->
+
 ---
 
 ## Why This Matters
@@ -639,6 +641,26 @@ if __name__ == "__main__":
 
 Notice that for User 101, the matched `cumulative_spend` is \$625.0 (from Jan 15), completely ignoring the \$5,000 transaction that occurred on Jan 20. If an engineer had joined on `user_id` without temporal anchoring, User 101 would have received a `cumulative_spend` of \$5,625.0, corrupting the training set with lookahead bias.
 
+### Try It Live (Browser Python)
+
+Run a lightweight leakage & drift audit in pure Python: flag any event where $t_{\text{feature}} > t_{\text{decision}}$ and compute the Population Stability Index (PSI) between training and serving bin distributions.
+
+```python
+import math
+
+events = [
+    {"id": "tx1", "t_decision": 100, "t_feature": 95},
+    {"id": "tx2", "t_decision": 100, "t_feature": 105},  # future leak!
+]
+leaks = [e["id"] for e in events if e["t_feature"] > e["t_decision"]]
+print("Temporal leaks detected:", leaks)
+
+train_bins = [0.25, 0.25, 0.25, 0.25]
+serve_bins = [0.05, 0.15, 0.30, 0.50]
+psi = sum((q - p) * math.log(q / p) for p, q in zip(train_bins, serve_bins))
+print(f"Serving PSI: {psi:.4f} (threshold > 0.25 -> significant drift)")
+```
+
 ---
 
 ## 5. Common Pitfalls, Failure Modes & Antipatterns
@@ -807,3 +829,13 @@ It ensures all rows belonging to the same `customer_id` or `patient_id` stay str
 
 Upstream schema or default changes (e.g., changing a missing JSON field from `null` to `""` or `-1`) that cause serving inputs to be interpreted differently than training `NaN` imputation.
 </details>
+
+---
+
+## Summary
+
+- **Enforce $t_{\text{feature}} \le t_{\text{decision}}$:** Every offline training row must be reconstructed strictly from state known before the prediction was made—never join against mutable `current_status` tables.
+- **Eliminate dual codebases:** Training and online serving must execute the exact same transformation code and defaults; log live serving feature vectors so offline parity checks can verify $\|\mathbf{x}_{\text{offline}} - \mathbf{x}_{\text{online}}\|_\infty = 0$.
+- **Audit before shipping:** Gate deployments on univariate target-correlation anomalies, missingness-rate shifts, and Population Stability Index (PSI) thresholds.
+- **Watch for silent upstream defaults:** Changing a missing JSON field from `null` to `""` or `-1` upstream breaks `NaN` imputers and triggers silent model degradation.
+- **Up next:** In Module 07, we turn to data-centric AI—fixing label noise with Confident Learning and generating privacy-safe synthetic tabular data.

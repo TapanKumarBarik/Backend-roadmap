@@ -34,6 +34,8 @@ After this lecture you will be able to:
 > [!key]
 > Treat Prophet as a regularized regression over engineered time basis functions—when the series grows rapidly, switch `seasonality_mode` to `"multiplicative"` so seasonal and holiday surges scale with the trend.
 
+<!-- play: ml-ts-split-lab -->
+
 ---
 
 ## Executive Overview & Industry Context
@@ -670,6 +672,27 @@ $$s(t) = \sum_{n=1}^{10} \left[ a_n \cos\left( \frac{2\pi n t}{365.25} \right) +
 
 ---
 
+### Try It Live (Browser Python)
+
+Run this self-contained standard-library example directly in your browser:
+
+```python
+import math
+
+# Piecewise linear trend + Fourier weekly seasonality (GAM / Prophet style)
+def predict_gam(t, s1=10, k=1.2, delta=0.8, m=50.0, period=7.0):
+    active = 1.0 if t >= s1 else 0.0
+    gamma = -s1 * delta
+    g_t = (k + active * delta) * t + (m + active * gamma)
+    s_t = 4.0 * math.sin(2 * math.pi * t / period) - 2.0 * math.cos(2 * math.pi * t / period)
+    return g_t, s_t, g_t + s_t
+
+for t in [8, 10, 12, 14]:
+    g, s, yhat = predict_gam(t)
+    print(f"t={t:2d} -> trend={g:.2f}, seasonal={s:+.2f}, forecast={yhat:.2f}")
+```
+---
+
 > [!cheatsheet] Prophet & GAMs — Master Cheat Sheet
 > ### 1. GAM Decomposition Equations
 > - **Additive Mode:** $y(t) = g(t) + s(t) + h(t) + \epsilon_t$.
@@ -743,3 +766,13 @@ When the metric has a physical or market upper carrying capacity $C(t)$ (e.g., t
 
 Prophet assumes $\epsilon_t$ is i.i.d. noise and does not natively model short-term autoregressive shock persistence ($y_{t-1}, y_{t-2}$) unless paired with an AR/residual layer.
 </details>
+
+---
+
+## Summary
+
+- **Trend continuity requires offset adjustment:** At every changepoint $s_j$, pair slope shift $\delta_j$ with intercept offset $\gamma_j = -s_j \delta_j$ so $g(t)$ never jumps discontinuously.
+- **Sparse Laplace priors prune changepoints:** Regularizing $\delta_j \sim \text{Laplace}(0, \tau)$ zeroes out noise changepoints while preserving genuine regime shifts.
+- **Fourier terms handle multi-periodicity:** Smooth $\sin/\cos$ basis pairs capture weekly, yearly, and custom cycles without parameter explosion.
+- **Add an AR layer when needed:** Standard GAMs assume i.i.d. residuals; pair with autoregressive lag features or residual ARMA when short-term shock persistence matters.
+- **What comes next:** In [Module 06: Tabular ML for Time Series](../06-tabular-ml-for-time-series-lags-and-rolling-features/README.md), we engineer leak-free lag and rolling features for global GBDT models.

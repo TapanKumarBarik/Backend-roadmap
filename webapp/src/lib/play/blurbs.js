@@ -269,5 +269,11 @@ export const BLURBS = {
   'genai-mlm-masking': "Pick a seed, a sentence and a rate to see which words BERT's rule chooses and what each becomes, then watch counts over up to 100,000 words settle at 15% and 80/10/10 of that.",
   'genai-bi-vs-cross': "Search ten stored candidates per query by cosine, set a threshold and let a cross-encoder re-rank the shortlist, on scores the lesson's own models produced.",
   'genai-rope': "Turn a query and a key to two positions and watch the score depend only on the offset, in the lesson's 2D example and a Llama 3 head, then compare the angles pairs reach at longer contexts.",
-  'genai-utf8-stream': "Type a string, see its UTF-8 bytes and how a toy tokenizer cuts them, then step through the stream and compare a decoder that decodes each token alone with one that holds back an unfinished character."
+  'genai-utf8-stream': "Type a string, see its UTF-8 bytes and how a toy tokenizer cuts them, then step through the stream and compare a decoder that decodes each token alone with one that holds back an unfinished character.",
+  'ml-tree-split-lab': "Slide the split threshold across sorted points and switch between Gini impurity and Shannon entropy to see left and right child impurities and Information Gain update.",
+  'ml-gbdt-residual-lab': "Step through gradient boosting rounds from 0 to 8 and adjust the learning rate to watch residual errors shrink as shallow trees combine.",
+  'ml-feature-leakage-lab': "Compare fitting scalers and target encoders on the full dataset against fitting inside each cross-validation fold to see the offline-to-production AUC gap.",
+  'ml-kmeans-lab': "Choose K from 2 to 4 and step through Lloyd iterations to watch centroids move and within-cluster sum of squares converge.",
+  'ml-ts-split-lab': "Switch between chronological expanding-window validation and leaky random K-fold, and slide the forecast horizon to see MAE and prediction interval width grow.",
+  'ml-recsys-ndcg-lab': "Move five candidate items up and down the ranked list to watch DCG, IDCG, NDCG@5, and MRR update immediately."
 };

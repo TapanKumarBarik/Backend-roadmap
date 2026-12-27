@@ -26,6 +26,8 @@ After this lecture you will be able to:
 > [!key]
 > Centralize feature definitions in a declarative registry, enforce Point-in-Time ASOF joins with explicit TTLs for training, and serve soft-TTL-checked state from a `noeviction` online store.
 
+<!-- play: ml-feature-leakage-lab -->
+
 ---
 
 ## Why This Matters
@@ -525,6 +527,23 @@ if __name__ == "__main__":
         print(f"    Payload: {row}")
 ```
 
+### Try It Live (Browser Python)
+
+Compare a strict Point-in-Time ASOF join (`t_feature <= t_decision` within `ttl`) against a naive latest-value join on an event log. Notice how the naive join leaks a future event (`t=35`) into a decision at `t=25`.
+
+```python
+feature_log = [(10, 50.0), (20, 80.0), (35, 120.0)]  # (timestamp, value)
+t_decision = 25
+ttl = 10
+
+valid = [(t, v) for t, v in feature_log if t <= t_decision and (t_decision - t) <= ttl]
+asof_value = max(valid, key=lambda x: x[0])[1] if valid else None
+naive_value = max(feature_log, key=lambda x: x[0])[1]
+
+print("Point-in-Time ASOF value (t<=25, ttl=10):", asof_value)
+print("Naive latest-value join (LEAKED t=35):  ", naive_value)
+```
+
 ---
 
 ## 6. Common Pitfalls, Failure Modes & Antipatterns
@@ -702,3 +721,13 @@ Batch materialization leaves the online store up to 24 hours stale; fast-changin
 
 At ~600 bytes/entity (key + 20 fields + Redis hash/jemalloc overhead), raw data is ~60 GB; applying a $2\times$ replication/buffer multiplier yields ~120 GB across multi-AZ shards.
 </details>
+
+---
+
+## Summary
+
+- **Unify definitions in one declarative registry:** Define `Entity` keys, `FeatureView` schemas, and TTLs once so offline training and online serving share identical transformations.
+- **Use Point-in-Time ASOF joins for training:** Resolve each entity's latest feature event where $t_{\text{feature}} \le t_{\text{decision}}$ and $t_{\text{decision}} - t_{\text{feature}} \le \text{TTL}$ to eliminate historical leakage.
+- **Protect the online store:** Configure Redis/DynamoDB with `noeviction` (or explicit soft-TTL checks + cold-start fallbacks) so dormant keys never silently disappear or serve stale predictions.
+- **Monitor materialization lag:** Track freshness SLAs between streaming/batch ingestion and online store writes to prevent silent feature staleness.
+- **Up next:** In Module 09 (Capstone), we combine every piece into an end-to-end, zero-skew enterprise feature pipeline.

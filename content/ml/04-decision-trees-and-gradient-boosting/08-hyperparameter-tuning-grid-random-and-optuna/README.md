@@ -29,6 +29,8 @@ After this lecture you will be able to:
 > [!key]
 > Pair Optuna's TPE sampler with early trial pruning inside a strict per-fold `Pipeline`—and hold out a final untouched test set or nested outer loop to catch validation overfitting.
 
+<!-- play: ml-gbdt-residual-lab -->
+
 ---
 
 ## Why This Matters
@@ -897,6 +899,39 @@ The study computes the **Pareto Efficient Frontier**: the set of model configura
 
 ---
 
+### Try It Live (Browser Python)
+
+Demonstrate Bergstra & Bengio's insight: on a 2D validation surface dominated by one sensitive parameter (`lr`), Random Search ($4 \times 4 = 16$ unique `lr` values) finds a better optimum than a $4 \times 4$ Grid Search (only 4 unique `lr` values):
+
+```python
+import math
+import random
+
+def val_loss(lr, col_sample):
+    # Strongly sensitive to lr (optimum ~0.073), weakly sensitive to col_sample
+    return (math.log10(lr) - math.log10(0.073)) ** 2 + 0.02 * (col_sample - 0.8) ** 2
+
+# 4x4 Grid Search
+grid_lrs = [0.01, 0.05, 0.25, 0.50]
+grid_cols = [0.4, 0.6, 0.8, 1.0]
+grid_trials = [(val_loss(lr, c), lr, c) for lr in grid_lrs for c in grid_cols]
+best_grid = min(grid_trials)
+
+# 16-trial Random Search over the same bounds
+rng = random.Random(42)
+rand_trials = []
+for _ in range(16):
+    lr = 10 ** rng.uniform(math.log10(0.01), math.log10(0.50))
+    c = rng.uniform(0.4, 1.0)
+    rand_trials.append((val_loss(lr, c), lr, c))
+best_rand = min(rand_trials)
+
+print(f"Grid Search (16 evals):   best loss={best_grid[0]:.6f} at lr={best_grid[1]:.4f}, col={best_grid[2]:.2f}")
+print(f"Random Search (16 evals): best loss={best_rand[0]:.6f} at lr={best_rand[1]:.4f}, col={best_rand[2]:.2f}")
+```
+
+---
+
 ## Interview questions
 
 > [!interview]
@@ -952,6 +987,16 @@ It checks intermediate validation scores (e.g., at fold $k$ or boosting round $t
 
 The set of non-dominated trials (e.g., maximizing ROC-AUC while minimizing inference latency) where no objective can be improved without worsening another, allowing engineers to pick the best model within their SLA budget.
 </details>
+
+## Summary
+
+- **Grid vs Random Search:** Grid Search wastes budget testing identical values of important hyperparameters; Random Search covers $n$ distinct values per dimension and hits a top-$q$ region with probability $1 - (1-q)^n$.
+- **Bayesian / TPE (Optuna):** Tree-structured Parzen Estimators model $l(x)$ (good trials) and $g(x)$ (other trials) and maximize $l(x)/g(x)$, focusing evaluations on promising regions while pruning bad trials early.
+- **GBDT Tuning Hierarchy:** Fix `learning_rate` + `early_stopping_rounds` first, tune structural complexity (`max_depth`, `num_leaves`, `min_child_weight`), then tune subsampling and $L_1/L_2$ regularization.
+- **Leakage Prevention:** Never tune on the test set or leak future rows; use nested CV or rolling time-series splits for honest generalization estimates.
+- **Up Next:** [Model Interpretability: SHAP and Partial Dependence](../09-model-interpretability-shap-and-partial-dependence/README.md) explains why tuned ensembles make each prediction.
+
+---
 
 ---
 

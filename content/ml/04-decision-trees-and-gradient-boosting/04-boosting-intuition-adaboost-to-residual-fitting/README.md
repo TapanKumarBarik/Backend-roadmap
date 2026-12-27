@@ -29,6 +29,8 @@ After this lecture you will be able to:
 > [!key]
 > AdaBoost is exact coordinate descent on Exponential Loss $\exp(-y F(x))$; replacing Exponential Loss with differentiable losses and fitting residuals leads directly to Gradient Boosted Decision Trees.
 
+<!-- play: ml-gbdt-residual-lab -->
+
 ---
 
 ## Why This Matters & Production Context
@@ -658,6 +660,32 @@ SAMME.R converges significantly faster than discrete SAMME because continuous pr
 
 ---
 
+### Try It Live (Browser Python)
+
+Watch AdaBoost sample weights explode on a permanently mislabeled point ($x=1.5, y=-1$) over 3 rounds, compared to a single residual-fitting step:
+
+```python
+import math
+
+# (x, y in {-1, +1}); point index 1 is a noisy/mislabeled outlier
+data = [(1.0, 1), (1.5, -1), (2.0, 1), (3.0, -1), (4.0, -1), (5.0, -1)]
+w = [1.0 / len(data)] * len(data)
+
+# Stump h(x): +1 if x <= 2.5 else -1 (misclassifies only index 1)
+preds = [1 if x <= 2.5 else -1 for x, _ in data]
+
+for t in range(1, 4):
+    eps = sum(w[i] for i, (_, y) in enumerate(data) if preds[i] != y)
+    eps = max(1e-9, min(1 - 1e-9, eps))
+    alpha = 0.5 * math.log((1.0 - eps) / eps)
+    w = [w[i] * math.exp(-alpha * data[i][1] * preds[i]) for i in range(len(data))]
+    z = sum(w)
+    w = [wi / z for wi in w]
+    print(f"Round {t}: eps={eps:.4f}, alpha={alpha:.4f}, outlier_weight={w[1]:.4f}, max_other={max(w[0], *w[2:]):.4f}")
+```
+
+---
+
 ## Interview questions
 
 > [!interview]
@@ -713,6 +741,16 @@ $y - F$, which is literally the residual between the true target and the current
 
 $F^*(x) = \frac{1}{2} \ln \frac{P(y = +1 \mid x)}{P(y = -1 \mid x)}$, which is one-half of the true log-odds.
 </details>
+
+## Summary
+
+- **Sequential Bias Reduction:** Unlike Bagging (which averages deep trees in parallel to cut variance), Boosting trains shallow weak learners sequentially so each step corrects prior errors.
+- **AdaBoost = Exponential Loss:** Forward Stagewise Additive Modeling on $L(y, F) = \exp(-yF(x))$ yields $\alpha_t = \frac{1}{2}\ln\frac{1-\epsilon_t}{\epsilon_t}$ and multiplicative weight updates $w_i \leftarrow w_i \exp(-\alpha_t y_i h_t(x_i))$.
+- **Margin Maximization:** Test error can continue dropping after training error hits $0\%$ because additional rounds push positive margins $y_i F(x_i)$ further from zero.
+- **Why AdaBoost Fails on Noise:** Repeatedly multiplying misclassified points by $e^{+\alpha_t}$ concentrates weight on mislabeled outliers; fitting residuals under differentiable losses (Log-Loss, Huber) solves this.
+- **Up Next:** [Gradient Boosted Decision Trees (GBDT Math)](../05-gradient-boosted-decision-trees-gbdt-math/README.md) generalizes residual fitting to arbitrary differentiable loss functions.
+
+---
 
 ---
 

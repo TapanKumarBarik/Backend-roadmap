@@ -25,6 +25,8 @@ After this lecture you will be able to:
 > [!key]
 > Implicit ALS evaluates every unobserved $(u, i)$ pair in closed form without negative sampling—making the Gramian decomposition $\Gamma_V = V^T V$ the algebraic engine that lets `iALS` scale to hundreds of millions of interactions.
 
+<!-- play: ml-recsys-ndcg-lab -->
+
 ---
 
 ## 1. Executive Overview & Industry Context
@@ -487,6 +489,39 @@ if __name__ == "__main__":
         print(f"  Rank {rank} -> Item {item_id:02d} ({genre:<7}) | Predicted Score: {score:.4f}")
 ```
 
+
+### Try It Live (Browser Python)
+
+Run this self-contained pure-Python snippet directly in the browser (no external packages required):
+
+```python
+# Hu-Koren-Volinsky Implicit ALS: 1 exact 2D user-factor update step
+alpha, reg = 40.0, 0.1
+V = [[0.8, 0.2], [0.7, 0.3], [-0.4, 0.9]]
+r = [3.0, 0.0, 1.0]  # 0.0 is unobserved (c_ui = 1.0)
+c = [1.0 + alpha * x for x in r]
+p = [1.0 if x > 0 else 0.0 for x in r]
+
+# Solve (V^T C V + reg * I) u = V^T C p for 2x2 system
+A = [[reg, 0.0], [0.0, reg]]
+b = [0.0, 0.0]
+for i in range(len(V)):
+    for d1 in range(2):
+        b[d1] += c[i] * p[i] * V[i][d1]
+        for d2 in range(2):
+            A[d1][d2] += c[i] * V[i][d1] * V[i][d2]
+
+det = A[0][0] * A[1][1] - A[0][1] * A[1][0]
+u_new = [
+    (A[1][1] * b[0] - A[0][1] * b[1]) / det,
+    (-A[1][0] * b[0] + A[0][0] * b[1]) / det,
+]
+preds = [round(sum(u_new[d] * V[i][d] for d in range(2)), 4) for i in range(len(V))]
+print("Confidence weights:", c)
+print("Updated user factor:", [round(x, 4) for x in u_new])
+print("Predicted scores:   ", preds)
+```
+
 ---
 
 ## 5. Failure Modes, Edge Cases & Antipatterns
@@ -725,3 +760,13 @@ The bilinear product $\mathbf{u}_u^T \mathbf{v}_i$ is non-convex jointly in $(U,
 
 Items with zero interactions in the training slice yield $A_i = U^T U$, which is rank-deficient if active user count $< k$ or users are collinear; inverting a singular matrix produces `Inf` that propagates to `NaN` in dot products.
 </details>
+
+---
+
+## Summary
+
+- **Low-rank latent factors**: Matrix factorization models $\hat{r}_{ui} = \mu + b_u + b_i + \mathbf{u}_u^T \mathbf{v}_i$, capturing transitive taste similarities even when two items share zero co-raters.
+- **Implicit ALS (`iALS`)**: Hu-Koren-Volinsky maps interactions to binary preferences $p_{ui}$ with confidence weights $c_{ui} = 1 + \alpha r_{ui}$, turning a non-convex objective into alternating closed-form ridge regressions.
+- **Gramian trick**: Precomputing $\Gamma_V = V^T V$ once per epoch evaluates all $N$ unobserved pairs in $\mathcal{O}(k^2)$ per user without negative sampling, scaling `iALS` to hundreds of millions of events.
+- **Rule of thumb**: Always pair `iALS` with L2 regularization $\lambda$ and monitor singular-matrix guards for zero-interaction slices.
+- **Next**: [Lesson 04: Cold-Start & Popularity Bias Solutions](../04-cold-start-and-popularity-bias-solutions/README.md) tackles new users/items and exposure bias where pure collaborative factors have no signal.

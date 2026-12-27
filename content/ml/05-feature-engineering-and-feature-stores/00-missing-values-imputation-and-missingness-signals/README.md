@@ -26,6 +26,8 @@ After this lecture you will be able to:
 > [!key]
 > Treat missingness as a first-class feature: fit imputers strictly inside training folds, emit explicit `MissingIndicator` flags for non-tree or MNAR-prone features, and match imputation complexity to your online serving SLA.
 
+<!-- play: ml-feature-leakage-lab -->
+
 ---
 
 ## Why This Matters & Production Incident Post-Mortem
@@ -580,6 +582,27 @@ if __name__ == "__main__":
     print(train_transformed.head(3))
 ```
 
+### Try It Live (Browser Python)
+
+Run this pure-Python standard-library snippet directly in your browser to see fold-safe median imputation paired with explicit `MissingIndicator` flags—fitting the median strictly on training data before transforming test rows.
+
+```python
+import statistics
+
+train_income = [45.0, 52.0, None, 60.0, 48.0, None]
+test_income = [50.0, None, 120.0]
+
+# Fit imputer strictly on observed training values (never include test!)
+train_median = statistics.median(x for x in train_income if x is not None)
+
+def transform_with_indicator(values, fill_value):
+    return [(fill_value if x is None else x, 1 if x is None else 0) for x in values]
+
+print(f"Learned train median: {train_median}")
+print("Transformed train (value, is_missing):", transform_with_indicator(train_income, train_median))
+print("Transformed test  (value, is_missing):", transform_with_indicator(test_income, train_median))
+```
+
 ---
 
 ## 4. Common Pitfalls, Failure Modes & Antipatterns
@@ -829,3 +852,13 @@ High inference latency and memory overhead: KNN scales as $\mathcal{O}(N_{\text{
 
 Run Little's multivariate MCAR $\chi^2$ test or train a logistic regression predicting the binary missingness indicator $M$ from observed covariates $X_{-j}$; significant coefficients ($p < 0.05$) refute MCAR.
 </details>
+
+---
+
+## Summary
+
+- **Classify before imputing:** Distinguish MCAR, MAR, and MNAR mechanisms—mean/median imputation shrinks variance by $|\mathcal{O}|/N$ and biases linear models unless paired with missingness flags.
+- **Treat missingness as signal:** Emit `MissingIndicator` binary columns for linear, neural, and MNAR-prone features; tree ensembles (XGBoost/LightGBM) handle `NaN` natively via sparsity-aware split routing.
+- **Fit strictly inside CV folds:** Never compute global column means or medians before splitting; wrap imputers inside a `Pipeline` so validation and test folds remain isolated.
+- **Match complexity to serving SLA:** Use fast univariate statistics for sub-10ms online APIs, and reserve KNN or MICE (`IterativeImputer`) for offline batch scoring where $\mathcal{O}(N_{\text{ref}}D)$ or $T \times D$ passes are acceptable.
+- **Up next:** In Module 01, we examine how feature scaling, normalization, and power transforms condition optimization geometry and protect against heavy-tailed outliers.

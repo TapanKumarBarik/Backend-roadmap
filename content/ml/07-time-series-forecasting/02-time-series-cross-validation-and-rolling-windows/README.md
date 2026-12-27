@@ -34,6 +34,8 @@ After this lecture you will be able to:
 > [!key]
 > A temporal validation split is only valid when the training set cannot observe any target label span or residual shock memory that overlaps the test window.
 
+<!-- play: ml-ts-split-lab -->
+
 ---
 
 ## Executive Overview & Industry Context
@@ -613,6 +615,30 @@ CPCV produces a **distribution of $\binom{N}{k}$ historical performance paths** 
 
 ---
 
+### Try It Live (Browser Python)
+
+Run this self-contained standard-library example directly in your browser:
+
+```python
+import statistics
+
+# Purged Walk-Forward CV with embargo gap=1 and horizon=2
+series = [10, 12, 13, 15, 14, 16, 18, 19, 21, 20, 22, 24]
+min_train, gap, horizon = 5, 1, 2
+maes = []
+
+for train_end in range(min_train, len(series) - gap - horizon + 1, horizon):
+    train = series[:train_end]
+    test = series[train_end + gap : train_end + gap + horizon]
+    pred = train[-1]  # naive last-value baseline
+    fold_mae = sum(abs(y_true - pred) for y_true in test) / len(test)
+    maes.append(fold_mae)
+    print(f"Fold train_end={train_end}, test={train_end+gap}..{train_end+gap+horizon-1}, MAE={fold_mae:.2f}")
+
+print(f"Mean Purged CV MAE: {statistics.mean(maes):.2f}")
+```
+---
+
 > [!cheatsheet] Time Series Cross-Validation — Master Cheat Sheet
 > ### 1. Splitting Strategies
 > - **Expanding Window:** Train grows $[0, t_k]$; best for stationary series where older history reduces variance.
@@ -686,3 +712,13 @@ By testing $\binom{N}{k}$ purged and embargoed block combinations, it produces m
 
 High variance and fold-specific overfitting: running hundreds of Optuna trials against one small window tunes to idiosyncratic noise in that period.
 </details>
+
+---
+
+## Summary
+
+- **Never shuffle time series:** Standard $k$-fold CV leaks future regime patterns backward into training folds, inflating offline accuracy.
+- **Match window topology to regime drift:** Use expanding windows for stable series and fixed-length rolling windows when structural drift makes old history stale.
+- **Purge and embargo overlapping labels:** Insert a purge/embargo gap of at least the label horizon plus autocorrelation memory between train and validation folds.
+- **Weight recent folds higher:** Score hyperparameter trials with exponentially decaying fold weights rather than optimizing to a single noisy validation slice.
+- **What comes next:** In [Module 03: Exponential Smoothing and Holt-Winters](../03-exponential-smoothing-and-holt-winters/README.md), we build fast, interpretable state-space baselines using ETS.

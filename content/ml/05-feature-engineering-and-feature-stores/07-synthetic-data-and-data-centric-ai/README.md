@@ -26,6 +26,8 @@ After this lecture you will be able to:
 > [!key]
 > Fix the data before tuning the model: oversample strictly inside CV training folds, audit noisy labels with class-calibrated Confident Learning, and enforce $(\epsilon, \delta)$-DP + DCR gates on any synthetic tabular release.
 
+<!-- play: ml-feature-leakage-lab -->
+
 ---
 
 ## Why This Matters
@@ -572,6 +574,28 @@ if __name__ == "__main__":
     print(f"    Frobenius Correlation Divergence: {frob_div:.4f}")
 ```
 
+### Try It Live (Browser Python)
+
+Generate a synthetic minority-class sample via SMOTE linear interpolation ($\mathbf{x}_{\text{syn}} = \mathbf{x}_i + \lambda(\mathbf{x}_{\text{nn}} - \mathbf{x}_i)$) and verify it passes a Distance-to-Closest-Record (DCR) privacy gate against all real training points.
+
+```python
+import math
+import random
+
+random.seed(42)
+minority = [(1.0, 2.0), (1.4, 2.5), (4.0, 4.2)]
+real_all = minority + [(8.0, 8.0), (9.0, 7.5)]
+
+base = minority[0]
+nn = min((p for p in minority if p != base), key=lambda p: math.dist(base, p))
+lam = random.random()
+syn = (round(base[0] + lam * (nn[0] - base[0]), 3), round(base[1] + lam * (nn[1] - base[1]), 3))
+
+dcr = min(math.dist(syn, r) for r in real_all)
+print("Synthetic point:", syn)
+print(f"DCR = {dcr:.3f} | Passes privacy gate (tau=0.1): {dcr > 0.1}")
+```
+
 ---
 
 ## 4. Common Pitfalls, Failure Modes & Antipatterns
@@ -755,3 +779,13 @@ The count of samples labeled class $j$ whose out-of-fold predicted probability f
 
 A privacy gate measuring the minimum Euclidean distance between each synthetic row and its nearest real training row, quarantining any synthetic sample with $\text{DCR} \le \tau_{\text{threshold}}$.
 </details>
+
+---
+
+## Summary
+
+- **Fix data quality before tuning hyperparameters:** Audit mislabeled training examples using out-of-sample Confident Learning ($p(\tilde{y} \neq y^*)$) rather than naive high-loss pruning.
+- **Oversample strictly inside training folds:** Applying SMOTE or Borderline-SMOTE before cross-validation leaks synthetic neighbors across folds and inflates validation recall.
+- **Protect rare-class privacy:** Synthetic tabular generators (CTGAN, TVAE, Gaussian Copulas) can memorize outliers; enforce $(\epsilon, \delta)$-differential privacy and Distance-to-Closest-Record (DCR) gates before releasing synthetic data.
+- **Evaluate on real, unaugmented test sets:** Synthetic data is a training aid—always measure production readiness on untouched, real-world holdout splits.
+- **Up next:** In Module 08, we architect Feature Stores with offline/online dual storage and Point-in-Time ASOF joins.

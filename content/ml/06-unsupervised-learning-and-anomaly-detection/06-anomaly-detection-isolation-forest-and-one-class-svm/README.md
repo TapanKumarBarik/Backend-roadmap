@@ -30,6 +30,8 @@ After this lecture you will be able to:
 > [!key]
 > In high-throughput production anomaly detection, Isolation Forest with $\psi=256$ subsampling delivers scale-invariant, $\mathcal{O}(T \log \psi)$ inference that resists masking—while One-Class SVM should be reserved for smaller ($N \le 50\text{K}$), strictly normalized novelty-detection regimes.
 
+<!-- play: ml-kmeans-lab -->
+
 ---
 
 ## Why This Matters & Production Incident Post-Mortem
@@ -665,6 +667,45 @@ if __name__ == "__main__":
     print("Verification complete. Mathematical and algorithmic assertions verified.\n")
 ```
 
+### Try It Live (Browser Python)
+
+Run this pure-Python Isolation Forest scorer (`50` trees) on a 1D dataset with a dense cluster around `1.5` and an extreme outlier at `15.0` to compare average path lengths $E(h(x))$ and anomaly scores $s(x, \psi)$:
+
+```python
+import math, random
+
+def c_factor(n):
+    if n <= 1:
+        return 0.0
+    if n == 2:
+        return 1.0
+    return 2.0 * (math.log(n - 1) + 0.5772156649) - 2.0 * (n - 1) / n
+
+def avg_path(x, pts, rng, trees=50):
+    total = 0.0
+    max_d = math.ceil(math.log2(len(pts)))
+    for _ in range(trees):
+        cur = list(pts)
+        depth = 0
+        while len(cur) > 1 and depth < max_d:
+            lo, hi = min(cur), max(cur)
+            if lo == hi:
+                break
+            split = rng.uniform(lo, hi)
+            cur = [v for v in cur if v < split] if x < split else [v for v in cur if v >= split]
+            depth += 1
+        total += depth + c_factor(len(cur))
+    return total / trees
+
+rng = random.Random(42)
+pts = [1.0, 1.2, 1.4, 1.5, 1.8, 2.0, 2.1, 15.0]
+c_n = c_factor(len(pts))
+for val in [1.5, 15.0]:
+    h = avg_path(val, pts, rng)
+    score = 2 ** (-h / c_n)
+    print(f"x={val}: avg_h={h:.2f}, anomaly_score={score:.3f}")
+```
+
 ---
 
 ## 6. Failure Modes, Edge Cases & Antipatterns
@@ -952,6 +993,13 @@ No. Because iTrees pick a split value uniformly between $\min$ and $\max$ of a s
 
 Isolation Forest trains in $\mathcal{O}(T \cdot \psi \log \psi)$ (independent of $N$), whereas One-Class SVM solves a QP in $\mathcal{O}(N^2 D)$ to $\mathcal{O}(N^3)$.
 </details>
+
+## Summary
+
+- **Isolation beats density at scale:** Isolation Forest isolates anomalies in fewer random splits ($s(x,\psi) = 2^{-E(h(x))/c(\psi)} \to 1$), giving $\mathcal{O}(T \psi \log \psi)$ training and $\mathcal{O}(T \log \psi)$ inference.
+- **Subsampling ($\psi = 256$) prevents masking & swamping:** Small subsamples keep normal clusters from hiding clustered anomalies while keeping tree depth bounded.
+- **When to use One-Class SVM:** Reserve RBF One-Class SVM for smaller ($N \le 50\text{K}$), strictly scaled novelty-detection datasets where you have clean normal-only training data.
+- **What comes next:** For parametric, covariance-aware multivariate outlier detection with exact $\chi^2$ $p$-values, move to [Module 07: Statistical Outlier Detection & Mahalanobis Distance](../07-statistical-outlier-detection-and-mahalanobis/README.md).
 
 ---
 

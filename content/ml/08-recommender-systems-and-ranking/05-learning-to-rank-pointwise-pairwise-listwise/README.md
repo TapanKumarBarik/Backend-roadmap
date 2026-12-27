@@ -25,6 +25,8 @@ After this lecture you will be able to:
 > [!key]
 > `LambdaMART` solves the non-differentiability of `NDCG` by defining the *forces* ($\lambda_{ij} \propto |\Delta \text{NDCG}_{ij}|$) between pairs directly, then fitting GBDT trees to those virtual gradients.
 
+<!-- play: ml-recsys-ndcg-lab -->
+
 ---
 
 ## 1. Executive Overview & Industry Context
@@ -502,6 +504,33 @@ if __name__ == "__main__":
         print(f"  Item {idx} (Relevance {true_relevances[idx]:.0f}, Score {current_model_scores[idx]:.2f}) -> Lambda: {l:+8.4f} | Hessian: {h:8.4f}")
 ```
 
+
+### Try It Live (Browser Python)
+
+Run this self-contained pure-Python snippet directly in the browser (no external packages required):
+
+```python
+import math
+
+# Pairwise BPR loss vs Listwise Softmax loss on a 3-item slate
+scores = [2.1, 0.8, -0.4]  # item 0 (pos), item 1 (neg), item 2 (neg)
+sigmoid = lambda z: 1.0 / (1.0 + math.exp(-z))
+
+# BPR pairwise loss over (pos=0, neg=j)
+bpr_losses = [-math.log(sigmoid(scores[0] - scores[j])) for j in (1, 2)]
+avg_bpr = sum(bpr_losses) / len(bpr_losses)
+
+# Listwise Softmax cross-entropy (ground-truth probability p = [1, 0, 0])
+max_s = max(scores)
+exps = [math.exp(s - max_s) for s in scores]
+probs = [e / sum(exps) for e in exps]
+listwise_ce = -math.log(probs[0])
+
+print(f"Pairwise BPR loss:      {avg_bpr:.4f}")
+print(f"Listwise Softmax probs: {[round(p, 4) for p in probs]}")
+print(f"Listwise CE loss:       {listwise_ce:.4f}")
+```
+
 ---
 
 ## 5. Failure Modes, Edge Cases & Antipatterns
@@ -737,3 +766,13 @@ A second-order Newton-Raphson step: $\gamma_{lm} = \frac{\sum_{i \in R_{lm}} \la
 
 Define multi-graded relevance targets that weight post-click dwell time, purchases, and returns (e.g., $y = \text{Click} + 3\cdot\text{Purchase} - 2\cdot\text{Return}$) rather than raw clicks alone.
 </details>
+
+---
+
+## Summary
+
+- **Pointwise vs. Pairwise vs. Listwise**: Pointwise losses calibrate probabilities ($\hat{p}_{\text{CTR}}$) but ignore relative order; Pairwise (`BPR`, `RankNet`) optimizes item pairs; Listwise (`ListNet`, `Softmax CE`) optimizes the full slate distribution.
+- **`LambdaMART`**: Bridges the non-differentiability of `NDCG` by scaling pairwise gradients $\lambda_{ij}$ with $|\Delta \text{NDCG}_{ij}|$ and fitting GBDT trees to those virtual gradients.
+- **Multi-graded targets**: Training on raw clicks rewards clickbait; weighting post-click dwell time, conversions, and negative signals aligns ranking with long-term user satisfaction.
+- **Rule of thumb**: Use Pointwise calibrated models when downstream auctions need exact probabilities (`eCPM`), and `LambdaMART` or listwise objectives when pure top-$K$ ordering matters most.
+- **Next**: [Lesson 06: Two-Tower Neural Retrieval & ANN Indexes](../06-two-tower-neural-retrieval-and-ann-indexes/README.md) scales neural ranking back to Stage 1 retrieval across millions of items.
