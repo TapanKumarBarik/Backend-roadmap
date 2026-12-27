@@ -1,0 +1,542 @@
+{
+  "title": "GenAI Agents 07: Loop limits",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/10-ai-agents/07-the-agent-loop-termination-and-limits/README.md",
+  "description": "Why an agent loop needs named stop reasons: repeated-call and no-progress detectors, token and time budgets, the final no-tools turn, how errors compound over steps, and what a small real model does inside a loop.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In the Program 1 table, a policy that asks the same search question every step ends with which stop reason?",
+      "options": [
+        {
+          "id": "a",
+          "text": "no_progress, after the third identical observation was seen"
+        },
+        {
+          "id": "b",
+          "text": "max_steps, after six identical searches were run in a row"
+        },
+        {
+          "id": "c",
+          "text": "repeated_call, with 2 steps and 60 estimated tokens sent"
+        },
+        {
+          "id": "d",
+          "text": "error_streak, after three failed searches in a row happened"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The third identical call is refused before it runs, so only two calls were executed, and the stop reason names the cause."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "A policy asks for page 2, page 3, page 4 of a search that always says 'no more results'. Which guard stops it, and why does the exact-repeat guard not?",
+      "options": [
+        {
+          "id": "a",
+          "text": "no_progress: the arguments differ, but the shape of the result is the same"
+        },
+        {
+          "id": "b",
+          "text": "repeated_call: page 2 and page 3 are counted as being the same call"
+        },
+        {
+          "id": "c",
+          "text": "token_budget: the observations grow until the next prompt cannot be sent"
+        },
+        {
+          "id": "d",
+          "text": "time_budget: each page takes the same number of seconds to fetch, so it expires"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The calls are different, so repeated_call never fires. Blanking digits turns 'page 2: no more results' and 'page 3: no more results' into one shape, and three identical shapes in a row is no_progress (3 steps, 54 estimated tokens)."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In the 'never finishes' row, the run hits max_steps and still returns text. How?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The loop returns the last tool result as if it were the final answer"
+        },
+        {
+          "id": "b",
+          "text": "The step limit is raised by one whenever the budget is nearly used up"
+        },
+        {
+          "id": "c",
+          "text": "The harness pauses and asks the user to type the answer instead"
+        },
+        {
+          "id": "d",
+          "text": "One extra model turn runs with must_answer set, so it can only answer"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Stopping at the limit and returning nothing wastes what the run learned, so the loop makes one last call in which tools are withheld. Anthropic's tool_choice option none has the same effect."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which stop reason is the only success among the seven?",
+      "options": [
+        {
+          "id": "a",
+          "text": "max_steps with a partial answer"
+        },
+        {
+          "id": "b",
+          "text": "final_answer"
+        },
+        {
+          "id": "c",
+          "text": "no_progress"
+        },
+        {
+          "id": "d",
+          "text": "time_budget"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A run that ends by any of the six guards is a stop, even if the last turn returned a partial answer. Only final_answer from the model is a completed run."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In the 'slow steps' row each step costs 12 s on the fake clock and the budget is 30 s. Why does the run end at 36 s?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The clock rounds every reading up to the next multiple of twelve seconds"
+        },
+        {
+          "id": "b",
+          "text": "The check happens after a step, so a run can overshoot by up to one step"
+        },
+        {
+          "id": "c",
+          "text": "The final answer turn takes six extra seconds and is added to the total"
+        },
+        {
+          "id": "d",
+          "text": "The budget check is skipped for the first two steps of every single run"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "After step 2 the clock reads 24 s, which is under 30 s, so step 3 runs and the clock reads 36 s. The check is made after each step."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In the huge-observations row, the token budget is 1,500 and the run stops at step 4 after 2,454 tokens were sent. What explains 2,454 being above 1,500?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The tokenizer counted the 200-token reserve twice in every single call"
+        },
+        {
+          "id": "b",
+          "text": "The budget for that row was set to 2,454 tokens before the run started"
+        },
+        {
+          "id": "c",
+          "text": "The replies of the model were counted as prompt tokens in the total"
+        },
+        {
+          "id": "d",
+          "text": "The budget limits the next prompt, while the total adds up every call already sent"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Each call re-sends the history, so the total sent is the sum of all prompts. The guard compares the next prompt plus a 200-token reserve to the limit, and it triggers when the next call would not fit."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "If each step of a run is right with probability 0.95 and steps are independent, what is the probability that 10 steps are all right?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.599"
+        },
+        {
+          "id": "b",
+          "text": "0.950"
+        },
+        {
+          "id": "c",
+          "text": "0.774"
+        },
+        {
+          "id": "d",
+          "text": "0.358"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "0.95 to the power 10 is 0.599. Five steps give 0.774 and twenty give 0.358. Real steps are not independent, since one wrong observation misleads the next steps, which makes it worse."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "At a per-step success of 0.95, after how many steps is the run more likely wrong than right?",
+      "options": [
+        {
+          "id": "a",
+          "text": "7"
+        },
+        {
+          "id": "b",
+          "text": "20"
+        },
+        {
+          "id": "c",
+          "text": "14"
+        },
+        {
+          "id": "d",
+          "text": "30"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "0.95 to the 14th is 0.488, below one half, while 13 steps give 0.513. At 0.90 the same crossing comes at 7 steps."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "A system prompt of S = 400 tokens and 150 tokens added per step. How many tokens are sent in total over 10 steps?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1,900"
+        },
+        {
+          "id": "b",
+          "text": "5,500"
+        },
+        {
+          "id": "c",
+          "text": "36,500"
+        },
+        {
+          "id": "d",
+          "text": "10,750"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Each call re-sends the system prompt and the earlier steps: n times S plus d times n(n-1)/2 = 4,000 + 150 x 45 = 10,750. The new text itself is only 1,900 tokens, a ratio of 5.7 to 1."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "With 20,000 tokens to spend in total, S = 400 and d = 150, how many steps fit, and what happens if d is halved to 75?",
+      "options": [
+        {
+          "id": "a",
+          "text": "20 steps, and 40 steps"
+        },
+        {
+          "id": "b",
+          "text": "14 steps, and 18 steps"
+        },
+        {
+          "id": "c",
+          "text": "14 steps, and 28 steps"
+        },
+        {
+          "id": "d",
+          "text": "13 steps, and 26 steps"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The total grows with the square of the steps, so halving d does not double the steps: step 15 would bring the total to 21,750 at d = 150, and 18 steps fit at d = 75."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the lab, Step 2 uses a legitimate run with three empty searches before the fact is found. What did stall_limit=3 do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Let the run finish with the right answer after four searches in all"
+        },
+        {
+          "id": "b",
+          "text": "Raised an error because the limit was below the number of empty searches"
+        },
+        {
+          "id": "c",
+          "text": "Stopped the run with no_progress at step 3, one search before the answer"
+        },
+        {
+          "id": "d",
+          "text": "Switched the run to repeated_call after the second empty search result"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "With stall_limit=3 the run ends with no answer. With stall_limit=4 it finishes in 4 steps with 'Found it after 4 searches.' A detector that is too strict stops useful runs."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In lab Step 1 the policy asks the same question forever. What did repeat_limit=2 give, and how many tool calls were executed?",
+      "options": [
+        {
+          "id": "a",
+          "text": "repeated_call with 1 call executed"
+        },
+        {
+          "id": "b",
+          "text": "no_progress with 3 calls executed"
+        },
+        {
+          "id": "c",
+          "text": "repeated_call with 2 calls executed"
+        },
+        {
+          "id": "d",
+          "text": "max_steps with 6 calls executed"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "With repeat_limit=2 the second identical call is refused, so 1 call ran (27 prompt tokens). With 3 it was 2 calls, and with 5 the no_progress detector fired first after 3 calls."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In lab Step 3 the time budget is 100 s with 12 s per step and max_steps 6. What ended the run?",
+      "options": [
+        {
+          "id": "a",
+          "text": "time_budget, because the clock passed 100 seconds during step six"
+        },
+        {
+          "id": "b",
+          "text": "no_progress, because three observations in a row had the same shape"
+        },
+        {
+          "id": "c",
+          "text": "max_steps after 6 steps (84 s), and the extra turn gave an answer"
+        },
+        {
+          "id": "d",
+          "text": "error_streak, because six calls in a row had returned an error"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Six steps and the extra turn at 12 s each give 84 s, under the 100 s budget, so the step limit ended the run and the answer was returned. With 30 s and 60 s the time budget stopped it first."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "According to the ReAct paper's failure analysis (Table 2), which share of examined cases was 'reasoning error' for ReAct, and what does it include?",
+      "options": [
+        {
+          "id": "a",
+          "text": "47%, a category that includes failing to recover from repetitive steps"
+        },
+        {
+          "id": "b",
+          "text": "16%, a category that includes calling the wrong tool for a question"
+        },
+        {
+          "id": "c",
+          "text": "47%, a category that counts only arithmetic mistakes in the answer"
+        },
+        {
+          "id": "d",
+          "text": "23%, a category that counts only bad results from the search tool"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "ReAct 47% against 16% for chain-of-thought, and the category's definition includes failing to recover from repetitive steps. The search result error share was 23%."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why did the ReAct paper use 7 steps for HotpotQA and 5 for FEVER?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Longer runs exceeded the context window of the model used at that time"
+        },
+        {
+          "id": "b",
+          "text": "The API they used charged a fixed price per step, so they capped the cost"
+        },
+        {
+          "id": "c",
+          "text": "The datasets only contain questions that need exactly seven or five hops"
+        },
+        {
+          "id": "d",
+          "text": "Correct runs needing more steps are rare (0.84% and 1.33%), so a cap costs little"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The footnote says trajectories with correct answers that take 7 and 5 steps are only 0.84% and 1.33%, so the limit costs little. It is an example of choosing a step limit from data."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What does the LangGraph documentation say about its default recursion limit?",
+      "options": [
+        {
+          "id": "a",
+          "text": "10 steps in every version, to stop the most common loops early"
+        },
+        {
+          "id": "b",
+          "text": "10,007 super-steps from version 1.1.4, a ceiling and not a design"
+        },
+        {
+          "id": "c",
+          "text": "25 steps unless the graph has a cycle, in which case it is lifted"
+        },
+        {
+          "id": "d",
+          "text": "No limit at all unless the code catches GraphRecursionError first"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A run that exceeds the limit raises GraphRecursionError. A default that large will not protect a budget on its own: set your own limit from the task."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "With a real small model (Qwen2.5-0.5B-Instruct) and a free first turn, what happened in most runs?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A tool was called every time, but with arguments that were invalid JSON"
+        },
+        {
+          "id": "b",
+          "text": "No tool call in 6 of 8 runs, and four replies announced a call never made"
+        },
+        {
+          "id": "c",
+          "text": "The loop reached max_steps in every one of the eight runs it made"
+        },
+        {
+          "id": "d",
+          "text": "The model answered every question correctly from its weights, with no tools"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A final_answer with 0 steps looks like success in a log. Four of those replies said things like 'I'll use the search tool' and stopped. A step count of 0 on a question that needs a tool is a signal."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "What did forcing the first assistant turn to start with a tool call change for the 1.5B model?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Right answers went from 4 to 8 of 8, since every run now read a document"
+        },
+        {
+          "id": "b",
+          "text": "It made the loop guards fire in most of the runs that followed it"
+        },
+        {
+          "id": "c",
+          "text": "It had no effect on the number of tool calls made in the eight runs"
+        },
+        {
+          "id": "d",
+          "text": "Zero-step runs went from 7 of 8 to 0, and right answers from 4 to 5"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Forced calls fix the missing action and leave other problems: a search miss for the Pro plan question was followed by an invented 15 requests per minute, and the document says 600."
+    },
+    {
+      "id": "q19",
+      "type": "multiple",
+      "text": "Which statements about the Section 5 model runs are supported? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "The 1.5B model answered 'up to 150 requests per minute' without a tool call"
+        },
+        {
+          "id": "b",
+          "text": "The 0.5B model answered the Enterprise price question with 'the price is $1800 per month' after calling calc with 600 * 3"
+        },
+        {
+          "id": "c",
+          "text": "The loop's guards fired in most of the 32 runs"
+        },
+        {
+          "id": "d",
+          "text": "Both models used a tool in every run of the free first turn"
+        }
+      ],
+      "answer": [
+        "a",
+        "b"
+      ],
+      "explanation": "Both of the first two are in the printed answers. The guards fired in none of the runs, because none of them looped, and the free first turn had mostly zero tool calls (6 of 8 and 7 of 8 without any call)."
+    },
+    {
+      "id": "q20",
+      "type": "truefalse",
+      "text": "A grade of 'right' that comes from a string test on the answer proves the run used its tools.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The 1.5B model's '180 days' for the logs question was a lucky guess with no tool call. A success test should check that the facts in the answer appear in an observation."
+    }
+  ]
+}
