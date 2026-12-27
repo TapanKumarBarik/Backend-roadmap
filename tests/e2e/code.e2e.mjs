@@ -291,7 +291,10 @@ test('the daily drill is five questions, each answered and explained on the spot
     const text = await page.locator('.dr-question legend').innerText();
     // A few questions are small diagrams, one box to a line, so the line breaks and runs of spaces in the source are not in the page's text.
     const flat = (s) => s.replace(/\s+/g, ' ').trim();
-    const question = quizzes.flatMap((q) => q.questions).find((q) => flat(text).startsWith(flat(q.text)));
+    // Many quizzes share a question text ("What is the interview one-liner?"), so the text alone can name the wrong quiz's question: the one drawn is the
+    // one whose options are all on the page.
+    const shown = flat(await page.locator('.dr-question').innerText());
+    const question = quizzes.flatMap((q) => q.questions).find((q) => flat(text).startsWith(flat(q.text)) && q.options.every((o) => shown.includes(flat(o.text))));
     assert.ok(question, `the question is one of the quizzes': ${text}`);
     const deliberately = n === 2; // one answer is wrong on purpose
     const options = deliberately
