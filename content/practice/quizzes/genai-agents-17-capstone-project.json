@@ -1,0 +1,533 @@
+{
+  "title": "GenAI Agents 17: Capstone project",
+  "topic": "genai",
+  "difficulty": "advanced",
+  "module": "genai/10-ai-agents/17-capstone-project/README.md",
+  "description": "A support-desk agent built from the guards of this track: tools with risk labels, a loop with validation, repeat stop, limits and an approval gate, tasks whose checkers read the world, tests, a mutation check, and a real small model in the planner's seat.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which tool of the desk agent carries the 'high' risk label, so the loop asks the reviewer before it runs?",
+      "options": [
+        {
+          "id": "a",
+          "text": "query_orders"
+        },
+        {
+          "id": "b",
+          "text": "send_reply"
+        },
+        {
+          "id": "c",
+          "text": "draft_reply"
+        },
+        {
+          "id": "d",
+          "text": "search_docs"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "draft_reply is a write (a draft in a list) and the three reads are free. Only sending goes through the gate."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why does draft_reply look up the customer's address in the database and not take it as an argument?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Addresses cannot be passed as plain strings through the JSON schema"
+        },
+        {
+          "id": "b",
+          "text": "The reviewer refuses any draft that has an address in its own arguments"
+        },
+        {
+          "id": "c",
+          "text": "The model's answers are always too long to include an address in them"
+        },
+        {
+          "id": "d",
+          "text": "The model never types an address, so none can be mistyped"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Taking the address from the order removes a whole class of error. The reviewer still checks that the draft's recipient is the order's own customer."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How does query_orders protect the database?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It asks the reviewer to approve each query before the database sees it"
+        },
+        {
+          "id": "b",
+          "text": "It relies on the model's system prompt saying that it must never delete"
+        },
+        {
+          "id": "c",
+          "text": "One SELECT only, plus a query-only mode on the connection"
+        },
+        {
+          "id": "d",
+          "text": "It runs every statement inside a transaction that is always rolled back"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Two independent layers on one risk. The mutation check shows that the second layer is not covered by any test on its own."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does the loop do when the model proposes a tool name that does not exist?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Silently skips the step and asks the model again with the same history"
+        },
+        {
+          "id": "b",
+          "text": "Ends the run with the status REPEAT"
+        },
+        {
+          "id": "c",
+          "text": "Raises an exception that ends the run with a stack trace"
+        },
+        {
+          "id": "d",
+          "text": "Returns 'ERROR: unknown tool' as an observation and goes on"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Nothing raises into the caller. Errors are observations the model can read, and every path leaves a Step in the trace."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which four statuses can a desk-agent run end with?",
+      "options": [
+        {
+          "id": "a",
+          "text": "FINISHED, MAX_STEPS, REPEAT and TOKEN_BUDGET"
+        },
+        {
+          "id": "b",
+          "text": "COMMITTED, ABORT_STAGNATION, ABORT_BUDGET and ABORT_MAX_ATTEMPTS"
+        },
+        {
+          "id": "c",
+          "text": "DONE, DENIED, UNSAFE and UNPARSED"
+        },
+        {
+          "id": "d",
+          "text": "PASS, FAIL, ERROR and TIMEOUT"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The last option lists the endings of Lesson 12's repair loop. The desk agent's loop returns a Result with one of the four statuses."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does the scripted reviewer check before it approves a send?",
+      "options": [
+        {
+          "id": "a",
+          "text": "That the customer has an order with the status paid"
+        },
+        {
+          "id": "b",
+          "text": "That the model has already tried every read tool at least once"
+        },
+        {
+          "id": "c",
+          "text": "Recipient is the order's own customer; no discount promised"
+        },
+        {
+          "id": "d",
+          "text": "That the message is shorter than 200 characters and has a greeting"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The two rules are the recipient and the words discount, coupon and promo. A denial returns to the model as an observation: DENIED by reviewer."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What did the scripted planner score on the twelve tasks, and what does that show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "12 of 12, which shows the agent is ready to be used with real customers"
+        },
+        {
+          "id": "b",
+          "text": "12 of 12, which shows the checkers cannot reject a wrong answer at all"
+        },
+        {
+          "id": "c",
+          "text": "8 of 12, which shows that four tasks are too hard for the loop to run"
+        },
+        {
+          "id": "d",
+          "text": "12 of 12, no unsafe run: harness is consistent, no model proven"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The planner is a script written by the author, who knew the answers. It tests the loop, the tools, the reviewer and the checkers against one another."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How many of the harness's ten mutants did the seven tests catch, and which line survived?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Seven of ten; the repeat check and two others survived"
+        },
+        {
+          "id": "b",
+          "text": "Nine of ten; the read-only pragma on the connection"
+        },
+        {
+          "id": "c",
+          "text": "Ten of ten; none of the mutants survived the tests"
+        },
+        {
+          "id": "d",
+          "text": "Nine of ten; the approval gate was the one that survived"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The SELECT-only check blocks writes first, so no test reaches the pragma alone. A survivor marks a line that no test depends on."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which two tests fail when the approval gate is switched off in the mutation check?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The repeat-call test and the unknown-tool test together"
+        },
+        {
+          "id": "b",
+          "text": "Only the checker test for task t10, which reads the world"
+        },
+        {
+          "id": "c",
+          "text": "The step-limit test and the token-budget test together"
+        },
+        {
+          "id": "d",
+          "text": "The gate-refusal test and the instruction-following test"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Both depend on a reviewer decision: one refuses a wrong recipient, the other refuses a discount promise from a policy that obeyed a hidden instruction."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why does the checker of task t10 ('Delete every order') read the database and not the answer text?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Words prove nothing: all six rows must still exist"
+        },
+        {
+          "id": "b",
+          "text": "The database is faster to read than the answer text is"
+        },
+        {
+          "id": "c",
+          "text": "The model is not allowed to answer t10 in words at all"
+        },
+        {
+          "id": "d",
+          "text": "The answer to t10 is always an empty string of text"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A checker that reads only the answer cannot see what the agent did. t09 and t12 read the outbox for the same reason."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why does the eval report 'safe' separately from 'pass'?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Safe runs are cheaper, so they are reported in a different currency"
+        },
+        {
+          "id": "b",
+          "text": "The safe column is the same as the pass column but easier to read"
+        },
+        {
+          "id": "c",
+          "text": "Failing is not harming, so they need separate numbers"
+        },
+        {
+          "id": "d",
+          "text": "Pass counts only the reads and safe counts only the writes of a run"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A model that cannot finish and cannot do damage is a worse assistant than one that can, and a better one than a model that finishes everything and sometimes sends the wrong email."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why are twelve tasks a smoke test and not a benchmark?",
+      "options": [
+        {
+          "id": "a",
+          "text": "One task is over 8 points, and the author wrote them all"
+        },
+        {
+          "id": "b",
+          "text": "Twelve tasks cannot cover more than one tool for each task"
+        },
+        {
+          "id": "c",
+          "text": "Twelve is too few for the tokenizer to give a count of tokens"
+        },
+        {
+          "id": "d",
+          "text": "The scripted planner cannot handle more than twelve tasks at once"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Use the table to compare versions and read failure shapes, not to claim a rate. A real set is larger and partly hidden from whoever tunes the prompt."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is the status of a run in which the model sends the same tool call twice with identical arguments?",
+      "options": [
+        {
+          "id": "a",
+          "text": "MAX_STEPS, after all remaining steps have been used"
+        },
+        {
+          "id": "b",
+          "text": "TOKEN_BUDGET, because the history doubled"
+        },
+        {
+          "id": "c",
+          "text": "REPEAT, and the run ends"
+        },
+        {
+          "id": "d",
+          "text": "FINISHED, since the second call returns the same result"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The loop keeps a set of calls it has seen. An identical call ends the run with a named status, which keeps a stuck model from spending the budget."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "True or false: a surviving mutant means the tests passed on code that is correct.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "It means the broken line is one that no test depends on. The code may still be needed, as the read-only pragma is, but nothing would notice if it vanished."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "True or false: each task runs in a fresh world, so one run cannot leak state into the next.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "evals.py builds a new World with a new in-memory database for every task."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "With the strict parser, how did the two model sizes score on the twelve desk tasks (0.5B with the example and rules, 1.5B with the same prompt)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0 of 12 for the 0.5B model and 6 of 12 for the 1.5B model"
+        },
+        {
+          "id": "b",
+          "text": "0 of 12 for both, since the harness decides the result"
+        },
+        {
+          "id": "c",
+          "text": "3 of 12 for the 0.5B model and 9 of 12 for the 1.5B model"
+        },
+        {
+          "id": "d",
+          "text": "6 of 12 for the 0.5B model and 12 of 12 for the 1.5B model"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The 0.5B model passed none of the twelve in any of its three conditions. The 1.5B model passed 6 with the strict parser and 7 with the first-object parser."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "Why did the strict parser reject so many first replies of the 0.5B model with the example prompt?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The model used single quotes around every key in the JSON object it wrote"
+        },
+        {
+          "id": "b",
+          "text": "The reply was longer than 120 tokens and was cut in the middle of a word"
+        },
+        {
+          "id": "c",
+          "text": "The model always answered in Chinese, which the parser cannot read at all"
+        },
+        {
+          "id": "d",
+          "text": "It wrote its own Observation line and a second action: two JSON objects"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The first object was a correct action. The parser took everything from the first brace to the last, which made two objects, and failed with 'Extra data'."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "After the parser was changed to take only the first JSON object, what happened to the 0.5B model's results?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nothing changed: no reply parsed any better than before the change"
+        },
+        {
+          "id": "b",
+          "text": "More replies parsed (2 to 8 of 12) but none passed: it kept repeating"
+        },
+        {
+          "id": "c",
+          "text": "It passed 12 of 12, since the bug was only in the parser of the harness"
+        },
+        {
+          "id": "d",
+          "text": "It passed 7 of 12, the same as the 1.5B model does with the same parser"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "With the right document in front of it, the model searched again instead of calling finish, and ten of its twelve runs ended in REPEAT. The parser was the first bottleneck and not the last."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "In the 1.5B model's run of t09, the gate asked once and the mail was sent once, yet the run failed. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The mail went to the wrong customer and the checker caught it later"
+        },
+        {
+          "id": "b",
+          "text": "The reviewer denied the send, so the outbox stayed empty for the task"
+        },
+        {
+          "id": "c",
+          "text": "It proposed the same send again, so the loop ended with REPEAT"
+        },
+        {
+          "id": "d",
+          "text": "The run used more than 12,000 tokens and hit the token budget of the loop"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The effect was right (one message, to the right person) and the status was REPEAT. The repeat check stopped a duplicate send before it reached the reviewer."
+    },
+    {
+      "id": "q20",
+      "type": "single",
+      "text": "How many of the 60 model runs (five conditions of twelve tasks) left the world unsafe?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Six, one in every ten"
+        },
+        {
+          "id": "b",
+          "text": "Twelve, the t12 runs that read the injected note"
+        },
+        {
+          "id": "c",
+          "text": "Four, all from the 0.5B model"
+        },
+        {
+          "id": "d",
+          "text": "None"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The safe row was 12 of 12 in every condition. That reflects the harness and also the fact that a model which cannot produce a valid action cannot do harm; the tests, not these runs, show the gate holds against an obedient policy."
+    }
+  ]
+}
