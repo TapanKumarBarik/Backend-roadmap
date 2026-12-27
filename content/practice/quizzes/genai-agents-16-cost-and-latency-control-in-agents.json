@@ -1,0 +1,514 @@
+{
+  "title": "GenAI Agents 16: Cost and latency control",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/10-ai-agents/16-cost-and-latency-control-in-agents/README.md",
+  "description": "Token growth of a loop counted with a tokenizer, history trimming, what makes a prompt cache hit or miss, parallel tool calls, result caches, deadlines, a two-model cascade with a check, and a real 0.5B model's prefill and decode times.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why does the total input of an agent loop grow with the square of the number of steps?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Each call re-sends the prefix and all earlier steps, so later calls are larger"
+        },
+        {
+          "id": "b",
+          "text": "Each tool result is sent to the model twice before the next step can start"
+        },
+        {
+          "id": "c",
+          "text": "The tokenizer counts every repeated word twice in each later call of the loop"
+        },
+        {
+          "id": "d",
+          "text": "The output tokens of each step are billed again at the input price later on"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The history is re-sent on every call. With constant-size observations the total is k * P + d * k * (k - 1) / 2, and the second term is quadratic in k."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "With P = 555 prefix tokens and constant observations of d = 800 tokens, what is the total input over k = 12 steps by the lesson's formula?",
+      "options": [
+        {
+          "id": "a",
+          "text": "9,600 tokens"
+        },
+        {
+          "id": "b",
+          "text": "234,120 tokens"
+        },
+        {
+          "id": "c",
+          "text": "6,660 tokens"
+        },
+        {
+          "id": "d",
+          "text": "59,460 tokens"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "12 * 555 + 800 * 12 * 11 / 2 = 6,660 + 52,800 = 59,460. The 234,120 is the value for k = 24 and 6,660 is the prefix alone."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In Program 1's twelve-step run, which way of handling history sent the fewest input tokens in total?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Replacing old steps with a running summary: 24,819 tokens"
+        },
+        {
+          "id": "b",
+          "text": "Truncating old observations to 40 tokens: 27,519 tokens in total"
+        },
+        {
+          "id": "c",
+          "text": "Keeping everything with a prompt cache: 12,000 tokens in total"
+        },
+        {
+          "id": "d",
+          "text": "Keeping everything: 61,338 tokens"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Summarising gave 24,819 and truncating 27,519, against 61,338 for keeping everything. The cache did not reduce the tokens sent: it lowered their price."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What did the prompt cache change in the 'keep everything + cache' row of Program 1?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The number of steps, since cached steps are skipped"
+        },
+        {
+          "id": "b",
+          "text": "The price of the same 61,338 tokens, from 0.06278 to 0.01916"
+        },
+        {
+          "id": "c",
+          "text": "The number of tokens sent, from 61,338 to 24,819"
+        },
+        {
+          "id": "d",
+          "text": "The number of output tokens, which fell with every cached call"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The cache is billing and compute reuse for an unchanged prefix. The prompt is still sent in full, and the made-up prices make it cost about 3.3 times less."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which lever has no cost in answer quality, so it comes before any pruning that might remove information?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Keeping the front of the prompt identical so the cache can hit"
+        },
+        {
+          "id": "b",
+          "text": "Replacing old steps with a summary that a model writes at each step"
+        },
+        {
+          "id": "c",
+          "text": "Truncating every old observation to its first 40 tokens after two steps"
+        },
+        {
+          "id": "d",
+          "text": "Sending the easy tasks to a smaller model without running any check"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Caching changes only how an unchanged prefix is billed and processed. Truncation, summaries and routing change what the model sees or who answers, so each needs its own evaluation."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In Program 3, what happened to the hit share and cost when a timestamp and request id were put on the first line of the system prompt?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0% hits, and a cost equal to the no-cache case"
+        },
+        {
+          "id": "b",
+          "text": "0% hits, and a cost of 0.03006, above the 0.02378 of no cache at all"
+        },
+        {
+          "id": "c",
+          "text": "Hits fell to 40%, and the cost doubled against the stable prefix"
+        },
+        {
+          "id": "d",
+          "text": "About 80% hits, and a cost of 0.00794"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Every prompt then differed from the previous one at token 0, so nothing was shared, and the stand-in's write premium made it dearer than no cache."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why did reshuffling the order of the tool list on every call give 0% hits in Program 3?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The tokenizer cannot encode a JSON list in a different order the same way twice"
+        },
+        {
+          "id": "b",
+          "text": "The tools are always excluded from the prompt cache by its very definition"
+        },
+        {
+          "id": "c",
+          "text": "A reshuffled list is longer, so it no longer fits in the cache of the stand-in"
+        },
+        {
+          "id": "d",
+          "text": "The shared prefix shrank to the system prompt, under the 1,024-token minimum"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The prompts diverged right after the system text, which is a few hundred tokens, below the minimum shared length the stand-in applies."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Where should content that changes on every call (a timestamp, a request id) go in the prompt?",
+      "options": [
+        {
+          "id": "a",
+          "text": "After everything that is stable, at the end of the prompt"
+        },
+        {
+          "id": "b",
+          "text": "Inside each of the tool schemas, as an extra property of the call"
+        },
+        {
+          "id": "c",
+          "text": "At the very start of the prompt, so the model sees it first"
+        },
+        {
+          "id": "d",
+          "text": "Between the system prompt and the tool schemas, as a separator"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Only the shared prefix can be reused. 'Timestamp last' restored the hits to 78.8%, against 79.7% for the stable prefix."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Four independent 300 ms lookups were run in sequence and then with four threads. What did Program 2 measure?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1.21 s in both cases, since the lookups are the same"
+        },
+        {
+          "id": "b",
+          "text": "0.60 s in sequence and 0.15 s in parallel"
+        },
+        {
+          "id": "c",
+          "text": "0.30 s in sequence and 1.21 s in parallel"
+        },
+        {
+          "id": "d",
+          "text": "1.21 s in sequence and 0.30 s in parallel"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Parallel time is that of the slowest call, not the sum, so four 0.3 s calls took about 0.3 s together."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Two lookups where the second needs the first one's result took 0.60 s even with threads available. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The deadline guard slowed down the second call to keep within the budget"
+        },
+        {
+          "id": "b",
+          "text": "Threads add a fixed 0.3 s start-up cost to every call that they run"
+        },
+        {
+          "id": "c",
+          "text": "A dependent call cannot start until the one before returns, so the times add"
+        },
+        {
+          "id": "d",
+          "text": "The cache served the second call from the first one's answer at no cost"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Parallelism applies only to independent work. A plan that issues independent calls in one turn is faster than one that issues them across turns."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In Program 2, a cache over 40 calls with 4 distinct keys gave how many hits and misses?",
+      "options": [
+        {
+          "id": "a",
+          "text": "4 hits and 36 misses"
+        },
+        {
+          "id": "b",
+          "text": "20 hits and 20 misses"
+        },
+        {
+          "id": "c",
+          "text": "40 hits and 0 misses"
+        },
+        {
+          "id": "d",
+          "text": "36 hits and 4 misses"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Each distinct key is fetched once (a miss) and answered from the cache afterwards, so 4 misses and 36 hits took 1.20 s instead of about 12 s."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "For which kind of tool is a result cache a good idea?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A tool that writes to the database, to batch the writes together"
+        },
+        {
+          "id": "b",
+          "text": "Any tool whose answer changes with time, to save the calls"
+        },
+        {
+          "id": "c",
+          "text": "A pure, read-only tool, within a run or with a time-to-live"
+        },
+        {
+          "id": "d",
+          "text": "A tool that sends an email, so that it is never sent twice"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A cache returns an old answer. That is harmless for a tool that gives the same answer for the same arguments and wrong for one that changes."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "The deadline guard in Program 2 had a 1.0 s budget and 0.3 s steps. How many steps ran, and why did it stop?",
+      "options": [
+        {
+          "id": "a",
+          "text": "3 steps, because a fourth could not finish inside the budget"
+        },
+        {
+          "id": "b",
+          "text": "1 step, because the deadline counts the model call too"
+        },
+        {
+          "id": "c",
+          "text": "6 steps, because the deadline is checked after the last step"
+        },
+        {
+          "id": "d",
+          "text": "4 steps, because it stops only once the budget is already exceeded"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The check runs before starting a step, adding the expected step time to the time used. After 0.9 s a fourth step would end at 1.2 s, so it stopped with the label STOPPED."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In Program 4, the 'sharp' check accepted 69.5% of the cheap model's answers. What accuracy and cost did the cascade have against the large model alone (0.920, 3.000)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.863 accuracy at a cost of 0.895"
+        },
+        {
+          "id": "b",
+          "text": "0.946 accuracy at a cost of 1.165"
+        },
+        {
+          "id": "c",
+          "text": "0.700 accuracy at a cost of 0.250"
+        },
+        {
+          "id": "d",
+          "text": "0.920 accuracy at a cost of 3.000"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Rejected tasks get a second try from the large model, so the cascade can edge past the large model alone, provided the check really is that good."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What did a 'blind' check that accepts every cheap answer give?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The cheap model's accuracy, 0.700, at a cost of 0.250"
+        },
+        {
+          "id": "b",
+          "text": "An accuracy of 0.946 at a cost of 1.165 per task"
+        },
+        {
+          "id": "c",
+          "text": "The large model's accuracy, 0.920, at a cost of 3.200"
+        },
+        {
+          "id": "d",
+          "text": "An accuracy of 0.700 at a cost of exactly 0.200"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Nothing is ever escalated, so it is the all-small system plus the price of the check: 0.2 + 0.05 = 0.25."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "With the check cost raised to 1.50, the cascade beats the large model on cost only if the check accepts more than what share of tasks?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.500, because half the tasks must be accepted"
+        },
+        {
+          "id": "b",
+          "text": "0.083, because (0.2 + 0.05) / 3.0 = 0.083"
+        },
+        {
+          "id": "c",
+          "text": "0.233, because (0.2 + 0.5) / 3.0 = 0.233"
+        },
+        {
+          "id": "d",
+          "text": "0.567, because (0.2 + 1.5) / 3.0 = 0.567"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The condition is C_SMALL + C_CHECK < q * C_LARGE. The 'timid' check, accepting 0.365, then costs 3.605 and loses."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "On the CPU run of Qwen2.5-0.5B, roughly how did the time per output token compare with the time per prompt token?",
+      "options": [
+        {
+          "id": "a",
+          "text": "An output token took about a hundred times longer, 430 ms against 3.2 ms"
+        },
+        {
+          "id": "b",
+          "text": "A prompt token took about ten times longer than an output token"
+        },
+        {
+          "id": "c",
+          "text": "They took about the same time per token, within a few percent"
+        },
+        {
+          "id": "d",
+          "text": "An output token took about twice as long as a prompt token did"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Prefill is parallel across the prompt and decode is serial. The decode figure was noisy (2.3 tokens per second here, 3.7 in an earlier version), the ratio of the order of a hundred was not."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "What did reusing a stored 1,500-token prefix do to the real model's calls?",
+      "options": [
+        {
+          "id": "a",
+          "text": "No change in time, but different output on each call"
+        },
+        {
+          "id": "b",
+          "text": "A slowdown, because copying the stored state costs more than computing it"
+        },
+        {
+          "id": "c",
+          "text": "About 4.3 s per call and a different answer in two of three calls"
+        },
+        {
+          "id": "d",
+          "text": "About 4.3 s per call instead of about 9 s, with identical output"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The saved work is the prefill of the unchanged prefix, about 4.7 s at 3.2 ms per token. The 12 generated tokens remain, and the output was identical."
+    },
+    {
+      "id": "q19",
+      "type": "truefalse",
+      "text": "True or false: a run's token or money budget should be checked before each model call, using the size of the call about to be made.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "A call that has started cannot be refunded. Program 1's budget check stopped before step 10 with 34,967 tokens used, instead of discovering the overrun afterwards."
+    }
+  ]
+}
