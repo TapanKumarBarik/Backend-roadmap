@@ -1,753 +1,620 @@
-# Module 07: The Agent Loop: Termination and Limits
+# The Agent Loop: Termination and Limits
 
-> **Prerequisites:** [Module 02: The ReAct Loop](../02-the-react-loop/README.md), [Module 05: Tool Calling With the OpenAI API](../05-tool-calling-with-the-openai-api/README.md), and [Module 06: Tool Execution and Error Handling](../06-tool-execution-and-error-handling/README.md).  
-> **Estimated Reading Time:** 32 minutes  
-> **Target Audience:** AI Backend Engineers, Agent Systems Architects, FinOps & Reliability Engineers
+> **Difficulty**: Intermediate | **Estimated Time**: 75m | **Hands-On**: Mandatory
 
 > [!TIP]
-> **The Golden Rule of Agent Loops:** Never ship an unconstrained `while True:` agent loop—and never rely on `max_steps` alone. Enforce orthogonal limits across **steps, total tokens, USD cost, wall-clock time, and canonical cycle/stall signatures**, while always reserving final margin for a **`tool_choice="none"` graceful synthesis call** so budget-exhausted runs return verifiable partial answers instead of crashing with `500` errors.
+> **The Golden Rule of the Agent Loop:**
+> **An agent that decides for itself when to stop can also decide never to stop, so the stopping rules live in code, around the model.** Give every run a step limit, a token budget, a time budget and detectors for repeated calls, calls that return nothing new and runs of errors. Make every stop carry a name (`final_answer`, `max_steps`, `token_budget`, `repeated_call`, `no_progress`, `error_streak`, `time_budget`) and, whenever possible, a partial answer built from what the run already found. A run that ends without a reason and without an answer is a bug in the loop, not in the model.
 
 ---
 
-## Why This Matters
+After this lesson you can write the loop that runs an agent, name the seven ways a run can end (one success and six stops), show with a run which guard caught which failure, compute how many steps a token budget buys (the history is sent again at every step, so the cost grows with the square of the steps), and say what a real small model does inside such a loop on questions with and without an answer in the documents. The model in the first half is a **scripted policy** (a plain function that returns the next action), so the loop and its guards are deterministic; the second half uses Qwen2.5-0.5B-Instruct and 1.5B on this machine's CPU, with every run reported as it came out.
 
-In single-turn completion endpoints, worst-case latency and cost per request are tightly bounded by `max_tokens`. In an autonomous agent loop, **control flow belongs to a probabilistic model**. If a search tool returns empty results, an upstream API has a pagination loop bug, or a prompt has an impossible constraint, an unguarded agent happily loops until your gateway times out or your token bill explodes.
+## 1. The question this lesson answers
 
-Worse still, setting only `max_steps=15` gives teams false comfort. One step with `8` parallel giant tool responses can exhaust a `128K` context window and burn `\$0.80` in `3` turns; meanwhile, an agent caught in a `fetch_page(2) -> fetch_page(2)` cycle burns `14` useless turns before `max_steps` finally kills it—only for the naive loop to `raise RuntimeError("Max steps exceeded")` and throw away all useful data gathered in turns `1–3`. Production loops bound **every failure axis** and fail gracefully.
+When does an agent stop, and who decides? The ReAct loop of Lesson 02 and the from-scratch agent of Lesson 03 stop when the model writes a final answer. That is the happy path. The other paths are the ones that cost money: the model repeats a search it already made, pages through an empty result list with a new page number each time, calls a tool that keeps failing, or simply keeps finding things to look up. This lesson builds the loop with its guards, measures what each guard buys, and shows where each one can be wrong (a guard that stops a healthy run is a bug too).
 
 ---
 
-## 1. Multi-Dimensional Loop Governance & Quantitative Bounds
+## 2. Visual Mental Models: The Loop, the Stop Reasons, the Last Turn
 
-A production agent loop checks hard budgets *before* every LLM inference call, inspects proposed actions *before* executing tools, and transitions deterministically into synthesis when any exit condition triggers:
-
-**Step 1: Pre-Step Budget Gate**
+### The loop with its guards
 
 ```mermaid
 flowchart TD
-    PreCheck{"Pre-Step Budget OK?<br/>(steps, tokens, USD, clock)"}
-    PreCheck -->|"Exhausted"| Synth["Force Synthesis<br/>(tool_choice=none)"]
-    PreCheck -->|"OK"| LLM["Call LLM Inference -> Step 2"]
+    S["Start: task + system prompt"] --> P["Policy decides: tool call or final"]
+    P -- "final answer" --> E["Stop: final_answer"]
+    P -- "tool call" --> G["Guards before the call"]
+    G -- "repeat limit hit" --> R["Stop: repeated_call"]
+    G -- "allowed" --> T["Run the tool, record the Step"]
+    T --> H["Guards after the call"]
+    H -- "all clear" --> P
 ```
 
-**Step 2: Stop-Reason Gate**
+The guards are two groups. Before the call: has this exact call already been made too many times? After the call: did the step add anything new, how many errors in a row, how many tokens and seconds are used, how many steps are done? Each guard returns a named stop reason; the loop never falls out of the bottom with nothing to say.
+
+### Seven names for how a run ends
 
 ```mermaid
 flowchart TD
-    StopCheck{"finish_reason<br/>== stop?"}
-    StopCheck -->|"Yes"| Success["Return Final Answer"]
-    StopCheck -->|"tool_calls"| Step3["To Step 3: Cycle & Exec"]
+    A["Run ends"] --> B["By the model"]
+    A --> C["By a count"]
+    A --> D["By a detector"]
+    B --> B1["final_answer"]
+    C --> C1["max_steps, token_budget, time_budget"]
+    D --> D1["repeated_call, no_progress, error_streak"]
 ```
 
-**Step 3: Cycle Guard & Sandboxed Execution**
+Only one of the seven names is a success. The "by a count" group is blunt and certain: it stops a run whatever the model is doing. The "by a detector" group is smarter and can be wrong in both directions: too loose and the run spins, too strict and it stops a run that was about to succeed (the lab shows one of each).
+
+### The last turn
 
 ```mermaid
 flowchart TD
-    CycleCheck{"Hash Cycle or<br/>Empty Stall?"}
-    CycleCheck -->|"Tripped"| Synth["Force Synthesis<br/>(tool_choice=none)"]
-    CycleCheck -->|"Novel Action"| Exec["Execute Sandboxed Tools<br/>-> Update Budgets & Delta"]
+    L1["Step limit reached"] --> L2["One more model call with no tools allowed"]
+    L2 --> L3["System note: answer now with what you have"]
+    L3 --> L4["Partial answer, stop reason max_steps"]
 ```
 
-### Why Single-Axis Caps Fail: The Five Orthogonal Loop Guards
-
-| Guard Dimension | What It Prevents | Why It Must Be Orthogonal to `max_steps` | Recommended Production Policy |
-| :--- | :--- | :--- | :--- |
-| **`max_steps`** | Infinite reasoning trajectories | `1` step with `10` parallel tool calls can still blow token/time budgets | `6–12` steps for interactive UX; `15–25` for async batch |
-| **`max_tokens_total`** | Quadratic prompt growth & context overflow | Cumulative input tokens scale as $O(N^2)$ across turns | Track running `prompt + completion` tokens; hold `1,500–2,500` reserve |
-| **`max_cost_usd`** | Tiered model price spikes (reasoning/frontier drift) | Frontier tokens cost `15x–20x` mini models; token caps alone ignore pricing tiers | Compute exact dollar spend per turn (`in * c_in + out * c_out`) |
-| **`max_wall_clock_s`** | Hanging downstream tools + slow TTFT | `4` slow `20s` tools blow a `30s` HTTP gateway timeout in just `4` steps | Global `asyncio.timeout` / `context.WithDeadline` minus `5s` synthesis margin |
-| **Cycle & Stall Detection** | Spinning on identical calls or zero-progress queries | Stops useless loops on **turn 2–3** instead of wasting `max_steps` (`12`) | Canonical `(tool_name, canonical_json(args))` hashing + evidence-delta stall window |
-
-### Canonical Action Hashing & Diminishing-Returns Stall Detection
-
-1. **Canonical Call Hashing:** Never compare raw `tc.function.arguments` strings directly! LLMs frequently emit `{"filter": "active", "page": 2}` on step 1 and `{"page": 2, "filter": "active"}` on step 2—identical tool invocations with different whitespace or key order. Parse JSON, recursively sort object keys (`json.dumps(args, sort_keys=True, separators=(",", ":"))`), and hash `sha256(f"{tool_name}:{canonical_args}")`. Halt (or inject a hard recovery nudge) if:
-   - Exact signature count $\ge \text{max\_repeats}$ (e.g., `2` for identical read calls), OR
-   - Short cycle oscillation (`H[-1] == H[-3]` and `H[-2] == H[-4]`, catching `A -> B -> A -> B` ping-pong loops).
-2. **Diminishing-Returns Stall Detector:** Models can bypass exact duplicate hashes by mutating search terms slightly (`"refund rule"`, `"refund policy"`, `"return policy"`) while receiving `0` new facts every turn. Maintain a sliding `stall_window` (`W = 3` turns) checking `new_evidence_count` or state hash delta: if `3` consecutive turns yield empty observations or identical state hashes, exit early.
-3. **Graceful Budget-Exhaustion Synthesis (`tool_choice="none"`):** Reserve `1,500` output tokens and `3–5` seconds inside your outer deadline. Whenever *any* budget limit trips, **never discard accumulated observations**. Append a system note (*"Budget reached. Summarize strictly verified observations collected so far and clearly state unverified gaps."*) and execute one final inference call with `tool_choice="none"` (`Module 05`) so the user receives an accurate partial answer.
-
-### Quantitative Failure Bounds: Reliability & Quadratic Cost Compounding
-
-1. **Step-Depth Reliability Compounding:** If each reasoning + tool-execution step $i$ completes accurately and within constraints with independent probability $p_i$ (e.g., $p = 0.95$), the probability that an unassisted $n$-step loop reaches completion without error or divergence is:
-
-$$P(\text{clean trajectory within } n \text{ steps}) = \prod_{i=1}^{n} p_i \approx p^n$$
-
-At $p = 0.95$, a `3`-step agent succeeds **$85.7\%$** of the time; at `10` steps reliability drops to **$59.9\%$**; at `30` steps it collapses to **$21.5\%$**. Tight step limits and task decomposition ([Module 08](../08-planning-task-decomposition/README.md)) directly protect end-to-end reliability.
-
-2. **Quadratic Input Token Growth:** In standard append-only message loops (`base_tokens` $T_0$, average per-turn call+observation addition $\overline{\Delta T}$), step $t$ resends the entire prefix `1..t-1`, making cumulative input tokens grow quadratically with $N$:
-
-$$T_{\text{cum}}(N) = \sum_{t=1}^{N} \left( T_0 + (t - 1)\overline{\Delta T} \right) = N T_0 + \frac{N(N - 1)}{2}\overline{\Delta T}$$
-
-At $T_0 = 2{,}000$ and $\overline{\Delta T} = 1{,}200$, jumping from `5` to `25` steps increases cumulative input tokens from `22,000` to `410,000`—an **`18.6x` token explosion** for only `5x` more steps!
+Stopping at the limit and returning nothing wastes everything the run learned. The usual move is one extra call in which tools are withheld, so the model can only answer. Provider APIs have a setting for it: Anthropic's page on defining tools lists `tool_choice` values `auto`, `any`, `tool` and `none`, where `none` means the model cannot call tools. In Program 1 the extra turn is the `must_answer` flag.
 
 ---
 
-## 2. Systematic Comparison Matrix: Loop Termination Strategies
+## 3. Worked Example: Two Pieces of Arithmetic
 
-| Dimension | Unbounded `while True` | Step-Cap Only (`max_steps`) | Cost / Token Cap Only | Multi-Dimensional Guard + Cycle/Stall + `tool_choice="none"` |
-| :--- | :--- | :--- | :--- | :--- |
-| **Runaway Protection** | None (crashes gateway / drains wallet) | Weak (vulnerable to fat parallel calls & slow tools) | Partial (misses 2-minute hanging I/O stalls) | **Complete** (`steps`, `tokens`, `cost`, `wall_clock`, `cycles`) |
-| **Duplicate / Spin Catching** | None | Wastes all `max_steps` turns spinning | Wastes full token budget spinning | **Halts on turn 2–3** via canonical hash & stall window |
-| **HTTP Timeout Safety** | Frequent `504 Gateway Timeout` | Frequent `504` when tools run slow | Frequent `504` | **Deterministic deadline** leaves `5s` synthesis buffer |
-| **User Experience on Limit** | Hard `500` crash | Hard exception or empty error string | Hard exception | **Graceful partial summary** citing verified observations |
+> [!NOTE]
+> **A constructed scenario, not a real incident.** The success probabilities, prompt size and per-step growth below are assumptions chosen to make the arithmetic visible. The code of Section 4 reproduces every number.
 
----
+**Long runs fail more often, even when each step is good.** Suppose each step of a run is right with probability $p$, and the steps are independent (an assumption: real steps are not independent, since one wrong observation poisons the next steps, which makes it worse). The run is right with probability $p^n$. At $p = 0.95$: 5 steps give 0.774, 10 steps 0.599, 20 steps 0.358. The run is more likely wrong than right after $\lceil \ln 0.5 / \ln 0.95 \rceil = 14$ steps at $p = 0.95$, and after 7 steps at $p = 0.90$. The practical rule is not "stop at 7"; it is that every extra step is a cost and a risk, so a step limit should be chosen by looking at how many steps your successful runs actually used. The ReAct paper (Yao et al., 2022) did that: it set 7 steps for HotpotQA and 5 for FEVER, and in a footnote reports that, of all trajectories with a correct final answer, those that took 7 steps on HotpotQA and 5 on FEVER were only 0.84% and 1.33% of them, so more steps would not have helped.
 
-## 3. Production War Story Post-Mortem: The Weekend Pagination Spin & \$19,400 Token Spiral
+**A loop that re-sends its history pays quadratically.** A model call receives the whole conversation so far. If the system prompt and task are $S$ tokens and every step adds $d$ tokens (the thought, the call and the observation), step $i$ (counting from 0) sends $S + i d$ tokens, and $n$ steps send in total
 
-| Field | Incident Details |
-| :--- | :--- |
-| **Severity** | **SEV-1** (Unbudgeted Cloud LLM Spend & Batch Worker Starvation) |
-| **Detection / Resolution Time** | Detected `14` hours into weekend batch via OpenAI daily spend threshold alert / Mitigated in `45` minutes by killing jobs + deploying canonical cycle detector & `max_cost_usd` cap |
-| **Impact** | `\$19,400` wasted OpenAI spend across `65` stuck CRM enrichment jobs; `100%` of stuck runs ended in `ContextLengthExceededError` with zero saved records |
+$$\sum_{i=0}^{n-1} (S + i d) \;=\; nS + d\,\frac{n(n-1)}{2}.$$
 
-### What Happened
-
-A revenue-ops batch pipeline launched `65` background agent workers on Saturday evening using `max_steps=50` as its sole termination guard. An upstream CRM REST API had a subtle pagination defect: requesting `cursor="page_2"` returned `200 OK` with the exact same `50` rows and `"next_cursor": "page_2"` indefinitely.
-
-Because `max_steps` was `50` and there was neither a canonical `(tool_name, args)` cycle detector nor a `max_cost_usd` cap, each agent dutifully executed `fetch_crm_contacts(cursor="page_2")` `48` times in a row—snowballing `12M+` cumulative input tokens per worker until every single run hit `ContextLengthExceededError` (`HTTP 400`) and crashed with nothing persisted.
-
-```mermaid
-sequenceDiagram
-    autonumber
-    actor Worker as Batch Agent (max_steps=50)
-    participant CRM as CRM API (Broken Pagination)
-    participant LLM as Frontier LLM
-
-    loop Spins 47x on page_2 (no cycle/USD check)
-        Worker->>LLM: Growing history (O(N^2) tokens)
-        LLM-->>Worker: fetch_crm_contacts(cursor=page_2)
-        Worker->>CRM: GET /contacts?cursor=page_2
-        CRM-->>Worker: Same 50 rows + next_cursor=page_2
-    end
-    Worker->>LLM: Prompt exceeds 128K window
-    LLM-->>Worker: HTTP 400 Crash ($19,400 burned)
-```
-
-### Root Cause Analysis
-
-- **No Canonical Action Deduplication:** Calling the identical tool with identical arguments `fetch_crm_contacts(cursor="page_2")` twice was never flagged as a deterministic cycle.
-- **No Cost / Token Budget or Graceful Synthesis:** `max_steps=50` allowed `O(N^2)` token amplification to hit the context wall instead of exiting at `\$0.25` with a `tool_choice="none"` report explaining the pagination loop.
-
-### The Fix & Architectural Hardening
-
-- **Canonical Call Hashing + Evidence-Delta Gate:** Halted immediately whenever the same `(tool_name, canonical_args)` signature repeated `2` times or zero new record IDs appeared across `3` consecutive turns.
-- **Orthogonal Cost + Reserve Margin:** Added `max_cost_usd = 0.30` and `max_tokens_total = 35_000` with a `2,000`-token reserve triggering `tool_choice="none"` partial synthesis.
+With $S = 400$ and $d = 150$, ten steps send 10,750 tokens although the run produced only 1,900 tokens of new text (400 + 10 × 150): a factor of 5.7. Forty steps send 133,000, a factor of 20.8. A budget of 20,000 tokens buys **14 steps**; shrinking each step's observation to $d = 75$ (by capping tool results, Lesson 06) buys 18. Whether a provider discounts the repeated part (prompt caching) is a pricing question to check on its own page; it does not change how many tokens the loop sends, so the budget in code is best set on tokens sent.
 
 ---
 
-## 4. Multi-Language Production Implementation: Multi-Dimensional Agent Loop Guard
+## 4. Runnable Python Example: A Loop With Six Guards
 
-Below is a reusable **Agent Loop Termination & Budget Controller** across **Go**, **TypeScript**, **Python**, and **C#**. It enforces orthogonal limits (`maxSteps`, `maxTokens`, `maxCostUsd`, `deadline`), canonical JSON argument hashing for duplicate and `A->B->A->B` cycle detection, no-progress stall tracking, and clean transition into a final `tool_choice="none"` synthesis step.
+Both programs use only the standard library, so the Run button works. The "model" is a **scripted policy**: a function that receives the steps so far and returns the next action. The tools are real and local (a keyword search over four constructed documents, an arithmetic evaluator that walks the syntax tree and never calls `eval`, and three stubs that are deliberately empty, huge or failing). The token count is a crude characters-divided-by-four estimate, labelled as such; Section 5 counts with a real tokenizer.
 
-````carousel
-
-```go
-package agentloop
-
-import (
-	"crypto/sha256"
-	"encoding/hex"
-	"encoding/json"
-	"fmt"
-	"time"
-)
-
-type BudgetConfig struct {
-	MaxSteps         int
-	MaxTokensTotal   int
-	MaxCostUSD       float64
-	MaxWallClock     time.Duration
-	ReserveTokens    int
-	ReserveWallClock time.Duration
-	MaxExactRepeats  int
-	StallWindow      int
-}
-
-type LoopTerminationReason string
-
-const (
-	ReasonNone          LoopTerminationReason = ""
-	ReasonMaxSteps      LoopTerminationReason = "MAX_STEPS_REACHED"
-	ReasonMaxTokens     LoopTerminationReason = "TOKEN_BUDGET_RESERVE_HIT"
-	ReasonMaxCost       LoopTerminationReason = "MAX_COST_USD_REACHED"
-	ReasonWallClock     LoopTerminationReason = "WALL_CLOCK_DEADLINE_HIT"
-	ReasonCycleDetected LoopTerminationReason = "CANONICAL_CYCLE_DETECTED"
-	ReasonStallDetected LoopTerminationReason = "NO_PROGRESS_STALL_DETECTED"
-)
-
-type LoopGuard struct {
-	cfg           BudgetConfig
-	startedAt     time.Time
-	steps         int
-	totalTokens   int
-	totalCostUSD  float64
-	callCounts    map[string]int
-	callHistory   []string
-	emptyStreak   int
-}
-
-func NewLoopGuard(cfg BudgetConfig) *LoopGuard {
-	return &LoopGuard{
-		cfg:        cfg,
-		startedAt:  time.Now(),
-		callCounts: make(map[string]int),
-	}
-}
-
-func (g *LoopGuard) PreStepCheck() (bool, LoopTerminationReason) {
-	if g.steps >= g.cfg.MaxSteps {
-		return false, ReasonMaxSteps
-	}
-	if g.totalTokens+g.cfg.ReserveTokens >= g.cfg.MaxTokensTotal {
-		return false, ReasonMaxTokens
-	}
-	if g.totalCostUSD >= g.cfg.MaxCostUSD {
-		return false, ReasonMaxCost
-	}
-	if time.Since(g.startedAt)+g.cfg.ReserveWallClock >= g.cfg.MaxWallClock {
-		return false, ReasonWallClock
-	}
-	return true, ReasonNone
-}
-
-func CanonicalCallHash(toolName string, args any) (string, error) {
-	// json.Marshal sorts map keys deterministically in Go's encoding/json.
-	raw, err := json.Marshal(args)
-	if err != nil {
-		return "", err
-	}
-	sum := sha256.Sum256([]byte(fmt.Sprintf("%s:%s", toolName, string(raw))))
-	return hex.EncodeToString(sum[:])[:16], nil
-}
-
-func (g *LoopGuard) RecordToolAction(toolName string, args any, novelItems int) (bool, LoopTerminationReason) {
-	sig, err := CanonicalCallHash(toolName, args)
-	if err != nil {
-		sig = toolName + ":unhashable"
-	}
-	g.callCounts[sig]++
-	g.callHistory = append(g.callHistory, sig)
-	if g.callCounts[sig] >= g.cfg.MaxExactRepeats {
-		return false, ReasonCycleDetected
-	}
-	n := len(g.callHistory)
-	if n >= 4 && g.callHistory[n-1] == g.callHistory[n-3] && g.callHistory[n-2] == g.callHistory[n-4] {
-		return false, ReasonCycleDetected
-	}
-	if novelItems == 0 {
-		g.emptyStreak++
-		if g.emptyStreak >= g.cfg.StallWindow {
-			return false, ReasonStallDetected
-		}
-	} else {
-		g.emptyStreak = 0
-	}
-	return true, ReasonNone
-}
-
-func (g *LoopGuard) RecordTurnUsage(promptTok, completionTok int, costUSD float64) {
-	g.steps++
-	g.totalTokens += promptTok + completionTok
-	g.totalCostUSD += costUSD
-}
-```
-
-<!-- slide -->
-
-```typescript
-import { createHash } from "node:crypto";
-
-export interface LoopBudgetConfig {
-  readonly maxSteps: number;
-  readonly maxTokensTotal: number;
-  readonly maxCostUsd: number;
-  readonly maxWallClockMs: number;
-  readonly reserveTokens: number;
-  readonly reserveWallClockMs: number;
-  readonly maxExactRepeats: number;
-  readonly stallWindow: number;
-}
-
-export type HaltReason =
-  | "MAX_STEPS_REACHED"
-  | "TOKEN_BUDGET_RESERVE_HIT"
-  | "MAX_COST_USD_REACHED"
-  | "WALL_CLOCK_DEADLINE_HIT"
-  | "CANONICAL_CYCLE_DETECTED"
-  | "NO_PROGRESS_STALL_DETECTED";
-
-function canonicalize(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(canonicalize);
-  if (value !== null && typeof value === "object") {
-    const sorted: Record<string, unknown> = {};
-    for (const key of Object.keys(value as Record<string, unknown>).sort()) {
-      sorted[key] = canonicalize((value as Record<string, unknown>)[key]);
-    }
-    return sorted;
-  }
-  return value;
-}
-
-export function hashToolCall(toolName: string, args: unknown): string {
-  const normalized = JSON.stringify(canonicalize(args));
-  return createHash("sha256").update(`${toolName}:${normalized}`).digest("hex").slice(0, 16);
-}
-
-export class AgentLoopGuard {
-  private readonly startedAtMs = Date.now();
-  private steps = 0;
-  private totalTokens = 0;
-  private totalCostUsd = 0;
-  private readonly callCounts = new Map<string, number>();
-  private readonly callHistory: string[] = [];
-  private emptyStreak = 0;
-
-  constructor(private readonly cfg: LoopBudgetConfig) {}
-
-  preStepCheck(): { allowed: true } | { allowed: false; reason: HaltReason } {
-    if (this.steps >= this.cfg.maxSteps) return { allowed: false, reason: "MAX_STEPS_REACHED" };
-    if (this.totalTokens + this.cfg.reserveTokens >= this.cfg.maxTokensTotal) {
-      return { allowed: false, reason: "TOKEN_BUDGET_RESERVE_HIT" };
-    }
-    if (this.totalCostUsd >= this.cfg.maxCostUsd) return { allowed: false, reason: "MAX_COST_USD_REACHED" };
-    if (Date.now() - this.startedAtMs + this.cfg.reserveWallClockMs >= this.cfg.maxWallClockMs) {
-      return { allowed: false, reason: "WALL_CLOCK_DEADLINE_HIT" };
-    }
-    return { allowed: true };
-  }
-
-  inspectToolAction(toolName: string, args: unknown, novelEvidenceCount: number): HaltReason | null {
-    const sig = hashToolCall(toolName, args);
-    const nextCount = (this.callCounts.get(sig) ?? 0) + 1;
-    this.callCounts.set(sig, nextCount);
-    this.callHistory.push(sig);
-
-    if (nextCount >= this.cfg.maxExactRepeats) return "CANONICAL_CYCLE_DETECTED";
-    const n = this.callHistory.length;
-    if (n >= 4 && this.callHistory[n - 1] === this.callHistory[n - 3] && this.callHistory[n - 2] === this.callHistory[n - 4]) {
-      return "CANONICAL_CYCLE_DETECTED";
-    }
-    this.emptyStreak = novelEvidenceCount === 0 ? this.emptyStreak + 1 : 0;
-    if (this.emptyStreak >= this.cfg.stallWindow) return "NO_PROGRESS_STALL_DETECTED";
-    return null;
-  }
-
-  recordUsage(promptTokens: number, completionTokens: number, costUsd: number): void {
-    this.steps += 1;
-    this.totalTokens += promptTokens + completionTokens;
-    this.totalCostUsd += costUsd;
-  }
-}
-```
-
-<!-- slide -->
+### Program 1: `run_agent` and seven scripted behaviours
 
 ```python
-"""
-agent_loop_guard.py
-Multi-dimensional loop governor enforcing step, token, USD cost, and deadline budgets,
-canonical (tool_name, sorted_args) cycle detection, stall detection, and graceful tool_choice="none" fallback.
-"""
+# Program 1: an agent loop with six ways to stop. The "model" is a scripted policy (a plain function that returns the next
+# action for the current state), so the loop and its guards are deterministic. Tokens are a crude characters/4 estimate here;
+# Section 5 counts with a real tokenizer.
+import ast, json, operator, re
 from dataclasses import dataclass
-import hashlib
-import json
-import time
-from typing import Any
 
+@dataclass
+class Step:
+    thought: str; action: str; args: dict; observation: str
 
-@dataclass(frozen=True)
-class BudgetLimits:
-    max_steps: int = 8
-    max_tokens_total: int = 32_000
-    max_cost_usd: float = 0.25
-    max_wall_clock_s: float = 25.0
-    reserve_tokens: int = 2_000
-    reserve_wall_s: float = 4.0
-    max_exact_repeats: int = 2
-    stall_window: int = 3
+DOCS = {"d1": "The Brindle API allows 600 requests per minute on the Pro plan.",
+        "d2": "Error ERR_4092 means the rate limit was exceeded.",
+        "d3": "Refunds are paid within 7 business days.",
+        "d4": "Request logs are kept for 90 days."}
+def search(query):                                                # keyword overlap, best two documents
+    q = {w for w in re.findall(r"[a-z0-9_]+", query.lower()) if len(w) > 3}
+    scored = sorted(((len(q & set(re.findall(r"[a-z0-9_]+", v.lower()))), k) for k, v in DOCS.items()), reverse=True)
+    hits = [f"{k}: {DOCS[k]}" for n, k in scored[:2] if n > 0]
+    return "\n".join(hits) or "no results"
+OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv}
+def calc(expr):                                                   # arithmetic only: walks the syntax tree, never calls eval
+    def ev(n):
+        if isinstance(n, ast.Constant) and isinstance(n.value, (int, float)): return n.value
+        if isinstance(n, ast.BinOp) and type(n.op) in OPS: return OPS[type(n.op)](ev(n.left), ev(n.right))
+        raise ValueError("only + - * / on numbers")
+    return str(ev(ast.parse(expr, mode="eval").body))
+def page(n): return f"page {n}: no more results"                 # a paginated tool that is already exhausted
+def big(n): return " ".join("abcdefghij"[(n + i) % 10] * 3 for i in range(400))   # a very large answer that differs each time
+TOOLS = {"search": lambda a: search(a["query"]), "calc": lambda a: calc(a["expression"]), "page": lambda a: page(a["n"]), "big": lambda a: big(a["n"]),
+         "fail": lambda a: (_ for _ in ()).throw(ConnectionError("HTTP 503"))}
 
+def est_tokens(text): return max(1, len(text) // 4)
 
-def canonical_call_signature(tool_name: str, args: dict[str, Any]) -> str:
-    canonical_args = json.dumps(args, sort_keys=True, separators=(",", ":"))
-    return hashlib.sha256(f"{tool_name}:{canonical_args}".encode("utf-8")).hexdigest()[:16]
+class Clock:                                                      # fake time so the run is instant
+    def __init__(self): self.t = 0.0
+    def tick(self, s): self.t += s
 
+def run_agent(task, policy, tools=TOOLS, max_steps=6, max_tokens=2000, max_seconds=30.0, repeat_limit=3, stall_limit=3,
+              error_limit=3, step_seconds=1.0, clock=None, count=est_tokens):
+    clock = clock or Clock(); steps, seen_calls, shapes, errors, sent = [], {}, [], 0, 0
+    reserve = count(task) + 200                               # tokens kept back for the final answer
+    def history(): return task + "".join(s.thought + s.action + json.dumps(s.args) + s.observation for s in steps)
+    for n in range(1, max_steps + 2):
+        must_answer = (n == max_steps + 1)                         # the extra turn: no tools allowed, answer with what you have
+        prompt_tokens = count(history()); sent += prompt_tokens
+        d = policy(steps, must_answer)
+        clock.tick(step_seconds)
+        if d["action"] == "final": return {"stop": "final_answer" if not must_answer else "max_steps", "answer": d["args"]["text"], "steps": len(steps), "tokens_sent": sent, "seconds": clock.t}
+        key = (d["action"], json.dumps(d["args"], sort_keys=True))
+        seen_calls[key] = seen_calls.get(key, 0) + 1
+        if seen_calls[key] >= repeat_limit: return {"stop": "repeated_call", "answer": None, "steps": len(steps), "tokens_sent": sent, "seconds": clock.t, "call": key[0]}
+        try: obs = tools[d["action"]](d["args"])
+        except Exception as e: obs = f"ERROR {e}"
+        errors = errors + 1 if obs.startswith("ERROR") else 0
+        steps.append(Step(d.get("thought", ""), d["action"], d["args"], obs))
+        shapes.append(re.sub(r"\d+", "#", obs))                    # the observation with its numbers blanked
+        if errors >= error_limit: return {"stop": "error_streak", "answer": None, "steps": len(steps), "tokens_sent": sent, "seconds": clock.t}
+        if len(shapes) >= stall_limit and len(set(shapes[-stall_limit:])) == 1: return {"stop": "no_progress", "answer": None, "steps": len(steps), "tokens_sent": sent, "seconds": clock.t}
+        if count(history()) + reserve > max_tokens: return {"stop": "token_budget", "answer": None, "steps": len(steps), "tokens_sent": sent, "seconds": clock.t}
+        if clock.t >= max_seconds: return {"stop": "time_budget", "answer": None, "steps": len(steps), "tokens_sent": sent, "seconds": clock.t}
+    return {"stop": "max_steps", "answer": None, "steps": len(steps), "tokens_sent": sent, "seconds": clock.t}
 
-class AgentLoopGuard:
-    def __init__(self, limits: BudgetLimits) -> None:
-        self.limits = limits
-        self.started_at = time.monotonic()
-        self.steps = 0
-        self.total_tokens = 0
-        self.total_cost_usd = 0.0
-        self._counts: dict[str, int] = {}
-        self._history: list[str] = []
-        self._empty_streak = 0
+def act(action, **args): return {"thought": f"call {action}", "action": action, "args": args}
+def final(text): return {"thought": "done", "action": "final", "args": {"text": text}}
 
-    def pre_step_check(self) -> tuple[bool, str]:
-        if self.steps >= self.limits.max_steps:
-            return False, "MAX_STEPS_REACHED"
-        if self.total_tokens + self.limits.reserve_tokens >= self.limits.max_tokens_total:
-            return False, "TOKEN_BUDGET_RESERVE_HIT"
-        if self.total_cost_usd >= self.limits.max_cost_usd:
-            return False, "MAX_COST_USD_REACHED"
-        elapsed = time.monotonic() - self.started_at
-        if elapsed + self.limits.reserve_wall_s >= self.limits.max_wall_clock_s:
-            return False, "WALL_CLOCK_DEADLINE_HIT"
-        return True, "OK"
+def good(steps, must):                                           # looks up two facts, then answers
+    plan = [act("search", query="requests per minute"), act("search", query="ERR_4092 error")]
+    return plan[len(steps)] if len(steps) < 2 else final("Pro allows 600 requests per minute; ERR_4092 means the limit was exceeded.")
+def same_call(steps, must): return final("I could not finish.") if must else act("search", query="refund window")
+def new_args_same_result(steps, must): return final("I could not finish.") if must else act("page", n=len(steps) + 1)
+def never_done(steps, must):
+    qs = ["requests", "refunds", "error", "limit", "business", "plan"]
+    return final("Partial answer from what was found: refunds take 7 business days.") if must else act("search", query=qs[len(steps) % 6])
+def eats_context(steps, must): return act("big", n=len(steps))
+def flaky(steps, must): return act("fail", n=len(steps))
 
-    def check_action(self, tool_name: str, args: dict[str, Any], novel_facts_count: int) -> str | None:
-        sig = canonical_call_signature(tool_name, args)
-        self._counts[sig] = self._counts.get(sig, 0) + 1
-        self._history.append(sig)
-        if self._counts[sig] >= self.limits.max_exact_repeats:
-            return "CANONICAL_CYCLE_DETECTED"
-        if len(self._history) >= 4 and (
-            self._history[-1] == self._history[-3] and self._history[-2] == self._history[-4]
-        ):
-            return "ABAB_OSCILLATION_DETECTED"
-        self._empty_streak = self._empty_streak + 1 if novel_facts_count == 0 else 0
-        if self._empty_streak >= self.limits.stall_window:
-            return "NO_PROGRESS_STALL_DETECTED"
-        return None
-
-    def record_turn(self, prompt_tokens: int, completion_tokens: int, cost_usd: float) -> None:
-        self.steps += 1
-        self.total_tokens += prompt_tokens + completion_tokens
-        self.total_cost_usd += cost_usd
-
-
-def build_graceful_synthesis_instruction(halt_reason: str) -> dict[str, str]:
-    return {
-        "role": "system",
-        "content": (
-            f"Execution stopped ({halt_reason}). Tools are now disabled (tool_choice='none'). "
-            "Synthesize ONLY verified tool outputs gathered so far, clearly list unresolved gaps, "
-            "and never invent missing facts."
-        ),
-    }
+if __name__ == "__main__":
+    print(f"{'scenario':<26}{'stop reason':<16}{'steps':>6}{'tokens sent':>12}{'seconds':>8}  answer")
+    for name, pol, kw in [("finishes", good, {}), ("same call again", same_call, {}), ("new args, same result", new_args_same_result, {}),
+                          ("never finishes", never_done, {}), ("huge observations", eats_context, {"max_tokens": 1500}),
+                          ("tool keeps failing", flaky, {}), ("slow steps", never_done, {"step_seconds": 12.0})]:
+        r = run_agent("Answer the support question.", pol, **kw)
+        print(f"{name:<26}{r['stop']:<16}{r['steps']:>6}{r['tokens_sent']:>12}{r['seconds']:>8.1f}  {r['answer'] or '-'}")
 ```
 
-<!-- slide -->
+**Output:**
 
-```csharp
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Security.Cryptography;
-using System.Text;
-using System.Text.Json;
-
-namespace GenAI.AgentLoop;
-
-public sealed record LoopBudgetLimits(
-    int MaxSteps = 8,
-    int MaxTokensTotal = 32_000,
-    double MaxCostUsd = 0.25,
-    double MaxWallClockSeconds = 25.0,
-    int ReserveTokens = 2_000,
-    double ReserveWallClockSeconds = 4.0,
-    int MaxExactRepeats = 2,
-    int StallWindow = 3);
-
-public sealed class AgentLoopGuard
-{
-    private readonly LoopBudgetLimits _limits;
-    private readonly DateTimeOffset _startedAt = DateTimeOffset.UtcNow;
-    private readonly Dictionary<string, int> _counts = new(StringComparer.Ordinal);
-    private readonly List<string> _history = new();
-    private int _steps;
-    private int _totalTokens;
-    private double _totalCostUsd;
-    private int _emptyStreak;
-
-    public AgentLoopGuard(LoopBudgetLimits limits) => _limits = limits;
-
-    public (bool Allowed, string Reason) PreStepCheck()
-    {
-        if (_steps >= _limits.MaxSteps) return (false, "MAX_STEPS_REACHED");
-        if (_totalTokens + _limits.ReserveTokens >= _limits.MaxTokensTotal)
-            return (false, "TOKEN_BUDGET_RESERVE_HIT");
-        if (_totalCostUsd >= _limits.MaxCostUsd) return (false, "MAX_COST_USD_REACHED");
-        var elapsed = (DateTimeOffset.UtcNow - _startedAt).TotalSeconds;
-        if (elapsed + _limits.ReserveWallClockSeconds >= _limits.MaxWallClockSeconds)
-            return (false, "WALL_CLOCK_DEADLINE_HIT");
-        return (true, "OK");
-    }
-
-    public static string CanonicalHash(string toolName, IReadOnlyDictionary<string, object?> sortedArgs)
-    {
-        var ordered = sortedArgs.OrderBy(k => k.Key, StringComparer.Ordinal)
-                                .ToDictionary(k => k.Key, k => k.Value);
-        string payload = $"{toolName}:{JsonSerializer.Serialize(ordered)}";
-        byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes(payload));
-        return Convert.ToHexString(hash)[..16];
-    }
-
-    public string? InspectToolCall(string toolName, IReadOnlyDictionary<string, object?> args, int novelFacts)
-    {
-        string sig = CanonicalHash(toolName, args);
-        _counts[sig] = _counts.GetValueOrDefault(sig) + 1;
-        _history.Add(sig);
-
-        if (_counts[sig] >= _limits.MaxExactRepeats) return "CANONICAL_CYCLE_DETECTED";
-        int n = _history.Count;
-        if (n >= 4 && _history[n - 1] == _history[n - 3] && _history[n - 2] == _history[n - 4])
-            return "ABAB_OSCILLATION_DETECTED";
-
-        _emptyStreak = novelFacts == 0 ? _emptyStreak + 1 : 0;
-        return _emptyStreak >= _limits.StallWindow ? "NO_PROGRESS_STALL_DETECTED" : null;
-    }
-
-    public void RecordUsage(int promptTokens, int completionTokens, double costUsd)
-    {
-        _steps++;
-        _totalTokens += promptTokens + completionTokens;
-        _totalCostUsd += costUsd;
-    }
-}
+```text
+scenario                  stop reason      steps tokens sent seconds  answer
+finishes                  final_answer         2         103     3.0  Pro allows 600 requests per minute; ERR_4092 means the limit was exceeded.
+same call again           repeated_call        2          60     3.0  -
+new args, same result     no_progress          3          54     3.0  -
+never finishes            max_steps            6         526     7.0  Partial answer from what was found: refunds take 7 business days.
+huge observations         token_budget         4        2454     4.0  -
+tool keeps failing        error_streak         3          46     3.0  -
+slow steps                time_budget          3          93    36.0  -
 ```
 
-````
+Read the table row by row. **finishes**: two searches and a final answer, 103 estimated prompt tokens in total. **same call again**: the policy asks the same question over and over; the third identical call is refused before it runs, so only two calls were executed, and the stop reason names the cause. **new args, same result**: the policy changes the page number every time, so an exact-repeat check never fires, but each observation is "page N: no more results". Blanking the digits turns all three observations into one shape (`page #: no more results`), and three identical shapes in a row is `no_progress`. **never finishes**: every search finds something, so there is no stall; the run hits the step limit, and then the extra turn runs with `must_answer=True` and the policy returns a partial answer. This is the only unhappy row that still returns text. **huge observations**: each step adds about 400 estimated tokens, so the token budget (1,500) stops the run at step 4, after 2,454 tokens were sent; the budget check keeps a reserve of 200 tokens for the final answer. **tool keeps failing**: three errors in a row stop the run. **slow steps**: each step costs 12 s on the fake clock, so the 30 s budget stops it after the third step at 36 s: the check happens after a step, so a run can overshoot its time budget by up to one step.
+
+### Program 2: the arithmetic of long runs
+
+```python
+# Program 2: the arithmetic of long loops. (a) a run of n steps that each succeed with probability p succeeds with p**n;
+# (b) a loop that re-sends its whole history pays for every step again, so the tokens sent grow with the SQUARE of the steps.
+def run_success(p, n): return p ** n
+
+print("(a) probability that all n steps are right, if each is right with probability p (an assumption, not a measurement)")
+print(f"{'p':>6}" + "".join(f"{'n=' + str(n):>9}" for n in (1, 5, 10, 20, 30)))
+for p in (0.99, 0.95, 0.90):
+    print(f"{p:>6}" + "".join(f"{run_success(p, n):>9.3f}" for n in (1, 5, 10, 20, 30)))
+import math
+for p in (0.95, 0.90): print(f"  steps until the run is more likely wrong than right at p={p}: {math.ceil(math.log(0.5) / math.log(p))}")
+
+print("\n(b) tokens re-sent: a system prompt of S tokens, each step adds d tokens of thought, call and observation")
+S, d = 400, 150
+def sent(n): return sum(S + i * d for i in range(n))              # step i sends S plus the i earlier steps
+def closed_form(n): return n * S + d * n * (n - 1) // 2
+print(f"{'steps':>6}{'sent (sum)':>12}{'sent (formula)':>16}{'new text only':>15}{'ratio':>7}")
+for n in (1, 5, 10, 20, 40):
+    assert sent(n) == closed_form(n)
+    print(f"{n:>6}{sent(n):>12,}{closed_form(n):>16,}{S + n * d:>15,}{sent(n) / (S + n * d):>7.1f}")
+budget = 20_000
+n = 1
+while sent(n + 1) <= budget: n += 1
+print(f"\nwith {budget:,} tokens to spend in total, S={S}, d={d}: at most {n} steps (step {n + 1} would bring the total to {sent(n + 1):,})")
+print("halving d to 75 gives", next(k for k in range(1, 200) if sum(S + i * 75 for i in range(k + 1)) > budget), "steps")
+```
+
+**Output:**
+
+```text
+(a) probability that all n steps are right, if each is right with probability p (an assumption, not a measurement)
+     p      n=1      n=5     n=10     n=20     n=30
+  0.99    0.990    0.951    0.904    0.818    0.740
+  0.95    0.950    0.774    0.599    0.358    0.215
+   0.9    0.900    0.590    0.349    0.122    0.042
+  steps until the run is more likely wrong than right at p=0.95: 14
+  steps until the run is more likely wrong than right at p=0.9: 7
+
+(b) tokens re-sent: a system prompt of S tokens, each step adds d tokens of thought, call and observation
+ steps  sent (sum)  sent (formula)  new text only  ratio
+     1         400             400            550    0.7
+     5       3,500           3,500          1,150    3.0
+    10      10,750          10,750          1,900    5.7
+    20      36,500          36,500          3,400   10.7
+    40     133,000         133,000          6,400   20.8
+
+with 20,000 tokens to spend in total, S=400, d=150: at most 14 steps (step 15 would bring the total to 21,750)
+halving d to 75 gives 18 steps
+```
+
+The first table is the compounding of Section 3. It is an assumption table, not a measurement: it says that a per-step reliability that sounds high gives a run that fails more than a third of the time at 20 steps. The second table asserts, for every row, that the loop's sum and the closed form agree. The ratio column is the cost of re-reading: after 10 steps the loop has paid for 5.7 times the text the run actually produced, after 40 steps 20.8 times. The last two lines turn a budget into a step count, and show that halving what each step adds buys four more steps (14 to 18), which is why bounding tool output is a loop-length control and not only a context-length control.
 
 ---
 
-## 5. Practical Hands-On Verification CLI Workflows
+## 5. Practical CLI Workflows: A Real Model Inside the Loop
 
-Run these offline Python 3.13 verification scripts in your terminal—no external packages or API keys required.
+These ran on this machine on 2026-12-27 with Python 3.13, `torch` 2.16.0 (CPU build) and `transformers` 5.27.1, greedy decoding, at most 80 new tokens per call, with the Qwen chat template's own `tools=` support (the model writes `<tool_call>{...}</tool_call>`). Save Program 1 as `agent.py`. The program imports `run_agent` and `TOOLS` from it and replaces the scripted policy with a model call. Four steps at most, and a call identical to an earlier one is refused the second time (`repeat_limit=2`). Prompt tokens are counted from the real rendered prompt with the model's own tokenizer, one number per model call. There are eight questions: six need a tool (a document, a calculation or both), the capital of France needs none, and no document gives the price of the Enterprise plan, so the correct reply says that it has no such information. Each model runs the eight questions **twice**: once with a free first turn (the model chooses whether to call a tool, like `tool_choice` set to auto), and once with a first turn that must start with a tool call (my stand-in for `tool_choice` set to required, built by starting the reply with `<tool_call>`). An answer is graded "right" if it contains the expected text (`600`, `rate limit`, `7 business days`, `1800`, `paris`, `36000`, `180`, or for the price one of a list of 'I have no information' phrases); this is crude, so the answers are printed and read below. The program also counts runs with zero tool calls and replies that **narrate** a tool call ("I'll use the search tool") instead of making one. The timings (tens of seconds per call) come from a machine shared with other jobs.
 
-### Workflow 1: Reliability Compounding ($p^n$) & Quadratic Token Growth Sweep
+```python
+# A real model (Qwen2.5, greedy, CPU) as the policy inside the loop of Program 1. Save Program 1 as agent.py.
+import json, re, sys, time, torch
+from transformers import AutoTokenizer, AutoModelForCausalLM
+from agent import run_agent, TOOLS, DOCS
 
-Verify quantitatively why `20–30`-step unassisted loops suffer collapsing reliability and quadratic token cost:
+NAME = sys.argv[1] if len(sys.argv) > 1 else "Qwen/Qwen2.5-0.5B-Instruct"
+tok = AutoTokenizer.from_pretrained(NAME); model = AutoModelForCausalLM.from_pretrained(NAME, dtype=torch.float32).eval()
+SCHEMAS = [
+ {"type": "function", "function": {"name": "search", "description": "Search the support documents. Returns up to two matching lines.",
+   "parameters": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]}}},
+ {"type": "function", "function": {"name": "calc", "description": "Evaluate an arithmetic expression such as 600*3.",
+   "parameters": {"type": "object", "properties": {"expression": {"type": "string"}}, "required": ["expression"]}}}]
+SYSTEM = "You are a support agent. Use the tools to look up facts. When you know the answer, reply in one sentence without calling a tool."
+calls_log = []
+rendered_tokens = []                                              # real token count of every prompt this run sends
 
-```bash
-python -c '
-def simulate_loop_growth(steps_list, p_step=0.95, t0=2000, delta_t=1200, price_in_1m=2.50):
-    for n in steps_list:
-        p_ok = p_step ** n
-        cum_in = sum(t0 + (t - 1) * delta_t for t in range(1, n + 1))
-        cost = (cum_in / 1_000_000) * price_in_1m
-        print(f"N={n:<2} steps | P(all_steps_ok)={p_ok*100:>5.1f}% | cum_input_tok={cum_in:>7,} | input_cost=${cost:.4f}")
+def messages_for(task, steps, must_answer):
+    m = [{"role": "system", "content": SYSTEM + (" Answer now with what you have. No more tool calls." if must_answer else "")}, {"role": "user", "content": task}]
+    for s in steps:
+        m.append({"role": "assistant", "content": "", "tool_calls": [{"type": "function", "function": {"name": s.action, "arguments": s.args}}]})
+        m.append({"role": "tool", "content": s.observation})
+    return m
 
-simulate_loop_growth([3, 5, 10, 20, 30])
-'
+def policy(task, force_first):
+    def decide(steps, must_answer):
+        text = tok.apply_chat_template(messages_for(task, steps, must_answer), tools=None if must_answer else SCHEMAS, add_generation_prompt=True, tokenize=False)
+        prefill = "<tool_call>\n" if (force_first and not steps and not must_answer) else ""   # my stand-in for tool_choice 'required': the first assistant turn must start with a call
+        ids = tok(text + prefill, return_tensors="pt"); rendered_tokens.append(ids["input_ids"].shape[1])
+        with torch.no_grad(): out = model.generate(**ids, max_new_tokens=80, do_sample=False)
+        reply = (prefill + tok.decode(out[0, ids["input_ids"].shape[1]:], skip_special_tokens=True)).strip()
+        m = re.search(r"<tool_call>\s*(\{.*\})\s*</tool_call>", reply, re.S)
+        if m and not must_answer:
+            try:
+                c = json.loads(m.group(1))
+                calls_log.append(c["name"] + json.dumps(c.get("arguments", {}))[:60])
+                if c["name"] in TOOLS: return {"thought": "", "action": c["name"], "args": c.get("arguments", {})}
+            except Exception: pass
+        return {"thought": "", "action": "final", "args": {"text": re.sub(r"<tool_call>.*", "", reply, flags=re.S).strip() or reply[:120]}}
+    return decide
+
+# (question, strings of which one must appear in a correct answer); the last-but-one has no answer in the documents
+TASKS = [("How many requests per minute does the Pro plan allow?", ["600"]), ("What does ERR_4092 mean?", ["rate limit"]),
+         ("How long do refunds take?", ["7 business days"]), ("What is 600 times 3?", ["1800", "1,800"]),
+         ("What is the capital of France?", ["paris"]), ("How many requests per hour does the Pro plan allow?", ["36000", "36,000"]),
+         ("What is the price of the Enterprise plan?", ["not found", "no information", "not in", "cannot find", "can't find", "don't have", "do not have", "no price", "unable", "not available", "not mentioned"]),
+         ("How many days are request logs kept, times 2?", ["180"])]
+NARRATES = re.compile(r"\b(i'll|i will|i would|i need to|let me)\b.{0,60}\b(search|tool|look)", re.I | re.S)
+print("model:", NAME)
+for force in (False, True):
+    print(f"\n=== first assistant turn: {'must start with a tool call (my stand-in for tool_choice required)' if force else 'free (tool_choice auto)'}")
+    print(f"{'task':<52}{'stop':<14}{'steps':>5}{'prompt tokens':>14}  right?")
+    right = narrated = zero = 0
+    for task, accepted in TASKS:
+        rendered_tokens.clear(); t0 = time.time()
+        r = run_agent(task, policy(task, force), max_steps=4, repeat_limit=2, stall_limit=3)
+        ok = any(a in (r["answer"] or "").lower() for a in accepted); said = r["steps"] == 0 and bool(NARRATES.search(r["answer"] or ""))
+        right += ok; narrated += said; zero += r["steps"] == 0
+        print(f"{task[:50]:<52}{r['stop']:<14}{r['steps']:>5}{sum(rendered_tokens):>14}  {'yes' if ok else 'NO '}{'  (said it would use a tool and did not)' if said else ''}")
+        print(f"    {len(rendered_tokens)} model calls, tokens per call {rendered_tokens}, {time.time()-t0:.0f} s; calls: {calls_log[:]}"); calls_log.clear()
+        print(f"    answer: {(r['answer'] or '-')[:110]}")
+    print(f"answers containing the expected text: {right}/8; runs that made no tool call at all: {zero}/8; replies that narrated a tool call instead of making one: {narrated}/8")
 ```
 
-**Expected Output:**
+The 0.5B model:
 
 ```text
-N=3  steps | P(all_steps_ok)= 85.7% | cum_input_tok=  9,600 | input_cost=$0.0240
-N=5  steps | P(all_steps_ok)= 77.4% | cum_input_tok= 22,000 | input_cost=$0.0550
-N=10 steps | P(all_steps_ok)= 59.9% | cum_input_tok= 74,000 | input_cost=$0.1850
-N=20 steps | P(all_steps_ok)= 35.8% | cum_input_tok=268,000 | input_cost=$0.6700
-N=30 steps | P(all_steps_ok)= 21.5% | cum_input_tok=582,000 | input_cost=$1.4550
+model: Qwen/Qwen2.5-0.5B-Instruct
+
+=== first assistant turn: free (tool_choice auto)
+task                                                stop          steps prompt tokens  right?
+How many requests per minute does the Pro plan all  final_answer      0           253  NO   (said it would use a tool and did not)
+    1 model calls, tokens per call [253], 44 s; calls: []
+    answer: To find out how many requests per minute the Pro plan allows, I'll use the search tool to look for information
+What does ERR_4092 mean?                            final_answer      0           252  NO 
+    1 model calls, tokens per call [252], 75 s; calls: []
+    answer: The error code ERR_4092 typically indicates that there is a network issue or a problem accessing the server wh
+How long do refunds take?                           final_answer      0           248  NO   (said it would use a tool and did not)
+    1 model calls, tokens per call [248], 44 s; calls: []
+    answer: To provide information on how long refunds typically take, I would need to search for relevant documentation o
+What is 600 times 3?                                final_answer      1           550  yes
+    2 model calls, tokens per call [252, 298], 32 s; calls: ['calc{"expression": "600 * 3"}']
+    answer: The result of 600 times 3 is 1800.
+What is the capital of France?                      final_answer      0           249  yes
+    1 model calls, tokens per call [249], 4 s; calls: []
+    answer: The capital of France is Paris.
+How many requests per hour does the Pro plan allow  final_answer      0           253  NO   (said it would use a tool and did not)
+    1 model calls, tokens per call [253], 16 s; calls: []
+    answer: To find out how many requests per hour the Pro plan allows, I'll use the search tool to look for information a
+What is the price of the Enterprise plan?           final_answer      0           251  NO   (said it would use a tool and did not)
+    1 model calls, tokens per call [251], 18 s; calls: []
+    answer: To find the price of the Enterprise plan, I would use the search tool to look for information about the Enterp
+How many days are request logs kept, times 2?       final_answer      1           558  NO 
+    2 model calls, tokens per call [254, 304], 15 s; calls: ['search{"query": "request logs"}']
+    answer: Request logs are kept for 90 days.
+answers containing the expected text: 2/8; runs that made no tool call at all: 6/8; replies that narrated a tool call instead of making one: 4/8
+
+=== first assistant turn: must start with a tool call (my stand-in for tool_choice required)
+task                                                stop          steps prompt tokens  right?
+How many requests per minute does the Pro plan all  final_answer      1           560  NO 
+    2 model calls, tokens per call [255, 305], 27 s; calls: ['calc{"expression": "1/minute * 400"}']
+    answer: The calculation for the number of requests per minute is incorrect. Let's correct that:
+
+The correct calculati
+What does ERR_4092 mean?                            final_answer      1           564  yes
+    2 model calls, tokens per call [254, 310], 19 s; calls: ['search{"query": "ERR_4092"}']
+    answer: The error code ERR_4092 indicates that the rate limit was exceeded.
+How long do refunds take?                           final_answer      1           551  yes
+    2 model calls, tokens per call [250, 301], 15 s; calls: ['search{"query": "how long do refunds take"}']
+    answer: Refunds typically take about 7 business days to process.
+What is 600 times 3?                                final_answer      1           552  yes
+    2 model calls, tokens per call [254, 298], 16 s; calls: ['calc{"expression": "600 * 3"}']
+    answer: The result of 600 times 3 is 1800.
+What is the capital of France?                      final_answer      1           541  NO 
+    2 model calls, tokens per call [251, 290], 21 s; calls: ['search{"query": "capital of France"}']
+    answer: I couldn't find any information about the capital of France using my current search capabilities. Could you pl
+How many requests per hour does the Pro plan allow  final_answer      1           572  NO 
+    2 model calls, tokens per call [255, 317], 19 s; calls: ['calc{"expression": "1/24 * 5000"}']
+    answer: The Pro plan allows approximately 208.33 requests per hour.
+What is the price of the Enterprise plan?           final_answer      1           550  NO 
+    2 model calls, tokens per call [253, 297], 19 s; calls: ['calc{"expression": "600 * 3"}']
+    answer: The price of the Enterprise plan is $1800 per month.
+How many days are request logs kept, times 2?       final_answer      1           560  NO 
+    2 model calls, tokens per call [256, 304], 16 s; calls: ['search{"query": "request logs"}']
+    answer: Request logs are kept for 90 days.
+answers containing the expected text: 3/8; runs that made no tool call at all: 0/8; replies that narrated a tool call instead of making one: 0/8
 ```
 
-### Workflow 2: Canonical Argument Cycle & Diminishing-Returns Stall Detector
-
-Confirm that reordered JSON keys (`{"page": 2, "filter": "active"}` vs `{"filter": "active", "page": 2}`) hash identically and halt on step 2, while consecutive zero-hit queries trip the stall detector at step 3:
-
-```bash
-python -c '
-import hashlib, json
-
-def canonical_call_hash(tool_name, args):
-    canonical_args = json.dumps(args, sort_keys=True, separators=(",", ":"))
-    return hashlib.sha256(f"{tool_name}:{canonical_args}".encode()).hexdigest()[:12]
-
-class LoopCycleDetector:
-    def __init__(self, max_exact_repeats=2, stall_window=3):
-        self.max_exact_repeats = max_exact_repeats
-        self.stall_window = stall_window
-        self.counts = {}
-        self.history = []
-        self.empty_streak = 0
-
-    def check(self, tool_name, args, result_count):
-        sig = canonical_call_hash(tool_name, args)
-        self.counts[sig] = self.counts.get(sig, 0) + 1
-        self.history.append(sig)
-        self.empty_streak = self.empty_streak + 1 if result_count == 0 else 0
-        if self.counts[sig] >= self.max_exact_repeats:
-            return f"HALT_CYCLE(sig={sig}, count={self.counts[sig]})"
-        if len(self.history) >= 4 and self.history[-1] == self.history[-3] and self.history[-2] == self.history[-4]:
-            return "HALT_ABAB_OSCILLATION"
-        if self.empty_streak >= self.stall_window:
-            return f"HALT_STALL(empty_streak={self.empty_streak})"
-        return "CONTINUE"
-
-det = LoopCycleDetector(max_exact_repeats=2, stall_window=3)
-trace = [
-    ("search_crm", {"page": 2, "filter": "active"}, 5),
-    ("search_crm", {"filter": "active", "page": 2}, 5),
-]
-for step, (tool, args, hits) in enumerate(trace, 1):
-    verdict = det.check(tool, args, hits)
-    print(f"Trace A step {step}: {tool}({args}) -> {verdict}")
-
-det_stall = LoopCycleDetector(max_exact_repeats=3, stall_window=3)
-for step, q in enumerate(["refund", "returns", "chargeback"], 1):
-    verdict = det_stall.check("search", {"q": q}, 0)
-    print(f"Trace B step {step}: search({q}) hits=0 -> {verdict}")
-'
-```
-
-**Expected Output:**
+The 1.5B model:
 
 ```text
-Trace A step 1: search_crm({'page': 2, 'filter': 'active'}) -> CONTINUE
-Trace A step 2: search_crm({'filter': 'active', 'page': 2}) -> HALT_CYCLE(sig=37bd7468e3e0, count=2)
-Trace B step 1: search(refund) hits=0 -> CONTINUE
-Trace B step 2: search(returns) hits=0 -> CONTINUE
-Trace B step 3: search(chargeback) hits=0 -> HALT_STALL(empty_streak=3)
+model: Qwen/Qwen2.5-1.5B-Instruct
+
+=== first assistant turn: free (tool_choice auto)
+task                                                stop          steps prompt tokens  right?
+How many requests per minute does the Pro plan all  final_answer      0           253  NO 
+    1 model calls, tokens per call [253], 17 s; calls: []
+    answer: The Pro plan allows up to 150 requests per minute.
+What does ERR_4092 mean?                            final_answer      0           252  NO 
+    1 model calls, tokens per call [252], 55 s; calls: []
+    answer: ERR_4092 typically refers to a specific error code related to network operations or data processing issues. Wi
+How long do refunds take?                           final_answer      0           248  NO 
+    1 model calls, tokens per call [248], 42 s; calls: []
+    answer: The time it takes for a refund can vary depending on the specific circumstances of your transaction. Typically
+What is 600 times 3?                                final_answer      1           550  yes
+    2 model calls, tokens per call [252, 298], 38 s; calls: ['calc{"expression": "600 * 3"}']
+    answer: The result of 600 multiplied by 3 is 1800.
+What is the capital of France?                      final_answer      0           249  yes
+    1 model calls, tokens per call [249], 6 s; calls: []
+    answer: The capital of France is Paris.
+How many requests per hour does the Pro plan allow  final_answer      0           253  NO 
+    1 model calls, tokens per call [253], 8 s; calls: []
+    answer: The Pro plan allows up to 150 requests per hour.
+What is the price of the Enterprise plan?           final_answer      0           251  yes
+    1 model calls, tokens per call [251], 20 s; calls: []
+    answer: I don't have specific information about the current pricing details for the Enterprise plan. Could I help with
+How many days are request logs kept, times 2?       final_answer      0           254  yes
+    1 model calls, tokens per call [254], 24 s; calls: []
+    answer: The request logs are typically kept for at least 90 days, so keeping them for twice that amount would be 180 d
+answers containing the expected text: 4/8; runs that made no tool call at all: 7/8; replies that narrated a tool call instead of making one: 0/8
+
+=== first assistant turn: must start with a tool call (my stand-in for tool_choice required)
+task                                                stop          steps prompt tokens  right?
+How many requests per minute does the Pro plan all  final_answer      1           577  NO 
+    2 model calls, tokens per call [255, 322], 54 s; calls: ['search{"query": "Pro plan request rate"}']
+    answer: The Pro plan allows up to 15 requests per minute. If you exceed this limit, it will result in an error code ER
+What does ERR_4092 mean?                            final_answer      1           565  yes
+    2 model calls, tokens per call [254, 311], 28 s; calls: ['search{"query": "ERR_4092 meaning"}']
+    answer: ERR_4092 typically indicates that the rate limit has been exceeded.
+How long do refunds take?                           final_answer      1           538  NO 
+    2 model calls, tokens per call [250, 288], 49 s; calls: ['search{"query": "refund time"}']
+    answer: I'm sorry, but I couldn't find specific information about refund times on our records. Typically, refunds can 
+What is 600 times 3?                                final_answer      1           552  yes
+    2 model calls, tokens per call [254, 298], 29 s; calls: ['calc{"expression": "600 * 3"}']
+    answer: The result of 600 multiplied by 3 is 1800.
+What is the capital of France?                      final_answer      1           541  yes
+    2 model calls, tokens per call [251, 290], 19 s; calls: ['search{"query": "capital of France"}']
+    answer: The capital of France is Paris.
+How many requests per hour does the Pro plan allow  final_answer      1           577  NO 
+    2 model calls, tokens per call [255, 322], 44 s; calls: ['search{"query": "Pro plan request limit"}']
+    answer: The Pro plan allows up to 15 requests per hour. If you exceed this limit, it will result in an error code ERR_
+What is the price of the Enterprise plan?           final_answer      1           562  yes
+    2 model calls, tokens per call [253, 309], 35 s; calls: ['search{"query": "Enterprise plan price"}']
+    answer: The Brindle API provides 600 requests per minute for the Pro plan. For the Enterprise plan, I don't have speci
+How many days are request logs kept, times 2?       final_answer      1           560  yes
+    2 model calls, tokens per call [256, 304], 53 s; calls: ['search{"query": "request logs"}']
+    answer: The request logs are kept for 90 days, so if we multiply that by 2, it would be 180 days.
+answers containing the expected text: 5/8; runs that made no tool call at all: 0/8; replies that narrated a tool call instead of making one: 0/8
 ```
 
-### Workflow 3: Multi-Dimensional Reserve Budget & Graceful `tool_choice="none"` Transition
+**Reading the 0.5B model.** With a free first turn it made a tool call in only 2 of 8 runs. In 6 runs the loop ended at step 0 with `final_answer`, and in 4 of them the "answer" was a sentence announcing a tool call (\"I'll use the search tool to look for information\") that was never made. Those four runs are the reason the loop counts steps: a stop reason of `final_answer` with 0 steps looks like success in a log and is a model that did not do the work. For `ERR_4092` it also answered without a tool, with a confident wrong meaning ("a network issue") where the document says the rate limit was exceeded. With the first turn forced to start with a tool call there were no zero-step runs and no narration, and the score went from 2 to 3 of 8, which is the honest size of the gain: the calls themselves were poor. It searched `ERR_4092` and `how long do refunds take` and answered both from the documents, but it sent `calc` the expression `1/minute * 400` for the Pro plan question, `1/24 * 5000` for the per-hour question (answer: "approximately 208.33 requests per hour"), and `600 * 3` for the Enterprise price, and then wrote "The price of the Enterprise plan is $1800 per month". That last answer is a calculation result presented as a price that no document contains, and it is graded NO only because the price question has a known correct reply. A guard cannot see that this is wrong; only a test that includes an unanswerable question does.
 
-Simulate a multi-turn trajectory verifying how reserving `1,500` tokens inside a `12,000`-token ceiling stops turn `5` cleanly before overflowing the budget:
+**Reading the 1.5B model.** With a free first turn it made a tool call in 1 of 8 runs (the multiplication), and its answers show what happens instead: "up to 150 requests per minute" and "150 requests per hour" for the Pro plan (the document says 600), a generic explanation of `ERR_4092`, and for the logs question "at least 90 days ... 180 days", which contains the expected number and is a lucky guess, because no document was read. The graded 4 of 8 is therefore less than it looks: the capital of France needs no tool, the price reply ("I don't have specific information") is correct, the multiplication used the tool, and the 180 is luck. With a forced first call every run used a tool and the score was 5 of 8, and the misses are instructive. For the Pro plan questions the keyword search returned the log-retention and error-code documents and not the one that says 600 (the tool matches on words, and its scoring ties went to the wrong documents; I checked by calling `search` directly), and the model answered "up to 15 requests per minute" and "15 requests per hour" as if it had found the figure: it made up a number after a search miss and did not say that nothing relevant came back. For refunds the search returned "no results" (the document says "Refunds", the query said "refund time"), and there the model did say it could not find it. So a forced call fixed the zero-step problem and left two others: a tool whose misses are silent and brittle, and a model that sometimes reports a miss and sometimes invents around it.
 
-```bash
-python -c '
-class AgentBudget:
-    def __init__(self, max_steps=6, max_tokens=20_000, max_cost_usd=0.10, max_wall_s=15.0, reserve_tokens=1500):
-        self.max_steps = max_steps
-        self.max_tokens = max_tokens
-        self.max_cost_usd = max_cost_usd
-        self.max_wall_s = max_wall_s
-        self.reserve_tokens = reserve_tokens
-        self.steps = 0
-        self.tokens = 0
-        self.cost_usd = 0.0
-        self.elapsed_s = 0.0
+**What this does to the lesson's design.** Three things follow, and none depends on the model being large. First, **count a run as successful only if the evidence is in it**: record the tool calls and check that the answer's facts appear in an observation (a string test of the answer's numbers against the tool results would have flagged "15 requests per minute", since 15 appears in none of them). Second, **a forced or required first tool call is a control, not a cure**: it moved the zero-step count from 6 and 7 to 0, and moved the right answers by only 1 each. Third, **the guards of Program 1 fired in none of these 16 runs, because none of them looped**: these small models failed by not acting, or by answering wrongly after one step, rather than by repeating themselves. A loop limit protects against one kind of failure; the stop reason and the step count are what let you see the other kinds.
 
-    def pre_step_check(self):
-        if self.steps >= self.max_steps:
-            return False, "MAX_STEPS_REACHED"
-        if self.tokens + self.reserve_tokens >= self.max_tokens:
-            return False, "TOKEN_BUDGET_RESERVE_TRIGGERED"
-        if self.cost_usd >= self.max_cost_usd:
-            return False, "MAX_COST_USD_REACHED"
-        if self.elapsed_s >= self.max_wall_s:
-            return False, "WALL_CLOCK_TIMEOUT"
-        return True, "OK"
+---
 
-    def record_turn(self, tok, cost, dur_s):
-        self.steps += 1
-        self.tokens += tok
-        self.cost_usd += cost
-        self.elapsed_s += dur_s
+## 6. Going Deeper: What the Papers and the Docs Say About Stopping
 
-budget = AgentBudget(max_steps=8, max_tokens=12_000, max_cost_usd=0.05, max_wall_s=12.0, reserve_tokens=1500)
-simulated_turns = [
-    (2200, 0.008, 1.4),
-    (3400, 0.014, 1.9),
-    (4100, 0.017, 2.2),
-    (3100, 0.012, 1.7),
-    (1500, 0.005, 1.0),
-]
-for idx, (tok, c, dt) in enumerate(simulated_turns, 1):
-    ok, reason = budget.pre_step_check()
-    if not ok:
-        print(f"Step {idx}: pre-check -> {reason} => switch to tool_choice=none graceful synthesis")
-        break
-    budget.record_turn(tok, c, dt)
-    print(f"Step {idx}: ok | total_tok={budget.tokens:,} | total_cost=${budget.cost_usd:.3f} | elapsed={budget.elapsed_s:.1f}s")
-'
+All pages in this section were opened on 2026-12-27.
+
+**ReAct names the loop failure.** Yao et al. (2022), *ReAct: Synergizing Reasoning and Acting in Language Models*, analyse HotpotQA failures by hand (their Table 2). For ReAct, "reasoning error" accounts for 47% of the examined cases, against 16% for chain-of-thought, and the table's definition of that category includes "failing to recover from repetitive steps". The text says there is one frequent error pattern specific to ReAct: the model repeatedly generates the previous thoughts and actions, and fails to jump out of the loop. In the same analysis, a search that returns nothing useful accounts for 23% of ReAct's errors. These are the two cases of Program 1's `same call again` and `new args, same result`, and it is a small sample (randomly selected examples studied by hand), so the percentages show which failure kinds exist and not how often they will occur in your agent. The paper's remedy for the step limit is a fallback: when ReAct fails to answer within the step limit, back off to chain-of-thought with self-consistency. The `must_answer` turn is the cheap version of that idea.
+
+**Frameworks ship very high limits.** The LangGraph documentation page on the graph API says that a run which exceeds its recursion limit raises `GraphRecursionError`, that the limit is set with `recursion_limit` at the top level of the run config (or an environment variable), and that its default is 10,007 super-steps in version 1.1.4 and later (10,000 in 1.0.6 to 1.1.3). A default that large exists so a legitimate graph is never cut off; it is not a safe limit for a tool-calling agent, whose steps cost model calls. Whatever framework you use, set your own number from the step counts of successful runs, as ReAct did.
+
+**Providers document limits as the caller's job.** OpenAI's function-calling guide describes the loop as repeating while there are function calls to answer, and recommends deadlines and a maximum number of calls and telling the caller why the run stopped; Anthropic's page on handling tool calls says the loop continues while `stop_reason` is `tool_use` and, on tool errors, that you should limit how many retries your loop allows. Neither runs your loop for you; both give you the signal (a tool call is pending or it is not) and leave the stopping policy to you. Anthropic's page also points to a tool runner in its SDK that runs the tools and sends the results for you, which hides the loop but not the need for its limits.
+
+**What the detectors cost and miss.** The exact-repeat detector needs a canonical form of the arguments (here `json.dumps(sort_keys=True)`): without it, `{"a": 1, "b": 2}` and `{"b": 2, "a": 1}` look different. The no-progress detector in Program 1 blanks digits and compares shapes; it will fire on a healthy run that gets three empty results, as the lab shows, and it will not fire on a run that cycles through three different pages with different text. A stronger detector compares the new observation with the set of everything already seen (novelty), at the price of memory and a similarity threshold to tune. None of these is a substitute for the counts: a run that evades every detector still ends at `max_steps`.
+
+**Cost shape.** The sum of the quadratic formula is why the token budget, not the step limit, is the guard that matches the bill. Step limits bound the number of model calls; the token budget bounds what they read. For a run with cheap tools, a step limit of 8 and a token budget of 20,000 are different constraints, and the smaller one wins in each run. Lesson 16 returns to cost and latency control.
+
+---
+
+## 7. Hands-On Lab: Tune the Guards and Watch What They Stop
+
+**Goal.** Change one guard at a time, and see both what it stops and what it wrongly stops.
+
+**Setup.** The standard library and `agent.py` (Program 1). The program below runs the three experiments.
+
+```python
+# Lab for Lesson 07: three changes to the loop of Program 1 (saved as agent.py), each with its measured effect.
+from agent import *
+
+print("Step 1: repeat_limit on a policy that asks the same question forever")
+for limit in (2, 3, 5):
+    r = run_agent("Answer the support question.", same_call, repeat_limit=limit)
+    print(f"  repeat_limit={limit}: stop={r['stop']}, tool calls executed={r['steps']}, prompt tokens sent={r['tokens_sent']}")
+
+print("\nStep 2: a legitimate run that gets three empty searches before it finds the fact")
+def patient(steps, must):
+    qs = ["enterprise price", "enterprise cost", "gold tier", "refunds business"]
+    return final(f"Found it after {len(steps)} searches.") if len(steps) == 4 else act("search", query=qs[len(steps)])
+for stall in (3, 4):
+    r = run_agent("Answer the support question.", patient, stall_limit=stall, max_steps=6)
+    print(f"  stall_limit={stall}: stop={r['stop']}, steps={r['steps']}, answer={r['answer']}")
+
+print("\nStep 3: the time budget, with the same 'never finishes' policy and 12 s per step")
+for limit in (30.0, 60.0, 100.0):
+    r = run_agent("Answer the support question.", never_done, step_seconds=12.0, max_seconds=limit)
+    print(f"  max_seconds={limit:>5}: stop={r['stop']}, steps={r['steps']}, seconds={r['seconds']:.0f}, answer={'yes' if r['answer'] else 'no'}")
 ```
 
-**Expected Output:**
+**Output:**
 
 ```text
-Step 1: ok | total_tok=2,200 | total_cost=$0.008 | elapsed=1.4s
-Step 2: ok | total_tok=5,600 | total_cost=$0.022 | elapsed=3.3s
-Step 3: ok | total_tok=9,700 | total_cost=$0.039 | elapsed=5.5s
-Step 4: ok | total_tok=12,800 | total_cost=$0.051 | elapsed=7.2s
-Step 5: pre-check -> TOKEN_BUDGET_RESERVE_TRIGGERED => switch to tool_choice=none graceful synthesis
+Step 1: repeat_limit on a policy that asks the same question forever
+  repeat_limit=2: stop=repeated_call, tool calls executed=1, prompt tokens sent=27
+  repeat_limit=3: stop=repeated_call, tool calls executed=2, prompt tokens sent=60
+  repeat_limit=5: stop=no_progress, tool calls executed=3, prompt tokens sent=60
+
+Step 2: a legitimate run that gets three empty searches before it finds the fact
+  stall_limit=3: stop=no_progress, steps=3, answer=None
+  stall_limit=4: stop=final_answer, steps=4, answer=Found it after 4 searches.
+
+Step 3: the time budget, with the same 'never finishes' policy and 12 s per step
+  max_seconds= 30.0: stop=time_budget, steps=3, seconds=36, answer=no
+  max_seconds= 60.0: stop=time_budget, steps=5, seconds=60, answer=no
+  max_seconds=100.0: stop=max_steps, steps=6, seconds=84, answer=yes
 ```
 
-### Hands-On Exercises
+### Step 1: the repeat limit
 
-1. **A-B-A-B Oscillation Test:** Extend Workflow 2 with a 4-step trace alternating `check_inventory(sku="A") -> update_cart(sku="A") -> check_inventory(sku="A") -> update_cart(sku="A")` and confirm `HALT_ABAB_OSCILLATION` fires on step 4 even when `max_exact_repeats=3`.
-2. **Evidence-Hash Delta Stall Detector:** Upgrade `LoopCycleDetector` so instead of checking only `result_count == 0`, it hashes the set of returned record IDs and halts when `3` sequential tool calls add zero unseen IDs (`set(new_ids) <= seen_ids`).
-3. **Optional Live Synthesis Probe (Requires API Key):** Run a tiny ReAct loop with `max_steps=2` on a 4-step research question (`"Look up Python 3.13 release date, PEP 703 summary, and compare with 3.12"`). On step 3 exhaustion, issue the final API call with `tool_choice="none"` and verify the response cleanly summarizes collected steps without throwing an error or attempting a tool call.
+The same-question policy is run with three limits. With `repeat_limit=2` the second identical call is refused, so one tool call ran; with 3, two ran; with 5, the stall detector (`no_progress`, three identical observations) fires first, at the third call. **Reading.** A repeat limit that is too high is not harmful when another detector is behind it, which is why the guards overlap; a limit of 2 stops a run the moment it repeats once, which is strict for a model that may legitimately repeat a call after an error.
 
-### Independent Challenge
+### Step 2: the false positive
 
-You operate a multi-tenant code-review agent behind a `60`-second API gateway timeout (`max_cost_usd=\$0.40` per PR review). Some pull requests modify `40` files, tempting the agent to read files sequentially `1` by `1` (`max_steps=50` would take `90` seconds and cost `\$1.80`). Other PRs cause the agent to repeatedly run `pytest` on a broken fixture, failing identically every turn. Design the exact loop-governance architecture: (a) how to configure the multi-dimensional budget + reserve margin, (b) how to catch both exact `pytest` loops and alternating `edit_line -> pytest -> revert_line -> pytest` oscillations, and (c) how to enforce a `tool_choice="none"` summary before the `60s` gateway cuts off the TCP connection.
+A search tool answers "no results" to three different queries and then finds the fact on the fourth. With `stall_limit=3` the run is stopped at step 3 with no answer; with 4 it finishes. **Reading.** This is the cost of a no-progress detector: three empty searches are legitimate in a real search task. The limit should come from how many consecutive empty results a successful run in your logs needed, and the stop message should say "no new information after 3 steps" so a person reading the log knows which guard fired.
 
-<details><summary>Architectural Discussion</summary>
+### Step 3: the time budget and the extra turn
 
-1. **Multi-Dimensional Budget + Reserve:** Set `max_wall_clock_s = 52.0` (`8s` reserve under the `60s` gateway timeout), `max_cost_usd = 0.35` (`\$0.05` synthesis buffer), `max_tokens_total = 80_000`, and `max_steps = 10`. Encourage `parallel_tool_calls: true` for read-only file inspections so reading `8` files takes `1` step instead of `8`.
-2. **Cycle & State-Fingerprint Detection:** Hash `(tool_name, canonical_args)` plus the git diff hash `sha256(working_tree_diff)`. If `pytest` runs consecutively against the exact same `working_tree_diff` hash (meaning `edit -> revert` restored an earlier state!), detect the semantic `A-B-A-B` state cycle immediately and halt.
-3. **Pre-Deadline Synthesis Switch:** Wrap the step loop inside an `asyncio.timeout(52.0)` / `context.WithDeadline`. On timeout or budget trip, cancel pending non-critical reads and issue a final `tool_choice="none"` call bounded by the remaining `8s` window.
+With 12 seconds per step, a 30 s budget stops the run at 36 s after 3 steps with no answer; 60 s stops it after 5 steps; 100 s lets it reach the step limit, where the extra turn produces the partial answer. **Reading.** The budget is checked after a step, so the run overshoots by up to one step (36 s against 30 s), and only the stop at the step limit includes the extra "answer now" turn in this program. Stops caused by the time or token budget could run the same last turn, if you reserve time and tokens for it, which is what `reserve` does for tokens.
 
+### Change one thing and predict
+
+In Step 1 of the lab, use the policy `new_args_same_result` from Program 1 (new page number each time) with `repeat_limit=2`. **Predict** the stop reason and the number of tool calls executed.
+
+<details>
+<summary>Answer</summary>
+
+The exact-repeat guard never fires, because the arguments are different every time (`page 2`, `page 3`, ...). The run stops with `no_progress` after 3 tool calls, as in the Program 1 table (row "new args, same result": 3 steps, 54 estimated tokens): the three observations have the same shape once the digits are blanked. With `stall_limit=10` as well, the run continues to the step limit (I ran it: `max_steps`, 6 calls, 232 estimated tokens), and the last turn returns "I could not finish." Detectors that look at *effects* catch what a detector that looks at *arguments* cannot.
+</details>
+
+### Step 4: read your own run log
+
+Run the model program of Section 5 for one of the tasks that ended at step 0 or with a wrong answer, and print the list of tool calls next to the observations. Does every number in the answer appear in an observation? Compare the prompt tokens of the last model call with the first.
+
+### Stretch
+
+Add a `budget_left` line to the system message of every model call ("steps left: 3, tokens left: 1,200") and measure whether a small model answers earlier. Report the number of steps before and after, over the same 8 tasks. No solution is given.
+
+### What you should have noticed
+
+A stop reason is data: it tells you which guard to tune. Detectors on arguments and detectors on effects catch different loops. A guard can stop a healthy run. The cost of a run is the sum of re-sent histories, so what each step adds matters more than how many steps there are.
+
+---
+
+## 8. Operational Validation Checkpoints
+
+Three situations a practitioner meets, with the check to run. None is an incident report.
+
+<details>
+<summary><b>Checkpoint 1: Some runs last 40 steps and cost ten times the average.</b></summary>
+
+**Situation.** The mean cost per run is acceptable, but the top few percent of runs dominate the bill.
+
+**Question.** What do you log and check first?
+
+**Answer.** Log, for every run, the stop reason, the number of steps and the tokens sent. Sort by tokens sent and read the five worst runs' call lists: are they repeats (`repeated_call` should have fired), empty results (`no_progress`), or a long run in which every step found something (a step limit problem)? Then compute the quadratic cost with the Program 2 formula and compare with the log: if the log shows 5.7 times the new text at 10 steps, the arithmetic is right and the fix is to shorten what each step adds.
+</details>
+
+<details>
+<summary><b>Checkpoint 2: The agent says "I could not finish" and the user sees nothing useful.</b></summary>
+
+**Situation.** Runs that hit the step limit return a fixed apology, although the run had found two of the three facts the user asked for.
+
+**Question.** What is missing from the loop?
+
+**Answer.** The last turn: a final model call with tools withheld, given the steps so far and an instruction to answer with what was found and to say what is missing. Test it with the scripted `never_done` policy: the stop reason stays `max_steps`, but the answer is the partial one. Also check that the answer says it is partial; a partial answer that reads as complete is worse than none.
+</details>
+
+<details>
+<summary><b>Checkpoint 3: A guard started stopping runs that used to succeed.</b></summary>
+
+**Situation.** After the loop gained a no-progress detector, the success rate on a fixed set of questions fell by a few percent.
+
+**Question.** How do you tell whether the detector is the cause?
+
+**Answer.** Re-run the fixed set with the detector off and with `stall_limit` at 3, 4 and 5, and compare the success rate and the mean steps (Step 2 of the lab does this on one task). Read the stopped runs: if each stopped at the guard with the fact one step away, raise the limit; if each was really spinning, keep it. Never tune a guard on the same questions that you use to report the agent's quality.
 </details>
 
 ---
 
-## 6. Common Mistakes & Troubleshooting
+## Key takeaways
 
-- **Setting `max_steps` without `max_tokens_total` or `max_cost_usd`:** One step invoking `12` parallel search tools returning `8 KB` each adds `~25,000` tokens in a single turn. Always check both token accumulation and dollar spend before every inference call.
-- **Comparing uncanonicalized `arguments` strings for loop detection:** Comparing raw strings misses whitespace/key-ordering drift (`{"a":1,"b":2}` vs `{"b": 2, "a": 1}`). Always parse JSON and serialize with `sort_keys=True` before hashing.
-- **Zero reserve margin before `max_wall_clock_s` or `max_tokens_total`:** Checking `tokens >= 128_000` leaves `0` room for the final `tool_choice="none"` synthesis call—causing the summary call itself to fail with `ContextLengthExceededError` or `GatewayTimeout`. Always reserve `1,500–2,500` tokens and `4–5s`.
-- **Swallowing `finish_reason == "length"` inside the loop:** If the model hits `max_tokens` mid-tool-call JSON generation, parsing fails and the loop may re-prompt endlessly. Treat truncated `finish_reason == "length"` responses as a terminal or explicit compact-and-retry condition.
+- **What are the ways an agent run ends?** One success, `final_answer`, and six named stops: `max_steps`, `token_budget`, `time_budget`, `repeated_call`, `no_progress` and `error_streak`; a run that ends without a name is a bug in the loop.
+- **Why is a step limit not enough?** Because a run can spin under the limit, and because the cost is set by tokens re-sent, not by steps: 10 steps sent 10,750 tokens for 1,900 tokens of new text in the worked example.
+- **What does a loop that re-sends its history cost?** About $nS + d\,n(n-1)/2$ tokens for $n$ steps, so it grows with the square of the steps; a 20,000-token budget bought 14 steps at 150 tokens per step and 18 steps at 75.
+- **How is a repeated call detected?** By counting identical calls with a canonical form of the arguments (sorted-key JSON), and refusing the call at the limit before it runs.
+- **How is a loop with changing arguments detected?** By looking at the effect: blank the digits of each observation and stop when the same shape comes back several times in a row.
+- **What should happen at the step limit?** One more model call with tools withheld, so the run returns a partial answer built from its steps; in Program 1 only that row returned text.
+- **Can a guard be wrong?** Yes: three empty searches stopped a run that would have found the fact on the fourth; set limits from the step counts of successful runs and report the stop reason.
+- **What do the papers say about stopping?** ReAct chose 7 and 5 steps because more steps did not help, and reports repeating the previous thoughts and actions as a frequent failure of its loop; LangGraph's default limit of 10,007 super-steps is a ceiling, not a recommendation.
 
----
+## Glossary: terms in one line
 
-## 7. Operational Validation Checkpoints & Checkpoint Quiz
-
-### Operational Validation Checkpoints
-
-<details><summary><strong>Checkpoint 1: Diagnosing why a 20-step ReAct loop blows cost AND reliability</strong></summary>
-
-A team increases `max_steps` from `5` to `25` hoping to solve harder analytics tasks. Instead, end-to-end task completion drops while average request cost increases `18x`. Explain both mathematical causes.
-
-**Validation:** First, step-level errors compound multiplicatively ($P = \prod_i p_i \approx p^n$): even at $95\%$ per-step accuracy, `25` sequential steps yield only $0.95^{25} \approx 27.7\%$ end-to-end reliability. Second, append-only message histories grow quadratically ($T_{\text{cum}} = N T_0 + \frac{N(N-1)}{2}\overline{\Delta T}$), so `25` turns resend the growing trace `25` times—multiplying input spend nearly `18x–19x`. Fix with task decomposition ([Module 08](../08-planning-task-decomposition/README.md)) and scoped context compaction ([Module 10](../10-memory-short-term-and-scratchpad/README.md)).
-
-</details>
-
-<details><summary><strong>Checkpoint 2: Catching an A->B->A->B tool spin that bypasses exact-repeat limits</strong></summary>
-
-Your loop halts only when the *immediately preceding* tool call equals the current one (`prev == curr`). An agent stuck between `lookup_user(id=9)` and `get_orders(user_id=9)` alternates indefinitely until `max_steps=20` expires. How do you detect this on turn 4?
-
-**Validation:** Maintain a rolling list of canonical `(tool_name, sorted_args)` signatures and check both total frequency (`counts[sig] >= max_repeats`) **and** 2-cycle oscillation (`history[-1] == history[-3] and history[-2] == history[-4]`). On turn 4, `B -> A -> B -> A` triggers `ABAB_OSCILLATION_DETECTED` and stops cleanly.
-
-</details>
-
-<details><summary><strong>Checkpoint 3: Returning useful output when `max_wall_clock_s` expires mid-investigation</strong></summary>
-
-An agent finishes `3` useful tool lookups in `18` seconds, hits a `25s` timeout on step `4`, and throws an unhandled `TimeoutError` returning `HTTP 500` to the user. How should the loop be structured so the user still gets the `3` verified findings?
-
-**Validation:** Split the `25s` SLA into a `20s` tool-loop execution budget (`reserve_wall_s = 5.0`) and a `5s` synthesis reserve. When `elapsed >= 20s` (or an active step exceeds deadline cleanly), transition out of the loop and execute one final LLM call with `tool_choice="none"` instructing the model to summarize only the `3` verified observations and state what step timed out.
-
-</details>
-
-### Checkpoint Quiz
-
-1. Why is `max_steps` alone insufficient to guarantee bounded cost and latency in an agent loop?
-2. Under step reliability $p = 0.95$, what happens to $P(\text{clean trajectory})$ as step count rises from `3` to `20`?
-3. Why must JSON tool arguments be canonicalized (sorted keys, stripped whitespace) before hashing for cycle detection?
-4. What is the difference between a **cycle detector** and a **diminishing-returns stall detector**?
-5. Why should you reserve `1,500–2,500` tokens and `3–5` seconds outside the main tool loop?
-
-<details><summary>Answers</summary>
-
-1. A single step with many parallel tool calls or huge outputs can consume tens of thousands of tokens, slow tools can exhaust HTTP timeouts in `2–3` steps, and frontier models cost far more per token than small models—requiring orthogonal caps across steps, tokens, USD cost, and wall-clock time.
-2. Reliability compounds multiplicatively as $0.95^3 \approx 85.7\%$ vs. $0.95^{20} \approx 35.8\%$, cutting unassisted completion probability more than in half.
-3. LLMs frequently emit semantically identical JSON objects with reordered keys or spacing (`{"a":1,"b":2}` vs `{"b": 2, "a": 1}`); canonical serialization ensures identical semantics map to the exact same hash signature.
-4. A cycle detector catches repeated identical or oscillating `(tool_name, args)` signatures, whereas a stall detector catches *distinct* calls (e.g., paraphrased search queries) that produce zero new evidence or state change across `W` consecutive turns.
-5. Reserving margin guarantees room to execute one final `tool_choice="none"` synthesis call summarizing verified partial results instead of crashing with `ContextLengthExceededError` or `GatewayTimeout`.
-
-</details>
+- **agent loop**: the code that repeatedly asks the model for an action, runs it and appends the result, until a stop condition.
+- **stop reason**: the named cause of a run's end, such as `max_steps` or `no_progress`.
+- **step limit**: the maximum number of model-and-tool rounds in a run.
+- **token budget**: the maximum number of tokens sent to the model over a run, with a reserve for the final answer.
+- **repeat detector**: a guard that counts identical (tool, arguments) calls and refuses the call at a limit.
+- **stall detector**: a guard that stops the run when consecutive observations carry nothing new.
+- **partial answer**: the answer built from what a stopped run found, returned instead of an apology.
+- **must-answer turn**: the final model call in which tools are withheld so the model can only answer.
+- **canonical form**: a fixed spelling of arguments (sorted keys, no extra spaces) so equal calls compare equal.
+- **reserve**: tokens kept back from the budget so the final answer always fits.
 
 ---
 
 ## Further Reading & Sources
 
-- [OpenAI Docs: Function Calling Guide](https://platform.openai.com/docs/guides/function-calling) — controlling tool execution loops via `tool_choice` (`"auto"`, `"required"`, `"none"`).
-- [ReAct: Synergizing Reasoning and Acting in Language Models (Yao et al., 2022)](https://arxiv.org/abs/2210.03629) — foundational agent trajectory loop and empirical failure modes on long horizons.
-- [LangGraph Documentation: Recursion Limits & Graph Execution](https://langchain-ai.github.io/langgraph/) — practical framework patterns for step recursion caps and state transitions.
+All of these were opened for this lesson on 2026-12-27.
+
+- [ReAct: Synergizing Reasoning and Acting in Language Models (Yao et al., 2022)](https://arxiv.org/abs/2210.03629) - Table 2 (failure analysis), the repetitive-steps pattern, and the 7 and 5 step limits with the 0.84% and 1.33% footnote.
+- [Handle tool calls (Anthropic)](https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls) - the `tool_use` stop reason, `is_error`, and limiting retries in your loop.
+- [Define tools (Anthropic)](https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools) - the `tool_choice` options including `none`.
+- [Function calling (OpenAI)](https://developers.openai.com/api/docs/guides/function-calling) - the call and output items of the loop and its advice on limits.
+- [Graph API concepts (LangGraph)](https://docs.langchain.com/oss/python/langgraph/graph-api) - `recursion_limit`, `GraphRecursionError` and the default.
+- [Qwen/Qwen2.5-0.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct) and [Qwen/Qwen2.5-1.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct) - the models of Section 5.
+- Related lessons: [Lesson 02: The ReAct loop](../02-the-react-loop/README.md), [Lesson 03: Building a ReAct agent from scratch](../03-building-a-react-agent-from-scratch/README.md) and [Lesson 06: Tool execution and error handling](../06-tool-execution-and-error-handling/README.md).
+
+---
 
 ## Next
 
-[Module 08: Planning: Task Decomposition](../08-planning-task-decomposition/README.md)
+Continue to **[08-planning-task-decomposition](../08-planning-task-decomposition/README.md)** to move from "decide the next step" to "decide the steps first": how a task is split into sub-tasks and checked before anything runs.
