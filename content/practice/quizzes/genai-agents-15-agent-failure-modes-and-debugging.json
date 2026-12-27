@@ -463,7 +463,7 @@
         },
         {
           "id": "c",
-          "text": "Replies that did not parse, shown as <unparsed>"
+          "text": "Replies that did not parse, shown as unparsed"
         },
         {
           "id": "d",
@@ -473,7 +473,7 @@
       "answer": [
         "c"
       ],
-      "explanation": "The policy returns <unparsed> when a reply has no usable action, and the loop treats it as an unknown tool. A better detector gives it its own name."
+      "explanation": "The policy returns unparsed when a reply has no usable action, and the loop treats it as an unknown tool. A better detector gives it its own name."
     },
     {
       "id": "q19",
