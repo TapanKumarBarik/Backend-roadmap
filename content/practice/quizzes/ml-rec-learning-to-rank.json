@@ -1,0 +1,215 @@
+{
+  "title": "Learning to rank: pointwise, pairwise, and listwise formulations",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/08-recommender-systems-and-ranking/05-learning-to-rank-pointwise-pairwise-listwise/README.md",
+  "description": "Pointwise vs. Pairwise (RankNet, BPR) vs. Listwise (LambdaMART), non-differentiability of NDCG, virtual lambda gradients, pairwise truncation, and avoiding the clickbait trap.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why do pointwise losses (MSE or BCE) often fail to optimize ranking quality in search and recommendation?",
+      "options": [
+        { "id": "a", "text": "They ignore query grouping (letting 500-item queries dominate 10-item queries) and penalize errors at position 95 the same as position 1" },
+        { "id": "b", "text": "They cannot be differentiated with gradient descent" },
+        { "id": "c", "text": "They require sorting all items at every training step" },
+        { "id": "d", "text": "They only work for negative ratings" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pointwise models evaluate items in isolation without query normalization or top-heavy positional weighting."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In RankNet, how is the probability P(i > j) that item i should outrank item j modeled?",
+      "options": [
+        { "id": "a", "text": "sigma(s_i - s_j) = 1 / (1 + exp(-(s_i - s_j)))" },
+        { "id": "b", "text": "(s_i - s_j)^2" },
+        { "id": "c", "text": "s_i / (s_i + s_j)" },
+        { "id": "d", "text": "max(0, s_i - s_j)" }
+      ],
+      "answer": ["a"],
+      "explanation": "RankNet passes the score difference through a logistic sigmoid and minimizes binary cross-entropy against the pairwise preference."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In Bayesian Personalized Ranking (BPR), what does the loss -ln sigma(u_u^T v_i - u_u^T v_j) assume about unobserved item j?",
+      "options": [
+        { "id": "a", "text": "Only that observed positive i is preferred over unobserved j (i >_u j), without forcing u_u^T v_j toward 0" },
+        { "id": "b", "text": "That u_u^T v_j must equal -1.0" },
+        { "id": "c", "text": "That two unobserved items j_1 and j_2 have a strict ordering" },
+        { "id": "d", "text": "That all unobserved items are explicit dislikes" }
+      ],
+      "answer": ["a"],
+      "explanation": "BPR's relative pairwise inequality avoids negative collapse on relevant long-tail items that the user simply never saw."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In BPR-MF SGD updates, what happens to the gradient magnitude sigma(-x_{uij}) when the model already scores positive item i much higher than negative item j?",
+      "options": [
+        { "id": "a", "text": "It approaches 0, naturally stopping updates on already-correct pairs" },
+        { "id": "b", "text": "It explodes to infinity" },
+        { "id": "c", "text": "It flips sign and pushes item i downward" },
+        { "id": "d", "text": "It stays constant at 0.5" }
+      ],
+      "answer": ["a"],
+      "explanation": "As x_{uij} = s_i - s_j -> +infinity, sigma(-x_{uij}) -> 0."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why is direct gradient descent on NDCG@K mathematically impossible?",
+      "options": [
+        { "id": "a", "text": "Mapping continuous scores s to discrete ranks rank(i) = 1 + sum_{j != i} I(s_j > s_i) is a step function with zero derivative almost everywhere and undefined at ties" },
+        { "id": "b", "text": "IDCG is always equal to zero" },
+        { "id": "c", "text": "Logarithms are not differentiable" },
+        { "id": "d", "text": "NDCG can only be computed on binary labels" }
+      ],
+      "answer": ["a"],
+      "explanation": "Indicator sorting produces flat plateaus and step discontinuities, yielding zero useful gradients."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How does LambdaRank / LambdaMART bypass the non-differentiability of NDCG?",
+      "options": [
+        { "id": "a", "text": "By directly defining virtual gradient forces lambda_{ij} = (-rho / (1 + exp(rho*(s_i - s_j)))) * |Delta NDCG_{ij}| and fitting GBDT trees to them" },
+        { "id": "b", "text": "By replacing NDCG with MSE" },
+        { "id": "c", "text": "By evaluating all N! permutations exhaustively" },
+        { "id": "d", "text": "By dropping the 1 / log2(rank + 1) discount" }
+      ],
+      "answer": ["a"],
+      "explanation": "LambdaRank scales smooth RankNet forces by the exact |Delta NDCG_{ij}| change from swapping items i and j, focusing optimization on top-rank swaps."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In LambdaMART, how are terminal leaf values gamma_{lm} updated?",
+      "options": [
+        { "id": "a", "text": "Via a second-order Newton-Raphson step: sum(lambda_i) / sum(w_i) over items in leaf R_{lm}" },
+        { "id": "b", "text": "Via uniform random sampling" },
+        { "id": "c", "text": "By setting all leaves to +1.0" },
+        { "id": "d", "text": "By running Cholesky decomposition on item embeddings" }
+      ],
+      "answer": ["a"],
+      "explanation": "LambdaMART uses both first-order virtual gradients lambda_i and second-order Hessian approximations w_i for Newton-Raphson leaf updates."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "If a query retrieves N = 2,000 candidates, why does naive pairwise LTR blow up memory and how is it mitigated?",
+      "options": [
+        { "id": "a", "text": "Evaluating O(N^2) ~ 2M pairs per query saturates memory; mitigated via Candidate Pair Truncation (requiring at least one item in top K, e.g., rank <= 30) to O(K * N)" },
+        { "id": "b", "text": "Pairwise LTR requires N! pairs; mitigated by setting N = 2" },
+        { "id": "c", "text": "Pairwise LTR cannot run on GPUs" },
+        { "id": "d", "text": "It is mitigated by removing IDCG normalization" }
+      ],
+      "answer": ["a"],
+      "explanation": "Restricting pairs to those involving at least one top-K item cuts active pairs dramatically while preserving top-rank accuracy."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What happens to LambdaMART virtual gradients if a query has 95 items labeled y = 0 and 5 items labeled y = 1?",
+      "options": [
+        { "id": "a", "text": "All pairs among the 95 y = 0 items have |Delta NDCG| = 0, leaving their relative ordering unconstrained" },
+        { "id": "b", "text": "IDCG becomes infinite" },
+        { "id": "c", "text": "The 5 positive items get zero gradient" },
+        { "id": "d", "text": "LambdaMART automatically converts labels to 0-4" }
+      ],
+      "answer": ["a"],
+      "explanation": "High tie density produces zero pairwise deltas among tied items; multi-graded relevance scales (0 to 4) or blended pointwise regularization prevent this."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In the marketplace search post-mortem, why did a pointwise Deep CTR model beat LambdaMART on offline LogLoss yet tank checkout conversions by -31%?",
+      "options": [
+        { "id": "a", "text": "Pointwise CTR promoted sensationalist knockoffs with high click rates at Position 1 while ignoring post-click purchase utility" },
+        { "id": "b", "text": "LambdaMART had higher P99 latency" },
+        { "id": "c", "text": "Pointwise BCE cannot score more than 10 items" },
+        { "id": "d", "text": "The search index was offline" }
+      ],
+      "answer": ["a"],
+      "explanation": "The legacy LambdaMART ranker used composite utility grades weighting purchases and penalizing returns, whereas pointwise CTR treated clickbait clicks as maximum success."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which guardrail metric replaced raw CTR for canary search deployments after the clickbait crisis?",
+      "options": [
+        { "id": "a", "text": "Search Success Rate (SSR): search sessions with dwell time > 60s or a purchase" },
+        { "id": "b", "text": "Raw page views per minute" },
+        { "id": "c", "text": "Offline MSE on star ratings" },
+        { "id": "d", "text": "Total number of trees in the ensemble" }
+      ],
+      "answer": ["a"],
+      "explanation": "SSR captures genuine post-click satisfaction rather than curiosity clicks followed by immediate bounces."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "When is LambdaMART (GBDT) typically chosen over a Deep Learning model (DLRM) in production?",
+      "options": [
+        { "id": "a", "text": "Ultra-low CPU serving latency (<= 5 ms via Treelite/C++), dense tabular features, and candidate pools <= 1,000" },
+        { "id": "b", "text": "When features include 50-million-cardinality sparse IDs and raw images" },
+        { "id": "c", "text": "When incremental online streaming SGD updates via Kafka are required" },
+        { "id": "d", "text": "When Stage 1 retrieval must scan 10^8 items" }
+      ],
+      "answer": ["a"],
+      "explanation": "Compiled GBDT ensembles excel on tabular features with < 2-5 ms CPU latency, whereas deep models excel on high-cardinality sparse IDs, multimodal inputs, and online SGD."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "In LambdaGradientEngine, swapping two items that are both ranked strictly below cutoff k_ndcg contributes |Delta NDCG| = 0.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "If both rank_i > k_ndcg and rank_j > k_ndcg, neither item enters the top-k_ndcg sum, so swapping them leaves DCG@k_ndcg unchanged."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why does pairwise RankNet still differ from listwise LambdaMART even though both compare item pairs?",
+      "options": [
+        { "id": "a", "text": "RankNet weights an inversion at ranks (81, 82) the same as (1, 2), whereas LambdaMART scales each pair's force by |Delta NDCG_{ij}|" },
+        { "id": "b", "text": "RankNet cannot use gradient descent" },
+        { "id": "c", "text": "LambdaMART ignores item relevance grades" },
+        { "id": "d", "text": "RankNet only works on explicit 5-star ratings" }
+      ],
+      "answer": ["a"],
+      "explanation": "Multiplying by |Delta NDCG_{ij}| introduces listwise position-decay awareness and query-level IDCG normalization."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In BPRMatrixFactorization, why must the sampled negative item j not belong to user_positives[u]?",
+      "options": [
+        { "id": "a", "text": "BPR optimizes P(i >_u j) where i is an observed positive and j is an unobserved item; sampling a positive as j would push a liked item down" },
+        { "id": "b", "text": "Because j must always equal 0" },
+        { "id": "c", "text": "To make the loss negative" },
+        { "id": "d", "text": "Because NumPy cannot dot-product identical indices" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sampling an observed positive as the negative item introduces contradictory gradients."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why is it important to normalize queries by IDCG_q in listwise ranking?",
+      "options": [
+        { "id": "a", "text": "So queries with many relevant items do not exert disproportionately larger gradients than queries with few relevant items" },
+        { "id": "b", "text": "To convert NDCG into MSE" },
+        { "id": "c", "text": "To force all scores between 0 and 1" },
+        { "id": "d", "text": "To eliminate the need for feature extraction" }
+      ],
+      "answer": ["a"],
+      "explanation": "Dividing by IDCG_q puts every query's NDCG on the same [0, 1] scale regardless of candidate count or positive density."
+    }
+  ]
+}

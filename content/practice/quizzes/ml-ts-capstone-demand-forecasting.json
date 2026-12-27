@@ -1,0 +1,213 @@
+{
+  "title": "Capstone: demand and traffic forecasting service",
+  "topic": "ml",
+  "difficulty": "advanced",
+  "module": "ml/07-time-series-forecasting/09-capstone-demand-and-traffic-forecasting-service/README.md",
+  "description": "End-to-end production forecasting microservice: hybrid damped-ETS + quantile-GBDT architecture, Newsvendor optimal quantile, Redis/ONNX sub-100ms serving, and flash-sale dampening.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In the Newsvendor problem, if stockout cost c_u = $45/unit and spoilage/holding cost c_o = $5/unit, what is the cost-minimizing quantile tau*?",
+      "options": [
+        { "id": "a", "text": "tau* = 45 / (45 + 5) = 0.90 (P90)" },
+        { "id": "b", "text": "tau* = 5 / 45 = 0.11 (P11)" },
+        { "id": "c", "text": "tau* = 0.50 (P50)" },
+        { "id": "d", "text": "tau* = 0.99 (P99)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Newsvendor optimality sets F(Q*) = c_u / (c_u + c_o) = 45 / 50 = 0.90."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why does the capstone hybrid ensemble anchor a quantile-loss GBDT with a damped Holt-Winters baseline?",
+      "options": [
+        { "id": "a", "text": "Damped ETS provides bounded, interpretable trend/seasonal extrapolation while the GBDT captures nonlinear exogenous covariates and asymmetric quantile residuals" },
+        { "id": "b", "text": "GBDTs cannot run on Linux without Holt-Winters" },
+        { "id": "c", "text": "Holt-Winters replaces the need for FastAPI" },
+        { "id": "d", "text": "Damped ETS eliminates all variance" }
+      ],
+      "answer": ["a"],
+      "explanation": "Combining a parametric structural anchor with tree-based residual learning solves GBDT extrapolation limits while preserving rich covariate modeling."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What caused the $4.3M flash-sale structural break inversion incident?",
+      "options": [
+        { "id": "a", "text": "An unannounced +850% viral flash sale entered the lag buffer undamped, tricking the forecaster into treating the 48-hour spike as permanent baseline demand" },
+        { "id": "b", "text": "Redis ran out of memory after 10 requests" },
+        { "id": "c", "text": "Pydantic V2 rejected float64 inputs" },
+        { "id": "d", "text": "The seasonal period was set to 7" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without anomaly detection and bi-square dampening on promotional/viral spikes, lag features poison multi-week replenishment forecasts."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How does the serving tier achieve < 4ms latency for 95% of 14-day forecast queries across 100,000 tenants?",
+      "options": [
+        { "id": "a", "text": "Nightly Spark/Ray batch inference pre-computes [P10, P50, P90] vectors and bulk-loads them into a Redis/DynamoDB DAX key-value store" },
+        { "id": "b", "text": "It trains a fresh LightGBM model per HTTP request" },
+        { "id": "c", "text": "It returns a hardcoded constant" },
+        { "id": "d", "text": "It runs Pandas rolling windows inside FastAPI" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pre-materializing standard forecasts nightly reduces online serving to an O(1) in-memory key lookup."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "For the 5% of interactive queries that override assumptions in real time (cache miss), how does the service stay under the 100ms P99 SLA?",
+      "options": [
+        { "id": "a", "text": "Vectorized NumPy preprocessing (< 2ms) plus compiled ONNX Runtime / Treelite C++ inference (< 12ms) cached in worker memory" },
+        { "id": "b", "text": "Spawning a new Spark cluster per HTTP request" },
+        { "id": "c", "text": "Running MCMC sampling for 10,000 iterations" },
+        { "id": "d", "text": "Writing CSVs to S3 before predicting" }
+      ],
+      "answer": ["a"],
+      "explanation": "Eliminating Pandas and Python interpreter overhead via NumPy + compiled ONNX/Treelite keeps total P99 latency under 30ms."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "In a production forecasting microservice, cold-start SKUs with zero history should be routed to global hierarchical category priors rather than failing or returning zero.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Hierarchical category/region priors provide reasonable initial forecasts and uncertainty bounds until local history accumulates."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why should Pandas rolling aggregations be avoided on the synchronous online FastAPI inference path?",
+      "options": [
+        { "id": "a", "text": "Pandas DataFrame construction and index alignment add 30-80ms of overhead per request, blowing past sub-100ms SLAs" },
+        { "id": "b", "text": "Pandas cannot compute means" },
+        { "id": "c", "text": "FastAPI forbids importing Pandas" },
+        { "id": "d", "text": "NumPy cannot store floats" }
+      ],
+      "answer": ["a"],
+      "explanation": "Vectorized NumPy array slicing executes the exact same causal lag/rolling math in < 2ms without DataFrame overhead."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What role does Pydantic V2 play at the FastAPI microservice boundary?",
+      "options": [
+        { "id": "a", "text": "Enforces strict input/output schema validation (horizon bounds, non-negative history, monotonic P10 <= P50 <= P90) in Rust-backed microseconds" },
+        { "id": "b", "text": "Trains the Holt-Winters model" },
+        { "id": "c", "text": "Replaces Redis caching" },
+        { "id": "d", "text": "Computes ACF and PACF plots" }
+      ],
+      "answer": ["a"],
+      "explanation": "Typed Pydantic contracts reject malformed payloads before inference and guarantee downstream ERPs receive valid uncertainty envelopes."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "If stockout cost c_u equals holding cost c_o ($10 vs. $10), which quantile minimizes expected Newsvendor cost?",
+      "options": [
+        { "id": "a", "text": "tau* = 0.50 (the conditional median)" },
+        { "id": "b", "text": "tau* = 0.90" },
+        { "id": "c", "text": "tau* = 0.10" },
+        { "id": "d", "text": "tau* = 0.99" }
+      ],
+      "answer": ["a"],
+      "explanation": "When c_u = c_o, c_u / (c_u + c_o) = 0.50, reducing to symmetric MAE / median forecasting."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How should the service prevent quantile crossing (e.g., P10 > P50) in API responses?",
+      "options": [
+        { "id": "a", "text": "Apply row-wise sorting / isotonic rearrangement across [P10, P50, P90] before serializing the response" },
+        { "id": "b", "text": "Return HTTP 500 whenever crossing occurs" },
+        { "id": "c", "text": "Drop P10 and P90 from the API" },
+        { "id": "d", "text": "Set P90 = P10" }
+      ],
+      "answer": ["a"],
+      "explanation": "Monotonic rearrangement guarantees P10 <= P50 <= P90 without degrading quantile calibration."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why use an in-memory LRU cache of compiled ONNX sessions inside FastAPI worker pods?",
+      "options": [
+        { "id": "a", "text": "To avoid repeatedly deserializing model artifacts from disk or object storage on every cache-miss inference request" },
+        { "id": "b", "text": "To shuffle training timestamps" },
+        { "id": "c", "text": "To bypass Pydantic validation" },
+        { "id": "d", "text": "To disable batch scoring" }
+      ],
+      "answer": ["a"],
+      "explanation": "Keeping hot model sessions in worker RAM eliminates disk/network I/O overhead during real-time inference."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Using Treelite or ONNX Runtime to serve GBDT models eliminates Python interpreter overhead and enables multi-threaded C++ scoring in milliseconds.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Compiling tree ensembles to C/ONNX removes Python loop overhead and speeds up low-latency online scoring."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What telemetry metrics should the forecasting microservice emit continuously for production observability?",
+      "options": [
+        { "id": "a", "text": "P99 inference latency, Redis cache hit rate, rolling empirical coverage (e.g., % actuals inside [P10, P90]), and WAPE/Pinball drift" },
+        { "id": "b", "text": "Only CPU temperature" },
+        { "id": "c", "text": "Only training-set R^2" },
+        { "id": "d", "text": "Number of lines of Python code" }
+      ],
+      "answer": ["a"],
+      "explanation": "Monitoring both systems SLAs (latency, cache hits) and statistical health (coverage, WAPE, pinball drift) catches silent degradation early."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How does dampening viral flash-sale spikes in the feature store protect future forecasts?",
+      "options": [
+        { "id": "a", "text": "Flagging > 4-sigma exogenous events and capping their contribution to autoregressive lags keeps temporary promo spikes from inflating baseline levels" },
+        { "id": "b", "text": "It deletes the entire SKU from the database" },
+        { "id": "c", "text": "It sets all future forecasts to zero" },
+        { "id": "d", "text": "It disables seasonal components" }
+      ],
+      "answer": ["a"],
+      "explanation": "Isolating one-off viral events as flagged exogenous shocks rather than organic baseline demand prevents post-sale over-ordering."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why is damped trend (phi < 1) used in the Holt-Winters anchor of the capstone ensemble?",
+      "options": [
+        { "id": "a", "text": "To ensure multi-horizon baseline extrapolations remain bounded and never diverge linearly off short-term noise" },
+        { "id": "b", "text": "To force all forecasts to be negative" },
+        { "id": "c", "text": "To remove weekly seasonality" },
+        { "id": "d", "text": "Because undamped trend is illegal in Python" }
+      ],
+      "answer": ["a"],
+      "explanation": "Damping bounds the asymptotic trend contribution to (phi / (1 - phi)) * b_t, protecting downstream inventory and autoscaling systems."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which combination of Track 07 techniques ensures the capstone service is leak-free, calibrated, and production-resilient?",
+      "options": [
+        { "id": "a", "text": "Purged walk-forward CV, causal shift(1) features, damped ETS + Direct quantile GBDT, conformal/ACI calibration, and Redis + ONNX serving" },
+        { "id": "b", "text": "Shuffled 10-fold CV, un-shifted rolling means, undamped linear Holt, and raw Pandas in FastAPI" },
+        { "id": "c", "text": "Unconstrained non-invertible ARIMA with Gaussian +/- 1.96*sigma bands" },
+        { "id": "d", "text": "Recursive 30-step GBDT trained on raw un-differenced random walks" }
+      ],
+      "answer": ["a"],
+      "explanation": "Every layer—validation, causal features, bounded hybrid modeling, calibrated intervals, and low-latency serving—works together."
+    }
+  ]
+}

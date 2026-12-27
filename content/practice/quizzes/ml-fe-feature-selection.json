@@ -1,0 +1,213 @@
+{
+  "title": "Feature selection: filter, wrapper, and embedded methods",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/05-feature-engineering-and-feature-stores/04-feature-selection-filter-wrapper-and-embedded/README.md",
+  "description": "Filter/Wrapper/Embedded taxonomy, Freedman's Paradox, KSG Mutual Information, L1 soft-thresholding, MDI cardinality bias, PFI, and TreeSHAP.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does Freedman's Paradox demonstrate about feature selection?",
+      "options": [
+        { "id": "a", "text": "Screening top target-correlated features on the full dataset before cross-validation produces high R^2 (>0.60) and false significance even on pure Gaussian noise" },
+        { "id": "b", "text": "L1 regularization always outperforms L2 regularization" },
+        { "id": "c", "text": "Mutual Information is always equal to Pearson correlation" },
+        { "id": "d", "text": "Wrapper methods run faster than filter methods" }
+      ],
+      "answer": ["a"],
+      "explanation": "Freedman (1983) proved that pre-CV feature screening leaks target noise structure into selection, making nested selection inside CV training folds mandatory."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why can Pearson correlation r(X, Y) equal 0 for a deterministic relationship Y = X^2 on [-1, 1]?",
+      "options": [
+        { "id": "a", "text": "Pearson r measures only linear covariance, which vanishes for symmetric non-linear relationships" },
+        { "id": "b", "text": "Pearson r requires categorical targets" },
+        { "id": "c", "text": "Squaring X makes variance negative" },
+        { "id": "d", "text": "Pearson r only works when D > N" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cov(X, X^2) = 0 on a symmetric interval, so Pearson misses strong non-linear dependencies that Mutual Information I(X; Y) detects."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "When is Mutual Information I(X; Y) equal to zero?",
+      "options": [
+        { "id": "a", "text": "If and only if X and Y are strictly statistically independent" },
+        { "id": "b", "text": "Whenever X and Y have a non-linear relationship" },
+        { "id": "c", "text": "Whenever X is standardized" },
+        { "id": "d", "text": "Whenever Y is continuous" }
+      ],
+      "answer": ["a"],
+      "explanation": "I(X; Y) = H(Y) - H(Y | X) >= 0, with equality if and only if p(x, y) = p(x)p(y)."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the XOR Trap for univariate filter methods (Pearson, ANOVA F-test, univariate Mutual Information)?",
+      "options": [
+        { "id": "a", "text": "For Y = X_1 XOR X_2, each individual feature has zero marginal mutual information with Y (I(X_1; Y) = I(X_2; Y) = 0), causing univariate filters to drop both" },
+        { "id": "b", "text": "Univariate filters cannot run on binary 0/1 features" },
+        { "id": "c", "text": "Univariate filters take O(D^2 * Train) time" },
+        { "id": "d", "text": "XOR features cause division by zero in ANOVA" }
+      ],
+      "answer": ["a"],
+      "explanation": "Univariate filters evaluate features in isolation and miss pure multi-feature interactions where I(X_1, X_2; Y) = 1.0 despite zero marginal signal."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How does Spearman rank correlation differ from Pearson correlation?",
+      "options": [
+        { "id": "a", "text": "Spearman evaluates correlation on ranked order statistics, capturing arbitrary monotonic non-linearities and resisting outliers" },
+        { "id": "b", "text": "Spearman requires Gaussian features" },
+        { "id": "c", "text": "Spearman is a wrapper method" },
+        { "id": "d", "text": "Spearman only works on binary targets" }
+      ],
+      "answer": ["a"],
+      "explanation": "By operating on ranks rather than raw values, Spearman rho is invariant to strictly monotonic transforms and robust to extreme outliers."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In Lasso (L1) regression with orthonormal features (X^T X = I), what closed-form operator sets weights identically to zero?",
+      "options": [
+        { "id": "a", "text": "The Soft-Thresholding Operator S_lambda(w_OLS) = sign(w_OLS) * max(|w_OLS| - lambda, 0)" },
+        { "id": "b", "text": "The Ridge shrinkage operator w_OLS / (1 + 2*lambda)" },
+        { "id": "c", "text": "The KSG digamma estimator" },
+        { "id": "d", "text": "The ANOVA F-ratio" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because |w_j| is non-differentiable at 0, subgradient optimality sets w_j* = 0 whenever |w_OLS| <= lambda."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "Under L2 Ridge regularization with finite lambda > 0, coefficients of irrelevant features are routinely set identically to 0.0.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Ridge yields w_j* = w_OLS / (1 + 2*lambda), which shrinks weights asymptotically toward zero without producing exact sparsity."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why does Random Forest Mean Decrease in Impurity (MDI / feature_importances_) exhibit severe cardinality bias?",
+      "options": [
+        { "id": "a", "text": "Continuous and high-cardinality features offer many candidate split thresholds per node, accumulating spurious Gini gains on random noise over binary features" },
+        { "id": "b", "text": "MDI only measures linear correlation" },
+        { "id": "c", "text": "MDI is computed on the holdout test set" },
+        { "id": "d", "text": "MDI ignores tree depth" }
+      ],
+      "answer": ["a"],
+      "explanation": "Strobl et al. (2007) showed that high-cardinality noise variables win more random split comparisons than informative binary flags, distorting MDI rankings."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How does Permutation Feature Importance (PFI) avoid MDI's cardinality bias and training-set overfitting?",
+      "options": [
+        { "id": "a", "text": "It shuffles column j on a holdout validation set and measures the actual drop in generalization metric (L_perm - L_orig)" },
+        { "id": "b", "text": "It sums Gini impurity only at the root node" },
+        { "id": "c", "text": "It computes Pearson correlation on training folds" },
+        { "id": "d", "text": "It removes all continuous features before training" }
+      ],
+      "answer": ["a"],
+      "explanation": "PFI is model-agnostic and evaluated on holdout validation data, so noise features cannot inflate importance by overfitting training splits."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What happens when you apply pure L1 Lasso to two nearly identical collinear features (r = 0.98)?",
+      "options": [
+        { "id": "a", "text": "Lasso arbitrarily selects one and zeros the other depending on tiny fold perturbations, destabilizing selected features across retrains" },
+        { "id": "b", "text": "Lasso averages both weights equally every time" },
+        { "id": "c", "text": "Lasso throws a singular matrix exception" },
+        { "id": "d", "text": "Lasso automatically switches to TreeSHAP" }
+      ],
+      "answer": ["a"],
+      "explanation": "Use ElasticNet (L1 + L2) or cluster-prune collinear features (|r| >= 0.90) before Lasso to stabilize feature selection."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is the algorithmic complexity of wrapper methods like Forward Selection or Backward Elimination?",
+      "options": [
+        { "id": "a", "text": "O(D) independent of model training time" },
+        { "id": "b", "text": "O(k * D * Train) or O(D^2 * Train), making them prohibitive on raw thousands-of-features pools" },
+        { "id": "c", "text": "O(1) constant time" },
+        { "id": "d", "text": "O(log D)" }
+      ],
+      "answer": ["b"],
+      "explanation": "Wrapper methods re-train and cross-validate the estimator repeatedly for candidate subsets, so they should only run after fast filter/embedded pruning."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How does RFECV determine the optimal feature subset size?",
+      "options": [
+        { "id": "a", "text": "It iteratively prunes the lowest-ranked features and picks the subset size maximizing the cross-validation score" },
+        { "id": "b", "text": "It always keeps exactly 10% of features" },
+        { "id": "c", "text": "It stops when R^2 reaches 1.0 on the training set" },
+        { "id": "d", "text": "It drops features with negative Pearson correlation" }
+      ],
+      "answer": ["a"],
+      "explanation": "RFECV evaluates K-fold CV performance at each pruning step and selects S* = argmax M(|S|)."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "If you have 2,000 candidate features and a deep ranking model that takes 4 hours to train, how should you select the top 150 features?",
+      "options": [
+        { "id": "a", "text": "Run RFECV directly with the 4-hour deep model" },
+        { "id": "b", "text": "Prune variance/collinear clusters (|r| >= 0.90), screen with KSG Mutual Information, then rank with a fast LightGBM surrogate + TreeSHAP/PFI" },
+        { "id": "c", "text": "Use Random Forest MDI on the full dataset before splitting" },
+        { "id": "d", "text": "Keep 150 random columns" }
+      ],
+      "answer": ["b"],
+      "explanation": "A multi-stage funnel (variance/collinearity -> MI -> fast LightGBM surrogate + TreeSHAP/PFI) completes in minutes and captures non-linear interactions."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does the ANOVA F-test evaluate in filter feature selection?",
+      "options": [
+        { "id": "a", "text": "Whether the conditional means of a continuous feature X differ significantly across K discrete target classes (MSB / MSW)" },
+        { "id": "b", "text": "Non-linear entropy reduction between two continuous variables" },
+        { "id": "c", "text": "Spearman rank monotonicity" },
+        { "id": "d", "text": "Shapley additive attributions" }
+      ],
+      "answer": ["a"],
+      "explanation": "ANOVA F-test compares between-class variance to within-class variance for continuous X and categorical Y."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Calculating Mutual Information across the entire dataset (train + test) to pick the top 50 features before K-fold CV is valid because Mutual Information does not use model weights.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Any supervised filter using target Y (including Mutual Information or ANOVA) leaks test-fold target information if run before splitting, triggering Freedman's Paradox."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which non-parametric estimator is used to estimate continuous Mutual Information I(X; Y) from finite samples?",
+      "options": [
+        { "id": "a", "text": "KSG (Kraskov-Stogbauer-Grassberger) k-nearest neighbors estimator" },
+        { "id": "b", "text": "Little's MCAR chi-squared estimator" },
+        { "id": "c", "text": "Box-Cox profile likelihood" },
+        { "id": "d", "text": "Durbin-Watson statistic" }
+      ],
+      "answer": ["a"],
+      "explanation": "The KSG estimator uses digamma functions and k-nearest neighbor counts in marginal subspaces to estimate continuous Mutual Information without binning."
+    }
+  ]
+}

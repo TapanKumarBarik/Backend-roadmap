@@ -1,5 +1,15 @@
 # Module 08: Probabilistic Forecasting, Quantile Loss, and Conformal Prediction Intervals
 
+<!-- hero: hld -->
+**Track 07: Time-Series Forecasting · Lesson 9 of 10** · Prerequisites: [Module 00: Time Series Anatomy](../00-time-series-anatomy-trend-seasonality-stationarity/README.md), [Module 02: Time Series Cross-Validation](../02-time-series-cross-validation-and-rolling-windows/README.md), [Track 02: Math for Machine Learning](../../02-math-for-machine-learning/README.md)
+
+> [!sixty]
+> 1. **Point forecasts hide asymmetric risk.** MSE predicts $\mathbb{E}[Y\mid X]$ and MAE predicts the median, yet inventory stockouts, grid reserves, and SLAs carry asymmetric costs where tail quantiles ($\text{P90}$, $\text{P99}$) govern decisions.
+> 2. **Gaussian $\hat{\mu} \pm 1.96\hat{\sigma}$ breaks on skewed, fat-tailed series.** Real residuals exhibit heteroskedasticity and heavy tails; symmetric normal bands catastrophically under-cover tail shocks.
+> 3. **Pinball (quantile) loss learns arbitrary conditional quantiles.** Minimizing $\rho_\tau(u) = u(\tau - \mathbb{I}(u < 0))$ directly estimates any quantile $\tau \in (0,1)$ without parametric distributional assumptions.
+> 4. **Split conformal prediction gives finite-sample coverage guarantees.** Taking the $\frac{\lceil (n+1)(1-\alpha) \rceil}{n}$ calibration quantile of non-conformity scores guarantees $P(Y_{n+1} \in \hat{C}(X_{n+1})) \ge 1 - \alpha$ under exchangeability.
+> 5. **Adaptive Conformal Inference (ACI) recovers under drift.** Updating $\alpha_{t+1} = \alpha_t + \gamma(\alpha - \text{err}_t)$ online automatically widens intervals when volatility spikes.
+
 This module is part of [Track 07: Time Series Forecasting](../README.md).
 
 > **Prerequisites:** [Module 00: Time Series Anatomy](../00-time-series-anatomy-trend-seasonality-stationarity/README.md), [Module 02: Time Series Cross-Validation & Purging](../02-time-series-cross-validation-and-rolling-windows/README.md), [Track 02: Math for Machine Learning - Probability & Optimization](../../02-math-for-machine-learning/README.md).  
@@ -8,6 +18,21 @@ This module is part of [Track 07: Time Series Forecasting](../README.md).
 
 > [!TIP]
 > **The Fallacy of the Point Forecast:** Point forecasts $\hat{y} = \mathbb{E}[Y \mid X]$ maximize the probability of being precisely wrong. In asymmetric cost domains—such as inventory stockouts, hospital ICU bed provisioning, and liquidity management—the penalty for under-forecasting is orders of magnitude higher than over-forecasting. High-reliability production systems optimize for the entire conditional probability distribution $P(Y \le y \mid X)$ via **Quantile Loss Optimization** and distribution-free **Conformal Prediction**.
+
+---
+
+## Roadmap
+
+Symmetric Gaussian bands ($\hat{\mu} \pm 1.96\hat{\sigma}$) assume homoskedastic normal errors—an assumption that turns fat-tailed holiday no-shows or demand spikes into multi-million-dollar SLA failures.
+
+After this lecture you will be able to:
+- Optimize Quantile (Pinball) Loss $\rho_\tau(y, \hat{y})$ to estimate asymmetric conditional quantiles without Gaussian assumptions.
+- Prevent and fix quantile crossing across independently trained quantile regressors.
+- Construct Split Conformal and Conformalized Quantile Regression (CQR) intervals with finite-sample $1-\alpha$ coverage guarantees.
+- Deploy Gibbs & Candès Adaptive Conformal Inference (ACI) to maintain target coverage under non-stationary volatility shifts.
+
+> [!key]
+> Never rely on homoskedastic $\hat{\mu} \pm 1.96\hat{\sigma}$ bands in production—combine quantile regression with conformal calibration (CQR) or online ACI so prediction intervals adapt to heteroskedasticity and distribution shift.
 
 ---
 
@@ -94,6 +119,9 @@ sequenceDiagram
 ---
 
 ## 1. Mathematical Mental Model & Theoretical Foundations
+
+> [!model]
+> Think of probabilistic forecasting as replacing a single point estimate with a calibrated uncertainty envelope $[\hat{q}_{\alpha/2}(X), \hat{q}_{1-\alpha/2}(X)]$: **Pinball Loss** shapes the asymmetric conditional quantiles to match your domain's heteroskedasticity, while **Conformal Prediction** wraps a distribution-free finite-sample safety margin around those predictions.
 
 ```
 ========================================================================================
@@ -521,6 +549,9 @@ if __name__ == "__main__":
 
 ## 3. Failure Modes, Edge Cases & Antipatterns
 
+> [!pitfall]
+> **Quantile Crossing & Exchangeability Violations:** Training independent GBDTs for $\text{P10}$, $\text{P50}$, and $\text{P90}$ can produce inverted bounds ($\hat{q}_{0.10} > \hat{q}_{0.50}$), while applying static split-conformal quantiles to non-stationary time series without ACI causes coverage to collapse during volatility regimes.
+
 ### 3.1 Non-Exchangeability Collapse in Conformal Prediction Under Regime Drift
 - **The Pitfall:** Applying standard split-conformal prediction intervals when the time series undergoes structural drift between the calibration window and the test serving window.
 - **Failure Mode:** If volatility triples due to an unexpected macroeconomic event, the non-conformity quantile $\hat{q}_{\alpha}$ calculated during quiet calibration conditions is too narrow. Empirical coverage collapses from 90% down to 50%.
@@ -660,4 +691,80 @@ The learning rate $\gamma$ governs the adaptation velocity:
 - High $\gamma$ (e.g., $\gamma = 0.05$): Fast response to sudden market regime changes, but high steady-state interval width volatility.
 - Low $\gamma$ (e.g., $\gamma = 0.005$): Smooth interval widths, but slower adaptation lag following a structural volatility shock."
 
+</details>
+
+---
+
+> [!cheatsheet] Probabilistic Forecasting & Conformal Intervals — Master Cheat Sheet
+> ### 1. Quantile Regression (Pinball Loss)
+> - **Loss:** $\rho_\tau(y, \hat{y}) = \max(\tau(y - \hat{y}), (\tau - 1)(y - \hat{y}))$.
+> - **Calibration:** Empirical fraction of $y < \hat{q}_\tau$ should match $\tau$ (check via reliability diagrams + Winkler/CRPS scores).
+>
+> ### 2. Conformal Prediction & ACI
+> - **Split Conformal Quantile:** $\hat{q} = \text{Quantile}_{\lceil(n+1)(1-\alpha)\rceil / n}(\{s_1, \dots, s_n\})$ guarantees $\ge 1-\alpha$ coverage under exchangeability.
+> - **CQR:** Conformalizes quantile bounds using signed score $s_i = \max(\hat{q}_{\alpha/2}(x_i) - y_i, y_i - \hat{q}_{1-\alpha/2}(x_i))$.
+> - **ACI Online Update:** $\alpha_{t+1} = \alpha_t + \gamma(\alpha - \text{err}_t)$ restores coverage under arbitrary drift.
+>
+> ### 3. Production Uncertainty Checklist
+> - [ ] Enforce monotonicity ($\text{P10} \le \text{P50} \le \text{P90}$) via isotonic sorting or multi-quantile heads
+> - [ ] Calibrate conformal scores on a strictly chronological held-out calibration window
+> - [ ] Monitor rolling empirical coverage (e.g., 30-day window) and enable ACI when volatility shifts
+> - [ ] Evaluate full distributions with Pinball Loss, Winkler Score, and CRPS rather than RMSE alone
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why does $\hat{\mu} \pm 1.96\hat{\sigma}$ fail in operational forecasting, and how does Pinball Loss solve it?**  
+> $\hat{\mu} \pm 1.96\hat{\sigma}$ assumes homoskedastic, symmetric Gaussian residuals. Real operational series (no-shows, traffic bursts, retail demand) are skewed, heteroskedastic, and fat-tailed, causing severe under-coverage in the tails. Pinball loss $\rho_\tau(y, \hat{y})$ tilts the gradient asymmetrically ($\tau$ above, $1-\tau$ below) to learn any conditional quantile directly without distributional assumptions.
+
+> [!interview]
+> **In Split Conformal Prediction, why is the calibration quantile taken at $\frac{\lceil (n+1)(1-\alpha) \rceil}{n}$ instead of $1-\alpha$?**  
+> Under exchangeability, the test non-conformity score $S_{n+1}$ is equally likely to fall at any rank $\{1, \dots, n+1\}$ among the $n$ calibration scores plus itself. Requiring $P(S_{n+1} \le \hat{q}) \ge 1 - \alpha$ means the rank threshold must be at least $\lceil (n+1)(1-\alpha) \rceil$, inflating the empirical quantile by $\frac{n+1}{n}$ to account for finite calibration sample size.
+
+> [!interview]
+> **Volatility doubles overnight and static conformal intervals start missing 80% of outcomes. How does Adaptive Conformal Inference (ACI) recover?**  
+> ACI replaces fixed $\alpha$ with a dynamic state $\alpha_{t+1} = \alpha_t + \gamma(\alpha - \text{err}_t)$. Whenever an observation falls outside the interval ($\text{err}_t = 1$), $\alpha_t$ drops by $\gamma(1 - \alpha)$, raising the target quantile $1 - \alpha_{t+1}$ and widening the interval until empirical coverage converges back to $1 - \alpha$.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Probabilistic Forecasting Quiz](/practice/quiz/ml-ts-probabilistic-forecasting/).
+
+<details>
+<summary><strong>1. What conditional statistic does minimizing Pinball Loss at $\tau = 0.90$ estimate?</strong></summary>
+
+The 90th percentile ($\text{P90}$) of the conditional distribution $P(Y \le y \mid X)$.
+</details>
+
+<details>
+<summary><strong>2. What is quantile crossing and how do you fix it in practice?</strong></summary>
+
+When independently trained quantile models predict $\hat{q}_{0.10} > \hat{q}_{0.50}$ or $\hat{q}_{0.50} > \hat{q}_{0.90}$; fix by post-hoc sorting/isotonic rearrangement or joint multi-quantile neural output heads.
+</details>
+
+<details>
+<summary><strong>3. What assumption does standard Split Conformal Prediction rely on for its finite-sample coverage guarantee?</strong></summary>
+
+Exchangeability of the calibration and test non-conformity scores—an assumption violated under non-stationary time-series drift.
+</details>
+
+<details>
+<summary><strong>4. How does Conformalized Quantile Regression (CQR) improve over constant-width Split Conformal intervals?</strong></summary>
+
+CQR conformalizes heteroskedastic quantile regressor bounds $[\hat{q}_{\alpha/2}, \hat{q}_{1-\alpha/2}]$, producing adaptive interval widths that vary with input $X$.
+</details>
+
+<details>
+<summary><strong>5. In ACI's update $\alpha_{t+1} = \alpha_t + \gamma(\alpha - \text{err}_t)$, what happens to $\alpha_{t+1}$ after a miss ($\text{err}_t = 1$)?</strong></summary>
+
+$\alpha_{t+1}$ decreases by $\gamma(1 - \alpha)$, increasing the confidence level $1 - \alpha_{t+1}$ and widening the next prediction interval.
+</details>
+
+<details>
+<summary><strong>6. What metric evaluates both sharpness (interval width) and calibration (coverage penalties) simultaneously?</strong></summary>
+
+The Winkler Interval Score (or Continuous Ranked Probability Score, CRPS, across the full distribution).
 </details>

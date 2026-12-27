@@ -1,0 +1,213 @@
+{
+  "title": "Hierarchical clustering and dendrograms",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/06-unsupervised-learning-and-anomaly-detection/01-hierarchical-clustering-and-dendrograms/README.md",
+  "description": "Single, Complete, Average (UPGMA), and Ward's linkage criteria, Lance-Williams recurrence, cophenetic correlation, dendrogram inversions, Nearest-Neighbor Chain, and BIRCH scaling.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How does Single Linkage define the distance between two clusters A and B?",
+      "options": [
+        { "id": "a", "text": "Minimum pairwise distance between any point in A and any point in B" },
+        { "id": "b", "text": "Maximum pairwise distance between any point in A and any point in B" },
+        { "id": "c", "text": "Weighted squared distance between cluster centroids" },
+        { "id": "d", "text": "Average distance across all |A| * |B| pairs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Single linkage uses D_single(A, B) = min_{x in A, y in B} d(x, y), which constructs an exact Minimum Spanning Tree over the dataset."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the primary failure mode of Single Linkage on noisy telemetry data?",
+      "options": [
+        { "id": "a", "text": "The chaining phenomenon: a sparse bridge of noisy points causes distinct dense clusters to merge prematurely" },
+        { "id": "b", "text": "Dendrogram inversions where merge heights decrease" },
+        { "id": "c", "text": "Extreme sensitivity to a single distant outlier inflating cluster diameter" },
+        { "id": "d", "text": "Inability to discover non-convex manifolds" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because Single Linkage only needs one close pair of points to merge two clusters, noisy intermediate points chain separate clusters together."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which linkage criterion enforces compact clusters with bounded diameter diam(A U B) = D(A, B), at the cost of high sensitivity to distant outliers?",
+      "options": [
+        { "id": "a", "text": "Single Linkage" },
+        { "id": "b", "text": "Complete Linkage (Maximum Distance)" },
+        { "id": "c", "text": "Centroid Linkage" },
+        { "id": "d", "text": "Median Linkage" }
+      ],
+      "answer": ["b"],
+      "explanation": "Complete linkage defines D(A, B) = max_{x in A, y in B} d(x, y), bounding the diameter of merged clusters but making them vulnerable to far-away outliers."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What quantity does Ward's Minimum Variance criterion minimize at each merge step?",
+      "options": [
+        { "id": "a", "text": "The increase in total Error Sum of Squares: Delta ESS = (|A||B| / (|A|+|B|)) ||mu_A - mu_B||_2^2" },
+        { "id": "b", "text": "The minimum pairwise L1 distance between boundary points" },
+        { "id": "c", "text": "The Kullback-Leibler divergence between cluster histograms" },
+        { "id": "d", "text": "The maximum pairwise Euclidean distance" }
+      ],
+      "answer": ["a"],
+      "explanation": "Ward's criterion merges the pair (A, B) that minimizes Delta ESS(A, B) = ESS(A U B) - [ESS(A) + ESS(B)], which algebraically equals (|A||B|/(|A|+|B|)) ||mu_A - mu_B||_2^2."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What problem does the Lance-Williams recurrence formula solve in agglomerative clustering?",
+      "options": [
+        { "id": "a", "text": "It computes updated distances D(i U j, k) algebraically from existing distances without rescanning raw data points" },
+        { "id": "b", "text": "It eliminates the need for feature scaling before clustering" },
+        { "id": "c", "text": "It reduces memory complexity from O(N^2) to O(log N)" },
+        { "id": "d", "text": "It guarantees O(N) runtime for Ward's linkage" }
+      ],
+      "answer": ["a"],
+      "explanation": "The Lance-Williams formula computes D(i U j, k) = alpha_i D(i,k) + alpha_j D(j,k) + beta D(i,j) + gamma |D(i,k) - D(j,k)| directly from cached distances."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In the Lance-Williams recurrence, which parameter values recover Complete Linkage?",
+      "options": [
+        { "id": "a", "text": "alpha_i = 1/2, alpha_j = 1/2, beta = 0, gamma = +1/2" },
+        { "id": "b", "text": "alpha_i = 1/2, alpha_j = 1/2, beta = 0, gamma = -1/2" },
+        { "id": "c", "text": "alpha_i = 1/2, alpha_j = 1/2, beta = -1/4, gamma = 0" },
+        { "id": "d", "text": "alpha_i = n_i/(n_i+n_j), alpha_j = n_j/(n_i+n_j), beta = 0, gamma = 0" }
+      ],
+      "answer": ["a"],
+      "explanation": "With gamma = +1/2, 0.5*D(i,k) + 0.5*D(j,k) + 0.5*|D(i,k) - D(j,k)| equals max(D(i,k), D(j,k)), which is Complete Linkage."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which linkage criteria can suffer from dendrogram inversions where D(A U B, C) < D(A, B)?",
+      "options": [
+        { "id": "a", "text": "Centroid (UPGMC) and Median (WPGMC) linkages, because beta < 0" },
+        { "id": "b", "text": "Single and Complete linkages" },
+        { "id": "c", "text": "Ward's Minimum Variance linkage" },
+        { "id": "d", "text": "Average (UPGMA) linkage" }
+      ],
+      "answer": ["a"],
+      "explanation": "Centroid and Median linkages have negative beta in Lance-Williams, allowing merged centroids to move closer to a third cluster and violate monotonicity."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "Ward's, Average (UPGMA), Complete, and Single linkages all guarantee monotonic (non-decreasing) merge heights in a dendrogram.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "All four satisfy the monotonicity condition alpha_i + alpha_j + beta >= 1, ensuring valid ultrametric dendrograms without backward-hooking branches."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does the Cophenetic Correlation Coefficient measure?",
+      "options": [
+        { "id": "a", "text": "The Pearson correlation between original pairwise Euclidean distances and dendrogram cophenetic merge heights" },
+        { "id": "b", "text": "The ratio of between-cluster variance to within-cluster variance" },
+        { "id": "c", "text": "The number of clusters produced at height tau = 1.0" },
+        { "id": "d", "text": "The runtime speedup of Nearest-Neighbor Chain over naive agglomeration" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cophenetic correlation compares original pairwise distances d(i,j) with the lowest-common-ancestor merge heights c_ij; values > 0.80 indicate high hierarchical fidelity."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why did running standard SciPy linkage() on 100,000 customer profiles crash a 32 GB container with an Out-Of-Memory error?",
+      "options": [
+        { "id": "a", "text": "A condensed pairwise distance matrix for N = 100,000 has ~5 billion float64 entries, requiring ~40 GB of RAM" },
+        { "id": "b", "text": "Dendrogram recursion exceeded Python's default stack limit" },
+        { "id": "c", "text": "Ward's linkage requires O(N^3) memory" },
+        { "id": "d", "text": "Customer IDs were stored as strings" }
+      ],
+      "answer": ["a"],
+      "explanation": "Storing N(N-1)/2 float64 distances for N = 100,000 takes ~40 GB of RAM, exceeding a 32 GB container before agglomeration begins."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How does the Nearest-Neighbor Chain algorithm reduce agglomerative clustering time from O(N^3) to O(N^2)?",
+      "options": [
+        { "id": "a", "text": "For reducible linkages, merging reciprocal nearest neighbors on a stack preserves the final tree without scanning the full matrix each step" },
+        { "id": "b", "text": "It approximates distances using random projections" },
+        { "id": "c", "text": "It restricts merges to a 1D sorted projection" },
+        { "id": "d", "text": "It only computes distances between leaf nodes and the root" }
+      ],
+      "answer": ["a"],
+      "explanation": "When linkages satisfy the reducibility property (Ward, Average, Complete), mutual nearest neighbors can be merged in any order via a stack in O(N^2) total time."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which algorithms achieve O(N) space complexity rather than O(N^2) space?",
+      "options": [
+        { "id": "a", "text": "SLINK (Single Linkage) and CLINK (Complete Linkage)" },
+        { "id": "b", "text": "Naive agglomeration and Priority-Queue agglomeration" },
+        { "id": "c", "text": "Nearest-Neighbor Chain for Ward's linkage" },
+        { "id": "d", "text": "Full condensed-matrix UPGMA" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sibson's SLINK and Defays's CLINK run in O(N^2) time and O(N) space, though they apply only to Single and Complete linkage respectively."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How do production pipelines scale hierarchical clustering to 100,000+ or million-row datasets?",
+      "options": [
+        { "id": "a", "text": "Pre-cluster in O(N) streaming time with BIRCH into M << N micro-clusters, then run hierarchical linkage on the M centroids" },
+        { "id": "b", "text": "Switch from Ward's linkage to Median linkage" },
+        { "id": "c", "text": "Disable the Lance-Williams recurrence" },
+        { "id": "d", "text": "Use Divisive clustering (DIANA) on the raw matrix" }
+      ],
+      "answer": ["a"],
+      "explanation": "BIRCH compresses N points into M micro-clusters in O(N) time and bounded RAM, allowing O(M^2) hierarchical agglomeration on the micro-cluster centroids."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Ward's linkage is well-suited for recovering elongated, parallel non-convex manifolds without slicing them into rounded segments.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Ward's criterion minimizes squared Euclidean variance from centroids, which biases it toward compact hyperspheres and causes it to slice elongated manifolds perpendicularly."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What are the four columns of a standard SciPy-compatible (N-1) x 4 linkage matrix Z?",
+      "options": [
+        { "id": "a", "text": "[cluster_a, cluster_b, merge_distance, merged_cluster_size]" },
+        { "id": "b", "text": "[point_id, parent_id, silhouette_score, variance]" },
+        { "id": "c", "text": "[x_coord, y_coord, depth, is_leaf]" },
+        { "id": "d", "text": "[alpha_i, alpha_j, beta, gamma]" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each row of the (N-1) x 4 linkage matrix records the two merged cluster indices, their linkage distance, and the total leaf count in the newly formed cluster."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "If you want exactly K clusters from a hierarchical dendrogram without specifying a distance threshold tau, at which merge step do you stop or slice?",
+      "options": [
+        { "id": "a", "text": "After the (N - K)-th merge from the leaves" },
+        { "id": "b", "text": "After the K-th merge from the leaves" },
+        { "id": "c", "text": "At the median cophenetic height" },
+        { "id": "d", "text": "After N / K merges" }
+      ],
+      "answer": ["a"],
+      "explanation": "Starting with N singleton clusters, each merge reduces the cluster count by 1, so N - K merges leave exactly K disjoint clusters."
+    }
+  ]
+}

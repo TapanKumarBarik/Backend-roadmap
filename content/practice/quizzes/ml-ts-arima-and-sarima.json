@@ -1,0 +1,213 @@
+{
+  "title": "ARIMA and SARIMA models",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/07-time-series-forecasting/04-arima-and-sarima-models/README.md",
+  "description": "Box-Jenkins ARIMA and multiplicative SARIMA, causality and invertibility root bounds, Conditional Sum of Squares vs. state-space MLE, Ljung-Box degrees of freedom, and common root cancellation.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What mathematical condition must the AR characteristic polynomial Phi(z) = 0 satisfy for an AR(p) process to be causal and stationary?",
+      "options": [
+        { "id": "a", "text": "All roots must lie strictly outside the complex unit circle (|z| > 1)" },
+        { "id": "b", "text": "All roots must equal 1" },
+        { "id": "c", "text": "All roots must lie strictly inside the unit circle (|z| < 1)" },
+        { "id": "d", "text": "At least one root must be zero" }
+      ],
+      "answer": ["a"],
+      "explanation": "Causality/stationarity requires all roots of Phi(z) = 0 to satisfy |z| > 1 so past shocks decay geometrically."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What happens in an MA(1) model Y_t = (1 + theta_1 * B) * epsilon_t if |theta_1| > 1 (non-invertible)?",
+      "options": [
+        { "id": "a", "text": "The root lies inside the unit circle, so reconstructing epsilon_t from past Y_{t-j} diverges with alternating exponential oscillations" },
+        { "id": "b", "text": "The model becomes strictly deterministic" },
+        { "id": "c", "text": "Prediction intervals collapse to zero" },
+        { "id": "d", "text": "Seasonal differencing is automatically applied" }
+      ],
+      "answer": ["a"],
+      "explanation": "When |theta_1| > 1, (-theta_1)^j grows exponentially, causing recursive shock estimation and multi-step forecasts to oscillate wildly."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In the $1.6M supply chain replenishment failure, what triggered wild oscillating purchase orders?",
+      "options": [
+        { "id": "a", "text": "Disabling root-checking constraints allowed the MA optimizer to converge to theta_1 = -1.04 (|z| = 0.96 < 1), violating invertibility" },
+        { "id": "b", "text": "The seasonal period was set to 7 instead of 12" },
+        { "id": "c", "text": "The database dropped negative prices" },
+        { "id": "d", "text": "Ljung-Box used too many lags" }
+      ],
+      "answer": ["a"],
+      "explanation": "Unconstrained optimization produced a non-invertible MA root inside the unit circle, amplifying forecast errors into oscillating over/under-orders."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In SARIMA(p, d, q)(P, D, Q)_s, what does the operator (1 - B^s)^D represent?",
+      "options": [
+        { "id": "a", "text": "Seasonal differencing of order D at seasonal period s" },
+        { "id": "b", "text": "Seasonal autoregressive lag P" },
+        { "id": "c", "text": "Moving-average smoothing over s steps" },
+        { "id": "d", "text": "Box-Cox variance transformation" }
+      ],
+      "answer": ["a"],
+      "explanation": "(1 - B^s) computes Y_t - Y_{t-s}, removing seasonal unit roots at period s."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why must the Ljung-Box test statistic Q* on ARMA(p, q) residuals be compared against chi-square(K - p - q) rather than chi-square(K)?",
+      "options": [
+        { "id": "a", "text": "Fitting p + q parameters imposes linear constraints that force early residual autocorrelations toward zero, reducing residual subspace dimension to K - p - q" },
+        { "id": "b", "text": "Chi-square(K) is only defined for even K" },
+        { "id": "c", "text": "Ljung-Box ignores sample size N" },
+        { "id": "d", "text": "True white noise has p + q negative correlations" }
+      ],
+      "answer": ["a"],
+      "explanation": "Using chi-square(K) inflates critical thresholds and p-values, masking remaining autocorrelation in under-fitted models."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How do you diagnose 'common root cancellation' in an ARMA(2, 2) model?",
+      "options": [
+        { "id": "a", "text": "Factor both Phi(B) and Theta(B); if an AR factor and an MA factor share nearly the same root, they cancel out and signal over-parameterization" },
+        { "id": "b", "text": "Check if the sample mean is negative" },
+        { "id": "c", "text": "Verify that d + D = 0" },
+        { "id": "d", "text": "Increase K in the Ljung-Box test" }
+      ],
+      "answer": ["a"],
+      "explanation": "Matching factors in Phi(B) and Theta(B) cancel in Phi(B)^{-1}Theta(B), creating flat likelihood ridges and ill-conditioned Hessians."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "Under the Wold Decomposition Theorem, any covariance-stationary process with zero deterministic component can be approximated arbitrarily well by an ARMA(p, q) representation.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Wold's theorem guarantees an MA(infinity) representation for stationary processes, which rational ARMA(p, q) polynomials approximate parsimoniously."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why do multiplicative SARIMA models multiply (1 - phi_1 B)(1 - Phi_1 B^s) rather than simply adding lag s?",
+      "options": [
+        { "id": "a", "text": "Multiplication captures cross-lag interactions like B^{s+1} with only 2 parameters instead of estimating separate coefficients for every lag" },
+        { "id": "b", "text": "Addition is mathematically undefined for backshift operators" },
+        { "id": "c", "text": "Multiplication guarantees zero residuals" },
+        { "id": "d", "text": "It eliminates the need for differencing" }
+      ],
+      "answer": ["a"],
+      "explanation": "Expanding (1 - phi_1 B)(1 - Phi_1 B^s) yields -phi_1 B - Phi_1 B^s + phi_1*Phi_1 B^{s+1}, modeling seasonal-local interaction parsimoniously."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "If an ARIMA(0, 1, 1) model is fit to a series, what classical exponential smoothing model is it mathematically equivalent to?",
+      "options": [
+        { "id": "a", "text": "Simple Exponential Smoothing (SES)" },
+        { "id": "b", "text": "Multiplicative Holt-Winters" },
+        { "id": "c", "text": "Prophet with logistic growth" },
+        { "id": "d", "text": "AR(12) without differencing" }
+      ],
+      "answer": ["a"],
+      "explanation": "ARIMA(0, 1, 1) without constant has the exact same 1-step recursion and point forecasts as SES with alpha = 1 + theta_1."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is the key tradeoff between Conditional Sum of Squares (CSS) estimation and full Kalman Filter state-space MLE for ARIMA?",
+      "options": [
+        { "id": "a", "text": "CSS is fast and simple by conditioning on initial zeros, whereas state-space MLE evaluates the exact likelihood including initial conditions and missing values" },
+        { "id": "b", "text": "CSS only works for seasonal period s = 12" },
+        { "id": "c", "text": "State-space MLE cannot estimate MA parameters" },
+        { "id": "d", "text": "CSS is always more accurate on short series" }
+      ],
+      "answer": ["a"],
+      "explanation": "CSS approximates likelihood by assuming pre-sample errors are zero; state-space MLE computes the exact Gaussian likelihood via Kalman filtering."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In an ARIMA(1, 0, 1) model, what happens to the multi-step point forecast as horizon h -> infinity?",
+      "options": [
+        { "id": "a", "text": "It converges exponentially to the unconditional stationary mean mu" },
+        { "id": "b", "text": "It grows linearly without bound" },
+        { "id": "c", "text": "It oscillates forever with constant amplitude" },
+        { "id": "d", "text": "It equals the last observed shock epsilon_t" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because d = 0 and |phi_1| < 1, mean-reversion pulls long-horizon forecasts back to the process mean."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In an ARIMA(0, 1, 0) random walk Y_t = Y_{t-1} + epsilon_t, how does the variance of the h-step forecast error scale with horizon h?",
+      "options": [
+        { "id": "a", "text": "Linearly with h: Var(e_{t+h|t}) = h * sigma^2 (so interval width scales as sqrt(h))" },
+        { "id": "b", "text": "It stays constant at sigma^2 for all h" },
+        { "id": "c", "text": "It shrinks as 1/h" },
+        { "id": "d", "text": "It scales as h^3" }
+      ],
+      "answer": ["a"],
+      "explanation": "The h-step error of a random walk is the sum of h independent innovations, giving variance h * sigma^2."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Setting non-seasonal differencing d >= 3 in ARIMA is standard best practice for most business metrics.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "In practice d + D rarely exceeds 2; higher differencing almost always over-differences the series and inflates forecast variance."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does a p-value < 0.05 on the Ljung-Box test of ARIMA residuals indicate?",
+      "options": [
+        { "id": "a", "text": "Significant autocorrelation remains in the residuals, meaning the model is under-fitted" },
+        { "id": "b", "text": "The residuals are guaranteed to be pure Gaussian white noise" },
+        { "id": "c", "text": "The model is over-differenced" },
+        { "id": "d", "text": "The AR roots lie outside the unit circle" }
+      ],
+      "answer": ["a"],
+      "explanation": "Ljung-Box H_0 is that residuals are independently distributed (no autocorrelation); rejecting H_0 means un-modeled temporal structure remains."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why do production ML platforms still require a regularized SARIMA baseline before promoting deep learning forecasters?",
+      "options": [
+        { "id": "a", "text": "SARIMA provides a parsimonious, mathematically optimal linear benchmark that catches over-parameterized neural models failing on small or linear regimes" },
+        { "id": "b", "text": "SARIMA runs faster on GPUs than PyTorch" },
+        { "id": "c", "text": "SARIMA natively handles image inputs" },
+        { "id": "d", "text": "Deep learning models cannot produce point forecasts" }
+      ],
+      "answer": ["a"],
+      "explanation": "If a complex neural model cannot beat a low-parameter SARIMA baseline in walk-forward CV, it should be rejected by deployment gates."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "If an ARMA(2, 2) model exhibits condition number ~ 10^6 on its information matrix due to near-identical AR and MA roots, what is the recommended fix?",
+      "options": [
+        { "id": "a", "text": "Cancel the shared factor and reduce model order to ARMA(1, 1)" },
+        { "id": "b", "text": "Increase to ARMA(4, 4)" },
+        { "id": "c", "text": "Remove all differencing" },
+        { "id": "d", "text": "Disable Ljung-Box diagnostics" }
+      ],
+      "answer": ["a"],
+      "explanation": "Removing the redundant root pair restores parameter identifiability and drops the information matrix condition number dramatically."
+    }
+  ]
+}

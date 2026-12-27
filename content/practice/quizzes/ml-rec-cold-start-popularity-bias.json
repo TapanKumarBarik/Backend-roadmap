@@ -1,0 +1,215 @@
+{
+  "title": "Solving cold-start, position bias, and exposure skew",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/08-recommender-systems-and-ranking/04-cold-start-and-popularity-bias-solutions/README.md",
+  "description": "Cold-start triad (new user, new item, new system), DropoutNet collaborative masking, LinUCB contextual bandits, causal exposure DAG, Inverse Propensity Scoring (IPS/SNIPS), and session models.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In the causal graph of recommendation interactions (C = O * Y), what does an observed click C_{ui} = 0 indicate?",
+      "options": [
+        { "id": "a", "text": "The user definitely dislikes item i" },
+        { "id": "b", "text": "Either the item was not relevant (Y = 0) or the user was never exposed to it (O = 0)" },
+        { "id": "c", "text": "The item is a brand-new cold SKU" },
+        { "id": "d", "text": "Propensity p_{ui} equals 1.0" }
+      ],
+      "answer": ["b"],
+      "explanation": "Because C = O * Y, C = 0 conflates irrelevance with lack of exposure, causing naive ERM to reinforce historical popularity."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the Matthew Effect in recommender systems?",
+      "options": [
+        { "id": "a", "text": "Popular items receive disproportionate exposure, accumulate more clicks, and further dominate future training—starving long-tail items" },
+        { "id": "b", "text": "Cold items always outrank warm items" },
+        { "id": "c", "text": "User tastes become completely random over time" },
+        { "id": "d", "text": "Matrix factorization ranks exceed N" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because P(O=1) is skewed toward blockbusters, unweighted training amplifies historical exposure bias in a self-reinforcing loop."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How does DropoutNet prevent representation collapse on cold items compared to simple late-fusion concatenation?",
+      "options": [
+        { "id": "a", "text": "It randomly zeros out collaborative vectors (m_i = 0) during training, forcing content features psi_i to map directly onto the collaborative space" },
+        { "id": "b", "text": "It deletes all content features during training" },
+        { "id": "c", "text": "It trains two completely disconnected models" },
+        { "id": "d", "text": "It sets all cold-item embeddings to zero at inference" }
+      ],
+      "answer": ["a"],
+      "explanation": "In late fusion, the network leans heavily on high-signal collaborative factors and leaves content weights under-trained. DropoutNet simulates cold items during training."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In LinUCB's arm selection rule theta_a^T x_t + alpha * sqrt(x_t^T A_a^{-1} x_t), what does the second term represent?",
+      "options": [
+        { "id": "a", "text": "The exploration bonus proportional to the predictive uncertainty (standard deviation) of arm a for context x_t" },
+        { "id": "b", "text": "The L2 regularization penalty on user IDs" },
+        { "id": "c", "text": "The inverse propensity weight" },
+        { "id": "d", "text": "The cosine similarity between two items" }
+      ],
+      "answer": ["a"],
+      "explanation": "Arms with fewer observations in context x_t have larger A_a^{-1} eigenvalues, boosting their Upper Confidence Bound so the bandit explores them."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Upon observing reward r_t for selected arm a_t in LinUCB, how are A_{a_t} and b_{a_t} updated?",
+      "options": [
+        { "id": "a", "text": "A_{a_t} <- A_{a_t} + x_t x_t^T and b_{a_t} <- b_{a_t} + r_t x_t" },
+        { "id": "b", "text": "A_{a_t} <- A_{a_t} - r_t I and b_{a_t} <- 0" },
+        { "id": "c", "text": "Full backpropagation through a 10-layer Transformer" },
+        { "id": "d", "text": "A_{a_t} is never updated after initialization" }
+      ],
+      "answer": ["a"],
+      "explanation": "LinUCB performs recursive ridge regression updates in O(d^2) per interaction."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why is Inverse Propensity Scoring (L_IPS = sum_{O=1} l(C, f) / p_{ui}) an unbiased estimator of true catalog relevance risk?",
+      "options": [
+        { "id": "a", "text": "Taking expectation over exposure O cancels p_{ui}: E[O_{ui} / p_{ui}] = P(O_{ui}=1) / p_{ui} = 1" },
+        { "id": "b", "text": "Because p_{ui} is always equal to 1.0" },
+        { "id": "c", "text": "Because IPS discards all popular items" },
+        { "id": "d", "text": "Because IPS uses LinUCB covariance matrices" }
+      ],
+      "answer": ["a"],
+      "explanation": "By the Horvitz-Thompson theorem, dividing by the exposure propensity p_{ui} removes the selection skew from observational logs."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What happens in IPS training if an ultra-rare item with propensity p_i = 10^{-5} receives a single click without propensity clipping?",
+      "options": [
+        { "id": "a", "text": "Its inverse weight 1/p_i = 100,000 causes a massive gradient spike (propensity explosion), destabilizing training" },
+        { "id": "b", "text": "Its gradient becomes 0" },
+        { "id": "c", "text": "The item is automatically deleted from the catalog" },
+        { "id": "d", "text": "Training speed increases 100,000x" }
+      ],
+      "answer": ["a"],
+      "explanation": "Unclipped IPS has unbounded variance on rare items; clipping weights at M_clip (e.g., 20-100) or using SNIPS bounds variance."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How does Self-Normalized IPS (SNIPS) improve upon standard IPS?",
+      "options": [
+        { "id": "a", "text": "It divides the weighted loss sum by the sum of inverse propensity weights, stabilizing estimator variance" },
+        { "id": "b", "text": "It removes propensity scores entirely" },
+        { "id": "c", "text": "It sets all weights equal to 1" },
+        { "id": "d", "text": "It only evaluates the top 1 item" }
+      ],
+      "answer": ["a"],
+      "explanation": "Normalizing by sum(1 / p_hat) trades a tiny amount of bias for a major reduction in variance."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In power-law propensity estimation p_i = (N_i / max_j N_j)^gamma, what does gamma = 0 vs. gamma = 1 represent?",
+      "options": [
+        { "id": "a", "text": "gamma = 0 assumes uniform exposure (no debiasing); gamma = 1 assumes exposure scales linearly with raw popularity" },
+        { "id": "b", "text": "gamma = 0 gives infinite weight to popular items" },
+        { "id": "c", "text": "gamma = 1 disables IPS" },
+        { "id": "d", "text": "gamma must be negative" }
+      ],
+      "answer": ["a"],
+      "explanation": "Typical production values gamma in [0.5, 1.0] smoothly control the strength of popularity debiasing."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In the fashion platform post-mortem, what SQL bug caused a $1.5M inventory write-down on the new autumn outerwear line?",
+      "options": [
+        { "id": "a", "text": "A retrieval filter 'historical_clicks >= 50' permanently blocked brand-new SKUs (0 clicks) from ever entering the candidate pool" },
+        { "id": "b", "text": "An ORDER BY price DESC clause" },
+        { "id": "c", "text": "DropoutNet projected images into the wrong dimension" },
+        { "id": "d", "text": "LinUCB alpha was set too high" }
+      ],
+      "answer": ["a"],
+      "explanation": "New SKUs could never reach 50 clicks because the filter prevented them from receiving their first impression."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How do you deploy LinUCB exploration in production without cannibalizing core homepage GMV?",
+      "options": [
+        { "id": "a", "text": "Use conservative/constrained bandits: isolate exploratory slots to a dedicated carousel and cap exploratory impression share (e.g., <= 10%)" },
+        { "id": "b", "text": "Set alpha = 10.0 on the main checkout button" },
+        { "id": "c", "text": "Replace 100% of recommendations with random items" },
+        { "id": "d", "text": "Set alpha = 0 permanently" }
+      ],
+      "answer": ["a"],
+      "explanation": "Constraining exploration to dedicated carousels and decaying alpha over item lifetime protects hero revenue slots."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How do session-based models like SR-GNN or SASRec personalize feeds for anonymous cold users with zero long-term profile?",
+      "options": [
+        { "id": "a", "text": "They encode the user's real-time in-session click sequence [i_1, ..., i_t] into a dynamic query vector for ANN retrieval" },
+        { "id": "b", "text": "They require the user to fill out a 50-question survey first" },
+        { "id": "c", "text": "They only return global popularity" },
+        { "id": "d", "text": "They look up the user's IP address in iALS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sequential transition modeling (GNN or causal self-attention) infers immediate intent from the first few clicks in a session."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "A 'Cold System' (new product vertical with M = 0 users and N > 0 items) can immediately train collaborative filtering from scratch.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "With zero user interaction logs, collaborative filtering has no signal; cold systems bootstrap via content-based filtering, taxonomy rules, and editorial seeding."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What monitoring guardrail catches cold-item starvation before it causes a multi-million-dollar inventory write-down?",
+      "options": [
+        { "id": "a", "text": "Automated exposure alerts firing when any active new SKU receives < 100 impressions within 48 hours of launch" },
+        { "id": "b", "text": "Monitoring only average homepage CTR" },
+        { "id": "c", "text": "Checking only P99 API latency" },
+        { "id": "d", "text": "Counting total database rows" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pair guaranteed cold-start exploration budgets (e.g., 5,000 impressions in 72h) with automated minimum-exposure alerts."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In the DropoutNet training loop, why do we also train on unmasked warm items (m_i = 1) alongside masked simulated cold items (m_i = 0)?",
+      "options": [
+        { "id": "a", "text": "So the network anchors content projections directly to the true warm collaborative geometry rather than drifting into an unrelated manifold" },
+        { "id": "b", "text": "Because PyTorch cannot run without m_i = 1" },
+        { "id": "c", "text": "To double the batch size" },
+        { "id": "d", "text": "To disable content features completely" }
+      ],
+      "answer": ["a"],
+      "explanation": "Mixing warm and simulated-cold samples aligns content projections with the collaborative embedding space."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In LinUCB, what happens if alpha is set to 0?",
+      "options": [
+        { "id": "a", "text": "The bandit collapses to greedy exploitation of current ridge estimates, potentially getting stuck on suboptimal arms due to early noise" },
+        { "id": "b", "text": "The bandit explores uniformly at random" },
+        { "id": "c", "text": "Matrix A_a becomes singular" },
+        { "id": "d", "text": "Regret becomes zero" }
+      ],
+      "answer": ["a"],
+      "explanation": "With alpha = 0, the uncertainty term vanishes and untested arms with initial mean 0 may never be tried."
+    }
+  ]
+}

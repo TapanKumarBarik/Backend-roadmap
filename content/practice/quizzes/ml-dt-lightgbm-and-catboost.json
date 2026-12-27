@@ -1,0 +1,211 @@
+{
+  "title": "LightGBM and CatBoost: Histogram Splits and Ordered Categoricals",
+  "topic": "ml",
+  "difficulty": "advanced",
+  "module": "ml/04-decision-trees-and-gradient-boosting/07-lightgbm-and-catboost-categoricals-and-speed/README.md",
+  "description": "8-bit histogram binning, Histogram Subtraction, GOSS, Exclusive Feature Bundling, leaf-wise vs depth-wise growth, CatBoost Ordered Target Statistics, and Symmetric Oblivious Trees.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How does LightGBM's Histogram Subtraction Trick reduce split-finding work by roughly 50%?",
+      "options": [
+        { "id": "a", "text": "It only builds the histogram for the smaller child node and computes the larger child's histogram as H_Parent - H_Small in O(K) operations" },
+        { "id": "b", "text": "It drops 50% of the features at every depth level" },
+        { "id": "c", "text": "It subtracts the learning rate from every bin" },
+        { "id": "d", "text": "It skips evaluating the right child completely" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because gradient and hessian bin sums are additive, H_Large = H_Parent - H_Small avoids scanning the larger child's rows."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What memory and algorithmic complexity improvement does LightGBM's 8-bit (`uint8`) histogram binning provide over exact float32 sorting?",
+      "options": [
+        { "id": "a", "text": "4x memory reduction for feature storage and O(K * D) split finding instead of O(N log N)" },
+        { "id": "b", "text": "100x memory reduction and O(1) split finding" },
+        { "id": "c", "text": "No memory reduction, only GPU acceleration" },
+        { "id": "d", "text": "Converts all continuous features into strings" }
+      ],
+      "answer": ["a"],
+      "explanation": "Storing K <= 256 bin indices in uint8 uses 1 byte vs 4 bytes for float32, and scanning K bins replaces O(N log N) sorting."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In LightGBM's Gradient-based One-Side Sampling (GOSS), why are randomly sampled small-gradient rows multiplied by (1 - a) / b?",
+      "options": [
+        { "id": "a", "text": "To keep the gradient estimate unbiased despite downsampling the small-gradient fraction (1 - a) down to b" },
+        { "id": "b", "text": "To give small-gradient rows higher priority than large-gradient rows" },
+        { "id": "c", "text": "To normalize all targets into [0, 1]" },
+        { "id": "d", "text": "To prevent histogram bin overflow" }
+      ],
+      "answer": ["a"],
+      "explanation": "Scaling the sampled b fraction of small gradients by (1 - a)/b preserves the expected sum of gradients across the dataset."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In the $2.8M surge pricing latency post-mortem, what caused LightGBM to breach the 12 ms p99 latency SLA?",
+      "options": [
+        { "id": "a", "text": "Setting num_leaves = 256 with unconstrained max_depth = -1 under leaf-wise growth created deep, asymmetric spires that thrashed CPU caches" },
+        { "id": "b", "text": "Histogram binning was too coarse at 256 bins" },
+        { "id": "c", "text": "GOSS dropped all high-gradient rows" },
+        { "id": "d", "text": "CatBoost's oblivious trees were too shallow" }
+      ],
+      "answer": ["a"],
+      "explanation": "Leaf-wise (best-first) growth can build lopsided 30+ depth branches unless max_depth is explicitly capped alongside num_leaves < 2^max_depth."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is Exclusive Feature Bundling (EFB) in LightGBM?",
+      "options": [
+        { "id": "a", "text": "Packing mutually exclusive sparse features (that rarely take non-zero values simultaneously) into a single dense histogram feature" },
+        { "id": "b", "text": "Averaging predictions from XGBoost and CatBoost" },
+        { "id": "c", "text": "Deleting all categorical columns before training" },
+        { "id": "d", "text": "Grouping rows by timestamp" }
+      ],
+      "answer": ["a"],
+      "explanation": "EFB reduces effective feature dimensionality D on sparse one-hot data by merging non-overlapping columns with shifted bin offsets."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is 'prediction shift' in naive greedy target encoding of categorical features?",
+      "options": [
+        { "id": "a", "text": "Target statistics computed using row i's own label y_i leak target information into training features, causing a distribution mismatch between training and inference" },
+        { "id": "b", "text": "Predictions shifting upward when learning_rate > 0.1" },
+        { "id": "c", "text": "The shift in histogram boundaries when using uint8" },
+        { "id": "d", "text": "Converting regression targets into log-odds" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because test rows have no y_i, greedy in-sample target encoding creates systematic train-serve distribution shift and overfitting on rare categories."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How does CatBoost's Ordered Target Statistics (OTS) eliminate target leakage?",
+      "options": [
+        { "id": "a", "text": "It assigns a random permutation and encodes row k using only strictly prior rows (j < k) smoothed with a global prior a * p" },
+        { "id": "b", "text": "It sorts rows by target value y_i before encoding" },
+        { "id": "c", "text": "It uses one-hot encoding for every category regardless of cardinality" },
+        { "id": "d", "text": "It drops all categorical features with more than 10 levels" }
+      ],
+      "answer": ["a"],
+      "explanation": "Using only past observations j < k in a random permutation guarantees row k's own label never leaks into its feature encoding."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What defines a Symmetric Oblivious Decision Tree in CatBoost?",
+      "options": [
+        { "id": "a", "text": "Every node at the same depth d tests the exact same (feature, threshold) split across the entire tree level" },
+        { "id": "b", "text": "Every leaf has the exact same prediction value" },
+        { "id": "c", "text": "The tree only splits on one feature across all depths" },
+        { "id": "d", "text": "The tree grows only one branch at a time (leaf-wise)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Shared level-wise splits mean a depth-D tree evaluates just D comparisons and indexes directly into a 2^D leaf table."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "CatBoost's Symmetric Oblivious Trees allow branch-free inference via bitwise indexing, reducing CPU branch mispredictions compared to asymmetric deep trees.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Evaluating D independent splits produces a D-bit integer index into a contiguous 2^D array, enabling SIMD/branch-free lookup."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How does LightGBM's Leaf-wise (best-first) tree growth differ from XGBoost's traditional Level-wise (depth-wise) growth?",
+      "options": [
+        { "id": "a", "text": "Leaf-wise splits the single leaf with the highest loss reduction regardless of depth, whereas level-wise expands all nodes at the current depth" },
+        { "id": "b", "text": "Leaf-wise cannot produce trees deeper than 3" },
+        { "id": "c", "text": "Level-wise always produces more leaves than leaf-wise for the same depth" },
+        { "id": "d", "text": "Leaf-wise ignores gradient values" }
+      ],
+      "answer": ["a"],
+      "explanation": "Leaf-wise achieves lower loss per split budget but can grow deep asymmetric paths if max_depth is left unconstrained."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which rule of thumb prevents LightGBM leaf-wise trees from overfitting or creating deep latency spires?",
+      "options": [
+        { "id": "a", "text": "Set an explicit max_depth (e.g., 6-10) and keep num_leaves strictly less than 2^max_depth (e.g., 31-63 for depth 6)" },
+        { "id": "b", "text": "Set max_depth = -1 and num_leaves = 1024" },
+        { "id": "c", "text": "Set min_data_in_leaf = 1" },
+        { "id": "d", "text": "Set max_bin = 2" }
+      ],
+      "answer": ["a"],
+      "explanation": "Bounding max_depth and keeping num_leaves < 2^max_depth prevents skinny deep branches."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "In LightGBM, setting max_bin = 255 can occasionally lose fine-grained split precision on heavily skewed continuous features unless max_bin is increased.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "256 discrete bins approximate continuous thresholds; extreme tails or multimodal spikes can sometimes benefit from larger max_bin at higher memory cost."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is CatBoost's 'Ordered Boosting' mechanism?",
+      "options": [
+        { "id": "a", "text": "Maintaining separate model predictions trained only on prefixes of random permutations so residual gradients for row k are computed without seeing row k" },
+        { "id": "b", "text": "Sorting features alphabetically before training" },
+        { "id": "c", "text": "Training trees from deepest to shallowest" },
+        { "id": "d", "text": "Using only odd-numbered rows in odd trees" }
+      ],
+      "answer": ["a"],
+      "explanation": "Ordered Boosting prevents prediction shift in the residuals themselves by computing residuals for sample k from a model trained only on j < k."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "When is CatBoost typically preferred over LightGBM?",
+      "options": [
+        { "id": "a", "text": "When datasets contain many high-cardinality categorical features and when ultra-fast, branch-free inference latency is critical" },
+        { "id": "b", "text": "When you have 500M purely numeric rows and need maximum training speed on CPU" },
+        { "id": "c", "text": "When you want leaf-wise asymmetric trees of depth 40" },
+        { "id": "d", "text": "When you need to disable all regularization" }
+      ],
+      "answer": ["a"],
+      "explanation": "CatBoost excels out-of-the-box on high-cardinality categoricals via OTS and serves oblivious trees at sub-microsecond latency."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In CatBoost's Ordered Target Statistics formula (sum_{j<k} y_j + a * p) / (count_{j<k} + a), what is the purpose of a * p?",
+      "options": [
+        { "id": "a", "text": "Bayesian smoothing toward the global target prior p so rare categories with few prior occurrences do not produce extreme 0 or 1 encodings" },
+        { "id": "b", "text": "Multiplying the learning rate by the number of classes" },
+        { "id": "c", "text": "Adding Gaussian noise to prevent convergence" },
+        { "id": "d", "text": "Converting integers to float16" }
+      ],
+      "answer": ["a"],
+      "explanation": "When count_{j<k} = 0 or 1, smoothing toward global prior p with weight a prevents high-variance target encodings."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "LightGBM's Histogram Subtraction Trick requires scanning both the left and right child data arrays from scratch at every split.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "It scans only the smaller child and subtracts that histogram from the parent's histogram to obtain the larger child in O(K)."
+    }
+  ]
+}

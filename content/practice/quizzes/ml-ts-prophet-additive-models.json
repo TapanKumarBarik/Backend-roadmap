@@ -1,0 +1,213 @@
+{
+  "title": "Prophet and additive decomposition models",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/07-time-series-forecasting/05-prophet-and-additive-decomposition-models/README.md",
+  "description": "Generalized Additive Models (GAMs) over time, piecewise linear and logistic trends, continuity offsets, Laplace changepoint priors, Fourier seasonality, and multiplicative holidays.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How does Prophet's GAM formulation differ fundamentally from ARIMA?",
+      "options": [
+        { "id": "a", "text": "Prophet fits a curve over continuous time t using trend, Fourier seasonality, and holiday components rather than regressing on discrete lagged values y_{t-k}" },
+        { "id": "b", "text": "Prophet requires strictly evenly spaced observations with zero missing values" },
+        { "id": "c", "text": "Prophet cannot model holidays" },
+        { "id": "d", "text": "Prophet is an autoregressive neural network" }
+      ],
+      "answer": ["a"],
+      "explanation": "Treating forecasting as curve-fitting over continuous time t handles missing timestamps and irregular intervals naturally."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In Prophet's piecewise linear trend g(t), what is the exact value of the continuity offset gamma_j at changepoint s_j with slope change delta_j?",
+      "options": [
+        { "id": "a", "text": "gamma_j = -s_j * delta_j" },
+        { "id": "b", "text": "gamma_j = s_j + delta_j" },
+        { "id": "c", "text": "gamma_j = 0 for all j" },
+        { "id": "d", "text": "gamma_j = delta_j / s_j" }
+      ],
+      "answer": ["a"],
+      "explanation": "Setting gamma_j = -s_j * delta_j ensures the left and right segments meet continuously at t = s_j without a step jump."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why does Prophet place a Laplace(0, tau) prior on changepoint slope adjustments delta_j instead of a Gaussian N(0, sigma^2) prior?",
+      "options": [
+        { "id": "a", "text": "The Laplace prior acts as L1 regularization, driving irrelevant changepoints to exact zero for a sparse, interpretable trend" },
+        { "id": "b", "text": "The Laplace prior guarantees multiplicative seasonality" },
+        { "id": "c", "text": "The Gaussian prior cannot be differentiated" },
+        { "id": "d", "text": "Laplace priors eliminate the need for Fourier terms" }
+      ],
+      "answer": ["a"],
+      "explanation": "L1's constant gradient magnitude pushes small slope adjustments to exactly zero, keeping only true structural trend shifts."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How many parameters does an order-N Fourier seasonal expansion add for a single period P?",
+      "options": [
+        { "id": "a", "text": "2N coefficients (N cosine + N sine)" },
+        { "id": "b", "text": "N coefficients" },
+        { "id": "c", "text": "P coefficients" },
+        { "id": "d", "text": "N^2 coefficients" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each harmonic n in 1..N contributes one cosine coefficient a_n and one sine coefficient b_n."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why is a Fourier basis preferred over 365 daily categorical dummy variables for modeling annual seasonality?",
+      "options": [
+        { "id": "a", "text": "Fourier harmonics require far fewer parameters (e.g., 20 vs. 365) and enforce smooth continuity across adjacent calendar days" },
+        { "id": "b", "text": "Daily dummies cannot represent weekends" },
+        { "id": "c", "text": "Fourier harmonics require no historical data" },
+        { "id": "d", "text": "Categorical dummies cannot be used in linear regression" }
+      ],
+      "answer": ["a"],
+      "explanation": "365 dummies overfit low-sample calendar days and create jagged jumps between Dec 24 and Dec 25; Fourier terms stay smooth and parsimonious."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What caused the $2.1M Black Friday under-forecasting failure in the e-commerce Prophet pipeline?",
+      "options": [
+        { "id": "a", "text": "Using additive holiday mode when baseline sales grew 3.5x caused Black Friday spikes to stay fixed in absolute dollars instead of scaling with trend g(t)" },
+        { "id": "b", "text": "Setting changepoint_prior_scale too low" },
+        { "id": "c", "text": "Using Fourier order N = 10 for annual seasonality" },
+        { "id": "d", "text": "Missing timestamps in February" }
+      ],
+      "answer": ["a"],
+      "explanation": "In additive mode y(t) = g(t) + s(t) + h(t), holiday offsets do not scale as g(t) grows 3.5x; multiplicative mode or log(y) is required."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In Prophet's multiplicative mode, how are trend g(t), seasonality s(t), and holidays h(t) combined?",
+      "options": [
+        { "id": "a", "text": "y(t) = g(t) * (1 + s(t) + h(t)) + epsilon_t" },
+        { "id": "b", "text": "y(t) = g(t) + s(t) * h(t) + epsilon_t" },
+        { "id": "c", "text": "y(t) = s(t) / g(t) + h(t)" },
+        { "id": "d", "text": "y(t) = g(t) + s(t) + h(t) + epsilon_t" }
+      ],
+      "answer": ["a"],
+      "explanation": "In multiplicative mode, seasonal and holiday effects act as proportional multipliers around the trend g(t)."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "Increasing changepoint_prior_scale (tau) in Prophet makes the piecewise trend more flexible and increases the risk of overfitting noise.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Larger tau weakens the Laplace L1 penalty on delta_j, allowing larger and more frequent slope changes."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "When should you select Prophet's saturating logistic growth trend g(t) = C(t) / (1 + exp(-k(t - m)))?",
+      "options": [
+        { "id": "a", "text": "When the metric approaches a physical or market carrying capacity C(t) rather than growing linearly forever" },
+        { "id": "b", "text": "When the series is pure stationary white noise" },
+        { "id": "c", "text": "When timestamps are missing" },
+        { "id": "d", "text": "Only when seasonality is additive" }
+      ],
+      "answer": ["a"],
+      "explanation": "Logistic growth prevents unbounded linear extrapolation when growth is bounded by market size, fleet capacity, or user population."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How does Prophet handle irregularly spaced timestamps or missing days?",
+      "options": [
+        { "id": "a", "text": "Because g(t) and s(t) are continuous functions of time t, missing rows are simply skipped during fitting without breaking lag operators" },
+        { "id": "b", "text": "It crashes unless all missing rows are forward-filled" },
+        { "id": "c", "text": "It converts the series into an ARIMA(1,1,1)" },
+        { "id": "d", "text": "It drops all data before the first gap" }
+      ],
+      "answer": ["a"],
+      "explanation": "Evaluating basis functions at observed timestamps t_i requires no contiguous discrete lag grid."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is a key limitation of standard Prophet when forecasting high-frequency operational metrics with strong short-term shock persistence?",
+      "options": [
+        { "id": "a", "text": "Prophet treats residuals epsilon_t as i.i.d. and does not natively model autoregressive lag memory (y_{t-1}, y_{t-2})" },
+        { "id": "b", "text": "Prophet cannot model weekly seasonality" },
+        { "id": "c", "text": "Prophet cannot include holiday regressors" },
+        { "id": "d", "text": "Prophet only supports hourly data" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without an AR or GBDT residual layer, Prophet ignores recent short-term deviations like an ongoing outage or demand surge."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Where does Prophet place candidate changepoints by default?",
+      "options": [
+        { "id": "a", "text": "Uniformly across the first 80% of the historical time span so the last 20% cannot overfit trend breaks right before the horizon" },
+        { "id": "b", "text": "Only in the final 10% of the training window" },
+        { "id": "c", "text": "At every single observation" },
+        { "id": "d", "text": "Only on weekends" }
+      ],
+      "answer": ["a"],
+      "explanation": "Restricting changepoints to the first 80% avoids overfitting transient end-of-series noise into wild future trend slopes."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "In Prophet, higher-order Fourier terms (larger N) allow sharper, more localized seasonal shapes but increase the risk of overfitting.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "More harmonics capture higher-frequency seasonal detail at the expense of extra parameters that can fit noise."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How does Prophet model holiday windows (e.g., Black Friday plus the surrounding weekend)?",
+      "options": [
+        { "id": "a", "text": "By constructing indicator dummy columns in Z(t) for each holiday and relative window offset [lower_window, upper_window]" },
+        { "id": "b", "text": "By deleting holiday rows from the dataset" },
+        { "id": "c", "text": "By increasing the Fourier period to 400" },
+        { "id": "d", "text": "By setting delta_j = 0 on holidays" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each holiday and window offset receives a binary indicator column with a regularized parameter kappa_i."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What role does seasonality_prior_scale play in Prophet?",
+      "options": [
+        { "id": "a", "text": "It controls the L2 Gaussian prior width on Fourier coefficients, shrinking seasonal amplitudes when set small" },
+        { "id": "b", "text": "It sets the seasonal period P" },
+        { "id": "c", "text": "It determines the number of changepoints" },
+        { "id": "d", "text": "It converts logistic growth to linear growth" }
+      ],
+      "answer": ["a"],
+      "explanation": "Smaller seasonality_prior_scale applies stronger L2 shrinkage to Fourier coefficients, damping noisy seasonal swings."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is a common production pattern to combine Prophet's interpretability with strong short-term accuracy?",
+      "options": [
+        { "id": "a", "text": "Fit Prophet for global trend, seasonality, and holidays, then train an AR or GBDT model on the residuals epsilon_t" },
+        { "id": "b", "text": "Run Prophet with zero Fourier terms and zero changepoints" },
+        { "id": "c", "text": "Shuffle the training timestamps before fitting" },
+        { "id": "d", "text": "Replace all holidays with linear trend slopes" }
+      ],
+      "answer": ["a"],
+      "explanation": "A hybrid GAM + AR/GBDT residual model captures smooth global structure plus short-term autoregressive dynamics."
+    }
+  ]
+}

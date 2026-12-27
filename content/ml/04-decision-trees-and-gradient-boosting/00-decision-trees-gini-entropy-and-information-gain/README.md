@@ -1,11 +1,33 @@
 # Module 00: Decision Trees: Gini Impurity, Entropy, and Information Gain
 
-> **Prerequisites:** [Track 03, Module 09: Capstone: Credit Risk and Fraud Baseline](../../03-linear-models-and-svm/09-capstone-credit-risk-and-fraud-baseline/README.md)  
+<!-- hero: hld -->
+**Track 04: Decision Trees & Gradient Boosting · Lesson 1 of 11** · Prerequisites: [Track 03, Module 09: Capstone: Credit Risk and Fraud Baseline](../../03-linear-models-and-svm/09-capstone-credit-risk-and-fraud-baseline/README.md)
+
+> [!sixty]
+> 1. **Greedy, non-backtracking partitioning.** Every split permanently constrains all descendant subtrees; a suboptimal root split cannot be undone downstream.
+> 2. **Gini is the first-order Taylor approximation of Entropy.** Near node purity ($p_k \to 1$), $\ln(p_k) \approx p_k - 1$ turns Shannon Entropy into Gini Impurity—delivering $4\times$–$10\times$ faster SIMD evaluation with $>98.5\%$ identical splits.
+> 3. **Misclassification error fails as a splitting criterion.** Because $E(S) = 1 - \max_k p_k$ is piecewise linear rather than strictly concave, it often assigns zero gain to splits that isolate pure child leaves.
+> 4. **Sorted prefix sums cut continuous split search to $O(d \cdot n \log n)$.** Pre-sorting at the root and scanning label transition boundaries avoids $O(n^2)$ rescanning and GC thrashing.
+> 5. **Midpoint stability prevents infinite recursion.** Computing $\theta = a + (b - a)/2$ with strict clamping ($\theta < b$) and zero-sample child guards prevents IEEE 754 rounding from collapsing splits into infinite loops.
+
 > **Estimated Reading Time:** 35-45 minutes  
 > **Target Audience:** Senior ML Engineers, Quantitative Systems Developers, Backend Engineers engineering inference engines and decision pipelines
 
 > [!TIP]
 > **The Golden Rule of Decision Tree Construction:** Decision trees are greedy, non-backtracking recursive partitioning algorithms. A sub-optimal split executed at the root permanently constrains all descendant subtrees to a restricted subspace that no subsequent splitting can undo; always evaluate continuous splits via sorted cumulative prefix sums in $O(d \cdot n \log n)$ rather than naive $O(d \cdot n^2)$ scans, and enforce numerical midpoint stability against floating-point boundary leakage.
+
+## Roadmap
+
+Every tree-based ensemble in tabular machine learning—Random Forests, XGBoost, LightGBM, and CatBoost—rests on the exact same recursive binary splitting engine. When that engine scales poorly or hits floating-point edge cases, training jobs stall for hours or crash in production.
+
+After this lecture you will be able to:
+- Compare Gini Impurity, Shannon Entropy, and Misclassification Error using strict concavity and Taylor expansion.
+- Prove why Information Gain is always non-negative via Jensen's Inequality and identify when it equals zero.
+- Implement a fast $O(d \cdot n \log n)$ CART split finder using sorted prefix sums and label-transition boundary pruning.
+- Guard continuous threshold midpoints against IEEE 754 precision collapse and severe class-imbalance pathologies.
+
+> [!key]
+> A CART decision tree partitions $\mathbb{R}^d$ into axis-aligned hyper-rectangles by greedily maximizing strictly concave impurity reduction in $O(d \cdot n \log n)$ time using root pre-sorting and numerically stable midpoints.
 
 ---
 
@@ -45,6 +67,9 @@ A decision tree partitions the input feature space $\mathcal{X} \subseteq \mathb
 $$\hat{f}(x) = \sum_{m=1}^M c_m \, \mathbb{I}(x \in R_m)$$
 
 Where $\mathbb{I}(\cdot)$ is the indicator function. In classification, $c_m$ represents the majority class label or empirical class probability distribution within region $R_m$.
+
+> [!model]
+> Think of a CART decision tree like **a game of Twenty Questions constrained to axis-aligned rulers**: each internal node asks a single threshold question ($x_j \le \theta$) that cuts the room in two, and every leaf reports the majority vote of the people standing in that box.
 
 **Step 1: Split the feature space into regions**
 
@@ -431,6 +456,9 @@ if __name__ == "__main__":
 ### 1. Floating-Point Midpoint Drift & Infinite Branching
 Given adjacent floats $a$ and $b$, computing $\theta = (a + b) / 2$ can fail when $b - a = \epsilon_{\text{mach}} \cdot a$. IEEE 754 rounds $\theta$ up to $b$. The condition $x \le \theta$ evaluates to `True` for $b$, putting all instances into $S_L$ and zero into $S_R$. Without zero-sample guards, the tree enters unbounded recursion. Always compute $\theta = a + (b - a)/2$ and clamp $\theta < b$.
 
+> [!pitfall]
+> **Re-sorting features at every node or using naive `(a + b) / 2` midpoints.** Re-sorting $d$ features at every recursive call inflates training from $O(d \cdot n \log n)$ to $O(d \cdot D \cdot n \log n)$ and triggers heavy GC pressure, while naive midpoints on tightly clustered floats can round to `b` and cause empty-child infinite recursion.
+
 ### 2. High Variance Under Sample Perturbations
 Decision trees are greedy estimators. Altering 2 or 3 samples near the root boundary can flip the selected feature $j^*$ at depth 0, altering the entire hierarchy below it. Ensembles like Random Forests counteract this instability by averaging decorrelated trees.
 
@@ -563,6 +591,81 @@ Hence, candidate threshold $\theta_B$ can never uniquely maximize Information Ga
 | **Call Stack Depth** | $O(\log n)$ | $O(n)$ |
 | **Inference Latency** | $O(\log n)$ | $O(n)$ |
 
+</details>
+
+---
+
+> [!cheatsheet] Decision Trees: Gini, Entropy & Information Gain — Master Cheat Sheet
+> ### 1. Impurity Criteria & Properties
+> - **Gini Impurity:** $G(S) = 1 - \sum_{k=1}^K p_k^2$ (strictly concave; binary max $0.5$; fast SIMD FMA evaluation).
+> - **Shannon Entropy:** $H(S) = -\sum_{k=1}^K p_k \log_2(p_k)$ (strictly concave; binary max $1.0$ bit; $\approx 4$–$10\times$ slower due to $\log$).
+> - **Misclassification Error:** $E(S) = 1 - \max_k p_k$ (piecewise linear, not strictly concave — fails to reward pure child leaves).
+>
+> ### 2. Splitting Complexity & Invariants
+> - **Jensen's Inequality:** Strictly concave impurity guarantees $\Delta I(S, j, \theta) \ge 0$, with equality iff $p^{(L)} = p^{(R)} = p$.
+> - **Boundary Pruning:** Optimal continuous thresholds only occur at label transitions ($y_{(i)} \ne y_{(i+1)}$).
+>
+> ### 3. Production Split Engine Checklist
+> - [ ] Pre-sort continuous features once at the root and propagate index masks ($O(d \cdot n \log n)$)
+> - [ ] Compute midpoints as $\theta = a + (b - a)/2$ and verify $n_L > 0$ and $n_R > 0$ before recursing
+> - [ ] Bound tree growth (`max_depth`, `min_samples_leaf`) and apply class weights under severe imbalance
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why does CART default to Gini Impurity instead of Shannon Entropy, and when would they disagree?**  
+> Gini is the first-order Taylor expansion of natural entropy around node purity ($\ln p_k \approx p_k - 1$). Both are strictly concave and select identical splits in $>98.5\%$ of cases, but Gini avoids expensive $\log_2$ instructions—running $4\times$ to $10\times$ faster in SIMD inner loops. Entropy only penalizes tiny impure tails slightly more aggressively as $p_k \to 0^+$.
+
+> [!interview]
+> **Why can Misclassification Error not be used to grow a decision tree?**  
+> Misclassification error $E(S) = 1 - \max_k p_k$ is piecewise linear, not strictly concave. Two splits—one producing a $100\%$ pure child leaf and another producing mixed children—can yield the exact same weighted misclassification reduction, giving zero signal to isolate pure regions.
+
+> [!interview]
+> **How do you prevent $O(n^2)$ training latency and infinite recursion when splitting continuous features with many ties?**  
+> Pre-sort each continuous feature once at the root, scan cumulative class prefix sums in $O(n)$ per node, skip identical feature values ($x_{(i)} = x_{(i+1)}$) and same-class interiors ($y_{(i)} = y_{(i+1)}$), compute $\theta = a + (b - a)/2$ clamped strictly below $b$, and enforce `n_L > 0` and `n_R > 0` before recursing.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Gini, Entropy & Information Gain Quiz](/practice/quiz/ml-dt-gini-entropy-info-gain/).
+
+<details>
+<summary><strong>1. What is the maximum Gini Impurity and maximum Shannon Entropy for a balanced binary classification node ($p_0 = p_1 = 0.5$)?</strong></summary>
+
+Gini Impurity reaches $G_{\max} = 1 - (0.5^2 + 0.5^2) = 0.5$, while Shannon Entropy reaches $H_{\max} = -(0.5 \log_2 0.5 + 0.5 \log_2 0.5) = 1.0$ bit.
+</details>
+
+<details>
+<summary><strong>2. Under what exact condition does Information Gain $\Delta H(S, j, \theta)$ equal zero?</strong></summary>
+
+Information Gain is zero if and only if both child nodes $S_L$ and $S_R$ have the exact same class probability distribution as the parent node ($p^{(L)} = p^{(R)} = p$), because $H(p)$ is strictly concave in Jensen's Inequality.
+</details>
+
+<details>
+<summary><strong>3. Why can a continuous split engine skip thresholds between adjacent sorted samples with the same class label ($y_{(i)} = y_{(i+1)}$)?</strong></summary>
+
+Because $-J(\theta)$ (Information Gain) is strictly convex across monochromatic sequences of identical labels, its maximum on that interval must occur at one of the interval's endpoints (label transition boundaries), never in the interior.
+</details>
+
+<details>
+<summary><strong>4. What is the time complexity difference between per-node sorting and root pre-sorting for a balanced tree of depth $\log_2 n$?</strong></summary>
+
+Per-node sorting takes $O(d \cdot n \log^2 n)$ across all $\log_2 n$ levels, whereas root pre-sorting sorts once in $O(d \cdot n \log n)$ and partitions sorted index arrays in $O(n)$ per level, keeping total time at $O(d \cdot n \log n)$.
+</details>
+
+<details>
+<summary><strong>5. Why can $\theta = (a + b) / 2$ cause an infinite loop in floating-point arithmetic?</strong></summary>
+
+When $a$ and $b$ are adjacent IEEE 754 floats separated by machine epsilon, $(a + b)/2$ can round up to $b$. Then $x \le \theta$ evaluates to `True` for all samples including $b$, sending $0$ samples to the right child and causing unbounded recursion if `n_R > 0` is not checked.
+</details>
+
+<details>
+<summary><strong>6. Why does severe class imbalance ($99.9\%$ negative, $0.1\%$ positive) cause an unweighted Gini tree to ignore the minority class?</strong></summary>
+
+The parent node's Gini impurity is already near zero ($G(S) \approx 0.002$), so any split isolating minority positives yields a tiny weighted impurity reduction unless cost-sensitive class weights $w_k = \frac{N}{K \cdot N_k}$ are applied.
 </details>
 
 ---

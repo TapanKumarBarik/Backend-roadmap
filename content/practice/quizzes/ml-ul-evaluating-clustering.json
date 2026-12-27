@@ -1,0 +1,213 @@
+{
+  "title": "Evaluating clustering: Silhouette, Davies-Bouldin, and validation metrics",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/06-unsupervised-learning-and-anomaly-detection/08-evaluating-clustering-silhouette-and-davies-bouldin/README.md",
+  "description": "Silhouette coefficient s(i) and negative-bar diagnostics, Davies-Bouldin and Calinski-Harabasz centroid metrics, ARI and V-Measure, and 4-gate MCDA AutoML cluster selection.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In the Silhouette Coefficient s(i) = (b(i) - a(i)) / max(a(i), b(i)), what do a(i) and b(i) measure?",
+      "options": [
+        { "id": "a", "text": "a(i): mean distance from i to other points in its own cluster; b(i): minimum mean distance from i to points in any other cluster" },
+        { "id": "b", "text": "a(i): distance to global mean; b(i): distance to furthest outlier" },
+        { "id": "c", "text": "a(i): cluster cardinality; b(i): number of features" },
+        { "id": "d", "text": "a(i): within-cluster variance; b(i): between-cluster entropy" }
+      ],
+      "answer": ["a"],
+      "explanation": "a(i) measures intra-cluster cohesion (smaller is tighter) and b(i) measures separation to the nearest neighboring cluster."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does a negative Silhouette score (s(i) < 0) indicate about observation i?",
+      "options": [
+        { "id": "a", "text": "Observation i is closer on average to the nearest neighboring cluster than to its own assigned cluster (misclustered)" },
+        { "id": "b", "text": "Observation i is at the exact center of its cluster" },
+        { "id": "c", "text": "The cluster has infinite density" },
+        { "id": "d", "text": "K is too small" }
+      ],
+      "answer": ["a"],
+      "explanation": "s(i) < 0 occurs iff a(i) > b(i), meaning the point fits better in the neighboring cluster C_J than in its assigned cluster C_I."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In a Silhouette diagnostic plot, what are the three signs of a healthy clustering partition?",
+      "options": [
+        { "id": "a", "text": "Minimal negative bars (s(i) < 0), balanced blade thickness across clusters, and every cluster's peak penetrating past the global mean line" },
+        { "id": "b", "text": "All bars equal to 0, one giant cluster containing 98% of points, and K = N/2" },
+        { "id": "c", "text": "All bars negative and identical blade heights" },
+        { "id": "d", "text": "At least one singleton cluster with s(i) = 1.0" }
+      ],
+      "answer": ["a"],
+      "explanation": "Healthy Silhouette plots show few/no negative bars, comparable cluster sizes, and all clusters exceeding the global mean silhouette line."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the computational complexity of exact Silhouette vs. Davies-Bouldin Index?",
+      "options": [
+        { "id": "a", "text": "Exact Silhouette: O(N^2 * D); Davies-Bouldin: O(N * D + k^2)" },
+        { "id": "b", "text": "Exact Silhouette: O(N * D); Davies-Bouldin: O(N^3)" },
+        { "id": "c", "text": "Both are O(N^2 * D)" },
+        { "id": "d", "text": "Both are O(k^2)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Exact Silhouette computes all N(N-1)/2 pairwise distances, whereas Davies-Bouldin only computes point-to-centroid distances and k x k centroid separations."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In the Davies-Bouldin Index DB = (1/k) sum_i max_{j != i} (s_i + s_j) / d(mu_i, mu_j), what values indicate better clustering?",
+      "options": [
+        { "id": "a", "text": "Lower values (minimum 0.0 indicates compact, widely separated clusters)" },
+        { "id": "b", "text": "Higher values approaching +infinity" },
+        { "id": "c", "text": "Values closest to -1.0" },
+        { "id": "d", "text": "Values equal to k" }
+      ],
+      "answer": ["a"],
+      "explanation": "Smaller intra-cluster spread s_i + s_j and larger inter-centroid separation d(mu_i, mu_j) drive R_ij and DB toward 0."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does the Calinski-Harabasz (CH) Index measure?",
+      "options": [
+        { "id": "a", "text": "The ANOVA-style Variance Ratio Criterion: (SSB / (k - 1)) / (SSW / (N - k)) — higher is better" },
+        { "id": "b", "text": "The ratio of negative silhouette scores to positive ones" },
+        { "id": "c", "text": "The Pearson correlation between original distances and dendrogram heights" },
+        { "id": "d", "text": "The KL divergence between clusters" }
+      ],
+      "answer": ["a"],
+      "explanation": "CH maximizes the ratio of normalized between-cluster scatter (SSB/(k-1)) to within-cluster scatter (SSW/(N-k))."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "Davies-Bouldin and Calinski-Harabasz are ideal for evaluating non-convex concentric rings or crescent-shaped clusters discovered by DBSCAN.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Both DB and CH rely on cluster centroids mu_k and spherical dispersion, so they penalize non-convex rings and crescents even when perfectly separated."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why is the Adjusted Rand Index (ARI) preferred over the unadjusted Rand Index (RI)?",
+      "options": [
+        { "id": "a", "text": "ARI corrects for chance agreement so random clusterings score ~0.0, whereas unadjusted RI stays artificially high as K grows" },
+        { "id": "b", "text": "ARI does not require ground-truth labels or a second partition" },
+        { "id": "c", "text": "ARI runs in O(1) time without a contingency matrix" },
+        { "id": "d", "text": "ARI is bounded between 0 and +infinity" }
+      ],
+      "answer": ["a"],
+      "explanation": "Hubert and Arabie's ARI normalizes (RI - E[RI]) / (max(RI) - E[RI]), anchoring random chance at 0.0 and exact match at 1.0."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In Rosenberg and Hirschberg's external metrics, what is V-Measure?",
+      "options": [
+        { "id": "a", "text": "The weighted harmonic mean of Homogeneity (h) and Completeness (c): (1 + beta)*h*c / (beta*h + c)" },
+        { "id": "b", "text": "The arithmetic mean of Silhouette and Davies-Bouldin" },
+        { "id": "c", "text": "The variance of cluster sizes" },
+        { "id": "d", "text": "The determinant of the contingency table" }
+      ],
+      "answer": ["a"],
+      "explanation": "V-Measure balances Homogeneity (each cluster has 1 class) and Completeness (each class is in 1 cluster) via their harmonic mean."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What happens if you only optimize Homogeneity h = 1 - H(C | K) / H(C) without Completeness?",
+      "options": [
+        { "id": "a", "text": "Assigning every point to its own singleton cluster (K = N) trivially achieves h = 1.0 while shattering every class" },
+        { "id": "b", "text": "Putting all points in K = 1 cluster achieves h = 1.0" },
+        { "id": "c", "text": "Homogeneity becomes negative" },
+        { "id": "d", "text": "ARI becomes 1.0 automatically" }
+      ],
+      "answer": ["a"],
+      "explanation": "Singleton clusters contain only one class each (H(C|K)=0, h=1.0), which Completeness (c -> 0) and V-Measure catch."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why should you never select K solely by minimizing WCSS (Inertia) without elbow/validation checks?",
+      "options": [
+        { "id": "a", "text": "WCSS monotonically decreases toward 0 as K -> N with zero penalty for over-segmentation" },
+        { "id": "b", "text": "WCSS is always negative" },
+        { "id": "c", "text": "WCSS requires ground-truth labels" },
+        { "id": "d", "text": "WCSS increases exponentially with K" }
+      ],
+      "answer": ["a"],
+      "explanation": "Adding more centroids always reduces or maintains WCSS until K = N gives WCSS = 0."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In a large-scale AutoML sweep over N = 2,000,000 points, how should you combine DB/CH with Silhouette?",
+      "options": [
+        { "id": "a", "text": "Sweep all candidate K values with fast O(ND) DB/CH metrics, then validate top candidates with subsampled Silhouette (e.g., N_sub = 10,000)" },
+        { "id": "b", "text": "Compute exact O(N^2) Silhouette on all 2,000,000 points for every K" },
+        { "id": "c", "text": "Use only ARI without ground truth" },
+        { "id": "d", "text": "Pick K = 2000000" }
+      ],
+      "answer": ["a"],
+      "explanation": "Centroid metrics DB and CH filter candidate K in O(ND) time, avoiding O(N^2) bottlenecks while subsampled Silhouette checks point-level overlap."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In the 4-gate MCDA AutoML specification, what is Gate 1 (Minimum Viable Cluster Constraint)?",
+      "options": [
+        { "id": "a", "text": "Drop any K where min_cluster_size < 0.05 * N to eliminate degenerate singleton or micro-clusters" },
+        { "id": "b", "text": "Drop any K where max_cluster_size > 100" },
+        { "id": "c", "text": "Require K >= 10" },
+        { "id": "d", "text": "Require Calinski-Harabasz < 1.0" }
+      ],
+      "answer": ["a"],
+      "explanation": "Gate 1 enforces a 5% minimum cohort size so tiny outlier clusters cannot inflate separation metrics."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In Gate 2 of the MCDA AutoML specification, what two Silhouette thresholds must pass?",
+      "options": [
+        { "id": "a", "text": "Mean Silhouette s_mean >= 0.35 and negative silhouette fraction <= 0.05 (5%)" },
+        { "id": "b", "text": "Mean Silhouette s_mean >= 0.99 and 0 negative bars" },
+        { "id": "c", "text": "Mean Silhouette <= 0.10" },
+        { "id": "d", "text": "At least 50% negative silhouette bars" }
+      ],
+      "answer": ["a"],
+      "explanation": "Gate 2 requires both acceptable global separation (s_mean >= 0.35) and <= 5% misclustered boundary points."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In Gate 3 of the MCDA AutoML specification, how is algorithmic stability across random seeds verified?",
+      "options": [
+        { "id": "a", "text": "Fit across multiple random seeds and require mean pairwise ARI >= 0.85" },
+        { "id": "b", "text": "Check that Davies-Bouldin equals 0.0" },
+        { "id": "c", "text": "Check that WCSS is identical to 16 decimal places" },
+        { "id": "d", "text": "Run PCA with k = 1" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cross-seed ARI >= 0.85 confirms that discovered clusters reflect genuine data structure rather than initialization noise."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "A global mean Silhouette score of 0.62 guarantees that no individual cluster has negative Silhouette values.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "A high global mean can hide a smaller misclustered group whose negative s(i) values are outweighed by well-separated large clusters."
+    }
+  ]
+}

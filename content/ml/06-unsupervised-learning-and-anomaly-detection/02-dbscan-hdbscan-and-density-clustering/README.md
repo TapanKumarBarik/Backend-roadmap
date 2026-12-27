@@ -1,11 +1,34 @@
 # Module 02: DBSCAN, HDBSCAN, and Density-Based Clustering
 
+<!-- hero: hld -->
+**Track 06: Unsupervised Learning & Anomaly Detection · Lesson 3 of 10** · Prerequisites: K-Means Clustering (`ml/06-unsupervised-learning-and-anomaly-detection/00`), Hierarchical Clustering (`ml/06-unsupervised-learning-and-anomaly-detection/01`)
+
+> [!sixty]
+> 1. **Density-based clustering discovers arbitrary non-convex manifolds and isolates noise (`-1`).** DBSCAN defines clusters as maximally connected regions of Core points ($|N_\epsilon(p)| \ge \text{MinPts}$), leaving background outliers unclustered.
+> 2. **Density-reachability is asymmetric; density-connectivity is symmetric.** Border points are directly reachable from Core points, not vice versa, so formal clusters require symmetric density-connectivity through a shared Core point.
+> 3. **DBSCAN fails on multi-density datasets due to its single global $\epsilon$.** An $\epsilon$ tuned for a dense cluster turns sparser clusters into noise, while a larger $\epsilon$ merges dense clusters with background noise.
+> 4. **HDBSCAN solves multi-density clustering via mutual reachability and cluster stability.** Weighting edges by $d_{mreach-k}(a, b) = \max\{\text{core}_k(a), \text{core}_k(b), d(a, b)\}$ repels sparse bridges, and Excess of Mass extracts clusters maximizing $\sum_i \mathcal{S}(C_i)$ across variable density scales.
+> 5. **Spatial trees (KD-Tree / BallTree) degrade to $\mathcal{O}(N^2)$ when $d > 20$.** Empty-space and distance concentration break branch pruning, requiring PCA or UMAP reduction before density clustering.
+
 > **Prerequisites:** [Module 00: K-Means Clustering, K-Means++, and the Elbow Method](../00-k-means-clustering-initialization-and-elbow-method/README.md), [Module 01: Hierarchical Clustering and Dendrograms](../01-hierarchical-clustering-and-dendrograms/README.md), and [Track 06 Overview](../README.md).  
 > **Estimated Reading Time:** 45 minutes  
 > **Target Audience:** Staff ML Engineers, Geospatial Data Platform Architects, Autonomous Driving Perception Specialists, and Quantitative Researchers building noise-resilient spatial clustering and anomaly detection systems.
 
 > [!TIP]
 > **The Density-Based Paradigm Shift:** Centroid-based (K-Means) and distance-based hierarchical methods assume clusters are convex, spherical, or linearly partitioned. Density-based algorithms—specifically **DBSCAN** and **HDBSCAN**—redefine clusters as contiguous regions of high sample density separated by regions of low density or noise. They naturally discover non-linear topological manifolds (spirals, rings, rivers) while explicitly treating background outliers as unclustered noise.
+
+## Roadmap
+
+Geospatial dispatch, LiDAR point-cloud segmentation, and fraud-ring detection all involve non-convex shapes and heavy background noise where centroid algorithms fail—requiring density connectivity and multi-scale persistence.
+
+After this lecture you will be able to:
+- Distinguish Core, Border, and Noise points in DBSCAN and explain why clusters require symmetric density-connectivity.
+- Select $\text{MinPts}$ ($\ge 2d$) and $\epsilon$ objectively using the sorted $k$-distance knee graph.
+- Explain why DBSCAN breaks on varying-density clusters and how HDBSCAN's mutual reachability distance $d_{mreach-k}$ prevents sparse-bridge chaining.
+- Extract multi-density clusters using HDBSCAN's condensed tree stability $\mathcal{S}(C) = \sum_{p \in C}(\lambda_p - \lambda_{birth}(C))$ and mitigate $d > 20$ spatial-index degradation.
+
+> [!key]
+> Use DBSCAN when clusters share a uniform density scale and $\epsilon$ has a clear physical radius; switch to HDBSCAN whenever clusters span multiple density regimes or sparse bridges threaten to chain distinct modes together.
 
 ---
 
@@ -213,6 +236,12 @@ DBSCAN's central limitation is its reliance on a **single, global neighborhood r
 ```
 
 In heterogeneous datasets, clusters naturally exhibit different local densities:
+
+> [!model]
+> Think of DBSCAN as **tracing islands on a topographic map at a single sea-level $\epsilon$**, whereas HDBSCAN **sweeps sea level continuously from mountain peaks down to the ocean floor** and keeps whichever islands persist longest as cohesive land masses.
+
+> [!pitfall]
+> **Running DBSCAN directly in high dimensions ($d > 20$) or with a single $\epsilon$ across multi-density regions.** Above $d=20$, hypersphere-to-hypercube volume ratios collapse and KD-Tree/BallTree pruning degrades to $\mathcal{O}(N^2)$ brute-force scans; meanwhile, a single $\epsilon$ either erases sparse clusters as noise or chains dense clusters together.
 - If $\epsilon$ is tuned to the dense Cluster $A$, points in the sparser Cluster $B$ fail the condition $|N_\epsilon(p)| \ge \text{MinPts}$. As a result, Cluster $B$ is incorrectly classified as pure noise.
 - If $\epsilon$ is enlarged to accommodate Cluster $B$, the $\epsilon$-neighborhood in Cluster $A$ expands excessively, bridging nearby distinct clusters and absorbing surrounding background noise.
 
@@ -832,6 +861,78 @@ Spatial trees partition data using orthogonal hyperplanes (KD-Tree) or bounding 
 3. **The Global $\epsilon$ Bottleneck:** DBSCAN uses a single static neighborhood radius $\epsilon$. If datasets contain clusters with varying local densities, DBSCAN cannot capture both without misclassifying data as noise or merging clusters.
 4. **HDBSCAN & Mutual Reachability:** HDBSCAN overcomes the single-density limitation by weighting distances via core neighbor distances ($d_{mreach}$), suppressing sparse bridges and selecting clusters at variable density levels using cluster stability ($\mathcal{S}$).
 5. **Dimensionality Limits:** Spatial tree acceleration (KD-Trees) breaks down when $d > 20$ due to distance concentration. High-dimensional production pipelines must reduce dimensionality prior to density clustering.
+
+---
+
+> [!cheatsheet] DBSCAN & HDBSCAN — Master Cheat Sheet
+> ### 1. Core Definitions & Metrics
+> - **DBSCAN Core Condition:** $|N_\epsilon(p)| \ge \text{MinPts}$ (heuristic: $\text{MinPts} \ge 2d$, never $\le 2$ for $d \ge 2$).
+> - **Mutual Reachability Distance:** $d_{mreach-k}(a, b) = \max\{\text{core}_k(a), \text{core}_k(b), d(a, b)\}$.
+> - **Cluster Stability:** $\mathcal{S}(C) = \sum_{p \in C} (\lambda_p - \lambda_{birth}(C))$, where $\lambda = 1/\epsilon$.
+>
+> ### 2. Production Density Clustering Checklist
+> - [ ] Reduce dimensionality to $d \le 10$ via PCA or UMAP before running KD-Tree/BallTree range queries
+> - [ ] Select DBSCAN $\epsilon$ from the knee of the sorted $(k = \text{MinPts} - 1)$-NN distance curve
+> - [ ] Switch to HDBSCAN (`min_cluster_size`) when clusters have heterogeneous local densities
+> - [ ] Handle `-1` noise labels explicitly in downstream routing rather than forcing every point into a cluster
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why is density-reachability asymmetric in DBSCAN, and why must clusters be defined using density-connectivity?**  
+> If $p$ is a Core point and $b$ is a Border point in $N_\epsilon(p)$, $b$ is directly density-reachable from $p$, but $p$ is not reachable from $b$ because $|N_\epsilon(b)| < \text{MinPts}$. Two border points on opposite sides of a cluster are unreachable from each other directly; defining clusters via symmetric density-connectivity through a shared Core point $o$ ensures every pair in a cluster is mutually connected.
+
+> [!interview]
+> **How does HDBSCAN's mutual reachability distance $d_{mreach-k}(a, b)$ prevent sparse-bridge chaining?**  
+> $d_{mreach-k}(a, b) = \max\{\text{core}_k(a), \text{core}_k(b), d(a, b)\}$. Any sparse noise or bridge point $x$ has a large $k$-NN core distance $\text{core}_k(x)$, so its edges to dense clusters are inflated to at least $\text{core}_k(x)$—pushing sparse bridges away in the MST and severing them early at low $\lambda$.
+
+> [!interview]
+> **Why does DBSCAN's $\mathcal{O}(N \log N)$ spatial-tree performance collapse to $\mathcal{O}(N^2)$ when $d > 20$?**  
+> As dimensionality grows, the volume ratio of an inscribed hypersphere to its bounding hypercube vanishes exponentially ($\to 0$ at $d=20$) and pairwise distances concentrate. KD-Tree/BallTree bounding boxes overlap almost completely, defeating branch pruning and forcing a full linear scan per point.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question DBSCAN & HDBSCAN Quiz](/practice/quiz/ml-ul-dbscan-hdbscan/).
+
+<details>
+<summary><strong>1. What are the three point types in DBSCAN, and which label is assigned to outliers?</strong></summary>
+
+Core points ($|N_\epsilon(p)| \ge \text{MinPts}$), Border points ($|N_\epsilon(p)| < \text{MinPts}$ but within $\epsilon$ of a Core point), and Noise points (neither Core nor reachable from any Core point), which receive label `-1`.
+</details>
+
+<details>
+<summary><strong>2. What happens if you set $\text{MinPts} = 1$ or $\text{MinPts} = 2$ in DBSCAN?</strong></summary>
+
+At $\text{MinPts} = 1$, every point is trivially a Core point (singletons). At $\text{MinPts} = 2$, DBSCAN degenerates to Single-Linkage hierarchical clustering cut at height $\epsilon$.
+</details>
+
+<details>
+<summary><strong>3. How do you choose $\epsilon$ objectively from a $k$-distance graph?</strong></summary>
+
+Set $k = \text{MinPts} - 1$, compute each point's distance to its $k$-th nearest neighbor, sort ascending, and pick $\epsilon$ at the sharp knee/elbow where distances transition from the flat dense-cluster baseline to the sparse noise tail.
+</details>
+
+<details>
+<summary><strong>4. Why can border point assignments in DBSCAN be non-deterministic?</strong></summary>
+
+If a Border point lies within $\epsilon$ of Core points from two different clusters, its assigned label depends on which Core point is expanded first in the dataset traversal order.
+</details>
+
+<details>
+<summary><strong>5. In HDBSCAN, how does Excess of Mass decide between selecting a parent cluster versus its children?</strong></summary>
+
+Traversing bottom-up, it selects the parent if $\mathcal{S}(C_{parent}) > \hat{\mathcal{S}}(C_{left}) + \hat{\mathcal{S}}(C_{right})$; otherwise it keeps the children and propagates their summed stability upward.
+</details>
+
+<details>
+<summary><strong>6. What preprocessing step restores fast density clustering when your embeddings have 128 dimensions?</strong></summary>
+
+Project the vectors down to $d \le 10$ using PCA, UMAP, or an autoencoder before building spatial trees for DBSCAN or HDBSCAN.
+</details>
 
 ---
 

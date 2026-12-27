@@ -1,11 +1,30 @@
 # Module 01: Feature Scaling, Normalization, and Power Transforms
 
-> **Prerequisites:** Multivariable calculus (gradients, Hessian matrices), linear algebra (eigenvalues, condition numbers, matrix norms), NumPy, and scikit-learn. Familiarity with [Module 00: Missing Values](../00-missing-values-imputation-and-missingness-signals/README.md).  
-> **Estimated Reading Time:** 44 minutes  
-> **Target Audience:** Staff/Senior Machine Learning Engineers, Quantitative Researchers, and Platform Architects optimizing optimization stability, training convergence, and online feature serving.
+<!-- hero: hld -->
+**Track 05: Feature Engineering & Feature Stores · Lesson 2 of 10** · Prerequisites: Multivariable calculus (gradients, Hessian matrices), linear algebra (eigenvalues, condition numbers, matrix norms), NumPy, and scikit-learn; [Module 00: Missing Values](../00-missing-values-imputation-and-missingness-signals/README.md)
+
+> [!sixty]
+> 1. **Scaling reshapes the Hessian, not information.** Standardization lowers the condition number $\kappa(H) = \lambda_{\max}/\lambda_{\min}$, turning narrow oscillating loss canyons into spherical contours for fast gradient descent.
+> 2. **Regularization without scaling is unit-dependent.** $L_1$/$L_2$ penalties apply one global $\lambda$ across all weights, so unscaled features in different units get penalized asymmetrically by orders of magnitude.
+> 3. **Tree ensembles are strictly invariant to monotonic transforms.** Random Forests, XGBoost, and LightGBM only depend on sorted order statistics, so scalers and power transforms leave tree splits unchanged.
+> 4. **`MinMaxScaler` breaks on unbounded streaming traffic.** Clipping unseen values above $x_{\max}$ to `1.0` destroys variance and saturates activations, while unclipped inputs exceed `[0, 1]`.
+> 5. **Never center sparse matrices with `StandardScaler(with_mean=True)`.** Subtracting $\mu$ turns structural zeros into dense floats, blowing up RAM on TF-IDF or one-hot matrices.
 
 > [!TIP]
 > **The Geometric Principle of Scaling:** Scaling does not alter the Shannon entropy or mutual information of a feature under infinite numerical precision, but it fundamentally reshapes the geometry of the loss surface and the isotropic metric assumptions of distance functions. For linear, kernel, and neural architectures, scaling dictates optimization stability, regularization fairness, and convergence rate. For decision tree ensembles, any strictly increasing monotonic transformation is an invariant identity ($f(g(X)) = f(X)$).
+
+## Roadmap
+
+Unscaled or poorly bounded numeric features cause gradient descent to oscillate, regularization to penalize arbitrary units, and production neural networks to saturate during traffic spikes.
+
+After this lecture you will be able to:
+- Prove how feature scaling improves the Hessian condition number $\kappa(H)$ and prevents unit-biased $L_1$/$L_2$ regularization.
+- Explain the Monotonic Invariance Theorem showing why GBDTs and Random Forests do not need feature scaling.
+- Choose between `StandardScaler`, `MinMaxScaler`, `RobustScaler` (50% breakdown point), Box-Cox, Yeo-Johnson, and `QuantileTransformer`.
+- Deploy frozen scaling parameters into online inference graphs without training-serving skew or sparse-matrix OOMs.
+
+> [!key]
+> Match your scaler to both the model family and the tail behavior of the feature: trees need no scaling, linear/neural models need well-conditioned or outlier-robust transforms, and unbounded streaming features should never use clipped `MinMaxScaler`.
 
 ---
 
@@ -69,6 +88,9 @@ Let $L(w)$ be a twice-differentiable convex loss function:
 $$L(w) \approx L(w^*) + \nabla L(w^*)^T (w - w^*) + \frac{1}{2} (w - w^*)^T H (w - w^*)$$
 
 At the minimum $w^*$, the gradient $\nabla L(w^*) = 0$. The local curvature is dictated entirely by the **Hessian matrix** $H = \nabla^2 L(w^*)$. For Ordinary Least Squares and Ridge Regression, $H = \frac{1}{N} X^T X$.
+
+> [!model]
+> Think of unscaled gradient descent like **hiking down a razor-thin canyon**: one wall is 1,000x steeper than the valley floor, so any step size safe enough not to bounce off the steep walls crawls along the canyon length. Standardization turns the canyon into a round bowl.
 
 ```mermaid
 flowchart TD
@@ -511,6 +533,9 @@ if __name__ == "__main__":
 
 ## 4. Common Pitfalls, Failure Modes & Antipatterns
 
+> [!pitfall]
+> **Applying `MinMaxScaler` to unbounded financial or traffic metrics.** When a Black Friday surge exceeds the training maximum, clipping maps all high-value users to `1.0`, erasing top-end variance and saturating downstream activations.
+
 ### 1. Scaling the Target Variable ($y$) Without Inverse Transforming Predictions
 - **The Anti-Pattern:** Applying `StandardScaler` to the continuous regression target $y_{\text{train}}$, fitting a model, predicting $\hat{y}_{\text{test}}$, and directly calculating Root Mean Squared Error against the unscaled raw target $y_{\text{test}}$.
 - **Mathematical Failure:** The evaluation metric is distorted by a factor of $\sigma_y$. Furthermore, if deployed to production, the API serves predictions scaled to zero-mean unit-variance (e.g., predicting an enterprise contract value of \$0.42 instead of \$420,000). Always wrap target transformations in `TransformedTargetRegressor` with verified `inverse_transform` methods.
@@ -684,4 +709,82 @@ sequenceDiagram
    $$\text{Layer}_0(x) = W \left( \frac{\operatorname{clip}(x, x_{\min}, x_{\max}) - \mu}{\sigma} \right) + b$$
    In ONNX Runtime, TensorRT, or TorchScript, this executes as a vectorized SIMD instruction (e.g., AVX-512 `_mm512_sub_ps` and `_mm512_mul_ps`) in $< 5\text{ nanoseconds}$ per vector, completely eliminating inter-service serialization overhead and eliminating training-serving skew by construction.
 
+</details>
+
+---
+
+> [!cheatsheet] Feature Scaling & Power Transforms — Master Cheat Sheet
+> ### 1. When Scaling Matters
+> - **Linear / Logistic / SVM / KNN / Neural Nets:** Mandatory — lowers Hessian condition number $\kappa(H)$ and ensures fair $L_1$/$L_2$ regularization.
+> - **Trees (RF / XGBoost / LightGBM):** Invariant to strictly monotonic transforms — skip scaling unless feeding downstream linear/neural layers.
+>
+> ### 2. Scaler & Power Transform Selection
+> - **`StandardScaler`:** Gaussian-like features without extreme outliers (0% breakdown point); use `with_mean=False` on sparse matrices.
+> - **`RobustScaler`:** Heavy-tailed or outlier-prone features (uses median & IQR, 50% breakdown point).
+> - **`MinMaxScaler`:** Bounded physical domains only (images, fixed ratings); avoid on unbounded spend/counts.
+> - **Box-Cox ($x > 0$) / Yeo-Johnson ($x \in \mathbb{R}$):** Parametric MLE power transforms to stabilize variance and reduce skewness.
+> - **`QuantileTransformer`:** Maps arbitrary distributions to Uniform/Gaussian via ECDF, but destroys linear correlations and metric tail distances.
+>
+> ### 3. Production Checklist
+> - [ ] Fit scalers strictly on training folds inside a `Pipeline`
+> - [ ] Wrap continuous target scaling in `TransformedTargetRegressor`
+> - [ ] Freeze $\mu, \sigma, \lambda$, and quantiles alongside model weights for online serving
+> - [ ] Alert when $>1\%$ of streaming inputs hit clipping bounds
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why does Ridge/Lasso regularization fail without feature scaling?**  
+> Regularization applies a single scalar $\lambda$ across all coefficients. If one feature is in dollars and another is in millions of dollars, their weights differ by $10^6$ for the same physical effect, causing the $L_1$/$L_2$ penalty to crush one feature while leaving the other virtually unregularized.
+
+> [!interview]
+> **Do XGBoost or LightGBM benefit from `StandardScaler` or Yeo-Johnson transforms?**  
+> No. By the Monotonic Invariance Theorem, strictly increasing transforms preserve sorted order statistics, so every candidate split threshold partitions samples identically and produces the exact same impurity reduction.
+
+> [!interview]
+> **Why is `StandardScaler(with_mean=True)` dangerous on TF-IDF or One-Hot matrices?**  
+> Subtracting the mean vector $\mu$ turns every structural zero into $-\mu_j$, densifying a sparse CSR matrix in memory and often triggering immediate OOM crashes. Set `with_mean=False` for sparse inputs.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Feature Scaling & Power Transforms Quiz](/practice/quiz/ml-fe-scaling-and-power-transforms/).
+
+<details>
+<summary><strong>1. How does feature standardization accelerate gradient descent in linear models?</strong></summary>
+
+It equalizes feature variances, reducing the Hessian condition number $\kappa(H) = \lambda_{\max}/\lambda_{\min}$ toward 1 so larger learning rates converge directly without oscillating across narrow loss valleys.
+</details>
+
+<details>
+<summary><strong>2. What is the statistical breakdown point of <code>RobustScaler</code> compared to <code>StandardScaler</code>?</strong></summary>
+
+`RobustScaler` (median and IQR) has a 50% breakdown point, whereas `StandardScaler` (mean and standard deviation) has a 0% breakdown point—a single extreme outlier can corrupt $\mu$ and $\sigma$.
+</details>
+
+<details>
+<summary><strong>3. When must you choose Yeo-Johnson over Box-Cox?</strong></summary>
+
+When the feature contains zero or negative values ($x \le 0$). Box-Cox requires strictly positive inputs ($x > 0$), whereas Yeo-Johnson is defined over all $x \in \mathbb{R}$ and maps $0 \mapsto 0$.
+</details>
+
+<details>
+<summary><strong>4. What happens if you apply <code>QuantileTransformer</code> to a heavy-tailed fraud amount feature?</strong></summary>
+
+It eliminates outliers by mapping ranks through the ECDF, but it flattens metric distance elasticity in the tail (compressing $\$500$ vs. $\$50,000$ together) and breaks linear correlations.
+</details>
+
+<details>
+<summary><strong>5. Why did <code>MinMaxScaler</code> cause a Black Friday outage in the ad-tech post-mortem?</strong></summary>
+
+Streaming spend exceeded the historical non-holiday maximum ($\$4,200$), so clipping mapped 18% of high-value traffic to `1.0`, erasing variance and saturating downstream neural activations.
+</details>
+
+<details>
+<summary><strong>6. How should regression target scaling be implemented in scikit-learn?</strong></summary>
+
+Wrap the estimator in `TransformedTargetRegressor` so training scales $y$ inside each fold and `predict()` automatically applies `inverse_transform`.
 </details>

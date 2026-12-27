@@ -1,0 +1,213 @@
+{
+  "title": "t-SNE and UMAP for high-dimensional data",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/06-unsupervised-learning-and-anomaly-detection/05-t-sne-and-umap-for-high-dimensional-data/README.md",
+  "description": "High-D Gaussian affinities and perplexity bisection, the crowding problem and Student-t kernel, KL vs Fuzzy Cross-Entropy, spectral init, FIt-SNE, and Parametric UMAP.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In t-SNE, how is the Gaussian bandwidth sigma_i chosen for each high-dimensional point x_i?",
+      "options": [
+        { "id": "a", "text": "Via 1D bisection search so the conditional distribution entropy H(P_i) matches Perp(P_i) = 2^H(P_i)" },
+        { "id": "b", "text": "As a single global constant equal to the median pairwise distance" },
+        { "id": "c", "text": "By setting sigma_i = 1 / N for all points" },
+        { "id": "d", "text": "Using the largest eigenvalue of X^T X" }
+      ],
+      "answer": ["a"],
+      "explanation": "t-SNE runs a binary search on sigma_i for each point so every point has the same effective neighbor count (perplexity = 2^H(P_i))."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why does t-SNE symmetrize joint probabilities via p_ij = (p_{j|i} + p_{i|j}) / (2N)?",
+      "options": [
+        { "id": "a", "text": "To ensure sum_j p_ij > 1/(2N) for every point, preventing isolated outliers from collapsing to zero gradient" },
+        { "id": "b", "text": "To reduce memory from O(N^2) to O(N)" },
+        { "id": "c", "text": "To convert Euclidean distance into cosine similarity" },
+        { "id": "d", "text": "To enable exact out-of-sample .transform()" }
+      ],
+      "answer": ["a"],
+      "explanation": "Symmetrization guarantees every point has a non-negligible total probability mass >= 1/(2N) in the gradient."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the 'crowding problem' when projecting from D=100 down to d=2 with a Gaussian low-D kernel (SNE)?",
+      "options": [
+        { "id": "a", "text": "2D area (r^2) has far less room than 100D volume (r^100), so fast-decaying Gaussian tails force distinct clusters to collapse into a central clump" },
+        { "id": "b", "text": "Points overflow float64 maximums" },
+        { "id": "c", "text": "Too many points share identical perplexity" },
+        { "id": "d", "text": "PCA preprocessing removes all clusters" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because 2D space cannot accommodate many mutually equidistant points, Gaussian tails e^(-r^2) pull moderately distant clusters inward into an overlapping sphere."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How does t-SNE solve the crowding problem in low-dimensional space?",
+      "options": [
+        { "id": "a", "text": "By replacing the low-D Gaussian with a heavy-tailed Student-t distribution with 1 degree of freedom (Cauchy kernel)" },
+        { "id": "b", "text": "By projecting into 50 dimensions instead of 2" },
+        { "id": "c", "text": "By using L1 Manhattan distance in high dimensions" },
+        { "id": "d", "text": "By deleting all points outside the 90th percentile" }
+      ],
+      "answer": ["a"],
+      "explanation": "The Student-t (df=1) kernel (1 + ||y_i - y_j||^2)^-1 has heavy power-law tails, allowing distant clusters to separate cleanly in 2D."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Because KL(P || Q) is asymmetric, what does t-SNE prioritize?",
+      "options": [
+        { "id": "a", "text": "Preserving local neighborhoods (large p_ij, small q_ij incurs huge penalty) at the expense of global inter-cluster distances" },
+        { "id": "b", "text": "Preserving exact global distances between distant clusters" },
+        { "id": "c", "text": "Preserving exact cluster variance and visual radius" },
+        { "id": "d", "text": "Minimizing reconstruction error" }
+      ],
+      "answer": ["a"],
+      "explanation": "When p_ij is large and q_ij is small, p_ij log(p_ij / q_ij) is huge; when p_ij is small, the penalty is negligible regardless of q_ij."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the purpose of 'early exaggeration' (multiplying p_ij by 4 to 12 for the first ~250 iterations) in t-SNE?",
+      "options": [
+        { "id": "a", "text": "It boosts attractive forces so true clusters form tight compact balls with wide empty space to maneuver globally" },
+        { "id": "b", "text": "It doubles the perplexity parameter automatically" },
+        { "id": "c", "text": "It skips the bisection search for sigma_i" },
+        { "id": "d", "text": "It converts KL divergence into Fuzzy Cross-Entropy" }
+      ],
+      "answer": ["a"],
+      "explanation": "Early exaggeration lets tight clusters form and move past one another before fine-grained local settling."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In UMAP, why is rho_i (distance to the nearest neighbor) subtracted in p_{j|i} = exp(-max(0, d(x_i, x_j) - rho_i) / sigma_i)?",
+      "options": [
+        { "id": "a", "text": "To guarantee p_{j|i} = 1.0 for the immediate nearest neighbor so the local graph stays connected even in sparse regions" },
+        { "id": "b", "text": "To force all clusters to have equal visual area" },
+        { "id": "c", "text": "To make UMAP identical to linear PCA" },
+        { "id": "d", "text": "To eliminate the need for k-NN search" }
+      ],
+      "answer": ["a"],
+      "explanation": "Subtracting rho_i ensures every point connects to at least its closest neighbor with fuzzy weight 1.0."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How does UMAP combine directed similarities p_{j|i} and p_{i|j} into an undirected edge weight p_ij?",
+      "options": [
+        { "id": "a", "text": "Algebraic t-conorm (fuzzy union): p_ij = p_{j|i} + p_{i|j} - p_{j|i} * p_{i|j}" },
+        { "id": "b", "text": "Arithmetic mean divided by 2N" },
+        { "id": "c", "text": "Minimum of p_{j|i} and p_{i|j}" },
+        { "id": "d", "text": "Geometric mean sqrt(p_{j|i} * p_{i|j})" }
+      ],
+      "answer": ["a"],
+      "explanation": "UMAP uses the probabilistic union (t-conorm) of fuzzy sets, keeping an edge strong if either directed weight is high."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which two mechanisms give UMAP superior global structure preservation compared to standard t-SNE?",
+      "options": [
+        { "id": "a", "text": "Explicit repulsive term (1 - p_ij) log((1-p_ij)/(1-q_ij)) in Fuzzy Cross-Entropy and Spectral (Normalized Laplacian) initialization" },
+        { "id": "b", "text": "Exact O(N^2) pairwise matrix storage and random Gaussian initialization" },
+        { "id": "c", "text": "Early exaggeration and perplexity bisection" },
+        { "id": "d", "text": "Complete linkage and Lance-Williams updates" }
+      ],
+      "answer": ["a"],
+      "explanation": "UMAP's cross-entropy explicitly penalizes placing non-neighbors close together, and spectral initialization places macro-clusters in globally coherent positions."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "In a 2D t-SNE plot, if Cluster A has twice the visual area of Cluster B, Cluster A necessarily has twice the geometric variance in the original feature space.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Perplexity equalization adapts sigma_i to local density, so dense and diffuse clusters often render with similar visual area in t-SNE."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "Standard scikit-learn TSNE supports calling model.transform(X_test) on unseen streaming data at inference time.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Standard t-SNE is non-parametric and has no .transform() method; Parametric UMAP or an autoencoder is required for out-of-sample streaming."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What happens in t-SNE when Perplexity is set too low (e.g., Perplexity = 2)?",
+      "options": [
+        { "id": "a", "text": "The embedding overfits micro-noise and fractures genuine clusters into artificial micro-islands" },
+        { "id": "b", "text": "All clusters merge into a single uniform sphere" },
+        { "id": "c", "text": "Global inter-cluster distances become exact" },
+        { "id": "d", "text": "Runtime drops to O(1)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Very low perplexity focuses on 2-point micro-neighborhoods, shattering continuous clusters into specks."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is the gradient computation complexity per iteration of Barnes-Hut t-SNE vs. FIt-SNE?",
+      "options": [
+        { "id": "a", "text": "Barnes-Hut: O(N log N) via Quadtree; FIt-SNE: O(N) via equispaced Fourier interpolation" },
+        { "id": "b", "text": "Barnes-Hut: O(N^2); FIt-SNE: O(N^3)" },
+        { "id": "c", "text": "Both are O(N^2)" },
+        { "id": "d", "text": "Barnes-Hut: O(N); FIt-SNE: O(N log N)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Barnes-Hut approximates far-field repulsion with a Quadtree in O(N log N), while FIt-SNE uses FFTs to reach O(N)."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why did running TSNE(method='exact') on 512,000 purchase profiles freeze and crash a 128 GB server?",
+      "options": [
+        { "id": "a", "text": "Exact t-SNE allocates an N x N float64 pairwise matrix (~2.1 TB for N = 512,000), exhausting RAM and thrashing swap" },
+        { "id": "b", "text": "Perplexity=30 is invalid for N > 100,000" },
+        { "id": "c", "text": "Student-t kernel divides by zero when N is even" },
+        { "id": "d", "text": "Exact t-SNE requires GPU CUDA cores" }
+      ],
+      "answer": ["a"],
+      "explanation": "512,000^2 * 8 bytes is ~2.1 TB of memory, far exceeding 128 GB RAM."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is the standard preprocessing step before running t-SNE or UMAP on 768-dimensional embeddings?",
+      "options": [
+        { "id": "a", "text": "Standardize and reduce to ~50 dimensions with PCA first" },
+        { "id": "b", "text": "Run Single-Linkage hierarchical clustering first" },
+        { "id": "c", "text": "Set Perplexity = N" },
+        { "id": "d", "text": "Duplicate every feature column" }
+      ],
+      "answer": ["a"],
+      "explanation": "PCA-50D pre-reduction denoises high-dimensional spaces and speeds up k-NN / distance computations dramatically."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "When UMAP's min_dist = 1.0, what shape does its low-dimensional curve q_ij = 1 / (1 + a ||y_i - y_j||^(2b)) approximate?",
+      "options": [
+        { "id": "a", "text": "The Cauchy (Student-t, df=1) distribution used in t-SNE (a ≈ 1, b ≈ 1)" },
+        { "id": "b", "text": "A step function" },
+        { "id": "c", "text": "A linear hyperplane" },
+        { "id": "d", "text": "A Dirac delta" }
+      ],
+      "answer": ["a"],
+      "explanation": "With min_dist = 1.0, least-squares fitting yields a ≈ 1 and b ≈ 1, recovering t-SNE's Cauchy kernel."
+    }
+  ]
+}

@@ -1,6 +1,29 @@
 # Module 09: Capstone: Enterprise Customer Segmentation and Streaming Anomaly Detection
 
+<!-- hero: hld -->
+**Track 06: Unsupervised Learning & Anomaly Detection · Lesson 10 of 10** · Prerequisites: Track 06 Lessons 00–08 (`ml/06-unsupervised-learning-and-anomaly-detection/00..08`)
+
+> [!sixty]
+> 1. **Production fintech telemetry obeys heavy-tailed power laws.** Apply Yeo-Johnson power transformation plus `RobustScaler` (median/IQR) before clustering so monetary outliers do not hijack Euclidean or Mahalanobis distances.
+> 2. **Run an Isolation Forest outlier sieve ($\text{contamination} \approx 0.01$) before fitting GMMs.** Leaving fraud spikes in training data causes EM to waste Gaussian components on bot clusters or stretch legitimate covariances.
+> 3. **Dual-plane architecture separates batch discovery from sub-15ms online scoring.** Offline pipelines fit Yeo-Johnson + RobustScaler + Isolation Forest + BIC-selected GMM; online gateways fetch Redis baselines and score in $< 15\text{ ms}$.
+> 4. **Regularize full GMM covariances (`reg_covar=1e-5`) and gate on Mahalanobis distance.** Adding $\epsilon \mathbf{I}$ prevents $\det \Sigma_k \to 0$ singularities, while $> 3.5\sigma$ Mahalanobis quarantine blocks unsegmented outliers from automated rewards.
+> 5. **Monitor Population Stability Index ($\text{PSI} > 0.2$) to catch silent persona drift.** Macroeconomic shifts (e.g., inflation) move users across static thresholds—costing \$14.2M in misallocated incentives without automated drift sentinels.
+
 This module is part of [Track 06: Unsupervised Learning & Anomaly Detection](../README.md).
+
+## Roadmap
+
+In this capstone, you combine everything from Track 06—power transforms, robust scaling, Isolation Forest outlier sieving, BIC-selected GMMs, Mahalanobis gating, and PSI drift monitoring—into a single sub-15ms enterprise segmentation and anomaly engine.
+
+After this lecture you will be able to:
+- Design a dual-plane (batch discovery + Redis-backed $< 15\text{ ms}$ online scoring) customer segmentation and fraud-gating architecture.
+- Chain Yeo-Johnson transformation, `RobustScaler`, Isolation Forest sieving, and BIC-selected `GaussianMixture` (`reg_covar=1e-5`).
+- Implement real-time persona assignment with Mahalanobis outlier quarantine and feature-attribution alerts.
+- Prevent multi-million-dollar silent persona drift using Population Stability Index ($\text{PSI} > 0.2$) sentinels and bi-weekly retraining.
+
+> [!key]
+> Never fit a clustering model on uncleaned heavy-tailed telemetry or deploy it as a frozen static artifact: sieve outliers first, regularize covariances, quarantine $> 3.5\sigma$ Mahalanobis points, and halt automated campaigns whenever feature $\text{PSI} > 0.2$.
 
 ---
 
@@ -80,6 +103,12 @@ The parameter $\lambda$ is estimated per feature via maximum likelihood estimati
 
 #### 2. Robust Feature Standardization
 Following the Yeo-Johnson transform, features are scaled using median and interquartile range (IQR) to prevent residual outliers from distorting scaling factors:
+
+> [!model]
+> Think of the dual-plane capstone as **an airport security + lounge-routing system**: the Isolation Forest sieve is the security scanner that pulls suspicious anomalies aside before they ever enter the terminal, while the BIC-selected GMM + Mahalanobis router assigns verified travelers to calibrated VIP or standard lounges in under 15 ms.
+
+> [!pitfall]
+> **Fitting a static GMM on uncleaned financial telemetry and never monitoring feature drift.** Without an Isolation Forest sieve, bot spikes distort GMM covariances; without `reg_covar`, collinear features crash `det(Sigma_k) = 0`; and without PSI drift sentinels ($\text{PSI} > 0.2$), inflation silently shifts low-income users into VIP cashback tiers (\$14.2M loss).
 $$z_j = \frac{x_j - \operatorname{median}(x_j)}{Q_3(x_j) - Q_1(x_j)}$$
 
 #### 3. Dual Isolation & Clustering Synergy
@@ -467,3 +496,80 @@ Relying solely on the global mean Silhouette Score $S = \frac{1}{N} \sum s(i)$ i
 4. **Downstream Business Stability Testing:** Evaluate bootstrap cluster stability across 5 random resamples using the Adjusted Rand Index (ARI). If retraining on $90\%$ data resamples yields $\text{ARI} < 0.85$, the cluster boundaries are mathematically unstable and unsuited for production deployment.
 
 </details>
+
+---
+
+> [!cheatsheet] Enterprise Segmentation & Anomaly Capstone — Master Cheat Sheet
+> ### 1. End-to-End Pipeline Stages
+> - **Transform & Scale:** Yeo-Johnson $\psi(\lambda, x)$ $\to$ `RobustScaler` ($\frac{x - \text{median}}{\text{IQR}}$).
+> - **Outlier Sieve:** Isolation Forest ($\text{contamination} \approx 0.01$) removes fraud spikes before clustering.
+> - **Persona Model:** `GaussianMixture(reg_covar=1e-5)` with $K^*$ selected by minimum $\text{BIC} = -2\ln\hat{L} + p\ln N$.
+> - **Drift Sentinel:** $\text{PSI} = \sum_{b=1}^B (P_b - Q_b)\ln(P_b / Q_b)$ (alert & pause if $\text{PSI} > 0.2$).
+>
+> ### 2. Production Capstone Checklist
+> - [ ] Sieve extreme anomalies with Isolation Forest before fitting GMM personas
+> - [ ] Enforce `reg_covar >= 1e-5` on full-covariance GMMs to prevent rank-deficient `NaN` crashes
+> - [ ] Quarantine online vectors with Mahalanobis distance $> 3.5\sigma$ from all centroids
+> - [ ] Run daily PSI checks ($\text{PSI} > 0.2$ circuit breaker) and bi-weekly rolling retraining
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why must you run an Isolation Forest outlier sieve before fitting a Gaussian Mixture Model on financial telemetry?**  
+> Because GMM maximizes $\sum \ln p(x_i)$, even 10 extreme bot-attack vectors (e.g., \$50,000 spend spikes) exert huge leverage on the likelihood, causing EM either to dedicate an entire component to fraud or stretch legitimate cluster covariances $\Sigma_k$ to absorb them. Sieving out top anomalies first keeps customer personas clean and calibrated.
+
+> [!interview]
+> **How did a neo-bank lose \$14.2M to silent persona drift, and what three controls prevent it?**  
+> Inflation shifted nominal transaction amounts upward over 8 months against a frozen 9-month-old GMM, pushing 840,000 low-income users across static VIP boundaries and triggering \$100 cashback offers. Prevent it with: (1) daily Population Stability Index ($\text{PSI} > 0.2$ circuit breaker), (2) bi-weekly rolling retraining, and (3) a $> 3.5\sigma$ Mahalanobis outlier quarantine gate instead of blind `argmax` assignment.
+
+> [!interview]
+> **Why is `reg_covar=1e-5` mandatory on `GaussianMixture(covariance_type='full')` in production?**  
+> When features are collinear or a component has fewer assigned samples than dimensions ($N_k < D$), $\Sigma_k$ becomes rank-deficient ($\det \Sigma_k = 0$), causing matrix inversion to divide by zero and emit `NaN` log-likelihoods. Adding $\epsilon \mathbf{I}$ (`reg_covar`) guarantees strict positive definiteness.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Capstone Segmentation & Anomaly Quiz](/practice/quiz/ml-ul-capstone-segmentation-anomaly/).
+
+<details>
+<summary><strong>1. Why does the capstone apply Yeo-Johnson transformation before `RobustScaler` and clustering?</strong></summary>
+
+Financial telemetry follows heavy-tailed Pareto power laws; Yeo-Johnson projects skewed positive and negative features toward Gaussianity, and `RobustScaler` scales by median/IQR so residual outliers do not distort distances.
+</details>
+
+<details>
+<summary><strong>2. What happens in the online inference gateway if a payment request scores $s(x) \ge 0.65$ on the Isolation Forest?</strong></summary>
+
+The request is routed to the fraud/MFA challenge path with feature attribution vectors rather than receiving a nominal persona recommendation.
+</details>
+
+<details>
+<summary><strong>3. How does the capstone select the optimal number of GMM personas $K^*$?</strong></summary>
+
+By sweeping candidate $K$ values and choosing $K^*$ that minimizes the Bayesian Information Criterion ($\text{BIC} = -2\ln\hat{L} + k_{\text{params}}\ln N$).
+</details>
+
+<details>
+<summary><strong>4. What threshold on the Population Stability Index (PSI) triggers the automated drift circuit breaker?</strong></summary>
+
+$\text{PSI} > 0.2$ on any continuous feature pauses automated promotional disbursements and triggers retraining.
+</details>
+
+<details>
+<summary><strong>5. Why should you never feed standard 2D t-SNE coordinates into a real-time sub-15ms payment gateway?</strong></summary>
+
+Standard t-SNE is non-parametric and has no `.transform()` method; projecting new streaming transactions would require re-running $\mathcal{O}(N^2)$ optimization over historical data.
+</details>
+
+<details>
+<summary><strong>6. What is the purpose of the $3.5\sigma$ Mahalanobis quarantine gate on nominal persona assignment?</strong></summary>
+
+It prevents users who lie far outside all fitted persona ellipsoids from being forced into a VIP or promotional tier via blind `argmax` assignment.
+</details>
+
+---
+
+This module is part of [Track 06: Unsupervised Learning & Anomaly Detection](../README.md).

@@ -1,6 +1,29 @@
 # Ranking Metrics: NDCG, MAP, MRR, Beyond-Accuracy, and Online Evaluation
 
+<!-- hero: hld -->
+**Track 08: Recommender Systems & Ranking · Lesson 9 of 10** · Prerequisites: [Lesson 8: Heavy Ranking & DLRM](../07-multi-stage-ranking-and-feature-crossing-dlrm/README.md), hypothesis testing & statistical power
+
 This module is part of [Track 08: Recommender Systems & Ranking](../README.md).
+
+> [!sixty]
+> 1. **Offline `NDCG` wins can still lose online.** Historical test logs only label items exposed by the *old* policy, so a model can boost offline `NDCG@10` by $+4\%$ simply by echoing popular blockbusters while hurting retention.
+> 2. **`NDCG`, `MRR`, and `MAP` measure distinct ranking behaviors.** `NDCG@K` weights multi-graded relevance with $\frac{1}{\log_2(m+1)}$ top-heavy decay; `MRR` scores only the first hit; `MAP@K` averages binary precision across all relevant hits.
+> 3. **Beyond-accuracy metrics catch filter-bubble collapse.** Tracking `ILD` (diversity), Novelty ($-\log_2 P(i)$), Catalog Coverage, and Gini Exposure Inequality exposes popularity monopolies before churn spikes.
+> 4. **Team Draft Interleaving (`TDI`) gives $50\text{--}100\times$ higher statistical power.** Blending Model A and Model B into one slate for the same user query cancels cross-user variance, shrinking A/B test cycles from weeks to hours.
+> 5. **Doubly Robust (`DR`) Off-Policy Evaluation bridges offline and online.** Combining Direct Method $\hat{Q}(x,a)$ with `IPS` importance weighting stays unbiased if *either* the reward model *or* the propensity model is accurate.
+
+## Roadmap
+
+Shipping a model just because offline `NDCG@10` went up is one of the fastest ways to cause a production retention drop. This lesson builds the full offline, beyond-accuracy, counterfactual, and online evaluation stack.
+
+After this lecture you will be able to:
+- Compute `NDCG@K`, `MRR`, `MAP@K`, Intra-List Diversity (`ILD`), Novelty, Catalog Coverage, and Gini Coefficient in vectorized NumPy.
+- Diagnose the Offline-to-Online Correlation Gap and apply Doubly Robust (`DR`) Off-Policy Evaluation.
+- Implement Team Draft Interleaving (`TDI`) to compare two rankers on the same user request with $50\text{--}100\times$ less sample size.
+- Design multi-metric launch gates and compute A/B sample sizes with `CUPED` variance reduction.
+
+> [!key]
+> Never promote a ranker on a single offline accuracy metric: pair `NDCG@K` with `ILD`, Coverage, and Gini guardrails offline, then validate via Team Draft Interleaving before a full A/B test.
 
 ---
 
@@ -17,6 +40,12 @@ To build robust industrial ranking architectures, engineers must master:
 3. **Rapid Online Evaluation**: Continuous A/B testing and **Team Draft Interleaving** (which provides up to $100\times$ faster statistical significance than standard split-bucket A/B tests).
 
 In this module, we formalize the mathematics of ranking evaluation, analyze beyond-accuracy metrics, implement a complete vectorized evaluation suite and interleaving generator in Python, and investigate a production post-mortem where an offline NDCG win triggered customer churn.
+
+> [!model]
+> Think of **Team Draft Interleaving (`TDI`)** like **a blind taste test side-by-side**: instead of giving 100,000 people Coke and 100,000 different people Pepsi and arguing over who had a sweeter tooth (traditional A/B), you hand each person both drinks at the exact same meal so personal variance cancels out.
+
+> [!pitfall]
+> **Gating production launches on `NDCG@10` alone.** A model that echoes historical blockbusters can score $+4.2\%$ higher `NDCG@10` on biased historical logs while collapsing Catalog Coverage from $42\%$ to $3.1\%$ and spiking Gini inequality to $0.94$—triggering subscriber churn weeks later.
 
 ---
 
@@ -667,4 +696,81 @@ $$N_{\text{per\_variant}} = \frac{\left(Z_{\alpha/2} \sqrt{2 \bar{p}(1 - \bar{p}
   $$\tilde{Y}_i = Y_i - \theta (X_i - \mathbb{E}[X])$$
   where $\theta = \frac{\text{Cov}(Y, X)}{\text{Var}(X)}$. CUPED reduces required sample size by $(1 - \rho_{XY}^2)$, typically cutting required runtime by $30\% - 50\%$.
 
+</details>
+
+---
+
+> [!cheatsheet] Ranking Metrics & Online Evaluation — Master Cheat Sheet
+> ### 1. Offline Accuracy Metrics
+> - **`DCG@K` / `NDCG@K`:** $\sum_{m=1}^K \frac{2^{y_{\pi(m)}} - 1}{\log_2(m+1)}$ normalized by `IDCG@K` (multi-graded, top-heavy).
+> - **`MRR`:** $\frac{1}{|Q|} \sum \frac{1}{\text{rank}_{\text{first\_hit}}}$ (first relevant result speed).
+> - **`MAP@K`:** Mean of average precisions at every relevant hit (binary labels).
+>
+> ### 2. Beyond-Accuracy & Counterfactual OPE
+> - **`ILD`:** Mean pairwise embedding distance $1 - \cos(\mathbf{x}_a, \mathbf{x}_b)$ across the slate.
+> - **Gini Coefficient:** $0$ = equal exposure across catalog; $1$ = blockbuster monopoly.
+> - **Doubly Robust (`DR`):** Unbiased if *either* propensity $\pi_0$ *or* reward model $\hat{Q}$ is well-specified, while bounding `IPS` variance.
+>
+> ### 3. Online Testing & Launch Gate Checklist
+> - [ ] Gate offline models on **5 orthogonal metrics**: `NDCG@10`, `ILD`, Coverage, Gini, Novelty
+> - [ ] Filter trivial queries ($|\text{Relevant}| \le 1$) so `NDCG` isn't artificially inflated
+> - [ ] Pre-screen rankers with 5% traffic Team Draft Interleaving (`TDI`) with balanced odd/even slot fairness
+> - [ ] Apply `CUPED` pre-experiment covariates to cut A/B runtime by $30\text{--}50\%$
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why can a $+4\%$ offline `NDCG@10` improvement cause an online retention drop?**  
+> Offline test sets are logged under the legacy policy, so novel items never shown are labeled $0$. A model can inflate offline `NDCG` by over-recommending popular blockbusters that happened to be exposed in the past, collapsing diversity (`ILD`) and catalog coverage in production.
+
+> [!interview]
+> **Why does Team Draft Interleaving (`TDI`) reach statistical significance $50\text{--}100\times$ faster than split-bucket A/B testing?**  
+> Standard A/B tests compare disjoint user buckets, so cross-user, query-difficulty, and time-of-day variance dominate. `TDI` interleaves Model A and Model B into a single slate for the exact same user query, cancelling user-level variance via a within-subject paired comparison.
+
+> [!interview]
+> **How does the Doubly Robust (`DR`) estimator improve upon pure `IPS` and Direct Method (`DM`) in Off-Policy Evaluation?**  
+> `DM` has low variance but high bias if reward model $\hat{Q}$ is wrong; `IPS` is unbiased but has huge variance when $\pi_e / \pi_0$ spikes. `DR` uses $\hat{Q}$ as a baseline plus an `IPS`-weighted residual $(r_i - \hat{Q})$, remaining unbiased if *either* $\pi_0$ *or* $\hat{Q}$ is accurate while reducing variance.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Ranking Metrics & Online Evaluation Quiz](/practice/quiz/ml-rec-offline-metrics-ndcg-evals/).
+
+<details>
+<summary><strong>1. In `DCG@K`, why is the gain $2^{y} - 1$ divided by $\log_2(m + 1)$?</strong></summary>
+
+$\log_2(m+1)$ models diminishing user attention down the list—penalizing swaps between ranks 1 and 2 ($1.0 - 0.63 = 0.37$) far more than swaps between ranks 9 and 10 ($0.30 - 0.28 = 0.02$).
+</details>
+
+<details>
+<summary><strong>2. When would you prioritize `MRR` over `MAP@K`?</strong></summary>
+
+In navigational search or question-answering where the user only needs *one* correct answer as high up as possible (`1 / rank_first_hit`), rather than recalling every relevant document.
+</details>
+
+<details>
+<summary><strong>3. What does a Gini Coefficient of $0.94$ on item impressions indicate?</strong></summary>
+
+Extreme exposure inequality—a tiny fraction of blockbuster items is monopolizing nearly all user impressions while the long tail starves.
+</details>
+
+<details>
+<summary><strong>4. Why must Team Draft Interleaving balance odd and even slot assignments between Model A and Model B?</strong></summary>
+
+Because Position 1 receives far more visual attention than Position 2; without balanced coin-toss alternation, whichever model gets Position 1 more often wins due to position bias.
+</details>
+
+<details>
+<summary><strong>5. Under what condition is the Doubly Robust (`DR`) estimator unbiased?</strong></summary>
+
+Whenever **either** the logging propensity model $\pi_0(a \mid x)$ **or** the reward regression model $\hat{Q}(x, a)$ is correctly specified.
+</details>
+
+<details>
+<summary><strong>6. How does `CUPED` reduce the required sample size in online A/B tests?</strong></summary>
+
+By subtracting $\theta(X_i - \mathbb{E}[X])$ using correlated pre-experiment user covariates $X_i$, reducing outcome variance by a factor of $(1 - \rho_{XY}^2)$.
 </details>

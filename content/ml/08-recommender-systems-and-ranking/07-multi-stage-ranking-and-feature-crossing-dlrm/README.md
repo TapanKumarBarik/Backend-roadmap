@@ -1,6 +1,29 @@
 # Heavy Ranking, Calibration, and Feature Crossing: DLRM and MMoE
 
+<!-- hero: hld -->
+**Track 08: Recommender Systems & Ranking · Lesson 8 of 10** · Prerequisites: [Lesson 7: Two-Tower Retrieval](../06-two-tower-neural-retrieval-and-ann-indexes/README.md), PyTorch `nn.Embedding`, multi-task learning & calibration
+
 This module is part of [Track 08: Recommender Systems & Ranking](../README.md).
+
+> [!sixty]
+> 1. **Stage 2 abandons separability to learn explicit feature crosses.** On $K \approx 1,000$ candidates, `DLRM` computes pairwise dot products across dense and sparse embeddings ($\text{vech}_{\text{lower}}(V V^T)$) while `DCN-v2` learns degree-$(L+1)$ polynomial crosses in $\mathcal{O}(2 D r)$ FLOPs.
+> 2. **Wide & Deep pairs memorization with generalization.** The wide linear path memorizes exact co-occurrence rules while the deep embedding MLP generalizes across unseen combinations.
+> 3. **`MMoE` prevents negative transfer in multi-task ranking.** Separate softmax gates $g^k(\mathbf{x})$ route conflicting objectives (`pCTR` vs. `pCVR`) to specialized experts, stopping clickbait from hijacking ad auctions.
+> 4. **Auctions and expected value require calibrated probabilities.** Ranking only needs order (`AUC`), but $\text{eCPM} = \text{Bid} \times \hat{p}_{\text{CTR}} \times \hat{p}_{\text{CVR}}$ requires Platt Scaling or Isotonic Regression so predicted probabilities match empirical rates.
+> 5. **Hybrid parallelism scales terabyte-scale embedding tables.** Sharding sparse tables across GPUs (Model Parallelism) while replicating MLPs (Data Parallelism) and bridging via `All-to-All` collectives avoids GPU HBM OOMs.
+
+## Roadmap
+
+Once Stage 1 narrows the catalog to 1,000 plausible candidates, Stage 2's heavy ranker must score subtle feature interactions and calibrate multi-task probabilities (`pCTR`, `pCVR`) within ~20 ms.
+
+After this lecture you will be able to:
+- Derive Meta's `DLRM` bottom-MLP, multi-table embedding, and lower-triangular dot-product interaction layer.
+- Contrast `Wide & Deep`, `DLRM`, and low-rank `DCN-v2` ($\mathbf{x}_0 \odot (U_l V_l^T \mathbf{x}_l + \mathbf{b}_l) + \mathbf{x}_l$) cross architectures.
+- Design `MMoE` multi-task gating networks and calibrate output logits using Platt Scaling and Isotonic Regression.
+- Implement a complete `DLRM` model in PyTorch and explain why Stage 2 trains on unclicked impressions rather than random in-batch negatives.
+
+> [!key]
+> A Stage 2 ranker optimized on single-task `CTR` or uncalibrated probabilities will optimize for clickbait arbitrage; production systems pair `MMoE` multi-task scoring with streaming calibration and logged-impression negatives.
 
 ---
 
@@ -17,6 +40,12 @@ To achieve state-of-the-art accuracy at scale, industrial tech giants converged 
 4. **Multi-gate Mixture-of-Experts (MMoE)** (Google, Ma et al. 2018): Resolving task conflicts in multi-objective ranking (e.g., simultaneously predicting Click-Through Rate $P(\text{Click})$ and Conversion Rate $P(\text{Purchase})$).
 
 In this module, we derive the mathematical mechanics of DLRM, DCN-v2, and MMoE, examine calibration techniques, implement a complete production-grade DLRM model from scratch in PyTorch, and analyze an incident where a single-task CTR model caused a \$2.1M advertising budget collapse.
+
+> [!model]
+> Think of **MMoE (Multi-gate Mixture-of-Experts)** like **a hospital triage board**: instead of forcing one generalist doctor to treat both broken bones (CTR) and heart conditions (CVR) with conflicting advice, each condition has its own gating nurse that routes the patient's chart to the right mix of specialist experts.
+
+> [!pitfall]
+> **Optimizing ad auctions on single-task `pCTR` (`eCPM = Bid * pCTR`) or training Stage 2 on random in-batch negatives.** Single-task `pCTR` hands 100% of ad slots to high-click, zero-purchase scam listings, while random in-batch negatives leave Stage 2 unable to distinguish subtle differences among relevant Stage 1 candidates.
 
 ---
 
@@ -646,5 +675,82 @@ Stage 2 models train strictly on **logged impressions**:
 
 Training on unclicked impressions forces the heavy ranker to learn fine-grained preferences (pricing sensitivity, brand nuances, visual appeal) conditioned on the fact that the candidate was already deemed topically relevant by Stage 1.
 
+</details>
+
+---
+
+> [!cheatsheet] Heavy Ranking, Calibration & Feature Crossing — Master Cheat Sheet
+> ### 1. Feature-Crossing Architectures
+> - **`DLRM`:** Bottom MLP projects dense features to $\mathbb{R}^d$; lower-triangular dot products $\text{vech}_{\text{lower}}(V V^T)$ capture all degree-2 interactions with zero extra parameters.
+> - **`DCN-v2`:** $\mathbf{x}_{l+1} = \mathbf{x}_0 \odot (U_l V_l^T \mathbf{x}_l + \mathbf{b}_l) + \mathbf{x}_l$ learns degree-$(L+1)$ crosses in $\mathcal{O}(2 D r)$ FLOPs.
+> - **`Wide & Deep`:** Linear cross-product memorization + deep embedding generalization.
+>
+> ### 2. Multi-Task & Calibration
+> - **`MMoE`:** $\mathbf{h}^k(\mathbf{x}) = \sum_{i=1}^E g_i^k(\mathbf{x}) f_i(\mathbf{x})$ isolates conflicting gradients (`CTR` vs. `CVR`).
+> - **Platt Scaling:** Parametric $P(y=1 \mid z) = (1 + e^{Az+B})^{-1}$ (robust on small sets).
+> - **Isotonic Regression:** Non-parametric monotonic step function via PAVA.
+>
+> ### 3. Stage-2 Production Checklist
+> - [ ] Train on **logged unclicked impressions**, not random in-batch negatives
+> - [ ] Combine `pCTR` and `pCVR` in auction/ranking formulas ($\text{Bid} \times \hat{p}_{\text{CTR}} \times \hat{p}_{\text{CVR}}^\gamma$)
+> - [ ] Recalibrate logits on hourly sliding windows after UI/position changes
+> - [ ] Use Hybrid Parallelism (Model Parallel embeddings + Data Parallel MLPs + `All-to-All`) for terabyte tables
+
+---
+
+## Interview questions
+
+> [!interview]
+> **How does `DLRM`'s interaction layer differ from `DCN-v2` cross layers?**  
+> `DLRM` computes parameter-free degree-2 pairwise dot products ($\text{vech}_{\text{lower}}(V V^T)$) over $S+1$ embeddings, delegating non-linearity to the Top MLP. `DCN-v2` stacks $L$ parameterized cross layers with low-rank $U_l V_l^T$ matrices to learn explicit polynomial crosses up to degree $L+1$ in $\mathcal{O}(2 D r)$ FLOPs.
+
+> [!interview]
+> **Why do Stage 2 heavy rankers train on unclicked impressions instead of Stage 1's in-batch negatives?**  
+> Stage 1 must separate relevant items from $10^8$ random catalog items, where in-batch negatives work well. Stage 2 only scores candidates that *already passed* Stage 1; training on random negatives leaves it unable to make fine-grained trade-offs (e.g., price vs. brand) among closely matched candidates.
+
+> [!interview]
+> **How does Hybrid Parallelism train `DLRM` models whose embedding tables exceed GPU HBM capacity?**  
+> Sparse embedding tables are sharded across GPUs via Model Parallelism while Bottom/Top MLPs are replicated via Data Parallelism; an `All-to-All` collective redistributes looked-up embeddings across GPUs before the interaction layer and routes gradients back.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Heavy Ranking & DLRM Quiz](/practice/quiz/ml-rec-multi-stage-ranking-dlrm/).
+
+<details>
+<summary><strong>1. In `DLRM`, why must the Bottom MLP output dimension match the sparse embedding dimension $d$?</strong></summary>
+
+Because `DLRM` stacks the projected dense vector $\mathbf{v}_0$ and all $S$ sparse embeddings into a $(S+1) \times d$ matrix $V$ to compute pairwise dot products $V V^T$.
+</details>
+
+<details>
+<summary><strong>2. If `DLRM` has 1 dense projection and $S = 4$ sparse tables, how many unique pairwise interaction scalars are extracted?</strong></summary>
+
+$\frac{(S+1)S}{2} = \frac{5 \times 4}{2} = 10$ strictly lower-triangular dot products.
+</details>
+
+<details>
+<summary><strong>3. How does `DCN-v2` reduce cross-layer parameter complexity from $\mathcal{O}(D^2)$ to $\mathcal{O}(2 D r)$?</strong></summary>
+
+By factoring the full weight matrix $W_l \in \mathbb{R}^{D \times D}$ into two low-rank matrices $U_l V_l^T$ where $U_l, V_l \in \mathbb{R}^{D \times r}$ and $r \ll D$.
+</details>
+
+<details>
+<summary><strong>4. What is "negative transfer" in hard-parameter shared multi-task networks?</strong></summary>
+
+When conflicting tasks (e.g., `CTR` vs. `CVR`) produce opposing gradients ($\langle \nabla \mathcal{L}_{\text{CTR}}, \nabla \mathcal{L}_{\text{CVR}} \rangle < 0$) on the shared bottom layers, degrading both tasks. `MMoE` solves this with task-specific softmax gates over shared experts.
+</details>
+
+<details>
+<summary><strong>5. When would you choose Platt Scaling over Isotonic Regression for probability calibration?</strong></summary>
+
+When the calibration set is small ($< 1,000$ samples) and you want to avoid overfitting or discrete step ties, assuming calibration error is roughly sigmoidal.
+</details>
+
+<details>
+<summary><strong>6. Why did `eCPM = Bid * pCTR` cause a \$2.1M advertiser collapse?</strong></summary>
+
+Low-quality clickbait listings achieved high predicted `CTR` despite zero conversions, winning top ad slots and draining advertiser budgets with zero ROI until `pCVR` was multiplied into the auction formula.
 </details>
 

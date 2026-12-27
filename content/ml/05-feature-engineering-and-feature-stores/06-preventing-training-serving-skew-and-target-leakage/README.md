@@ -1,11 +1,30 @@
 # Module 06: Preventing Training-Serving Skew and Target Leakage
 
-> **Prerequisites**: Familiarity with supervised learning workflows, cross-validation, and composable preprocessing pipelines ([Module 05](../05-sklearn-pipelines-and-column-transformers/README.md)). [Track 05 Overview](../README.md).  
-> **Estimated Reading Time**: 38 minutes  
-> **Target Audience**: Staff ML Engineers, Data Platform Engineers, and Backend Systems Architects deploying mission-critical predictive systems.
+<!-- hero: hld -->
+**Track 05: Feature Engineering & Feature Stores · Lesson 7 of 10** · Prerequisites: Familiarity with supervised learning workflows, cross-validation, and composable preprocessing pipelines ([Module 05](../05-sklearn-pipelines-and-column-transformers/README.md)); [Track 05 Overview](../README.md)
+
+> [!sixty]
+> 1. **Every feature must belong to the decision-time filtration $\mathcal{F}_{T_{\text{decision}}}$.** Any variable realized after $T_{\text{decision}}$ or caused by the target ($y \to x_{\text{leak}}$) produces 0.99 offline AUC that collapses to random guessing in production.
+> 2. **Three leakage archetypes cover almost every silent failure.** Distribution leakage (fitting preprocessors pre-split), reverse-causality leakage (post-diagnosis treatments or collections flags), and temporal lookahead (`ROWS BETWEEN 15 PRECEDING AND 15 FOLLOWING`).
+> 3. **Training-serving skew breaks leak-free models through four vectors.** Dual-codebase divergence (Python vs. Go/SQL), pipeline staleness ($\Delta t_{\text{lag}}$), covariate shift, and representation drift (`null` vs. `-1`).
+> 4. **Log inference vectors and monitor PSI continuously.** Logging the exact serving feature vector eliminates batch-vs.-stream reconstruction skew, while $\text{PSI} \ge 0.25$ triggers automated fallback circuit breakers.
+> 5. **Enforce Point-in-Time joins and `GroupKFold` by entity.** Joining current `users` tables onto historical transactions leaks future KYC revocations, and random splits across repeat customer rows let models memorize user IDs.
 
 > [!TIP]
 > **The Golden Rule of Leakage & Skew**: If a model achieves suspiciously extraordinary offline performance with minimal tuning, **it is almost certainly leaking the future or the target**. Every feature fed into a training matrix must strictly satisfy the **Point-in-Time Constraint**: *At the exact millisecond $T_{\text{decision}}$ when the inference prediction must be emitted, did this exact feature value exist, was it queryable, and did its computation exclude any downstream consequence of the target event?* If the answer to any of those conditions is no, your model is contaminated.
+
+## Roadmap
+
+Suspiciously high offline ROC-AUC followed by a sudden production collapse is almost never an optimizer bug—it is silent target leakage or training-serving skew.
+
+After this lecture you will be able to:
+- Classify and eliminate preprocessing, reverse-causality, and temporal lookahead leakage using the causal filtration $\mathcal{F}_{T_{\text{decision}}}$.
+- Diagnose the four training-serving skew vectors: dual-codebase divergence, feature staleness, covariate shift, and representation drift.
+- Run programmatic leakage audits (univariate AUC gates, temporal permutation tests, and PSI/KS drift checks).
+- Enforce leak-free historical training matrices with `ASOF` point-in-time joins, SCD Type 2 tables, and `GroupKFold`.
+
+> [!key]
+> Never reconstruct training features with retroactive joins or dual codebases: enforce $t_{\text{feature}} \le t_{\text{decision}}$ in historical tables, log live serving vectors, and gate deployments on univariate/PSI audits.
 
 ---
 
@@ -43,6 +62,9 @@ Let $T_{\text{decision}} \in \mathbb{R}^+$ denote the exact temporal instant at 
   where $\mathcal{F}_t$ is the natural filtration (the historical information flow) of the data-generating process up to time $t$.
 - A **Leaked Feature** $x_{\text{leak}}$ violates this filtration condition: it depends on information realized in $\mathcal{F}_{t}$ where $t > T_{\text{decision}}$, or it is a direct causal child of the target $y$:
   $$y \to x_{\text{leak}} \quad \text{rather than} \quad x_{\text{valid}} \to y$$
+
+> [!model]
+> Think of the Point-in-Time Constraint like **a courtroom snapshot**: you may only judge a decision using photographs and records that existed on the desk *before* the gavel fell at $T_{\text{decision}}$—never post-verdict consequences or tomorrow's newspaper.
 
 ---
 
@@ -621,6 +643,9 @@ Notice that for User 101, the matched `cumulative_spend` is \$625.0 (from Jan 15
 
 ## 5. Common Pitfalls, Failure Modes & Antipatterns
 
+> [!pitfall]
+> **Joining current mutable tables (`users`) onto historical events or splitting repeat entities randomly.** Joining `transactions_2024` to today's `users` table leaks future `kyc_status = 'REVOKED'` flags, while random `train_test_split` across repeat customer rows leaks user idiosyncrasies across folds.
+
 ### 5.1 Antipattern: Target-Correlated Missingness
 A clinical hospital table records lab results. When a patient is healthy, doctors do not order expensive arterial blood gas tests, so `arterial_blood_gas_ph` is `NaN`. When a patient is in acute respiratory failure, the doctor orders the test, and a numeric value is recorded.
 - **The Failure**: Imputing `NaN` with the mean (7.40) or adding an indicator `is_missing` creates a direct target leak: `is_missing = False` correlates almost perfectly with severe mortality.
@@ -705,4 +730,80 @@ An engineer trains a fraud detection model using transactions from 2024. To fetc
    - **Inference Logging (Log What You See)**: Rather than attempting to reconstruct features retroactively for training, log the **exact feature vector computed by Flink/Redis at inference time** directly to an event lake (Kafka $\to$ S3/Iceberg). Train future models on these logged serving vectors rather than re-querying the data warehouse.
    - **Continuous Parity Testing (Shadow Validation)**: Set up an automated canary test comparing the Flink streaming feature value against the BigQuery calculated feature value for a 1% sample of users. If the absolute percentage error exceeds 1%, raise an alert.
 
+</details>
+
+---
+
+> [!cheatsheet] Training-Serving Skew & Target Leakage — Master Cheat Sheet
+> ### 1. Leakage Archetypes
+> - **Distribution Leakage:** Fitting scalers/PCA/encoders before splitting ($\boldsymbol{\theta}^* = \text{Fit}(\mathcal{D}_{\text{train}} \cup \mathcal{D}_{\text{test}})$).
+> - **Reverse Causality ($y \to x_{\text{leak}}$):** Downstream operational actions (antibiotics ordered, collections flag, KYC revoked).
+> - **Temporal Lookahead:** Unbounded SQL windows (`15 FOLLOWING`) or joining mutable current-state tables onto historical logs.
+>
+> ### 2. Skew & Drift Monitoring
+> - **PSI Thresholds:** $< 0.10$ healthy; $0.10\text{–}0.25$ moderate shift (alert/retrain); $\ge 0.25$ severe covariate shift (circuit-breaker fallback).
+> - **Parity Pattern:** Log live serving vectors ("log what you see") and run 1% shadow parity checks between streaming (Flink/Redis) and batch (BigQuery/SQL).
+>
+> ### 3. Production Safety Checklist
+> - [ ] Enforce $t_{\text{feature}} \le T_{\text{decision}}$ via `ASOF JOIN` or SCD Type 2 history
+> - [ ] Use `GroupKFold` on `user_id` / `patient_id` when entities have multiple rows
+> - [ ] Audit suspiciously high univariate AUC ($> 0.88$) and combinatorial feature differences
+> - [ ] Never reimplement Python preprocessing by hand in Go/C++/SQL without parity tests
+
+---
+
+## Interview questions
+
+> [!interview]
+> **In the hospital sepsis post-mortem, how did a 0.992 offline ROC-AUC collapse to 0.528 in the ICU?**  
+> The offline SQL query joined `medication_administrations` and `blood_cultures` without enforcing `admin_time <= observation_timestamp`. Clinicians order broad-spectrum antibiotics and blood cultures *after* suspecting sepsis (reverse causality + temporal smearing), so the model relied on `received_antibiotics = 1`, which is always `0` before a doctor intervenes in live serving.
+
+> [!interview]
+> **How can target leakage hide from univariate AUC scans while giving a Random Forest 0.991 CV AUC?**  
+> Combinatorial leakage: two individually benign features like `total_claim_amount_requested` and `payout_balance_remaining` can each have univariate AUC $\le 0.72$, yet their difference or ratio directly encodes whether a claim was already rejected or settled. Tree ensembles discover that interaction across splits.
+
+> [!interview]
+> **How do you eliminate skew between a BigQuery batch feature and a Flink + Redis streaming feature?**  
+> Log the exact feature vector served by Flink/Redis at inference time ("log what you see") for future training, and run continuous shadow parity validation comparing Flink vs. BigQuery on a 1% user sample to catch window-alignment, deduplication, or bot-filtering divergence.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Training-Serving Skew & Leakage Quiz](/practice/quiz/ml-fe-training-serving-skew-leakage/).
+
+<details>
+<summary><strong>1. What defines Target / Reverse-Causality Leakage?</strong></summary>
+
+A feature is a downstream operational consequence or surrogate of the target ($y \to x_{\text{leak}}$), such as `collections_agency_assigned_flag` when predicting credit default.
+</details>
+
+<details>
+<summary><strong>2. Why is <code>ROWS BETWEEN 15 PRECEDING AND 15 FOLLOWING</code> in SQL a fatal leakage bug?</strong></summary>
+
+`15 FOLLOWING` aggregates future transactions that have not happened yet at $T_{\text{decision}}$, making the feature unavailable at live inference time.
+</details>
+
+<details>
+<summary><strong>3. What does a Population Stability Index (PSI) $\ge 0.25$ indicate in production monitoring?</strong></summary>
+
+Significant covariate shift (SEV-2) that invalidates model assumptions, warranting automated circuit-breaker fallback to heuristics/baselines and urgent retraining.
+</details>
+
+<details>
+<summary><strong>4. Why does joining <code>transactions_2024</code> against the current production <code>users</code> table leak future data?</strong></summary>
+
+Mutable columns like `kyc_status` reflect today's state (e.g., revoked weeks *after* fraud), not the user's state at the 2024 transaction timestamp. Use SCD Type 2 or Point-in-Time joins.
+</details>
+
+<details>
+<summary><strong>5. How does <code>GroupKFold</code> prevent validation leakage on repeat-customer datasets?</strong></summary>
+
+It ensures all rows belonging to the same `customer_id` or `patient_id` stay strictly in either the training fold or the validation fold, preventing entity memorization.
+</details>
+
+<details>
+<summary><strong>6. What is Representation Drift in training-serving skew?</strong></summary>
+
+Upstream schema or default changes (e.g., changing a missing JSON field from `null` to `""` or `-1`) that cause serving inputs to be interpreted differently than training `NaN` imputation.
 </details>

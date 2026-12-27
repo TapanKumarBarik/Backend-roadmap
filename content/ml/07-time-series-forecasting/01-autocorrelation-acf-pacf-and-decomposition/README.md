@@ -1,5 +1,15 @@
 # Module 01: Autocorrelation, ACF, PACF, and Seasonal Decomposition (STL)
 
+<!-- hero: hld -->
+**Track 07: Time-Series Forecasting · Lesson 2 of 10** · Prerequisites: [Module 00: Time Series Anatomy](../00-time-series-anatomy-trend-seasonality-stationarity/README.md), [Track 02: Math for Machine Learning](../../02-math-for-machine-learning/README.md)
+
+> [!sixty]
+> 1. **ACF measures total memory; PACF isolates direct memory.** ACF ($\rho_k$) conflates direct and indirect paths through intermediate lags, whereas PACF ($\phi_{k,k}$) projects out $\{Y_{t-1}, \dots, Y_{t-k+1}\}$ to reveal pure lag-$k$ dependence.
+> 2. **AR($p$) and MA($q$) leave dual signatures.** An AR($p$) process decays geometrically in ACF and cuts off sharply after lag $p$ in PACF; an MA($q$) process cuts off sharply after lag $q$ in ACF and decays geometrically in PACF.
+> 3. **Durbin-Levinson computes PACF in $\mathcal{O}(K^2)$ without matrix inversion.** Using the biased autocovariance denominator $N$ guarantees a positive semi-definite Toeplitz matrix so the recursion stays stable.
+> 4. **Bartlett bounds govern ACF; Quenouille bounds govern PACF.** Under white noise both use $\pm 1.96/\sqrt{N}$, but for higher lags ACF variance grows with earlier $\rho_i^2$ while PACF beyond true order $p$ remains $\mathcal{N}(0, 1/N)$.
+> 5. **STL handles evolving seasonality and outliers.** Loess inner-loop cycle-subseries smoothing plus a low-pass filter isolates $S_t$ without trend leakage, while outer-loop bi-square weights downweight spikes.
+
 This module is part of [Track 07: Time Series Forecasting](../README.md).
 
 > **Prerequisites:** [Module 00: Time Series Anatomy — Trend, Seasonality, and Stationarity](../00-time-series-anatomy-trend-seasonality-stationarity/README.md), [Track 02: Math for Machine Learning - Orthogonal Projections & Vector Spaces](../../02-math-for-machine-learning/README.md).  
@@ -8,6 +18,21 @@ This module is part of [Track 07: Time Series Forecasting](../README.md).
 
 > [!TIP]
 > **The Dual Diagnostic Axiom:** The Autocorrelation Function (ACF) measures the aggregate linear memory across time lags, conflating direct and indirect dependencies. The Partial Autocorrelation Function (PACF) isolates the pure, unmediated conditional covariance between $Y_t$ and $Y_{t-k}$ by projecting out all intermediate linear representations $\{Y_{t-1}, \dots, Y_{t-k+1}\}$. ACF and PACF are the Fourier duals of the spectral density, providing the exact geometric signatures required to identify autoregressive and moving-average model topologies.
+
+---
+
+## Roadmap
+
+Picking lag features by gut feel—or from raw un-adjusted PACF spikes—floods tabular models with collinear columns and calendar traps like 28-day vs. 31-day month boundaries.
+
+After this lecture you will be able to:
+- Distinguish total linear correlation (ACF) from orthogonalized direct lag correlation (PACF) and read AR($p$), MA($q$), and ARMA($p, q$) signatures.
+- Compute PACF efficiently via the Durbin-Levinson recursion while preserving positive semi-definite Toeplitz covariance matrices.
+- Apply Bartlett and Quenouille confidence bounds correctly when pruning lag features in tabular or classical pipelines.
+- Decompose non-stationary, outlier-prone series with STL using Loess inner/outer loops without trend-to-seasonal leakage.
+
+> [!key]
+> Always pre-whiten or STL-decompose calendar and outlier artifacts before reading ACF/PACF—otherwise deterministic billing or cron spikes masquerade as high-order autoregressive lags.
 
 ---
 
@@ -73,6 +98,9 @@ sequenceDiagram
 ---
 
 ## 1. Mathematical Mental Model & Theoretical Foundations
+
+> [!model]
+> View ACF and PACF as complementary lenses on temporal memory: ACF asks *"How strongly does $Y_{t-k}$ co-move with $Y_t$ overall?"* while PACF asks *"How much new linear information does $Y_{t-k}$ add once $\{Y_{t-1}, \dots, Y_{t-k+1}\}$ are already known?"* STL then acts as the structural pre-filter that separates evolving seasonal cycles and outliers before those correlation lenses are applied.
 
 ```
 ========================================================================================
@@ -664,6 +692,9 @@ if __name__ == "__main__":
 
 ## 3. Failure Modes, Edge Cases & Antipatterns
 
+> [!pitfall]
+> **Unbiased Autocovariance & Small Trend Windows:** Dividing sample autocovariance by $N - k$ instead of $N$ breaks Toeplitz positive semi-definiteness and can drive $|\phi_{k,k}| > 1$ in Durbin-Levinson, while setting STL's `trend_window` $\le \text{period}$ causes seasonal oscillations to leak straight into the trend component.
+
 ### 3.1 Toeplitz Indefiniteness from Unbiased Covariance Estimators
 - **The Pitfall:** Using $N - k$ degrees of freedom in the denominator of the sample autocovariance estimator:
   $$\hat{\gamma}_k^{\text{unbiased}} = \frac{1}{N - k} \sum_{t=1}^{N-k} (y_t - \bar{y})(y_{t+k} - \bar{y})$$
@@ -781,4 +812,81 @@ As $k$ grows, $\phi_{k,k}$ decays geometrically at rate $\theta^k$, oscillating 
 3. **Operational Implication:**
    When testing lag 7 for inclusion as an autoregressive feature, the engineer wants to determine whether lag 7 contains direct explanatory power **conditional on lags $1 \dots 6$**. The sample ACF cannot answer this because it conflates indirect paths. Quenouille's theorem guarantees that testing $\hat{\phi}_{7,7}$ against $\pm \frac{1.96}{\sqrt{N}}$ is a statistically valid Neyman-Pearson hypothesis test for whether the true autoregressive order $p \ge 7$."
 
+</details>
+
+---
+
+> [!cheatsheet] ACF, PACF & STL — Master Cheat Sheet
+> ### 1. Process Identification Signatures
+> - **AR($p$):** ACF decays exponentially/oscillatory; **PACF cuts off after lag $p$**.
+> - **MA($q$):** **ACF cuts off after lag $q$**; PACF decays exponentially/oscillatory.
+> - **ARMA($p, q$):** Both ACF and PACF decay gradually; use AIC/BIC grid search.
+>
+> ### 2. Estimators & Significance Bounds
+> - **Sample Autocovariance:** Always divide by $N$ (not $N - k$) to preserve positive semi-definite Toeplitz $\hat{\Gamma}_k$.
+> - **ACF Bounds:** Bartlett's formula $\text{Var}(\hat{\rho}_k) \approx \frac{1}{N}(1 + 2\sum_{i=1}^q \rho_i^2)$ for $k > q$.
+> - **PACF Bounds:** Quenouille's theorem $\hat{\phi}_{k,k} \sim \mathcal{N}(0, 1/N)$ for $k > p$.
+>
+> ### 3. STL & Feature Pruning Checklist
+> - [ ] Normalize calendar/month-length effects before running PACF lag selection
+> - [ ] Enforce `trend_window >= 1.5 * period / (1 - 1.5 / seasonal_window)` in STL to prevent spectral leakage
+> - [ ] Enable outer-loop bi-square robustness weights when series contain outages or holiday spikes
+> - [ ] Prune candidate GBDT lags with conservative PACF thresholds ($\alpha = 0.001$)
+
+---
+
+## Interview questions
+
+> [!interview]
+> **How do you tell an AR($p$) process apart from an MA($q$) process using ACF and PACF plots?**  
+> An AR($p$) process has an ACF that decays geometrically (or with damped oscillations) and a PACF that cuts off sharply to zero after lag $p$. Conversely, an MA($q$) process has an ACF that cuts off sharply after lag $q$ and a PACF that decays geometrically forever because an invertible MA($q$) expands into an AR($\infty$) process.
+
+> [!interview]
+> **Why must sample autocovariance divide by $N$ rather than $N - k$ when running Durbin-Levinson?**  
+> Dividing by $N - k$ is unbiased element-wise but destroys positive semi-definiteness of the Toeplitz covariance matrix $\hat{\Gamma}_k$ at large lags. Negative eigenvalues can then push $|\phi_{k,k}| \ge 1$ and produce negative prediction variances $v_k < 0$, crashing the recursion.
+
+> [!interview]
+> **How does STL's inner loop keep low-frequency trend from leaking into the seasonal component?**  
+> After smoothing each cycle subseries with Loess, STL passes the concatenated seasonal estimate $C_t$ through a low-pass filter ($\text{Loess}(\text{MA}_3(\text{MA}_m(\text{MA}_m(C_t))))$) to extract any remaining trend $L_t$, and subtracts it ($S_t = C_t - L_t$) so the seasonal profile sums to roughly zero per cycle.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question ACF, PACF & STL Quiz](/practice/quiz/ml-ts-acf-pacf-decomposition/).
+
+<details>
+<summary><strong>1. What is the key difference between $\rho_k$ (ACF) and $\phi_{k,k}$ (PACF)?</strong></summary>
+
+ACF measures the total linear correlation between $Y_t$ and $Y_{t-k}$ including indirect paths through intermediate lags, whereas PACF measures the direct conditional correlation after orthogonalizing out $\{Y_{t-1}, \dots, Y_{t-k+1}\}$.
+</details>
+
+<details>
+<summary><strong>2. For an $\text{MA}(2)$ process, what do the ACF and PACF look like?</strong></summary>
+
+The ACF cuts off sharply after lag 2 ($\rho_k = 0$ for $k > 2$), while the PACF decays geometrically across lags without cutting off.
+</details>
+
+<details>
+<summary><strong>3. What is the time complexity of computing all PACFs up to lag $K$ via Durbin-Levinson?</strong></summary>
+
+$\mathcal{O}(K^2)$, avoiding $\mathcal{O}(K^3)$ Yule-Walker matrix inversions at each lag.
+</details>
+
+<details>
+<summary><strong>4. Which theorem gives the $\pm 1.96/\sqrt{N}$ significance bound for PACF beyond true order $p$?</strong></summary>
+
+Quenouille's theorem, which proves $\hat{\phi}_{k,k} \xrightarrow{d} \mathcal{N}(0, 1/N)$ for all $k > p$ in an $\text{AR}(p)$ process.
+</details>
+
+<details>
+<summary><strong>5. Why does STL use outer-loop iterations?</strong></summary>
+
+To compute bi-square robustness weights from the residuals $R_t$ so extreme outliers (outages, holiday spikes) do not distort the Loess trend or seasonal estimates.
+</details>
+
+<details>
+<summary><strong>6. What happens if you set STL's `trend_window` smaller than or equal to the seasonal `period`?</strong></summary>
+
+Spectral leakage occurs: the trend absorbs seasonal oscillations and the estimated seasonal component collapses toward zero.
 </details>

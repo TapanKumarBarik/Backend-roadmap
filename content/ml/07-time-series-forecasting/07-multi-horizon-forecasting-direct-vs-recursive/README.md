@@ -1,5 +1,15 @@
 # Module 07: Multi-Horizon Forecasting — Recursive, Direct, DirRec, and Joint (MIMO) Architectures
 
+<!-- hero: hld -->
+**Track 07: Time-Series Forecasting · Lesson 8 of 10** · Prerequisites: [Module 00: Time Series Anatomy](../00-time-series-anatomy-trend-seasonality-stationarity/README.md), [Module 02: Time Series Cross-Validation](../02-time-series-cross-validation-and-rolling-windows/README.md), [Module 06: Tabular ML for Time Series](../06-tabular-ml-for-time-series-lags-and-rolling-features/README.md)
+
+> [!sixty]
+> 1. **Jensen's Inequality breaks non-linear recursive forecasting.** While $\mathbb{E}[A X] = A \mathbb{E}[X]$ holds for linear models, for non-linear models $f(\mathbb{E}[y_{t+1}]) \neq \mathbb{E}[f(y_{t+1})]$, injecting $\approx \frac{1}{2} f''(\cdot)\sigma^2$ bias at every iterated step.
+> 2. **Recursive models compound errors and lose variance.** Feeding $\hat{y}_{t+1}$ back as $y_{t-1}$ shifts the inference distribution away from clean training lags and collapses forecasts toward flatlines or spirals.
+> 3. **Direct forecasting eliminates feedback loops.** Training $H$ separate models $f_h(\mathbf{x}_t) \to y_{t+h}$ lets each horizon use its own optimal features without error accumulation, at $H\times$ training cost.
+> 4. **DirRec conditions step $h$ on earlier forecasts; MIMO predicts all $H$ together.** DirRec threads $\hat{y}_{t+1}, \dots, \hat{y}_{t+h-1}$ into $f_h$, while Joint MIMO neural networks emit $[\hat{y}_{t+1}, \dots, \hat{y}_{t+H}]$ in one pass to preserve cross-horizon covariance.
+> 5. **Scheduled error injection stabilizes recursive trees when memory is tight.** Training on noise-perturbed lags (DAgger) or unrolled multi-step loss with output clamping prevents runaway feedback loops.
+
 This module is part of [Track 07: Time Series Forecasting](../README.md).
 
 > **Prerequisites:** [Module 00: Time Series Anatomy](../00-time-series-anatomy-trend-seasonality-stationarity/README.md), [Module 02: Time Series Cross-Validation](../02-time-series-cross-validation-and-rolling-windows/README.md), [Module 06: Tabular ML for Time Series](../06-tabular-ml-for-time-series-lags-and-rolling-features/README.md).  
@@ -8,6 +18,21 @@ This module is part of [Track 07: Time Series Forecasting](../README.md).
 
 > [!TIP]
 > **The Compounding Non-Linearity Axiom:** In linear models, the iterated conditional expectation $\mathbb{E}[y_{t+2} \mid y_t] = f(f(y_t))$ is strictly unbiased because expectation commutes with linear operators ($\mathbb{E}[A X] = A \mathbb{E}[X]$). In non-linear models (GBDTs, deep neural networks), Jensen's Inequality guarantees that $\mathbb{E}[f(y_{t+1})] \neq f(\mathbb{E}[y_{t+1}])$. Feeding predicted outputs back as inputs in recursive non-linear models induces compounding bias and variance explosion across extended horizons.
+
+---
+
+## Roadmap
+
+A 1-step LightGBM model with 2.1% Day-1 error looks great in offline evaluation—until you iterate it 14 times for supplier lead times and Jensen's Inequality compounds that 2.1% into a \$1.8M Day-14 stockout.
+
+After this lecture you will be able to:
+- Prove why recursive non-linear forecasting incurs systematic $\frac{1}{2}f''(\cdot)\sigma^2$ bias via Jensen's Inequality.
+- Compare Recursive, Direct, DirRec, and Joint MIMO architectures across bias, variance, training cost, and covariance preservation.
+- Choose between Direct GBDT fleets ($H \le 14$) and Joint MIMO neural networks ($H \ge 30$ or budget-constrained trajectories).
+- Stabilize memory-constrained recursive models using scheduled lag-noise injection, unrolled loss, and quantile clamping.
+
+> [!key]
+> Never evaluate a recursive model solely on 1-step-ahead validation error—always benchmark the full $H$-step trajectory in walk-forward CV against a Direct or MIMO baseline.
 
 ---
 
@@ -97,6 +122,9 @@ sequenceDiagram
 ---
 
 ## 1. Mathematical Mental Model & Theoretical Foundations
+
+> [!model]
+> Think of multi-horizon forecasting as choosing how information flows from $\mathbf{x}_t$ to $[\hat{y}_{t+1}, \dots, \hat{y}_{t+H}]$: **Recursive** chains one 1-step function $H$ times (cheap, compounding bias); **Direct** trains $H$ parallel experts (zero feedback, independent errors); **DirRec** forms a causal cascade; and **MIMO** learns one shared vector map preserving $\boldsymbol{\Sigma}_H$.
 
 ```
 ========================================================================================
@@ -459,6 +487,9 @@ if __name__ == "__main__":
 
 ## 3. Failure Modes, Edge Cases & Antipatterns
 
+> [!pitfall]
+> **Evaluating Recursive Models on 1-Step Loss & Horizon Crossing:** Optimizing a recursive model only on $h=1$ masks compounding non-linear bias at $h=14$, while training $H$ independent Direct models with zero cross-horizon regularization can produce jagged, non-smooth trajectories across adjacent horizons.
+
 ### 3.1 Non-Monotonic Cumulative Inconsistencies in Direct Forecasting
 - **The Pitfall:** In direct multi-horizon energy or cumulative revenue forecasting, training separate models $\hat{y}_{t+1}$ and $\hat{y}_{t+2}$.
 - **Failure Mode:** Because $f_1$ and $f_2$ optimize independent losses, their predictions can cross in physically impossible ways. For instance, in solar power generation where output is strictly non-negative, $f_1$ might predict high generation while $f_2$ predicts negative generation during identical solar noon conditions. In cumulative volume modeling, direct predictions can violate monotonicity ($\widehat{Y}_{t+2}^{\text{cum}} < \widehat{Y}_{t+1}^{\text{cum}}$).
@@ -576,4 +607,82 @@ Unless $f$ is strictly linear ($f'' = 0$), the recursive forecast is systematica
    $$\hat{y}_{t+h} = \text{clip}\left( f(\hat{\mathbf{x}}_{t+h-1}), \,\, \text{P05}_{30\text{d}}, \,\, \text{P95}_{30\text{d}} \right)$$
    This prevents a single runaway iteration from launching an exponential spiral."
 
+</details>
+
+---
+
+> [!cheatsheet] Multi-Horizon Forecasting — Master Cheat Sheet
+> ### 1. Architecture Comparison ($H$ Steps)
+> - **Recursive:** 1 model iterated $H$ times; $\mathcal{O}(1)$ models, compounding bias $\approx \frac{1}{2}f''\sigma^2$ for non-linear $f$.
+> - **Direct:** $H$ independent models $f_h(\mathbf{x}_t) \to y_{t+h}$; zero error propagation, $\mathcal{O}(H)$ training cost, loses cross-horizon covariance.
+> - **DirRec:** $H$ models where $f_h$ uses $\mathbf{x}_t$ + $[\hat{y}_{t+1}, \dots, \hat{y}_{t+h-1}]$; balances dynamics and horizon specialization.
+> - **Joint MIMO:** 1 neural model emitting $\mathbb{R}^H$; preserves $\boldsymbol{\Sigma}_H$, scales to $H \ge 30$.
+>
+> ### 2. Stabilizing Recursive Models
+> - **DAgger / Noise Injection:** Perturb training lags $y_{t-k} + \eta_k$ to match inference-time prediction error.
+> - **Unrolled Loss:** Minimize $\sum_{k=1}^K \gamma^k \|y_{t+k} - f^{(k)}(\mathbf{x}_t)\|^2$.
+> - **Enveloping Clamps:** Clip $\hat{y}_{t+h}$ within empirical $[\text{P05}, \text{P95}]$ bounds.
+>
+> ### 3. Production Selection Checklist
+> - [ ] Evaluate full $H$-step horizon error curves ($h = 1 \dots H$), never just $h = 1$
+> - [ ] Use Direct GBDT fleets for tabular problems with $H \le 14$ and horizon-specific features
+> - [ ] Use Joint MIMO when $H \ge 30$ or cumulative sum / trajectory covariance matters
+> - [ ] Add forecast-horizon smoothing or shared global features if Direct trajectories look jagged
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why does recursive forecasting work unbiasedly for linear AR($p$) models yet fail for LightGBM over a 14-day horizon?**  
+> For linear $f$, $\mathbb{E}[f(y_{t+1})] = f(\mathbb{E}[y_{t+1}])$ because expectation commutes with linear operators. For non-linear GBDTs or neural nets, Taylor expansion around $f(y_t)$ gives $\mathbb{E}[f(u_0 + \epsilon)] \approx f(u_0) + \frac{1}{2}f''(u_0)\sigma^2$ (Jensen's Inequality), so feeding $\hat{y}_{t+1}$ back as an input injects systematic bias and variance drift at every step.
+
+> [!interview]
+> **When would you pick a Direct GBDT fleet over a Joint MIMO neural network, and vice versa?**  
+> Pick Direct GBDTs when $H \le 14$, tabular covariates (SKUs, promos, price elasticity) dominate, and early vs. late horizons rely on different features ($h=1$ on immediate lags vs. $h=24$ on weather). Pick Joint MIMO when $H \ge 30$ (where 90 separate models are too costly) or when cumulative trajectory covariance $\boldsymbol{\Sigma}_H$ matters (e.g., total quarterly cash flow).
+
+> [!interview]
+> **If memory constraints force you to deploy a single recursive model, how do you prevent runaway feedback loops?**  
+> Inject realistic prediction noise into training lags (DAgger / Professor Forcing) so trees don't overfit pristine ground-truth lags, train with an unrolled multi-step loss $\sum_{k=1}^K \gamma^k \|y_{t+k} - f^{(k)}(\mathbf{x}_t)\|^2$, and wrap recursive outputs in domain clamps like $[\text{P05}_{30\text{d}}, \text{P95}_{30\text{d}}]$.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Multi-Horizon Forecasting Quiz](/practice/quiz/ml-ts-multi-horizon-direct-recursive/).
+
+<details>
+<summary><strong>1. Why is iterated recursive forecasting unbiased for linear models?</strong></summary>
+
+Because expectation commutes with linear operators: $\mathbb{E}[A X] = A \mathbb{E}[X]$ ($f'' = 0$), so plugging $\hat{y}_{t+1}$ into the next linear step introduces zero Jensen bias.
+</details>
+
+<details>
+<summary><strong>2. What is the main drawback of Direct forecasting as horizon $H$ grows to 90 days?</strong></summary>
+
+You must train, store, and maintain $H = 90$ separate models, and independent models ignore cross-horizon error covariance $\boldsymbol{\Sigma}_H$.
+</details>
+
+<details>
+<summary><strong>3. How does DirRec differ from pure Direct forecasting?</strong></summary>
+
+DirRec trains $H$ sequential models where model $h$ conditions on both original features $\mathbf{x}_t$ and the previous models' predictions $[\hat{y}_{t+1}, \dots, \hat{y}_{t+h-1}]$.
+</details>
+
+<details>
+<summary><strong>4. Why does a Joint MIMO architecture preserve inter-temporal consistency better than Direct models?</strong></summary>
+
+MIMO outputs the entire vector $[\hat{y}_{t+1}, \dots, \hat{y}_{t+H}]$ jointly in a single forward pass, learning shared representations and cross-horizon error covariance.
+</details>
+
+<details>
+<summary><strong>5. What is scheduled error injection (DAgger) in recursive forecasting?</strong></summary>
+
+Adding simulated prediction noise $\eta_k \sim \mathcal{N}(0, \hat{\sigma}_k^2)$ to lag features during training so the model learns to handle noisy self-generated inputs at inference time.
+</details>
+
+<details>
+<summary><strong>6. Why is evaluating a recursive model only on $h=1$ MAE a dangerous antipattern?</strong></summary>
+
+1-step evaluation uses pristine ground-truth lags and completely hides the compounding Jensen bias and error-feedback drift that appear at $h = 7$ or $h = 14$.
 </details>

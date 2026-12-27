@@ -1,11 +1,30 @@
 # Module 00: Missing Values: Imputation Strategies and Missingness Signals
 
-> **Prerequisites:** Working knowledge of Python, NumPy, pandas, scikit-learn, basic multivariable calculus, and linear algebra. Familiarity with [Track 01: ML Foundations & Evaluation](../../01-ml-foundations-and-evaluation/README.md).  
-> **Estimated Reading Time:** 42 minutes  
-> **Target Audience:** Senior Backend Engineers, Data Engineers, and Machine Learning Engineers building production tabular pipelines, real-time inference services, and fault-tolerant feature stores.
+<!-- hero: hld -->
+**Track 05: Feature Engineering & Feature Stores · Lesson 1 of 10** · Prerequisites: Working knowledge of Python, NumPy, pandas, scikit-learn, basic multivariable calculus, and linear algebra; [Track 01: ML Foundations & Evaluation](../../01-ml-foundations-and-evaluation/README.md)
+
+> [!sixty]
+> 1. **Missingness is a signal, not just noise.** Under MAR and MNAR regimes, the binary indicator $M_{ij} = \mathbb{I}(X_{ij}\text{ is NaN})$ often carries more predictive entropy for $Y$ than the imputed value itself.
+> 2. **Rubin's taxonomy dictates your imputer.** MCAR allows unbiased complete-case deletion; MAR requires conditional imputation (MICE/KNN); MNAR is non-ignorable and demands explicit missingness indicators or selection models.
+> 3. **Global pre-split imputation leaks test distributions.** Calling `imputer.fit_transform(df)` before `train_test_split` or CV folds contaminates training statistics with validation/test means and medians.
+> 4. **Sentinel values like `-999` break linear and neural models.** Distance- and gradient-based models treat `-999` as a real coordinate on $\mathbb{R}$, exploding gradients and collapsing weights.
+> 5. **Separate offline richness from online latency.** Iterative MICE or $\mathcal{O}(N^2 D)$ KNN imputation can blow sub-10ms serving SLAs; trees use native sparsity-aware routing, while linear/neural APIs pair fast median/distilled imputation with `MissingIndicator`.
 
 > [!TIP]
 > **The Golden Rule of Missing Data:** Never treat missingness solely as an engineering defect to be wiped away with a mean value. Missingness is an observation in its own right. The mechanism that generated the absence ($M$) frequently contains more predictive entropy regarding the target ($Y$) than the underlying latent value ($X^*$) itself. Always separate your imputation strategy (replacing the value for numeric stability) from your indicator strategy (capturing the signal of absence).
+
+## Roadmap
+
+Every production tabular pipeline eventually faces missing fields from sensor dropouts, upstream schema changes, or deliberate user opt-outs—and naive `df.fillna(df.mean())` silently destroys calibration.
+
+After this lecture you will be able to:
+- Classify missing data mechanisms into MCAR, MAR, and MNAR using Rubin's taxonomy and Little's $\chi^2$ test.
+- Explain mathematically why mean imputation attenuates variance and correlation, and how `MissingIndicator` isolates omitted-variable bias.
+- Compare univariate, NaN-Euclidean KNN, MICE (FCS), and tree-native sparsity-aware split routing across accuracy and serving latency.
+- Implement leak-free, scikit-learn-compatible imputation pipelines with explicit missingness flags and drift monitoring.
+
+> [!key]
+> Treat missingness as a first-class feature: fit imputers strictly inside training folds, emit explicit `MissingIndicator` flags for non-tree or MNAR-prone features, and match imputation complexity to your online serving SLA.
 
 ---
 
@@ -99,6 +118,9 @@ $$P(M \mid X_{\text{obs}}, X_{\text{mis}}, \psi) = P(M \mid X_{\text{obs}}, \psi
 #### 3. Missing Not at Random (MNAR)
 The probability of missingness depends directly on the unobserved latent value itself, even after controlling for all observed covariates:
 $$P(M \mid X_{\text{obs}}, X_{\text{mis}}, \psi) \neq P(M \mid X_{\text{obs}}, \psi)$$
+
+> [!model]
+> Think of missing data like **an incomplete medical chart**: MCAR is a lab tube accidentally dropped on the floor; MAR is a test skipped because of the patient's recorded age; MNAR is a patient refusing to report their income or symptoms precisely because those hidden values are extreme.
 
 - **Concrete Example:** Individuals with extreme income (either very low or ultra-wealthy) actively refuse to disclose their salary on job application portals. High-risk borrowers deliberately abandon forms requesting total credit card debt.
 - **Statistical Implication:** The missingness mechanism is **non-ignorable**. Standard imputation strategies (mean, median, standard MICE) yield biased parameter estimates. You must explicitly model the missingness indicator $M$ or use a sample selection model (e.g., Heckman two-step correction).
@@ -562,6 +584,9 @@ if __name__ == "__main__":
 
 ## 4. Common Pitfalls, Failure Modes & Antipatterns
 
+> [!pitfall]
+> **Replacing nulls with global means or `-999` without a missingness flag.** Under MNAR regimes (e.g., thin-file borrowers skipping bank linking), filling `NaN` with the population mean merges high-risk non-responders with average-risk users, while `-999` sentinels distort linear and neural gradients.
+
 ### 1. Global Pre-Split Imputation (Data Leakage)
 - **The Anti-Pattern:** Calling `imputer.fit_transform(df)` on the whole raw dataset prior to executing `train_test_split` or cross-validation.
 - **Mathematical Failure:** The test fold's mean or conditional distribution permeates the training set:
@@ -726,4 +751,81 @@ flowchart TD
      $$\phi_0 + \phi_{\text{liquid\_assets\_imputed}} + \phi_{\text{liquid\_assets\_is\_missing}}$$
      If an adverse action notice must be sent to the applicant, the regulatory reason code can clearly cite "Failure to verify liquid assets" driven by the SHAP attribution of the indicator, rather than an unexplainable artifact of a latent imputation algorithm.
 
+</details>
+
+---
+
+> [!cheatsheet] Missing Values & Missingness Signals — Master Cheat Sheet
+> ### 1. Rubin's Missingness Taxonomy
+> - **MCAR:** $P(M \mid X_{\text{obs}}, X_{\text{mis}}) = P(M)$ — complete-case deletion unbiased; verify with Little's $\chi^2$ test.
+> - **MAR:** $P(M \mid X_{\text{obs}}, X_{\text{mis}}) = P(M \mid X_{\text{obs}})$ — conditional imputation (MICE / KNN) is valid.
+> - **MNAR:** Depends on $X_{\text{mis}}$ — non-ignorable; pair imputation with explicit `MissingIndicator` flags.
+>
+> ### 2. Imputer Selection by Model & Latency
+> - **GBDTs (XGBoost/LightGBM):** Native sparsity-aware split routing ($\mathcal{O}(\text{non-missing})$) + optional explicit indicator for MNAR auditability.
+> - **Linear / Neural (Low-Latency Online):** Median/mode imputation + `MissingIndicator` ($\mathcal{O}(1)$ serving) or distilled linear surrogate.
+> - **Batch / Offline Enrichment:** MICE (`IterativeImputer`) or NaN-Euclidean `KNNImputer` ($\mathcal{O}(N^2 D)$ — avoid in online critical path).
+>
+> ### 3. Production Safety Checklist
+> - [ ] Fit all imputers strictly inside `Pipeline` / training folds (never pre-split `fit_transform`)
+> - [ ] Emit `_is_missing` binary indicators for nullable MNAR-prone features
+> - [ ] Never use `-1` / `-999` sentinels for linear, SVM, or neural models
+> - [ ] Monitor online feature nullity drift (e.g., KS / PSI on null rates) against training baseline
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why did global mean imputation without a missingness indicator cause underwriting defaults in a credit model?**  
+> Thin-file or high-risk borrowers deliberately skipped optional bank-linking flows (MNAR). Replacing missing `debt_to_income_ratio` with the population mean (`0.28`) mapped unverified high-risk applicants onto the exact same coordinate as verified low-risk borrowers, while omitting `MissingIndicator` prevented trees and linear layers from isolating the self-selection signal.
+
+> [!interview]
+> **Why is `KNNImputer` dangerous inside a sub-10ms real-time inference API?**  
+> `KNNImputer` retains the entire training reference matrix and computes pairwise NaN-Euclidean distances across all $N_{\text{ref}}$ rows for every incoming payload ($\mathcal{O}(N_{\text{ref}} D)$ per request). Under high QPS, CPU saturates and tail latency spikes into timeouts; online serving should use $\mathcal{O}(1)$ precomputed medians/modes or a lightweight linear surrogate.
+
+> [!interview]
+> **How do XGBoost and LightGBM handle missing values without explicit imputation, and when can that fail?**  
+> At each split threshold, they compute gain with all missing rows routed left vs. right and store the optimal default direction in the tree node. This can still underperform if missingness is heterogeneous (requiring deeper trees to separate subgroups) or if an upstream sensor outage floods production with nulls that get routed down a high-value branch learned from rare training nulls.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Missing Values & Missingness Signals Quiz](/practice/quiz/ml-fe-missing-values-imputation/).
+
+<details>
+<summary><strong>1. Under Rubin's taxonomy, what defines Missing Not at Random (MNAR)?</strong></summary>
+
+The probability of missingness depends on the unobserved latent value itself, even after conditioning on all observed features ($P(M \mid X_{\text{obs}}, X_{\text{mis}}) \neq P(M \mid X_{\text{obs}})$).
+</details>
+
+<details>
+<summary><strong>2. What happens to sample variance and Pearson correlation when you impute missing values with the column mean?</strong></summary>
+
+Sample variance shrinks by $\frac{|\mathcal{O}|}{N}$ and Pearson correlation attenuates by $\sqrt{\frac{|\mathcal{O}|}{N}}$, distorting linear relationships.
+</details>
+
+<details>
+<summary><strong>3. Why should you never impute missing age with <code>-999</code> before feeding features into logistic regression or a neural network?</strong></summary>
+
+Linear and neural models treat `-999` as a real numeric coordinate, creating massive artificial gradients and forcing weights to compensate for an arbitrary sentinel distance.
+</details>
+
+<details>
+<summary><strong>4. How does NaN-Euclidean distance in <code>KNNImputer</code> compare two vectors when some coordinates are missing?</strong></summary>
+
+It computes the squared Euclidean distance over commonly observed coordinates only and scales by $\sqrt{p / p_{\text{common}}}$, returning $\infty$ if $p_{\text{common}} = 0$.
+</details>
+
+<details>
+<summary><strong>5. What is the key operational risk of using <code>IterativeImputer</code> (MICE) or <code>KNNImputer</code> directly in a high-QPS online microservice?</strong></summary>
+
+High inference latency and memory overhead: KNN scales as $\mathcal{O}(N_{\text{ref}} D)$ per query and MICE runs $T \times D$ regression passes, violating sub-10ms SLAs.
+</details>
+
+<details>
+<summary><strong>6. How can you empirically test whether missingness is MCAR vs. MAR?</strong></summary>
+
+Run Little's multivariate MCAR $\chi^2$ test or train a logistic regression predicting the binary missingness indicator $M$ from observed covariates $X_{-j}$; significant coefficients ($p < 0.05$) refute MCAR.
 </details>

@@ -1,0 +1,213 @@
+{
+  "title": "Anatomy of modern recommender systems: retrieval, scoring, and re-ranking",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/08-recommender-systems-and-ranking/00-anatomy-of-recsys-retrieval-scoring-and-reranking/README.md",
+  "description": "Multi-stage recommendation funnel (retrieval, heavy scoring, re-ranking), latency budgeting, explicit MNAR vs. implicit PU feedback, confidence weighting, and MMR/DPP slate optimization.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why do industrial recommender systems decompose recommendation into a three-stage cascaded funnel instead of scoring every catalog item with a single heavy neural network?",
+      "options": [
+        { "id": "a", "text": "Evaluating high-capacity cross-features across 10^8 items at 50,000 QPS would violate sub-100ms P99 latency SLAs and require prohibitive GPU compute" },
+        { "id": "b", "text": "Deep neural networks cannot output calibrated probabilities when catalog size exceeds 10,000 items" },
+        { "id": "c", "text": "Single-stage models cannot ingest implicit click logs" },
+        { "id": "d", "text": "Approximate Nearest Neighbor indexes only work on Stage 3 re-ranking outputs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Evaluating O(U_concurrent * N_catalog * C_FLOPs) directly at N = 10^8 and 50,000 QPS requires ~10^14 FLOPs/sec, blowing past latency SLAs and infrastructure budgets. Cascading narrows 10^8 -> 10^3 -> 10^2 -> 10^1."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What structural constraint must Stage 1 (Candidate Generation / Retrieval) scoring functions satisfy to enable sublinear O(log N) lookup?",
+      "options": [
+        { "id": "a", "text": "They must include at least three layers of cross-product attention between user and item features" },
+        { "id": "b", "text": "They must decouple into separable user and item representations whose inner product s(u, i) = <psi(u, c), phi(i)> can be indexed in an ANN store" },
+        { "id": "c", "text": "They must optimize Determinantal Point Process determinants directly" },
+        { "id": "d", "text": "They must run exclusively on GPU Tensor Cores during online inference" }
+      ],
+      "answer": ["b"],
+      "explanation": "Because phi(i) is independent of query context, decoupling into <psi(u, c), phi(i)> allows item embeddings to be precomputed offline and indexed in HNSW or IVF-PQ for O(log N) retrieval."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which metric is the primary optimization priority of Stage 1 (Retrieval) compared to Stage 2 (Heavy Scoring)?",
+      "options": [
+        { "id": "a", "text": "Stage 1 prioritizes recall over precision; Stage 2 prioritizes precision and probability calibration" },
+        { "id": "b", "text": "Stage 1 prioritizes probability calibration; Stage 2 prioritizes catalog coverage" },
+        { "id": "c", "text": "Stage 1 prioritizes intra-list diversity; Stage 2 prioritizes O(log N) indexing" },
+        { "id": "d", "text": "Both stages optimize identical pointwise MSE loss" }
+      ],
+      "answer": ["a"],
+      "explanation": "Stage 1 acts as an irreversible information filter: any relevant item missed by Stage 1 cannot be recovered by Stage 2. Thus Stage 1 maximizes recall@K1, while Stage 2 refines precision and calibration."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "If Stage 1 retrieval misses an optimal item i*, a sufficiently deep Stage 2 DLRM ranker can still recover and place i* in the final slate.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "The full pipeline's NDCG@K2 is upper-bounded by Recall@K1(Retrieval) * NDCG@K2(Ranker | Perfect Retrieval). Stage 2 only scores candidates passed to it by Stage 1."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In a 60 ms end-to-end SLA breakdown, which stage typically consumes the largest single share of compute latency (~20-35 ms)?",
+      "options": [
+        { "id": "a", "text": "API Gateway & Hydration" },
+        { "id": "b", "text": "Stage 1: ANN Retrieval" },
+        { "id": "c", "text": "Stage 2: Heavy Scoring (DLRM / GBDT)" },
+        { "id": "d", "text": "Stage 3: Re-Ranking & Business Rules" }
+      ],
+      "answer": ["c"],
+      "explanation": "Stage 2 Heavy Scoring evaluates dense cross-feature interactions across ~1,000 candidates on GPU/TPU accelerators, typically budgeted at 20 ms P95 / 35 ms P99."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why do explicit star ratings (e.g., 1 to 5 stars) suffer from Missing Not At Random (MNAR) selection bias?",
+      "options": [
+        { "id": "a", "text": "Users randomly rate 5% of all items they see regardless of sentiment" },
+        { "id": "b", "text": "Users primarily submit reviews for items they strongly love or hate, skewing observed averages away from broad population utility" },
+        { "id": "c", "text": "Explicit ratings are always binary 0/1 indicators" },
+        { "id": "d", "text": "Star ratings cannot be used with MSE loss" }
+      ],
+      "answer": ["b"],
+      "explanation": "Self-selected enthusiasts disproportionately review niche items, inflating their average rating compared to items consumed by the general population."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What does the Positive-Unlabelled (PU) ambiguity in implicit feedback mean?",
+      "options": [
+        { "id": "a", "text": "An unobserved interaction (y_ui = 0) mixes true dislikes with items the user was never exposed to" },
+        { "id": "b", "text": "All clicks (y_ui = 1) represent verified long-term satisfaction" },
+        { "id": "c", "text": "Implicit logs contain no position bias" },
+        { "id": "d", "text": "Unobserved items must always be discarded from training" }
+      ],
+      "answer": ["a"],
+      "explanation": "In implicit logs, y_ui = 0 usually reflects lack of awareness or exposure rather than explicit dislike, while y_ui = 1 can include accidental clicks or clickbait."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the Hu-Koren-Volinsky implicit feedback formulation, how are preference p_ui and confidence c_ui defined?",
+      "options": [
+        { "id": "a", "text": "p_ui = r_ui and c_ui = 1 for all pairs" },
+        { "id": "b", "text": "p_ui = 1 if r_ui > 0 else 0, and c_ui = 1 + alpha * r_ui" },
+        { "id": "c", "text": "p_ui = 1 - r_ui and c_ui = exp(-r_ui)" },
+        { "id": "d", "text": "p_ui = 0 for all observed clicks and c_ui = alpha" }
+      ],
+      "answer": ["b"],
+      "explanation": "Unobserved items get p_ui = 0 with low baseline confidence c_ui = 1, while observed interactions get p_ui = 1 with confidence scaling linearly (or sub-linearly) with interaction intensity r_ui."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "According to the examination hypothesis for position bias, how does P(Click = 1) factor?",
+      "options": [
+        { "id": "a", "text": "P(Examined = 1 | Position) + P(Relevant = 1 | Item, User)" },
+        { "id": "b", "text": "P(Examined = 1 | Position) * P(Relevant = 1 | Item, User)" },
+        { "id": "c", "text": "P(Relevant = 1 | Position) / P(Examined = 1)" },
+        { "id": "d", "text": "1 - P(Examined = 1 | Position)" }
+      ],
+      "answer": ["b"],
+      "explanation": "A user can only click an item if they both examine its display position and find the item relevant. Position 1 gets vastly higher clicks due to examination probability."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How should position bias be handled when training and serving a Stage 2 pointwise ranker with position as a feature?",
+      "options": [
+        { "id": "a", "text": "Omit position during training and pass live slot index during inference" },
+        { "id": "b", "text": "Include position as an explicit training feature, then set it to a constant neutral baseline (e.g., Position 0) during live inference" },
+        { "id": "c", "text": "Always sort items by historical position at inference time" },
+        { "id": "d", "text": "Multiply predicted CTR by position number at inference time" }
+      ],
+      "answer": ["b"],
+      "explanation": "Training with position absorbs positional variance into the position weight; fixing position to a constant default at inference scores all candidates on intrinsic user-item relevance."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is the 'Funnel Inversion' antipattern in recommender architecture?",
+      "options": [
+        { "id": "a", "text": "Running Stage 3 diversity filtering after Stage 2 scoring" },
+        { "id": "b", "text": "Pushing heavy cross-features into Stage 1 retrieval or dumping unindexed catalog subsets directly into Stage 2" },
+        { "id": "c", "text": "Using Redis to cache user interaction history" },
+        { "id": "d", "text": "Combining multiple retrieval sources into Stage 1" }
+      ],
+      "answer": ["b"],
+      "explanation": "In the Black Friday post-mortem, bypassing Stage 1 to feed 1.84M flash-sale SKUs directly into the GPU Heavy Ranker triggered CUDA OOM crashes and a 42-minute outage."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In Maximal Marginal Relevance (MMR), what does the objective lambda * Rel(u, i) - (1 - lambda) * max_{j in S} Sim(i, j) optimize?",
+      "options": [
+        { "id": "a", "text": "Only pointwise click-through rate" },
+        { "id": "b", "text": "A trade-off between item relevance and maximum similarity to items already selected in the slate S" },
+        { "id": "c", "text": "Exact determinant maximization of a positive semi-definite kernel" },
+        { "id": "d", "text": "Minimizing Stage 1 ANN index memory" }
+      ],
+      "answer": ["b"],
+      "explanation": "MMR greedily selects candidates that have high predicted relevance while penalizing redundancy with the closest item already placed in slate S."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Naive greedy top-N sorting by Stage 2 pCTR assumes that the total utility of a recommendation slate is strictly additive across its items.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Greedy top-N maximizes sum(y_hat_ui), ignoring diminishing marginal returns and redundancy—which is why placing five near-identical items together wastes screen real estate."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How does a Determinantal Point Process (DPP) kernel L_ij = q_i * <phi_i, phi_j> * q_j penalize redundant slates?",
+      "options": [
+        { "id": "a", "text": "det(L_S) equals (prod q_i^2) * Vol^2({phi_i}); collinear/redundant vectors collapse the spanned volume toward zero" },
+        { "id": "b", "text": "DPP sorts items alphabetically by category name" },
+        { "id": "c", "text": "DPP drops any item with pCTR > 0.5" },
+        { "id": "d", "text": "DPP computes only the trace of L_S" }
+      ],
+      "answer": ["a"],
+      "explanation": "Geometrically, the determinant of the submatrix L_S is proportional to the squared parallelepiped volume spanned by the item vectors, naturally driving redundant slates toward det = 0."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which distributed systems technique prevents the slowest 1% of ANN or Feature Store requests from blowing a 50 ms P99 SLA?",
+      "options": [
+        { "id": "a", "text": "Synchronous sequential retries on the same replica" },
+        { "id": "b", "text": "Hedged requests (firing a duplicate to a replica if the primary exceeds P90 latency) paired with gRPC context deadlines" },
+        { "id": "c", "text": "Removing all timeouts so requests eventually complete" },
+        { "id": "d", "text": "Disabling ANN indexing during peak traffic" }
+      ],
+      "answer": ["b"],
+      "explanation": "Hedged requests mitigate tail jitter/GC pauses, context deadlines cancel doomed downstream work, and circuit breakers fall back to Stage 1 or cached popularity."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What runtime guardrail directly prevents the Black Friday Heavy Ranker OOM failure described in the module's post-mortem?",
+      "options": [
+        { "id": "a", "text": "Hard input cardinality assertions (e.g., MAX_CANDIDATES <= 2000) in the ranker SDK plus an Envoy circuit breaker to a cached popularity fallback" },
+        { "id": "b", "text": "Allowing catalog_service to bypass Stage 1 only on holidays" },
+        { "id": "c", "text": "Increasing GPU batch size to 2,000,000" },
+        { "id": "d", "text": "Moving Stage 3 MMR before Stage 1 retrieval" }
+      ],
+      "answer": ["a"],
+      "explanation": "Enforcing MAX_PERMISSIBLE_RANKER_CANDIDATES <= 2000 prevents O(N) GPU tensor explosions, while circuit breakers fail open to a sub-2ms Top-100 popularity cache."
+    }
+  ]
+}

@@ -1,6 +1,29 @@
 # Capstone: Production Two-Stage Personalized Feed Ranker
 
+<!-- hero: hld -->
+**Track 08: Recommender Systems & Ranking · Lesson 10 of 10** · Prerequisites: [Lessons 1–9](../README.md) (Two-Tower `ANN`, `DLRM`, `DPP`, latency budgeting)
+
 This module is part of [Track 08: Recommender Systems & Ranking](../README.md).
+
+> [!sixty]
+> 1. **End-to-end feed ranking fits $10^5\text{--}10^7$ items into a $40\text{ ms}$ P99 SLA.** Stage 1 (`HNSW` Two-Tower, $<5\text{ ms}$) retrieves 500 candidates; Stage 2 (`DLRM`, $<22\text{ ms}$) scores 100; Stage 3 (`DPP` + rules, $<4\text{ ms}$) ships the final 10.
+> 2. **Greedy `DPP` maximizes subspace volume in $\mathcal{O}(K^2 |\mathcal{C}_u|)$.** Using incremental Cholesky downdates on $L_{ij} = q_i \langle \phi_i, \phi_j \rangle q_j$ penalizes collinear redundancy globally—unlike `MMR`, which only checks pairwise max similarity.
+> 3. **Pre-filtering inside `ANN` prevents candidate starvation.** Applying stock/geo filters *after* `ANN` retrieval can shrink 500 candidates to 15; payload-filtered `ANN` bitmasks guarantee 500 valid candidates.
+> 4. **Fixed-power-of-two batching keeps GPU inference deterministic.** Padding Stage 2 candidate tensors to $K_1 = 512$ avoids CUDA dynamic graph recompilation spikes on Triton.
+> 5. **`CQRS` read/write separation prevents `ANN` mutex outages.** Mutating a live `HNSW` graph under $65,000\text{ QPS}$ read traffic causes write-lock stalls; atomic blue/green read-replica swaps eliminate read contention.
+
+## Roadmap
+
+This capstone unites every stage of Track 08 into a single, runnable feed ranker—from sublinear vector retrieval and `DLRM` feature crossing to Cholesky-accelerated `DPP` re-ranking and `CQRS` serving architecture.
+
+After this lecture you will be able to:
+- Budget an end-to-end $40\text{ ms}$ P99 feed pipeline across Gateway, `HNSW` Retrieval, Feature Hydration, Triton `DLRM`, and `DPP` Re-Ranking.
+- Derive and implement fast greedy `DPP` slate optimization via incremental Cholesky downdates in log-determinant space.
+- Enforce commercial constraints (category caps, sponsored slots with quality floors) without destroying organic diversity.
+- Architect `CQRS` read/write separation, fixed-batch GPU serving, and circuit-breaker fallbacks for peak-traffic events.
+
+> [!key]
+> A production feed ranker succeeds on systems discipline as much as ML math: `CQRS` read-only `ANN` replicas, fixed-shape GPU batches, pre-filtered retrieval, and log-space `DPP` downdates turn a notebook pipeline into a $40\text{ ms}$ P99 service.
 
 ---
 
@@ -48,6 +71,12 @@ Modern consumer platforms—such as Instagram Explore, TikTok For You, Amazon Re
 ```
 
 In this capstone, we architect, formulate, and build the entire multi-stage pipeline from scratch in Python, simulate distributed deployment conditions, perform end-to-end latency profiling, and inspect an enterprise post-mortem detailing a Super Bowl feed outage.
+
+> [!model]
+> Think of **Determinantal Point Processes (`DPP`)** like **packing a carry-on suitcase by volume**: `MMR` only checks if a new shirt looks like the *closest* shirt already packed, whereas `DPP` measures the total 3D geometric volume spanned by *all* packed items so redundant items collapse the volume toward zero.
+
+> [!pitfall]
+> **Mutating a live `HNSW` index on the same cluster serving peak read traffic.** Concurrent viral uploads trigger Layer-0 graph re-wiring write-locks that stall $65,000\text{ QPS}$ feed reads behind mutexes, causing cascading gRPC timeouts unless reads and writes are separated via `CQRS` blue/green snapshots.
 
 ---
 
@@ -719,4 +748,82 @@ $$\text{ILD}(\mathcal{S}) \ge \tau_{\text{diversity}}, \quad \text{AdCount}(\mat
    * If no ad candidate crosses this relevance floor, the slot fails over to an organic recommendation, protecting long-term retention from spam ads.
 3. **DPP Diversity Conditioning**: During Stage 3 DPP slate construction, the sponsored items are fixed first as initial conditioning vectors. The remaining organic slots are then selected to maximize the orthogonal subspace volume relative to the sponsored items, ensuring ads do not cannibalize organic variety.
 
+</details>
+
+---
+
+> [!cheatsheet] Production Two-Stage Feed Ranker — Master Cheat Sheet
+> ### 1. End-to-End 40 ms P99 Budget
+> - **Ingress + Stage 1 (`HNSW` Two-Tower):** $2\text{ ms} + 6\text{ ms}$ ($10^7 \to 500$ candidates).
+> - **Feature Hydration (Aerospike/Redis `MGET`):** $5\text{ ms}$.
+> - **Stage 2 (`DLRM` on Triton TensorRT FP16):** $20\text{ ms}$ ($512$ padded candidates $\to 100$).
+> - **Stage 3 (Greedy `DPP` + Rules) + Egress:** $4\text{ ms} + 3\text{ ms}$ ($100 \to 10$ final items).
+>
+> ### 2. Fast Greedy `DPP` & Commercial Policy
+> - **Kernel:** $L_{ij} = q_i \langle \phi_i, \phi_j \rangle q_j$ with $q_i = \exp(\alpha \hat{p}_{ui})$.
+> - **Cholesky Downdate:** Update $d_j^2 \leftarrow \max(0, d_j^2 - L_{j, i^*}^2 / L_{i^*, i^*})$ in $\mathcal{O}(K^2 |\mathcal{C}_u|)$.
+> - **Ad Quality Floor:** Only fill ad slots if $\hat{p}_{\text{CTR}}^{\text{ad}} \ge 0.60 \times \hat{p}_{\text{CTR}}^{\text{organic}}$.
+>
+> ### 3. Production Hardening Checklist
+> - [ ] Separate `ANN` writes from reads (`CQRS` + atomic blue/green replica swaps)
+> - [ ] Use payload-filtered `ANN` bitmasks so stock/geo filters never starve Stage 1
+> - [ ] Pad Stage 2 batches to fixed powers of two (`512`) for deterministic CUDA kernels
+> - [ ] Configure Stage 1 circuit breaker ($> 12\text{ ms}$) to fall back to Top-100 trending cache
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why does Greedy `DPP` outperform `MMR` for Stage 3 slate diversification?**  
+> `MMR` is a pairwise heuristic that only checks similarity against the single closest already-selected item. `DPP` maximizes $\det(L_{\mathcal{S}}) = (\prod q_i^2) \text{Vol}^2(\{\phi_i\})$, which measures the full subspace hyper-volume; any item linearly dependent on a combination of selected items collapses the volume toward zero.
+
+> [!interview]
+> **How do you prevent live catalog uploads from stalling `HNSW` feed reads during traffic spikes?**  
+> Enforce `CQRS` read/write separation: ingest new item vectors into an isolated asynchronous write buffer, rate-limit mutations, and atomically swap immutable read-replica index snapshots via blue/green directory switching so read pods never contend on graph write-locks.
+
+> [!interview]
+> **How do you inject sponsored items into a `DPP`-diversified feed without ruining organic relevance?**  
+> Price ads by $\text{eCPM} = \hat{p}_{\text{CTR}} \times \hat{p}_{\text{CVR}} \times \text{Bid}$, enforce a minimum relevance floor ($\hat{p}_{\text{CTR}}^{\text{ad}} \ge 0.60 \times \hat{p}_{\text{CTR}}^{\text{organic}}$) at fixed anchor slots (e.g., Pos 3, Pos 7), and condition `DPP` on the sponsored vectors first so organic items maximize orthogonal diversity around them.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Capstone Feed Ranker Quiz](/practice/quiz/ml-rec-capstone-feed-ranker/).
+
+<details>
+<summary><strong>1. Why does applying stock/geo filters *after* Stage 1 `ANN` retrieval cause candidate starvation?</strong></summary>
+
+If $95\%$ of retrieved vector neighbors are out of stock in the user's region, post-filtering shrinks 500 candidates down to ~25. Payload-filtered `ANN` bitmasks evaluate availability during graph traversal to guarantee 500 valid candidates.
+</details>
+
+<details>
+<summary><strong>2. Why should Stage 2 candidate batches be padded to a fixed size like 512 on GPU?</strong></summary>
+
+Variable batch sizes force CUDA/Triton runtimes to recompile or switch execution kernels dynamically, spiking tail latency under load. Fixed power-of-two tensors guarantee deterministic Tensor Core throughput.
+</details>
+
+<details>
+<summary><strong>3. What numerical failure occurs if you compute raw $\det(L_{\mathcal{S}})$ directly for slates $> 15$ items?</strong></summary>
+
+Floating-point determinant underflow ($10^{-35}$) or `LinAlgError: Matrix is singular`. Incremental Cholesky downdates in log-determinant space avoid this in $\mathcal{O}(K^2 |\mathcal{C}_u|)$ time.
+</details>
+
+<details>
+<summary><strong>4. In the Super Bowl outage post-mortem, what caused read threads to stall at 100% CPU?</strong></summary>
+
+85,000 concurrent viral uploads mutated the live `HNSW` graph on the same cluster serving $65,000\text{ QPS}$ reads, acquiring exclusive write-locks during Layer-0 graph re-wiring.
+</details>
+
+<details>
+<summary><strong>5. How does the `DPP` kernel $L_{ij} = q_i \langle \phi_i, \phi_j \rangle q_j$ balance relevance and diversity?</strong></summary>
+
+$q_i = \exp(\alpha \hat{p}_{ui})$ scales the diagonal/volume by item quality, while $\langle \phi_i, \phi_j \rangle$ shrinks the parallelepiped volume toward zero whenever two selected items are semantically collinear.
+</details>
+
+<details>
+<summary><strong>6. What happens if no sponsored ad passes the $\hat{p}_{\text{CTR}}^{\text{ad}} \ge 0.60 \times \hat{p}_{\text{CTR}}^{\text{organic}}$ quality floor?</strong></summary>
+
+The ad slot fails over to an organic recommendation, protecting long-term user retention from low-quality spam ads.
 </details>

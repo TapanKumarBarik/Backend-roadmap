@@ -1,5 +1,15 @@
 # Module 05: Additive Trend Models, Generalized Additive Models (GAMs), and Prophet Architecture
 
+<!-- hero: hld -->
+**Track 07: Time-Series Forecasting · Lesson 6 of 10** · Prerequisites: [Module 00: Time Series Anatomy](../00-time-series-anatomy-trend-seasonality-stationarity/README.md), [Module 01: ACF, PACF, and STL](../01-autocorrelation-acf-pacf-and-decomposition/README.md), [Track 02: Math for Machine Learning](../../02-math-for-machine-learning/README.md)
+
+> [!sixty]
+> 1. **Prophet reframes forecasting as continuous curve-fitting.** Modeling $y(t) = g(t) + s(t) + h(t) + \epsilon_t$ over continuous time $t \in \mathbb{R}$ handles missing timestamps and irregular grids naturally.
+> 2. **Continuity offsets glue piecewise linear trends together.** Adjusting offsets by $\gamma_j = -s_j \delta_j$ at each changepoint $s_j$ lets the slope change abruptly without discontinuous jumps in $g(t)$.
+> 3. **Laplace priors enforce sparse changepoints.** Placing $\boldsymbol{\delta} \sim \text{Laplace}(0, \tau)$ (equivalent to $L_1$ regularization) drives non-essential slope shifts to exactly zero, unlike Gaussian $L_2$ priors.
+> 4. **Fourier harmonics replace 365+ seasonal dummies.** Truncated sine/cosine pairs parameterize smooth annual or weekly cycles with $2N$ coefficients instead of high-variance daily indicators.
+> 5. **Additive holidays under-forecast during rapid growth.** When baseline volume grows $3.5\times$, additive holiday offsets stay fixed in dollars instead of scaling multiplicatively with $g(t)$.
+
 This module is part of [Track 07: Time Series Forecasting](../README.md).
 
 > **Prerequisites:** [Module 00: Time Series Anatomy — Trend, Seasonality, and Stationarity](../00-time-series-anatomy-trend-seasonality-stationarity/README.md), [Module 01: Autocorrelation, ACF, PACF, and Seasonal Decomposition](../01-autocorrelation-acf-pacf-and-decomposition/README.md), [Track 02: Math for Machine Learning - Optimization & Regularization](../../02-math-for-machine-learning/README.md).  
@@ -8,6 +18,21 @@ This module is part of [Track 07: Time Series Forecasting](../README.md).
 
 > [!TIP]
 > **The Paradigm Shift:** Classical time series models (ARIMA) view temporal data through the lens of autoregressive filters: each observation is a linear function of previous values ($y_t = f(y_{t-1}, \dots)$). In contrast, Generalized Additive Models (GAMs) like Facebook Prophet reframe forecasting as a **curve-fitting problem** over continuous time $t \in \mathbb{R}$: $y(t) = g(t) + s(t) + h(t) + \epsilon_t$. This decoupling frees pipelines from the constraints of regular, non-missing time grids while allowing explicit modeling of multiple seasonalities, holidays, and structural trend breaks.
+
+---
+
+## Roadmap
+
+Curve-fitting GAMs like Prophet handle missing data and multiple seasonalities effortlessly, yet a single misconfigured `seasonality_mode="additive"` on a growing business can under-provision Black Friday by millions.
+
+After this lecture you will be able to:
+- Formulate piecewise linear and saturating logistic growth trends $g(t)$ with continuous changepoint offsets $\boldsymbol{\gamma} = -\mathbf{s} \odot \boldsymbol{\delta}$.
+- Explain why a sparse Laplace prior ($\text{Laplace}(0, \tau)$) prunes irrelevant changepoints better than a Gaussian $L_2$ prior.
+- Construct smooth multi-period Fourier seasonal basis matrices and holiday indicator regressors.
+- Choose between additive and multiplicative seasonality/holiday modes as baseline traffic scales.
+
+> [!key]
+> Treat Prophet as a regularized regression over engineered time basis functions—when the series grows rapidly, switch `seasonality_mode` to `"multiplicative"` so seasonal and holiday surges scale with the trend.
 
 ---
 
@@ -89,6 +114,9 @@ sequenceDiagram
 ---
 
 ## 1. Mathematical Mental Model & Theoretical Foundations
+
+> [!model]
+> Think of Prophet as a **Generalized Additive Model (GAM) over continuous time**: instead of regressing $y_t$ on lagged values $y_{t-k}$, it decomposes $y(t)$ into a piecewise trend $g(t)$, smooth Fourier harmonics $s(t)$, and holiday impulse dummies $h(t)$—either summed additively or with $s(t)$ and $h(t)$ multiplying $g(t)$.
 
 ```
 ========================================================================================
@@ -520,6 +548,9 @@ if __name__ == "__main__":
 
 ## 3. Failure Modes, Edge Cases & Antipatterns
 
+> [!pitfall]
+> **Additive Holidays Under Rapid Growth & Unconstrained Changepoints:** Leaving `seasonality_mode="additive"` on a fast-growing e-commerce series freezes Black Friday surges at historical dollar averages instead of scaling with $g(t)$, while setting the changepoint prior scale $\tau$ too high lets the trend overfit transient noise right before the forecast horizon.
+
 ### 3.1 Edge Changepoint Overfitting and Trend Runaway
 - **The Pitfall:** Allowing the candidate changepoint selection range to extend to $100\%$ of the historical dataset (`changepoint_range=1.0`).
 - **Failure Mode:** Transient fluctuations or noisy observations occurring in the final weeks of the training series cause the final changepoints to fit steep slopes ($\delta_{\text{final}} \gg 0$). Because forward forecasts extrapolate the final slope $k + \sum \delta_j$ into the future, the forward trajectory explodes unrealistically.
@@ -635,4 +666,80 @@ $$s(t) = \sum_{n=1}^{10} \left[ a_n \cos\left( \frac{2\pi n t}{365.25} \right) +
 2. **Intrinsic Continuity:** Because sinusoidal basis functions are smooth and infinitely differentiable ($C^\infty$), the fitted seasonal trajectory is continuous across adjacent calendar days.
 3. **Regularization:** Low-order harmonics capture broad macroeconomic seasonal contours, while high-frequency noise is automatically filtered out."
 
+</details>
+
+---
+
+> [!cheatsheet] Prophet & GAMs — Master Cheat Sheet
+> ### 1. GAM Decomposition Equations
+> - **Additive Mode:** $y(t) = g(t) + s(t) + h(t) + \epsilon_t$.
+> - **Multiplicative Mode:** $y(t) = g(t) \cdot (1 + s(t) + h(t)) + \epsilon_t$ (required when surges scale with level).
+> - **Continuity Constraint:** $\gamma_j = -s_j \delta_j$ keeps piecewise linear $g(t)$ continuous at every changepoint $s_j$.
+>
+> ### 2. Basis Functions & Priors
+> - **Changepoints:** $\boldsymbol{\delta} \sim \text{Laplace}(0, \tau)$ ($L_1$ sparsity); larger $\tau$ = more flexible trend.
+> - **Fourier Seasonality:** $2N$ sine/cosine terms at frequencies $\frac{2\pi n t}{P}$ (e.g., $N=10$ for $P=365.25$).
+>
+> ### 3. Production Tuning Checklist
+> - [ ] Switch to `seasonality_mode="multiplicative"` (or log-transform $y$) whenever baseline grows $> 1.5\times$
+> - [ ] Tune `changepoint_prior_scale` ($\tau$) and `seasonality_prior_scale` via walk-forward CV
+> - [ ] Use logistic growth $g(t) = \frac{C(t)}{1 + \exp(-k(t-m))}$ when capacity ceilings exist
+> - [ ] Add AR residual or hybrid GBDT layer if strong short-term autocorrelation remains in $\epsilon_t$
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why did an additive Prophet model severely under-predict Black Friday after 3.5x baseline growth, and how do you fix it?**  
+> In additive mode, $h(t)$ learns a fixed absolute dollar offset (e.g., $+\$150\text{K}$) averaged over historical years. When baseline daily sales grow from $\$50\text{K}$ to $\$175\text{K}$, a $3\times$ holiday multiplier should add $+\$525\text{K}$, not $+\$150\text{K}$. Switching to `seasonality_mode="multiplicative"` (so $y(t) = g(t)(1 + s(t) + h(t))$) or modeling $\ln y(t)$ scales holiday surges proportionally with $g(t)$.
+
+> [!interview]
+> **Why does Prophet use a Laplace prior on changepoint deltas $\boldsymbol{\delta}$ instead of a Gaussian prior?**  
+> A Gaussian prior corresponds to $L_2$ regularization, whose gradient $2\delta_j$ vanishes near zero—leaving small non-zero slope wiggles at every candidate changepoint. A Laplace prior corresponds to $L_1$ regularization with constant subgradient magnitude, driving irrelevant $\delta_j$ values to **exact zero** so only genuine structural trend shifts remain active.
+
+> [!interview]
+> **Why use a truncated Fourier series instead of 365 daily dummy variables for annual seasonality?**  
+> 365 daily dummies explode parameter count and treat adjacent days (Dec 24 vs. Dec 25) as independent, causing high variance on 2–3 years of data. A Fourier basis of order $N=10$ uses only $20$ smooth $C^\infty$ sinusoidal coefficients, sharing statistical strength across neighboring days and filtering high-frequency noise.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Prophet & GAMs Quiz](/practice/quiz/ml-ts-prophet-additive-models/).
+
+<details>
+<summary><strong>1. How does Prophet's problem formulation differ fundamentally from ARIMA?</strong></summary>
+
+ARIMA models discrete autoregressive lag dependencies ($y_t$ from $y_{t-k}$), whereas Prophet frames forecasting as continuous curve-fitting over time $t \in \mathbb{R}$ using trend, Fourier seasonality, and holiday basis functions.
+</details>
+
+<details>
+<summary><strong>2. What is the exact formula for the continuity offset $\gamma_j$ at changepoint $s_j$?</strong></summary>
+
+$\gamma_j = -s_j \delta_j$, ensuring the piecewise linear trend $g(t)$ has no jump discontinuity when the slope changes by $\delta_j$.
+</details>
+
+<details>
+<summary><strong>3. What happens when you increase `changepoint_prior_scale` ($\tau$)?</strong></summary>
+
+The $L_1$ penalty weakens, allowing more changepoints with larger slope changes—increasing trend flexibility at the risk of overfitting historical noise.
+</details>
+
+<details>
+<summary><strong>4. How many parameters does an order-$N$ Fourier seasonal component add?</strong></summary>
+
+$2N$ parameters ($a_1, \dots, a_N$ for cosine terms and $b_1, \dots, b_N$ for sine terms).
+</details>
+
+<details>
+<summary><strong>5. When should you use Prophet's saturating logistic trend instead of piecewise linear trend?</strong></summary>
+
+When the metric has a physical or market upper carrying capacity $C(t)$ (e.g., total addressable users or maximum server throughput) that growth approaches asymptotically.
+</details>
+
+<details>
+<summary><strong>6. What is Prophet's main blind spot compared to ARIMA or lag-based GBDT models?</strong></summary>
+
+Prophet assumes $\epsilon_t$ is i.i.d. noise and does not natively model short-term autoregressive shock persistence ($y_{t-1}, y_{t-2}$) unless paired with an AR/residual layer.
 </details>

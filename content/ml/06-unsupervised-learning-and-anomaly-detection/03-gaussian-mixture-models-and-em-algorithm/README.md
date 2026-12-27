@@ -1,11 +1,34 @@
 # Module 03: Gaussian Mixture Models (GMM) and the Expectation-Maximization (EM) Algorithm
 
+<!-- hero: hld -->
+**Track 06: Unsupervised Learning & Anomaly Detection · Lesson 4 of 10** · Prerequisites: K-Means Clustering (`ml/06-unsupervised-learning-and-anomaly-detection/00`), Probability Distributions & MLE (`ml/02-math-for-machine-learning/06`)
+
+> [!sixty]
+> 1. **GMMs perform soft probabilistic clustering over ellipsoidal densities.** Each sample $x_i$ receives posterior responsibilities $\gamma_{ik} \in [0, 1]$ across $K$ multivariate Gaussians $\mathcal{N}(\mu_k, \Sigma_k)$ rather than hard Voronoi assignments.
+> 2. **EM maximizes the Evidence Lower Bound (ELBO) via Jensen's Inequality.** Alternating the E-step ($q(Z) = p(Z \mid X, \theta^{(t)})$) and M-step guarantees monotonically non-decreasing incomplete log-likelihood $\ln p(X \mid \theta)$.
+> 3. **K-Means is the zero-variance isotropic limit of GMM.** Fixing $\pi_k = 1/K$, $\Sigma_k = \sigma^2 \mathbf{I}$, and letting $\sigma^2 \to 0$ collapses soft responsibilities $\gamma_{ik}$ into hard nearest-centroid assignments.
+> 4. **Unregularized MLE suffers from covariance singularity ($\det \Sigma_k \to 0$).** A component collapsing onto a single point drives likelihood to $+\infty$; production engines require covariance ridge floors ($\epsilon \mathbf{I}$) or Normal-Inverse-Wishart MAP priors and Log-Sum-Exp E-steps.
+> 5. **BIC outperforms AIC for selecting $(K, \text{covariance\_type})$ at scale.** Because $\ln N > 2$ for $N \ge 8$, BIC's $p \ln N$ penalty prevents over-parameterized full-covariance overfitting.
+
 > **Prerequisites:** [Module 00: K-Means Clustering, K-Means++, and the Elbow Method](../00-k-means-clustering-initialization-and-elbow-method/README.md), [Track 02: Math for Machine Learning - Probability Distributions, Multivariate Gaussians & Maximum Likelihood Estimation](../../02-math-for-machine-learning/06-probability-distributions-and-bayes-theorem/README.md), and [Track 06 Overview](../README.md).  
 > **Estimated Reading Time:** 45 minutes  
 > **Target Audience:** Principal ML Engineers, Quantitative Researchers, Computational Neuroscientists, and Risk Analytics Architects designing generative latent variable models, soft density estimation pipelines, and probabilistic classification systems.
 
 > [!TIP]
 > **The Generative Probabilistic Foundation:** Hard partitioning algorithms (such as K-Means) force every observation into a discrete cluster, discarding classification uncertainty and assuming spherical cluster geometries. **Gaussian Mixture Models (GMMs)** frame clustering as maximum likelihood estimation on a latent variable generative model. Through the **Expectation-Maximization (EM)** algorithm, GMMs learn elliptical covariance geometries while assigning continuous posterior responsibilities ($\gamma_{ik} \in [0, 1]$) to every observation.
+
+## Roadmap
+
+When hard Voronoi boundaries distort overlapping regimes or you need calibrated uncertainty $\gamma_{ik}$ and full covariance modeling, Gaussian Mixture Models provide the generative probabilistic upgrade over K-Means.
+
+After this lecture you will be able to:
+- Formulate the GMM marginal likelihood and prove monotonic EM convergence using Jensen's Inequality and the ELBO.
+- Derive the closed-form E-step responsibilities and M-step updates for $\pi_k$, $\mu_k$, and $\Sigma_k$.
+- Compare `spherical`, `diagonal`, `tied`, and `full` covariance parameter counts and select $(K^*, \text{type}^*)$ with BIC.
+- Prevent likelihood singularities and high-dimensional floating-point underflow using covariance ridge regularization, NIW MAP priors, and Log-Sum-Exp arithmetic.
+
+> [!key]
+> A production GMM is only as stable as its covariance regularization and numerical domain: always initialize with K-Means++, compute responsibilities in log-space via Log-Sum-Exp, and enforce a positive-definite floor on $\Sigma_k$.
 
 ---
 
@@ -282,6 +305,12 @@ At every iteration:
    $$\ln p(X \mid \theta^{(t+1)}) \ge \ln p(X \mid \theta^{(t)})$$
 
 The incomplete log-likelihood is monotonically non-decreasing at every iteration.
+
+> [!model]
+> Think of EM as **climbing a mountain in fog with a tight elevation strap**: in the E-step you tighten a concave lower-bound surface (the ELBO) until it touches the true log-likelihood at your current spot, and in the M-step you step to the peak of that tractable lower-bound surface—guaranteeing you never lose altitude.
+
+> [!pitfall]
+> **Computing Gaussian densities directly in linear probability space or leaving $\Sigma_k$ unregularized.** Above $d=50$, $\exp(-\frac{1}{2}d_M^2)$ underflows IEEE-754 float64 to `0.0` (producing `0/0 = NaN` responsibilities), while an unregularized component collapsing onto one point sends $\det \Sigma_k \to 0$ and log-likelihood to $+\infty$.
 
 ---
 
@@ -1055,6 +1084,78 @@ We evaluate calculations strictly in the log-domain:
 2. **The EM Framework:** Expectation-Maximization alternates between calculating posterior responsibilities under fixed parameters (E-step) and updating parameters via closed-form weighted expectations (M-step), guaranteeing non-decreasing log-likelihood via Jensen's Inequality.
 3. **Covariance Topology & Capacity:** Restricting covariance topologies (Full, Tied, Diagonal, Spherical) balances geometric flexibility against the parameter count ($p$), which is penalized during model selection using the Bayesian Information Criterion (BIC).
 4. **Numerical Fragility:** Maximum Likelihood in GMMs is unbounded above, making it vulnerable to singular covariance collapses ($\det \Sigma \to 0$) on isolated points. Production engines require covariance ridge floors ($\Sigma + \epsilon \mathbf{I}$), Cholesky factorization, and the Log-Sum-Exp identity.
+
+---
+
+> [!cheatsheet] Gaussian Mixture Models & EM — Master Cheat Sheet
+> ### 1. Core Equations & Parameter Counts
+> - **EM Identity:** $\ln p(X \mid \theta) = \mathcal{L}(q, \theta) + D_{KL}(q(Z) \parallel p(Z \mid X, \theta))$.
+> - **E-Step Responsibility:** $\gamma_{ik} = \frac{\pi_k \mathcal{N}(x_i \mid \mu_k, \Sigma_k)}{\sum_j \pi_j \mathcal{N}(x_i \mid \mu_j, \Sigma_j)}$ (evaluate in log-space!).
+> - **Full Covariance Parameters:** $p_{full} = (K - 1) + Kd + K\frac{d(d+1)}{2}$; **BIC:** $-2\ln\hat{L} + p\ln N$.
+>
+> ### 2. Production GMM Checklist
+> - [ ] Initialize $\mu_k$ with K-Means++ across multiple restarts instead of random uniform seeds
+> - [ ] Compute log-responsibilities via `logsumexp` ($m_i + \ln \sum_k \exp(a_{ik} - m_i)$) to prevent float64 underflow
+> - [ ] Add ridge regularization ($\Sigma_k + \epsilon \mathbf{I}$) or Normal-Inverse-Wishart MAP priors to block $\det \Sigma_k \to 0$
+> - [ ] Use BIC over AIC for selecting $(K, \text{covariance\_type})$ on large $N$
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Prove why the EM algorithm never decreases the incomplete log-likelihood $\ln p(X \mid \theta)$.**  
+> By Jensen's Inequality, $\ln p(X \mid \theta) = \mathcal{L}(q, \theta) + D_{KL}(q(Z) \parallel p(Z \mid X, \theta))$. In the E-step, setting $q^{(t+1)}(Z) = p(Z \mid X, \theta^{(t)})$ zeros out the KL divergence so $\mathcal{L}(q^{(t+1)}, \theta^{(t)}) = \ln p(X \mid \theta^{(t)})$. In the M-step, maximizing $\mathcal{L}(q^{(t+1)}, \theta)$ ensures $\mathcal{L}(q^{(t+1)}, \theta^{(t+1)}) \ge \mathcal{L}(q^{(t+1)}, \theta^{(t)})$, and since $\ln p(X \mid \theta^{(t+1)}) \ge \mathcal{L}(q^{(t+1)}, \theta^{(t+1)})$, the log-likelihood is monotonically non-decreasing.
+
+> [!interview]
+> **How does K-Means emerge as a limiting case of a Gaussian Mixture Model?**  
+> Constrain all mixing weights to $\pi_k = 1/K$ and all covariances to $\Sigma_k = \sigma^2 \mathbf{I}_d$, then take the zero-variance limit $\sigma^2 \to 0$. In the E-step, the softmax over $-\frac{1}{2\sigma^2}\|x_i - \mu_k\|^2$ collapses to $1$ for the nearest centroid and $0$ for all others, turning the M-step mean update into Lloyd's centroid mean and the log-likelihood into negative WCSS.
+
+> [!interview]
+> **Why does unregularized GMM MLE suffer from singularities, and how do you prevent both singularities and `NaN` responsibilities in production?**  
+> If a component centers on a single isolated point ($\mu_k = x_n$) and $\sigma^2 \to 0$, $|\Sigma_k| \to 0$ and the likelihood explodes to $+\infty$. Adding a covariance ridge floor $\Sigma_k + \epsilon \mathbf{I}$ or a Normal-Inverse-Wishart MAP prior prevents zero eigenvalues, while computing E-step responsibilities in the log domain using the Log-Sum-Exp trick prevents `0/0 = NaN` underflow in high dimensions.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question GMM & EM Quiz](/practice/quiz/ml-ul-gmm-and-em/).
+
+<details>
+<summary><strong>1. Why can't we solve for GMM means $\mu_k$ directly in closed form like a single Gaussian?</strong></summary>
+
+Because the mixture sum $\sum_{k=1}^K \pi_k \mathcal{N}(x_i \mid \mu_k, \Sigma_k)$ sits inside the logarithm, coupling every $\mu_k$ non-linearly through the posterior responsibilities $\gamma_{ik}$.
+</details>
+
+<details>
+<summary><strong>2. What is the exact gap between the true log-likelihood $\ln p(X \mid \theta)$ and the ELBO $\mathcal{L}(q, \theta)$?</strong></summary>
+
+The Kullback-Leibler divergence $D_{KL}(q(Z) \parallel p(Z \mid X, \theta))$, which becomes $0$ in the E-step when $q(Z) = p(Z \mid X, \theta)$.
+</details>
+
+<details>
+<summary><strong>3. For $d = 100$ and $K = 10$, how many total free parameters does a `full` covariance GMM have vs. a `diagonal` GMM?</strong></summary>
+
+`full` has $(10-1) + 10(100) + 10 \cdot \frac{100 \times 101}{2} = 51{,}509$ parameters, whereas `diagonal` has $9 + 1{,}000 + 1{,}000 = 2{,}009$ parameters.
+</details>
+
+<details>
+<summary><strong>4. Why does BIC penalize extra mixture components more strongly than AIC for $N \ge 8$?</strong></summary>
+
+$\text{BIC} = -2\ln\hat{L} + p\ln N$ whereas $\text{AIC} = -2\ln\hat{L} + 2p$; since $\ln N > 2$ whenever $N \ge 8$, BIC imposes a strictly larger complexity penalty and avoids overfitting on large datasets.
+</details>
+
+<details>
+<summary><strong>5. How does the Log-Sum-Exp identity prevent `NaN` responsibilities in high dimensions?</strong></summary>
+
+By shifting log-joint probabilities by $m_i = \max_k a_{ik}$, $\ln p(x_i) = m_i + \ln \sum_k \exp(a_{ik} - m_i)$ ensures the largest exponent is $\exp(0) = 1$ and the sum is $\ge 1$, eliminating `0/0` underflow.
+</details>
+
+<details>
+<summary><strong>6. What conjugate prior is used in Bayesian MAP estimation for GMMs to prevent covariance collapse?</strong></summary>
+
+The Normal-Inverse-Wishart (NIW) prior, whose Inverse-Wishart term $\exp(-\frac{1}{2}\text{Tr}(\Psi_0 \Sigma_k^{-1})) \to 0$ as $|\Sigma_k| \to 0$, creating an infinite $-\infty$ log-prior barrier against singular covariances.
+</details>
 
 ---
 

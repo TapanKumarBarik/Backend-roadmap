@@ -1,11 +1,30 @@
 # Module 08: Feature Stores: Offline/Online Dual Stores and Point-in-Time Joins
 
-> **Prerequisites**: Relational database joins, key-value storage paradigms, temporal feature engineering, and training-serving skew fundamentals ([Module 06](../06-preventing-training-serving-skew-and-target-leakage/README.md)). [Track 05 Overview](../README.md).  
-> **Estimated Reading Time**: 42 minutes  
-> **Target Audience**: Staff Infrastructure Engineers, MLOps Architects, and Distributed Systems Engineers designing enterprise machine learning platforms.
+<!-- hero: hld -->
+**Track 05: Feature Engineering & Feature Stores · Lesson 9 of 10** · Prerequisites: Relational database joins, key-value storage paradigms, temporal feature engineering, and training-serving skew fundamentals ([Module 06](../06-preventing-training-serving-skew-and-target-leakage/README.md)); [Track 05 Overview](../README.md)
+
+> [!sixty]
+> 1. **A feature store is one source of truth across two storage engines.** The offline OLAP store (Parquet/BigQuery/Iceberg) optimizes for petabyte-scale point-in-time scans, while the online key-value store (Redis/DynamoDB) serves current state at $<10\text{ ms}$ p99.
+> 2. **Point-in-Time (ASOF) joins prevent future leakage by construction.** Every training row matches only the latest feature update satisfying $t_{o,i} - \text{TTL} \le t_{f,j} \le t_{o,i}$, returning `NaN` if expired.
+> 3. **Never use Redis hardware `EXPIRE` for entity state.** When a streaming worker stalls, hard Redis TTL eviction wipes active driver/user keys—causing downstream imputers to default acceptance rates to `0.0` and trigger 4.5x surge outages.
+> 4. **Define feature logic once and write to both stores.** Maintaining separate PySpark SQL and Scala/Java serving pipelines guarantees drift; use streaming dual-writes or `PushSource` for low-latency features.
+> 5. **Salt skewed keys and bucket by `(user_id, year_month)` for distributed ASOF joins.** Whale entities with millions of events cause Spark/BigQuery OOMs unless time-bucketed and salted.
 
 > [!TIP]
 > **The Golden Rule of Feature Stores**: A feature store is fundamentally a **single source of feature truth spanning two radically different storage engines**. The offline store optimizes for **throughput and temporal point-in-time correctness** over terabytes of historical parquet logs; the online store optimizes for **sub-10ms key-value read latency** over current state. If your offline training features and online serving features are computed via separate pipelines, you do not have a feature store—you have a permanent training-serving skew generator.
+
+## Roadmap
+
+As ML teams scale past isolated prototypes, ad-hoc feature scripts create duplicated pipelines, 24-hour serving staleness, and historical join leakage.
+
+After this lecture you will be able to:
+- Architect the dual-store pattern separating offline OLAP history from sub-10ms online key-value serving.
+- Formalize Point-in-Time (ASOF) joins with explicit TTL lookback bounds ($t_{o,i} - \text{TTL} \le t_{f,j} \le t_{o,i}$).
+- Model features declaratively using Feast's four core abstractions: `Entity`, `DataSource`, `FeatureView`, and `FeatureService`.
+- Prevent Redis TTL eviction outages, size 100M-entity Redis clusters with `noeviction`/`volatile-lru`, and optimize distributed ASOF joins against whale-entity skew.
+
+> [!key]
+> Centralize feature definitions in a declarative registry, enforce Point-in-Time ASOF joins with explicit TTLs for training, and serve soft-TTL-checked state from a `noeviction` online store.
 
 ---
 
@@ -81,6 +100,9 @@ Let $\text{TTL} \in \mathbb{R}^+ \cup \{\infty\}$ be the **Time-To-Live** (the m
 
 For each observation $(\mathbf{e}_i, t_{o, i}) \in \mathcal{O}$, the Point-in-Time Joined Feature Vector $\mathbf{x}^*(\mathbf{e}_i, t_{o, i})$ is defined as:
 $$\mathbf{x}^*(\mathbf{e}_i, t_{o, i}) = \mathbf{x}_{k^*}$$
+
+> [!model]
+> Think of a Feature Store like **a bank's ledger and ATM cache**: the offline store is the immutable historical ledger (answering *"what was this account's balance at 11:00 AM on Oct 3?"* via ASOF join), while the online store is the ATM's in-memory cache (answering *"what is the current balance right now?"* in 2 ms).
 where $k^*$ is the index of the feature record satisfying:
 $$k^* = \operatorname{argmax}_j \left\{ t_{f, j} \;\Big|\; \mathbf{e}_j = \mathbf{e}_i \quad \text{and} \quad t_{o, i} - \text{TTL} \le t_{f, j} \le t_{o, i} \right\}$$
 
@@ -507,6 +529,9 @@ if __name__ == "__main__":
 
 ## 6. Common Pitfalls, Failure Modes & Antipatterns
 
+> [!pitfall]
+> **Using Redis hardware `EXPIRE` for entity state or setting `ttl = None` on FeatureViews.** Hard Redis key expiration deletes active entities when a stream stalls (triggering 0.0 fallback spikes), while infinite TTLs bloat RAM with dormant users and match 5-year-old stale offline records.
+
 ### 6.1 Antipattern 1: The "Dual Pipeline" Architecture
 Implementing feature calculation logic twice: once in a PySpark SQL job for batch training, and once in a Scala/Java microservice for live inference.
 - **Why It Fails**: Subtleties like floating-point rounding, timezone handling, or regular expression engine differences cause feature divergence. Over time, models silently fail in production due to training-serving skew.
@@ -600,4 +625,80 @@ Running batch materialization once every 24 hours while serving high-velocity dy
 3. **Eviction Policy**:
    - **Configure `maxmemory-policy: volatile-lru` or `noeviction`**: In a feature store, random key eviction (`allkeys-lru`) can drop active user features unexpectedly, forcing inference fallback to sub-optimal default values. If memory hits limit, alerting must fire immediately to scale the cluster shards rather than silently evicting production features.
 
+</details>
+
+---
+
+> [!cheatsheet] Feature Stores & Point-in-Time Joins — Master Cheat Sheet
+> ### 1. Dual-Store & Feast Primitives
+> - **Offline Store (Parquet / Iceberg / BigQuery):** Petabyte history, `get_historical_features()` via Point-in-Time ASOF join.
+> - **Online Store (Redis / DynamoDB):** Current snapshot, `get_online_features()` at $1\text{–}10\text{ ms}$ p99 SLA.
+> - **Feast Primitives:** `Entity` (primary key) $\to$ `DataSource` (Batch/Push) $\to$ `FeatureView` (schema + TTL) $\to$ `FeatureService` (model versioned group).
+>
+> ### 2. Point-in-Time & Redis Operations
+> - **ASOF Join Rule:** $k^* = \operatorname{argmax}_j \{ t_{f,j} \mid \mathbf{e}_j = \mathbf{e}_i,\; t_{o,i} - \text{TTL} \le t_{f,j} \le t_{o,i} \}$.
+> - **Redis Sizing (100M entities × 20 fields):** ~600 bytes/entity = ~60 GB raw $\to$ **120 GB** cluster RAM with $2\times$ replication/buffer, `noeviction` or `volatile-lru` (never `allkeys-lru`).
+>
+> ### 3. Production Safety Checklist
+> - [ ] Store soft timestamps inside Redis hashes instead of hard `EXPIRE` eviction
+> - [ ] Alert on materialization lag $\Delta t_{\text{lag}} = t_{\text{now}} - t_{\text{latest\_in\_redis}}$
+> - [ ] Use `PushSource` for real-time signals (e.g., 10-min clicks) instead of 24h batch materialization
+> - [ ] Bucket by `(user_id, year_month)` and salt whale keys in distributed ASOF joins
+
+---
+
+## Interview questions
+
+> [!interview]
+> **How did Redis `EXPIRE 3600` cause a \$3.1M ride-hailing dispatch outage when a stream worker stalled?**  
+> When Flink stalled at 19:00, driver keys expired from Redis at 20:00. The dispatch service received `NaN` from `get_online_features()`, and the downstream imputer filled `driver_acceptance_rate` with `0.0`—making available drivers look like they were rejecting rides and triggering 4.5x surge. Using soft-TTL metadata inside hashes prevents hard key deletion.
+
+> [!interview]
+> **What is the formal Point-in-Time (ASOF) join condition, and why does `WHERE is_latest = true` fail?**  
+> An ASOF join selects the latest feature timestamp $t_{f,j}$ satisfying $t_{o,i} - \text{TTL} \le t_{f,j} \le t_{o,i}$ per entity. Filtering `is_latest = true` joins 2026 current state onto 2023 historical labels, injecting maximum future leakage.
+
+> [!interview]
+> **How do you prevent OOMs when running a Point-in-Time join between 50M observations and 2B feature rows in Spark or BigQuery?**  
+> Whale entities with millions of rows cause partition skew on `user_id`. Composite-partition by `(user_id, year_month)` (bounded by TTL lookback) and salt high-volume keys across $K$ parallel partitions before reducing.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Feature Stores & Point-in-Time Joins Quiz](/practice/quiz/ml-fe-feature-stores-pit-joins/).
+
+<details>
+<summary><strong>1. What are the two distinct workloads that a Dual-Store Feature Store separates?</strong></summary>
+
+The offline store (OLAP: Parquet, Iceberg, BigQuery) handles terabyte/petabyte historical scans and Point-in-Time joins for training; the online store (Redis, DynamoDB) serves current entity snapshots at $<10\text{ ms}$ p99 for real-time inference.
+</details>
+
+<details>
+<summary><strong>2. In a Point-in-Time join, what happens if no feature record falls inside $[t_{o,i} - \text{TTL}, t_{o,i}]$?</strong></summary>
+
+The joined feature vector returns null (`NaN`), preventing expired stale data from contaminating the training row.
+</details>
+
+<details>
+<summary><strong>3. What is the role of Feast's <code>FeatureService</code> abstraction?</strong></summary>
+
+It groups multiple `FeatureView`s into a versioned logical endpoint for a specific model (e.g., `credit_scoring_v2`), enabling atomic feature versioning and zero-downtime rolling upgrades.
+</details>
+
+<details>
+<summary><strong>4. Why should you avoid <code>allkeys-lru</code> as the Redis eviction policy for an online feature store?</strong></summary>
+
+Random LRU eviction can silently drop active user/driver features under memory pressure, forcing models onto degraded fallback defaults; use `noeviction` or `volatile-lru` with capacity alerting instead.
+</details>
+
+<details>
+<summary><strong>5. Why is 24-hour batch materialization insufficient for features like <code>user_clicks_last_10m</code>?</strong></summary>
+
+Batch materialization leaves the online store up to 24 hours stale; fast-changing signals require streaming `PushSource` ingestion (Kafka/Flink) directly into the online store.
+</details>
+
+<details>
+<summary><strong>6. Roughly how much Redis cluster RAM should you provision for 100M entities with 20 features each?</strong></summary>
+
+At ~600 bytes/entity (key + 20 fields + Redis hash/jemalloc overhead), raw data is ~60 GB; applying a $2\times$ replication/buffer multiplier yields ~120 GB across multi-AZ shards.
 </details>

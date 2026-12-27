@@ -1,0 +1,211 @@
+{
+  "title": "Bootstrap Aggregating (Bagging) and Random Forests",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/04-decision-trees-and-gradient-boosting/02-bagging-and-random-forests/README.md",
+  "description": "Bias-variance decomposition, correlated ensemble variance theorem, bootstrap OOB probability, per-split feature subspace sampling, and production latency/memory trade-offs.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the variance of the average of B identically distributed random variables, each with variance sigma^2 and pairwise correlation rho?",
+      "options": [
+        { "id": "a", "text": "sigma^2 / B" },
+        { "id": "b", "text": "rho * sigma^2 + ((1 - rho) / B) * sigma^2" },
+        { "id": "c", "text": "(1 - rho) * sigma^2 + (rho / B) * sigma^2" },
+        { "id": "d", "text": "B * rho * sigma^2" }
+      ],
+      "answer": ["b"],
+      "explanation": "The correlated average variance formula is rho * sigma^2 + ((1 - rho)/B) * sigma^2; as B -> infinity, variance converges to rho * sigma^2."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why does standard Bagging hit a performance plateau when a dataset contains one or two dominant predictors?",
+      "options": [
+        { "id": "a", "text": "Every bootstrap tree splits on the same dominant predictors near the root, keeping pairwise tree correlation rho high and trapping variance at rho * sigma^2" },
+        { "id": "b", "text": "Bootstrap sampling duplicates every row exactly twice" },
+        { "id": "c", "text": "Bagging increases tree bias exponentially with B" },
+        { "id": "d", "text": "Bagged trees cannot use continuous features" }
+      ],
+      "answer": ["a"],
+      "explanation": "When m = d, all trees see the same strong features at the root, yielding structurally similar trees with high rho."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How do Random Forests break the rho * sigma^2 variance floor of Bagging?",
+      "options": [
+        { "id": "a", "text": "By fitting each tree sequentially on the residuals of previous trees" },
+        { "id": "b", "text": "By sampling a random subset of m < d candidate features independently at every split to decorrelate trees" },
+        { "id": "c", "text": "By pruning every tree to depth 1" },
+        { "id": "d", "text": "By training on 10% of the rows without replacement" }
+      ],
+      "answer": ["b"],
+      "explanation": "Per-split feature subspace sampling (e.g., m = floor(sqrt(d))) forces trees to explore alternative features, driving rho toward 0."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In a bootstrap sample of size n drawn with replacement from n training rows, approximately what fraction of original rows are omitted (Out-of-Bag)?",
+      "options": [
+        { "id": "a", "text": "10.0%" },
+        { "id": "b", "text": "36.8%" },
+        { "id": "c", "text": "50.0%" },
+        { "id": "d", "text": "63.2%" }
+      ],
+      "answer": ["b"],
+      "explanation": "The probability a row is never chosen in n draws is (1 - 1/n)^n, which converges to e^-1 ~ 0.368 (36.8%)."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What are the classic Breiman defaults for max_features m in Random Forest classification vs. regression?",
+      "options": [
+        { "id": "a", "text": "floor(sqrt(d)) for classification; floor(d / 3) for regression" },
+        { "id": "b", "text": "d for classification; 1 for regression" },
+        { "id": "c", "text": "log2(d) for classification; sqrt(d) for regression" },
+        { "id": "d", "text": "d / 2 for both classification and regression" }
+      ],
+      "answer": ["a"],
+      "explanation": "Classification typically uses m = floor(sqrt(d)), while regression uses m = floor(d/3) (though scikit-learn's RandomForestRegressor defaults to 1.0 unless tuned)."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "Random Forests primarily reduce model variance rather than model bias.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Deep individual trees already have low bias and high variance; averaging decorrelated trees preserves low bias while collapsing variance."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why is feature subsampling performed independently at every split in Random Forests rather than once per tree?",
+      "options": [
+        { "id": "a", "text": "Per-split sampling allows strong features to still be used deeper in the tree while preventing identical root splits across trees" },
+        { "id": "b", "text": "Per-tree sampling is mathematically impossible in Python" },
+        { "id": "c", "text": "Per-split sampling reduces training time to O(1)" },
+        { "id": "d", "text": "Per-tree sampling causes trees to become identical" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sampling once per tree permanently blinds a tree to key predictors across all depths, degrading individual tree strength."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the Cyber Monday payment gateway incident, what happened when the team scaled their Random Forest from 100 to 1,500 trees?",
+      "options": [
+        { "id": "a", "text": "The model overfit the training data and AUC dropped by 15%" },
+        { "id": "b", "text": "Artifact size exploded to 3.4 GB, causing 800 ms JVM GC pauses and 86.4 ms p99 latency that breached the 50 ms SLA" },
+        { "id": "c", "text": "Bootstrap sampling stopped omitting OOB samples" },
+        { "id": "d", "text": "The model began extrapolating linearly beyond training bounds" }
+      ],
+      "answer": ["b"],
+      "explanation": "Memory footprint and inference traversal latency scale linearly with tree count B, causing severe GC pauses and SLA timeouts for minimal AUC gain."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "Averaging 500 Random Forest regression trees allows the ensemble to extrapolate predictions above max(y_train).",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Each tree outputs values in [min(y_train), max(y_train)]; a convex average of bounded predictions remains strictly inside the same interval."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How do Extra-Trees (Extremely Randomized Trees) differ from standard Random Forests?",
+      "options": [
+        { "id": "a", "text": "Extra-Trees draw split thresholds randomly for each candidate feature instead of searching for the optimal threshold, and typically use the full dataset without bootstrapping" },
+        { "id": "b", "text": "Extra-Trees use gradient boosting residuals" },
+        { "id": "c", "text": "Extra-Trees only support binary classification" },
+        { "id": "d", "text": "Extra-Trees prune every tree to a single stump" }
+      ],
+      "answer": ["a"],
+      "explanation": "Randomizing thresholds further reduces variance and speeds up training at the cost of a small increase in bias."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the Bias-Variance decomposition E[(y - f_hat(x))^2] = Bias^2 + Var + sigma_eps^2, what does sigma_eps^2 represent?",
+      "options": [
+        { "id": "a", "text": "The variance of the bootstrap estimator" },
+        { "id": "b", "text": "The irreducible Bayes noise inherent in the data-generating process" },
+        { "id": "c", "text": "The pairwise correlation between trees" },
+        { "id": "d", "text": "The pruning penalty alpha" }
+      ],
+      "answer": ["b"],
+      "explanation": "sigma_eps^2 is irreducible noise in y given x that no model can eliminate."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What happens to individual tree variance sigma^2 and pairwise correlation rho if you shrink max_features m all the way down to 1?",
+      "options": [
+        { "id": "a", "text": "Both rho and individual tree bias drop to zero" },
+        { "id": "b", "text": "Pairwise correlation rho drops, but individual trees become weak (higher bias and variance), potentially hurting overall ensemble accuracy" },
+        { "id": "c", "text": "Pairwise correlation rho becomes 1.0" },
+        { "id": "d", "text": "Training fails with division by zero" }
+      ],
+      "answer": ["b"],
+      "explanation": "Setting m too small forces trees to split on irrelevant noise features, degrading individual tree strength faster than decorrelation compensates."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why are Random Forests well-suited for parallel training across CPU cores?",
+      "options": [
+        { "id": "a", "text": "Each bootstrap tree is constructed independently of all other trees, requiring zero sequential communication during fitting" },
+        { "id": "b", "text": "Trees share the exact same root split" },
+        { "id": "c", "text": "They use GPU tensor cores for matrix inversion" },
+        { "id": "d", "text": "They only require one pass over the data for all B trees combined" }
+      ],
+      "answer": ["a"],
+      "explanation": "Unlike boosting, bagged trees are embarrassingly parallel at both training and inference time."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Adding more trees to a Random Forest generally causes the model to overfit the training data as B approaches infinity.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "By the Law of Large Numbers, increasing B converges ensemble variance to rho * sigma^2 without overfitting, though compute and latency costs keep growing."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Approximately what percentage of original training samples appear at least once in a single bootstrap sample of size n?",
+      "options": [
+        { "id": "a", "text": "36.8%" },
+        { "id": "b", "text": "50.0%" },
+        { "id": "c", "text": "63.2%" },
+        { "id": "d", "text": "100.0%" }
+      ],
+      "answer": ["c"],
+      "explanation": "1 - (1 - 1/n)^n converges to 1 - e^-1 ~ 0.632 (63.2%)."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the most practical way to choose n_estimators in a latency-constrained production Random Forest?",
+      "options": [
+        { "id": "a", "text": "Set n_estimators = 10,000 for maximum accuracy" },
+        { "id": "b", "text": "Plot validation AUC/RMSE against n_estimators and pick the elbow (typically 100-300 trees) that satisfies memory and p99 latency SLAs" },
+        { "id": "c", "text": "Always set n_estimators equal to the number of features d" },
+        { "id": "d", "text": "Use n_estimators = 1 with max_depth = None" }
+      ],
+      "answer": ["b"],
+      "explanation": "Validation curves reveal the diminishing-returns elbow so you can meet memory and p99 latency budgets without sacrificing generalization."
+    }
+  ]
+}

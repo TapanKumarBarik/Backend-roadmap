@@ -1,0 +1,213 @@
+{
+  "title": "Autocorrelation, ACF, PACF, and STL decomposition",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/07-time-series-forecasting/01-autocorrelation-acf-pacf-and-decomposition/README.md",
+  "description": "ACF vs. PACF orthogonal projection, AR/MA geometric signatures, Durbin-Levinson recursion, Bartlett vs. Quenouille bounds, and STL Loess decomposition.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does the Partial Autocorrelation Function (PACF) at lag k measure that the ACF does not?",
+      "options": [
+        { "id": "a", "text": "The direct linear association between Y_t and Y_{t-k} after projecting out intermediate lags {Y_{t-1}, ..., Y_{t-k+1}}" },
+        { "id": "b", "text": "The nonlinear mutual information across all lags up to k" },
+        { "id": "c", "text": "The seasonal amplitude of the trend component" },
+        { "id": "d", "text": "The ratio of variance to mean at lag k" }
+      ],
+      "answer": ["a"],
+      "explanation": "PACF removes indirect correlation mediated through intermediate lags {Y_{t-1}, ..., Y_{t-k+1}}, isolating direct lag-k dependence."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which ACF/PACF signature identifies a pure stationary AR(p) process?",
+      "options": [
+        { "id": "a", "text": "ACF cuts off sharply after lag p; PACF decays geometrically" },
+        { "id": "b", "text": "ACF decays geometrically (or with damped oscillations); PACF cuts off sharply after lag p" },
+        { "id": "c", "text": "Both ACF and PACF cut off sharply at lag p" },
+        { "id": "d", "text": "Both ACF and PACF are identically zero at all lags" }
+      ],
+      "answer": ["b"],
+      "explanation": "In AR(p), indirect correlations persist across all lags in the ACF, while direct dependence vanishes beyond lag p in the PACF."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "For an invertible MA(1) process Y_t = epsilon_t + theta * epsilon_{t-1}, how does the PACF behave?",
+      "options": [
+        { "id": "a", "text": "It cuts off cleanly to zero after lag 1" },
+        { "id": "b", "text": "It decays geometrically forever because an invertible MA(1) expands into an infinite AR(infinity) representation" },
+        { "id": "c", "text": "It equals 1 at every odd lag" },
+        { "id": "d", "text": "It is undefined for |theta| < 1" }
+      ],
+      "answer": ["b"],
+      "explanation": "(1 + theta*B)^{-1} expands as an infinite series in B, so every lag contributes to the partial autocorrelation with geometrically decaying weight."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the computational complexity of computing all PACF values up to lag K via the Durbin-Levinson recursion?",
+      "options": [
+        { "id": "a", "text": "O(K^3)" },
+        { "id": "b", "text": "O(K^2)" },
+        { "id": "c", "text": "O(K log K)" },
+        { "id": "d", "text": "O(2^K)" }
+      ],
+      "answer": ["b"],
+      "explanation": "Durbin-Levinson exploits the Toeplitz structure of the autocovariance matrix to update coefficients recursively in O(K^2) total time."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why must sample autocovariance divide by N rather than N - k when feeding the Durbin-Levinson recursion?",
+      "options": [
+        { "id": "a", "text": "Dividing by N - k can break positive semi-definiteness of the Toeplitz matrix, causing |phi_{k,k}| >= 1 and negative prediction variances" },
+        { "id": "b", "text": "Dividing by N - k is slower to compute in Python" },
+        { "id": "c", "text": "Dividing by N makes the estimator unbiased" },
+        { "id": "d", "text": "Durbin-Levinson requires N to be a prime number" }
+      ],
+      "answer": ["a"],
+      "explanation": "The biased 1/N denominator guarantees a positive semi-definite sample Toeplitz matrix so Cholesky/Durbin-Levinson remain well-posed."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which theorem justifies using +/- 1.96 / sqrt(N) to test whether PACF at lag k > p is zero for an AR(p) process?",
+      "options": [
+        { "id": "a", "text": "Quenouille's theorem" },
+        { "id": "b", "text": "Granger-Newbold theorem" },
+        { "id": "c", "text": "Gauss-Markov theorem" },
+        { "id": "d", "text": "Bayes' theorem" }
+      ],
+      "answer": ["a"],
+      "explanation": "Quenouille (1949) proved that for k > p in an AR(p) process, sample PACFs are asymptotically independent N(0, 1/N)."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "Bartlett's formula shows that for an MA(q) process, the variance of sample ACF at lags k > q depends only on 1/N and ignores earlier autocorrelations rho_1, ..., rho_q.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Bartlett's general formula is Var(rho_hat_k) ~ (1/N)*(1 + 2 * sum_{i=1}^q rho_i^2) for k > q, which reduces to 1/N only under pure white noise."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What caused the $2.4M churn-prediction failure when raw PACF selected lag 31 on daily SaaS API usage?",
+      "options": [
+        { "id": "a", "text": "End-of-month automated billing created deterministic spikes on days 28-31; variable month lengths (28 days in February) caused lag 31 to misalign on March 1" },
+        { "id": "b", "text": "LightGBM cannot accept more than 30 features" },
+        { "id": "c", "text": "PACF cannot be computed on daily data" },
+        { "id": "d", "text": "STL decomposition removed all trend from the series" }
+      ],
+      "answer": ["a"],
+      "explanation": "Unadjusted administrative calendar spikes produced a spurious lag-31 PACF peak that broke across February's 28-day boundary."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How does STL's inner loop prevent low-frequency trend from leaking into the estimated seasonal component?",
+      "options": [
+        { "id": "a", "text": "It applies a low-pass filter (MA_m, MA_m, MA_3, Loess) to the smoothed cycle subseries and subtracts that baseline L_t from C_t" },
+        { "id": "b", "text": "It drops every other seasonal observation" },
+        { "id": "c", "text": "It forces seasonality to be constant across all years using OLS" },
+        { "id": "d", "text": "It replaces all residuals with zero" }
+      ],
+      "answer": ["a"],
+      "explanation": "Subtracting the low-pass filtered L_t from the preliminary seasonal C_t removes residual trend and keeps S_t centered near zero over each cycle."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is the purpose of STL's outer loop?",
+      "options": [
+        { "id": "a", "text": "To compute bi-square robustness weights from residuals R_t so outliers do not distort trend or seasonal Loess fits" },
+        { "id": "b", "text": "To determine the optimal ARIMA differencing order d" },
+        { "id": "c", "text": "To convert additive models into multiplicative ones" },
+        { "id": "d", "text": "To sort timestamps in descending order" }
+      ],
+      "answer": ["a"],
+      "explanation": "Outer-loop bi-square weights downweight extreme residuals (e.g., outages or holiday spikes) on subsequent inner-loop passes."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What happens in STL decomposition if trend_window is set smaller than or equal to the seasonal period?",
+      "options": [
+        { "id": "a", "text": "Spectral leakage occurs: the trend smoother absorbs seasonal oscillations and the seasonal component collapses" },
+        { "id": "b", "text": "The decomposition becomes strictly orthogonal" },
+        { "id": "c", "text": "Outlier robustness weights double in speed" },
+        { "id": "d", "text": "PACF cuts off at lag 1" }
+      ],
+      "answer": ["a"],
+      "explanation": "A trend window <= period has too wide a passband and tracks seasonal waves instead of smooth macro-trend."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "If both ACF and PACF decay gradually without a sharp cutoff, which model family is most likely?",
+      "options": [
+        { "id": "a", "text": "Mixed ARMA(p, q) with p > 0 and q > 0" },
+        { "id": "b", "text": "Pure white noise" },
+        { "id": "c", "text": "Pure AR(1)" },
+        { "id": "d", "text": "Pure MA(1)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Mixed ARMA(p, q) processes exhibit gradual decay in both ACF and PACF, requiring information criteria (AIC/BIC) to select (p, q)."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "For a pure white-noise process, all sample ACF and PACF values beyond lag 0 are expected to lie mostly within +/- 1.96 / sqrt(N).",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Under white noise, both ACF and PACF at lags k >= 1 are asymptotically N(0, 1/N), so ~95% fall inside +/- 1.96/sqrt(N)."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In the Durbin-Levinson recursion, what does |phi_{m,m}| < 1 at every step m guarantee?",
+      "options": [
+        { "id": "a", "text": "The fitted AR(m) polynomial has all roots strictly outside the unit circle (stationarity)" },
+        { "id": "b", "text": "The series has zero seasonal period" },
+        { "id": "c", "text": "All residuals are strictly positive" },
+        { "id": "d", "text": "The MA order q equals m" }
+      ],
+      "answer": ["a"],
+      "explanation": "Partial autocorrelations strictly inside (-1, 1) are necessary and sufficient for a stationary AR(m) representation."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "When pruning lag features for a GBDT pipeline using PACF across many candidate lags, why use a stricter threshold such as alpha = 0.001 (|phi_{k,k}| > 3.29 / sqrt(N))?",
+      "options": [
+        { "id": "a", "text": "Testing dozens of lags creates multiple-hypothesis false positives at alpha = 0.05; a stricter bound prevents spurious lags from entering the feature store" },
+        { "id": "b", "text": "GBDT models cannot handle negative feature values" },
+        { "id": "c", "text": "3.29 / sqrt(N) equals the exact Box-Cox lambda" },
+        { "id": "d", "text": "It forces PACF to equal ACF" }
+      ],
+      "answer": ["a"],
+      "explanation": "At alpha = 0.05 across 60 lags, ~3 spurious lags will exceed the band by chance alone; alpha = 0.001 curbs false-positive lag selection."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why is STL preferred over classical moving-average seasonal decomposition for production telemetry?",
+      "options": [
+        { "id": "a", "text": "STL handles evolving seasonal patterns, arbitrary seasonal periods, and outlier downweighting via Loess and bi-square weights" },
+        { "id": "b", "text": "STL requires no hyperparameters and runs in O(1) memory" },
+        { "id": "c", "text": "STL only works for multiplicative models without log transforms" },
+        { "id": "d", "text": "STL eliminates the need to check stationarity" }
+      ],
+      "answer": ["a"],
+      "explanation": "Classical decomposition assumes fixed seasonal profiles and is sensitive to outliers; STL adapts to changing seasonality and resists spikes."
+    }
+  ]
+}

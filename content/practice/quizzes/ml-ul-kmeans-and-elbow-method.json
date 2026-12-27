@@ -1,0 +1,213 @@
+{
+  "title": "K-Means clustering, K-Means++, and the elbow method",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/06-unsupervised-learning-and-anomaly-detection/00-k-means-clustering-initialization-and-elbow-method/README.md",
+  "description": "Lloyd's algorithm, K-Means++ D^2 seeding and O(log K) bound, automated secant-chord elbow detection, Mini-Batch K-Means, and high-dimensional failure modes.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What objective function does standard Euclidean K-Means (Lloyd's algorithm) minimize?",
+      "options": [
+        { "id": "a", "text": "Within-Cluster Sum of Squares (WCSS / Inertia), the sum of squared L2 distances from each point to its assigned centroid" },
+        { "id": "b", "text": "The sum of pairwise Manhattan distances across all points in different clusters" },
+        { "id": "c", "text": "The Cophenetic Correlation Coefficient of the cluster hierarchy" },
+        { "id": "d", "text": "The marginal log-likelihood of a full-covariance Gaussian mixture" }
+      ],
+      "answer": ["a"],
+      "explanation": "K-Means partitions X into K disjoint Voronoi sets by minimizing WCSS = sum_k sum_{x in S_k} ||x - mu_k||_2^2."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why does Lloyd's algorithm converge monotonically, yet fail to guarantee the global minimum?",
+      "options": [
+        { "id": "a", "text": "Each assignment and mean-update step non-increases WCSS over finite partitions, but the joint objective is non-convex and traps alternating minimization in local minima" },
+        { "id": "b", "text": "The Hessian of the centroid update step is negative definite" },
+        { "id": "c", "text": "Lloyd's algorithm uses stochastic mini-batches that diverge near the optimum" },
+        { "id": "d", "text": "WCSS increases whenever a point switches clusters" }
+      ],
+      "answer": ["a"],
+      "explanation": "For fixed assignments, the mean mu_k has Hessian 2M*I_d > 0 (strictly convex). Alternating assignment and update monotonically non-increases WCSS, but the joint combinatorial problem is NP-hard and non-convex."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In K-Means++ initialization, how is each subsequent centroid c_k (for k >= 2) selected?",
+      "options": [
+        { "id": "a", "text": "Uniformly at random from all remaining unassigned points" },
+        { "id": "b", "text": "With probability proportional to D(x)^2, the squared distance to the nearest already-chosen centroid" },
+        { "id": "c", "text": "Deterministically as the point closest to the global dataset mean" },
+        { "id": "d", "text": "By running hierarchical single linkage on a 1% sample" }
+      ],
+      "answer": ["b"],
+      "explanation": "K-Means++ samples each new centroid with P(x) = D(x)^2 / sum_y D(y)^2, favoring distant uncovered modes while avoiding redundant seeds inside already-covered clusters."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What theoretical approximation guarantee does K-Means++ provide relative to the global optimal WCSS (phi_OPT)?",
+      "options": [
+        { "id": "a", "text": "O(1) exact global optimality on any Euclidean dataset" },
+        { "id": "b", "text": "Expected potential E[phi] <= 8(ln K + 2) * phi_OPT, an O(log K) bound" },
+        { "id": "c", "text": "O(K^2) worst-case bound independent of data geometry" },
+        { "id": "d", "text": "It only bounds runtime, not clustering cost" }
+      ],
+      "answer": ["b"],
+      "explanation": "Arthur and Vassilvitskii (2007) proved that K-Means++ achieves E[phi] <= 8(ln K + 2) * phi_OPT regardless of dimensionality or cluster geometry."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In the production post-mortem, why did unscaled daily_impressions (10^4 to 10^8) alongside average_cpc (0.05 to 4.50) corrupt advertiser tiering?",
+      "options": [
+        { "id": "a", "text": "Squared Euclidean distance gave daily_impressions roughly 10^14 times more leverage, reducing clustering to 1D impression sorting" },
+        { "id": "b", "text": "K-Means cannot converge when features have different signs" },
+        { "id": "c", "text": "Average CPC caused floating-point underflow in Spark" },
+        { "id": "d", "text": "K-Means++ requires all features to be integer counts" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because WCSS sums squared coordinate differences, a feature spanning 10^8 dominates a feature spanning ~4.5 by ~10^14 in squared distance unless features are scaled."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "Within-Cluster Sum of Squares (Inertia) can sometimes increase when K is incremented from K to K+1.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Optimal WCSS is monotonically non-increasing in K and reaches 0 at K = N, because adding another centroid can only reduce or preserve the distance to each point's nearest center."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How does the automated secant-chord knee detector select K* from normalized (K_tilde, J_tilde) points?",
+      "options": [
+        { "id": "a", "text": "It picks the K minimizing J_tilde directly" },
+        { "id": "b", "text": "It picks the K maximizing perpendicular distance (1/sqrt(2)) * |K_tilde + J_tilde - 1| to the secant line connecting endpoints" },
+        { "id": "c", "text": "It picks the smallest K where Silhouette exceeds 0.9" },
+        { "id": "d", "text": "It picks K = sqrt(N / 2)" }
+      ],
+      "answer": ["b"],
+      "explanation": "After normalizing K and J(K) to [0, 1], the secant line is K_tilde + J_tilde - 1 = 0, and the knee maximizes the perpendicular distance |K_tilde + J_tilde - 1| / sqrt(2)."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why does Mini-Batch K-Means use a per-cluster learning rate eta_k = 1 / v_k?",
+      "options": [
+        { "id": "a", "text": "It satisfies the Robbins-Monro conditions (sum eta_k = infinity, sum eta_k^2 < infinity) for stochastic approximation convergence" },
+        { "id": "b", "text": "It forces every cluster to have identical cardinality" },
+        { "id": "c", "text": "It guarantees exact equivalence to full-batch Lloyd's in 1 pass" },
+        { "id": "d", "text": "It converts Euclidean distance into cosine similarity" }
+      ],
+      "answer": ["a"],
+      "explanation": "Using eta_k = 1/v_k where v_k is the cumulative sample count assigned to cluster k satisfies Robbins-Monro, weighting historical and new samples equitably."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the memory footprint of Mini-Batch K-Means with batch size b << N, K centroids, and d dimensions?",
+      "options": [
+        { "id": "a", "text": "O(N * d + K * d)" },
+        { "id": "b", "text": "O(b * d + K * d)" },
+        { "id": "c", "text": "O(N^2)" },
+        { "id": "d", "text": "O(K^2 * N)" }
+      ],
+      "answer": ["b"],
+      "explanation": "Mini-Batch K-Means only holds the current mini-batch of b vectors and the K centroids in RAM, bounding memory to O(bd + Kd)."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What geometric shape do K-Means cluster boundaries always form?",
+      "options": [
+        { "id": "a", "text": "Non-convex spiral manifolds" },
+        { "id": "b", "text": "Convex Voronoi polyhedra bounded by linear hyperplanes" },
+        { "id": "c", "text": "Nested ultrametric dendrograms" },
+        { "id": "d", "text": "Axis-aligned decision tree boxes" }
+      ],
+      "answer": ["b"],
+      "explanation": "The locus ||x - mu_i||^2 = ||x - mu_j||^2 is a linear hyperplane, so every cluster is an intersection of half-spaces (a convex Voronoi cell)."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What happens when K-Means is applied to two clusters where Cluster A has 50,000 points (std = 0.5) and Cluster B has 500 points (std = 5.0)?",
+      "options": [
+        { "id": "a", "text": "K-Means splits the wide Cluster B across multiple centroids and merges parts of Cluster A due to its isotropic equal-variance assumption" },
+        { "id": "b", "text": "K-Means automatically estimates a full covariance matrix per cluster" },
+        { "id": "c", "text": "Cluster B is labeled as noise (-1)" },
+        { "id": "d", "text": "K-Means++ drops Cluster B during seeding" }
+      ],
+      "answer": ["a"],
+      "explanation": "WCSS implicitly assumes equal spherical variance across clusters; wide clusters incur high squared error and get split, while tight clusters get merged."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In high-dimensional spaces (e.g., d = 5,000), why does standard Euclidean K-Means degrade?",
+      "options": [
+        { "id": "a", "text": "Distance concentration causes the relative gap between nearest and farthest neighbors to approach 0, flattening WCSS" },
+        { "id": "b", "text": "Euclidean distance becomes negative in dimensions above 1,000" },
+        { "id": "c", "text": "Lloyd's algorithm switches to single linkage automatically" },
+        { "id": "d", "text": "K-Means++ requires d < K" }
+      ],
+      "answer": ["a"],
+      "explanation": "Under the curse of dimensionality, pairwise distances concentrate around a common value, making WCSS curves flat and pulling centroids toward the origin."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which variant is preferred for clustering high-dimensional L2-normalized text or transformer embeddings?",
+      "options": [
+        { "id": "a", "text": "Spherical K-Means using cosine distance (1 - cos theta)" },
+        { "id": "b", "text": "Centroid hierarchical linkage" },
+        { "id": "c", "text": "Unscaled Euclidean K-Means with init='random'" },
+        { "id": "d", "text": "Single-pass 1D quantile binning" }
+      ],
+      "answer": ["a"],
+      "explanation": "Spherical K-Means normalizes vectors onto the unit hypersphere and clusters by cosine similarity, mitigating magnitude sensitivity and distance concentration."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How should a production K-Means engine handle a dead (empty) centroid that receives zero points during an assignment step?",
+      "options": [
+        { "id": "a", "text": "Re-seed the empty centroid to the data point with the largest squared distance from its current assigned centroid" },
+        { "id": "b", "text": "Set the empty centroid to the zero vector and stop training" },
+        { "id": "c", "text": "Delete the centroid and permanently reduce K by 1" },
+        { "id": "d", "text": "Divide all other centroids by 2" }
+      ],
+      "answer": ["a"],
+      "explanation": "Re-seeding an orphaned centroid to the point farthest from its current center immediately reduces WCSS and restores active capacity."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "In production, an automated secant-chord knee finder on WCSS reliably detects K* even on uniformly distributed data with no true clusters.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "On uniform or continuous non-clustered data, WCSS decays smoothly without a real elbow, causing knee detectors to pick an arbitrary point; Silhouette and Davies-Bouldin checks are required."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which production application uses K-Means to compress 768D or 1536D transformer embeddings by 16x to 64x in ANN search engines like Faiss?",
+      "options": [
+        { "id": "a", "text": "Product Quantization (PQ) codebook learning" },
+        { "id": "b", "text": "Cophenetic dendrogram slicing" },
+        { "id": "c", "text": "FastMCD covariance whitening" },
+        { "id": "d", "text": "Exact Cholesky decomposition" }
+      ],
+      "answer": ["a"],
+      "explanation": "Faiss and ScaNN use K-Means to learn discrete vector quantization codebooks for sub-vectors, compressing billion-scale embedding indexes in RAM."
+    }
+  ]
+}

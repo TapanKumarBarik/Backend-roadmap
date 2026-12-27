@@ -1,0 +1,213 @@
+{
+  "title": "Data-centric AI, label quality, and synthetic tabular data",
+  "topic": "ml",
+  "difficulty": "advanced",
+  "module": "ml/05-feature-engineering-and-feature-stores/07-synthetic-data-and-data-centric-ai/README.md",
+  "description": "SMOTE vs Borderline-SMOTE vs ADASYN, CTGAN mode-specific normalization, (epsilon, delta)-Differential Privacy, Confident Learning, and tabular fidelity metrics.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How does Borderline-SMOTE improve upon standard SMOTE?",
+      "options": [
+        { "id": "a", "text": "It classifies minority points into SAFE, DANGER, and NOISE based on m-nearest neighbors and generates synthetic samples exclusively from the DANGER boundary set" },
+        { "id": "b", "text": "It duplicates majority class rows to match minority class size" },
+        { "id": "c", "text": "It uses a GAN critic to filter out all continuous features" },
+        { "id": "d", "text": "It only oversamples NOISE points" }
+      ],
+      "answer": ["a"],
+      "explanation": "Standard SMOTE blindly interpolates outliers deep in majority territory; Borderline-SMOTE focuses exclusively on DANGER points (m/2 <= m' < m) along the empirical decision boundary."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In Borderline-SMOTE, how is a minority sample with m' = m majority neighbors (out of m total nearest neighbors) classified?",
+      "options": [
+        { "id": "a", "text": "SAFE" },
+        { "id": "b", "text": "DANGER" },
+        { "id": "c", "text": "NOISE (ignored to avoid reinforcing corruption)" },
+        { "id": "d", "text": "BORDERLINE_CORE" }
+      ],
+      "answer": ["c"],
+      "explanation": "A minority point completely surrounded by majority neighbors (m' = m) is likely an outlier or mislabel, so Borderline-SMOTE ignores it."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "Applying SMOTE().fit_resample(X, y) before train_test_split is recommended so both train and test sets have balanced classes.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Pre-split oversampling leaks synthetic interpolations of test-fold points into the training set, producing invalid optimistic metrics. Wrap samplers in imblearn.pipeline.Pipeline."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why should standard linear SMOTE never be applied to integer-encoded categorical columns (e.g., HighSchool=1, Bachelors=2, PhD=3)?",
+      "options": [
+        { "id": "a", "text": "Linear interpolation produces fractional intermediates (e.g., 1.8 -> Bachelors) that fabricate nonsensical category combinations" },
+        { "id": "b", "text": "SMOTE cannot accept integer arrays" },
+        { "id": "c", "text": "SMOTE turns integers into NaN" },
+        { "id": "d", "text": "Euclidean distance is undefined for integers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Use SMOTE-NC (Nominal and Continuous) or CTGAN for mixed continuous/categorical tabular data."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What two architectural innovations enable CTGAN to synthesize multimodal continuous and imbalanced categorical tabular data?",
+      "options": [
+        { "id": "a", "text": "Mode-Specific Normalization (VGM per continuous column) and a Conditional Generator with log-frequency training-by-sampling" },
+        { "id": "b", "text": "One-Hot Encoding with OLS and k-means" },
+        { "id": "c", "text": "StandardScaler and PCA" },
+        { "id": "d", "text": "Random oversampling and decision trees" }
+      ],
+      "answer": ["a"],
+      "explanation": "VGM mode-specific normalization captures multimodal continuous peaks, while conditional training-by-sampling prevents mode collapse on rare categories."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In (epsilon, delta)-Differential Privacy, what does a smaller privacy budget epsilon enforce?",
+      "options": [
+        { "id": "a", "text": "Tighter indistinguishability between neighboring datasets differing by one record, at the cost of lower synthetic utility" },
+        { "id": "b", "text": "Higher synthetic correlation fidelity with zero privacy" },
+        { "id": "c", "text": "Larger batch sizes in PyTorch" },
+        { "id": "d", "text": "Exact memorization of outliers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Smaller epsilon bounds the likelihood ratio e^epsilon closer to 1, requiring more calibrated Gaussian noise in DP-SGD."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In production (epsilon, delta)-Differential Privacy, how must the failure probability delta be chosen relative to dataset size |D|?",
+      "options": [
+        { "id": "a", "text": "delta >= 0.5" },
+        { "id": "b", "text": "delta << 1 / |D| (typically <= 10^-5 or 10^-6)" },
+        { "id": "c", "text": "delta = epsilon^2" },
+        { "id": "d", "text": "delta = 1.0" }
+      ],
+      "answer": ["b"],
+      "explanation": "If delta >= 1/|D|, an algorithm could release an entire individual record with probability delta; thus delta must be cryptographically negligible compared to 1/|D|."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What caused the FinTech synthetic credit data privacy breach where 42 real borrowers were reconstructed from CTGAN output?",
+      "options": [
+        { "id": "a", "text": "CTGAN was trained for 500 epochs without Differential Privacy (DP-SGD disabled) and without tail clipping, memorizing rare income outliers" },
+        { "id": "b", "text": "The vendor hacked the production Redis cache" },
+        { "id": "c", "text": "Borderline-SMOTE was used instead of ADASYN" },
+        { "id": "d", "text": "Confident Learning deleted the privacy budget" }
+      ],
+      "answer": ["a"],
+      "explanation": "Unregularized GANs suffer mode collapse on isolated long-tail records, reproducing exact debt balances and employers under targeted queries."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is a Distance-to-Closest-Record (DCR) deployment gate for synthetic tabular data?",
+      "options": [
+        { "id": "a", "text": "An automated check measuring the minimum distance from each synthetic sample to its nearest real training row, quarantining records with DCR <= threshold" },
+        { "id": "b", "text": "A k-NN imputer for missing values" },
+        { "id": "c", "text": "A metric measuring inference API latency" },
+        { "id": "d", "text": "A technique for sorting cross-entropy loss" }
+      ],
+      "answer": ["a"],
+      "explanation": "DCR catches memorized or near-duplicate synthetic records before they leave the secure environment."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why is sorting training samples by highest cross-entropy loss and pruning the top 5% inferior to Confident Learning?",
+      "options": [
+        { "id": "a", "text": "High loss conflates true label errors with legitimate, informative hard boundary examples, whereas Confident Learning uses class-calibrated thresholds t_j" },
+        { "id": "b", "text": "Cross-entropy loss cannot be computed on binary classification" },
+        { "id": "c", "text": "Loss pruning always removes the majority class" },
+        { "id": "d", "text": "Confident Learning requires human labels for every row" }
+      ],
+      "answer": ["a"],
+      "explanation": "Hard boundary points have diffuse probabilities (~0.51/0.49) that do not exceed alternate class thresholds t_k, so Confident Learning preserves them."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In Confident Learning, what is the per-class threshold t_j?",
+      "options": [
+        { "id": "a", "text": "The average out-of-fold self-confidence P_hat_{i,j} across all samples observed with noisy label j" },
+        { "id": "b", "text": "A fixed global cutoff of 0.50 for all classes" },
+        { "id": "c", "text": "The privacy budget epsilon" },
+        { "id": "d", "text": "The 2-Wasserstein distance" }
+      ],
+      "answer": ["a"],
+      "explanation": "Calibrating t_j per class accounts for some classes being naturally harder or rarer than others."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What do off-diagonal elements C_{j,k} (j != k) of the Confident Joint matrix represent?",
+      "options": [
+        { "id": "a", "text": "Systematic label errors: samples labeled j where out-of-fold confidence in class k meets or exceeds t_k" },
+        { "id": "b", "text": "Correctly labeled training samples" },
+        { "id": "c", "text": "Missing feature indicators" },
+        { "id": "d", "text": "Differential privacy noise variance" }
+      ],
+      "answer": ["a"],
+      "explanation": "Off-diagonal counts identify observations where the model's calibrated out-of-fold belief overrides the noisy label."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What risk arises when blindly pruning Confident Learning 'label errors' on a severely imbalanced fraud dataset (0.5% positive)?",
+      "options": [
+        { "id": "a", "text": "Rare minority positives naturally have lower model confidence and can be mistakenly purged, wiping out valuable positive signal" },
+        { "id": "b", "text": "Confident Learning converts binary targets to continuous targets" },
+        { "id": "c", "text": "It causes DP-SGD gradients to explode" },
+        { "id": "d", "text": "It turns Borderline-SMOTE into standard SMOTE" }
+      ],
+      "answer": ["a"],
+      "explanation": "Always calibrate thresholds per class and cap/verify minority-class pruning with human review."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "If DP-CTGAN with epsilon = 0.5 on 150 features collapses into pure noise due to DP-SGD perturbation, what architectural remedies help?",
+      "options": [
+        { "id": "a", "text": "Prune non-essential features (150 -> 30), use epsilon in [2.0, 5.0] with delta=10^-6, or switch to PrivBayes / PATE-CTGAN" },
+        { "id": "b", "text": "Disable Differential Privacy completely" },
+        { "id": "c", "text": "Increase epsilon to 10,000" },
+        { "id": "d", "text": "Train for 5,000 more epochs with the same tiny epsilon" }
+      ],
+      "answer": ["a"],
+      "explanation": "Reducing dimensionality cuts DP noise dramatically (~80%), and marginal-based PrivBayes or PATE-CTGAN preserve far more tabular utility under DP."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which two metrics does TabularFidelityEngine compute to evaluate synthetic tabular quality against real data?",
+      "options": [
+        { "id": "a", "text": "2-Wasserstein distance (marginal distributions) and Frobenius correlation divergence (inter-feature correlations)" },
+        { "id": "b", "text": "R^2 and Durbin-Watson" },
+        { "id": "c", "text": "TF-IDF and cosine distance" },
+        { "id": "d", "text": "Gini MDI and condition number" }
+      ],
+      "answer": ["a"],
+      "explanation": "Wasserstein distance checks per-column marginal fidelity while Frobenius norm of correlation matrix differences checks joint structure."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "In DP-SGD, clipping per-sample gradient L2 norms to C before adding Gaussian noise bounds the sensitivity Delta_2 f of each training step.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Gradient clipping bounds how much any single training record can alter the parameter update, enabling exact privacy accounting via RDP."
+    }
+  ]
+}

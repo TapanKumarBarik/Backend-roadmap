@@ -1,0 +1,213 @@
+{
+  "title": "Time series anatomy: trend, seasonality, and stationarity",
+  "topic": "ml",
+  "difficulty": "beginner",
+  "module": "ml/07-time-series-forecasting/00-time-series-anatomy-trend-seasonality-stationarity/README.md",
+  "description": "Additive vs. multiplicative decomposition, strict vs. weak stationarity, trend-stationary vs. unit-root processes, ADF and KPSS testing, and spurious regression.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why do standard i.i.d. supervised learning assumptions fail on raw time series data?",
+      "options": [
+        { "id": "a", "text": "Time series observations exhibit directional autocorrelation, non-zero lag covariance, and potentially non-constant distributions over time" },
+        { "id": "b", "text": "Time series datasets cannot be stored in NumPy arrays or Pandas DataFrames" },
+        { "id": "c", "text": "Gradient descent cannot optimize squared error when timestamps are present" },
+        { "id": "d", "text": "Tree models require every feature to have zero mean" }
+      ],
+      "answer": ["a"],
+      "explanation": "Time introduces ordering and temporal dependence (autocorrelation and evolving distributions), violating the independent and identically distributed (i.i.d.) assumption."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "When should you prefer multiplicative decomposition Y_t = T_t * S_t * C_t * R_t over additive decomposition?",
+      "options": [
+        { "id": "a", "text": "When the series contains negative values and zero crossings" },
+        { "id": "b", "text": "When the amplitude of seasonal fluctuations scales proportionally with the underlying trend level" },
+        { "id": "c", "text": "When the seasonal swing stays at a constant absolute magnitude regardless of trend growth" },
+        { "id": "d", "text": "Only when the series has no trend component" }
+      ],
+      "answer": ["b"],
+      "explanation": "Multiplicative decomposition models seasonal swings whose absolute size grows or shrinks with the trend level T_t (provided Y_t > 0)."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What mathematical transformation converts a strictly positive multiplicative series into an additive one?",
+      "options": [
+        { "id": "a", "text": "Taking the first difference Y_t - Y_{t-1}" },
+        { "id": "b", "text": "Applying the natural logarithm ln(Y_t) (or Box-Cox with lambda = 0)" },
+        { "id": "c", "text": "Min-max scaling to [0, 1]" },
+        { "id": "d", "text": "Centering by subtracting the global median" }
+      ],
+      "answer": ["b"],
+      "explanation": "For Y_t > 0, ln(T_t * S_t * C_t * R_t) = ln(T_t) + ln(S_t) + ln(C_t) + ln(R_t), stabilizing variance and converting products to sums."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which set of conditions defines weak (covariance) stationarity for a process {Y_t}?",
+      "options": [
+        { "id": "a", "text": "All moments of all orders are invariant to arbitrary time shifts" },
+        { "id": "b", "text": "Constant finite mean, finite constant variance, and autocovariance Cov(Y_t, Y_{t-h}) depending only on lag h" },
+        { "id": "c", "text": "Zero autocorrelation at every lag h >= 1" },
+        { "id": "d", "text": "Strictly positive values with a linear deterministic trend" }
+      ],
+      "answer": ["b"],
+      "explanation": "Weak stationarity requires constant first and second moments (mean and variance) and shift-invariant autocovariance gamma(h) depending only on lag h."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "A strictly stationary process with finite second moments is always weakly stationary.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Strict stationarity implies shift-invariant joint distributions for any collection of time points; when variance is finite, first and second moments are automatically time-invariant."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the Granger-Newbold spurious regression phenomenon?",
+      "options": [
+        { "id": "a", "text": "Overfitting a high-degree polynomial to stationary white noise" },
+        { "id": "b", "text": "Regressing two independent I(1) random walks yields artificially high R^2 and diverging t-statistics even though the series are unrelated" },
+        { "id": "c", "text": "Using a centered moving average on streaming data" },
+        { "id": "d", "text": "Applying Box-Cox with lambda = 1" }
+      ],
+      "answer": ["b"],
+      "explanation": "Independent I(1) series have non-stationary residuals whose variance grows with T, causing OLS t-stats to diverge at O(sqrt(T)) and R^2 to look high despite zero true relationship."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which empirical signature is a classic warning sign of spurious regression?",
+      "options": [
+        { "id": "a", "text": "R^2 > Durbin-Watson (DW) statistic, with DW near 0" },
+        { "id": "b", "text": "Durbin-Watson statistic near 2.0 and low R^2" },
+        { "id": "c", "text": "Negative AIC and high BIC" },
+        { "id": "d", "text": "Spearman correlation below 0.1" }
+      ],
+      "answer": ["a"],
+      "explanation": "When R^2 exceeds the Durbin-Watson statistic (which approaches 0 under highly autocorrelated I(1) residuals), spurious regression is very likely."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the Augmented Dickey-Fuller (ADF) test, what is the null hypothesis H_0?",
+      "options": [
+        { "id": "a", "text": "The series is strictly stationary" },
+        { "id": "b", "text": "The series has a unit root (gamma = 0, non-stationary)" },
+        { "id": "c", "text": "The series has a deterministic seasonal cycle" },
+        { "id": "d", "text": "The residuals are homoskedastic" }
+      ],
+      "answer": ["b"],
+      "explanation": "ADF tests H_0: gamma = 0 (unit root present). Rejecting H_0 with a sufficiently negative t-statistic provides evidence for stationarity."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why is -1.96 invalid as the 5% critical value for the Dickey-Fuller t-statistic?",
+      "options": [
+        { "id": "a", "text": "Under the unit-root null, the regressor Y_{t-1} is I(1), so the t-statistic converges to an asymmetric functional of Brownian motion with critical value around -2.86 (with constant)" },
+        { "id": "b", "text": "Dickey-Fuller is a two-tailed F-test, not a t-test" },
+        { "id": "c", "text": "Sample means are always negative in financial series" },
+        { "id": "d", "text": "The MacKinnon distribution is strictly positive" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because sum(Y_{t-1}^2) diverges at O(T^2) under a unit root, standard CLT asymptotics fail and the MacKinnon 5% critical value (with intercept) is roughly -2.86."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How does the KPSS test differ from the ADF test in its null hypothesis?",
+      "options": [
+        { "id": "a", "text": "KPSS tests H_0: the series is stationary (or trend-stationary), whereas ADF tests H_0: unit root" },
+        { "id": "b", "text": "KPSS only works on binary classification targets" },
+        { "id": "c", "text": "KPSS tests for seasonality rather than trend" },
+        { "id": "d", "text": "Both tests share the exact same null hypothesis" }
+      ],
+      "answer": ["a"],
+      "explanation": "Reversing the null hypothesis makes KPSS a strong complement to ADF: rejecting KPSS H_0 indicates non-stationarity."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "If ADF fails to reject (p = 0.55) and KPSS rejects (p = 0.01), what should you conclude?",
+      "options": [
+        { "id": "a", "text": "The series is already stationary" },
+        { "id": "b", "text": "Both tests agree the series has a unit root (non-stationary) and needs differencing" },
+        { "id": "c", "text": "The series is pure white noise" },
+        { "id": "d", "text": "The series must be over-differenced" }
+      ],
+      "answer": ["b"],
+      "explanation": "ADF failing to reject unit root + KPSS rejecting stationarity is consistent evidence of an I(1) non-stationary process."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What happens when you apply first differencing (1 - B) to an already stationary white-noise series Y_t = epsilon_t?",
+      "options": [
+        { "id": "a", "text": "Variance drops to zero" },
+        { "id": "b", "text": "You over-difference the series, doubling variance to 2*sigma^2 and introducing a non-invertible MA unit root (theta = 1)" },
+        { "id": "c", "text": "The series becomes strictly Gaussian" },
+        { "id": "d", "text": "Seasonal lags are automatically removed" }
+      ],
+      "answer": ["b"],
+      "explanation": "Differencing an I(0) series creates Delta Y_t = (1 - B)epsilon_t, whose MA characteristic root sits on the unit circle (|z| = 1) and inflates noise variance."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is the Perron phenomenon regarding ADF tests and structural breaks?",
+      "options": [
+        { "id": "a", "text": "An un-modeled structural break in mean or trend causes standard ADF tests to lose power and falsely fail to reject a unit root" },
+        { "id": "b", "text": "ADF tests automatically detect all structural breaks without extra parameters" },
+        { "id": "c", "text": "Structural breaks always make the series invertible" },
+        { "id": "d", "text": "Perron proved that seasonal differencing removes all outliers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Standard ADF mistakes a regime shift in a stationary series for a persistent unit root; the Zivot-Andrews test allows an endogenous break."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How do you programmatically decide between additive and multiplicative decomposition across thousands of series without visual inspection?",
+      "options": [
+        { "id": "a", "text": "Check positivity, then compute Spearman correlation between per-cycle median level and per-cycle IQR (or compare ETS(A,A,A) vs ETS(M,A,M) BIC)" },
+        { "id": "b", "text": "Always use multiplicative decomposition regardless of sign" },
+        { "id": "c", "text": "Pick additive if N > 1000 and multiplicative otherwise" },
+        { "id": "d", "text": "Use the mean of the first 10 observations" }
+      ],
+      "answer": ["a"],
+      "explanation": "Testing whether per-cycle dispersion (IQR) scales monotonically with per-cycle level (median) via Spearman correlation—after verifying Y_t > 0—automates the choice."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "A trend-stationary process Y_t = alpha + beta*t + epsilon_t should be made stationary by regressing out the deterministic time trend rather than taking first differences.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Detrending removes alpha + beta*t cleanly leaving epsilon_t; differencing instead would introduce an artificial MA(1) unit root."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why does a centered moving average of length m fail at the live serving edge?",
+      "options": [
+        { "id": "a", "text": "It requires floor(m/2) future observations that are unavailable at inference time, while a backward causal average introduces phase lag" },
+        { "id": "b", "text": "Moving averages cannot be computed on floating-point numbers" },
+        { "id": "c", "text": "Centered moving averages always produce negative trend estimates" },
+        { "id": "d", "text": "They require exponential memory in the series length" }
+      ],
+      "answer": ["a"],
+      "explanation": "Centered filters look ahead floor(m/2) steps; causal backward filters avoid lookahead leakage at the cost of (m-1)/2 phase lag."
+    }
+  ]
+}

@@ -1,0 +1,215 @@
+{
+  "title": "Matrix factorization: SVD, regularized ALS, and implicit feedback",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/08-recommender-systems-and-ranking/03-matrix-factorization-svd-and-als-implicit-feedback/README.md",
+  "description": "Regularized Bias-MF, Alternating Least Squares (ALS), Hu-Koren-Volinsky Implicit ALS (iALS), the O(k^3 + k^2 |R_u|) Gramian speedup, Cholesky numerical stability, and online folding-in.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What fundamental limitation of Item-kNN does Matrix Factorization (MF) overcome when interaction density drops below 0.05%?",
+      "options": [
+        { "id": "a", "text": "MF captures global transitive affinity in a shared low-rank latent space R^k even when users or items have zero direct co-occurrences" },
+        { "id": "b", "text": "MF requires zero interaction logs to score brand-new items" },
+        { "id": "c", "text": "MF eliminates the need for any regularization" },
+        { "id": "d", "text": "MF runs without dot products" }
+      ],
+      "answer": ["a"],
+      "explanation": "Projecting users and items into a shared k-dimensional subspace connects stylistically similar items even without direct co-occurrence overlap."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is naive full-matrix Singular Value Decomposition (SVD) invalid on explicit rating matrices?",
+      "options": [
+        { "id": "a", "text": "Imputing missing entries as 0 treats unobserved items as strong negative ratings, severely distorting predictions" },
+        { "id": "b", "text": "SVD cannot factorize rectangular matrices" },
+        { "id": "c", "text": "SVD only works on implicit binary clicks" },
+        { "id": "d", "text": "SVD requires k > min(M, N)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Standard SVD requires a dense matrix; filling >99% missing ratings with 0 biases the model toward predicting zeros."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In Koren's Regularized Bias-MF prediction r_hat_{ui} = mu + b_u + b_i + u_u^T v_i, what do b_u and b_i capture?",
+      "options": [
+        { "id": "a", "text": "User rating-scale bias and item intrinsic quality baseline independent of latent factor interactions" },
+        { "id": "b", "text": "Propensity scores and clickbait penalties" },
+        { "id": "c", "text": "Cosine norms of the embedding vectors" },
+        { "id": "d", "text": "Time-decay half-lives" }
+      ],
+      "answer": ["a"],
+      "explanation": "b_u captures whether user u rates generously or strictly relative to global mean mu, while b_i captures whether item i is generally well-liked."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why does Alternating Least Squares (ALS) alternate between fixing V and fixing U?",
+      "options": [
+        { "id": "a", "text": "Joint optimization over (U, V) is non-convex, but holding one matrix fixed makes the objective strictly convex quadratic in the other, yielding closed-form updates" },
+        { "id": "b", "text": "Because U and V cannot fit in memory at the same time" },
+        { "id": "c", "text": "To make the loss function non-differentiable" },
+        { "id": "d", "text": "Because Cholesky decomposition only works on odd epochs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Fixing V decouples the objective into independent convex ridge-regression problems for each user u_u, solvable in closed form and embarrassingly parallel across workers."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In Hu-Koren-Volinsky Implicit ALS (iALS), how is an unobserved interaction (r_{ui} = 0) represented?",
+      "options": [
+        { "id": "a", "text": "Preference p_{ui} = 0 with minimal baseline confidence c_{ui} = 1" },
+        { "id": "b", "text": "Excluded from the loss sum completely" },
+        { "id": "c", "text": "Preference p_{ui} = -1 with confidence c_{ui} = alpha" },
+        { "id": "d", "text": "Preference p_{ui} = 1 with confidence c_{ui} = 0" }
+      ],
+      "answer": ["a"],
+      "explanation": "Unobserved entries are retained as p_{ui} = 0 with low confidence c_{ui} = 1, while observed entries get p_{ui} = 1 with high confidence c_{ui} = 1 + alpha * r_{ui}."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How does the iALS Gramian trick reduce per-user update complexity from O(N k^2) to O(k^2 |R_u| + k^3)?",
+      "options": [
+        { "id": "a", "text": "By decomposing C^u = I_N + (C^u - I_N), precomputing Gamma_V = V^T V once per epoch, and adding rank-1 updates only over observed items R_u" },
+        { "id": "b", "text": "By randomly sampling 10 negative items per user" },
+        { "id": "c", "text": "By dropping the regularization term lambda * I_k" },
+        { "id": "d", "text": "By setting k = 1" }
+      ],
+      "answer": ["a"],
+      "explanation": "(C^u - I_N) is non-zero only on the sparse observed set R_u, turning an O(N) sum into a precomputed global Gramian Gamma_V plus |R_u| rank-1 outer products."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the total epoch complexity of iALS across all M users and N items with |Omega| observed interactions?",
+      "options": [
+        { "id": "a", "text": "O(M N k^2)" },
+        { "id": "b", "text": "O(k^2 |Omega| + (M + N) k^3)" },
+        { "id": "c", "text": "O(M^2 + N^2)" },
+        { "id": "d", "text": "O(k log N)" }
+      ],
+      "answer": ["b"],
+      "explanation": "The Gramian trick makes iALS linear in the number of observed interactions |Omega|, enabling scaling to hundreds of millions of events."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why is Cholesky decomposition (A = L L^T) preferred over explicit matrix inversion (np.linalg.inv) when solving A_u u_u = b_u?",
+      "options": [
+        { "id": "a", "text": "A_u is symmetric positive-definite, so Cholesky is 2-3x faster (~k^3 / 3) and far more numerically stable" },
+        { "id": "b", "text": "Cholesky works on non-square matrices" },
+        { "id": "c", "text": "np.linalg.inv only supports integer arrays" },
+        { "id": "d", "text": "Cholesky automatically tunes alpha" }
+      ],
+      "answer": ["a"],
+      "explanation": "Solving L y = b and L^T x = y avoids explicit inversion errors and exploits symmetry."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What happens if confidence scaling alpha in c_{ui} = 1 + alpha * r_{ui} is set close to 0?",
+      "options": [
+        { "id": "a", "text": "Negative collapse: observed positives carry ~1 weight just like millions of p_{ui} = 0 zeros, shrinking all factors toward zero" },
+        { "id": "b", "text": "Extreme overfitting to high-frequency clicks" },
+        { "id": "c", "text": "Cholesky decomposition fails with LinAlgError" },
+        { "id": "d", "text": "The model turns into Item-kNN" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without sufficient confidence separation between observed positives and unobserved zeros, the massive volume of zeros dominates the loss."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How do you prevent a user looping a lo-fi study playlist 500 times from distorting their entire iALS latent vector?",
+      "options": [
+        { "id": "a", "text": "Use sub-linear logarithmic confidence compression: c_{ui} = 1 + alpha * ln(1 + r_{ui} / epsilon)" },
+        { "id": "b", "text": "Increase alpha to 10,000" },
+        { "id": "c", "text": "Set lambda = 0" },
+        { "id": "d", "text": "Delete the user from the platform" }
+      ],
+      "answer": ["a"],
+      "explanation": "Logarithmic compression preserves monotonic preference ordering while bounding the influence of extreme repeat counts."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the news publishing post-mortem, what caused NaN corruption across 12% of exported item factor rows?",
+      "options": [
+        { "id": "a", "text": "Reducing regularization lambda to 0.0 on newly published stubs with 0 interactions produced rank-deficient A_i matrices whose inversion yielded Inf -> NaN" },
+        { "id": "b", "text": "The Spark cluster ran out of disk space" },
+        { "id": "c", "text": "Too many users clicked breaking news" },
+        { "id": "d", "text": "Cholesky jitter was too large" }
+      ],
+      "answer": ["a"],
+      "explanation": "With |R_i| = 0 and lambda = 0, A_i was singular, causing np.linalg.inv to emit Inf that propagated to NaN in dot products."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "In iALS, ALS is generally preferred over SGD for implicit feedback because ALS evaluates all M * N unobserved pairs in closed form without negative sampling variance and parallelizes across workers with zero lock contention.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Once Gamma_V and V are broadcast, each user update is completely independent, avoiding SGD's negative sampling variance and shared-table contention."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How does 'Online Factor Folding-In' update a user's iALS embedding in < 1 ms between nightly batch training runs?",
+      "options": [
+        { "id": "a", "text": "Hold batch item matrix V and Gamma_V fixed, and solve the single k x k Cholesky system for u_u^{realtime} over recent clicks" },
+        { "id": "b", "text": "Retrain the entire M x N matrix from scratch on every click" },
+        { "id": "c", "text": "Average the raw item IDs" },
+        { "id": "d", "text": "Run 15 epochs of SGD on all users" }
+      ],
+      "answer": ["a"],
+      "explanation": "Solving one k x k linear system (k <= 64) for a single user takes < 1 ms on CPU and immediately reflects new session clicks in ANN queries."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What pre-export validation check should always guard an offline ALS training pipeline before publishing embeddings to an ANN store?",
+      "options": [
+        { "id": "a", "text": "Verify that neither U nor V contains any NaN or Inf values, and enforce a minimum regularization floor lambda_min >= 1e-3" },
+        { "id": "b", "text": "Verify that all embeddings are strictly negative" },
+        { "id": "c", "text": "Verify that U and V are sparse matrices" },
+        { "id": "d", "text": "Verify that alpha == 0" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pre-flight NaN/Inf assertions abort corrupted releases before they poison the live ANN index."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "When projecting new items via single-step folding-in during catalog expansion, why should projected vectors be constrained or normalized?",
+      "options": [
+        { "id": "a", "text": "To prevent unbounded norm inflation and coordinate drift relative to batch-trained user factors" },
+        { "id": "b", "text": "To make all new items identical" },
+        { "id": "c", "text": "To reduce k from 64 to 2" },
+        { "id": "d", "text": "Because Cholesky cannot return unit vectors" }
+      ],
+      "answer": ["a"],
+      "explanation": "Constraining norms prevents vector drift when projecting against a static Gramian between full alternating passes."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "For high-intent actions like full video completions or e-commerce purchases, how is iALS confidence alpha typically tuned compared to noisy page views?",
+      "options": [
+        { "id": "a", "text": "Higher alpha (e.g., 40-100) for high-intent signals, lower alpha (e.g., 10-20) for noisy impressions/views" },
+        { "id": "b", "text": "Lower alpha for purchases and higher alpha for accidental hovers" },
+        { "id": "c", "text": "alpha = 0 for purchases" },
+        { "id": "d", "text": "alpha is always fixed to 1.0" }
+      ],
+      "answer": ["a"],
+      "explanation": "Stronger behavioral signals warrant higher confidence weights relative to unobserved baseline c_{ui} = 1."
+    }
+  ]
+}

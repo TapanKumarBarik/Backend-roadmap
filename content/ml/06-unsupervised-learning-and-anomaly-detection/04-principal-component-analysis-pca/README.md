@@ -1,11 +1,34 @@
 # Module 04: Principal Component Analysis (PCA) & Kernel PCA
 
+<!-- hero: hld -->
+**Track 06: Unsupervised Learning & Anomaly Detection · Lesson 5 of 10** · Prerequisites: Eigenvalues, Eigenvectors & SVD (`ml/02-math-for-machine-learning/02`), Matrix Gradients (`ml/02-math-for-machine-learning/04`)
+
+> [!sixty]
+> 1. **PCA has a dual equivalence: maximum projected variance equals minimum squared reconstruction error.** Both objectives yield the exact same orthogonal eigenvectors of the sample covariance matrix $\Sigma = \frac{1}{N}X^T X$.
+> 2. **Always compute PCA via thin SVD ($X = U \mathbf{S} V^T$), never explicit $X^T X$ eigendecomposition.** Forming $X^T X$ squares the condition number ($\kappa(X^T X) = \kappa(X)^2$), triggering catastrophic precision loss in collinear industrial data.
+> 3. **By the Eckart-Young-Mirsky Theorem, truncated SVD is the optimal rank-$k$ linear approximation.** No rank-$k$ linear projection achieves lower Frobenius or Spectral reconstruction error than $X_k = U_k \mathbf{S}_k V_k^T$.
+> 4. **Standardize features before PCA unless units are strictly commensurate.** Unstandardized high-variance columns dominate principal directions regardless of predictive utility.
+> 5. **Kernel PCA handles non-linear manifolds via implicit Gram matrix double-centering.** Applying $\tilde{K} = K - \mathbf{1}_N K - K \mathbf{1}_N + \mathbf{1}_N K \mathbf{1}_N$ computes centered projections in infinite-dimensional RKHS without materializing $\Phi(x)$.
+
 > **Prerequisites:** [Track 02: Math for Machine Learning - Eigenvalues, Eigenvectors, and SVD](../../02-math-for-machine-learning/02-eigenvalues-eigenvectors-and-svd/README.md), [Track 02: Matrix Gradients & Rayleigh Quotients](../../02-math-for-machine-learning/04-gradients-jacobians-and-hessians/README.md), and [Track 06 Overview](../README.md).  
 > **Estimated Reading Time:** 45 minutes  
 > **Target Audience:** Principal ML Engineers, Quantitative Researchers, Signal Processing Specialists, and High-Performance ML Infrastructure Practitioners building low-latency feature reduction, vector compression, and manifold learning systems.
 
 > [!TIP]
 > **The Dual Duality of PCA:** Principal Component Analysis is uniquely defined by two dual mathematical formulations that yield the exact same linear subspace: **maximizing projected variance** and **minimizing squared reconstruction error**. Computing PCA via Singular Value Decomposition (SVD) rather than sample covariance eigendecomposition prevents numerical precision loss, avoiding the squaring of the matrix condition number ($\kappa(X^T X) = \kappa(X)^2$).
+
+## Roadmap
+
+Before running density clustering, anomaly detection, or low-latency retrieval on high-dimensional vectors, you need a numerically stable, reversible linear compression engine—and Kernel PCA when linear hyperplanes fail.
+
+After this lecture you will be able to:
+- Derive PCA from both maximum variance ($\Sigma u = \lambda u$) and minimum Frobenius reconstruction error (Eckart-Young-Mirsky).
+- Explain why thin SVD ($X = U \mathbf{S} V^T$) avoids squaring $\kappa(X)$ and catastrophic cancellation compared to $X^T X$.
+- Select $k$ using Cumulative Explained Variance Ratio, Kaiser-Guttman ($\lambda_j > 1$), and Scree diagnostics.
+- Implement Kernel PCA with implicit Gram double-centering $\tilde{K} = K - \mathbf{1}_N K - K \mathbf{1}_N + \mathbf{1}_N K \mathbf{1}_N$ and eigenvector normalization $\|\alpha^{(k)}\|_2 = 1/\sqrt{\tilde{\lambda}_k}$.
+
+> [!key]
+> Never form $X^T X$ explicitly in production PCA: center $X$, run thin SVD directly, standardize features first, and verify that discarded low-variance components do not carry rare supervised signal.
 
 ---
 
@@ -303,6 +326,12 @@ When we explicitly compute the product $X^T X$:
 $$\kappa(X^T X) = (\kappa(X))^2$$
 
 If the data matrix $X$ has condition number $\kappa(X) = 10^8$ (a common occurrence in collinear industrial datasets with redundant sensors):
+
+> [!model]
+> Think of PCA as **rotating a camera around a 3D cloud of points to find the flat 2D shadow with the widest spread**: maximum variance and minimum shadow-projection error are two sides of the exact same camera angle—and thin SVD finds that angle directly without squaring the lens distortion ($\kappa(X)^2$).
+
+> [!pitfall]
+> **Running PCA on unstandardized features or computing `eig(X.T @ X)` on collinear matrices.** Unscaled features let large-unit columns hijack the first principal axis, while forming $X^T X$ when $\kappa(X) = 10^8$ pushes $\kappa(X^T X) = 10^{16}$ past float64 machine precision ($\sim 2.2 \times 10^{-16}$), turning small eigenvalues into numerical noise.
 - In SVD, the solver works directly with $\kappa(X) = 10^8$. In IEEE-754 double precision ($\approx 16$ decimal digits of precision), 8 digits of precision remain available.
 - In covariance eigendecomposition, $\kappa(X^T X) = (10^8)^2 = 10^{16}$. The matrix condition number reaches the limit of machine precision ($\epsilon_{mach} \approx 2.2 \times 10^{-16}$). The matrix becomes numerically indistinguishable from a singular matrix, causing eigenvalue solvers to produce corrupted vectors or false zero eigenvalues.
 
@@ -1022,6 +1051,78 @@ This proves that PCA is not merely a heuristic; it is the unique, mathematically
 3. **Variance Scale Sensitivity:** PCA is sensitive to coordinate feature scaling. Unstandardized high-variance features dominate the principal directions regardless of predictive utility. Features must be $z$-score normalized prior to PCA.
 4. **Non-Linear Extensions:** Kernel PCA maps data into a reproducing kernel Hilbert space using Mercer kernels ($k(x, y)$), resolving non-linear manifold structures through implicit double-centering of the Gram matrix: $\tilde{K} = K - \mathbf{1}_N K - K \mathbf{1}_N + \mathbf{1}_N K \mathbf{1}_N$.
 5. **Optimal Low-Rank Approximation:** By the Eckart-Young-Mirsky theorem, truncated SVD projection minimizes both Frobenius and spectral matrix approximation errors among all possible rank-$k$ linear transformations.
+
+---
+
+> [!cheatsheet] PCA & Kernel PCA — Master Cheat Sheet
+> ### 1. Core Equations & Identities
+> - **Thin SVD Equivalence:** $X = U \mathbf{S} V^T \implies \Sigma = V \frac{\mathbf{S}^2}{N} V^T$, $\lambda_j = s_j^2 / N$, $Z = U \mathbf{S}$.
+> - **Explained Variance Ratio:** $\text{EVR}_j = s_j^2 / \sum_{m=1}^d s_m^2$.
+> - **Kernel PCA Double-Centering:** $\tilde{K} = K - \mathbf{1}_N K - K \mathbf{1}_N + \mathbf{1}_N K \mathbf{1}_N$, with $\|\alpha^{(k)}\|_2 = 1/\sqrt{\tilde{\lambda}_k}$.
+>
+> ### 2. Production PCA Checklist
+> - [ ] Standardize features with `StandardScaler` before centering/SVD unless units are identical
+> - [ ] Use thin SVD directly on centered $X$ (never form $X^T X$) to preserve $\kappa(X)$
+> - [ ] Choose $k$ via cumulative EVR ($\ge 0.95$), Kaiser-Guttman ($\lambda_j > 1$), or Scree elbow
+> - [ ] Verify downstream supervised performance before dropping low-variance components (fraud/rare signals may live in small PCs)
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why is computing PCA via thin SVD of $X$ numerically superior to eigendecomposition of $X^T X$?**  
+> Forming $X^T X$ squares the matrix condition number ($\kappa(X^T X) = \kappa(X)^2$) and introduces catastrophic cancellation in dot products. If $\kappa(X) = 10^8$, $\kappa(X^T X) = 10^{16}$ exceeds float64 precision ($\epsilon_{mach} \approx 2.2 \times 10^{-16}$), corrupting small eigenvalues and eigenvectors. Thin SVD ($X = U \mathbf{S} V^T$) operates directly on $X$ via orthogonal Householder reflections, keeping $\kappa(X)$ intact.
+
+> [!interview]
+> **How do you center data in Kernel PCA when the RKHS feature map $\Phi(x)$ is infinite-dimensional?**  
+> You cannot materialize $\Phi(x)$ or its mean, so you implicitly double-center the $N \times N$ Gram matrix $K_{ij} = k(x_i, x_j)$ via $\tilde{K} = K - \mathbf{1}_N K - K \mathbf{1}_N + \mathbf{1}_N K \mathbf{1}_N$ (where $\mathbf{1}_N = \frac{1}{N}\mathbf{J}_N$), then solve $\tilde{K}\alpha = \lambda N \alpha$ and normalize $\|\alpha^{(k)}\|_2 = 1/\sqrt{\tilde{\lambda}_k}$.
+
+> [!interview]
+> **Can dropping the bottom 5% of PCA variance hurt a downstream fraud or anomaly classifier?**  
+> Yes. PCA is unsupervised and ranks directions by total input variance, not label correlation. If rare fraud signals or subtle sensor faults exhibit small variance compared to dominant normal operating modes, pruning the bottom 5% variance discards the exact signal the downstream model needs.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question PCA & Kernel PCA Quiz](/practice/quiz/ml-ul-pca/).
+
+<details>
+<summary><strong>1. In thin SVD $X = U \mathbf{S} V^T$ of centered matrix $X \in \mathbb{R}^{N \times d}$, how do eigenvalues $\lambda_j$ of $\Sigma = \frac{1}{N}X^T X$ relate to singular values $s_j$?</strong></summary>
+
+$\lambda_j = \frac{s_j^2}{N}$, and the right-singular vectors $V$ are the eigenvectors of $\Sigma$.
+</details>
+
+<details>
+<summary><strong>2. How do you compute the projected coordinates $Z = X V$ directly from thin SVD without multiplying by $V$?</strong></summary>
+
+$Z = X V = (U \mathbf{S} V^T) V = U \mathbf{S}$ because $V^T V = \mathbf{I}_d$.
+</details>
+
+<details>
+<summary><strong>3. What does the Kaiser-Guttman rule state for standardized PCA?</strong></summary>
+
+When PCA is run on a correlation matrix (standardized features, total variance $= d$), retain only components with eigenvalue $\lambda_j > 1.0$ (explaining more variance than a single original feature).
+</details>
+
+<details>
+<summary><strong>4. What does the Eckart-Young-Mirsky Theorem guarantee about truncated SVD $X_k = U_k \mathbf{S}_k V_k^T$?</strong></summary>
+
+$X_k$ is the globally optimal rank-$k$ matrix approximation of $X$ under both the Frobenius norm $\|\cdot\|_F$ and the Spectral 2-norm $\|\cdot\|_2$.
+</details>
+
+<details>
+<summary><strong>5. In Kernel PCA, what is the required normalization for the $k$-th dual eigenvector $\alpha^{(k)}$ of $\tilde{K}$?</strong></summary>
+
+$\|\alpha^{(k)}\|_2 = \frac{1}{\sqrt{\tilde{\lambda}_k}}$ so that the corresponding RKHS eigenvector $v_k$ has unit norm ($\langle v_k, v_k \rangle = 1$).
+</details>
+
+<details>
+<summary><strong>6. What is the main computational bottleneck of Kernel PCA as $N$ grows to 100,000+?</strong></summary>
+
+Materializing and eigendecomposing the $N \times N$ Gram matrix $\tilde{K}$ requires $\mathcal{O}(N^2)$ memory and $\mathcal{O}(N^3)$ time.
+</details>
 
 ---
 

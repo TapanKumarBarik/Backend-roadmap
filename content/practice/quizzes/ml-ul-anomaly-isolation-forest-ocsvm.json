@@ -1,0 +1,213 @@
+{
+  "title": "Anomaly detection: Isolation Forest and One-Class SVM",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/06-unsupervised-learning-and-anomaly-detection/06-anomaly-detection-isolation-forest-and-one-class-svm/README.md",
+  "description": "Isolation Tree mechanics, BST path-length normalization c(n), anomaly score s(x, n), swamping vs masking with psi=256 subsampling, One-Class SVM primal/dual QP, and latency SLAs.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What two universal properties of anomalies does Isolation Forest exploit?",
+      "options": [
+        { "id": "a", "text": "Anomalies are few in number and structurally different in feature space, so random partitions isolate them near the root" },
+        { "id": "b", "text": "Anomalies always have the largest L2 norm from the origin" },
+        { "id": "c", "text": "Anomalies always follow a multivariate Gaussian distribution" },
+        { "id": "d", "text": "Anomalies always form dense clusters of size >= 256" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because anomalies are few and different, random axis-aligned cuts isolate them in far fewer splits than nominal points inside dense clusters."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In Isolation Forest, what does the normalization factor c(n) represent?",
+      "options": [
+        { "id": "a", "text": "The average path length of an unsuccessful search in a Binary Search Tree (BST) of n nodes" },
+        { "id": "b", "text": "The covariance determinant of the n-point subsample" },
+        { "id": "c", "text": "The maximum Euclidean distance in the subsample" },
+        { "id": "d", "text": "The RBF kernel bandwidth gamma" }
+      ],
+      "answer": ["a"],
+      "explanation": "An iTree has the exact structure of a random BST, so c(n) = 2 H_{n-1} - 2(n-1)/n normalizes observed path lengths."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In the anomaly score s(x, n) = 2^(-E(h(x)) / c(n)), what does s(x, n) -> 1.0 indicate?",
+      "options": [
+        { "id": "a", "text": "E(h(x)) -> 0: a definite anomaly isolated in very few splits near the root" },
+        { "id": "b", "text": "E(h(x)) -> c(n): an indeterminate population average point" },
+        { "id": "c", "text": "E(h(x)) -> n - 1: a deep structural inlier" },
+        { "id": "d", "text": "The tree failed to split any feature" }
+      ],
+      "answer": ["a"],
+      "explanation": "When E(h(x)) is very small relative to c(n), 2^(-E(h(x))/c(n)) approaches 2^0 = 1.0, signaling a high-confidence anomaly."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does an Isolation Forest score s(x, n) ≈ 0.5 indicate?",
+      "options": [
+        { "id": "a", "text": "The point's expected path length E(h(x)) equals c(n) (indeterminate / nominal background)" },
+        { "id": "b", "text": "The point is guaranteed to be a coordinated fraud ring" },
+        { "id": "c", "text": "The point was isolated at depth 0" },
+        { "id": "d", "text": "The subsample size psi was too small" }
+      ],
+      "answer": ["a"],
+      "explanation": "When E(h(x)) = c(n), s(x, n) = 2^(-1) = 0.5."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "If an iTree reaches its maximum depth limit h_max while a leaf still contains m > 1 points, how is h(x) adjusted?",
+      "options": [
+        { "id": "a", "text": "h(x) = e + c(m), adding the average BST remainder path length for m points" },
+        { "id": "b", "text": "h(x) is set to 0" },
+        { "id": "c", "text": "h(x) is multiplied by m" },
+        { "id": "d", "text": "Those m points are discarded from scoring" }
+      ],
+      "answer": ["a"],
+      "explanation": "Adding c(m) estimates the remaining splits that would have been needed to isolate the m points in the unbuilt subtree."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the standard subsample size psi and corresponding maximum tree height h_max = ceil(log2(psi)) in Isolation Forest?",
+      "options": [
+        { "id": "a", "text": "psi = 256, h_max = 8" },
+        { "id": "b", "text": "psi = N, h_max = N - 1" },
+        { "id": "c", "text": "psi = 16, h_max = 256" },
+        { "id": "d", "text": "psi = 10,000, h_max = 100" }
+      ],
+      "answer": ["a"],
+      "explanation": "Liu et al. showed psi = 256 (so h_max = ceil(log2(256)) = 8) is optimal for isolating anomalies without swamping or masking."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How does subsampling (psi = 256) solve the 'masking' failure mode in Isolation Forest?",
+      "options": [
+        { "id": "a", "text": "In a small subsample, coordinated anomalies rarely land together in large numbers, so they cannot form a dense cluster that hides them" },
+        { "id": "b", "text": "Subsampling computes the inverse covariance matrix" },
+        { "id": "c", "text": "Subsampling forces all trees to split on the same feature" },
+        { "id": "d", "text": "Subsampling increases tree depth to N" }
+      ],
+      "answer": ["a"],
+      "explanation": "When trained on N=1,000,000, a fraud ring forms its own dense cluster (masking); subsampling psi=256 breaks up the ring so sampled fraud points isolate in 1-2 cuts."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "Isolation Forest is completely invariant to monotonic feature scaling (such as multiplying a column by 1,000).",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Each iTree split chooses a feature uniformly and a split threshold uniformly between min and max of that feature, making it invariant to monotonic scaling."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the training time complexity of Isolation Forest with T trees and subsample size psi?",
+      "options": [
+        { "id": "a", "text": "O(T * psi * log psi) — completely independent of total dataset size N" },
+        { "id": "b", "text": "O(N^2 * D)" },
+        { "id": "c", "text": "O(N^3)" },
+        { "id": "d", "text": "O(T * N^2)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because each of the T trees is built on a fixed subsample of size psi (typically 256), training cost does not grow with N."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How does Extended Isolation Forest (EIF) eliminate axis-aligned 'ghost' slicing artifacts?",
+      "options": [
+        { "id": "a", "text": "By splitting with random oblique hyperplanes (x - p) . n < 0 where n ~ N(0, I)" },
+        { "id": "b", "text": "By increasing psi to N" },
+        { "id": "c", "text": "By replacing trees with One-Class SVM" },
+        { "id": "d", "text": "By sorting all features lexicographically" }
+      ],
+      "answer": ["a"],
+      "explanation": "Random normal vectors n orient hyperplanes at arbitrary continuous angles, removing rectangular axis-aligned bias regions."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In One-Class SVM, what geometric problem is solved in the Reproducing Kernel Hilbert Space (RKHS)?",
+      "options": [
+        { "id": "a", "text": "Finding a maximum-margin hyperplane <w, Phi(x)> = rho that separates nominal training data from the RKHS origin" },
+        { "id": "b", "text": "Minimizing Within-Cluster Sum of Squares across K centroids" },
+        { "id": "c", "text": "Computing the minimum spanning tree over mutual reachability distances" },
+        { "id": "d", "text": "Minimizing KL divergence between Gaussian and Student-t kernels" }
+      ],
+      "answer": ["a"],
+      "explanation": "Schölkopf's OC-SVM maps nominal data via Phi(x) and maximizes the margin rho / ||w|| separating the data from the origin."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What two bounds does the One-Class SVM hyperparameter nu in (0, 1] simultaneously enforce?",
+      "options": [
+        { "id": "a", "text": "Upper bound on the fraction of training outliers (margin errors) and lower bound on the fraction of support vectors" },
+        { "id": "b", "text": "Upper bound on tree depth and lower bound on subsample size" },
+        { "id": "c", "text": "Upper bound on dimensionality D and lower bound on N" },
+        { "id": "d", "text": "Exact number of clusters K" }
+      ],
+      "answer": ["a"],
+      "explanation": "From dual constraints 0 <= alpha_i <= 1/(nu*N) and sum alpha_i = 1, nu upper-bounds training outliers and lower-bounds support vectors."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "One-Class SVM with an RBF kernel is invariant to unscaled features.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "The RBF kernel exp(-gamma ||x - y||^2) depends directly on squared Euclidean distance, making strict feature standardization mandatory."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is the scoring time complexity per query instance for Isolation Forest vs. One-Class SVM?",
+      "options": [
+        { "id": "a", "text": "iForest: O(T * log psi); OC-SVM: O(N_SV * D)" },
+        { "id": "b", "text": "iForest: O(N^2); OC-SVM: O(1)" },
+        { "id": "c", "text": "Both are O(D)" },
+        { "id": "d", "text": "iForest: O(N_SV * D); OC-SVM: O(T * log psi)" }
+      ],
+      "answer": ["a"],
+      "explanation": "iForest traverses T trees of depth <= log2(psi), while OC-SVM evaluates the RBF kernel against all N_SV support vectors in D dimensions."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "For an API handling 50,000 requests/sec with a P99 latency SLA of 10ms, why is One-Class SVM (N_SV = 5,000, D = 30) architecturally infeasible?",
+      "options": [
+        { "id": "a", "text": "Each request requires 150,000 MACs and 5,000 exp() calls (~2.5-5ms), demanding ~150 dedicated CPU cores and risking SLA breaches" },
+        { "id": "b", "text": "OC-SVM cannot output continuous anomaly scores" },
+        { "id": "c", "text": "OC-SVM only runs in offline batch Spark jobs" },
+        { "id": "d", "text": "OC-SVM requires N > 10,000,000 to converge" }
+      ],
+      "answer": ["a"],
+      "explanation": "Evaluating 5,000 RBF kernels per request at 50K RPS is orders of magnitude slower than compiled Isolation Forest (< 15 microseconds)."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is 'swamping' in anomaly detection?",
+      "options": [
+        { "id": "a", "text": "Misclassifying normal points as anomalies because they sit near sparse boundaries or overlapping dense clusters" },
+        { "id": "b", "text": "Misclassifying dense anomaly clusters as normal points" },
+        { "id": "c", "text": "Running out of RAM while building an N x N Gram matrix" },
+        { "id": "d", "text": "Selecting nu > 1 in One-Class SVM" }
+      ],
+      "answer": ["a"],
+      "explanation": "Swamping is false-positive isolation of normal points; masking is false-negative hiding of anomalies inside dense anomaly clusters."
+    }
+  ]
+}

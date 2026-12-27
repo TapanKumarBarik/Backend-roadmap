@@ -1,11 +1,33 @@
 # Module 08: Hyperparameter Tuning: Grid, Random, and Bayesian Search with Optuna
 
-> **Prerequisites:** [Track 04, Module 07: LightGBM and CatBoost: Histogram Splits and Ordered Categoricals](../07-lightgbm-and-catboost-categoricals-and-speed/README.md)  
+<!-- hero: hld -->
+**Track 04: Decision Trees & Gradient Boosting · Lesson 9 of 11** · Prerequisites: [Module 07: LightGBM and CatBoost: Histogram Splits and Ordered Categoricals](../07-lightgbm-and-catboost-categoricals-and-speed/README.md)
+
+> [!sixty]
+> 1. **Grid search dies exponentially in high dimensions.** An 8-parameter grid with 5 values per axis requires $5^8 = 390{,}625$ runs, wasting compute on unimportant dimensions while under-sampling critical ones.
+> 2. **Random search beats grid search under low effective dimensionality.** Per Bergstra & Bengio (2012), when only a few hyperparameters dominate performance, $N$ random draws test $N$ distinct values per axis instead of $N^{1/d}$.
+> 3. **Optuna's TPE models $P(x \mid y)$ instead of $P(y \mid x)$.** Splitting completed trials into good ($\ell(x)$) and bad ($g(x)$) densities and maximizing Expected Improvement $\propto \ell(x)/g(x)$ handles conditional and log-scale GBDT spaces natively.
+> 4. **ASHA / MedianPruner abort losing trials early.** Pruning poor hyperparameter configurations after early boosting rounds or folds cuts tuning compute by $5\times$–$10\times$ without hurting top-trial discovery.
+> 5. **Leakage inside the CV loop invalidates every trial.** Fitting scalers, imputers, or target encoders on the full dataset before cross-validation—or tuning directly on the test set—produces illusory metrics that collapse in production.
+
 > **Estimated Reading Time:** 45 minutes  
 > **Target Audience:** Senior ML Engineers, Quantitative Researchers, Production MLOps Architects, and Backend Engineers designing robust automated model training and hyperparameter search pipelines.
->
+
 > [!TIP]
 > **The Golden Rule of Hyperparameter Optimization:** Never perform brute-force Cartesian grid search over high-dimensional tree ensemble spaces; leverage the Bergstra-Bengio low effective dimension theorem via Tree-structured Parzen Estimators (TPE) with aggressive early-stopping pruning (Hyperband or MedianPruner) inside a nested, leak-free cross-validation framework to maximize sample efficiency, conserve compute capital, and eliminate validation overfitting.
+
+## Roadmap
+
+Tuning an 8-parameter GBDT space with brute-force grid search can burn hundreds of thousands of dollars in cloud compute—and tuning without strict pipeline isolation leaks validation targets across folds.
+
+After this lecture you will be able to:
+- Prove why Random Search explores important hyperparameters exponentially more densely than Grid Search.
+- Explain how Optuna's Tree-structured Parzen Estimator (TPE) maximizes $\ell(x)/g(x)$ and why it scales better than Gaussian Processes.
+- Combine TPE with asynchronous pruning (`MedianPruner`, `HyperbandPruner`) and multi-objective Pareto optimization (AUC vs. latency).
+- Enforce leak-free `Pipeline` encapsulation and nested cross-validation so reported metrics hold in production.
+
+> [!key]
+> Pair Optuna's TPE sampler with early trial pruning inside a strict per-fold `Pipeline`—and hold out a final untouched test set or nested outer loop to catch validation overfitting.
 
 ---
 
@@ -74,6 +96,9 @@ The infrastructure was refactored with the following production constraints:
 ---
 
 ## 1. Architectural Mental Model: Search Paradigms Compared
+
+> [!model]
+> Think of Grid Search, Random Search, and TPE like **prospecting for gold in an 8-dimensional mountain range**: Grid Search walks a rigid rectangular fence and checks the same 5 elevations repeatedly; Random Search scatters probes across unique elevations; and TPE (Optuna) tracks where previous probes struck gold ($\ell(x)$) vs. barren rock ($g(x)$) while calling off underperforming drills halfway down (Pruning).
 
 To understand why traditional search strategies collapse in tree ensemble spaces, consider the fundamental trade-offs between Grid Search, Random Search, and Bayesian Optimization.
 
@@ -675,6 +700,9 @@ FINAL HELD-OUT PRODUCTION GENERALIZATION PERFORMANCE
 
 ## 5. Failure Modes, Edge Cases & Antipatterns
 
+> [!pitfall]
+> **Fitting preprocessors outside the CV loop or optimizing directly on the test set.** Pre-fitting target encoders, SMOTE, or scalers before cross-validation leaks fold information and inflates trial scores, while running hundreds of Optuna trials against a single holdout set overfits the validation split itself.
+
 ### Antipattern 1: Pre-Fitting Transformations Before the Search Loop (Data Leakage)
 
 ```python
@@ -847,6 +875,82 @@ def multi_objective(trial):
 
 The study computes the **Pareto Efficient Frontier**: the set of model configurations where no model can achieve lower latency without sacrificing ROC-AUC. The engineering team can then select the model on the Pareto frontier that satisfies the strict $8\text{ ms}$ SLA while maximizing discrimination.
 
+</details>
+
+---
+
+> [!cheatsheet] Hyperparameter Tuning & Optuna — Master Cheat Sheet
+> ### 1. Search Paradigms & Complexity
+> - **Grid Search:** $k^d$ evaluations; tests only $k$ distinct values per important axis.
+> - **Random Search:** $N$ evaluations; tests $N$ distinct values on every axis (exploits low effective dimensionality).
+> - **TPE (Optuna):** Models $\ell(x) = P(x \mid y < y^*)$ and $g(x) = P(x \mid y \ge y^*)$; maximizes $\ell(x)/g(x)$.
+>
+> ### 2. High-Leverage GBDT Search Space
+> - **Tree Complexity:** `max_depth` (3–10), `num_leaves` (LightGBM, $< 2^{\text{max\_depth}}$), `min_child_weight` (log-scale).
+> - **Optimization & Regularization:** `learning_rate` (log-scale $0.01$–$0.3$), `subsample` ($0.5$–$1.0$), `colsample_bytree` ($0.4$–$1.0$), `reg_alpha` / `reg_lambda` (log-scale).
+>
+> ### 3. Leak-Free Tuning Checklist
+> - [ ] Wrap all scalers, imputers, and encoders inside a per-fold `Pipeline`
+> - [ ] Use `log=True` for `learning_rate`, `reg_alpha`, `reg_lambda`, and `min_child_weight`
+> - [ ] Enable `MedianPruner` or `HyperbandPruner` + early stopping to kill bad trials early
+> - [ ] Evaluate final performance on an untouched outer test split (never the Optuna validation folds)
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why does Random Search consistently outperform Grid Search when tuning an 8-parameter GBDT model under a fixed budget of 64 trials?**  
+> In 8 dimensions, 64 grid trials only allow $64^{1/8} \approx 1.68$ (at most 2) distinct values per parameter—so if only 2 hyperparameters (`learning_rate` and `max_depth`) truly matter, Grid Search only tests 2 values of each. Random Search tests 64 distinct values along every single axis simultaneously, exploiting low effective dimensionality (Bergstra & Bengio, 2012).
+
+> [!interview]
+> **How does Optuna's Tree-structured Parzen Estimator (TPE) differ from Gaussian Process Bayesian Optimization?**  
+> Gaussian Processes model $P(y \mid x)$ directly, which scales cubically $O(n^3)$ in trial count and struggles with conditional/categorical parameters. TPE reverses Bayes' rule to model $P(x \mid y)$ via two kernel density estimators—$\ell(x)$ for top-performing trials and $g(x)$ for the rest—and proposes candidates maximizing $\ell(x)/g(x)$, scaling linearly and handling conditional tree spaces natively.
+
+> [!interview]
+> **How do you prevent validation overfitting and data leakage when running 500 Optuna trials?**  
+> First, fit all preprocessing (imputers, scalers, target encoders) strictly inside each CV training fold via `Pipeline` so no validation statistics leak into training. Second, use nested cross-validation (or a strictly locked final holdout test set never touched by Optuna) so the 500-trial selection bias is measured honestly out-of-sample.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Hyperparameter Tuning & Optuna Quiz](/practice/quiz/ml-dt-hyperparameter-tuning-optuna/).
+
+<details>
+<summary><strong>1. Why does a 5-point-per-axis Grid Search over 8 GBDT hyperparameters become intractable?</strong></summary>
+
+Cartesian growth requires $5^8 = 390{,}625$ full model trainings, wasting the vast majority of compute varying low-impact hyperparameters.
+</details>
+
+<details>
+<summary><strong>2. Under Bergstra & Bengio's (2012) theorem, why does Random Search explore important dimensions better than Grid Search?</strong></summary>
+
+With $N$ trials, Random Search projects $N$ unique values onto every axis, whereas Grid Search only projects $N^{1/d}$ distinct values onto each axis.
+</details>
+
+<details>
+<summary><strong>3. What ratio does Optuna's TPE sampler maximize when choosing the next hyperparameter candidate $x$?</strong></summary>
+
+It maximizes $\frac{\ell(x)}{g(x)}$, where $\ell(x)$ is the density of good trials ($y < y^*$) and $g(x)$ is the density of remaining trials ($y \ge y^*$), which is proportional to Expected Improvement.
+</details>
+
+<details>
+<summary><strong>4. Which GBDT hyperparameters should be sampled on a log scale (`log=True`) in Optuna?</strong></summary>
+
+Parameters spanning orders of magnitude such as `learning_rate`, `reg_alpha`, `reg_lambda`, and `min_child_weight`.
+</details>
+
+<details>
+<summary><strong>5. How does Optuna's `MedianPruner` save compute during multi-fold or iterative boosting runs?</strong></summary>
+
+It checks intermediate validation scores (e.g., at fold $k$ or boosting round $t$) and aborts a trial early if its score is worse than the median of previous trials at that same step.
+</details>
+
+<details>
+<summary><strong>6. What is the Pareto Efficient Frontier in multi-objective Optuna tuning?</strong></summary>
+
+The set of non-dominated trials (e.g., maximizing ROC-AUC while minimizing inference latency) where no objective can be improved without worsening another, allowing engineers to pick the best model within their SLA budget.
 </details>
 
 ---

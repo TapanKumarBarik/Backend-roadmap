@@ -1,11 +1,33 @@
 # Module 10: Capstone: End-to-End Customer Churn Prediction with XGBoost and SHAP
 
-> **Prerequisites:** [Track 04, Module 09: Model Interpretability: SHAP Values and Partial Dependence](../09-model-interpretability-shap-and-partial-dependence/README.md)  
+<!-- hero: hld -->
+**Track 04: Decision Trees & Gradient Boosting · Lesson 11 of 11** · Prerequisites: [Module 09: Model Interpretability: SHAP Values and Partial Dependence](../09-model-interpretability-shap-and-partial-dependence/README.md)
+
+> [!sixty]
+> 1. **Churn models are capital-allocation engines, not AUC contests.** Success is measured in Net Expected Dollar Retention Value, not offline ROC-AUC or default $\tau = 0.5$ accuracy.
+> 2. **Point-in-time feature windows prevent temporal leakage.** Aggregating behavioral signals strictly before an observation cutoff ($t_{\text{obs}}$) and predicting churn in a future horizon ($[t_{\text{obs}}, t_{\text{obs}} + H]$) avoids post-intent signals like cancellation tickets.
+> 3. **Probability calibration is mandatory before dollar-utility decisions.** Tree ensembles with shrinkage and regularization distort probabilities; Platt scaling or Isotonic Regression on a dedicated calibration fold aligns $\hat{p}$ with true empirical churn rates.
+> 4. **Optimal thresholds come from asymmetric cost-benefit math.** Sweeping $\tau \in (0, 1)$ against true-positive retention savings, false-positive discount costs, and false-negative LTV losses selects the profit-maximizing cutoff.
+> 5. **Actionable local SHAP turns scores into targeted CRM playbooks.** Exporting top mutable SHAP drivers tells Customer Success *why* an account is at risk and *what* intervention to trigger, while avoiding "Sleeping Dogs" uplift backfires.
+
 > **Estimated Reading Time:** 50 minutes  
 > **Target Audience:** Staff Machine Learning Engineers, Principal Data Scientists, Enterprise Backend Architects, and Retention Tech Leads deploying revenue-critical predictive systems.
 >
 > [!TIP]
 > **The Capstone Golden Rule of Churn Engineering:** An enterprise churn model is not a Kaggle competition where log-loss or ROC-AUC is the terminal objective; it is a financial capital allocation engine. You must engineer leak-free point-in-time features, tune regularized tree ensembles via Bayesian optimization, calibrate posterior probabilities via Platt scaling or isotonic regression, optimize decision thresholds against an asymmetric dollar utility matrix, and export actionable local SHAP drivers directly into CRM workflows.
+
+## Roadmap
+
+Most enterprise churn models fail in production—not because XGBoost underperforms, but because temporal leakage, uncalibrated probabilities, naive $0.5$ thresholds, and unexplainable alerts burn retention budgets without saving customers.
+
+After this lecture you will be able to:
+- Design a leak-free point-in-time temporal split and feature window for subscription churn prediction.
+- Build an end-to-end XGBoost + Optuna pipeline with out-of-fold Platt/Isotonic probability calibration (verified via Brier score).
+- Derive and optimize an asymmetric dollar utility threshold $\tau^*$ from customer LTV, save rate, and intervention cost.
+- Operationalize TreeSHAP attributions into actionable CRM playbooks while guarding against "Sleeping Dogs" interventions.
+
+> [!key]
+> Combining point-in-time XGBoost features, calibrated probabilities, dollar-utility thresholding, and actionable TreeSHAP drivers turns a black-box classifier into a measurable retention profit engine.
 
 ---
 
@@ -77,6 +99,9 @@ The ML engineering and customer success teams completely refactored the pipeline
 ---
 
 ## 1. Architectural Mental Model: End-to-End Churn Pipeline
+
+> [!model]
+> Think of an enterprise churn engine like **a hospital triage and resource-allocation desk**: point-in-time features ensure you diagnose from vital signs *before* the patient checks out, calibration ensures a "20% risk" badge truly means 1 in 5, the dollar-utility threshold decides who actually needs an expensive specialist, and TreeSHAP hands the doctor the exact chart of modifiable risk factors.
 
 The production churn engine consists of six interconnected subsystems:
 
@@ -637,6 +662,9 @@ PRODUCTION CRM RETENTION ACTION CARD (JSON WEBHOOK PAYLOAD)
 
 ## 4. Failure Modes, Edge Cases & Antipatterns
 
+> [!pitfall]
+> **Applying blanket discounts at $\tau = 0.5$ on uncalibrated probabilities or targeting "Sleeping Dogs."** Uncalibrated XGBoost scores distort expected dollar value, a $0.5$ cutoff ignores asymmetric LTV vs. discount costs, and offering retention discounts to accounts whose churn probability *increases* when contacted destroys margin.
+
 ### Antipattern 1: The "Sleeping Dogs" Trap in Retention Campaigns
 
 In causal inference and retention economics, customers are partitioned into four distinct behavioral quadrants:
@@ -821,6 +849,81 @@ Directly exposing raw SHAP values to Customer Success Managers creates operation
    - If `login_velocity_30d` drop ranks #1: Trigger an automated calendar invite from the designated CSM for an executive workflow review.
    - If only immutable features are elevated: Route account to finance for renewal risk monitoring without disturbing the customer.
 
+</details>
+
+---
+
+> [!cheatsheet] Capstone: Churn Prediction with XGBoost & SHAP — Master Cheat Sheet
+> ### 1. Leak-Free Temporal & Calibration Architecture
+> - **Point-in-Time Cutoff:** Compute features strictly from $[t_{\text{obs}} - W, t_{\text{obs}}]$; observe churn label in $(t_{\text{obs}}, t_{\text{obs}} + H]$.
+> - **Calibration:** Fit Platt Scaling (`sigmoid`) or Isotonic Regression on a held-out calibration fold (never the training fold); verify with Brier Score & ECE.
+>
+> ### 2. Asymmetric Dollar Utility Optimization
+> - **Expected Value Thresholding:** Intervene iff $\hat{p}_i \cdot (\text{SaveRate} \cdot \text{LTV}_i) > C_{\text{intervention}}$ (accounting for false-positive discount waste).
+> - **Sleeping Dogs:** Avoid intervening on segments where treatment uplift $\tau_{\text{uplift}}(x) < 0$.
+>
+> ### 3. Production Churn Deployment Checklist
+> - [ ] Audit every feature for post-intent temporal leakage (e.g., cancellation tickets, billing-pause flags)
+> - [ ] Calibrate probabilities before computing expected dollar value or ranking accounts
+> - [ ] Optimize $\tau^*$ directly on the business dollar-utility curve rather than F1 or $0.5$
+> - [ ] Separate mutable SHAP drivers (login drop, feature adoption) from immutable ones in CRM alerts
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why must you calibrate XGBoost probabilities before using an asymmetric dollar-utility threshold for churn retention?**  
+> Regularized GBDTs with shrinkage and `scale_pos_weight` often output uncalibrated probabilities whose ranking (ROC-AUC) is strong but whose absolute values $\hat{p}$ do not match true empirical frequencies. Because dollar-utility thresholding compares $\hat{p} \cdot \text{SaveRate} \cdot \text{LTV}$ directly against intervention cost $C$, miscalibrated probabilities misallocate retention spend.
+
+> [!interview]
+> **How do you detect and prevent temporal leakage in a subscription churn feature pipeline?**  
+> Enforce a strict observation timestamp $t_{\text{obs}}$: all aggregations (login velocity, support tickets, usage drops) must be computed strictly prior to $t_{\text{obs}}$, with a buffer gap before the churn label window $(t_{\text{obs}}, t_{\text{obs}} + H]$. Any feature with near-perfect univariate AUC or suspiciously dominant SHAP importance (like `cancel_page_views`) should be audited as potential post-intent leakage.
+
+> [!interview]
+> **What is the "Sleeping Dogs" trap in churn retention, and how does it differ from high-risk churn prediction?**  
+> A high churn probability $\hat{p}$ only measures baseline risk, not treatment effect. "Sleeping Dogs" are customers who would silently renew if left alone, but reminding them of their subscription or offering a discount triggers cancellation (negative uplift). Separating high-risk prediction from uplift/causal modeling prevents self-inflicted churn.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Capstone Churn Prediction Quiz](/practice/quiz/ml-dt-capstone-churn-xgboost/).
+
+<details>
+<summary><strong>1. Why did the $2.4M retention budget burn happen when using cancellation support tickets as a feature?</strong></summary>
+
+That is **temporal/target leakage**: the ticket was created *after* the customer had already decided to churn, giving illusory offline AUC while providing zero proactive intervention lead-time in production.
+</details>
+
+<details>
+<summary><strong>2. Why is a default probability threshold of $\tau = 0.5$ almost always suboptimal for enterprise churn?</strong></summary>
+
+Because the cost of a false negative (losing a high-LTV customer) and the cost of a false positive (giving an unnecessary retention discount) are asymmetric; the optimal $\tau^*$ maximizes expected net dollar utility.
+</details>
+
+<details>
+<summary><strong>3. When should you use Platt Scaling vs. Isotonic Regression to calibrate XGBoost probabilities?</strong></summary>
+
+Use **Platt Scaling** (parametric logistic regression on logits) when calibration data is smaller or distortion is sigmoidal; use **Isotonic Regression** (non-parametric monotonic step function) when you have plenty of calibration samples ($>1{,}000+$) and non-sigmoidal distortion.
+</details>
+
+<details>
+<summary><strong>4. Why must probability calibration be fit on a separate held-out or out-of-fold calibration set rather than the XGBoost training set?</strong></summary>
+
+Training-set predictions from XGBoost are overly confident (closer to $0$ and $1$) due to fitting the training labels; fitting a calibrator on them fails to correct out-of-sample miscalibration.
+</details>
+
+<details>
+<summary><strong>5. Why should CRM alerts separate mutable SHAP drivers from immutable attributes (like `account_tenure` or `company_size`)?</strong></summary>
+
+Customer Success Managers can act on mutable behavioral drivers (e.g., `login_velocity_30d` drop triggering an onboarding check-in), whereas immutable attributes offer no actionable intervention.
+</details>
+
+<details>
+<summary><strong>6. What is a "Sleeping Dog" in a retention campaign?</strong></summary>
+
+A customer whose churn probability actually *increases* when contacted with a retention offer or reminder, resulting in negative treatment uplift.
 </details>
 
 ---

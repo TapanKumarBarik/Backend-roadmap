@@ -1,0 +1,213 @@
+{
+  "title": "Model Interpretability: SHAP Values and Partial Dependence",
+  "topic": "ml",
+  "difficulty": "advanced",
+  "module": "ml/04-decision-trees-and-gradient-boosting/09-model-interpretability-shap-and-partial-dependence/README.md",
+  "description": "Cooperative game theory Shapley axioms, TreeSHAP O(T L D^2) algorithm, Interventional vs Path-Dependent SHAP, PDP vs ICE vs ALE, and XAI pitfalls.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which four axioms uniquely determine the Shapley value attribution framework?",
+      "options": [
+        { "id": "a", "text": "Local Accuracy (Efficiency), Missingness, Symmetry, and Consistency (Monotonicity)" },
+        { "id": "b", "text": "Linearity, Sparsity, Orthogonality, and Convexity" },
+        { "id": "c", "text": "Gini Purity, Entropy, Variance Reduction, and Shrinkage" },
+        { "id": "d", "text": "Causality, Stationarity, Homoscedasticity, and Independence" }
+      ],
+      "answer": ["a"],
+      "explanation": "Lloyd Shapley's uniqueness theorem proves only the Shapley value satisfies Local Accuracy, Missingness, Symmetry, and Consistency simultaneously."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why does Mean Decrease in Impurity (MDI / feature_importances_) violate the Consistency axiom?",
+      "options": [
+        { "id": "a", "text": "Increasing a feature's true impact on the model output can paradoxically decrease its MDI score if it splits deeper in the tree with smaller sample weights" },
+        { "id": "b", "text": "MDI only works on linear regression models" },
+        { "id": "c", "text": "MDI always sums to zero" },
+        { "id": "d", "text": "MDI requires exponential O(2^d) time to compute" }
+      ],
+      "answer": ["a"],
+      "explanation": "Lundberg et al. (2018) showed MDI is inconsistent, whereas TreeSHAP is provably consistent."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What computational complexity does TreeSHAP achieve for exact Shapley values on an ensemble of T trees with max leaves L and max depth D?",
+      "options": [
+        { "id": "a", "text": "O(2^d)" },
+        { "id": "b", "text": "O(T * L * D^2)" },
+        { "id": "c", "text": "O(N^3)" },
+        { "id": "d", "text": "O(1)" }
+      ],
+      "answer": ["b"],
+      "explanation": "TreeSHAP tracks coalition subset proportions recursively down each tree path in polynomial O(T L D^2) time."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does the Local Accuracy (Efficiency) property of SHAP guarantee for a single prediction f(x)?",
+      "options": [
+        { "id": "a", "text": "phi_0 + sum_{j=1}^d phi_j(x) = f(x), where phi_0 is the expected baseline prediction" },
+        { "id": "b", "text": "Every SHAP value is strictly positive" },
+        { "id": "c", "text": "The sum of SHAP values equals 1.0" },
+        { "id": "d", "text": "SHAP values equal the partial derivatives df/dx_j" }
+      ],
+      "answer": ["a"],
+      "explanation": "Shapley attributions decompose f(x) - E[f(X)] additively across all d features with zero residual."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "When can a Partial Dependence Plot (PDP) falsely suggest that a strongly predictive feature has zero effect on the model?",
+      "options": [
+        { "id": "a", "text": "When half of the population has a strong positive slope and the other half has an equal negative slope, canceling out in the global PDP average" },
+        { "id": "b", "text": "When the dataset has more than 1,000 rows" },
+        { "id": "c", "text": "When the model is an XGBoost classifier" },
+        { "id": "d", "text": "When features are normalized to zero mean" }
+      ],
+      "answer": ["a"],
+      "explanation": "PDP averages over all instances; Individual Conditional Expectation (ICE) plots display one curve per instance to expose opposing subgroup effects."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why can Partial Dependence Plots (PDP) produce unrealistic predictions when two features (e.g., age and years_employed) are strongly correlated?",
+      "options": [
+        { "id": "a", "text": "PDP integrates over the marginal distribution of other features, evaluating impossible off-manifold combinations like age=20 with years_employed=35" },
+        { "id": "b", "text": "PDP requires matrix inversion of singular covariance matrices" },
+        { "id": "c", "text": "PDP drops correlated features automatically" },
+        { "id": "d", "text": "PDP only works for binary features" }
+      ],
+      "answer": ["a"],
+      "explanation": "Marginal integration breaks feature correlations and forces trees into empty, extrapolated regions of feature space."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How do Accumulated Local Effects (ALE) plots solve the off-manifold extrapolation problem of PDPs?",
+      "options": [
+        { "id": "a", "text": "ALE computes local prediction differences within conditional quantile intervals of X_j and accumulates them, avoiding synthetic out-of-distribution combinations" },
+        { "id": "b", "text": "ALE replaces tree models with linear regression" },
+        { "id": "c", "text": "ALE averages only the top 10% of rows" },
+        { "id": "d", "text": "ALE sets all other features to zero" }
+      ],
+      "answer": ["a"],
+      "explanation": "Evaluating differences locally inside conditional bins keeps samples on the true data manifold."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "If a feature has the highest positive SHAP value for an outcome, intervening on that feature in the real world is guaranteed to causally change the outcome.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "SHAP explains the predictive model's internal associations, not causal mechanisms; a feature may simply be a correlated proxy or leakage artifact."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How does Interventional SHAP differ from Path-Dependent TreeSHAP when features are correlated?",
+      "options": [
+        { "id": "a", "text": "Interventional SHAP breaks correlations using a background dataset (attributing only to features actually used in splits), whereas Path-Dependent SHAP conditions along tree paths and can spread credit to correlated proxies" },
+        { "id": "b", "text": "Interventional SHAP is always O(1) while Path-Dependent is O(2^d)" },
+        { "id": "c", "text": "Path-Dependent SHAP violates Local Accuracy" },
+        { "id": "d", "text": "Interventional SHAP only works for CatBoost" }
+      ],
+      "answer": ["a"],
+      "explanation": "Interventional SHAP (Janzing et al., 2020) uses do-calculus style marginal background expectations, avoiding credit assignment to unused correlated features."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In binary classification with XGBoost, in what unit are default TreeSHAP values additive?",
+      "options": [
+        { "id": "a", "text": "Log-odds (margin) space F(x), before the sigmoid transformation" },
+        { "id": "b", "text": "Raw probability space [0, 1] directly" },
+        { "id": "c", "text": "Squared error units" },
+        { "id": "d", "text": "Gini impurity units" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because GBDT trees sum in log-odds space, phi_0 + sum(phi_j) equals the raw logit F(x) unless model_output='probability' with interventional background is used."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does the Missingness axiom in Shapley values state?",
+      "options": [
+        { "id": "a", "text": "A feature that has zero marginal contribution across all coalitions (a dummy feature) receives an attribution of exactly 0" },
+        { "id": "b", "text": "Missing NaN values must be imputed with zero before running SHAP" },
+        { "id": "c", "text": "Missing features receive the largest positive attribution" },
+        { "id": "d", "text": "Features with >50% NaNs are dropped" }
+      ],
+      "answer": ["a"],
+      "explanation": "If a feature never changes any coalition's output, its Shapley value must be identically zero."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In the $4.2M Clinical Emergency Triage post-mortem, why did MDI fail regulatory and clinical audit?",
+      "options": [
+        { "id": "a", "text": "MDI inflated high-cardinality administrative artifacts while hiding true clinical drivers, failing explainability and Clever Hans detection" },
+        { "id": "b", "text": "TreeSHAP took 3 weeks to run per patient" },
+        { "id": "c", "text": "ICE plots violated GDPR Article 22" },
+        { "id": "d", "text": "The hospital used logistic regression instead of XGBoost" }
+      ],
+      "answer": ["a"],
+      "explanation": "Relying on biased MDI masked spurious hospital/ID artifacts that TreeSHAP would have immediately exposed."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How can a latency-sensitive microservice provide explanations without blowing a tight synchronous p99 SLA?",
+      "options": [
+        { "id": "a", "text": "Compute full TreeSHAP asynchronously for audit logs/CRMs or use a fast precomputed/linear surrogate cache for synchronous adverse-action codes" },
+        { "id": "b", "text": "Run KernelSHAP with 10,000 background samples synchronously on every request" },
+        { "id": "c", "text": "Disable all tree splits deeper than 1" },
+        { "id": "d", "text": "Return random feature names" }
+      ],
+      "answer": ["a"],
+      "explanation": "Decoupling heavy explanation generation from the critical inference path or using fast cached approximations preserves sub-10ms SLAs."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Centering Individual Conditional Expectation (c-ICE) curves at a baseline anchor value x* makes it easier to spot heterogeneous slopes across samples.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Subtracting each sample's baseline f(x*, x_{-j}) aligns all curves at zero on the left, highlighting diverging slopes."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What are SHAP Interaction Values?",
+      "options": [
+        { "id": "a", "text": "A d x d matrix decomposing each prediction into main effects on the diagonal and pairwise interaction effects on the off-diagonals" },
+        { "id": "b", "text": "The Pearson correlation matrix of input features" },
+        { "id": "c", "text": "The Hessian matrix of Log-Loss" },
+        { "id": "d", "text": "The difference between PDP and MDI" }
+      ],
+      "answer": ["a"],
+      "explanation": "SHAP interaction values generalize Shapley attribution to pairwise feature interactions in O(T L D^2) for trees."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why is KernelSHAP much slower than TreeSHAP on XGBoost, LightGBM, and CatBoost?",
+      "options": [
+        { "id": "a", "text": "KernelSHAP treats the model as an opaque black box and solves weighted linear regressions over thousands of sampled coalitions, whereas TreeSHAP exploits tree structure directly" },
+        { "id": "b", "text": "KernelSHAP only runs on single-core CPUs" },
+        { "id": "c", "text": "TreeSHAP skips 90% of the trees" },
+        { "id": "d", "text": "KernelSHAP computes exact integrals over continuous features" }
+      ],
+      "answer": ["a"],
+      "explanation": "Model-agnostic KernelSHAP requires many forward passes per instance, whereas TreeSHAP traverses tree paths analytically."
+    }
+  ]
+}

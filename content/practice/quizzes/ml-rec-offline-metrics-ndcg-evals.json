@@ -1,0 +1,215 @@
+{
+  "title": "Ranking metrics: NDCG, MAP, MRR, beyond-accuracy, and online evaluation",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/08-recommender-systems-and-ranking/08-offline-metrics-ndcg-map-mrr-and-online-evals/README.md",
+  "description": "DCG/NDCG@K, MRR, MAP@K, Intra-List Diversity (ILD), Novelty, Catalog Coverage, Gini inequality, Team Draft Interleaving, Doubly Robust OPE, and CUPED.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why does DCG@K divide each item's gain (2^y - 1) by log2(m + 1) at rank m?",
+      "options": [
+        { "id": "a", "text": "To model diminishing user attention down the list, penalizing swaps at top ranks far more steeply than swaps at bottom ranks" },
+        { "id": "b", "text": "To ensure DCG is always between 0 and 1 without IDCG" },
+        { "id": "c", "text": "To convert binary labels into negative numbers" },
+        { "id": "d", "text": "To maximize Gini exposure inequality" }
+      ],
+      "answer": ["a"],
+      "explanation": "Eye-tracking and cascade studies show attention decays logarithmically: rank 1 -> 2 drops 0.37 discount weight vs. 0.02 for rank 9 -> 10."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which metric evaluates only the rank of the first relevant item (1 / min{m : y > 0}) and is widely used in navigational search or QA?",
+      "options": [
+        { "id": "a", "text": "NDCG@K" },
+        { "id": "b", "text": "Mean Reciprocal Rank (MRR)" },
+        { "id": "c", "text": "Gini Coefficient" },
+        { "id": "d", "text": "Intra-List Diversity (ILD)" }
+      ],
+      "answer": ["b"],
+      "explanation": "MRR measures how quickly a user encounters their first relevant hit, ignoring subsequent relevant items."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does an Intra-List Diversity (ILD) score near 0 indicate about a recommendation slate?",
+      "options": [
+        { "id": "a", "text": "The slate contains highly redundant, near-identical items with minimal pairwise embedding distance" },
+        { "id": "b", "text": "Every item in the slate is from a completely different category" },
+        { "id": "c", "text": "Catalog coverage is 100%" },
+        { "id": "d", "text": "The model has zero position bias" }
+      ],
+      "answer": ["a"],
+      "explanation": "ILD = (2 / K(K-1)) sum (1 - cos(x_a, x_b)); when items are identical, cos = 1 and ILD = 0."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does a Gini Coefficient of 0.94 on catalog item impressions signify?",
+      "options": [
+        { "id": "a", "text": "Severe exposure monopoly: a tiny fraction of blockbusters captures nearly 100% of all impressions" },
+        { "id": "b", "text": "Perfect democratic equality across all catalog items" },
+        { "id": "c", "text": "94% of the catalog was recommended at least once" },
+        { "id": "d", "text": "94% NDCG@10" }
+      ],
+      "answer": ["a"],
+      "explanation": "Gini = 0 is perfect equality across items; Gini -> 1.0 indicates extreme blockbuster concentration."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What causes the 'Offline-to-Online Correlation Gap' where a +4.2% offline NDCG@10 gain leads to an online retention collapse?",
+      "options": [
+        { "id": "a", "text": "Offline test sets only label items exposed by the legacy policy (unexposed novel items are labeled 0), rewarding models that echo popular blockbusters" },
+        { "id": "b", "text": "Offline NDCG uses base-10 logarithms instead of base-2" },
+        { "id": "c", "text": "Online A/B tests cannot measure clicks" },
+        { "id": "d", "text": "IDCG is computed differently online" }
+      ],
+      "answer": ["a"],
+      "explanation": "In the music streaming post-mortem, echoing Top-40 hits boosted offline NDCG@10 by +4.2% while collapsing catalog coverage to 3.1% and driving churn."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why does Team Draft Interleaving (TDI) achieve statistical significance 50x-100x faster than traditional split-bucket A/B testing?",
+      "options": [
+        { "id": "a", "text": "Both Model A and Model B are evaluated on the exact same user request and context in one interleaved slate, cancelling cross-user variance" },
+        { "id": "b", "text": "TDI uses a p-value threshold of 0.50" },
+        { "id": "c", "text": "TDI only tests Model A on Mondays and Model B on Tuesdays" },
+        { "id": "d", "text": "TDI ignores user clicks completely" }
+      ],
+      "answer": ["a"],
+      "explanation": "Within-subject paired comparison eliminates huge user-level and query-difficulty variance, cutting test cycles from weeks to hours."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In Team Draft Interleaving, how are clicks attributed and why is balanced odd/even slot assignment required?",
+      "options": [
+        { "id": "a", "text": "Clicks are credited to the team that drafted the item; balanced coin-toss alternation prevents Position 1 attention bias from skewing results" },
+        { "id": "b", "text": "All clicks go to Model A; odd/even slots don't matter" },
+        { "id": "c", "text": "Clicks are divided equally between both teams regardless of who drafted the item" },
+        { "id": "d", "text": "Model A always picks Position 1" }
+      ],
+      "answer": ["a"],
+      "explanation": "If one model systematically gets Position 1, it wins due to visual position bias rather than ranking quality."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In Off-Policy Evaluation (OPE), what is the key trade-off between the Direct Method (DM) and Inverse Propensity Scoring (IPS)?",
+      "options": [
+        { "id": "a", "text": "DM has zero importance-sampling variance but high bias if Q_hat is misspecified; IPS is unbiased but has high variance when pi_e / pi_0 is large" },
+        { "id": "b", "text": "DM is always unbiased; IPS has zero variance" },
+        { "id": "c", "text": "Both require running live A/B traffic" },
+        { "id": "d", "text": "IPS does not use logging policy pi_0" }
+      ],
+      "answer": ["a"],
+      "explanation": "DM relies on a regression model Q_hat(x, a) while IPS reweights observed rewards by pi_e(a|x) / pi_0(a|x)."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "When is the Doubly Robust (DR) Off-Policy Evaluation estimator guaranteed to be unbiased?",
+      "options": [
+        { "id": "a", "text": "Whenever EITHER the logging propensity model pi_0(a | x) OR the reward model Q_hat(x, a) is correctly specified" },
+        { "id": "b", "text": "Only when both models are 100% wrong" },
+        { "id": "c", "text": "Only when pi_e equals pi_0" },
+        { "id": "d", "text": "Only for binary MRR metrics" }
+      ],
+      "answer": ["a"],
+      "explanation": "DR combines DM's baseline prediction with an IPS-weighted residual (r_i - Q_hat), giving two chances at unbiasedness while reducing variance."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why can small queries with only 1 relevant item artificially inflate platform-wide NDCG@10?",
+      "options": [
+        { "id": "a", "text": "Placing that single relevant item anywhere in the top K yields high NDCG (~1.0), masking poor performance on multi-item queries" },
+        { "id": "b", "text": "Because IDCG equals 0 for 1-item queries" },
+        { "id": "c", "text": "Because log2(1) = 0" },
+        { "id": "d", "text": "Because MRR becomes negative" }
+      ],
+      "answer": ["a"],
+      "explanation": "Filtering trivial queries (|Relevant| <= 1) or reporting MRR and Recall@K alongside NDCG prevents metric inflation."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How is an item's Novelty (self-information) defined in beyond-accuracy evaluation?",
+      "options": [
+        { "id": "a", "text": "-log2(P(i)), where P(i) is the item's share of global catalog impressions" },
+        { "id": "b", "text": "P(i)^2" },
+        { "id": "c", "text": "1 / rank_i" },
+        { "id": "d", "text": "2^{y_i} - 1" }
+      ],
+      "answer": ["a"],
+      "explanation": "Rare, unexpected items have low P(i) and therefore high self-information -log2(P(i))."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How does CUPED (Controlled-experiment Using Pre-Experiment Data) accelerate online A/B tests?",
+      "options": [
+        { "id": "a", "text": "It subtracts theta * (X_i - E[X]) using correlated pre-experiment covariates X_i, reducing outcome variance by (1 - rho_{XY}^2) and cutting runtime by 30-50%" },
+        { "id": "b", "text": "It doubles the significance level alpha to 0.10" },
+        { "id": "c", "text": "It interleaves slates inside one page" },
+        { "id": "d", "text": "It drops all users with zero clicks" }
+      ],
+      "answer": ["a"],
+      "explanation": "Adjusting for pre-experiment user spend/click baselines removes natural user-to-user variance."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "In OfflineRankingEvaluator, MAP@K assumes binary relevance labels (y > 0) and averages Precision@m at every rank m where a relevant item appears.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "AP@K sums P@m(q) * y_{q, pi(m)} and divides by min(K, total_positives), whereas NDCG@K handles multi-graded relevance."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In the music streaming post-mortem, what five-metric offline scorecard policy was mandated to block future popularity-collapse launches?",
+      "options": [
+        { "id": "a", "text": "Models must pass gates on NDCG@10, Intra-List Diversity (>= 0.70), Catalog Coverage (>= 35%), Gini Coefficient (<= 0.75), and Novelty" },
+        { "id": "b", "text": "Models only need NDCG@10 > 0.60" },
+        { "id": "c", "text": "Models only need 24-hour play count > baseline" },
+        { "id": "d", "text": "Models are promoted based solely on offline LogLoss" }
+      ],
+      "answer": ["a"],
+      "explanation": "Requiring all five orthogonal metrics catches diversity, coverage, and concentration regressions before any A/B test."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why do low-traffic surfaces like a Post-Checkout Carousel require vastly more days to reach statistical power in an A/B test than a Homepage Hero Feed?",
+      "options": [
+        { "id": "a", "text": "Required sample size scales inversely with (p_1 - p_2)^2 and baseline traffic; low baseline conversion (0.5%) + low daily impressions can require >40 days" },
+        { "id": "b", "text": "Because Post-Checkout cannot use binomial tests" },
+        { "id": "c", "text": "Because CUPED increases variance on post-checkout pages" },
+        { "id": "d", "text": "Because NDCG is undefined after checkout" }
+      ],
+      "answer": ["a"],
+      "explanation": "Team Draft Interleaving is ideal for pre-screening rankers on low-traffic surfaces before committing to long A/B runs."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In OfflineRankingEvaluator.evaluate_query, what value is assigned to NDCG@K if IDCG@K == 0 (the query has zero relevant ground-truth items)?",
+      "options": [
+        { "id": "a", "text": "1.0 (or excluded from the mean)" },
+        { "id": "b", "text": "-infinity" },
+        { "id": "c", "text": "NaN" },
+        { "id": "d", "text": "0.5" }
+      ],
+      "answer": ["a"],
+      "explanation": "Dividing by IDCG = 0 would produce NaN; evaluators return 1.0 (nothing missed) or exclude empty-ground-truth queries."
+    }
+  ]
+}

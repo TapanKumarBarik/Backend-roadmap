@@ -1,6 +1,29 @@
 # Learning to Rank: Pointwise, Pairwise, and Listwise Formulations
 
+<!-- hero: hld -->
+**Track 08: Recommender Systems & Ranking · Lesson 6 of 10** · Prerequisites: [Lesson 5: Cold-Start & Debiasing](../04-cold-start-and-popularity-bias-solutions/README.md), gradient descent, binary cross-entropy, GBDT basics
+
 This module is part of [Track 08: Recommender Systems & Ranking](../README.md).
+
+> [!sixty]
+> 1. **Ranking cares about relative permutation, not absolute scores.** Pointwise `MSE`/`BCE` treats a small score error at rank 1 the same as rank 95 and lets high-query-count groups dominate gradients.
+> 2. **Pairwise `RankNet` and `BPR` optimize relative order.** `BPR` maximizes $\ln \sigma(\mathbf{u}_u^T \mathbf{v}_i - \mathbf{u}_u^T \mathbf{v}_j)$, ranking observed positives above unobserved items without forcing unobserved scores to zero.
+> 3. **Direct gradient descent on `NDCG` is impossible.** Sorting to discrete ranks $\text{rank}(i)$ is a step function whose derivative is zero almost everywhere and undefined at ties.
+> 4. **`LambdaMART` bypasses non-differentiability with virtual gradients.** Scaling `RankNet` pairwise forces by $|\Delta \text{NDCG}_{ij}|$ focuses tree splits on top-position swaps where $\frac{1}{\log_2(m+1)}$ is steepest.
+> 5. **Pure click-through optimization creates the Clickbait Trap.** Pointwise CTR models promote sensationalist junk with high clicks and zero conversions unless relevance grades weight post-click dwell and purchases.
+
+## Roadmap
+
+In search and recommendation, predicting an item's exact click probability matters far less than getting the top 5 positions in the right order. This lesson bridges pointwise losses to listwise `LambdaMART`.
+
+After this lecture you will be able to:
+- Contrast Pointwise, Pairwise (`RankNet`, `BPR`), and Listwise (`LambdaMART`) loss formulations and their alignment with `NDCG@K`.
+- Derive `BPR` stochastic gradient updates for implicit feedback and explain why it avoids negative collapse.
+- Compute exact $|\Delta \text{NDCG}_{ij}|$ virtual gradients ($\lambda_i$) and Hessians ($w_i$) to train `LambdaMART` trees.
+- Choose between `LambdaMART` (CPU/tabular) and Deep Learning (`DLRM`) based on latency, cardinality, and feature modality.
+
+> [!key]
+> `LambdaMART` solves the non-differentiability of `NDCG` by defining the *forces* ($\lambda_{ij} \propto |\Delta \text{NDCG}_{ij}|$) between pairs directly, then fitting GBDT trees to those virtual gradients.
 
 ---
 
@@ -16,6 +39,12 @@ Consider an e-commerce catalog search: whether a scoring model predicts click pr
 3. **Listwise**: Direct optimization of entire permutations or non-differentiable ranking metrics like NDCG (LambdaMART, ListNet).
 
 In this module, we derive the mathematical mechanics of all three frameworks, explore the internal mechanics of LambdaMART's virtual gradients $\lambda_{ij}$, build a complete BPR matrix factorizer and LambdaMART engine from scratch in Python, and investigate a production post-mortem where pointwise optimization caused a catastrophic clickbait ranking crisis.
+
+> [!model]
+> Think of **LambdaMART virtual gradients $\lambda_i$** like **physical forces on items in a ranked list**: even though you can't write a smooth potential energy formula for discrete ranks, you know the exact upward or downward force each misaligned pair $(i, j)$ exerts—strongest near rank 1 where $|\Delta \text{NDCG}_{ij}|$ is huge, and near zero at rank 95.
+
+> [!pitfall]
+> **Evaluating a ranking upgrade solely on offline LogLoss or Pointwise CTR.** A pointwise CTR model can beat `LambdaMART` on LogLoss while tanking conversion rate by $-31\%$ because it rewards clickbait titles at position 1 regardless of post-click purchases or bounces.
 
 ---
 
@@ -631,4 +660,80 @@ The choice between LambdaMART (GBDT) and Deep Learning (DLRM / Transformers) is 
 2. **Multimodal Inputs**: The ranking stage must consume dense unstructured data (product image vectors, BERT text embeddings, real-time audio features).
 3. **Continuous Streaming Updates**: Deep models can be updated incrementally online via single-batch SGD passes as clicks stream in via Kafka. Retraining GBDTs incrementally is structurally difficult and typically requires periodic batch refits.
 
+</details>
+
+---
+
+> [!cheatsheet] Learning to Rank (Pointwise, Pairwise, Listwise) — Master Cheat Sheet
+> ### 1. Three LTR Generations
+> - **Pointwise (`MSE`/`BCE`):** Scores $(x_i, y_i)$ independently; ignores query grouping and position decay.
+> - **Pairwise (`RankNet`, `BPR`):** Optimizes $P(i \succ j) = \sigma(s_i - s_j)$; `BPR` avoids forcing unobserved items to $0$.
+> - **Listwise (`LambdaMART`):** Directly targets `NDCG@K` via virtual gradients $\lambda_{ij} = \frac{-\rho}{1 + e^{\rho(s_i - s_j)}} |\Delta \text{NDCG}_{ij}|$.
+>
+> ### 2. `LambdaMART` Mechanics
+> - **$\Delta \text{NDCG}_{ij}$:** $\frac{1}{\text{IDCG}} |(2^{y_i} - 2^{y_j})(\frac{1}{\log_2(\text{rank}_i+1)} - \frac{1}{\log_2(\text{rank}_j+1)})|$.
+> - **Complexity Control:** Truncate pairs to top-$K$ ($\text{rank}_i \le 30$) to cut $\mathcal{O}(N^2)$ to $\mathcal{O}(K \cdot N)$.
+>
+> ### 3. Production Ranking Checklist
+> - [ ] Use multi-graded relevance labels weighting purchases/dwell above raw clicks
+> - [ ] Normalize query groups by `IDCG` so large queries don't dominate gradients
+> - [ ] Truncate pairwise updates when $N > 100$ to avoid $\mathcal{O}(N^2)$ memory blowups
+> - [ ] Gate canary rollouts on Search Success Rate (dwell $> 60\text{s}$ or purchase), never raw CTR
+
+---
+
+## Interview questions
+
+> [!interview]
+> **How does `LambdaMART` optimize `NDCG` when `NDCG` is non-differentiable?**  
+> Sorting scores into discrete ranks is a step function with zero derivative almost everywhere. `LambdaRank`/`LambdaMART` bypasses this by scaling the smooth `RankNet` pairwise logistic gradient by $|\Delta \text{NDCG}_{ij}|$—the exact change in `NDCG` from swapping items $i$ and $j$—and fitting GBDT regression trees directly to these virtual gradients $\lambda_i$.
+
+> [!interview]
+> **Why does Bayesian Personalized Ranking (`BPR`) handle implicit feedback better than pointwise `BCE`?**  
+> Pointwise `BCE` treats sampled unobserved items as hard negatives ($y=0$), penalizing relevant items the user simply never saw. `BPR` only asserts a relative preference $i \succ_u j$ between an observed positive $i$ and an unobserved item $j$, never forcing $\mathbf{u}_u^T \mathbf{v}_j \to 0$.
+
+> [!interview]
+> **When should a team choose `LambdaMART` over a deep neural ranker like `DLRM`?**  
+> Choose `LambdaMART` for sub-$5\text{ ms}$ CPU serving (e.g., Treelite/C++), dense tabular features, and candidate pools $\le 1,000$. Choose `DLRM` when you have high-cardinality sparse IDs ($> 10^4$), multimodal embeddings (text/image), or streaming online SGD updates.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Learning to Rank Quiz](/practice/quiz/ml-rec-learning-to-rank/).
+
+<details>
+<summary><strong>1. Why does pointwise `MSE`/`BCE` fail to align with `NDCG@10`?</strong></summary>
+
+Pointwise loss treats an error at position 95 identically to an error at position 1, and lets queries with 500 candidates exert $50\times$ more gradient weight than queries with 10 candidates.
+</details>
+
+<details>
+<summary><strong>2. In `BPR-MF`, what happens to the gradient $-\sigma(-\hat{x}_{uij})$ as $\hat{x}_{ui} - \hat{x}_{uj} \to +\infty$?</strong></summary>
+
+$\sigma(-\hat{x}_{uij}) \to 0$, so once the positive item $i$ is ranked comfortably above negative item $j$, the gradient vanishes and updates stop.
+</details>
+
+<details>
+<summary><strong>3. What is the pairwise computational bottleneck when a query has 2,000 candidates, and how is it mitigated?</strong></summary>
+
+Evaluating all pairs costs $\mathcal{O}(N^2) \approx 2 \times 10^6$ pairs per query. Truncating to pairs where at least one item is in the top $K$ (e.g., $\text{rank} \le 30$) reduces complexity to $\mathcal{O}(K \cdot N)$.
+</details>
+
+<details>
+<summary><strong>4. Why does `LambdaMART` suffer if 95 items have label $y=0$ and 5 have $y=1$?</strong></summary>
+
+All pairs among the 95 $y=0$ items have $|\Delta \text{NDCG}| = 0$, leaving their relative ordering completely unconstrained. Multi-graded relevance scales (0 to 4) or blended pointwise regularization solve this.
+</details>
+
+<details>
+<summary><strong>5. In `LambdaMART`, what are the terminal leaf values $\gamma_{lm}$ updated with?</strong></summary>
+
+A second-order Newton-Raphson step: $\gamma_{lm} = \frac{\sum_{i \in R_{lm}} \lambda_i}{\sum_{i \in R_{lm}} w_i}$, using both virtual gradients $\lambda_i$ and Hessian approximations $w_i$.
+</details>
+
+<details>
+<summary><strong>6. How do you prevent a pointwise or listwise ranker from promoting clickbait over genuine conversions?</strong></summary>
+
+Define multi-graded relevance targets that weight post-click dwell time, purchases, and returns (e.g., $y = \text{Click} + 3\cdot\text{Purchase} - 2\cdot\text{Return}$) rather than raw clicks alone.
 </details>

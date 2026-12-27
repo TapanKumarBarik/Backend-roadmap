@@ -1,11 +1,33 @@
 # Module 05: Gradient Boosted Decision Trees (GBDT) Internals
 
-> **Prerequisites:** [Module 04: Boosting Intuition: From AdaBoost to Residual Fitting](../04-boosting-intuition-adaboost-to-residual-fitting/README.md), Multivariable Calculus (Gradients, Taylor Expansions), and [Track 04 Overview](../README.md).  
+<!-- hero: hld -->
+**Track 04: Decision Trees & Gradient Boosting · Lesson 6 of 11** · Prerequisites: [Module 04: Boosting Intuition: From AdaBoost to Residual Fitting](../04-boosting-intuition-adaboost-to-residual-fitting/README.md), Multivariable Calculus (Gradients, Taylor Expansions), and [Track 04 Overview](../README.md)
+
+> [!sixty]
+> 1. **GBDT is gradient descent in function space, not parameter space.** At each step $m$, the model computes pseudo-residuals $r_{im} = -\frac{\partial L(y_i, F(x_i))}{\partial F(x_i)}$ evaluated at $F_{m-1}(x_i)$.
+> 2. **Tree fitting and leaf value optimization are decoupled.** A CART regression tree is fit to $r_{im}$ only to find the disjoint leaf regions $\{R_{jm}\}$; its raw leaf means are discarded and replaced by loss-optimal leaf values $\gamma_{jm}$.
+> 3. **Binary classification optimizes unbounded log-odds logits.** Parameterizing $F(x) \in \mathbb{R}$ with sigmoid $p_i = \sigma(F(x_i))$ yields pseudo-residuals $y_i - p_i$ and second-order Newton-Raphson leaf updates $\gamma_{jm} = \frac{\sum (y_i - p_i)}{\sum p_i(1 - p_i)}$.
+> 4. **Skipping the Newton-Raphson leaf step miscalibrates probabilities.** Using raw leaf means of $y_i - p_i$ instead of dividing by the Hessian $\sum p_i(1-p_i)$ under-steps probabilities and wrecks risk pricing.
+> 5. **Shrinkage ($\nu \le 0.1$) trades more trees for sharper generalization.** Scaling each tree update by learning rate $\nu$ prevents overshooting in function space and acts as continuous L2-like regularization.
+
 > **Estimated Reading Time:** 40 minutes  
 > **Target Audience:** Staff Machine Learning Engineers, Quantitative Systems Researchers, and Core Infrastructure Engineers building high-performance ranking, risk, and tabular prediction engines.
 
 > [!TIP]
 > **The Golden Rule of GBDT Optimization:** Gradient Boosting is **not** gradient descent in parameter space $\Theta \subset \mathbb{R}^p$; it is **steepest descent in non-parametric function space** $\mathcal{F} = \{F: \mathcal{X} \to \mathbb{R}\}$. A CART regression tree is fit to the negative loss gradient (pseudo-residuals) purely to determine the optimal disjoint partition of feature space ($\{R_{jm}\}_{j=1}^J$). Once the regions are fixed, the tree's raw leaf predictions are discarded and replaced by exact one-dimensional line search or Newton-Raphson updates tailored to the true loss function.
+
+## Roadmap
+
+In production tabular ML, GBDT engines power search ranking, credit underwriting, and pricing—but custom or misunderstood implementations often fail silently on probability calibration when leaf updates omit the second-order Hessian denominator.
+
+After this lecture you will be able to:
+- Formulate Friedman's Gradient Boosting as steepest descent in $N$-dimensional function space.
+- Derive pseudo-residuals and Newton-Raphson leaf weights $\gamma_{jm}$ for MSE, Log-Loss, and Huber Loss.
+- Explain why binary classification GBDTs operate in log-odds space rather than raw probability space $[0, 1]$.
+- Tune shrinkage ($\nu$), tree depth ($J$), and early stopping to prevent overfitting in function space.
+
+> [!key]
+> A GBDT tree discovers *where* to partition via MSE on pseudo-residuals, and a 1D Newton-Raphson step computes *how much* to shift each leaf's log-odds or target prediction.
 
 ---
 
@@ -72,6 +94,9 @@ Because the custom engine omitted the Newton-Raphson denominator, the additive u
 ---
 
 ## 1. Mathematical Mental Model: Friedman's Gradient Boosting
+
+> [!model]
+> Think of GBDT like **sculpting a topographic map in two steps per pass**: first, a surveyor (the CART tree) groups neighboring coordinates that share similar error slopes (pseudo-residuals) into flat regions; second, a mason (Newton-Raphson line search) adjusts each region's elevation by the exact curvature-scaled step $\gamma_{jm}$ so the overall surface loss drops fastest.
 
 ### 1.1 Optimization in Function Space vs. Parameter Space
 
@@ -635,6 +660,9 @@ if __name__ == "__main__":
 
 ## 4. Common Pitfalls, Failure Modes & Antipatterns
 
+> [!pitfall]
+> **Using raw pseudo-residual leaf means for classification or updating raw probabilities directly.** Raw leaf means of $y_i - p_i$ ignore the logistic Hessian $\sum p_i(1-p_i)$, severely under-stepping updates near $p \in (0, 1)$ and miscalibrating predicted probabilities, while additive updates in $[0, 1]$ probability space violate convexity and boundary constraints.
+
 ### 4.1 Training Trees Directly on Raw Probabilities
 A severe antipattern in custom boosting implementations is setting the additive ensemble prediction to probabilities directly ($F(x) \in [0, 1]$) and updating $F_m(x) = F_{m-1}(x) + \nu h_m(x)$.
 - **The Failure Mechanism:** Adding probabilities directly violates bounds. If $F_{m-1}(x) = 0.92$ and the tree outputs $h_m(x) = 0.15$, the update yields $F_m(x) = 1.07$, which is an invalid probability.
@@ -768,3 +796,82 @@ Setting $\nu \le 0.1$ dampens this stochastic shock, ensuring that the ensemble 
 3. **Log-Odds Parameterization:** Binary classification optimizes unbounded logits $F(x) \in \mathbb{R}$, yielding pseudo-residuals $y_i - p_i$ and Newton-Raphson leaf updates $\frac{\sum r_i}{\sum p_i(1 - p_i)}$.
 4. **Regularization via Shrinkage:** Shrinkage parameter $\nu \le 0.1$ regularizes functional capacity, preventing overshooting and ensuring robust generalization.
 5. **Bridge to Modern Engines:** Friedman's formulation provides the theoretical foundation for XGBoost, LightGBM, and CatBoost.
+
+---
+
+> [!cheatsheet] GBDT Internals — Master Cheat Sheet
+> ### 1. Function-Space Optimization
+> - **Pseudo-Residual:** $r_{im} = -\left[\frac{\partial L(y_i, F(x_i))}{\partial F(x_i)}\right]_{F = F_{m-1}}$.
+> - **Additive Update:** $F_m(x) = F_{m-1}(x) + \nu \sum_{j=1}^J \gamma_{jm} \mathbb{I}(x \in R_{jm})$.
+> - **Initial Prediction ($F_0$):** $\bar{y}$ for MSE; $\ln\frac{\bar{y}}{1 - \bar{y}}$ (prior log-odds) for Log-Loss.
+>
+> ### 2. Loss-Specific Leaf Updates ($\gamma_{jm}$)
+> - **MSE ($\frac{1}{2}(y - F)^2$):** $r_{im} = y_i - F_{m-1}(x_i)$, $\gamma_{jm} = \text{mean}(r_{im})$.
+> - **Binary Log-Loss:** $r_{im} = y_i - p_i$, $\gamma_{jm} = \frac{\sum_{i \in R_{jm}} (y_i - p_i)}{\sum_{i \in R_{jm}} p_i(1 - p_i)}$ (with small $\epsilon$ guard on denominator).
+>
+> ### 3. GBDT Engineering Checklist
+> - [ ] Always apply the Newton-Raphson Hessian denominator in non-MSE leaf updates
+> - [ ] Initialize $F_0(x)$ to the optimal constant (prior log-odds, not `0.0` on imbalanced data)
+> - [ ] Pair small shrinkage ($\nu \in [0.01, 0.1]$) with early stopping on a validation split
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why does GBDT fit a regression tree to pseudo-residuals $y_i - p_i$ in binary classification, and why must the raw leaf means be replaced?**  
+> The CART regression tree uses MSE variance reduction on $r_{im} = y_i - p_i$ purely to partition the feature space into regions $R_{jm}$. However, the raw leaf mean $\frac{1}{|R_{jm}|}\sum r_i$ is only a first-order gradient step without curvature scaling. Replacing it with the Newton-Raphson step $\gamma_{jm} = \frac{\sum (y_i - p_i)}{\sum p_i(1-p_i)}$ scales the log-odds update by the inverse Hessian, ensuring proper probability calibration and fast convergence.
+
+> [!interview]
+> **Why do binary classification GBDTs operate in log-odds space $F(x) \in \mathbb{R}$ instead of directly adding trees in probability space $[0, 1]$?**  
+> Probabilities are constrained to $[0, 1]$, so adding tree outputs directly can push predictions above $1$ or below $0$ and makes the objective non-convex. Parameterizing logits $F(x) \in \mathbb{R}$ and mapping via $\sigma(F(x))$ keeps the additive space unconstrained and makes the Log-Loss strictly convex in $F(x)$.
+
+> [!interview]
+> **What is the role of the shrinkage parameter $\nu$ (learning rate) in GBDT, and how does it interact with `n_estimators`?**  
+> Shrinkage scales each tree's leaf update by $\nu \in (0, 1]$ (typically $0.01$–$0.1$), preventing any single tree from overshooting along noisy gradient directions. Smaller $\nu$ requires proportionally more trees $M$ to reach the minimum validation loss, but consistently yields lower generalization error.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question GBDT Internals Quiz](/practice/quiz/ml-dt-gbdt-math/).
+
+<details>
+<summary><strong>1. In Friedman's GBDT, what space is gradient descent actually performed in?</strong></summary>
+
+Non-parametric **function space** $\mathcal{F}$ (evaluated as an $N$-dimensional vector of predictions $[F(x_1), \dots, F(x_N)]^T$), rather than a fixed finite-dimensional parameter vector $\theta$.
+</details>
+
+<details>
+<summary><strong>2. What is the exact Newton-Raphson leaf update $\gamma_{jm}$ for binary Log-Loss?</strong></summary>
+
+$\gamma_{jm} = \frac{\sum_{x_i \in R_{jm}} (y_i - p_i)}{\sum_{x_i \in R_{jm}} p_i (1 - p_i)}$, where $p_i = \sigma(F_{m-1}(x_i))$.
+</details>
+
+<details>
+<summary><strong>3. What should the initial constant prediction $F_0(x)$ be for binary Log-Loss on a dataset with 2% positive rate?</strong></summary>
+
+The prior log-odds $\ln\left(\frac{0.02}{0.98}\right) \approx -3.89$, not $0.0$ (which corresponds to $p = 0.5$).
+</details>
+
+<details>
+<summary><strong>4. In the \$4.8M credit default miscalibration post-mortem, what caused the model's predicted probabilities to systematically under-predict risk?</strong></summary>
+
+The custom C++ engine used the raw leaf means of $y_i - p_i$ directly instead of dividing by the second-order Hessian $\sum p_i(1 - p_i)$, under-stepping log-odds updates.
+</details>
+
+<details>
+<summary><strong>5. Why is the pseudo-residual $r_{im}$ equal to $y_i - F_{m-1}(x_i)$ under squared error loss $\frac{1}{2}(y_i - F(x_i))^2$?</strong></summary>
+
+Differentiating $\frac{1}{2}(y_i - F)^2$ with respect to $F$ gives $-(y_i - F)$, so the negative gradient $-\frac{\partial L}{\partial F}$ equals $y_i - F$.
+</details>
+
+<details>
+<summary><strong>6. What happens if $\sum_{x_i \in R_{jm}} p_i(1 - p_i)$ approaches zero in a pure leaf during Newton-Raphson leaf calculation?</strong></summary>
+
+When $p_i \to 0$ or $1$, the denominator $p_i(1 - p_i) \to 0$ and $\gamma_{jm}$ can blow up numerically; production engines add a small $\epsilon$ or L2 regularization $\lambda$ to the denominator.
+</details>
+
+---
+
+[$\leftarrow$ Previous Module](../04-boosting-intuition-adaboost-to-residual-fitting/README.md) | [Track Overview](../README.md) | [Next Module $\rightarrow$](../06-xgboost-regularized-trees-and-sparsity/README.md)

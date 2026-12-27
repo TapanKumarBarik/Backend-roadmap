@@ -1,6 +1,29 @@
 # Matrix Factorization: SVD, Regularized ALS, and Implicit Feedback
 
+<!-- hero: hld -->
+**Track 08: Recommender Systems & Ranking · Lesson 4 of 10** · Prerequisites: [Lesson 3: Neighborhood Collaborative Filtering](../02-collaborative-filtering-user-and-item-knn/README.md), linear algebra (matrix inversion, Cholesky decomposition)
+
 This module is part of [Track 08: Recommender Systems & Ranking](../README.md).
+
+> [!sixty]
+> 1. **Matrix Factorization discovers transitive affinity across sparse graphs.** Projecting users and items into a shared $k$-dimensional latent space ($\hat{r}_{ui} = \mathbf{u}_u^T \mathbf{v}_i$) connects users with zero co-rated items via shared latent tastes.
+> 2. **Naive SVD fails on sparse matrices.** Imputing missing entries as zeros distorts predictions; Regularized MF optimizes strictly over observed ratings $\Omega$ with user/item biases ($\mu + b_u + b_i + \mathbf{u}_u^T \mathbf{v}_i$).
+> 3. **ALS turns a non-convex problem into alternating convex solves.** Holding $V$ fixed makes $\mathcal{L}(U)$ strictly quadratic, yielding closed-form updates—and making every user update embarrassingly parallel across Spark/Ray workers.
+> 4. **The Gramian trick makes all-pairs Implicit ALS linear in $|\Omega|$.** Decomposing $V^T C^u V = V^T V + \sum_{i \in \mathcal{R}_u} (c_{ui}-1)\mathbf{v}_i \mathbf{v}_i^T$ precomputes $\Gamma_V = V^T V$ once per epoch, cutting per-user cost from $\mathcal{O}(N k^2)$ to $\mathcal{O}(k^2 |\mathcal{R}_u| + k^3)$.
+> 5. **Minimum regularization $\lambda$ and Cholesky solves prevent `NaN` outages.** Setting $\lambda = 0$ on zero-interaction items creates rank-deficient singular matrices whose `Inf`/`NaN` vectors poison downstream ANN indexes.
+
+## Roadmap
+
+When interaction density drops below $0.05\%$, neighborhood co-occurrence graphs fracture. Matrix Factorization bridges those gaps by compressing sparse interactions into dense latent embeddings that power modern vector retrieval.
+
+After this lecture you will be able to:
+- Formulate Regularized Bias-MF for explicit ratings and explain why imputing zeros in standard SVD fails.
+- Derive the Hu-Koren-Volinsky Implicit ALS (`iALS`) objective using binary preferences $p_{ui}$ and confidence weights $c_{ui} = 1 + \alpha r_{ui}$.
+- Prove how the Global Gramian decomposition $\Gamma_V = V^T V$ reduces `iALS` epoch complexity from $\mathcal{O}(M N k^2)$ to $\mathcal{O}(k^2 |\Omega| + (M + N) k^3)$.
+- Implement a vectorized `iALS` engine in NumPy using Cholesky factorization and apply online folding-in for real-time user updates.
+
+> [!key]
+> Implicit ALS evaluates every unobserved $(u, i)$ pair in closed form without negative sampling—making the Gramian decomposition $\Gamma_V = V^T V$ the algebraic engine that lets `iALS` scale to hundreds of millions of interactions.
 
 ---
 
@@ -15,6 +38,12 @@ $$\hat{r}_{ui} = \mathbf{u}_u^T \mathbf{v}_i$$
 Matrix factorization captures global, transitive affinity: if User A loves Quentin Tarantino films and User B loves Sergio Leone films, and both directors share latent stylistic affinities (e.g., stylized violence, non-linear narrative, Ennio Morricone scores), MF discovers this alignment even if Users A and B have never watched a single film in common.
 
 In this module, we derive the mathematical foundations of Singular Value Decomposition (SVD), regularized Alternating Least Squares (ALS), and the seminal **Implicit Alternating Least Squares (iALS)** algorithm (Hu, Koren, Volinsky 2008). We analyze the $\mathcal{O}(k^3 + k^2 |\mathcal{R}_u|)$ computational bottleneck trick, build an industrial-grade implicit ALS engine from scratch in NumPy, and inspect production post-mortems caused by numerical instability in factor convergence.
+
+> [!model]
+> Think of the **Global Gramian $\Gamma_V = V^T V$ in iALS** like **computing a class curve once before grading individual exams**: instead of re-summing all $N$ catalog items for every single user ($\mathcal{O}(M N k^2)$), you compute the baseline catalog geometry $\Gamma_V$ once per epoch, then apply only a tiny sparse delta for the few items user $u$ actually clicked.
+
+> [!pitfall]
+> **Setting $\lambda = 0$ or skipping `NaN`/`Inf` pre-export checks.** Items with zero interactions in a training window produce rank-deficient $A_i$ matrices; without $\lambda \ge 10^{-3}$ and Cholesky solving, `np.linalg.inv` emits `Inf`/`NaN` embeddings that silently wipe out downstream ANN retrieval.
 
 ---
 
@@ -620,4 +649,79 @@ When user $u$ generates new interactions $\mathcal{R}_u^{\text{new}} = \{(i_1, w
 
 This hybrid architecture gives the system the global semantic structure of matrix factorization combined with the instant real-time reactivity of memory-based collaborative filtering.
 
+</details>
+
+---
+
+> [!cheatsheet] Matrix Factorization (SVD & Implicit ALS) — Master Cheat Sheet
+> ### 1. Explicit vs. Implicit Formulations
+> - **Explicit Bias-MF:** $\hat{r}_{ui} = \mu + b_u + b_i + \mathbf{u}_u^T \mathbf{v}_i$, minimized over observed $\Omega$ with $L_2$ penalty $\lambda$.
+> - **Implicit ALS (iALS):** $p_{ui} = \mathbb{I}(r_{ui} > 0)$, $c_{ui} = 1 + \alpha r_{ui}$ (or sub-linear $1 + \alpha \ln(1 + r_{ui}/\epsilon)$).
+>
+> ### 2. The Gramian Speedup & Online Folding-In
+> - **Batch Update:** Precompute $\Gamma_V = V^T V$ once per epoch ($\mathcal{O}(N k^2)$); per user solve $( \Gamma_V + \lambda I_k + \sum_{i \in \mathcal{R}_u} (c_{ui}-1)\mathbf{v}_i\mathbf{v}_i^T ) \mathbf{u}_u = \sum_{i \in \mathcal{R}_u} c_{ui} \mathbf{v}_i$ in $\mathcal{O}(k^2|\mathcal{R}_u| + k^3)$.
+> - **Online Folding-In:** Re-solve the single $k \times k$ Cholesky system for $\mathbf{u}_u^{\text{realtime}}$ in $< 1\text{ ms}$ using recent clicks without retraining $V$.
+>
+> ### 3. Production Stability Checklist
+> - [ ] Enforce $\lambda \ge 10^{-3}$ and solve via Cholesky (`np.linalg.cholesky`) instead of raw `inv()`
+> - [ ] Compress extreme repeat counts with logarithmic confidence $c_{ui} = 1 + \alpha \ln(1 + r_{ui}/\epsilon)$
+> - [ ] Validate `not np.isnan(U).any()` and `not np.isinf(V).any()` before publishing embeddings
+> - [ ] Route zero-interaction items ($|\mathcal{R}_i| = 0$) to content-based retrieval instead of ALS
+
+---
+
+## Interview questions
+
+> [!interview]
+> **How does iALS reduce per-user update complexity from $\mathcal{O}(N k^2)$ to $\mathcal{O}(k^2 |\mathcal{R}_u| + k^3)$?**  
+> By decomposing the diagonal confidence matrix $C^u = I_N + (C^u - I_N)$, the dense term $V^T C^u V$ splits into $\Gamma_V + \sum_{i \in \mathcal{R}_u} (c_{ui} - 1)\mathbf{v}_i\mathbf{v}_i^T$. The Global Gramian $\Gamma_V = V^T V$ is computed once per epoch, so each user only sums outer products over their $|\mathcal{R}_u|$ observed items and solves a $k \times k$ Cholesky system.
+
+> [!interview]
+> **Why is ALS preferred over SGD for implicit feedback matrix factorization?**  
+> Implicit feedback treats all $M \times N$ unobserved pairs as $p_{ui}=0$ negatives. SGD must either scan $M \times N$ pairs or rely on noisy negative sampling, and distributed SGD suffers from lock contention. ALS evaluates all unobserved pairs in closed form via the Gramian trick with zero negative sampling and embarrassingly parallel worker updates.
+
+> [!interview]
+> **How can a batch-trained iALS model react to a user's clicks in real time between nightly training runs?**  
+> Using **Online Factor Folding-In**: hold the batch item matrix $V$ and Gramian $\Gamma_V$ fixed in memory, and solve the single $k \times k$ Cholesky linear system for $\mathbf{u}_u^{\text{realtime}}$ over the user's recent clicks in $< 1\text{ ms}$, then query the ANN index with the updated vector.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Matrix Factorization (SVD & ALS) Quiz](/practice/quiz/ml-rec-matrix-factorization-svd-als/).
+
+<details>
+<summary><strong>1. Why can't you run standard full-matrix SVD on an explicit rating matrix by filling missing entries with 0?</strong></summary>
+
+Imputing 0 treats unobserved items as strong negative ratings (0 out of 5), severely biasing the latent factors toward predicting zeros instead of true user preferences.
+</details>
+
+<details>
+<summary><strong>2. In iALS, what happens if $\alpha \to 0$ vs. $\alpha \to \infty$?</strong></summary>
+
+As $\alpha \to 0$, observed positives carry the same weight ($c_{ui} \approx 1$) as millions of $p_{ui}=0$ zeros, causing negative collapse. As $\alpha \to \infty$, the model overfits aggressively to high-frequency clicks and destabilizes Gramian conditioning.
+</details>
+
+<details>
+<summary><strong>3. Why is Cholesky decomposition preferred over `np.linalg.inv` for solving $A_u \mathbf{u}_u = \mathbf{b}_u$?</strong></summary>
+
+Because $A_u = \Gamma_V + \lambda I_k + \sum (c_{ui}-1)\mathbf{v}_i\mathbf{v}_i^T$ is symmetric positive-definite; Cholesky factorization ($A = L L^T$) is $2\text{--}3\times$ faster ($\frac{1}{3}k^3$) and far more numerically stable than explicit inversion.
+</details>
+
+<details>
+<summary><strong>4. How do you prevent a user looping a single background playlist 500 times from dominating their latent vector in iALS?</strong></summary>
+
+Replace linear confidence $c_{ui} = 1 + \alpha r_{ui}$ with sub-linear logarithmic compression: $c_{ui} = 1 + \alpha \ln(1 + r_{ui} / \epsilon)$.
+</details>
+
+<details>
+<summary><strong>5. Why is the joint objective $\mathcal{L}(U, V)$ non-convex, yet ALS solves each step in closed form?</strong></summary>
+
+The bilinear product $\mathbf{u}_u^T \mathbf{v}_i$ is non-convex jointly in $(U, V)$, but holding $V$ fixed makes $\mathcal{L}(U)$ strictly convex quadratic in $U$ (and vice versa), allowing exact closed-form linear solves at each alternating step.
+</details>
+
+<details>
+<summary><strong>6. What causes `NaN` corruption in iALS when $\lambda = 0$?</strong></summary>
+
+Items with zero interactions in the training slice yield $A_i = U^T U$, which is rank-deficient if active user count $< k$ or users are collinear; inverting a singular matrix produces `Inf` that propagates to `NaN` in dot products.
 </details>

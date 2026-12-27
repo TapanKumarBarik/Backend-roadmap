@@ -1,0 +1,211 @@
+{
+  "title": "Time series cross-validation and rolling windows",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/07-time-series-forecasting/02-time-series-cross-validation-and-rolling-windows/README.md",
+  "description": "Walk-forward expanding vs. rolling windows, lookahead leakage, purging overlapping labels, embargoing autoregressive memory, and Combinatorial Purged Cross-Validation (CPCV).",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why is standard shuffled K-fold cross-validation invalid for time series forecasting?",
+      "options": [
+        { "id": "a", "text": "It places future timestamps in training folds and past timestamps in test folds, causing lookahead leakage via interpolation" },
+        { "id": "b", "text": "It cannot compute RMSE or MAE" },
+        { "id": "c", "text": "It requires at least 100,000 rows" },
+        { "id": "d", "text": "It forces all models to be linear" }
+      ],
+      "answer": ["a"],
+      "explanation": "Shuffling lets the model train on t+1 and predict t, interpolating between known future states rather than extrapolating forward."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "When is a fixed-width rolling window preferred over an expanding window in walk-forward validation?",
+      "options": [
+        { "id": "a", "text": "When the series undergoes non-stationary regime shifts where older historical data introduces bias" },
+        { "id": "b", "text": "When the series is strictly stationary and more history always reduces variance" },
+        { "id": "c", "text": "Only when the target is binary" },
+        { "id": "d", "text": "When there are fewer than 10 observations total" }
+      ],
+      "answer": ["a"],
+      "explanation": "Rolling windows drop obsolete regimes to reduce bias under structural drift, whereas expanding windows minimize variance under stationarity."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In Marcos Lopez de Prado's framework, what does Purging accomplish?",
+      "options": [
+        { "id": "a", "text": "It removes training observations whose label evaluation span [t_{j,0}, t_{j,1}] overlaps with the test window" },
+        { "id": "b", "text": "It deletes outliers from the test set" },
+        { "id": "c", "text": "It normalizes features to zero mean and unit variance" },
+        { "id": "d", "text": "It shuffles the training fold after each epoch" }
+      ],
+      "answer": ["a"],
+      "explanation": "For multi-horizon labels (e.g., 10-day forward return), observations just before the test boundary accumulate returns inside the test window and must be purged."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why is Embargoing applied immediately after a test block even when Purging has already been performed?",
+      "options": [
+        { "id": "a", "text": "To block autoregressive (AR/GARCH) shock memory from the test period leaking into immediately following training observations" },
+        { "id": "b", "text": "To speed up gradient boosting by reducing training rows by 50%" },
+        { "id": "c", "text": "To ensure the test set has the exact same mean as the training set" },
+        { "id": "d", "text": "To remove seasonal cycles from the target" }
+      ],
+      "answer": ["a"],
+      "explanation": "Even without overlapping label intervals, shocks during the test block persist in AR(p) and GARCH processes for h_embargo steps afterward."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "Fitting a StandardScaler on the entire dataset before running walk-forward cross-validation introduces lookahead leakage.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Global scaling uses future mean and variance statistics from the test folds; all scalers and encoders must be fit inside each training fold."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Suppose your model predicts 14-day cumulative demand at daily resolution. If the test window starts at day T, which training observations must be purged?",
+      "options": [
+        { "id": "a", "text": "Training observations from day T - 13 through day T - 1 (whose 14-day forward label spans overlap day T or later)" },
+        { "id": "b", "text": "Only the observation at day T - 1" },
+        { "id": "c", "text": "All observations before day T - 14" },
+        { "id": "d", "text": "None, because daily timestamps are distinct" }
+      ],
+      "answer": ["a"],
+      "explanation": "Any observation at T - k for 1 <= k <= 13 has a 14-day label window extending into [T, T + 13 - k], overlapping the test set."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is a major limitation of simple single-path walk-forward validation compared to Combinatorial Purged Cross-Validation (CPCV)?",
+      "options": [
+        { "id": "a", "text": "Walk-forward produces only a single historical backtest path and confounds early folds with smaller training set sizes" },
+        { "id": "b", "text": "Walk-forward cannot evaluate regression metrics" },
+        { "id": "c", "text": "Walk-forward requires O(2^N) memory" },
+        { "id": "d", "text": "Walk-forward always leaks future labels" }
+      ],
+      "answer": ["a"],
+      "explanation": "Single-path walk-forward tests only one chronological trajectory; CPCV tests C(N, k) purged/embargoed block combinations to form a distribution of paths."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In Combinatorial Purged Cross-Validation (CPCV) with N contiguous blocks and k test blocks per split, how many distinct splits are evaluated?",
+      "options": [
+        { "id": "a", "text": "N * k" },
+        { "id": "b", "text": "N choose k (C(N, k))" },
+        { "id": "c", "text": "N / k" },
+        { "id": "d", "text": "k^N" }
+      ],
+      "answer": ["b"],
+      "explanation": "CPCV forms all C(N, k) combinations of k test blocks out of N blocks, purging and embargoing every train/test boundary."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What metric does CPCV enable researchers to estimate across multiple out-of-sample backtest paths?",
+      "options": [
+        { "id": "a", "text": "Probability of Backtest Overfitting (PBO)" },
+        { "id": "b", "text": "Durbin-Watson statistic" },
+        { "id": "c", "text": "Box-Cox lambda" },
+        { "id": "d", "text": "Spectral density at Nyquist frequency" }
+      ],
+      "answer": ["a"],
+      "explanation": "Generating multiple out-of-sample paths lets researchers measure how often the best in-sample strategy underperforms out-of-sample (PBO)."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is the risk of tuning hyperparameters (e.g., via Optuna) strictly on the single most recent walk-forward validation fold?",
+      "options": [
+        { "id": "a", "text": "Severe overfitting to idiosyncratic noise in that single recent window" },
+        { "id": "b", "text": "It guarantees zero generalization error" },
+        { "id": "c", "text": "It forces the model to ignore recent regime changes" },
+        { "id": "d", "text": "It eliminates the need for purging" }
+      ],
+      "answer": ["a"],
+      "explanation": "Searching hundreds of trials against one small fold exploits noise specific to that window."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How do production forecasting platforms balance multi-regime stability with recent regime adaptability during hyperparameter optimization?",
+      "options": [
+        { "id": "a", "text": "Use an exponentially-weighted fold objective w_k proportional to lambda^{K-k} across all K walk-forward folds" },
+        { "id": "b", "text": "Shuffle all folds together before running Optuna" },
+        { "id": "c", "text": "Always pick the fold with the lowest variance" },
+        { "id": "d", "text": "Fix all hyperparameters to default values" }
+      ],
+      "answer": ["a"],
+      "explanation": "Exponentially-weighted fold scoring anchors hyperparameters across multiple regimes while giving higher weight to recent folds."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "In standard expanding-window walk-forward validation where the test set is strictly after the training set and no training data follows the test set, embargoing is unnecessary.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Embargoing protects against leakage into training observations that occur *after* a test block (such as in CPCV); when all training data precedes the test set, only purging is needed."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In the $3.4M quantitative hedge fund incident, what caused offline 10-fold CV to report a Sharpe ratio of 3.4 while live trading lost money?",
+      "options": [
+        { "id": "a", "text": "Shuffled 15-minute intervals allowed the GBDT to interpolate between t-1 and t+1 using overlapping 3-day volatility labels" },
+        { "id": "b", "text": "LightGBM had a bug in its C++ compiler" },
+        { "id": "c", "text": "The dataset had too many missing values" },
+        { "id": "d", "text": "The fund used an expanding window that was too short" }
+      ],
+      "answer": ["a"],
+      "explanation": "Shuffling 15-minute bars with 3-day overlapping targets let the model memorize nearby future bars rather than forecast."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How should the step size (stride) between walk-forward folds be chosen in a production evaluation harness?",
+      "options": [
+        { "id": "a", "text": "Align the stride and test-horizon length with the actual production retraining and forecasting cadence" },
+        { "id": "b", "text": "Always set stride = 1 regardless of compute cost" },
+        { "id": "c", "text": "Set stride = N/2 so there are only 2 folds" },
+        { "id": "d", "text": "Randomize the stride on each run" }
+      ],
+      "answer": ["a"],
+      "explanation": "Matching fold horizon and stride to production retraining frequency ensures offline CV mirrors real operational latency and drift."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What happens if you compute target-encoded categorical features or lag features using future rows before splitting?",
+      "options": [
+        { "id": "a", "text": "Future target information leaks into training features, inflating offline CV metrics" },
+        { "id": "b", "text": "It improves live production accuracy" },
+        { "id": "c", "text": "It automatically purges overlapping labels" },
+        { "id": "d", "text": "It has no effect on tree-based models" }
+      ],
+      "answer": ["a"],
+      "explanation": "Any transformation that aggregates across future timestamps (target encoding, global normalization, centered windows) leaks future information."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "In a scikit-learn compatible temporal splitter, every split must preserve chronological order within each fold so training indices never interleave with test indices without purging/embargoing.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Temporal splitters must enforce causal boundaries and apply purging/embargoing whenever training and test blocks are adjacent or non-contiguous."
+    }
+  ]
+}

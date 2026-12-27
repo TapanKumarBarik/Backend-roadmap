@@ -1,0 +1,211 @@
+{
+  "title": "XGBoost: Regularized Trees, Second-Order Splits, and Sparsity",
+  "topic": "ml",
+  "difficulty": "advanced",
+  "module": "ml/04-decision-trees-and-gradient-boosting/06-xgboost-regularized-trees-and-sparsity/README.md",
+  "description": "Second-order Taylor objective, closed-form leaf weights, split gain with L1/L2/gamma regularization, min_child_weight under Log-Loss, sparsity-aware splitting, and weighted quantile sketch.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is XGBoost's closed-form optimal leaf weight w_j* for leaf j (with L2 penalty lambda and L1 penalty alpha = 0)?",
+      "options": [
+        { "id": "a", "text": "-G_j / |I_j|" },
+        { "id": "b", "text": "-G_j / (H_j + lambda)" },
+        { "id": "c", "text": "H_j / (G_j + lambda)" },
+        { "id": "d", "text": "-G_j * (H_j + lambda)" }
+      ],
+      "answer": ["b"],
+      "explanation": "Minimizing G_j * w_j + 0.5 * (H_j + lambda) * w_j^2 with respect to w_j yields w_j* = -G_j / (H_j + lambda)."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In XGBoost's split gain formula, what does the hyperparameter gamma (min_split_loss) represent?",
+      "options": [
+        { "id": "a", "text": "The learning rate shrinkage multiplier" },
+        { "id": "b", "text": "The minimum second-order loss reduction required to justify adding a new leaf (complexity penalty gamma * T)" },
+        { "id": "c", "text": "The fraction of columns sampled per tree" },
+        { "id": "d", "text": "The L1 penalty on leaf weights" }
+      ],
+      "answer": ["b"],
+      "explanation": "Gamma penalizes the total leaf count T in the objective; a split is only accepted if 0.5 * [G_L^2/(H_L+lambda) + G_R^2/(H_R+lambda) - G^2/(H+lambda)] > gamma."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does min_child_weight actually constrain in XGBoost?",
+      "options": [
+        { "id": "a", "text": "The exact integer number of training samples in a child leaf" },
+        { "id": "b", "text": "The minimum sum of second-order Hessians (H_child = sum h_i) required in a child leaf" },
+        { "id": "c", "text": "The minimum depth of the tree" },
+        { "id": "d", "text": "The minimum feature value in the leaf" }
+      ],
+      "answer": ["b"],
+      "explanation": "In XGBoost, 'weight' refers to the Hessian sum H_j. For MSE, h_i = 1 (matching sample count), whereas for binary Log-Loss, h_i = p_i * (1 - p_i) <= 0.25."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In binary Log-Loss classification, if all samples in a candidate leaf have predicted probability p_i = 0.01, at least how many samples are needed to satisfy min_child_weight = 1.0?",
+      "options": [
+        { "id": "a", "text": "1 sample" },
+        { "id": "b", "text": "4 samples" },
+        { "id": "c", "text": "About 102 samples (since h_i = 0.01 * 0.99 = 0.0099)" },
+        { "id": "d", "text": "1,000 samples" }
+      ],
+      "answer": ["c"],
+      "explanation": "Each sample contributes h_i = 0.01 * 0.99 = 0.0099, so ceil(1.0 / 0.0099) = 102 samples are required."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How does XGBoost's sparsity-aware split finding handle missing values (NaN) during training?",
+      "options": [
+        { "id": "a", "text": "It drops all rows containing NaN before training" },
+        { "id": "b", "text": "It replaces NaN with the global column mean" },
+        { "id": "c", "text": "It scans only non-missing entries and evaluates both default routing directions (Left vs Right) for missing entries, storing the higher-gain direction in the node" },
+        { "id": "d", "text": "It routes all missing values to the Left child unconditionally" }
+      ],
+      "answer": ["c"],
+      "explanation": "Learning the optimal default direction directly from split gain handles arbitrary missingness patterns and avoids train-serve imputation skew."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "XGBoost's Weighted Quantile Sketch weights each observation by its second-order Hessian h_i rather than equal weight 1/N.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Rewriting the second-order objective as a weighted squared loss shows h_i is the sample curvature weight, so quantile sketches place more candidate bins where h_i is large."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How does L1 regularization (reg_alpha > 0) modify XGBoost's optimal leaf weight w_j*?",
+      "options": [
+        { "id": "a", "text": "It soft-thresholds G_j toward zero, setting w_j* = 0 whenever |G_j| <= alpha" },
+        { "id": "b", "text": "It adds alpha to the Hessian sum H_j" },
+        { "id": "c", "text": "It forces every leaf weight to be positive" },
+        { "id": "d", "text": "It disables sparsity-aware split finding" }
+      ],
+      "answer": ["a"],
+      "explanation": "The subgradient of alpha * |w_j| soft-thresholds the numerator G_j by alpha, driving small-gradient leaf weights to exactly zero."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the Black Friday $3.2M latency collapse post-mortem, what caused the XGBoost model to blow past the 15 ms p99 SLA?",
+      "options": [
+        { "id": "a", "text": "Setting reg_lambda = 0, gamma = 0, and min_child_weight = 0 on 800 sparse features allowed tiny-Hessian leaves to explode into massive, deep trees" },
+        { "id": "b", "text": "The team set max_depth = 2" },
+        { "id": "c", "text": "Sparsity-aware splitting failed on non-missing floats" },
+        { "id": "d", "text": "The ONNX runtime could not evaluate sigmoid" }
+      ],
+      "answer": ["a"],
+      "explanation": "With zero L2, gamma, and Hessian regularization on sparse one-hot features, H_j -> 0 produced extreme leaf weights and bloated tree topologies."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How does XGBoost differ from Friedman's original GBDT during tree topology construction?",
+      "options": [
+        { "id": "a", "text": "XGBoost embeds both g_i and h_i directly into the split-finding gain score rather than splitting on MSE of pseudo-residuals first and applying Newton steps post-hoc" },
+        { "id": "b", "text": "XGBoost uses random splits instead of greedy splits" },
+        { "id": "c", "text": "XGBoost trains all trees in parallel without residuals" },
+        { "id": "d", "text": "XGBoost does not use a learning rate" }
+      ],
+      "answer": ["a"],
+      "explanation": "Jointly using G and H inside the split score aligns tree structure directly with second-order regularized loss."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why does XGBoost store feature columns in sorted compressed column (CSC) blocks for exact greedy splitting?",
+      "options": [
+        { "id": "a", "text": "To pre-sort each feature once before boosting and scan candidate splits in parallel across features with sequential memory access" },
+        { "id": "b", "text": "To compress strings into UTF-8" },
+        { "id": "c", "text": "To avoid computing gradients g_i" },
+        { "id": "d", "text": "To run K-means clustering on every column" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pre-sorted CSC blocks avoid re-sorting at every boosting round and allow parallel linear scans across columns."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "In XGBoost, a negative split Gain value means the split reduces the regularized second-order objective.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Gain = Loss_before - Loss_after - gamma; a negative Gain means the loss reduction did not even cover the leaf penalty gamma, so the split is rejected."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is the role of colsample_bytree vs. colsample_bylevel vs. colsample_bynode in XGBoost?",
+      "options": [
+        { "id": "a", "text": "They subsample feature subsets at the tree, depth-level, and individual-split granularity respectively to decorrelate trees and regularize" },
+        { "id": "b", "text": "They subsample training rows at different depths" },
+        { "id": "c", "text": "They control how many trees are pruned after training" },
+        { "id": "d", "text": "They set the number of histogram bins" }
+      ],
+      "answer": ["a"],
+      "explanation": "Column subsampling at tree, level, or node granularity regularizes strong dominant features and speeds up split scanning."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "When is tree_method='hist' strongly preferred over tree_method='exact' in XGBoost?",
+      "options": [
+        { "id": "a", "text": "When datasets exceed ~50,000 rows, because binning continuous features into ~256 buckets cuts memory and speeds up split finding dramatically" },
+        { "id": "b", "text": "Only when all features are already binary" },
+        { "id": "c", "text": "Only when the target has missing values" },
+        { "id": "d", "text": "Never; exact is always faster than hist" }
+      ],
+      "answer": ["a"],
+      "explanation": "Histogram binning avoids scanning every unique float threshold, yielding order-of-magnitude speedups on large tabular datasets."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Under Mean Squared Error loss L(y, F) = 0.5 * (y - F)^2, what are the values of g_i and h_i?",
+      "options": [
+        { "id": "a", "text": "g_i = F(x_i) - y_i and h_i = 1" },
+        { "id": "b", "text": "g_i = y_i - F(x_i) and h_i = p_i(1 - p_i)" },
+        { "id": "c", "text": "g_i = 1 and h_i = y_i^2" },
+        { "id": "d", "text": "g_i = 0 and h_i = 0" }
+      ],
+      "answer": ["a"],
+      "explanation": "dL/dF = F(x_i) - y_i and d^2L/dF^2 = 1."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "At inference time, XGBoost's learned default direction for missing values requires zero extra imputation step in the serving pipeline.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Each split node stores a boolean default_left flag, so NaN values are routed natively in one branch check."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why can setting reg_lambda > 0 prevent catastrophic weight explosion in leaves with very few uncertain samples?",
+      "options": [
+        { "id": "a", "text": "Adding lambda to the denominator H_j + lambda bounds |w_j*| <= |G_j| / lambda even as H_j approaches zero" },
+        { "id": "b", "text": "reg_lambda sets all gradients G_j to 1" },
+        { "id": "c", "text": "reg_lambda deletes all leaves with fewer than 100 samples" },
+        { "id": "d", "text": "reg_lambda forces the tree to have depth 1" }
+      ],
+      "answer": ["a"],
+      "explanation": "Lambda acts as a curvature floor in the denominator H_j + lambda, damping Newton steps when Hessian mass is tiny."
+    }
+  ]
+}

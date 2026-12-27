@@ -1,5 +1,15 @@
 # Module 04: ARIMA, SARIMA, Invertibility, and State-Space Estimation
 
+<!-- hero: hld -->
+**Track 07: Time-Series Forecasting · Lesson 5 of 10** · Prerequisites: [Module 00: Time Series Anatomy](../00-time-series-anatomy-trend-seasonality-stationarity/README.md), [Module 01: ACF, PACF, and STL](../01-autocorrelation-acf-pacf-and-decomposition/README.md), [Module 02: Time Series Cross-Validation](../02-time-series-cross-validation-and-rolling-windows/README.md)
+
+> [!sixty]
+> 1. **Causality and invertibility require unit-circle separation.** AR roots ($\Phi(z)=0$) and MA roots ($\Theta(z)=0$) must all satisfy $|z| > 1$; violating invertibility causes recursive shock reconstructions to explode exponentially.
+> 2. **Differencing ($d, D$) removes unit roots before ARMA fitting.** Backshift notation $\Phi_p(B)\tilde{\Phi}_P(B^s)(1-B)^d(1-B^s)^D Y_t = \Theta_q(B)\tilde{\Theta}_Q(B^s)\epsilon_t$ unifies non-seasonal and seasonal dynamics cleanly.
+> 3. **SARIMA multiplies seasonal and non-seasonal polynomials.** Seasonal factors at period $s$ interact with short-term lags (e.g., $B^{s+1}$ cross-terms) without exploding parameter counts.
+> 4. **Ljung-Box tests residual whiteness with $K - p - q$ degrees of freedom.** Fitting $(p+q)$ parameters consumes degrees of freedom in the residual subspace; forgetting to subtract $p+q$ masks under-fitting.
+> 5. **Watch for common root cancellation.** Over-parameterized $\text{ARMA}(p, q)$ models share near-identical AR and MA factors that create flat likelihood ridges and ill-conditioned information matrices.
+
 This module is part of [Track 07: Time Series Forecasting](../README.md).
 
 > **Prerequisites:** [Module 00: Time Series Anatomy — Trend, Seasonality, and Stationarity](../00-time-series-anatomy-trend-seasonality-stationarity/README.md), [Module 01: Autocorrelation, ACF, PACF, and Seasonal Decomposition](../01-autocorrelation-acf-pacf-and-decomposition/README.md), [Module 02: Time Series Cross-Validation](../02-time-series-cross-validation-and-rolling-windows/README.md).  
@@ -8,6 +18,21 @@ This module is part of [Track 07: Time Series Forecasting](../README.md).
 
 > [!TIP]
 > **The Dual Stability Rule:** An autoregressive process must be **causal** (roots of $\Phi(z) = 0$ outside the complex unit circle) so that the present depends strictly on past innovations. A moving average process must be **invertible** (roots of $\Theta(z) = 0$ outside the complex unit circle) so that current unobserved shocks can be uniquely reconstructed from historical observations. Violating invertibility produces explosive oscillations in recursive prediction and invalidates likelihood maximization.
+
+---
+
+## Roadmap
+
+Unconstrained Box-Jenkins optimizers routinely converge to non-invertible moving-average roots ($|z| < 1$), turning minor demand shocks into oscillating replenishment disasters.
+
+After this lecture you will be able to:
+- Formulate $\text{ARIMA}(p,d,q)$ and multiplicative $\text{SARIMA}(p,d,q)(P,D,Q)_s$ models using backshift polynomials.
+- Verify causality ($\Phi(z)=0$) and invertibility ($\Theta(z)=0$) root bounds strictly outside the complex unit circle.
+- Diagnose residual autocorrelation using the Ljung-Box portmanteau test with $K - p - q$ degrees of freedom.
+- Detect and refactor common root cancellation (polynomial redundancy) in automated ARIMA pipelines.
+
+> [!key]
+> An ARIMA model is only production-safe when both its AR and MA characteristic roots lie strictly outside the unit circle and its Ljung-Box residuals pass white-noise checks at $\text{df} = K - p - q$.
 
 ---
 
@@ -86,6 +111,9 @@ sequenceDiagram
 ---
 
 ## 1. Mathematical Mental Model & Theoretical Foundations
+
+> [!model]
+> Think of $\text{SARIMA}(p,d,q)(P,D,Q)_s$ as a two-stage whitening filter: the differencing operators $(1-B)^d(1-B^s)^D$ strip away non-stationary trend and seasonal unit roots, and the rational polynomial filter $\Phi(B)^{-1}\Theta(B)$ extracts remaining short-term and seasonal linear structure until only i.i.d. white noise $\epsilon_t$ remains.
 
 ```
 ========================================================================================
@@ -580,6 +608,9 @@ if __name__ == "__main__":
 
 ## 3. Failure Modes, Edge Cases & Antipatterns
 
+> [!pitfall]
+> **Non-Invertible MA Roots & Common Factor Cancellation:** Disabling root-checking constraints allows $|\theta_1| > 1$ (causing recursive innovation estimates $\hat{\epsilon}_t$ to diverge with alternating signs), while fitting excessive $(p, q)$ orders introduces nearly identical AR/MA factors that cancel out and flatten the log-likelihood Hessian.
+
 ### 3.1 Common Roots & Parameter Redundancy ($\phi \approx \theta$)
 - **The Pitfall:** Fitting an $\text{ARMA}(p, q)$ model when the true process is white noise or of lower order, resulting in near-identical AR and MA polynomials:
   $$(1 - \rho B) Y_t = (1 - \rho B) \epsilon_t$$
@@ -696,4 +727,80 @@ $$\frac{\Phi(B)}{\Theta(B)} \approx \frac{(1 - 0.626 B)(1 - 0.20 B)}{(1 - 0.50 B
 2. The extra lag orders created a flat, non-identifiable valley on the likelihood surface.
 3. Drop model order to $\text{ARMA}(1, 1)$, re-estimate parameters, and confirm that the condition number of the information matrix drops from $\sim 10^6$ to $< 50$."
 
+</details>
+
+---
+
+> [!cheatsheet] ARIMA & SARIMA — Master Cheat Sheet
+> ### 1. Backshift & Stability Conditions
+> - **SARIMA Form:** $\Phi_p(B)\tilde{\Phi}_P(B^s)(1-B)^d(1-B^s)^D Y_t = \Theta_q(B)\tilde{\Theta}_Q(B^s)\epsilon_t$.
+> - **Causality:** All roots of $\Phi(z) = 0$ satisfy $|z| > 1$.
+> - **Invertibility:** All roots of $\Theta(z) = 0$ satisfy $|z| > 1$ (required so $\epsilon_t$ converges in past $Y_{t-j}$).
+>
+> ### 2. Diagnostics & Model Selection
+> - **Ljung-Box $Q^*$:** Compare against $\chi^2(K - p - q)$, **not** $\chi^2(K)$.
+> - **Common Root Cancellation:** Factor $\Phi(B)$ and $\Theta(B)$ whenever parameters look unstable; simplify shared roots.
+>
+> ### 3. Production Serving Checklist
+> - [ ] Enforce root-stability constraints (e.g., Monahan / Jones reparameterization) during MLE
+> - [ ] Verify $d + D \le 2$ in practice to prevent over-differencing and MA unit roots
+> - [ ] Run Ljung-Box at multiple lags ($K = 10, 20$) with $\text{df} = K - p - q - P - Q$
+> - [ ] Gate deep-learning models against a regularized SARIMA baseline in walk-forward CV
+
+---
+
+## Interview questions
+
+> [!interview]
+> **What does it mean for an MA(1) model to be non-invertible, and what breaks in production if you deploy one?**  
+> An $\text{MA}(1)$ model $Y_t = (1 + \theta B)\epsilon_t$ is non-invertible when $|\theta| \ge 1$ (root $z = -1/\theta$ lies inside or on the unit circle). Reconstructing unobserved shocks $\epsilon_t = \sum_{j=0}^\infty (-\theta)^j Y_{t-j}$ then fails to converge, causing historical errors to receive exponentially growing alternating weights—producing violent forecast oscillations in multi-step serving.
+
+> [!interview]
+> **Why does the Ljung-Box test subtract $p + q$ from the degrees of freedom?**  
+> We test estimated residuals $\hat{\epsilon}_t$ rather than true innovations $\epsilon_t$. Fitting $(p + q)$ ARMA parameters by MLE/CSS imposes $p + q$ linear constraints that force early residual autocorrelations toward zero, restricting $[\sqrt{N}\hat{r}_1, \dots, \sqrt{N}\hat{r}_K]^T$ to a $(K - p - q)$-dimensional subspace. Using $\chi^2(K)$ instead of $\chi^2(K - p - q)$ inflates $p$-values and hides under-fitting.
+
+> [!interview]
+> **How do you diagnose and fix common root cancellation in an $\text{ARMA}(2, 2)$ fit?**  
+> Factor both $\Phi(B)$ and $\Theta(B)$ into linear roots $(1 - r_i B)$. If an AR root and an MA root nearly match (e.g., $(1 - 0.22 B)$ and $(1 - 0.20 B)$), they cancel in $\Phi(B)^{-1}\Theta(B)$, creating a flat likelihood ridge and huge parameter standard errors. Reduce the order to $\text{ARMA}(1, 1)$ and verify the information matrix condition number drops sharply.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question ARIMA & SARIMA Quiz](/practice/quiz/ml-ts-arima-and-sarima/).
+
+<details>
+<summary><strong>1. What condition must the roots of $\Phi(z) = 0$ satisfy for an AR($p$) process to be causal/stationary?</strong></summary>
+
+All roots must lie strictly outside the complex unit circle ($|z| > 1$).
+</details>
+
+<details>
+<summary><strong>2. Why is invertibility ($|z| > 1$ for $\Theta(z) = 0$) required in an MA($q$) model?</strong></summary>
+
+So that the unobserved innovation $\epsilon_t$ can be written as a convergent series of past observations $Y_{t-j}$ with decaying weights.
+</details>
+
+<details>
+<summary><strong>3. In $\text{SARIMA}(1,1,1)(1,1,0)_7$, what does the seasonal operator $(1 - B^7)$ do?</strong></summary>
+
+It takes a 7-day seasonal difference $Y_t - Y_{t-7}$ to remove weekly seasonal unit roots.
+</details>
+
+<details>
+<summary><strong>4. If you fit an $\text{ARMA}(2, 1)$ model and run Ljung-Box up to lag $K = 15$, how many degrees of freedom does the $\chi^2$ test use?</strong></summary>
+
+$K - p - q = 15 - 2 - 1 = 12$ degrees of freedom.
+</details>
+
+<details>
+<summary><strong>5. What is common root cancellation (polynomial redundancy)?</strong></summary>
+
+When $\Phi(B)$ and $\Theta(B)$ share a nearly identical factor $(1 - cB)$, making the higher-order ARMA parameters unidentifiable and numerically unstable.
+</details>
+
+<details>
+<summary><strong>6. Why does ARIMA still serve as a mandatory baseline against deep learning forecasters?</strong></summary>
+
+Under Wold's theorem, ARMA is the optimal linear MMSE predictor for stationary Gaussian series with far fewer parameters, catching over-engineered models that fail to beat parsimonious baselines.
 </details>

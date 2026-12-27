@@ -1,11 +1,30 @@
 # Module 02: Categorical Encoding: One-Hot, Ordinal, and Target Encoding
 
-> **Prerequisites:** Working knowledge of probability theory, Bayes' theorem, cross-validation architectures, hash functions, and linear algebra. Familiarity with [Module 01: Feature Scaling](../01-scaling-normalization-and-power-transforms/README.md).  
-> **Estimated Reading Time:** 45 minutes  
-> **Target Audience:** Staff/Senior Machine Learning Engineers, Quant Researchers, and Data Platform Architects designing high-cardinality tabular pipelines and leak-free feature stores.
+<!-- hero: hld -->
+**Track 05: Feature Engineering & Feature Stores · Lesson 3 of 10** · Prerequisites: Working knowledge of probability theory, Bayes' theorem, cross-validation architectures, hash functions, and linear algebra; [Module 01: Feature Scaling](../01-scaling-normalization-and-power-transforms/README.md)
+
+> [!sixty]
+> 1. **One-Hot Encoding without `drop='first'` breaks OLS.** Including all $K$ binary columns alongside an intercept creates exact multicollinearity ($\sum E_{ik} = 1$), making $X^T X$ singular unless regularized or dropped.
+> 2. **Ordinal encoding imposes a fake Euclidean metric.** Mapping nominal categories to `{0, 1, 2}` forces linear and neural models to assume equal spacing and ordered midpoints.
+> 3. **In-sample target encoding is a direct label leak.** For rare categories ($n_k = 1$), $\bar{y}_k = y_i$, letting the model memorize training labels while collapsing in production.
+> 4. **Safe target encoding pairs OOF folds with Empirical Bayes smoothing.** Computing out-of-fold means with $m$-estimate shrinkage $\frac{n_k \bar{y}_k + m \bar{y}_{\text{global}}}{n_k + m}$ eliminates self-leakage and regularizes rare levels.
+> 5. **Feature hashing scales to unbounded vocabularies in $\mathcal{O}(1)$ dictionary RAM.** A signed hash trick preserves inner products in expectation, provided bucket size $B$ is large enough to avoid Birthday Paradox collisions.
 
 > [!TIP]
 > **The Target Encoding Leakage Principle:** Never compute target statistics using an observation's own label ($y_i$). A naive mean target encoder creates a deterministic proxy for the label, collapsing training loss to zero while completely blinding the model to validation generalization. Target encoding in production demands out-of-fold (OOF) K-fold partitioning, empirical Bayes / m-estimate smoothing, and defensive noise injection.
+
+## Roadmap
+
+High-cardinality categorical features like merchant IDs, ZIP codes, and URLs carry massive predictive signal—yet naive encoding either explodes dimensionality or silently leaks target labels.
+
+After this lecture you will be able to:
+- Prevent the Dummy Variable Trap in linear models and explain why high-cardinality One-Hot Encoding degrades tree ensembles.
+- Implement leak-free Out-of-Fold (OOF) target encoding with Empirical Bayes ($m$-estimate) smoothing and CatBoost ordered permutations.
+- Prove how signed Feature Hashing (`MurmurHash3` + sign hash) preserves inner products with zero vocabulary dictionary storage.
+- Choose the right encoder for low, moderate, and unbounded cardinalities across linear, neural, and GBDT architectures.
+
+> [!key]
+> Never let a row's own label enter its encoded feature: use OOF folds + Empirical Bayes smoothing for batch target encoding, ordered permutations for CatBoost, and signed hashing for unbounded streaming vocabularies.
 
 ---
 
@@ -157,6 +176,9 @@ When $n_k$ is small (e.g., $n_k = 1$ or $2$), $\bar{y}_k$ is dominated by sample
 #### Empirical Bayes / m-Estimate Smoothing
 To regularize rare categories toward the global prior mean $\bar{y}_{\text{global}}$, we formulate an Empirical Bayes shrinkage estimator:
 $$S_k = \lambda(n_k) \bar{y}_k + (1 - \lambda(n_k)) \bar{y}_{\text{global}}$$
+
+> [!model]
+> Think of Empirical Bayes smoothing like **rating a brand-new restaurant**: if a café has 1 five-star review ($n_k = 1$), you don't assume it's a 5.0 Michelin star—you pull its score toward the citywide average ($m$ pseudocounts) until enough reviews accumulate to trust the local mean.
 
 Where $\lambda(n_k) \in [0, 1]$ is a monotonically increasing weighting function satisfying $\lim_{n \to \infty} \lambda(n) = 1$ and $\lambda(0) = 0$.
 
@@ -518,6 +540,9 @@ if __name__ == "__main__":
 
 ## 4. Common Pitfalls, Failure Modes & Antipatterns
 
+> [!pitfall]
+> **In-sample target encoding or unguarded dictionary lookups in serving.** Fitting target means on the full training set turns $n_k = 1$ categories into exact label copies ($S_i = y_i$), while raw `encoding_dict[key]` lookups throw `KeyError` HTTP 500s on the first unseen merchant or user ID.
+
 ### 1. In-Sample Target Encoding Without Cross-Validation
 - **The Anti-Pattern:** Fitting target encoding on the complete training set without an out-of-fold partitioning scheme.
 - **Mathematical Failure:** For any category with sample count $n=1$, the encoded feature value equals the observation's label ($S_i = y_i$). The model assigns near-infinite weight or pure leaf splits to this feature, memorizing noise and failing completely on holdout datasets.
@@ -697,4 +722,80 @@ LightGBM (Ke et al., 2017) generalizes Fisher's theorem to arbitrary gradient-bo
 
 **Regularization:** LightGBM adds a smoothing prior $l$ and minimum category constraint (`min_data_per_group`, `cat_smooth`) to ensure rare categories with noisy ratios do not cause overfitting.
 
+</details>
+
+---
+
+> [!cheatsheet] Categorical Encoding — Master Cheat Sheet
+> ### 1. Encoder Selection by Cardinality & Model
+> - **Low ($K < 50$), Linear/Neural:** `OneHotEncoder(drop='first')` for unregularized OLS; keep all $K$ with Ridge/Lasso; `handle_unknown='ignore'` in serving.
+> - **Ordered Levels:** `OrdinalEncoder` only when natural monotonic order exists (never on nominal colors/IDs for linear/NN models).
+> - **High ($K > 10^3$):** OOF Target Encoding with $m$-estimate smoothing $S_k = \frac{n_k \bar{y}_k + m \bar{y}_{\text{global}}}{n_k + m}$, or CatBoost Ordered Encoding.
+> - **Unbounded / Streaming ($K \sim 10^7+$):** Signed Feature Hashing (`FeatureHasher`) with large bucket count $B$.
+>
+> ### 2. Native Tree Categorical Splits
+> - **LightGBM / Fisher's Exact Theorem:** Sorts $K$ categories by gradient-to-Hessian ratio $G_k / (H_k + \lambda)$ to evaluate $K-1$ splits in $\mathcal{O}(K \log K)$ instead of $2^{K-1}-1$.
+>
+> ### 3. Production Safety Checklist
+> - [ ] Compute target encodings strictly Out-of-Fold during training; fit master table on full train for serving
+> - [ ] Default unseen serving categories to `global_prior` (never crash with `KeyError`)
+> - [ ] Size `FeatureHasher(n_features=B)` well above Birthday Paradox collision threshold
+> - [ ] Never one-hot encode $K > 10^4$ columns into a GBDT
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why does in-sample target encoding fail on rare categories, and how do OOF + $m$-estimate smoothing fix it?**  
+> In-sample target encoding includes $y_i$ in its own mean $\hat{S}_{\text{in}}(X_i)$, giving $\operatorname{Cov}(\hat{S}_{\text{in}}, Y_i) = \frac{p(1-p)}{N_k} > 0$; when $N_k = 1$, $\hat{S}_{\text{in}} = y_i$ exactly. Out-of-Fold encoding computes means from $K-1$ other folds so $i \notin \mathcal{F}_{\text{train}}$, and $m$-estimate smoothing shrinks small-$n_k$ estimates toward the global prior $\bar{y}_{\text{global}}$.
+
+> [!interview]
+> **How does LightGBM split a categorical feature with $K = 50$ levels without evaluating $2^{49} - 1$ subsets?**  
+> Generalizing Fisher's Exact Theorem, LightGBM accumulates first- and second-order gradients $(G_k, H_k)$ per category, sorts categories by $G_k / (H_k + \lambda)$ in $\mathcal{O}(K \log K)$ time, and scans only the $K - 1$ linear thresholds along that sorted order.
+
+> [!interview]
+> **How does the signed Hashing Trick preserve inner products, and when does it break?**  
+> Using a bucket hash $h(s) \in \{0, \dots, B-1\}$ and an independent sign hash $\xi(s) \in \{-1, +1\}$, cross-term collisions have $\mathbb{E}[\xi(s)\xi(t)] = 0$, making $\mathbb{E}[\langle \phi(u), \phi(v) \rangle] = \langle u, v \rangle$ unbiased. It breaks when $B$ is too small (e.g., $B=100$ for $10^6$ IDs), causing high collision variance $\propto 1/B$ and signal cancellation.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Categorical Encoding Quiz](/practice/quiz/ml-fe-categorical-encoding/).
+
+<details>
+<summary><strong>1. What is the Dummy Variable Trap in One-Hot Encoding?</strong></summary>
+
+Including all $K$ binary columns alongside an intercept creates exact multicollinearity ($\sum E_{ik} = 1$), making $X^T X$ singular ($\det = 0$) in unregularized OLS. Dropping one reference level (`drop='first'`) or adding $L_2$ regularization resolves it.
+</details>
+
+<details>
+<summary><strong>2. Why is Ordinal Encoding dangerous for nominal categories like <code>{Red: 0, Green: 1, Blue: 2}</code> in linear models?</strong></summary>
+
+It imposes a false Euclidean metric assuming `Blue - Green == Green - Red` and `Average(Red, Blue) == Green`, distorting linear hyperplanes.
+</details>
+
+<details>
+<summary><strong>3. In the $m$-estimate smoothing formula $S_k = \frac{n_k \bar{y}_k + m \bar{y}_{\text{global}}}{n_k + m}$, what happens when $n_k = 0$ (unseen category)?</strong></summary>
+
+$S_k$ reduces cleanly to the global training prior $\bar{y}_{\text{global}}$, preventing `KeyError` crashes and wild extrapolation.
+</details>
+
+<details>
+<summary><strong>4. How does CatBoost's Ordered Target Encoding prevent target leakage across boosting iterations?</strong></summary>
+
+It orders rows by random permutations $\sigma$ and encodes row $\sigma(t)$ using only target labels from preceding rows $\tau < t$, breaking the correlation between a row's feature and its own label.
+</details>
+
+<details>
+<summary><strong>5. Why does Feature Hashing include a separate sign hash $\xi(s) \in \{-1, +1\}$?</strong></summary>
+
+So that colliding distinct tokens cancel out in expectation ($\mathbb{E}[\xi(s)\xi(t)] = 0$), keeping the inner product estimator unbiased.
+</details>
+
+<details>
+<summary><strong>6. Why should you avoid One-Hot Encoding a 42,000-level ZIP code column before training XGBoost or Random Forest?</strong></summary>
+
+It creates 42,000 sparse columns with tiny isolated splits ($1$ vs $K-1$), exploding training time, deepening trees, and increasing leaf variance.
 </details>

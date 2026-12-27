@@ -1,0 +1,211 @@
+{
+  "title": "Decision Trees: Gini Impurity, Entropy, and Information Gain",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/04-decision-trees-and-gradient-boosting/00-decision-trees-gini-entropy-and-information-gain/README.md",
+  "description": "CART recursive binary splitting, Gini impurity vs Shannon entropy Taylor equivalence, Jensen's inequality proof, sorted prefix sums, and numerical midpoint stability.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the maximum possible Gini Impurity for a balanced binary classification node (p0 = 0.5, p1 = 0.5)?",
+      "options": [
+        { "id": "a", "text": "0.25" },
+        { "id": "b", "text": "0.50" },
+        { "id": "c", "text": "1.00" },
+        { "id": "d", "text": "0.00" }
+      ],
+      "answer": ["b"],
+      "explanation": "For K=2 classes with p0 = p1 = 0.5, Gini Impurity is 1 - (0.5^2 + 0.5^2) = 1 - 0.5 = 0.50."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why does CART default to Gini Impurity rather than Shannon Entropy in high-throughput production training?",
+      "options": [
+        { "id": "a", "text": "Gini is the first-order Taylor approximation of natural entropy around p=1, avoiding expensive log2 instructions and running 4x-10x faster via SIMD FMA with >98.5% identical splits" },
+        { "id": "b", "text": "Shannon Entropy cannot handle continuous numerical features" },
+        { "id": "c", "text": "Gini Impurity guarantees globally optimal non-greedy trees" },
+        { "id": "d", "text": "Shannon Entropy can produce negative Information Gain on imbalanced datasets" }
+      ],
+      "answer": ["a"],
+      "explanation": "Substituting ln(p_k) ~ p_k - 1 into natural entropy yields 1 - sum(p_k^2), which is Gini Impurity. It avoids 15-35 cycle log instructions while selecting virtually identical splits."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why is Misclassification Error E(S) = 1 - max_k p_k unsuitable as a decision tree splitting criterion?",
+      "options": [
+        { "id": "a", "text": "It is computationally slower than Shannon Entropy" },
+        { "id": "b", "text": "It is piecewise linear rather than strictly concave, so it often assigns zero gain to splits that isolate pure child leaves" },
+        { "id": "c", "text": "It only works for regression targets" },
+        { "id": "d", "text": "It always favors balanced 50/50 splits over pure leaves" }
+      ],
+      "answer": ["b"],
+      "explanation": "Because E(S) is not strictly concave, two splits with very different child purities (one producing a 100% pure leaf, another leaving both children mixed) can yield the exact same weighted misclassification error."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In the Jensen's Inequality proof for Shannon Entropy, under what exact condition is Information Gain identically zero?",
+      "options": [
+        { "id": "a", "text": "When the left and right children have equal sample counts" },
+        { "id": "b", "text": "When the parent node has more than two classes" },
+        { "id": "c", "text": "When both child nodes have the exact same class probability distribution as the parent node (p_L = p_R = p)" },
+        { "id": "d", "text": "When the feature being split is continuous" }
+      ],
+      "answer": ["c"],
+      "explanation": "Because Shannon Entropy is strictly concave on the probability simplex, Jensen's Inequality holds with equality if and only if p_L = p_R = p."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "When splitting a continuous feature under a strictly concave impurity criterion, an optimal threshold can lie between two adjacent sorted training samples that share the exact same class label.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Across a monochromatic sequence of identical labels, Information Gain is strictly convex, so its maximum occurs at the label transition boundaries, never in the interior."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the total time complexity of training a balanced CART decision tree (depth log2 n) with n samples and d continuous features when features are pre-sorted once at the root?",
+      "options": [
+        { "id": "a", "text": "O(d * n^2)" },
+        { "id": "b", "text": "O(d * n log^2 n)" },
+        { "id": "c", "text": "O(d * n log n)" },
+        { "id": "d", "text": "O(d * n)" }
+      ],
+      "answer": ["c"],
+      "explanation": "Root pre-sorting takes O(d * n log n) once, and partitioning sorted index arrays across log2(n) levels takes O(d * n) per level, keeping total time at O(d * n log n)."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How does CART differ structurally from ID3 and C4.5?",
+      "options": [
+        { "id": "a", "text": "CART strictly constructs binary trees (x_j <= theta vs x_j > theta) rather than multi-way categorical branches" },
+        { "id": "b", "text": "CART uses Gain Ratio normalization for every split" },
+        { "id": "c", "text": "CART cannot handle continuous features" },
+        { "id": "d", "text": "CART uses k-means clustering at every internal node" }
+      ],
+      "answer": ["a"],
+      "explanation": "ID3 and C4.5 create multi-way branches for categorical attributes, fragmenting data; CART enforces strictly binary splits at every node."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why can the naive midpoint formula theta = (a + b) / 2 trigger infinite recursion on adjacent floating-point values?",
+      "options": [
+        { "id": "a", "text": "It can overflow to NaN when a and b are negative" },
+        { "id": "b", "text": "IEEE 754 precision rounding can round theta up to b, sending all samples into the left child and zero into the right child" },
+        { "id": "c", "text": "Python's float division returns an integer in NumPy arrays" },
+        { "id": "d", "text": "It reverses the sort order of the feature column" }
+      ],
+      "answer": ["b"],
+      "explanation": "When b - a is near machine epsilon, (a + b)/2 can round to b, making x <= theta true for all samples including b and leaving the right child empty."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which midpoint calculation and guard prevents floating-point boundary collapse during continuous splitting?",
+      "options": [
+        { "id": "a", "text": "theta = a + (b - a) / 2, clamped strictly below b, plus checking n_L > 0 and n_R > 0 before recursing" },
+        { "id": "b", "text": "Rounding all features to 1 decimal place before training" },
+        { "id": "c", "text": "Using x < theta instead of x <= theta without checking child counts" },
+        { "id": "d", "text": "Casting all feature arrays to float16" }
+      ],
+      "answer": ["a"],
+      "explanation": "Computing a + (b - a)/2 avoids overflow and precision loss, and explicitly verifying both children are non-empty prevents infinite recursion."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What happens to a decision tree's depth and time complexity in the completely degenerate case where every split peels off a single sample?",
+      "options": [
+        { "id": "a", "text": "Depth is O(log n) and time is O(d * n log n)" },
+        { "id": "b", "text": "Depth is O(n) and time is O(d * n^2) even with root pre-sorting" },
+        { "id": "c", "text": "Depth is O(1) and time is O(d)" },
+        { "id": "d", "text": "Depth is O(sqrt(n)) and time is O(d * n^(3/2))" }
+      ],
+      "answer": ["b"],
+      "explanation": "Peeling off 1 sample per level creates n levels of sizes n, n-1, ..., 1, resulting in O(n) stack depth and O(d * n^2) total scan work."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Under severe class imbalance (99.9% negative, 0.1% positive), why does an unweighted Gini tree often collapse to predicting only the majority class?",
+      "options": [
+        { "id": "a", "text": "Gini Impurity is undefined when p_k < 0.01" },
+        { "id": "b", "text": "Parent Gini is already near zero (~0.002), so splits isolating rare positives yield tiny weighted gains unless class weights are applied" },
+        { "id": "c", "text": "CART automatically drops classes with fewer than 5% of samples" },
+        { "id": "d", "text": "Entropy must be used instead because it is linear in class counts" }
+      ],
+      "answer": ["b"],
+      "explanation": "When p_1 = 0.001, G(S) ~ 0.002, leaving almost no room for weighted impurity reduction. Applying balanced class weights w_k = N / (K * N_k) restores sensitivity to the minority class."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Decision trees are non-backtracking greedy algorithms, meaning a suboptimal split at the root permanently constrains all descendant subtrees.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "CART partitions space top-down greedily without backtracking; once the root splits the space, child nodes can only refine those two half-spaces."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "For K=2 classes, what is the maximum Shannon Entropy H(S) in bits?",
+      "options": [
+        { "id": "a", "text": "0.5 bits" },
+        { "id": "b", "text": "1.0 bit" },
+        { "id": "c", "text": "2.0 bits" },
+        { "id": "d", "text": "ln(2) bits" }
+      ],
+      "answer": ["b"],
+      "explanation": "H(S) = -(0.5 * log2(0.5) + 0.5 * log2(0.5)) = 1.0 bit."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In the production fintech risk-scoring case study, what caused 82.4% of the 30-minute training latency?",
+      "options": [
+        { "id": "a", "text": "Evaluating Gini impurity on categorical strings" },
+        { "id": "b", "text": "Re-sorting every continuous feature at every recursive node instead of pre-sorting once at the root" },
+        { "id": "c", "text": "Network serialization of the final JSON tree" },
+        { "id": "d", "text": "Computing SHAP values during tree construction" }
+      ],
+      "answer": ["b"],
+      "explanation": "Re-sorting 420,000 rows at every node inflated operations to O(d * D * n log n); switching to root pre-sorting and index masks cut runtime by 224x."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which three axioms must a valid impurity function I(p) satisfy over the probability simplex?",
+      "options": [
+        { "id": "a", "text": "Zero at pure nodes, maximum at uniform distribution (p_k = 1/K), and strict concavity" },
+        { "id": "b", "text": "Zero at uniform distribution, maximum at pure nodes, and linearity" },
+        { "id": "c", "text": "Strict convexity, scale invariance, and differentiability at zero" },
+        { "id": "d", "text": "Bounded between -1 and 1, symmetry, and piecewise linearity" }
+      ],
+      "answer": ["a"],
+      "explanation": "Purity minimum (I=0 when p_k=1), uniform maximum (p_k=1/K), and strict concavity guarantee that separating unequal class proportions strictly lowers weighted impurity."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Because decision trees are greedy, perturbing just 2 or 3 training samples near the root boundary can alter the root split and reshape the entire downstream tree.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Single decision trees have high variance: a tiny shift in root-level samples can flip the winning feature or threshold, changing every descendant subtree."
+    }
+  ]
+}

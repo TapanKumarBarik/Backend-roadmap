@@ -1,5 +1,15 @@
 # Module 09: Capstone — Production Demand and Traffic Forecasting Microservice
 
+<!-- hero: hld -->
+**Track 07: Time-Series Forecasting · Lesson 10 of 10** · Prerequisites: [Module 00: Time Series Anatomy](../00-time-series-anatomy-trend-seasonality-stationarity/README.md) through [Module 08: Probabilistic Forecasting](../08-probabilistic-forecasting-and-prediction-intervals/README.md)
+
+> [!sixty]
+> 1. **A forecasting service is a closed-loop cybernetic system.** Beyond model weights, production requires stationarity checks, causal feature materialization, hybrid ensembling, outlier dampening, and typed REST/gRPC contracts.
+> 2. **Anchor GBDTs with damped Holt-Winters baselines.** Combining a damped ETS structural anchor with quantile-loss GBDT residuals preserves long-horizon trend stability while capturing nonlinear exogenous covariates.
+> 3. **Newsvendor economics dictate the optimal target quantile.** Under asymmetric underage cost $c_u$ and overage cost $c_o$, the cost-minimizing quantile is $\tau^* = \frac{c_u}{c_u + c_o}$ (e.g., $\text{P90}$ when stockout costs $9\times$ holding).
+> 4. **Pre-materialize nightly batches and serve via Redis + ONNX fallback.** Bulk-loading nightly 14-day quantiles into Redis serves 95% of traffic in $< 4\text{ms}$, while Treelite/ONNX handles live what-if requests under $30\text{ms}$.
+> 5. **Clamp viral structural breaks before they poison autoregressive lags.** Unannounced flash sales (+850%) must be flagged and damped in the feature store so recursive/lag pipelines don't treat temporary spikes as permanent baselines.
+
 This module is part of [Track 07: Time Series Forecasting](../README.md).
 
 > **Prerequisites:** [Module 00: Time Series Anatomy](../00-time-series-anatomy-trend-seasonality-stationarity/README.md) through [Module 08: Probabilistic Forecasting & Conformal Intervals](../08-probabilistic-forecasting-and-prediction-intervals/README.md).  
@@ -8,6 +18,21 @@ This module is part of [Track 07: Time Series Forecasting](../README.md).
 
 > [!TIP]
 > **The Capstone Architecture Axiom:** A production forecasting platform is not an isolated machine learning model; it is a distributed, closed-loop cybernetic system. The platform must orchestrate asynchronous telemetry ingestion, automated stationarity validation, leak-free feature store materialization, hybrid ensembling (anchoring non-linear tree ensembles with classical exponential smoothing baselines), and sub-100ms multi-horizon probabilistic serving behind strict REST/gRPC contracts.
+
+---
+
+## Roadmap
+
+Even the strongest offline ensemble fails in production if a 48-hour viral flash sale poisons its lag buffer, cold-start SKUs crash inference, or synchronous Python Pandas preprocessing blows past a 100ms P99 SLA.
+
+After this lecture you will be able to:
+- Architect an end-to-end hybrid forecasting microservice combining damped Holt-Winters anchors with quantile-loss GBDT residuals.
+- Translate asymmetric business costs ($c_u, c_o$) into exact Newsvendor target quantiles $\tau^* = \frac{c_u}{c_u + c_o}$.
+- Design a sub-100ms P99 serving tier using nightly batch pre-materialization (Redis) plus Treelite/ONNX on-demand fallback.
+- Protect live pipelines against viral structural-break poisoning, cold-start SKUs, and schema drift with Pydantic V2 contracts.
+
+> [!key]
+> Decouple heavy feature generation and batch scoring from online serving—pre-compute nightly probabilistic envelopes into a key-value cache and reserve compiled ONNX/Treelite workers for real-time what-if overrides.
 
 ---
 
@@ -101,6 +126,9 @@ sequenceDiagram
 ---
 
 ## 1. System Architecture & Engineering Blueprint
+
+> [!model]
+> Think of the production forecasting microservice as a two-tier control loop: a **Structural Anchor** (damped ETS / seasonal profile) guarantees bounded, monotonic macro-extrapolation, while a **Probabilistic Residual Learner** (quantile GBDTs + conformal calibration) adjusts for promotions, calendar harmonics, and asymmetric business risk ($\text{P10}, \text{P50}, \text{P90}$).
 
 ```mermaid
 flowchart TD
@@ -561,6 +589,9 @@ if __name__ == "__main__":
 
 ## 4. Failure Modes, Edge Cases & Antipatterns
 
+> [!pitfall]
+> **Flash-Sale Lag Poisoning & Synchronous Pandas Overhead:** Feeding raw un-damped viral spikes directly into lag buffers tricks forecasting pipelines into ordering at peak flash-sale levels for weeks, while running Pandas rolling aggregations inside a synchronous FastAPI request handler blows past sub-100ms P99 latency SLAs.
+
 ### 4.1 Cold-Start Failure on Newly Launched SKUs
 - **The Pitfall:** Ingesting a newly launched product SKU with only 3 days of historical sales into the full 14-lag feature pipeline.
 - **Failure Mode:** Feature engineering yields `NaN` across all 7-day rolling statistics and 14-day lags. The pipeline throws an unhandled exception or falls back to `0.0` imputation, predicting zero sales for new items and preventing initial warehouse stocking.
@@ -677,4 +708,80 @@ When an interactive user overrides assumptions (e.g., simulating an ad-hoc promo
 - Cache Miss Fallback: Feature generation (2ms) + ONNX inference (12ms) + Pydantic serialization (2ms) = 16ms
 - Total P99 Latency: $< 30\text{ms}$, comfortably inside the 100ms statutory SLA."
 
+</details>
+
+---
+
+> [!cheatsheet] Production Forecasting Microservice — Master Cheat Sheet
+> ### 1. Hybrid Ensemble & Economics
+> - **Hybrid Forecast:** $\hat{y}_{t+h}^{(\tau)} = \hat{y}_{t+h}^{\text{ETS-Damped}} + \hat{r}_{t+h}^{\text{GBDT}(\tau)}$.
+> - **Newsvendor Quantile:** $\tau^* = \frac{c_u}{c_u + c_o}$ (stockout cost $c_u$, overage/spoilage cost $c_o$).
+>
+> ### 2. Serving & Latency Architecture
+> - **Batch Tier (95% traffic):** Nightly Spark/Ray job -> Redis/DynamoDB DAX lookup in $< 4\text{ms}$.
+> - **Real-Time Fallback (5% traffic):** NumPy preprocessing ($2\text{ms}$) + ONNX/Treelite C++ inference ($12\text{ms}$).
+> - **Contract:** Strict Pydantic V2 request/response validation + health/drift telemetry.
+>
+> ### 3. Production Readiness Checklist
+> - [ ] Gate anomalous spikes (e.g., $> 4\sigma$ flash sales) with bi-square dampening before updating lag stores
+> - [ ] Route cold-start entities ($< m$ observations) to global hierarchical category priors
+> - [ ] Enforce $\text{P10} \le \text{P50} \le \text{P90}$ monotonicity in response serialization
+> - [ ] Benchmark P99 end-to-end latency under concurrent load with Redis cache hit & miss paths
+
+---
+
+## Interview questions
+
+> [!interview]
+> **How do you choose the single optimal quantile $\tau^*$ when stockout costs \$45/unit and spoilage costs \$5/unit?**  
+> By the Newsvendor optimality condition $F(Q^*) = \frac{c_u}{c_u + c_o}$. Substituting $c_u = 45$ and $c_o = 5$ gives $\tau^* = \frac{45}{45 + 5} = 0.90$, so optimizing Pinball Loss at $\text{P90}$ minimizes expected total cost.
+
+> [!interview]
+> **Walk through how you serve 14-day probabilistic forecasts for 100,000 tenants at $< 100\text{ms}$ P99 latency.**  
+> Pre-materialize 95% of forecasts via a nightly Spark/Ray batch job and bulk-load $[\text{P10}, \text{P50}, \text{P90}]_{1:14}$ into Redis Enterprise for $< 4\text{ms}$ $\mathcal{O}(1)$ lookups. For the remaining 5% interactive what-if overrides, compile GBDTs to ONNX Runtime/Treelite cached in FastAPI worker memory and compute features in vectorized NumPy without Pandas, achieving $< 30\text{ms}$ P99 total latency.
+
+> [!interview]
+> **Why combine a damped Holt-Winters anchor with a quantile GBDT rather than deploying a pure deep transformer or pure GBDT?**  
+> Pure GBDTs cannot extrapolate trends beyond historical leaf bounds, and complex transformers can invert or blow up on sudden structural breaks like unannounced flash sales. Pairing a damped ETS baseline with quantile GBDT residuals gives bounded, interpretable trend extrapolation plus nonlinear covariate modeling and calibrated uncertainty.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Capstone Forecasting Service Quiz](/practice/quiz/ml-ts-capstone-demand-forecasting/).
+
+<details>
+<summary><strong>1. In the Newsvendor problem with $c_u = \$45$ and $c_o = \$5$, what is the cost-minimizing quantile $\tau^*$?</strong></summary>
+
+$\tau^* = \frac{45}{45 + 5} = 0.90$ ($\text{P90}$).
+</details>
+
+<details>
+<summary><strong>2. Why does the capstone combine a damped Holt-Winters model with a GBDT residual model?</strong></summary>
+
+Damped Holt-Winters provides stable, bounded trend and seasonal extrapolation, while the GBDT captures nonlinear exogenous covariates and asymmetric quantile residuals.
+</details>
+
+<details>
+<summary><strong>3. How does the serving architecture keep P99 latency under 100ms for 100,000 tenants?</strong></summary>
+
+By serving pre-materialized nightly batch forecasts from Redis ($< 4\text{ms}$) for standard queries and using NumPy + compiled ONNX/Treelite models for live what-if overrides.
+</details>
+
+<details>
+<summary><strong>4. What happens if an unannounced 48-hour flash sale enters the lag buffer without outlier dampening?</strong></summary>
+
+Models mistake the transient $+850\%$ spike for a permanent baseline shift, inflating subsequent replenishment orders into millions of dollars of dead inventory.
+</details>
+
+<details>
+<summary><strong>5. How should a forecasting microservice handle cold-start SKUs with zero historical data?</strong></summary>
+
+Degrade gracefully to global hierarchical category/store priors rather than failing or predicting zero.
+</details>
+
+<details>
+<summary><strong>6. Why avoid Pandas inside the online FastAPI inference hot path?</strong></summary>
+
+Pandas DataFrame indexing and rolling overhead easily consumes 30–80ms per request; compiled NumPy arrays or C-extensions execute the same lag transforms in under 2ms.
 </details>

@@ -1,0 +1,213 @@
+{
+  "title": "Exponential smoothing, Holt-Winters, and ETS",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/07-time-series-forecasting/03-exponential-smoothing-and-holt-winters/README.md",
+  "description": "Simple exponential smoothing, Holt linear vs. damped trend, additive vs. multiplicative Holt-Winters, Hyndman SSOE state-space framework, and L-BFGS-B MLE optimization.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the per-observation update complexity of Exponential Smoothing (ETS) when a new telemetry point arrives?",
+      "options": [
+        { "id": "a", "text": "O(1) scalar vector updates" },
+        { "id": "b", "text": "O(N^2) matrix inversion" },
+        { "id": "c", "text": "O(N log N) FFT convolution" },
+        { "id": "d", "text": "O(d^3) Kalman covariance factorization" }
+      ],
+      "answer": ["a"],
+      "explanation": "ETS updates its level, trend, and seasonal states using scalar recurrences in O(1) time per observation."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In Simple Exponential Smoothing (SES), what happens as the smoothing parameter alpha approaches 1?",
+      "options": [
+        { "id": "a", "text": "The forecast approaches the naive last-observation forecast y_t, reacting heavily to recent noise" },
+        { "id": "b", "text": "The forecast approaches the global historical mean" },
+        { "id": "c", "text": "The seasonal period doubles" },
+        { "id": "d", "text": "The trend slope becomes infinite" }
+      ],
+      "answer": ["a"],
+      "explanation": "l_t = alpha * y_t + (1 - alpha) * l_{t-1}; when alpha -> 1, l_t -> y_t (naive forecast)."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why did Holt's Linear Exponential Smoothing (ETS(A, A, N)) cause an $820K cloud autoscaling runaway cost?",
+      "options": [
+        { "id": "a", "text": "A 4-hour traffic surge inflated slope b_t, and the undamped forecast l_t + h * b_t extrapolated linearly across 72 hours" },
+        { "id": "b", "text": "It used multiplicative seasonality on negative RPS values" },
+        { "id": "c", "text": "It ignored the level state l_t" },
+        { "id": "d", "text": "L-BFGS-B failed to initialize" }
+      ],
+      "answer": ["a"],
+      "explanation": "Undamped linear trend multiplies a transient slope b_t by the horizon h, projecting unbounded growth."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the asymptotic limit of a damped-trend forecast (0 < phi < 1) as horizon h -> infinity?",
+      "options": [
+        { "id": "a", "text": "l_t + (phi / (1 - phi)) * b_t" },
+        { "id": "b", "text": "l_t + h * b_t (unbounded)" },
+        { "id": "c", "text": "0" },
+        { "id": "d", "text": "b_t / phi" }
+      ],
+      "answer": ["a"],
+      "explanation": "The geometric sum phi + phi^2 + ... + phi^h converges to phi / (1 - phi), strictly bounding long-horizon extrapolation."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In Hyndman's ETS(Error, Trend, Seasonal) notation, what does ETS(M, A_d, M) represent?",
+      "options": [
+        { "id": "a", "text": "Multiplicative Error, Additive Damped Trend, Multiplicative Seasonality" },
+        { "id": "b", "text": "Maximum Error, Autoregressive Trend, Moving-Average Seasonality" },
+        { "id": "c", "text": "Multiplicative Error, Additive Undamped Trend, Additive Seasonality" },
+        { "id": "d", "text": "Median Error, Adaptive Trend, Multiplicative Seasonality" }
+      ],
+      "answer": ["a"],
+      "explanation": "Error is M (multiplicative), Trend is A_d (additive damped), and Seasonal is M (multiplicative)."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How does Single Source of Error (SSOE) differ from Multiple Sources of Error (MSOE) in Kalman filtering?",
+      "options": [
+        { "id": "a", "text": "SSOE drives the observation and all state transitions with a single scalar 1-step innovation epsilon_t" },
+        { "id": "b", "text": "SSOE requires three independent noise covariance matrices" },
+        { "id": "c", "text": "SSOE cannot compute maximum likelihood" },
+        { "id": "d", "text": "SSOE only works without seasonality" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because one scalar error epsilon_t updates all states deterministically, SSOE avoids O(d^3) covariance matrix inversions."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "If e-commerce traffic triples from 100k to 300k visits and the Sunday dip triples from -20k to -60k, which Holt-Winters seasonality should you choose?",
+      "options": [
+        { "id": "a", "text": "Multiplicative seasonality (20% contraction scales with level)" },
+        { "id": "b", "text": "Additive seasonality (fixed absolute offset)" },
+        { "id": "c", "text": "No seasonality (N)" },
+        { "id": "d", "text": "Simple Exponential Smoothing" }
+      ],
+      "answer": ["a"],
+      "explanation": "Since the seasonal dip stays proportional (20%) to the growing level, multiplicative seasonality captures the scaling without heteroskedastic errors."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "Multiplicative Holt-Winters (ETS(., ., M)) is safe to run directly on a series that takes zero or negative values.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Multiplicative seasonal updates divide by level or seasonal indices; zero or negative values cause division-by-zero and numerical instability."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which optimization algorithm is commonly used to estimate continuous ETS smoothing parameters (alpha, beta, gamma, phi) under box constraints?",
+      "options": [
+        { "id": "a", "text": "L-BFGS-B (bounded quasi-Newton)" },
+        { "id": "b", "text": "K-Means clustering" },
+        { "id": "c", "text": "Durbin-Levinson recursion" },
+        { "id": "d", "text": "Breadth-first search" }
+      ],
+      "answer": ["a"],
+      "explanation": "L-BFGS-B minimizes negative log-likelihood / SSE subject to box bounds like alpha in (0, 1) and phi in [0.8, 0.98]."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why is AICc preferred over raw in-sample SSE when selecting among candidate ETS models?",
+      "options": [
+        { "id": "a", "text": "AICc penalizes parameter and initial-state count with a small-sample correction, preventing overfitting" },
+        { "id": "b", "text": "AICc ignores residual variance" },
+        { "id": "c", "text": "SSE cannot be computed for multiplicative models" },
+        { "id": "d", "text": "AICc always selects ETS(A, N, N)" }
+      ],
+      "answer": ["a"],
+      "explanation": "More complex seasonal/trend ETS models have more initial states and parameters, so AICc balances fit quality against complexity."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In Holt-Winters seasonal smoothing, how many seasonal state values s_t must be initialized for period m?",
+      "options": [
+        { "id": "a", "text": "m initial seasonal indices (one per position in the seasonal cycle)" },
+        { "id": "b", "text": "1 scalar value" },
+        { "id": "c", "text": "m^2 values" },
+        { "id": "d", "text": "0 values" }
+      ],
+      "answer": ["a"],
+      "explanation": "A seasonal cycle of length m (e.g., m=7 for daily-with-weekly or m=12 for monthly) requires m initial seasonal states."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What happens to an ETS prediction interval as the forecast horizon h increases?",
+      "options": [
+        { "id": "a", "text": "The interval widens monotonically because future 1-step innovations accumulate across steps" },
+        { "id": "b", "text": "The interval shrinks to zero" },
+        { "id": "c", "text": "The interval stays constant for all h >= 1" },
+        { "id": "d", "text": "The interval becomes deterministic" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each future step adds new stochastic innovation variance, causing forecast uncertainty to grow with horizon h."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "In SSOE ETS models, the log-likelihood can be evaluated in O(N) scalar operations without running a full matrix Kalman filter.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Because all states update deterministically from the scalar 1-step error epsilon_t, likelihood reduces to summing scalar error terms."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is the effect of setting gamma = 0 in an additive Holt-Winters model?",
+      "options": [
+        { "id": "a", "text": "The seasonal profile remains fixed at its initial values and never adapts to new data" },
+        { "id": "b", "text": "The level state stops updating" },
+        { "id": "c", "text": "The trend becomes damped" },
+        { "id": "d", "text": "The model becomes an ARIMA(1,1,1)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Since s_t = gamma*(y_t - l_{t-1} - b_{t-1}) + (1 - gamma)*s_{t-m}, setting gamma = 0 freezes s_t = s_{t-m}."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "If you mistakenly fit an Additive Holt-Winters model to a series with multiplicative seasonality, what pattern appears in the residuals?",
+      "options": [
+        { "id": "a", "text": "Heteroskedasticity: residual magnitude grows or shrinks systematically with the trend level" },
+        { "id": "b", "text": "Residuals become identically zero" },
+        { "id": "c", "text": "Residuals turn strictly positive" },
+        { "id": "d", "text": "Residuals lose all seasonal structure immediately" }
+      ],
+      "answer": ["a"],
+      "explanation": "A fixed additive seasonal offset under-predicts peaks when the level is high and over-predicts when the level is low, creating level-dependent residual variance."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In a damped trend model, what happens if phi is set to 1.0?",
+      "options": [
+        { "id": "a", "text": "It reduces to the undamped Holt linear trend model" },
+        { "id": "b", "text": "The trend immediately drops to zero" },
+        { "id": "c", "text": "Seasonality becomes multiplicative" },
+        { "id": "d", "text": "The model cannot forecast beyond h = 1" }
+      ],
+      "answer": ["a"],
+      "explanation": "With phi = 1, sum_{i=1}^h phi^i = h, recovering undamped Holt's linear extrapolation l_t + h * b_t."
+    }
+  ]
+}

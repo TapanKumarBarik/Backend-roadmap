@@ -1,0 +1,213 @@
+{
+  "title": "Feature stores: offline/online dual stores and point-in-time joins",
+  "topic": "ml",
+  "difficulty": "advanced",
+  "module": "ml/05-feature-engineering-and-feature-stores/08-feature-stores-offline-online-and-point-in-time-joins/README.md",
+  "description": "Offline OLAP vs online key-value dual stores, Point-in-Time ASOF join formalization, Feast primitives, Redis TTL outages, cluster sizing, and skewed distributed joins.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What fundamental trade-off does a Dual-Store Feature Store architecture solve?",
+      "options": [
+        { "id": "a", "text": "Offline OLAP stores optimize for petabyte-scale Point-in-Time training scans, while online key-value stores optimize for sub-10ms current-state lookups" },
+        { "id": "b", "text": "It replaces Scikit-learn with SQL" },
+        { "id": "c", "text": "It stores model weights inside BigQuery" },
+        { "id": "d", "text": "It eliminates the need for timestamps" }
+      ],
+      "answer": ["a"],
+      "explanation": "Training requires historical time-travel over years of logs (OLAP), whereas live serving requires 1-10ms point lookups of current entity state (Redis/DynamoDB)."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In a Point-in-Time (ASOF) join for observation (e_i, t_{o,i}), which feature record k* is selected?",
+      "options": [
+        { "id": "a", "text": "The record with the largest feature timestamp t_{f,j} satisfying e_j = e_i and t_{o,i} - TTL <= t_{f,j} <= t_{o,i}" },
+        { "id": "b", "text": "The global latest feature record where is_latest = true" },
+        { "id": "c", "text": "The average of all future and past feature records" },
+        { "id": "d", "text": "The earliest record in the table" }
+      ],
+      "answer": ["a"],
+      "explanation": "The ASOF join picks the most recent non-expired feature value that existed at or before the observation timestamp t_{o,i}."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does a Point-in-Time join return if no feature record exists within [t_{o,i} - TTL, t_{o,i}]?",
+      "options": [
+        { "id": "a", "text": "0.0" },
+        { "id": "b", "text": "Null (NaN), indicating no valid non-stale feature was available" },
+        { "id": "c", "text": "The next future feature record after t_{o,i}" },
+        { "id": "d", "text": "An HTTP 500 error" }
+      ],
+      "answer": ["b"],
+      "explanation": "Returning NaN prevents expired stale data or future updates from leaking into the training matrix."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why did configuring Redis EXPIRE 3600 (1-hour hardware TTL) cause a $3.1M ride-hailing dispatch outage when a Flink worker crashed?",
+      "options": [
+        { "id": "a", "text": "Expired driver keys returned NaN, which the downstream imputer filled with 0.0 for driver_acceptance_rate, triggering 4.5x surge and turning away riders" },
+        { "id": "b", "text": "Redis crashed when keys expired" },
+        { "id": "c", "text": "Flink overwrote Parquet files" },
+        { "id": "d", "text": "The offline store ran out of disk space" }
+      ],
+      "answer": ["a"],
+      "explanation": "Hardware key eviction deletes last-known state during stream outages; storing soft-TTL timestamps inside Redis hashes lets clients check freshness without wiping keys."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In Feast, which abstraction groups multiple FeatureViews into a versioned logical endpoint for a specific model?",
+      "options": [
+        { "id": "a", "text": "Entity" },
+        { "id": "b", "text": "BatchSource" },
+        { "id": "c", "text": "FeatureService" },
+        { "id": "d", "text": "PushSource" }
+      ],
+      "answer": ["c"],
+      "explanation": "FeatureService (e.g., credit_scoring_v2) bundles FeatureViews for atomic model feature versioning and zero-downtime upgrades."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the 'Dual Pipeline' antipattern in feature engineering?",
+      "options": [
+        { "id": "a", "text": "Implementing feature logic twice—once in PySpark SQL for training and once in Scala/Java for serving—creating subtle divergence and skew" },
+        { "id": "b", "text": "Using both an offline store and an online store" },
+        { "id": "c", "text": "Running two Redis read replicas" },
+        { "id": "d", "text": "Training both XGBoost and LightGBM" }
+      ],
+      "answer": ["a"],
+      "explanation": "Define feature logic once and materialize or dual-write from a single streaming/batch engine to both offline and online stores."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What goes wrong when you set ttl = None (infinite TTL) on a FeatureView?",
+      "options": [
+        { "id": "a", "text": "Redis RAM fills up with millions of dormant one-time users, and offline joins match 5-year-old stale features" },
+        { "id": "b", "text": "Feast refuses to register the Entity" },
+        { "id": "c", "text": "Point-in-Time joins become O(1)" },
+        { "id": "d", "text": "Online latency drops to 0ms" }
+      ],
+      "answer": ["a"],
+      "explanation": "Explicit domain-appropriate TTLs (e.g., 24h for fraud, 30d for credit) bound both online memory and offline feature staleness."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How should fast-changing real-time features like user_clicks_last_10m be ingested into the online store?",
+      "options": [
+        { "id": "a", "text": "Via a 24-hour batch materialization cron job" },
+        { "id": "b", "text": "Via a streaming PushSource (Kafka/Flink) writing directly to the online store" },
+        { "id": "c", "text": "Via manual CSV uploads" },
+        { "id": "d", "text": "Via BigQuery scheduled queries once a week" }
+      ],
+      "answer": ["b"],
+      "explanation": "Daily batch materialization leaves dynamic features up to 24 hours stale; reserve batch materialization for slow-moving profile aggregates."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How much Redis cluster RAM should be provisioned for 100M active users with 20 features each (~600 bytes/entity including overhead) with a 2x operational buffer?",
+      "options": [
+        { "id": "a", "text": "~12 GB" },
+        { "id": "b", "text": "~60 GB" },
+        { "id": "c", "text": "~120 GB (e.g., 6 shards of 32 GB RAM + 6 read replicas)" },
+        { "id": "d", "text": "~1.2 TB" }
+      ],
+      "answer": ["c"],
+      "explanation": "100M * 600 bytes = 60 GB raw payload; a 2x buffer for replication, AOF rewrite, and traffic spikes requires ~120 GB."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which Redis maxmemory-policy should be used for an online feature store?",
+      "options": [
+        { "id": "a", "text": "allkeys-lru" },
+        { "id": "b", "text": "allkeys-random" },
+        { "id": "c", "text": "noeviction or volatile-lru (with capacity alerting to scale shards)" },
+        { "id": "d", "text": "volatile-random" }
+      ],
+      "answer": ["c"],
+      "explanation": "Random or allkeys-lru eviction can silently drop active entity features, forcing degraded fallback defaults."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why does a naive Point-in-Time join partitioned by user_id OOM in Spark when joining 50M observations with 2B feature rows?",
+      "options": [
+        { "id": "a", "text": "Power-law 'whale' or bot accounts have millions of rows on a single user_id, causing extreme partition skew and disk spill" },
+        { "id": "b", "text": "Spark cannot read Parquet files" },
+        { "id": "c", "text": "user_id cannot be hashed" },
+        { "id": "d", "text": "2B rows exceed 64-bit integer limits" }
+      ],
+      "answer": ["a"],
+      "explanation": "Composite-partition by (user_id, year_month) bounded by TTL and salt high-volume whale keys across K partitions."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What metric should a Prometheus circuit-breaker monitor to detect stalled streaming materialization into Redis?",
+      "options": [
+        { "id": "a", "text": "Materialization lag delta_t_lag = t_now - t_latest_feature_in_redis" },
+        { "id": "b", "text": "Number of Python imports" },
+        { "id": "c", "text": "Total Parquet file count in S3" },
+        { "id": "d", "text": "Redis key string length" }
+      ],
+      "answer": ["a"],
+      "explanation": "If delta_t_lag exceeds a threshold (e.g., 10 minutes), trigger SEV-1 alerting and freeze sensitive automated pricing/risk adjustments."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Joining loan_applications to user_features using WHERE is_latest = true is a valid substitute for an ASOF join during offline training.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "WHERE is_latest = true joins today's current state onto historical loan applications from years ago, causing massive future leakage."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In Feast, what does an Entity represent?",
+      "options": [
+        { "id": "a", "text": "The real-world business object and primary join key (e.g., user_id, driver_id, merchant_id) indexing features across offline and online stores" },
+        { "id": "b", "text": "The Parquet file compression codec" },
+        { "id": "c", "text": "The XGBoost hyperparameter dictionary" },
+        { "id": "d", "text": "The HTTP status code returned by FastAPI" }
+      ],
+      "answer": ["a"],
+      "explanation": "Entities define the join keys shared across FeatureViews and both storage engines."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What happens if you run a standard SQL LEFT JOIN ON o.user_id = f.user_id without a temporal condition against a multi-version history table?",
+      "options": [
+        { "id": "a", "text": "Row duplication explosion (cartesian product of every historical feature update with every observation) plus future leakage" },
+        { "id": "b", "text": "SQL automatically executes an ASOF join" },
+        { "id": "c", "text": "It returns zero rows" },
+        { "id": "d", "text": "It enforces TTL automatically" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without temporal ASOF matching, every historical feature version joins to every observation for that user."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Sampling 0.1% of live inference requests and comparing online Redis features against offline store Point-in-Time values verifies dual-store parity.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Continuous dual-store parity monitoring catches silent materialization bugs and serialization mismatches in production."
+    }
+  ]
+}

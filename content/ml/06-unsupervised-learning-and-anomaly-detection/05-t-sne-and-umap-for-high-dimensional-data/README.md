@@ -1,11 +1,34 @@
 # Module 05: t-SNE and UMAP for High-Dimensional Data
 
+<!-- hero: hld -->
+**Track 06: Unsupervised Learning & Anomaly Detection · Lesson 6 of 10** · Prerequisites: PCA & Kernel PCA (`ml/06-unsupervised-learning-and-anomaly-detection/04`), Multivariable Calculus & KL Divergence
+
+> [!sixty]
+> 1. **t-SNE and UMAP are exploratory manifold visualizers, not out-of-sample feature extractors.** Standard t-SNE has no `.transform()` method; production streaming inference requires Parametric UMAP or an autoencoder.
+> 2. **t-SNE uses a Student-t ($df=1$) Cauchy kernel in 2D to solve the crowding problem.** Heavy power-law tails $(1 + \|y_i - y_j\|^2)^{-1}$ give distant clusters room to separate where Gaussian tails collapse into a central clump.
+> 3. **t-SNE's asymmetric $\text{KL}(P \parallel Q)$ preserves local neighborhoods, not global distances or cluster sizes.** Adaptive $\sigma_i$ equalizes visual cluster density, and inter-cluster gaps are mostly initialization artifacts.
+> 4. **UMAP preserves global structure better via Fuzzy Set Cross-Entropy and spectral initialization.** Its $(1 - p_{ij})\log\frac{1-p_{ij}}{1-q_{ij}}$ term explicitly repels non-neighbors, and Normalized Graph Laplacian init anchors macro-topology.
+> 5. **Never run `method='exact'` t-SNE on $N > 10{,}000$.** Exact t-SNE allocates an $\mathcal{O}(N^2)$ pairwise matrix ($2.1\text{ TB}$ at $N = 512{,}000$); use PCA $\to 50\text{D}$ preprocessing plus Barnes-Hut, FIt-SNE, or UMAP.
+
 > **Prerequisites:** Multivariable calculus (gradients, chain rule), probability theory (Gaussian distributions, Student-t distributions, Shannon entropy, Kullback-Leibler divergence), linear algebra (Euclidean metrics, inner products), and familiarity with [Module 04: Principal Component Analysis (PCA)](../04-principal-component-analysis-pca/README.md).  
 > **Estimated Reading Time:** 45 minutes  
 > **Target Audience:** Senior Machine Learning Engineers, Computer Vision / NLP Researchers, and Backend Data Architects building visualization services, exploratory data analysis tooling, and representation learning pipelines.
 
 > [!TIP]
 > **The Golden Rule of Manifold Learning:** Non-linear dimensionality reduction algorithms like t-SNE and UMAP are non-parametric graph-layout optimizers designed for **exploratory topological visualization**, not direct feature extraction for downstream linear pipelines. Never feed raw 2D t-SNE coordinates as features into a real-time production classifier expecting out-of-sample generalization, and never interpret distances between distant clusters without verifying the algorithm's global topological preservation properties.
+
+## Roadmap
+
+High-dimensional embeddings from transformers, single-cell genomics, or user behavior cannot be inspected directly—requiring non-linear 2D/3D projections that avoid crowding collapse and $\mathcal{O}(N^2)$ memory explosions.
+
+After this lecture you will be able to:
+- Derive t-SNE's Gaussian high-D affinities (via perplexity bisection), Student-t low-D affinities, and spring-mass KL gradient.
+- Explain the geometry of the high-dimensional crowding problem and why heavy-tailed Cauchy kernels resolve it.
+- Contrast UMAP's Riemannian fuzzy simplicial set ($p_{j|i}$ with $\rho_i$, t-conorm union, Fuzzy Cross-Entropy, and spectral init) against t-SNE.
+- Prevent production dashboard OOMs and invalid test-time `.transform()` calls using PCA-50D pre-reduction, FIt-SNE, and Parametric UMAP.
+
+> [!key]
+> Treat t-SNE plots as local neighborhood maps whose cluster sizes and inter-cluster gaps are distorted by perplexity equalization and asymmetric KL—and reach for UMAP when macro-topology, scale, or out-of-sample projection matters.
 
 ---
 
@@ -183,6 +206,12 @@ $$V_D(r) = \frac{\pi^{D/2}}{\Gamma\left(\frac{D}{2} + 1\right)} r^D$$
 The ratio of the surface area to the volume scales as $\frac{D}{r}$. In 100-dimensional space, the volume of a sphere of radius $1.1r$ is $(1.1)^{100} \approx 13,780$ times larger than a sphere of radius $r$. Almost all points in high dimensions reside on the outer shell of the space, allowing many points to be equidistant from one another without crowding.
 
 When projecting from $D=100$ down to $d=2$:
+
+> [!model]
+> Think of t-SNE as **a network of springs in 2D**: high-dimensional neighbors pull each other together with attractive springs ($+p_{ij}$), while all pairs push apart with repulsive springs ($-q_{ij}$). Early exaggeration cranks up the attractive springs $4\times$–$12\times$ so tight neighborhoods clump before drifting into clear spaces.
+
+> [!pitfall]
+> **Reading cluster sizes or inter-cluster distances in a t-SNE plot as literal truth, or calling `TSNE(...).transform(X_test)`.** Adaptive $\sigma_i$ makes sparse and dense clusters look the same size, $\text{KL}(P \parallel Q)$ ignores distant pairs ($p_{ij} \approx 0$), and standard t-SNE has no parametric `.transform()` method.
 - In 2D, the area of a circle scales only as $r^2$.
 - There is physically insufficient volume in 2D space to accommodate moderately distant points at distances proportional to their high-dimensional counterparts.
 - Under a Gaussian kernel $\exp(-\|y_i - y_j\|^2)$, the tails vanish exponentially fast ($e^{-x^2}$).
@@ -950,6 +979,79 @@ This architecture ensures:
 2. Complete out-of-sample capability for incoming streaming data via the ONNX encoder.
 3. Stable coordinates: existing customer points never move when new records arrive.
 
+</details>
+
+---
+
+> [!cheatsheet] t-SNE & UMAP — Master Cheat Sheet
+> ### 1. Core Equations & Complexities
+> - **t-SNE Perplexity:** $\text{Perp}(P_i) = 2^{H(P_i)}$ (bisection search for $\sigma_i$; symmetrize $p_{ij} = \frac{p_{j|i}+p_{i|j}}{2N}$).
+> - **t-SNE Gradient:** $\frac{\partial \mathcal{L}}{\partial y_i} = 4 \sum_{j \neq i} (p_{ij} - q_{ij})(y_i - y_j)(1 + \|y_i - y_j\|^2)^{-1}$.
+> - **UMAP Fuzzy Union:** $p_{ij} = p_{j|i} + p_{i|j} - p_{j|i}p_{i|j}$, initialized via Normalized Graph Laplacian.
+> - **Scaling:** Exact t-SNE $\mathcal{O}(N^2)$, Barnes-Hut $\mathcal{O}(N \log N)$, FIt-SNE $\mathcal{O}(N)$, UMAP $\mathcal{O}(N^{1.14})$.
+>
+> ### 2. Production Visualization Checklist
+> - [ ] Pre-reduce $D > 50$ embeddings to 50D with PCA before running t-SNE or UMAP
+> - [ ] Sweep perplexity across `{5, 30, 50, 100}` in t-SNE to verify clusters are not artifacts
+> - [ ] Never run `method='exact'` t-SNE for $N > 10{,}000$ (risks multi-TB pairwise matrix OOM)
+> - [ ] Use Parametric UMAP (ONNX encoder) + quadtree tiles when serving real-time out-of-sample streams
+
+---
+
+## Interview questions
+
+> [!interview]
+> **What is the "crowding problem" in dimensionality reduction, and how does t-SNE's Student-t kernel solve it?**  
+> In $D=100$, sphere volume scales as $r^{100}$, so many points can sit mutually equidistant on the outer shell; in $d=2$, area scales only as $r^2$, leaving insufficient room for moderately distant points. Under SNE's fast-decaying Gaussian kernel $\exp(-r^2)$, distant clusters get pulled together into an overlapping clump. t-SNE replaces it with a heavy-tailed Student-t ($df=1$) Cauchy kernel $(1 + r^2)^{-1}$, allowing moderate high-D distances to map to much larger 2D gaps.
+
+> [!interview]
+> **Why does UMAP preserve global inter-cluster structure better than t-SNE?**  
+> Two reasons: (1) UMAP optimizes Fuzzy Set Cross-Entropy, whose $(1 - p_{ij})\log\frac{1-p_{ij}}{1-q_{ij}}$ term explicitly penalizes placing non-neighbors close together, whereas t-SNE's $\text{KL}(P \parallel Q)$ vanishes when $p_{ij} \approx 0$; (2) UMAP initializes coordinates using Normalized Graph Laplacian eigenvectors (spectral init) rather than random Gaussian noise.
+
+> [!interview]
+> **An engineer put `TSNE(n_components=2, method='exact')` in an API endpoint for 512,000 customer profiles and crashed the 128 GB server. Why, and how do you architect it properly?**  
+> Exact t-SNE materializes a $512{,}000 \times 512{,}000$ float64 pairwise matrix ($\sim 2.1\text{ TB}$), exhausting RAM immediately, and cannot transform new points at inference time. Replace it with PCA-50D pre-reduction, train a Parametric UMAP neural encoder offline (exported to ONNX for sub-15ms streaming inference), and serve 2D zoomable views via hierarchical quadtree tiles.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question t-SNE & UMAP Quiz](/practice/quiz/ml-ul-tsne-and-umap/).
+
+<details>
+<summary><strong>1. How does t-SNE choose the Gaussian bandwidth $\sigma_i$ for each point $x_i$?</strong></summary>
+
+Via a 1D binary (bisection) search so that the Shannon entropy $H(P_i)$ matches the user-specified $\text{Perp}(P_i) = 2^{H(P_i)}$.
+</details>
+
+<details>
+<summary><strong>2. Why does t-SNE symmetrize $p_{ij} = \frac{p_{j|i} + p_{i|j}}{2N}$?</strong></summary>
+
+It guarantees $\sum_j p_{ij} > \frac{1}{2N}$ for every point $i$, preventing isolated outliers from having near-zero gradient and flying away uncontrollably.
+</details>
+
+<details>
+<summary><strong>3. What does "early exaggeration" do during the first 250 iterations of t-SNE?</strong></summary>
+
+Multiplying all $p_{ij}$ by $4$–$12$ makes attractive forces dominate temporarily, pulling true clusters into compact balls with wide empty space so they can rearrange globally.
+</details>
+
+<details>
+<summary><strong>4. Why does UMAP subtract $\rho_i$ (nearest-neighbor distance) in $p_{j|i} = \exp(-\max(0, d - \rho_i)/\sigma_i)$?</strong></summary>
+
+Subtracting $\rho_i$ guarantees $p_{j|i} = 1.0$ for each point's immediate nearest neighbor, ensuring local manifold connectivity regardless of local sparsity.
+</details>
+
+<details>
+<summary><strong>5. How do Barnes-Hut t-SNE and FIt-SNE improve upon exact t-SNE's $\mathcal{O}(N^2)$ gradient step?</strong></summary>
+
+Barnes-Hut uses a quadtree to approximate far-field repulsion in $\mathcal{O}(N \log N)$ time; FIt-SNE uses equispaced Fourier interpolation to compute gradients in $\mathcal{O}(N)$ time.
+</details>
+
+<details>
+<summary><strong>6. Why can't you infer that a wider cluster in a t-SNE plot has higher variance in the original feature space?</strong></summary>
+
+Perplexity equalization dynamically adapts $\sigma_i$ to local density, rendering tight dense clusters and loose diffuse clusters with roughly the same visual area in 2D.
 </details>
 
 ---

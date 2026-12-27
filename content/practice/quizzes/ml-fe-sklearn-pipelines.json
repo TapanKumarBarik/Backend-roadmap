@@ -1,0 +1,213 @@
+{
+  "title": "Scikit-learn pipelines and ColumnTransformer",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/05-feature-engineering-and-feature-stores/05-sklearn-pipelines-and-column-transformers/README.md",
+  "description": "Pipeline composition, ColumnTransformer vs FeatureUnion, positional column shift incidents, custom BaseEstimator transformers, sparse_threshold, and joblib/skops serialization.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What caused the $2.4M e-commerce dynamic pricing outage when using ColumnTransformer with positional indices ([1, 2, 3] and [0])?",
+      "options": [
+        { "id": "a", "text": "Online JSON deserialization ordered keys alphabetically, shifting competitor_price into index 0 (OneHotEncoder) and numeric scalers onto wrong columns without raising an exception" },
+        { "id": "b", "text": "StandardScaler divided by zero on every request" },
+        { "id": "c", "text": "Joblib failed to load the file" },
+        { "id": "d", "text": "Pipeline called fit() during predict()" }
+      ],
+      "answer": ["a"],
+      "explanation": "JSON dictionaries are unordered; sorting keys alphabetically in serving silently misaligned positional indices. Always use explicit string column names and schema validation."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In Scikit-learn's Pipeline, what is the critical behavioral difference between fit(X, y) and predict(X)?",
+      "options": [
+        { "id": "a", "text": "fit() calls fit_transform() on each intermediate transformer to learn state, whereas predict() calls read-only transform() so learned parameters remain immutable" },
+        { "id": "b", "text": "predict() re-fits scalers on the incoming batch" },
+        { "id": "c", "text": "fit() skips the final estimator" },
+        { "id": "d", "text": "predict() only runs the first transformer" }
+      ],
+      "answer": ["a"],
+      "explanation": "Never invoking fit during inference guarantees that training-learned statistics (means, medians, vocabularies) stay frozen."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How does ColumnTransformer differ from FeatureUnion?",
+      "options": [
+        { "id": "a", "text": "ColumnTransformer applies different transformers to disjoint column subsets, whereas FeatureUnion applies multiple transformers in parallel to the exact same input" },
+        { "id": "b", "text": "FeatureUnion only works on Pandas DataFrames" },
+        { "id": "c", "text": "ColumnTransformer stacks rows vertically" },
+        { "id": "d", "text": "FeatureUnion cannot be nested inside a Pipeline" }
+      ],
+      "answer": ["a"],
+      "explanation": "ColumnTransformer partitions columns horizontally (direct sum), while FeatureUnion extracts multiple views (e.g., word + char n-grams) from the same input."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What happens if an inference pod calls .toarray() on a ColumnTransformer output that contains a 50,000-level OneHotEncoder?",
+      "options": [
+        { "id": "a", "text": "It expands the sparse CSR matrix into dense float64 (~400 KB per row), risking immediate OOM crashes on micro-batches" },
+        { "id": "b", "text": "It compresses memory usage by 10x" },
+        { "id": "c", "text": "It drops all unseen categories" },
+        { "id": "d", "text": "It converts the output to a Pandas DataFrame automatically" }
+      ],
+      "answer": ["a"],
+      "explanation": "Densifying high-cardinality one-hot matrices wastes orders of magnitude more RAM than keeping sparse CSR or using target/hashing encoders."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does ColumnTransformer's sparse_threshold=0.3 parameter control?",
+      "options": [
+        { "id": "a", "text": "Whether the concatenated output is returned as a sparse CSR matrix (if non-zero density < 0.3) or a dense NumPy array" },
+        { "id": "b", "text": "The maximum fraction of NaN values allowed per column" },
+        { "id": "c", "text": "The L1 regularization strength" },
+        { "id": "d", "text": "The minimum frequency for OneHotEncoder" }
+      ],
+      "answer": ["a"],
+      "explanation": "When combined block density falls below sparse_threshold, ColumnTransformer emits a sparse CSR matrix instead of a dense array."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which base classes should a custom Scikit-learn transformer inherit from to support cloning, get_params/set_params, and fit_transform?",
+      "options": [
+        { "id": "a", "text": "BaseEstimator and TransformerMixin" },
+        { "id": "b", "text": "ClassifierMixin and MetaEstimatorMixin" },
+        { "id": "c", "text": "torch.nn.Module only" },
+        { "id": "d", "text": "dict and list" }
+      ],
+      "answer": ["a"],
+      "explanation": "BaseEstimator provides get_params/set_params for GridSearchCV cloning, and TransformerMixin provides fit_transform()."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "To pass a custom transformer through GridSearchCV without breaking sklearn.base.clone(), __init__ should mutate or validate constructor parameters and store them under different attribute names.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Scikit-learn's clone() requires __init__ to assign parameters verbatim to identically named attributes without modification; validation belongs in fit()."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why did wrapping a PyTorch embedding model in a TransformerMixin cause OOMs during a 200-fit GridSearchCV?",
+      "options": [
+        { "id": "a", "text": "GridSearchCV retains all 200 cloned estimators in memory, and un-detached PyTorch tensors held references to entire autograd graphs and GPU buffers" },
+        { "id": "b", "text": "PyTorch models cannot run inside Python" },
+        { "id": "c", "text": "TransformerMixin disables Python garbage collection globally" },
+        { "id": "d", "text": "GridSearchCV runs all 200 fits on a single row" }
+      ],
+      "answer": ["a"],
+      "explanation": "Always wrap inference in with torch.no_grad():, call .detach().cpu().numpy(), and never cache raw DataFrames or activations on self."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How do you address a nested hyperparameter (e.g., strategy of imputer inside num inside preprocessor) in RandomizedSearchCV?",
+      "options": [
+        { "id": "a", "text": "preprocessor__num__imputer__strategy" },
+        { "id": "b", "text": "preprocessor.num.imputer.strategy" },
+        { "id": "c", "text": "preprocessor/num/imputer/strategy" },
+        { "id": "d", "text": "strategy__imputer__num" }
+      ],
+      "answer": ["a"],
+      "explanation": "Scikit-learn uses double-underscore (__) notation to traverse nested Pipeline and ColumnTransformer step names."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does OneHotEncoder(handle_unknown='infrequent_if_exist', min_frequency=10) do when an unseen category arrives in production?",
+      "options": [
+        { "id": "a", "text": "Maps it into the learned infrequent_sklearn bucket instead of raising a ValueError" },
+        { "id": "b", "text": "Raises an HTTP 500 error" },
+        { "id": "c", "text": "Drops the entire row from prediction" },
+        { "id": "d", "text": "Re-fits the encoder on the single request" }
+      ],
+      "answer": ["a"],
+      "explanation": "Grouping rare training levels into an infrequent bin lets unseen production categories route cleanly into that bin without crashing."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does joblib.dump() serialize when saving a fitted Scikit-learn Pipeline?",
+      "options": [
+        { "id": "a", "text": "The class module paths and instance __dict__ state attributes (not the Python method bytecode)" },
+        { "id": "b", "text": "A standalone compiled C++ binary" },
+        { "id": "c", "text": "Only the model weights without any transformers" },
+        { "id": "d", "text": "A JSON schema without numeric parameters" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because pickle/joblib stores module paths and state, serving containers must pin exact scikit-learn/numpy patch versions and match custom class import paths."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why should you prefer skops.io over pickle/joblib when loading model artifacts from untrusted or external storage?",
+      "options": [
+        { "id": "a", "text": "skops avoids pickle's __reduce__ arbitrary code execution vulnerability" },
+        { "id": "b", "text": "skops automatically trains XGBoost models faster" },
+        { "id": "c", "text": "skops converts pipelines to SQL queries" },
+        { "id": "d", "text": "skops requires no scikit-learn installation to run" }
+      ],
+      "answer": ["a"],
+      "explanation": "Untrusted .pkl/.joblib files can execute arbitrary OS commands on deserialization; skops.io restricts loaded types safely."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Calling set_output(transform='pandas') on a ColumnTransformer preserves feature column names in downstream DataFrame outputs.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Scikit-learn's set_output(transform='pandas') + get_feature_names_out() keeps named DataFrame columns intact across pipeline stages."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is the role of FunctionTransformer in a Scikit-learn Pipeline?",
+      "options": [
+        { "id": "a", "text": "Wrapping stateless mathematical functions (like log(1+x) or cyclical sin/cos) into a Pipeline-compatible transformer" },
+        { "id": "b", "text": "Learning target encoding priors via K-fold CV" },
+        { "id": "c", "text": "Replacing GridSearchCV" },
+        { "id": "d", "text": "Managing Redis connections" }
+      ],
+      "answer": ["a"],
+      "explanation": "FunctionTransformer wraps pure stateless functions that require no learned state in fit()."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why is placing an Input Schema Validation Transformer as step 1 of a production Pipeline recommended?",
+      "options": [
+        { "id": "a", "text": "It fails fast with explicit errors if required columns are missing or dtypes drift, preventing silent corruption" },
+        { "id": "b", "text": "It automatically imputes all missing values with zeros" },
+        { "id": "c", "text": "It reduces the number of trees in XGBoost" },
+        { "id": "d", "text": "It replaces the need for OneHotEncoder" }
+      ],
+      "answer": ["a"],
+      "explanation": "Explicit schema validation catches missing keys, unexpected nulls, or type mismatches before numeric transforms execute silently on bad inputs."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why does running RandomizedSearchCV on a full Pipeline prevent hyperparameter-tuning data leakage?",
+      "options": [
+        { "id": "a", "text": "Each fold clones the entire Pipeline and fits imputers, scalers, and encoders strictly on the K-1 training folds" },
+        { "id": "b", "text": "RandomizedSearchCV evaluates on the training set only" },
+        { "id": "c", "text": "It freezes all transformers before splitting" },
+        { "id": "d", "text": "It removes all categorical columns during tuning" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cloning the whole DAG per fold ensures validation folds never influence imputation medians, scaler means, or OHE vocabularies."
+    }
+  ]
+}

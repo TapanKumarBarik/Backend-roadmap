@@ -1,11 +1,33 @@
 # Module 02: Bootstrap Aggregating (Bagging) and Random Forests
 
-> **Prerequisites:** [Module 01: CART Regression Trees, Depth Limits, and Cost-Complexity Pruning](../01-pruning-depth-limits-and-regression-trees/README.md)  
+<!-- hero: hld -->
+**Track 04: Decision Trees & Gradient Boosting · Lesson 3 of 11** · Prerequisites: [Module 01: CART Regression Trees, Depth Limits, and Cost-Complexity Pruning](../01-pruning-depth-limits-and-regression-trees/README.md)
+
+> [!sixty]
+> 1. **Bagging targets variance, not bias.** Averaging $B$ deep trees preserves the low bias of an individual unpruned tree while reducing variance by averaging across bootstrap resamples.
+> 2. **Pairwise tree correlation creates a variance floor.** The variance of an ensemble of identically distributed correlated trees is $\rho \sigma^2 + \frac{1 - \rho}{B} \sigma^2$, so as $B \to \infty$, variance plateaus at $\rho \sigma^2$.
+> 3. **Random Forests break the floor via feature subspace sampling.** Restricting each split to $m = \lfloor \sqrt{d} \rfloor$ (classification) or $m = \lfloor d/3 \rfloor$ (regression) candidate features decorrelates trees ($\rho \to 0$) even when a single dominant feature exists.
+> 4. **Out-of-Bag samples are a built-in validation set.** Each bootstrap draw of size $n$ omits $(1 - 1/n)^n \approx 36.8\%$ of training rows, enabling free generalization error estimation.
+> 5. **Ensemble size hits a latency-memory cliff.** Scaling from $150$ to $1,500$ trees rarely improves AUC measurably, while inflating heap size, GC pauses, and p99 inference latency linearly.
+
 > **Estimated Reading Time:** 35-45 minutes  
 > **Target Audience:** Senior ML Engineers, Distributed Systems Engineers, Quantitative Researchers scaling ensemble inference runtimes
 
 > [!TIP]
 > **The Golden Rule of Ensembles:** Bagging reduces variance strictly as a function of estimator independence; simply aggregating $B$ identical, highly correlated decision trees hits a theoretical variance floor of $\rho \sigma^2$ as $B \to \infty$. To break this floor, Random Forests inject random feature subspace sampling ($m = \lfloor \sqrt{d} \rfloor$) at every split, deliberately degrading individual tree strength to force tree decorrelation ($\rho \to 0$) and collapse ensemble variance.
+
+## Roadmap
+
+Single decision trees have near-zero bias when grown deep, but their greedy root splits make them unstable under tiny data perturbations. Bagging and Random Forests stabilize them—until naive tree counts blow up production memory and p99 latency.
+
+After this lecture you will be able to:
+- Derive the correlated-ensemble variance theorem $\rho \sigma^2 + \frac{1-\rho}{B}\sigma^2$ and explain why pure Bagging stalls.
+- Explain how per-split feature subspace sampling (`max_features`) decorrelates trees without collapsing individual accuracy.
+- Compute the $1 - e^{-1} \approx 63.2\%$ bootstrap inclusion probability and $36.8\%$ Out-of-Bag fraction.
+- Right-size ensemble tree counts and depth limits to meet strict production memory and latency SLAs.
+
+> [!key]
+> Random Forests outperform Bagging because randomizing candidate features at every split drives down pairwise tree correlation $\rho$, breaking the $\rho \sigma^2$ variance floor without increasing ensemble bias.
 
 ---
 
@@ -51,6 +73,9 @@ Where:
 - $\text{Bias}(\hat{f}(x)) = \mathbb{E}_{\mathcal{D}}[\hat{f}(x)] - f(x)$ represents the systematic error of the model class.
 - $\text{Var}(\hat{f}(x)) = \mathbb{E}_{\mathcal{D}}\big[(\hat{f}(x) - \mathbb{E}_{\mathcal{D}}[\hat{f}(x)])^2\big]$ represents sensitivity to specific training sample draws $\mathcal{D}$.
 - $\sigma_\epsilon^2$ is the irreducible Bayes noise of the physical data-generating process.
+
+> [!model]
+> Think of a Random Forest like **a panel of independent specialists each given a different random subset of clues**: one specialist alone is noisy and overconfident, and clones given the exact same clues all make the same mistake—but forcing each specialist to inspect a different subset of features at every step cancels their errors when you average their votes.
 
 **Step 1: Train diverse trees on bootstrap samples**
 
@@ -580,6 +605,9 @@ if __name__ == "__main__":
 
 ## 5. Failure Modes, Edge Cases & Antipatterns
 
+> [!pitfall]
+> **Scaling `n_estimators` into the thousands without profiling memory and p99 latency.** While adding trees does not cause Random Forests to overfit in generalization error, each tree adds linear heap footprint and pointer-traversal latency, often triggering GC pauses and SLA breaches for $<0.2\%$ AUC gain.
+
 ### 1. The "Infinite Trees" Scaling Myth
 A pervasive junior engineering fallacy is that training $1,000$ or $5,000$ trees will continuously improve model performance. Recall the asymptotic variance floor:
 $$\text{Var}(\bar{T}) = \rho \sigma^2 + \frac{1 - \rho}{B} \sigma^2$$
@@ -739,6 +767,82 @@ $$\bar{f}(x) \ge \frac{1}{B} \sum_{b=1}^B \min(y_{\text{train}}) = \min(y_{\text
 Averaging 500 trees creates a smoother piecewise-constant surface with more steps, but it **remains strictly bounded within the range of training targets**:
 $$\hat{y}(x) \in [\min(y_{\text{train}}), \max(y_{\text{train}})] \quad \forall x \in \mathbb{R}^d$$
 For any test point $x$ lying outside the convex hull of the training feature space, every individual tree evaluates into an outer semi-infinite partition box. The forest emits a flatline constant average of the outer leaves. It cannot extrapolate linear, exponential, or polynomial trends under any circumstances.
+</details>
+
+---
+
+> [!cheatsheet] Bagging & Random Forests — Master Cheat Sheet
+> ### 1. Variance & Bootstrap Math
+> - **Correlated Ensemble Variance:** $\text{Var}(\bar{T}) = \rho \sigma^2 + \frac{1 - \rho}{B}\sigma^2 \xrightarrow{B \to \infty} \rho \sigma^2$.
+> - **Bootstrap Inclusion:** $P(\text{row } i \in D_b) = 1 - (1 - \frac{1}{n})^n \approx 1 - e^{-1} \approx 63.2\%$; $\approx 36.8\%$ remain Out-of-Bag.
+> - **Feature Subspace (`max_features`):** $\lfloor \sqrt{d} \rfloor$ for classification; $\lfloor d/3 \rfloor$ for regression.
+>
+> ### 2. Bagging vs. Random Forest vs. Extra-Trees
+> - **Bagging:** Full feature set $m = d$ at every split; dominant features produce highly correlated trees ($\rho \gg 0$).
+> - **Random Forest:** Random subset $m < d$ at every split; decorrelates trees and breaks the $\rho \sigma^2$ floor.
+> - **Extra-Trees:** Random thresholds in addition to random feature subsets; lower variance, slightly higher bias.
+>
+> ### 3. Production Deployment Checklist
+> - [ ] Plot validation metric vs. `n_estimators` (100–300 is usually the knee of the curve)
+> - [ ] Cap `max_depth` or `min_samples_leaf` to control serialized artifact size and L3 cache misses
+> - [ ] Never expect a Random Forest to extrapolate linear or exponential trends beyond $\max(y_{\text{train}})$
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why does a Random Forest outperform standard Bagged Decision Trees when a dataset has one or two dominant predictors?**  
+> Under standard Bagging ($m = d$), every bootstrap tree repeatedly chooses the same dominant predictors near the root, yielding structurally similar trees with high pairwise correlation $\rho$. By the variance theorem $\rho \sigma^2 + \frac{1-\rho}{B}\sigma^2$, ensemble variance stalls at $\rho \sigma^2$. Random Forests sample $m \approx \sqrt{d}$ features per split, forcing some trees to split on secondary predictors, driving $\rho \to 0$ and collapsing variance.
+
+> [!interview]
+> **If Random Forests don't overfit as `n_estimators` grows large, why shouldn't you always deploy 2,000 trees in production?**  
+> Generalization error converges asymptotically as $B$ increases, giving diminishing returns past ~100–300 trees, whereas memory footprint, GC pressure, and p99 inference latency grow linearly with $B$. In latency-sensitive microservices, 1,500+ trees can cause multi-gigabyte heaps and SLA timeouts for negligible AUC lift.
+
+> [!interview]
+> **Can averaging 500 Random Forest regression trees extrapolate a trending time series beyond historical maxima?**  
+> No. Every tree's leaf outputs the mean of training targets in that leaf, bounded within $[\min y_{\text{train}}, \max y_{\text{train}}]$. A convex combination (average) of 500 bounded predictions remains strictly bounded in the exact same interval and flatlines outside the training domain.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Bagging & Random Forests Quiz](/practice/quiz/ml-dt-bagging-and-random-forests/).
+
+<details>
+<summary><strong>1. In $\text{Var}(\bar{T}) = \rho \sigma^2 + \frac{1-\rho}{B}\sigma^2$, which term vanishes as $B \to \infty$ and which term remains?</strong></summary>
+
+The second term $\frac{1-\rho}{B}\sigma^2$ vanishes as $B \to \infty$, leaving the irreducible correlation floor $\rho \sigma^2$.
+</details>
+
+<details>
+<summary><strong>2. Approximately what percentage of original training samples are omitted from each bootstrap resample $D_b$ of size $n$?</strong></summary>
+
+$(1 - 1/n)^n \to e^{-1} \approx 36.8\%$ of training samples are omitted (Out-of-Bag), while $\approx 63.2\%$ appear at least once.
+</details>
+
+<details>
+<summary><strong>3. What are the standard `max_features` defaults for Random Forest classification vs. regression?</strong></summary>
+
+$m = \lfloor \sqrt{d} \rfloor$ for classification and $m = \lfloor d / 3 \rfloor$ (or $d$ in some libraries; $\lfloor d/3 \rfloor$ in Breiman's original formulation) for regression.
+</details>
+
+<details>
+<summary><strong>4. Does Bagging primarily reduce bias or variance?</strong></summary>
+
+Bagging primarily reduces **variance** by averaging noisy, deep estimators; it does not reduce the bias of an individual tree (in fact, feature subsampling can slightly increase individual tree bias).
+</details>
+
+<details>
+<summary><strong>5. Why is feature subsampling in Random Forests performed independently at every split rather than once per tree?</strong></summary>
+
+Sampling once per tree (Random Subspaces) permanently blinds a tree to key features across its entire depth, severely hurting individual tree accuracy. Per-split sampling lets every tree still use strong features deeper down while preventing identical root splits.
+</details>
+
+<details>
+<summary><strong>6. What happens to a Random Forest regression prediction when an input feature exceeds all values seen during training?</strong></summary>
+
+Every tree routes the input to an outer semi-infinite leaf and outputs that leaf's training mean, so the forest flatlines within $[\min y_{\text{train}}, \max y_{\text{train}}]$.
 </details>
 
 ---

@@ -1,11 +1,34 @@
 # Module 07: Statistical Outlier Detection and Mahalanobis Distance
 
+<!-- hero: hld -->
+**Track 06: Unsupervised Learning & Anomaly Detection · Lesson 8 of 10** · Prerequisites: Linear Algebra & Eigendecomposition, Multivariate Gaussian & $\chi^2$ Distributions
+
+> [!sixty]
+> 1. **Univariate thresholds are blind to multivariate correlation.** A point can sit comfortably inside every 1D marginal percentile while having near-zero joint probability off the correlation axis.
+> 2. **Mahalanobis distance $D_M(x)$ is Euclidean distance in decorrelated, variance-whitened space.** Using $\Sigma = V \Lambda V^T$ and $z = \Lambda^{-1/2} V^T (x - \mu)$, we get $D_M(x) = \|z\|_2$.
+> 3. **Under $X \sim \mathcal{N}_p(\mu, \Sigma)$, squared Mahalanobis distance follows $D_M^2(X) \sim \chi^2_p$.** This gives exact analytical $p$-values ($1 - F_{\chi^2_p}(D_M^2)$) for hypothesis-tested outlier flagging.
+> 4. **Sample covariance has a 0% breakdown point and suffers from multivariate masking.** Leverage outliers inflate $\hat{\Sigma}_{\text{MLE}}$ along their own axis, shrinking their own $D_M(x)$; FastMCD achieves the 50% theoretical maximum breakdown point by minimizing $\det(\hat{\Sigma}_H)$ via C-steps.
+> 5. **When $p > N$, $\hat{\Sigma}$ is rank-deficient ($\det \hat{\Sigma} = 0$).** Use Ledoit-Wolf shrinkage, truncated PCA ($T^2$ + $Q$-statistic), and MAD ($1.4826 \times \text{MAD}$ for Gaussian consistency) in 1D.
+
 > **Prerequisites:** Multivariable calculus, linear algebra (matrix inversion, eigendecomposition, positive definite matrices), multivariate probability distributions (multivariate Gaussian, Chi-squared distributions), and hypothesis testing ($\chi^2$ goodness-of-fit).  
 > **Estimated Reading Time:** 44 minutes  
 > **Target Audience:** Principal Systems Engineers, IoT/Edge Data Architects, and Quantitative ML Engineers building telemetry safety monitors, sensor fusion validation systems, and high-reliability data sanitization pipelines.
 
 > [!TIP]
 > **The Golden Rule of Multivariate Outlier Detection:** Univariate thresholding on multi-sensor systems is mathematically blind to correlation structure. A data point can reside perfectly inside the 99th percentile univariate margin for every individual feature while having a near-zero multivariate probability density. Never evaluate physical multi-sensor or financial feature vectors using isolated 1D thresholds; always measure distance in the decorrelated, variance-whitened Mahalanobis metric space against robust covariance estimates.
+
+## Roadmap
+
+In industrial sensor fusion, financial risk telemetry, and hardware safety relays, an anomaly often hides in broken correlations between normal-looking individual channels—requiring variance-whitened Mahalanobis geometry and robust covariance estimators.
+
+After this lecture you will be able to:
+- Contrast standard Z-score, Modified Z-score (MAD with $1.4826$ consistency factor), and IQR fences in univariate monitoring.
+- Prove that Mahalanobis distance $D_M(x)$ equals Euclidean norm in whitened space $z = \Lambda^{-1/2} V^T (x - \mu)$ and that $D_M^2(X) \sim \chi^2_p$.
+- Explain multivariate masking and compute robust $(\hat{\mu}, \hat{\Sigma})$ using FastMCD's determinant-minimizing C-steps (50% breakdown point).
+- Handle rank-deficient $p > N$ regimes using Ledoit-Wolf covariance shrinkage and PCA dual-space ($T^2$ and $Q$-statistic) monitoring.
+
+> [!key]
+> Never trust empirical sample covariance $\hat{\Sigma}_{\text{MLE}}$ on contaminated data or isolated 1D thresholds on correlated sensors: pair FastMCD (or Ledoit-Wolf shrinkage when $p > N$) with $\chi^2_p$ Mahalanobis $p$-values for sub-millisecond multivariate detection.
 
 ---
 
@@ -304,6 +327,12 @@ $$\hat{\mu}_{\text{MLE}} = \frac{1}{N} \sum_{i=1}^N x_i, \quad \hat{\Sigma}_{\te
 
 ### The Masking Vulnerability of Sample Covariance
 The sample covariance estimator has a **breakdown point of 0%**. A small cluster of high-leverage outliers:
+
+> [!model]
+> Think of Mahalanobis distance as **measuring how far a point is from the center of a tilted rugby ball in units of ball radii**: first you rotate and squash the rugby ball into a unit soccer ball (whitening), and then you just measure ordinary straight-line Euclidean distance.
+
+> [!pitfall]
+> **Using classical sample covariance $\hat{\Sigma}_{\text{MLE}}$ on contaminated data or inverting $\hat{\Sigma}$ when $p > N$.** Leverage outliers inflate $\hat{\Sigma}_{\text{MLE}}$ and mask themselves (0% breakdown point), while $p > N$ makes $\hat{\Sigma}$ strictly rank-deficient ($\det \hat{\Sigma} = 0$), crashing matrix inversion unless Ledoit-Wolf shrinkage or truncated PCA is used.
 1. Displaces $\hat{\mu}$ toward the outliers.
 2. Severely inflates the eigenvalues of $\hat{\Sigma}$ along the outlier axis.
 3. Elongates the Mahalanobis ellipsoid, artificially reducing the computed $D_M(x)$ for the outliers themselves.
@@ -913,6 +942,79 @@ When $p > N$:
    - As an orthogonal projection *outside* the principal subspace (measured by the reconstruction error / Q-statistic: $Q = \|x - \hat{x}_{\text{PCA}}\|^2$).  
    A production-grade detector combines both metrics: $T^2 = D_{M, k}^2$ (Hotelling's $T^2$) and SPE (Squared Prediction Error).
 
+</details>
+
+---
+
+> [!cheatsheet] Statistical Outlier Detection & Mahalanobis — Master Cheat Sheet
+> ### 1. Core Equations & Thresholds
+> - **Modified Z-Score (MAD):** $\hat{\sigma} = 1.4826 \times \text{median}(|x - \tilde{x}|)$ (50% breakdown point).
+> - **Mahalanobis Distance:** $D_M(x) = \sqrt{(x - \mu)^T \Sigma^{-1} (x - \mu)} = \|\Lambda^{-1/2} V^T (x - \mu)\|_2$.
+> - **Hypothesis Test:** $D_M^2(X) \sim \chi^2_p$; flag outlier when $D_M^2(x^*) > \chi^2_{p, 1-\alpha}$.
+> - **FastMCD:** Minimizes $\det(\hat{\Sigma}_H)$ over $h = \lfloor \frac{N+p+1}{2} \rfloor$ points via C-steps (50% breakdown).
+>
+> ### 2. Production Statistical Detector Checklist
+> - [ ] Replace sample mean/std with Median/MAD ($1.4826 \cdot \text{MAD}$) for univariate sensor checks
+> - [ ] Fit FastMCD offline (never raw $\hat{\Sigma}_{\text{MLE}}$) to prevent multivariate masking
+> - [ ] Apply Ledoit-Wolf shrinkage $(1-\lambda)\hat{\Sigma} + \lambda \frac{\text{Tr}(\hat{\Sigma})}{p}I_p$ or PCA $T^2 + Q$ when $p > N$
+> - [ ] Score streaming vectors in $< 2\ \mu\text{s}$ using precomputed $\hat{\Sigma}_{\text{MCD}}^{-1}$
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why can an observation pass every 1D univariate threshold (e.g., Z-score and MAD) yet still be a catastrophic multivariate anomaly?**  
+> Univariate checks ignore feature correlation. If $X_1$ and $X_2$ are strongly positively correlated, a point with normal individual values (e.g., high $X_1$ and low $X_2$) sits off the correlation ellipsoid in a region of near-zero joint density. Euclidean distance also misses this, whereas Mahalanobis distance whitens the covariance ($z = \Lambda^{-1/2} V^T (x - \mu)$) and immediately exposes the off-axis violation.
+
+> [!interview]
+> **Why does sample covariance fail on contaminated datasets, and how does FastMCD achieve a 50% breakdown point?**  
+> Sample covariance has a 0% breakdown point: even a small outlier cluster pulls $\hat{\mu}$ and inflates $\hat{\Sigma}$ along the outlier axis, masking the outliers themselves. FastMCD seeks the subset $H$ of $h = \lfloor \frac{N+p+1}{2} \rfloor$ points minimizing $\det(\hat{\Sigma}_H)$ via C-steps (sorting by $D_M$, taking the $h$ closest points, recomputing $(\hat{\mu}, \hat{\Sigma})$), guaranteeing $\det(\hat{\Sigma}_2) \le \det(\hat{\Sigma}_1)$ and a 50% breakdown point.
+
+> [!interview]
+> **What happens to Mahalanobis distance when feature dimensionality $p$ exceeds sample count $N$ ($p > N$), and how do you fix it?**  
+> $\hat{\Sigma}$ has rank at most $N - 1 < p$, so $\det(\hat{\Sigma}) = 0$ and $\hat{\Sigma}^{-1}$ does not exist. Fix it with (1) Ledoit-Wolf shrinkage toward $\frac{\text{Tr}(\hat{\Sigma})}{p}I_p$ so all eigenvalues are strictly positive, or (2) truncated PCA ($k < N$) combining Hotelling's $T^2 = D_{M, k}^2 \sim \chi^2_k$ in the principal subspace with the orthogonal $Q$-statistic $\|x - \hat{x}_{\text{PCA}}\|^2$.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Statistical Outlier & Mahalanobis Quiz](/practice/quiz/ml-ul-statistical-outlier-mahalanobis/).
+
+<details>
+<summary><strong>1. Where does the constant $1.4826$ in the Modified Z-Score ($\hat{\sigma} = 1.4826 \times \text{MAD}$) come from?</strong></summary>
+
+For a standard normal distribution, $\Phi^{-1}(0.75) \approx 0.67449$, so $1 / 0.67449 \approx 1.4826$ makes MAD a consistent estimator of $\sigma$ under normality.
+</details>
+
+<details>
+<summary><strong>2. What two geometric assumptions make Euclidean distance fail on correlated multivariate telemetry?</strong></summary>
+
+Euclidean distance assumes spherical dispersion (equal variance across all features) and zero correlation ($\text{Cov}(x_j, x_k) = 0$).
+</details>
+
+<details>
+<summary><strong>3. Under $X \sim \mathcal{N}_p(\mu, \Sigma)$, what exact probability distribution does $D_M^2(X)$ follow?</strong></summary>
+
+A Chi-squared distribution with $p$ degrees of freedom ($\chi^2_p$), because $D_M^2(X) = \sum_{k=1}^p Z_k^2$ where $Z_k \stackrel{\text{iid}}{\sim} \mathcal{N}(0, 1)$.
+</details>
+
+<details>
+<summary><strong>4. What is the statistical breakdown point of classical sample covariance $\hat{\Sigma}_{\text{MLE}}$ vs. FastMCD?</strong></summary>
+
+Classical sample covariance has a $0\%$ breakdown point; FastMCD with $h = \lfloor \frac{N+p+1}{2} \rfloor$ achieves the theoretical maximum $50\%$ breakdown point.
+</details>
+
+<details>
+<summary><strong>5. What does each C-step in FastMCD guarantee about $\det(\hat{\Sigma}_H)$?</strong></summary>
+
+Selecting the $h$ points with smallest $D_M$ under $(\hat{\mu}_1, \hat{\Sigma}_1)$ guarantees $\det(\hat{\Sigma}_2) \le \det(\hat{\Sigma}_1)$, monotonically converging to a minimal-volume ellipsoid.
+</details>
+
+<details>
+<summary><strong>6. In high-dimensional PCA-based monitoring, what is the difference between Hotelling's $T^2$ and the $Q$-statistic (SPE)?</strong></summary>
+
+Hotelling's $T^2$ measures Mahalanobis distance *within* the $k$-dimensional principal subspace, while the $Q$-statistic ($\|x - \hat{x}_{\text{PCA}}\|^2$) measures orthogonal residual error *outside* the subspace.
 </details>
 
 ---

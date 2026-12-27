@@ -1,6 +1,29 @@
 # Anatomy of Modern Recommender Systems: Retrieval, Scoring, and Re-Ranking
 
+<!-- hero: hld -->
+**Track 08: Recommender Systems & Ranking · Lesson 1 of 10** · Prerequisites: Linear algebra (dot products, matrix norms), probability & log-loss, basic Python & NumPy
+
 This module is part of [Track 08: Recommender Systems & Ranking](../README.md).
+
+> [!sixty]
+> 1. **Single-stage scoring fails at catalog scale.** Evaluating a heavy neural ranker over $10^8$ items at $50,000\text{ QPS}$ under a $50\text{--}100\text{ ms}$ SLA is physically and economically intractable—production systems use a 3-stage funnel: Retrieval $\to$ Heavy Scoring $\to$ Re-Ranking.
+> 2. **Retrieval optimizes recall via separable dot products.** Stage 1 restricts scoring to $\langle \psi(u, c), \phi(i) \rangle$ so item vectors $\phi(i)$ can be precomputed offline and queried in $\mathcal{O}(\log N)$ via ANN indexes.
+> 3. **Heavy ranking unlocks cross-features on $10^3$ candidates.** Stage 2 drops separability to compute non-linear user-item-context interactions (`DLRM`, `GBDT`) and calibrated probabilities ($\hat{p}_{\text{CTR}}, \hat{p}_{\text{CVR}}$).
+> 4. **Re-ranking optimizes collective slate utility.** Stage 3 uses `MMR` or `DPP` plus business rules (frequency caps, ad slots) because greedy top-$N$ scoring ignores redundancy and diminishing returns.
+> 5. **Implicit feedback is Positive-Unlabelled (PU) and position-biased.** Unobserved $y_{ui} = 0$ mixes true dislike with lack of exposure; confidence weighting ($c_{ui} = 1 + \alpha r_{ui}$) and propensity debiasing prevent negative collapse.
+
+## Roadmap
+
+Every large-scale feed—from YouTube and TikTok to Amazon—must narrow hundreds of millions of items down to 10 personalized results in under 100 milliseconds without sacrificing diversity or relevance.
+
+After this lecture you will be able to:
+- Decompose a production recommender into Stage 1 (Retrieval), Stage 2 (Heavy Scoring), and Stage 3 (Re-Ranking) with explicit latency and cardinality budgets.
+- Formulate separable inner-product retrieval vs. joint cross-feature scoring and explain why Stage 1 recall bounds downstream pipeline NDCG.
+- Distinguish explicit feedback (MNAR bias) from implicit feedback (PU ambiguity and position bias) and apply confidence-weighted losses.
+- Implement an end-to-end 3-stage Python pipeline combining vector retrieval, pointwise scoring, and MMR diversity re-ranking.
+
+> [!key]
+> Stage 1 retrieval acts as an irreversible information filter: no amount of Stage 2 heavy-ranker complexity can recover a relevant item that Stage 1 failed to retrieve.
 
 ---
 
@@ -44,6 +67,12 @@ To resolve this computational bottleneck, modern production recommender systems 
 ```
 
 Each stage operates under a distinct trade-off surface between hypothesis class capacity, feature representation richness, computational cost, and latency budgets.
+
+> [!model]
+> Think of the 3-stage recommendation funnel like **hiring for an executive role**: Stage 1 (Retrieval) is keyword/vector resume screening that narrows 100,000 applicants to 500 plausible candidates in milliseconds; Stage 2 (Heavy Scoring) is the structured interview scoring each finalist in detail; Stage 3 (Re-Ranking) is assembling a balanced leadership team so you don't hire five clones with identical skills.
+
+> [!pitfall]
+> **Bypassing Stage 1 retrieval for "special" or promotional items.** Dumping unindexed promotional SKUs directly into Stage 2's heavy ranker blows past GPU memory and latency budgets (`O(N)` instead of `O(K)`), causing cascading OOM crashes and HTTP 504 outages under traffic spikes.
 
 ---
 
@@ -749,4 +778,81 @@ $$\text{NDCG@}K_2(\text{Full Pipeline}) \le \text{Recall@}K_1(\text{Retrieval}) 
 
 Consequently, engineering efforts in Stage 1 must focus exclusively on maximizing coverage and recall across diverse behavioral segments (e.g., using multi-source retrieval: combining collaborative filtering, semantic vector search, visual embeddings, and graph random walks) rather than fine-grained calibration.
 
+</details>
+
+---
+
+> [!cheatsheet] Anatomy of Modern Recommender Systems — Master Cheat Sheet
+> ### 1. Multi-Stage Funnel Cardinality & Latency Budgets
+> - **Stage 1 (Retrieval):** $10^8 \to 10^3$ items in $< 10\text{ ms}$ via separable dot products $\langle \psi(u, c), \phi(i) \rangle$ and ANN search (Recall-first).
+> - **Stage 2 (Heavy Scoring):** $10^3 \to 10^2$ items in $20\text{--}35\text{ ms}$ via `DLRM` / `GBDT` with cross-features $\mathbf{x}_{u \times i}$ (Precision & calibration).
+> - **Stage 3 (Re-Ranking):** $10^2 \to 10^1$ items in $< 6\text{ ms}$ via `MMR` / `DPP` + business rules (Diversity, freshness, ad slots).
+>
+> ### 2. Feedback & Bias Formulations
+> - **Explicit Feedback:** Suffers from Missing-Not-At-Random (MNAR) self-selection.
+> - **Implicit Feedback:** Positive-Unlabelled (`y=0` $\ne$ dislike) + Position Bias ($P(\text{Click}) = P(\text{Examined} \mid \text{Pos}) \times P(\text{Relevant})$).
+> - **Confidence Weighting:** $p_{ui} = \mathbb{I}(r_{ui} > 0)$, $c_{ui} = 1 + \alpha r_{ui}$.
+>
+> ### 3. Production Reliability Checklist
+> - [ ] Enforce hard input cardinality assertions on Stage 2 (`MAX_CANDIDATES <= 2000`)
+> - [ ] Propagate gRPC deadlines across retrieval, feature store, and ranker
+> - [ ] Configure circuit-breaker fallback to cached popularity or Stage 1 scores
+> - [ ] Keep Stage 1 representations strictly separable; never push heavy crosses into retrieval
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why can't we run a single-stage DLRM or Transformer ranker directly over a 100-million-item catalog?**  
+> Evaluating non-linear cross-features across $10^8$ items at $50,000\text{ QPS}$ requires $\sim 10^{14}\text{ FLOPs/sec}$, blowing past both GPU budgets and $50\text{--}100\text{ ms}$ P99 SLAs. Decoupling Stage 1 into separable inner products $\langle \psi(u), \phi(i) \rangle$ lets us precompute item vectors offline and query an ANN index in $\mathcal{O}(\log N)$, reserving heavy cross-network compute for the top $\sim 1,000$ candidates.
+
+> [!interview]
+> **In implicit feedback logs, what goes wrong if you treat every $y_{ui} = 0$ as a hard negative?**  
+> Most $y_{ui} = 0$ entries are unobserved items the user was never exposed to, not true dislikes. Treating all zeros as hard negatives causes negative collapse—penalizing relevant niche items simply for low exposure. Using Hu-Koren-Volinsky confidence weights ($c_{ui} = 1 + \alpha r_{ui}$, where unobserved items have minimal weight $c_{ui}=1$) or Inverse Propensity Scoring (IPS) prevents this collapse.
+
+> [!interview]
+> **Why does greedy top-$N$ sorting by Stage 2 $\hat{p}_{\text{CTR}}$ hurt engagement, and how does Stage 3 fix it?**  
+> Greedy top-$N$ assumes slate utility is strictly additive, ignoring redundancy and diminishing marginal returns (e.g., showing five near-identical products). Stage 3 applies Maximal Marginal Relevance (MMR) or Determinantal Point Processes (DPP) to penalize intra-list similarity, while enforcing category caps and exploration slots.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Anatomy of Recommender Systems Quiz](/practice/quiz/ml-rec-anatomy-of-recsys/).
+
+<details>
+<summary><strong>1. Why must Stage 1 retrieval scoring functions decouple into $\langle \psi(u, c), \phi(i) \rangle$?</strong></summary>
+
+Because decoupling allows item representations $\phi(i)$ to be precomputed offline and indexed in an Approximate Nearest Neighbor (ANN) structure, reducing online query complexity from $\mathcal{O}(N)$ to $\mathcal{O}(\log N)$.
+</details>
+
+<details>
+<summary><strong>2. What is the primary optimization objective of each of the three funnel stages?</strong></summary>
+
+Stage 1 (Retrieval) optimizes **recall** over $10^8 \to 10^3$ items; Stage 2 (Heavy Scoring) optimizes **precision and probability calibration** over $10^3 \to 10^2$ items; Stage 3 (Re-Ranking) optimizes **slate-level diversity, freshness, and business policy constraints** over $10^2 \to 10^1$ items.
+</details>
+
+<details>
+<summary><strong>3. Explain the Positive-Unlabelled (PU) ambiguity in implicit feedback.</strong></summary>
+
+An observed $y_{ui} = 0$ does not mean user $u$ dislikes item $i$—it usually means the user was never exposed to item $i$ or did not notice it. Meanwhile, $y_{ui} = 1$ (a click) can still be noisy (clickbait or accidental clicks).
+</details>
+
+<details>
+<summary><strong>4. How does position bias distort a Stage 2 ranker trained on raw click logs?</strong></summary>
+
+Items at Position 1 receive far more clicks simply because users examine top positions more often ($P(\text{Examined} \mid \text{Pos})$). Without including position as a training feature (and neutralizing it at inference) or applying Inverse Propensity Weighting (IPW), the model learns to predict historical display position instead of true relevance.
+</details>
+
+<details>
+<summary><strong>5. In MMR re-ranking, what happens as the diversity parameter $\lambda \to 1$ vs. $\lambda \to 0$?</strong></summary>
+
+As $\lambda \to 1$, MMR ignores similarity to already-selected items and collapses to greedy top-$N$ relevance sorting. As $\lambda \to 0$, MMR ignores relevance and purely maximizes dissimilarity between selected items.
+</details>
+
+<details>
+<summary><strong>6. What is the "Funnel Inversion" antipattern?</strong></summary>
+
+Pushing heavy cross-features or unindexed catalog scans into Stage 1 retrieval, or dumping millions of items directly into Stage 2—destroying either P99 latency/GPU memory or retrieval recall.
 </details>

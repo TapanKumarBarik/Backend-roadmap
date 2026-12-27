@@ -1,11 +1,30 @@
 # Module 07: Data-Centric AI, Label Quality, and Synthetic Tabular Data
 
-> **Prerequisites**: Linear algebra, multivariate calculus, probability theory, Scikit-learn basics, and supervised classification pipelines ([Module 05](../05-sklearn-pipelines-and-column-transformers/README.md), [Module 06](../06-preventing-training-serving-skew-and-target-leakage/README.md)). [Track 05 Overview](../README.md).  
-> **Estimated Reading Time**: 40 minutes  
-> **Target Audience**: Staff ML Engineers, Research Scientists, and MLOps Engineers operating on imbalanced, noisy, or privacy-sensitive enterprise tabular datasets.
+<!-- hero: hld -->
+**Track 05: Feature Engineering & Feature Stores · Lesson 8 of 10** · Prerequisites: Linear algebra, multivariate calculus, probability theory, Scikit-learn basics, and supervised classification pipelines ([Module 05](../05-sklearn-pipelines-and-column-transformers/README.md), [Module 06](../06-preventing-training-serving-skew-and-target-leakage/README.md)); [Track 05 Overview](../README.md)
+
+> [!sixty]
+> 1. **In enterprise tabular ML, data quality beats model tuning.** Auditing label noise and fixing class imbalance delivers $10\times$ larger gains than squeezing 0.2% AUC from hyperparameter sweeps.
+> 2. **Borderline-SMOTE oversamples only the `DANGER` boundary set.** Unlike standard SMOTE (which interpolates blindly from outliers), it ignores `SAFE` and `NOISE` points so synthetic samples sharpen the decision boundary.
+> 3. **Never oversample before splitting.** Running SMOTE before `train_test_split` or CV leaks synthetic combinations of validation rows into training; wrap samplers inside `imblearn.pipeline.Pipeline`.
+> 4. **Confident Learning separates label errors from hard boundary points.** Using out-of-fold probabilities $\hat{\mathbf{P}}$ and per-class thresholds $t_j$, it avoids naive loss-based pruning that deletes legitimate edge cases.
+> 5. **Unregularized tabular GANs memorize outliers and leak PII.** Generating synthetic data without $(\epsilon, \delta)$-Differential Privacy (DP-SGD), tail clipping, and DCR gates enables reconstruction attacks.
 
 > [!TIP]
 > **The Golden Rule of Data-Centric AI**: In enterprise production, **the model is fixed; the data is the variable**. Squeezing 0.2% more AUC by hyperparameter-tuning an ensemble over noisy, mislabeled, or synthetic-polluted data is an anti-pattern. Systematically auditing label errors, pruning label noise, and mathematically constraining synthetic distribution fidelity delivers $10\times$ higher performance gains and eliminates real-world catastrophic failure modes.
+
+## Roadmap
+
+Real-world tabular datasets suffer from extreme class imbalance, noisy human or delayed labels, and strict privacy laws that block raw data sharing.
+
+After this lecture you will be able to:
+- Contrast SMOTE, Borderline-SMOTE (`SAFE`/`DANGER`/`NOISE` zones), and ADASYN, and enforce leak-free oversampling inside `imblearn.pipeline.Pipeline`.
+- Explain how CTGAN handles multimodal continuous and imbalanced categorical columns via VGM mode-specific normalization and conditional training-by-sampling.
+- Apply $(\epsilon, \delta)$-Differential Privacy (Gaussian mechanism, DP-SGD) and Distance-to-Closest-Record (DCR) gates to stop reconstruction attacks.
+- Implement Confident Learning with out-of-fold probabilities $\hat{\mathbf{P}}$ and per-class thresholds $t_j$ to audit label noise without purging hard boundary examples.
+
+> [!key]
+> Fix the data before tuning the model: oversample strictly inside CV training folds, audit noisy labels with class-calibrated Confident Learning, and enforce $(\epsilon, \delta)$-DP + DCR gates on any synthetic tabular release.
 
 ---
 
@@ -62,6 +81,9 @@ $$\mathbf{x}_i \in \begin{cases}
 \end{cases}$$
 
 **Core Rule**: Borderline-SMOTE generates synthetic samples **exclusively from points in the DANGER set**. Instances in SAFE are already well-separated, while instances in NOISE are ignored to prevent reinforcing data corruption.
+
+> [!model]
+> Think of Borderline-SMOTE like **reinforcing a contested border**: you don't station extra guards deep inside safe territory (`SAFE`) or behind enemy lines (`NOISE` outliers)—you place them strictly along the contested frontier (`DANGER`) where the decision boundary actually lies.
 
 ```mermaid
 flowchart TD
@@ -554,6 +576,9 @@ if __name__ == "__main__":
 
 ## 4. Common Pitfalls, Failure Modes & Antipatterns
 
+> [!pitfall]
+> **Oversampling before `train_test_split` or applying linear SMOTE to integer-encoded categories.** Pre-split SMOTE leaks synthetic neighbors of test points into training, while linear interpolation between `HighSchool (1)` and `PhD (3)` manufactures nonsensical `1.8 -> Bachelors` hybrids.
+
 ### 4.1 Antipattern 1: Oversampling Before Cross-Validation Split (The Leakage Pitfall)
 
 ```python
@@ -653,4 +678,80 @@ When running Confident Learning or Cleanlab on severely imbalanced datasets, rar
    - It requires the predicted probability for an alternate class $k$ to exceed $t_k$ ($\hat{P}_{i, k} \ge t_k$). A hard boundary point will typically have diffuse, low probabilities across multiple classes ($\hat{P}_{i, 0} = 0.51, \hat{P}_{i, 1} = 0.49$) and will **not** exceed the threshold for either class.
    - Only samples where the model has high, confident belief in an alternative class that exceeds that class's empirical baseline are classified as errors, leaving hard, legitimate boundary points intact.
 
+</details>
+
+---
+
+> [!cheatsheet] Data-Centric AI & Synthetic Tabular Data — Master Cheat Sheet
+> ### 1. Imbalanced Oversampling
+> - **SMOTE:** Uniform linear interpolation $\mathbf{x}_i + \lambda(\mathbf{x}_{zi} - \mathbf{x}_i)$ — vulnerable to outlier bridging.
+> - **Borderline-SMOTE:** Oversamples only `DANGER` minority points ($\frac{m}{2} \le m_{\text{maj}} < m$), ignoring `SAFE` and `NOISE`.
+> - **Mixed Types:** Use `SMOTE-NC` or CTGAN—never linear SMOTE on integer-encoded categories.
+>
+> ### 2. Confident Learning & Synthetic Privacy
+> - **Confident Learning:** Out-of-fold $\hat{\mathbf{P}}$ + per-class self-confidence thresholds $t_j$ $\to$ Confident Joint $C_{j,k}$ (off-diagonals = label errors).
+> - **Differential Privacy:** $\mathbb{P}(\mathcal{M}(\mathcal{D}) \in \mathcal{S}) \le e^\epsilon \mathbb{P}(\mathcal{M}(\mathcal{D}') \in \mathcal{S}) + \delta$, with $\epsilon \in [2, 5]$ (or $\le 2.0$ strict) and $\delta \le 10^{-6}$.
+>
+> ### 3. Production Safety Checklist
+> - [ ] Wrap samplers inside `imblearn.pipeline.Pipeline` so validation folds are never oversampled
+> - [ ] Calibrate label-error pruning per class so rare minority positives aren't purged
+> - [ ] Clip extreme continuous tails (1st–99th percentile) and enforce DP-SGD + DCR gates before sharing synthetic tables
+> - [ ] Validate synthetic utility with 2-Wasserstein distance and Frobenius correlation divergence
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why does oversampling with SMOTE before `train_test_split` invalidate cross-validation metrics?**  
+> Pre-split SMOTE interpolates between neighboring minority rows across the entire dataset. When you later split into train and test, synthetic points generated from test-fold rows land in the training fold (and vice versa), leaking test geometry into training and inflating validation scores.
+
+> [!interview]
+> **Why is Confident Learning safer than sorting training rows by highest cross-entropy loss and dropping the top 5%?**  
+> High loss conflates true label errors with hard, ambiguous, legitimate boundary examples. Confident Learning uses out-of-fold probabilities and class-specific thresholds $t_j$: hard boundary points have diffuse probabilities (~0.51/0.49) below $t_k$ and are preserved, while confident off-diagonal mismatches are flagged.
+
+> [!interview]
+> **How did an unregularized CTGAN leak 42 real borrowers' identities, and how do you prevent it?**  
+> Without Differential Privacy, CTGAN memorized rare long-tail income outliers ($>\$1.5\text{M}$), allowing reconstruction queries to recover exact debt balances and employers. Prevent it with $(\epsilon, \delta)$-DP (DP-SGD), 1st–99th percentile tail clipping, and a Distance-to-Closest-Record (DCR) release gate.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Data-Centric AI & Synthetic Data Quiz](/practice/quiz/ml-fe-synthetic-data-centric-ai/).
+
+<details>
+<summary><strong>1. Which subset of minority points does Borderline-SMOTE oversample?</strong></summary>
+
+Only the `DANGER` set ($\frac{m}{2} \le m_{\text{maj}} < m$), sitting near the decision boundary—ignoring `SAFE` interior points and `NOISE` outliers ($m_{\text{maj}} = m$).
+</details>
+
+<details>
+<summary><strong>2. How do you run SMOTE inside Scikit-learn cross-validation without leaking validation folds?</strong></summary>
+
+Use `imblearn.pipeline.Pipeline` so oversampling executes strictly inside each training fold and never touches validation/test folds.
+</details>
+
+<details>
+<summary><strong>3. What two innovations allow CTGAN to model multimodal continuous and rare categorical tabular columns?</strong></summary>
+
+Mode-Specific Normalization (using a Variational Gaussian Mixture per continuous column) and a Conditional Generator with log-frequency training-by-sampling.
+</details>
+
+<details>
+<summary><strong>4. In $(\epsilon, \delta)$-Differential Privacy, what should $\delta$ be bounded below?</strong></summary>
+
+Strictly smaller than $1 / |\mathcal{D}|$ (typically $\delta \le 10^{-5}$ or $10^{-6}$).
+</details>
+
+<details>
+<summary><strong>5. What does an off-diagonal entry $C_{j,k}$ ($j \neq k$) in Confident Learning's Confident Joint matrix represent?</strong></summary>
+
+The count of samples labeled class $j$ whose out-of-fold predicted probability for class $k$ exceeds class $k$'s baseline threshold $t_k$—indicating systematic label errors.
+</details>
+
+<details>
+<summary><strong>6. What is the Distance-to-Closest-Record (DCR) audit in synthetic data release?</strong></summary>
+
+A privacy gate measuring the minimum Euclidean distance between each synthetic row and its nearest real training row, quarantining any synthetic sample with $\text{DCR} \le \tau_{\text{threshold}}$.
 </details>

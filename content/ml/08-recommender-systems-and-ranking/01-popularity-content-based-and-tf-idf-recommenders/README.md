@@ -1,6 +1,29 @@
 # Popularity Baselines, Content-Based Filtering, and TF-IDF Recommenders
 
+<!-- hero: hld -->
+**Track 08: Recommender Systems & Ranking · Lesson 2 of 10** · Prerequisites: [Lesson 1: Anatomy of Recommender Systems](../00-anatomy-of-recsys-retrieval-scoring-and-reranking/README.md), basic vector norms and cosine similarity
+
 This module is part of [Track 08: Recommender Systems & Ranking](../README.md).
+
+> [!sixty]
+> 1. **Raw popularity causes stale-catalog lock-in.** Without time-decay kernels (Hacker News power-law, Reddit log-epoch, or exponential half-life), old items hoard cumulative clicks forever and block fresh inventory.
+> 2. **Epoch-referenced exponential decay updates in $\mathcal{O}(1)$.** Factoring $S(i, t) = e^{-\lambda t} \sum_k e^{\lambda t_k}$ lets Redis `ZSET`s track real-time decayed popularity without $O(N)$ batch re-indexing.
+> 3. **Okapi BM25 fixes TF-IDF's linear scaling flaws.** BM25 caps term repetition via saturation parameter $k_1$ and normalizes verbose descriptions via length parameter $b \approx 0.75$.
+> 4. **Pure content-based filtering mathematically guarantees a filter bubble.** Greedily maximizing $\cos(\mathbf{u}, \mathbf{x}_j) \ge 1 - \epsilon$ collapses Intra-List Diversity (`ILD`) toward zero by the spherical triangle inequality.
+> 5. **Lexical vectors are blind to quality and synonyms.** TF-IDF/BM25 cannot distinguish "apple computer" from "apple orchard" and will rank keyword-stuffed spam above high-quality items unless blended with a quality prior $Q(i)$.
+
+## Roadmap
+
+Before training a single collaborative model, every recommender needs a fast, cold-start-proof baseline that can score brand-new items on day zero without falling into stale-popularity traps or genre death spirals.
+
+After this lecture you will be able to:
+- Formulate power-law, logarithmic, and $\mathcal{O}(1)$ epoch-referenced exponential time-decay kernels for popularity baselines.
+- Derive TF-IDF and Okapi BM25 vectorizations and explain how $k_1$ saturation and $b$ length normalization prevent verbose-document bias.
+- Construct time-decayed user profile centroids and prove why unconstrained cosine maximization collapses Intra-List Diversity (`ILD`).
+- Implement a zero-dependency BM25 content recommender with popularity blending and diversity ceilings in NumPy.
+
+> [!key]
+> Content-based filtering solves item cold-start on day zero, but unconstrained cosine matching with a single user centroid mathematically guarantees a filter bubble unless paired with multi-centroid profiling or `MMR`/diversity ceilings.
 
 ---
 
@@ -13,6 +36,12 @@ Every modern industrial recommender system, regardless of its downstream deep le
 While collaborative filtering requires historical interaction matrices $R \in \mathbb{R}^{M \times N}$, content-based methods map items into an intrinsic feature space $\mathcal{X} \subset \mathbb{R}^D$. If an enterprise launches a new product line with zero user clicks, collaborative filtering fails completely ($R_{*, \text{new}} = \mathbf{0}$). Content-based filtering bridges this cold-start chasm by projecting the item's unstructured metadata into semantic vector spaces using statistical information retrieval (IR) formulations like Term Frequency-Inverse Document Frequency (TF-IDF) and Okapi BM25.
 
 However, unconstrained content-based filtering introduces severe failure modes in production: **over-specialization**, catalog **filter bubbles**, and failure to capture quality signals independent of metadata descriptions. Understanding the mathematical mechanics, time-decay kernels, and similarity bounds of these systems is essential for architecting enterprise retrieval layers.
+
+> [!model]
+> Think of **Okapi BM25** like **diminishing returns on keyword repetition**: seeing "distributed systems" 3 times tells you an article is about distributed systems, but seeing it 40 times doesn't make it 13x more relevant—it just means someone stuffed keywords into a long page, which BM25's $k_1$ saturation and $b$ length normalization immediately discount.
+
+> [!pitfall]
+> **Using a single fast-decaying user centroid without diversity caps.** Averaging a user's recent clicks with a short half-life (e.g., 24h) overwrites long-term preferences after one binge session and fills the entire feed with near-identical items—driving short-term CTR up while long-term retention collapses.
 
 ---
 
@@ -678,4 +707,80 @@ Content-based filtering systematically outperforms collaborative filtering under
 3. **Zero Exposure Bias on Niche Items**: Collaborative filtering suffers from severe popularity bias (the Matthew Effect), reinforcing blockbuster recommendations because popular items have dense gradient signals. Content-based filtering evaluates items solely on metadata alignment, surfacing deep long-tail items that match hyper-specific user interests regardless of historical click volume.
 4. **Regulatory Transparency and Explainability**: In regulated domains (e.g., medical recommendation, financial investment products, job matching), collaborative filtering's latent factors lack human-interpretable justifications. Content-based filtering provides transparent, auditable rationales: "Recommended because this posting matches your verified skills: *Distributed Systems, Go, Kubernetes*."
 
+</details>
+
+---
+
+> [!cheatsheet] Popularity Baselines & Content-Based Filtering — Master Cheat Sheet
+> ### 1. Time-Decayed Popularity Kernels
+> - **Hacker News (Power-Law):** $S_{\text{HN}}(i, t) = \frac{U_i - 1}{(t - t_0 + 2)^\gamma}$ ($\gamma \approx 1.8$).
+> - **Exponential Half-Life ($\mathcal{O}(1)$ Online):** $S(i, t) = e^{-\lambda t} \sum_k e^{\lambda t_k}$, where $\lambda = \frac{\ln 2}{T_{1/2}}$.
+>
+> ### 2. Text Vectorization & Similarity
+> - **TF-IDF:** Linear term frequency $\times$ inverse document frequency; favors long/repetitive text.
+> - **Okapi BM25:** Adds term saturation $k_1 \in [1.2, 2.0]$ and document length normalization $b = 0.75$.
+> - **User Centroid:** $\mathbf{u} = \sum_k w(r_{u, i_k}) e^{-\lambda (t - t_k)} \mathbf{x}_{i_k}$ (L2-normalized for cosine equivalence).
+>
+> ### 3. Filter-Bubble Prevention Checklist
+> - [ ] Cap single-genre/tag share per carousel (e.g., $\le 2$ items or $\le 30\%$)
+> - [ ] Use multi-centroid clustering (K-Means/GMM) for users with multi-modal interests
+> - [ ] Blend content similarity with an orthogonal global quality prior $Q(i)$
+> - [ ] Track 14-day watch/dwell time and retention alongside short-term CTR
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why does Okapi BM25 consistently outperform raw TF-IDF for content-based item retrieval?**  
+> TF-IDF scales linearly with term frequency and only weakly normalizes document length, so verbose, keyword-stuffed descriptions dominate concise titles. BM25 introduces non-linear term saturation ($k_1$, bounding repetition credit to $k_1 + 1$) and parameterized length normalization ($b = 0.75$ relative to `avgdl`).
+
+> [!interview]
+> **How do you serve exponentially time-decayed popularity scores across 10 million items without running $O(N)$ batch decay jobs?**  
+> Factor out the query timestamp: $S(i, t) = e^{-\lambda t} \sum_k e^{\lambda t_k} = e^{-\lambda t} A_i$. On each event at $t_{\text{event}}$, increment $A_i \leftarrow A_i + e^{\lambda (t_{\text{event}} - t_{\text{epoch}})}$ in $\mathcal{O}(1)$ inside a Redis `ZSET`. Because $e^{-\lambda t}$ is a uniform positive scalar across all items at query time, relative rankings in the `ZSET` remain exact without batch recomputation.
+
+> [!interview]
+> **How do you break the content-based filter bubble without losing personalization?**  
+> Replace the single average user centroid with multi-centroid clustering (preserving distinct interest clusters like Sci-Fi and Cooking), enforce an Intra-List Diversity (`ILD`) ceiling or `MMR` penalty during slate selection, and blend content similarity with a global item quality prior $Q(i)$.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Popularity & Content-Based Filtering Quiz](/practice/quiz/ml-rec-popularity-content-tfidf/).
+
+<details>
+<summary><strong>1. Why does the Hacker News formula add $+ 2$ to $(t - t_0 + 2)^\gamma$ in the denominator?</strong></summary>
+
+It prevents division by zero or negative/exploding denominators when an item's age $(t - t_0)$ is zero or near zero right after submission.
+</details>
+
+<details>
+<summary><strong>2. In Okapi BM25, what do parameters $k_1$ and $b$ control?</strong></summary>
+
+$k_1$ controls term frequency saturation (bounding the maximum weight of repeated terms to $k_1 + 1$), while $b \in [0, 1]$ controls document length penalization relative to the average catalog document length `avgdl`.
+</details>
+
+<details>
+<summary><strong>3. What happens to Intra-List Diversity (ILD) when a recommender greedily selects items with $\cos(\mathbf{u}, \mathbf{x}_j) \ge 1 - \epsilon$ as $\epsilon \to 0$?</strong></summary>
+
+By the spherical triangle inequality, pairwise angles between selected items are bounded by $2\arccos(1 - \epsilon) \to 0$, so $\text{ILD}(\mathcal{S}) \to 0$—creating a complete filter bubble.
+</details>
+
+<details>
+<summary><strong>4. Why does a single user centroid $\mathbf{u}$ fail for users with two distinct hobbies (e.g., 50% Rust programming, 50% sourdough baking)?</strong></summary>
+
+Averaging orthogonal feature vectors lands the centroid in an empty intermediate region of vector space that represents neither Rust nor baking well. Multi-centroid clustering solves this by maintaining separate vectors per interest cluster.
+</details>
+
+<details>
+<summary><strong>5. What is "Quality-Blind Ranking" in TF-IDF/BM25 recommenders and how is it fixed?</strong></summary>
+
+Pure lexical similarity cannot distinguish high-quality content from keyword-stuffed spam. Blending similarity with an orthogonal global item quality prior $Q(i)$ (completion rate, return rate, creator reputation) fixes it.
+</details>
+
+<details>
+<summary><strong>6. Name two lexical limitations of TF-IDF/BM25 that dense bi-encoder embeddings (e.g., Sentence-BERT) resolve.</strong></summary>
+
+**Synonymy** (distinct words with the same meaning, e.g., "physician" vs. "doctor") and **polysemy** (identical words with different meanings, e.g., "apple" tech vs. "apple" fruit).
 </details>

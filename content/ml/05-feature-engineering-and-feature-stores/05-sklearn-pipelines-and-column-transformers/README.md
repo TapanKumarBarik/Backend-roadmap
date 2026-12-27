@@ -1,11 +1,30 @@
 # Module 05: Composable Feature Pipelines with ColumnTransformer & Scikit-Learn
 
-> **Prerequisites**: Solid foundation in Python, NumPy vectorization, Pandas DataFrames, and basic Scikit-learn estimators (`fit`, `predict`). [Track 05 Overview](../README.md).  
-> **Estimated Reading Time**: 35 minutes  
-> **Target Audience**: Senior Backend Engineers, Machine Learning Engineers, and MLOps Architects building production inference pipelines.
+<!-- hero: hld -->
+**Track 05: Feature Engineering & Feature Stores · Lesson 6 of 10** · Prerequisites: Solid foundation in Python, NumPy vectorization, Pandas DataFrames, and basic Scikit-learn estimators (`fit`, `predict`); [Track 05 Overview](../README.md)
+
+> [!sixty]
+> 1. **The model artifact is the entire preprocessing-to-estimator DAG.** Transforming features in ad-hoc Pandas scripts outside `Pipeline` causes training-serving skew and cross-validation leakage.
+> 2. **Never use positional integer indices in `ColumnTransformer`.** Unordered JSON payloads in production reorder columns alphabetically, silently feeding `competitor_price` into `OneHotEncoder` with zero exceptions raised.
+> 3. **Use `ColumnTransformer` for disjoint columns and `FeatureUnion` for parallel views.** `ColumnTransformer` partitions columns ($\oplus$), whereas `FeatureUnion` applies multiple extractors to the same input.
+> 4. **Custom transformers must stay stateless in `transform()` and leak-free in `fit()`.** Inherit `BaseEstimator` + `TransformerMixin`, implement `get_feature_names_out()`, and never cache input DataFrames or PyTorch autograd graphs.
+> 5. **Pin exact library versions or use `skops` for serialization.** `joblib`/`pickle` only stores module paths and `__dict__` state—and can execute arbitrary code if untrusted.
 
 > [!TIP]
 > **The Golden Rule of Feature Pipelines**: Never transform features outside an estimator pipeline. A model artifact is not merely the learned weights of a neural network or the split thresholds of a gradient boosted tree; **the model artifact is the end-to-end directed acyclic graph (DAG)** spanning raw client payloads to final predictions. If your preprocessing logic lives in raw Pandas scripts, SQL transformation queries, or separate serving microservices, you will inevitably suffer training-serving skew and silent production degradation.
+
+## Roadmap
+
+Academic tutorials run `scaler.fit_transform(X_train)` outside the model—an anti-pattern that breaks in production under unordered JSON keys, CV leakage, and dual-codebase divergence.
+
+After this lecture you will be able to:
+- Compose leak-free preprocessing DAGs with `Pipeline` ($\circ$), `ColumnTransformer` ($\oplus$), and `FeatureUnion`.
+- Prevent silent positional column-shift outages using explicit string column names and schema-validation transformers.
+- Build custom `BaseEstimator` / `TransformerMixin` classes with `get_feature_names_out()` and `set_output(transform="pandas")`.
+- Control `sparse_threshold` memory layouts, tune nested `__` hyperparameters in `RandomizedSearchCV`, and package artifacts safely with `joblib`/`skops`.
+
+> [!key]
+> Treat preprocessing and estimation as one atomic, named-column Scikit-learn `Pipeline` so `fit` learns state strictly inside training folds and serving executes read-only `transform` + `predict`.
 
 ---
 
@@ -88,6 +107,9 @@ $$\hat{\mathbf{y}} = \mathcal{E}.\text{predict}(\mathbf{Z}_{M-1})$$
 
 Crucially, **`fit` is never invoked during inference**. The state learned during training remains completely immutable.
 
+> [!model]
+> Think of a Scikit-learn `Pipeline` + `ColumnTransformer` like **a sealed factory assembly line**: raw materials enter named chutes (`ColumnTransformer`), pass through calibrated machines (`Pipeline` steps using parameters frozen at `fit`), and exit as a single prediction—so nothing outside the line can swap parts or leak test data.
+
 ### 1.3 Column Partitioning & Block Concatenation: ColumnTransformer ($\oplus$)
 
 In heterogeneous tabular datasets, columns require completely distinct transformation pathways. Let the column index set be $\mathcal{J} = \{1, \dots, D\}$. We partition $\mathcal{J}$ into disjoint subsets:
@@ -167,6 +189,9 @@ A frequent point of confusion among engineers is the distinction between `Featur
 ## 3. Real Production Incident Post-Mortem
 
 ### The \$2.4M E-Commerce Dynamic Pricing Silent Shift
+
+> [!pitfall]
+> **Positional column indexing in `ColumnTransformer` and unguarded `sparse_threshold` densification.** Integer indices like `[1, 2, 3]` silently misroute features when JSON keys arrive alphabetically in serving, while calling `.toarray()` on a 50,000-level sparse OHE output triggers worker OOM crashes.
 
 | Incident Attribute | Details |
 | :--- | :--- |
@@ -786,4 +811,81 @@ During cross-validation, Scikit-learn clones the entire pipeline DAG for each fo
    - Never store intermediate activations or input DataFrames as instance attributes (`self.X = X`) inside `fit()` or `transform()`. Only store lightweight summary statistics and parameter weights.
    - Implement explicit garbage collection triggers or clear CUDA caches (`torch.cuda.empty_cache()`) inside the transformer's lifecycle if native memory fragmentation occurs.
 
+</details>
+
+---
+
+> [!cheatsheet] Composable Scikit-Learn Pipelines — Master Cheat Sheet
+> ### 1. Composition Primitives
+> - **`Pipeline` ($\circ$):** Sequential stages; `fit_transform` during training, read-only `transform` at serving.
+> - **`ColumnTransformer` ($\oplus$):** Disjoint column subsets $\to$ parallel pipelines $\to$ horizontal concatenation; **always use string column names**.
+> - **`FeatureUnion`:** Multiple extractors on the **same** input matrix in parallel.
+>
+> ### 2. Custom Transformer & Tuning Rules
+> - Inherit `BaseEstimator` + `TransformerMixin`, store only lightweight fitted state (`attr_`), and implement `get_feature_names_out()`.
+> - Wrap PyTorch inference in `with torch.no_grad():` and `.detach().cpu().numpy()` to avoid retaining autograd graphs across CV clones.
+> - Address nested parameters in `RandomizedSearchCV` with `__`: `preprocessor__num__imputer__strategy`.
+>
+> ### 3. Production & Serialization Checklist
+> - [ ] Add a schema-validation transformer checking required column names and dtypes first
+> - [ ] Configure `OneHotEncoder(handle_unknown="ignore")` or `"infrequent_if_exist"`
+> - [ ] Watch `sparse_threshold=0.3` to prevent accidental `.toarray()` OOMs on high-cardinality OHE
+> - [ ] Pin `scikit-learn`/`numpy`/`joblib` patch versions or use `skops.io` for untrusted environments
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why did positional indexing (`[1, 2, 3]`) in `ColumnTransformer` cause a \$2.4M dynamic pricing outage without raising any exception?**  
+> Offline SQL returned columns in query order, while online JSON deserialization ordered keys alphabetically. `competitor_price` shifted to index `0` (`OneHotEncoder`) and `user_tier`/`historical_spend` shifted into `StandardScaler`, silently corrupting features with no schema error. Named column lists + a schema-validation step prevent this.
+
+> [!interview]
+> **What is the difference between `ColumnTransformer` and `FeatureUnion`, and how can `sparse_threshold` trigger an OOM?**  
+> `ColumnTransformer` routes disjoint column subsets to different sub-pipelines, whereas `FeatureUnion` applies multiple transformers to the same input. With a 50,000-level categorical, OHE emits a sparse CSR matrix; if downstream code densifies it via `.toarray()` (or `sparse_threshold` triggers dense output), memory jumps to ~400 KB per row and OOMs micro-batches.
+
+> [!interview]
+> **Why does wrapping a PyTorch embedding layer inside a `TransformerMixin` cause OOMs during 200-fit `GridSearchCV`?**  
+> `GridSearchCV` clones and retains all 200 fitted estimators in `cv_results_['estimators']`. If `transform()` returns tensors without `with torch.no_grad():` and `.detach().cpu().numpy()`, each clone retains the full autograd graph and GPU/CPU buffers.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Sklearn Pipelines & ColumnTransformer Quiz](/practice/quiz/ml-fe-sklearn-pipelines/).
+
+<details>
+<summary><strong>1. Why should preprocessing never be executed via <code>scaler.fit_transform(X_train)</code> outside a <code>Pipeline</code>?</strong></summary>
+
+Outside a `Pipeline`, cross-validation folds leak preprocessing statistics across splits, and serving code must duplicate transformation logic, creating training-serving skew.
+</details>
+
+<details>
+<summary><strong>2. When should you choose <code>FeatureUnion</code> over <code>ColumnTransformer</code>?</strong></summary>
+
+When you want to apply multiple independent feature extractors (e.g., word n-grams and character n-grams) to the **exact same** input columns in parallel.
+</details>
+
+<details>
+<summary><strong>3. How do you tune <code>SimpleImputer(strategy=...)</code> nested inside a <code>ColumnTransformer</code> named <code>preprocessor</code> and sub-pipeline <code>num</code>?</strong></summary>
+
+Use double-underscore notation: `"preprocessor__num__imputer__strategy": ["median", "mean"]`.
+</details>
+
+<details>
+<summary><strong>4. What does <code>joblib.dump()</code> actually store, and what is its security risk?</strong></summary>
+
+It stores class module paths and `__dict__` state attributes (not Python bytecode) and uses pickle's `__reduce__` hook, which can execute arbitrary code if deserializing untrusted files. Use `skops.io` for untrusted environments.
+</details>
+
+<details>
+<summary><strong>5. How do you prevent <code>OneHotEncoder</code> from throwing a <code>ValueError</code> on unseen production categories?</strong></summary>
+
+Configure `handle_unknown="ignore"` (all zeros) or `handle_unknown="infrequent_if_exist"` with `min_frequency`, and impute nulls with `SimpleImputer(strategy="constant", fill_value="MISSING")` first.
+</details>
+
+<details>
+<summary><strong>6. Why must custom transformers avoid storing <code>self.X = X</code> or PyTorch tensors with gradients attached?</strong></summary>
+
+`GridSearchCV` retains cloned estimators across folds; caching raw DataFrames or attached autograd graphs causes massive memory leaks and OOM crashes.
 </details>

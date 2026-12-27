@@ -1,11 +1,33 @@
 # Module 01: CART Regression Trees, Depth Limits, and Cost-Complexity Pruning
 
-> **Prerequisites:** [Module 00: Decision Trees: Gini Impurity, Entropy, and Information Gain](../00-decision-trees-gini-entropy-and-information-gain/README.md)  
+<!-- hero: hld -->
+**Track 04: Decision Trees & Gradient Boosting · Lesson 2 of 11** · Prerequisites: [Module 00: Decision Trees: Gini Impurity, Entropy, and Information Gain](../00-decision-trees-gini-entropy-and-information-gain/README.md)
+
+> [!sixty]
+> 1. **Regression trees predict leaf means via variance reduction.** At each split, CART minimizes weighted child MSE, which is algebraically equivalent to maximizing between-child variance reduction.
+> 2. **Pre-pruning is myopic on interaction manifolds.** Stopping early via `min_impurity_decrease` fails on XOR-like interactions where a single split yields near-zero gain before the second split unlocks huge error reduction.
+> 3. **Minimal Cost-Complexity Pruning ($\alpha$-pruning) finds the optimal subtree.** Growing $T_0$ to full depth and minimizing $R_\alpha(T) = R(T) + \alpha |T|$ traces the exact Pareto frontier of nested subtrees via weakest-link pruning.
+> 4. **Regression trees cannot extrapolate outside training targets.** Every prediction is a convex combination (mean) of training samples in a leaf, flatlining at $[\min y_{\text{train}}, \max y_{\text{train}}]$ on out-of-range inputs.
+> 5. **Unbounded depth causes pointer-chasing SLA breaches.** Deep unpruned trees thrash CPU L3 caches at high QPS and memorize single-sample outliers into catastrophic predictions.
+
 > **Estimated Reading Time:** 35-45 minutes  
 > **Target Audience:** Senior ML Engineers, Performance Engineers, Backend Architects designing real-time valuation, bidding, and pricing microservices
 
 > [!TIP]
 > **The Golden Rule of Tree Pruning:** Pre-pruning via greedy depth and sample thresholds is intrinsically myopic—it terminates early when non-linear feature interactions (such as XOR manifolds) require multiple consecutive splits before variance reduction becomes observable; in high-stakes continuous estimation, grow the unconstrained tree $T_0$ to full depth and apply Minimal Cost-Complexity Post-Pruning ($\alpha$-pruning) with cross-validation to guarantee the Pareto-optimal subtree along the complexity frontier.
+
+## Roadmap
+
+In continuous estimation systems—from real-time ad bidding to dynamic pricing—an unconstrained regression tree memorizes noise and single-sample outliers, while naive pre-pruning blinds the model to multi-feature interactions.
+
+After this lecture you will be able to:
+- Derive the CART regression splitting criterion from MSE minimization to variance reduction.
+- Explain why greedy pre-pruning fails on non-linear interaction manifolds such as XOR.
+- Implement Breiman's Minimal Cost-Complexity Post-Pruning ($R_\alpha(T) = R(T) + \alpha |T|$) and weakest-link collapsing.
+- Mitigate regression tree extrapolation flatlines and pointer-chasing latency spikes in production.
+
+> [!key]
+> Grow first, prune second: unconstrained trees capture deep interactions, and weakest-link cost-complexity pruning ($\alpha$) systematically collapses subtrees whose error reduction does not justify their leaf count.
 
 ---
 
@@ -45,6 +67,9 @@ A CART regression tree partitions the input space $\mathcal{X} \subseteq \mathbb
 $$\hat{f}(x) = \sum_{m=1}^M \hat{c}_m \, \mathbb{I}(x \in R_m)$$
 
 Where $\hat{c}_m$ is the scalar prediction assigned to region $R_m$, and $\mathbb{I}(\cdot)$ is the indicator function.
+
+> [!model]
+> Think of a regression tree as **a piecewise-constant staircase fitted over a terrain**: each leaf flattens a rectangular patch of the landscape to its average elevation $\bar{y}_m$, and cost-complexity pruning decides which small, noisy steps should be merged back into a broader terrace.
 
 **Step 1: Regression trees partition a continuous feature**
 
@@ -605,6 +630,9 @@ if __name__ == "__main__":
 
 ## 6. Failure Modes, Edge Cases & Antipatterns
 
+> [!pitfall]
+> **Deploying unpruned regression trees or expecting extrapolation on trending targets.** Unpruned trees isolate extreme outliers into single-sample leaves and thrash CPU caches with deep pointer chasing, while all CART regression trees flatline at $[\min y_{\text{train}}, \max y_{\text{train}}]$ whenever inference inputs exceed training ranges.
+
 ### 1. The Extrapolation Failure Trap
 A fundamental limitation of CART regression trees is their **inability to extrapolate** outside the numerical domain of the training targets. Because predictions are piecewise-constant averages over partition boxes:
 
@@ -792,6 +820,81 @@ Regression trees are bounded within the convex hull of training target labels: $
   $$r_t = \frac{y_t - y_{t-1}}{y_{t-1}}$$
   The predicted price is then extrapolated dynamically: $\hat{y}_t = y_{t-1} (1 + \hat{r}_t)$.
 - **Hybrid Ensembles (Linear Model Trees / Cubist):** Replace constant leaf values $\bar{y}_m$ with localized multivariate ridge regression models fit on the leaf samples: $\hat{f}_m(x) = w_m^T x + b_m$. When input features extrapolate into outer regions, the localized linear model continues to project trends smoothly.
+</details>
+
+---
+
+> [!cheatsheet] CART Regression Trees & Cost-Complexity Pruning — Master Cheat Sheet
+> ### 1. Regression Splitting & Pruning Math
+> - **Optimal Leaf Prediction:** $\hat{c}_m = \bar{y}_m$ (sample mean minimizes MSE; sample median minimizes MAE).
+> - **Cost-Complexity Objective:** $R_\alpha(T) = R(T) + \alpha |T|$, where $|T|$ is the number of terminal leaves.
+> - **Weakest-Link Threshold:** Collapse internal node $t$ when $\alpha \ge g(t) = \frac{R(t) - R(T_t)}{|T_t| - 1}$.
+>
+> ### 2. Structural Limitations
+> - **Myopic Pre-Pruning:** Early `min_impurity_decrease` stops before multi-step XOR interactions become visible.
+> - **Zero Extrapolation:** Predictions are strictly bounded within $[\min(y_{\text{train}}), \max(y_{\text{train}})]$.
+>
+> ### 3. Production Hardening Checklist
+> - [ ] Tune `ccp_alpha` via cross-validation on the weakest-link path (`cost_complexity_pruning_path`)
+> - [ ] Enforce `min_samples_leaf` ($\ge 20$–$50$ in noisy bidding/pricing) to prevent single-outlier leaves
+> - [ ] Predict differenced returns or use linear-leaf trees when targets trend beyond historical maxima
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why does greedy pre-pruning (`min_impurity_decrease`) fail on XOR-like feature interactions, and how does post-pruning solve it?**  
+> On an XOR manifold, the first split along $x_1$ or $x_2$ yields balanced positive and negative outcomes in both halves, producing near-zero impurity or variance reduction. Pre-pruning halts immediately at the root. Post-pruning grows $T_0$ past the myopic first split so the second-level splits expose the pure quadrants, and then retains the subtree because the combined error reduction outweighs $\alpha (|T_t| - 1)$.
+
+> [!interview]
+> **How does Minimal Cost-Complexity Pruning ($\alpha$-pruning) select the weakest link to collapse?**  
+> For every internal node $t$ with subtree $T_t$, it computes the effective complexity threshold $g(t) = \frac{R(t) - R(T_t)}{|T_t| - 1}$, which is the error increase per removed leaf. At each step, it prunes the node with the smallest $g(t)$, generating a finite sequence of nested subtrees $T_0 \succ T_1 \succ \dots \succ \{t_0\}$ evaluated via cross-validation.
+
+> [!interview]
+> **Why do CART regression trees flatline when a financial or demand metric breaks an all-time high, and how do you fix it?**  
+> Each leaf outputs the sample average of training targets in that region, so predictions can never leave $[\min y_{\text{train}}, \max y_{\text{train}}]$. To extrapolate trends, either transform the target into stationary differences/returns ($r_t = (y_t - y_{t-1})/y_{t-1}$) or fit localized linear models inside the leaves (Linear Model Trees).
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Pruning & Regression Trees Quiz](/practice/quiz/ml-dt-pruning-and-regression-trees/).
+
+<details>
+<summary><strong>1. Which statistic minimizes Mean Squared Error (MSE) within a regression tree leaf, and which minimizes Mean Absolute Error (MAE)?</strong></summary>
+
+The sample **mean** $\bar{y}_m$ minimizes MSE (since the derivative of $\sum (y_i - c)^2$ with respect to $c$ vanishes at $\bar{y}_m$), while the sample **median** minimizes MAE.
+</details>
+
+<details>
+<summary><strong>2. In Breiman's cost-complexity objective $R_\alpha(T) = R(T) + \alpha |T|$, what happens as $\alpha$ increases from $0$ to $\infty$?</strong></summary>
+
+At $\alpha = 0$, the full unpruned tree $T_0$ is optimal; as $\alpha$ increases, larger trees are penalized more heavily, producing a nested sequence of smaller subtrees until only the single root node remains.
+</details>
+
+<details>
+<summary><strong>3. What is the weakest-link formula $g(t)$ for an internal node $t$ with subtree $T_t$?</strong></summary>
+
+$g(t) = \frac{R(t) - R(T_t)}{|T_t| - 1}$, representing the average training error increase per terminal leaf removed if $T_t$ is collapsed into leaf $t$.
+</details>
+
+<details>
+<summary><strong>4. Why can an unpruned regression tree with depth 29 cause p99 latency spikes under high QPS?</strong></summary>
+
+Deep trees with hundreds of thousands of heap-allocated nodes cause pointer-chasing memory access patterns that thrash CPU L3 caches, turning sub-millisecond inference into tens of milliseconds.
+</details>
+
+<details>
+<summary><strong>5. What happens if a single fraudulent \$5,000 conversion lands in an unconstrained regression tree leaf?</strong></summary>
+
+Without `min_samples_leaf` or pruning, the tree can isolate that outlier into a single-sample leaf predicting \$5,000 for similar inputs, causing massive over-bidding or mispricing in production.
+</details>
+
+<details>
+<summary><strong>6. Can a standard CART regression tree predict a value higher than $\max(y_{\text{train}})$?</strong></summary>
+
+No. Every leaf prediction is an average of training targets inside that leaf, so all predictions are strictly bounded within $[\min(y_{\text{train}}), \max(y_{\text{train}})]$.
 </details>
 
 ---

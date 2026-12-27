@@ -1,11 +1,34 @@
 # Module 00: K-Means Clustering, K-Means++ Initialization, and the Elbow Method
 
+<!-- hero: hld -->
+**Track 06: Unsupervised Learning & Anomaly Detection · Lesson 1 of 10** · Prerequisites: Vector Norms & Dot Products (`ml/02-math-for-machine-learning/01`), Problem Framing (`ml/01-ml-foundations-and-evaluation/01`)
+
+> [!sixty]
+> 1. **K-Means minimizes Within-Cluster Sum of Squares (WCSS / Inertia).** Finding the global minimum is NP-hard, so Lloyd's algorithm alternates assignment and centroid updates to converge monotonically to a local minimum.
+> 2. **Feature scaling is non-negotiable before Euclidean clustering.** Unscaled high-variance columns (e.g., impressions in $10^8$ vs. CPC in $10^0$) dominate squared Euclidean distances and reduce multi-dimensional clustering to a 1D sort.
+> 3. **K-Means++ beats random seeding with an $\mathcal{O}(\log K)$ guarantee.** Sampling each subsequent centroid proportional to $D(x)^2$ spreads initial centers across modes and prevents centroid starvation.
+> 4. **Inertia monotonically decreases as $K \to N$.** Automated knee detection (perpendicular distance to the normalized secant chord) must be cross-validated with Silhouette and Davies-Bouldin scores rather than eyeballing an elbow.
+> 5. **Mini-Batch K-Means scales to web-scale streams in $\mathcal{O}(bd + Kd)$ RAM.** Online convex centroid updates with Robbins-Monro step sizes $\eta_k = 1/v_k$ converge asymptotically without holding the full dataset in memory.
+
 > **Prerequisites:** [Track 02: Math for Machine Learning - Vector Norms, Matrix Operations & Gradients](../../02-math-for-machine-learning/01-norms-dot-products-and-cosine-similarity/README.md), [Track 01: Problem Framing & Unsupervised Baselines](../../01-ml-foundations-and-evaluation/01-problem-framing-supervised-unsupervised-rl/README.md), and [Track 06 Overview](../README.md).  
 > **Estimated Reading Time:** 45 minutes  
 > **Target Audience:** Principal ML Engineers, Quantitative Researchers, Data Platform Architects, and Senior Applied Scientists designing large-scale vector quantization, customer segmentation, and unsupervised feature learning systems.
 
 > [!TIP]
 > **The Fundamental Tenet of K-Means:** K-Means partitions continuous vector spaces into $K$ convex Voronoi polyhedra by minimizing the Within-Cluster Sum of Squares (WCSS / Inertia). Because the combinatorial search space is NP-hard even in the two-dimensional plane, production systems rely on iterative alternating minimization (Lloyd's Algorithm) coupled with probabilistic distance-squared seeding (K-Means++) to guarantee monotonic convergence to competitive local minima.
+
+## Roadmap
+
+Every large-scale vector quantization, customer tiering, or corpus deduplication pipeline relies on partitioning continuous embeddings into compact, fast-to-query centroids without drowning in local minima or unscaled features.
+
+After this lecture you will be able to:
+- Derive Lloyd's alternating minimization objective (WCSS) and explain why it converges monotonically to a local minimum.
+- Implement K-Means++ $D(x)^2$ seeding and explain its $\mathcal{O}(\log K)$ competitive approximation bound.
+- Automate $K$ selection using normalized secant-chord knee detection alongside Silhouette and Davies-Bouldin cross-checks.
+- Scale clustering to streaming or web-scale datasets using Mini-Batch K-Means with Robbins-Monro learning rates and dead-centroid re-seeding.
+
+> [!key]
+> K-Means is not a parameter-free black box: its Euclidean WCSS objective enforces convex, isotropic Voronoi cells, making feature scaling, K-Means++ seeding, and multi-metric $K$ validation mandatory for production reliability.
 
 ---
 
@@ -97,6 +120,12 @@ Let $X = \{x_1, x_2, \dots, x_N\} \subset \mathbb{R}^d$ be a dataset of $N$ obse
 $$\arg\min_S \sum_{k=1}^K \sum_{x \in S_k} \|x - \mu_k\|_2^2$$
 
 where $\mu_k \in \mathbb{R}^d$ denotes the geometric centroid (mean) of cluster $S_k$:
+
+> [!model]
+> Think of K-Means as **placing $K$ regional distribution warehouses on a map**: each warehouse (centroid) claims all customers closer to it than any other warehouse (Voronoi cell), and then each warehouse shifts to the exact center of mass of its assigned customers until no customer changes hands.
+
+> [!pitfall]
+> **Running Euclidean K-Means on unscaled features or with `init='random'`.** A single raw count column in $[10^4, 10^8]$ exerts $10^{14}\times$ more squared-distance leverage than a rate feature in $[0.05, 4.50]$, collapsing clustering to 1D sorting while uniform random seeds leave empty or starved centroids.
 
 $$\mu_k = \frac{1}{|S_k|} \sum_{x \in S_k} x$$
 
@@ -974,6 +1003,79 @@ where $\mathbf{I}_d$ is the $d \times d$ identity matrix. Since the cluster size
 2. **Initialization is Critical:** Standard uniform random initialization has an unbounded competitive ratio and often leads to dead centroids. K-Means++ introduces probabilistic $D(x)^2$ sampling, achieving an $\mathcal{O}(\log K)$ theoretical guarantee against the global optimum.
 3. **Rigorous Model Selection:** Inertia monotonically decreases as $K$ increases. Determining $K$ requires automated knee detection (such as perpendicular distance from the normalized secant chord) cross-validated with Silhouette and Davies-Bouldin metrics.
 4. **Scale & Dimensionality:** For web-scale continuous streams, Mini-Batch K-Means applies stochastic gradient descent with Robbins-Monro step sizing. For high-dimensional embeddings, feature scaling and Spherical K-Means (cosine geometry) are essential to prevent distance concentration and centroid collapse.
+
+---
+
+> [!cheatsheet] K-Means, K-Means++ & Elbow Method — Master Cheat Sheet
+> ### 1. Core Equations & Complexity
+> - **Objective (WCSS / Inertia):** $\arg\min_S \sum_{k=1}^K \sum_{x \in S_k} \|x - \mu_k\|_2^2$ (Euclidean Voronoi partition).
+> - **K-Means++ Seeding:** Sample $c_k$ with probability $P(x) = D(x)^2 / \sum_y D(y)^2$; guarantees $\mathbb{E}[\phi] \le 8(\ln K + 2)\phi_{OPT}$.
+> - **Mini-Batch SGD Update:** $v_k \leftarrow v_k + 1$, $\eta_k = 1/v_k$, $\mu_k \leftarrow (1 - \eta_k)\mu_k + \eta_k x$ in $\mathcal{O}(bd + Kd)$ RAM.
+>
+> ### 2. Production Deployment Checklist
+> - [ ] Apply `RobustScaler` / `StandardScaler` (plus log transform on heavy-tailed counts) before distance computation
+> - [ ] Use `init='k-means++'` with multiple restarts (`n_init >= 10`) and record minimum WCSS
+> - [ ] Implement dead-centroid re-seeding to the sample with maximum distance from its current centroid
+> - [ ] Cross-validate automated secant-chord knee $K^*$ against Silhouette and Davies-Bouldin scores
+> - [ ] Use Spherical K-Means (L2-normalized vectors) or PCA/UMAP when $d$ is high to mitigate distance concentration
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why does K-Means++ achieve an $\mathcal{O}(\log K)$ approximation bound while uniform random initialization has an unbounded competitive ratio?**  
+> Uniform random seeding can place multiple initial centroids inside a single dense cluster, leaving distant clusters unseeded; Lloyd's algorithm can then converge to a local minimum whose WCSS is arbitrarily worse than $\phi_{OPT}$. K-Means++ samples each new center proportional to $D(x)^2$, making points in already-covered clusters unlikely ($D(x) \approx 0$) and distant uncovered clusters highly probable, yielding $\mathbb{E}[\phi] \le 8(\ln K + 2)\phi_{OPT}$.
+
+> [!interview]
+> **Your nightly Spark/Python K-Means job on 24 advertiser features produced empty clusters and misallocated \$1.2M in ad spend. What went wrong?**  
+> Two classic failures: (1) unscaled features (e.g., `daily_impressions` in $10^4$–$10^8$ alongside `average_cpc` in $0.05$–$4.50$) caused impressions to dominate squared Euclidean distance by $10^{14}\times$, and (2) `init='random'` placed seeds in dense long-tail regions, starving centroids. Standardizing/log-transforming features, enforcing K-Means++, and adding dead-centroid re-seeding plus cluster-weight circuit breakers fixes both.
+
+> [!interview]
+> **How do you automate selecting $K$ in a production pipeline without human eyeball inspection of an elbow plot?**  
+> Normalize $(K, J(K))$ to $[0, 1]^2$, compute the perpendicular Euclidean distance from each point $(\tilde{K}, \tilde{J}(K))$ to the secant line $\tilde{K} + \tilde{J} - 1 = 0$ via $\frac{1}{\sqrt{2}}|\tilde{K} + \tilde{J}(K) - 1|$, and pick $K^*$ maximizing that distance—then cross-validate $K^*$ with Silhouette and Davies-Bouldin scores to guard against smooth non-clustered gradients.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question K-Means & Elbow Method Quiz](/practice/quiz/ml-ul-kmeans-and-elbow-method/).
+
+<details>
+<summary><strong>1. Why is Lloyd's algorithm guaranteed to converge, and does it guarantee the global minimum?</strong></summary>
+
+Both the assignment step (picking the nearest centroid) and the update step (setting $\mu_k$ to the cluster mean, where the Hessian $2M\mathbf{I}_d \succ 0$ is strictly convex) monotonically non-increase WCSS over a finite number of partitions, guaranteeing convergence—but only to a local minimum, not the global optimum.
+</details>
+
+<details>
+<summary><strong>2. In K-Means++, why are subsequent centroids sampled proportional to $D(x)^2$ rather than $D(x)$?</strong></summary>
+
+Squaring the nearest-center distance amplifies separation between covered and uncovered clusters while balancing exploration against single-point outliers, enabling the Arthur & Vassilvitskii $\mathcal{O}(\log K)$ expected potential bound.
+</details>
+
+<details>
+<summary><strong>3. What happens to WCSS (Inertia) as $K$ increases from $1$ to $N$?</strong></summary>
+
+WCSS decreases monotonically with $K$ and reaches $0$ when $K = N$ (every point is its own centroid), which is why raw WCSS cannot be minimized directly across $K$.
+</details>
+
+<details>
+<summary><strong>4. How does Mini-Batch K-Means guarantee convergence while processing only $b \ll N$ samples per step?</strong></summary>
+
+It maintains a per-cluster visit counter $v_k$ and uses a diminishing step size $\eta_k = 1/v_k$ in $\mu_k \leftarrow (1 - \eta_k)\mu_k + \eta_k x$, which satisfies the Robbins-Monro stochastic approximation conditions ($\sum \eta_k = \infty$ and $\sum \eta_k^2 < \infty$).
+</details>
+
+<details>
+<summary><strong>5. Why does standard K-Means fail on concentric rings or clusters with $10\times$ different variances?</strong></summary>
+
+Its Voronoi boundaries are linear hyperplanes (enforcing convex cells) and its WCSS objective assumes equal isotropic spherical variance across all clusters, so it slices through rings and splits wide clusters.
+</details>
+
+<details>
+<summary><strong>6. What is the "distance concentration" failure mode in high-dimensional K-Means, and how do you mitigate it?</strong></summary>
+
+As $d \to \infty$, the relative gap between nearest and farthest neighbors shrinks toward $0$, flattening WCSS and pulling centroids toward the origin. Mitigate it with dimensionality reduction (PCA/UMAP) or Spherical K-Means (cosine distance on L2-normalized vectors).
+</details>
 
 ---
 

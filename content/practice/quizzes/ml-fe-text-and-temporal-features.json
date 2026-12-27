@@ -1,0 +1,213 @@
+{
+  "title": "Text and temporal features: TF-IDF, lags, and cyclical transforms",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/05-feature-engineering-and-feature-stores/03-text-and-temporal-features-tfidf-lags-cyclical/README.md",
+  "description": "Causal filtration F_{t-1}, shifted rolling windows, EWMA, cyclical unit-circle projections, sublinear TF-IDF, L2 normalization, and ASOF joins.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "When predicting a contemporaneous target Y_t at bar close t, why does df['feat'].rolling(w).mean() cause catastrophic lookahead leakage?",
+      "options": [
+        { "id": "a", "text": "The unshifted rolling window includes X_t itself, violating strict F_{t-1} measurability" },
+        { "id": "b", "text": "Rolling means cannot be computed on floating-point numbers" },
+        { "id": "c", "text": "It divides by w instead of w - 1" },
+        { "id": "d", "text": "It automatically sorts the dataframe in reverse chronological order" }
+      ],
+      "answer": ["a"],
+      "explanation": "An unshifted rolling window averages [t-w+1, t], leaking contemporaneous information at t into the prediction of Y_t. Always apply .shift(1) before .rolling(w)."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the key operational advantage of Exponentially Weighted Moving Averages (EWMA) over fixed-size rolling windows in streaming systems?",
+      "options": [
+        { "id": "a", "text": "EWMA updates in O(1) time and O(1) memory without storing a ring buffer of w past observations" },
+        { "id": "b", "text": "EWMA requires zero hyperparameters" },
+        { "id": "c", "text": "EWMA eliminates the need for timestamps" },
+        { "id": "d", "text": "EWMA is immune to irregular time intervals without any adjustment" }
+      ],
+      "answer": ["a"],
+      "explanation": "S_t = alpha * X_{t-1} + (1 - alpha) * S_{t-1} only needs the previous scalar state S_{t-1}, making memory and update cost O(1)."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In the EWMA smoothing formula alpha = 1 - exp(-ln(2) / h_{1/2}), what does h_{1/2} represent?",
+      "options": [
+        { "id": "a", "text": "The half-life after which an observation's weight decays to 50% of its initial value" },
+        { "id": "b", "text": "The minimum lag order from PACF" },
+        { "id": "c", "text": "The number of Fourier harmonics" },
+        { "id": "d", "text": "The document frequency threshold" }
+      ],
+      "answer": ["a"],
+      "explanation": "Half-life h_{1/2} specifies how many steps it takes for the exponential decay weight (1 - alpha)^k to drop to 0.5."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why is encoding hour of day as a raw integer h in {0, ..., 23} problematic for linear, neural, and KNN models?",
+      "options": [
+        { "id": "a", "text": "Euclidean distance treats 23:00 and 00:00 as 23 units apart (maximum distance) instead of 1 hour apart" },
+        { "id": "b", "text": "Integers cannot be standardized" },
+        { "id": "c", "text": "Hour 0 causes division by zero" },
+        { "id": "d", "text": "Integers are treated as categorical strings by NumPy" }
+      ],
+      "answer": ["a"],
+      "explanation": "Linear integer encoding introduces a severe topological discontinuity at the midnight boundary, whereas projecting onto (sin, cos) makes |u(23) - u(0)| equal to |u(0) - u(1)|."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "Encoding hour of day using only sin(2 * pi * h / 24) without cos(2 * pi * h / 24) is sufficient to uniquely represent all 24 hours.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Sine is symmetric across quadrants (e.g., 02:00 and 10:00 both give sin = 0.5). Both sin and cos are required to uniquely identify angular phase on S^1."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "After projecting a periodic variable t in [0, T) onto [sin(2*pi*t/T), cos(2*pi*t/T)], what is the Euclidean distance between 23:00 and 00:00 (T=24)?",
+      "options": [
+        { "id": "a", "text": "Identical to the Euclidean distance between 00:00 and 01:00 (~0.261)" },
+        { "id": "b", "text": "23.0" },
+        { "id": "c", "text": "2.0" },
+        { "id": "d", "text": "0.0" }
+      ],
+      "answer": ["a"],
+      "explanation": "The Euclidean distance is 2 * |sin(pi * d_T(t_1, t_2) / T)|, which equals 2 * sin(pi / 24) ~ 0.261 for both pairs."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why do decision trees struggle more with (sin, cos) cyclical encodings than linear models?",
+      "options": [
+        { "id": "a", "text": "Trees use axis-aligned orthogonal splits (sin <= s or cos <= c), requiring multiple deep cuts to isolate a circular arc like 23:00-02:00" },
+        { "id": "b", "text": "Decision trees cannot split negative floating-point numbers" },
+        { "id": "c", "text": "Trigonometric features cause multicollinearity in trees" },
+        { "id": "d", "text": "Trees require L2 normalization of cyclical features" }
+      ],
+      "answer": ["a"],
+      "explanation": "A linear model learns a single hyperplane w1*sin + w2*cos + b = 0 to cut any arc, whereas trees approximate circular arcs with stair-stepped orthogonal bounding boxes."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the purpose of sublinear TF scaling, 1 + ln(f_{t,d}), in TF-IDF?",
+      "options": [
+        { "id": "a", "text": "It damps extreme raw term counts so repeating a word 100 times does not dominate Euclidean dot products by 20x over 5 occurrences" },
+        { "id": "b", "text": "It removes all stopwords automatically" },
+        { "id": "c", "text": "It makes the vocabulary size fixed at 1,000" },
+        { "id": "d", "text": "It converts sparse matrices to dense arrays" }
+      ],
+      "answer": ["a"],
+      "explanation": "Logarithmic damping compresses the dynamic range of high-frequency terms to match diminishing semantic returns."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In smoothed IDF, ln((1 + N) / (1 + DF(t))) + 1, what value does a universal term appearing in every document (DF(t) = N) receive?",
+      "options": [
+        { "id": "a", "text": "0.0" },
+        { "id": "b", "text": "1.0" },
+        { "id": "c", "text": "ln(N)" },
+        { "id": "d", "text": "Infinity" }
+      ],
+      "answer": ["b"],
+      "explanation": "ln((1+N)/(1+N)) + 1 = ln(1) + 1 = 1.0, preventing zeroing out terms completely while giving rare terms much larger weights."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why is L2 normalization applied to TF-IDF document vectors?",
+      "options": [
+        { "id": "a", "text": "It removes document length bias and makes squared Euclidean distance proportional to 2 * (1 - cos(theta))" },
+        { "id": "b", "text": "It reduces vocabulary dimensionality" },
+        { "id": "c", "text": "It prevents OOV tokens" },
+        { "id": "d", "text": "It eliminates the need for IDF" }
+      ],
+      "answer": ["a"],
+      "explanation": "Unit-norming places short messages and long essays on the same unit hypersphere so linear models separate documents by angular cosine similarity."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "Fitting TfidfVectorizer across the entire combined dataset before train_test_split is safe because it is an unsupervised transformation.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Global fitting leaks test-set document frequencies DF(t) and vocabulary rarity into the training IDF weights, causing distribution leakage."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why does applying df['price'].shift(1) fail on irregular transaction or tick streams?",
+      "options": [
+        { "id": "a", "text": "Row-based lag 1 spans inconsistent physical time deltas (e.g., 20ms at open vs. 4 hours overnight), violating stationarity" },
+        { "id": "b", "text": "Pandas .shift(1) only works on integer indices" },
+        { "id": "c", "text": "Prices cannot be lagged more than once" },
+        { "id": "d", "text": "It causes L2 normalization to fail" }
+      ],
+      "answer": ["a"],
+      "explanation": "Autoregressive lags assume uniform sampling intervals; irregular event logs must be resampled onto uniform time bars or decayed with continuous time kernels exp(-lambda * delta_t)."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which text vectorization method handles unbounded streaming vocabularies with zero RAM dictionary storage and zero corpus-level training-serving skew?",
+      "options": [
+        { "id": "a", "text": "CountVectorizer" },
+        { "id": "b", "text": "Standard TfidfVectorizer" },
+        { "id": "c", "text": "HashingVectorizer" },
+        { "id": "d", "text": "OneHotEncoder" }
+      ],
+      "answer": ["c"],
+      "explanation": "HashingVectorizer is stateless, maps tokens via MurmurHash3 into a fixed B-dimensional CSR matrix, and handles OOV tokens automatically."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "When joining asynchronous account_balances to loan applications at t_obs, why does JOIN ON date(a.timestamp) = date(b.timestamp) cause target leakage?",
+      "options": [
+        { "id": "a", "text": "A loan disbursed at 16:00 updates the balance on the same calendar date, leaking post-approval balance into a 14:00 application" },
+        { "id": "b", "text": "SQL date() truncates user_id" },
+        { "id": "c", "text": "LEFT JOIN drops all negative balances" },
+        { "id": "d", "text": "It forces an inner join" }
+      ],
+      "answer": ["a"],
+      "explanation": "Date-level joins ignore intra-day causality; you must use a Point-in-Time ASOF JOIN enforcing t_feature <= t_obs - delta_latency."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which statistical diagnostic identifies significant autoregressive lag orders k after controlling for intermediate lags X_{t-1}...X_{t-k+1}?",
+      "options": [
+        { "id": "a", "text": "Partial Autocorrelation Function (PACF)" },
+        { "id": "b", "text": "Little's MCAR test" },
+        { "id": "c", "text": "Variance Inflation Factor (VIF)" },
+        { "id": "d", "text": "Box-Cox profile likelihood" }
+      ],
+      "answer": ["a"],
+      "explanation": "PACF isolates direct correlation at lag k after removing intermediate lag effects, flagging significant AR(p) orders outside +/- 1.96/sqrt(N)."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In a Point-in-Time ASOF join f(e, t_obs) = argmax_t {X(e, t) : t <= t_obs - delta}, what does delta represent?",
+      "options": [
+        { "id": "a", "text": "The system ingestion / CDC replication latency margin ensuring the feature was actually queryable at t_obs" },
+        { "id": "b", "text": "The TF-IDF smoothing constant" },
+        { "id": "c", "text": "The cyclical period T" },
+        { "id": "d", "text": "The rolling window standard deviation" }
+      ],
+      "answer": ["a"],
+      "explanation": "Accounting for delta_latency prevents training on records that were stamped before t_obs but had not yet replicated into the serving store."
+    }
+  ]
+}

@@ -1,0 +1,211 @@
+{
+  "title": "Hyperparameter Tuning: Grid, Random, and Bayesian Search with Optuna",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/04-decision-trees-and-gradient-boosting/08-hyperparameter-tuning-grid-random-and-optuna/README.md",
+  "description": "Curse of dimensionality in grid search, Bergstra-Bengio random search theorem, Tree-structured Parzen Estimators (TPE), ASHA/MedianPruner, multi-objective Pareto tuning, and leak-free pipelines.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How many model trainings does a Cartesian Grid Search require for 8 hyperparameters with 5 values each?",
+      "options": [
+        { "id": "a", "text": "40 trainings" },
+        { "id": "b", "text": "625 trainings" },
+        { "id": "c", "text": "390,625 trainings" },
+        { "id": "d", "text": "1,024 trainings" }
+      ],
+      "answer": ["c"],
+      "explanation": "Grid search grows exponentially as k^d = 5^8 = 390,625 evaluations."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "According to Bergstra & Bengio (2012), why does Random Search outperform Grid Search in high-dimensional GBDT spaces under a fixed trial budget N?",
+      "options": [
+        { "id": "a", "text": "Performance typically depends strongly on only a few effective dimensions; N random trials test N distinct values on every axis rather than N^(1/d)" },
+        { "id": "b", "text": "Random Search always finds the exact global minimum in 5 trials" },
+        { "id": "c", "text": "Grid Search cannot evaluate integer hyperparameters" },
+        { "id": "d", "text": "Random Search automatically prunes unpromising trials" }
+      ],
+      "answer": ["a"],
+      "explanation": "Random Search avoids wasting trials repeating identical values along important dimensions when varying unimportant ones."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How does Optuna's Tree-structured Parzen Estimator (TPE) model the hyperparameter search space?",
+      "options": [
+        { "id": "a", "text": "It models P(y | x) directly using a cubic-time Gaussian Process" },
+        { "id": "b", "text": "It models P(x | y) using two densities—l(x) for top trials and g(x) for the rest—and selects candidates maximizing l(x) / g(x)" },
+        { "id": "c", "text": "It runs an exhaustive grid search at half resolution" },
+        { "id": "d", "text": "It trains a neural network to predict tree depth" }
+      ],
+      "answer": ["b"],
+      "explanation": "Maximizing l(x) / g(x) is proportional to maximizing Expected Improvement while scaling linearly and handling conditional tree parameters natively."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which GBDT hyperparameters should be sampled on a logarithmic scale (log=True in Optuna)?",
+      "options": [
+        { "id": "a", "text": "max_depth and n_estimators only" },
+        { "id": "b", "text": "Parameters spanning orders of magnitude: learning_rate, reg_alpha, reg_lambda, and min_child_weight" },
+        { "id": "c", "text": "Boolean flags only" },
+        { "id": "d", "text": "subsample and colsample_bytree only" }
+      ],
+      "answer": ["b"],
+      "explanation": "Log-uniform sampling allocates equal search density across [0.001, 0.01] and [0.01, 0.1] instead of crowding near the upper bound."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How do Optuna's MedianPruner and HyperbandPruner (ASHA) accelerate hyperparameter tuning?",
+      "options": [
+        { "id": "a", "text": "They abort unpromising trials early based on intermediate validation scores (e.g., early boosting iterations or CV folds)" },
+        { "id": "b", "text": "They prune leaf nodes inside each XGBoost tree" },
+        { "id": "c", "text": "They drop 50% of training rows before tuning" },
+        { "id": "d", "text": "They skip cross-validation completely" }
+      ],
+      "answer": ["a"],
+      "explanation": "Early stopping of poor trials frees compute for promising configurations, cutting total tuning time by 5x-10x."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "Fitting a StandardScaler, SimpleImputer, or TargetEncoder on the entire training dataset before running an Optuna CV loop causes data leakage.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Global preprocessing leaks validation fold statistics into training folds; all transformers must be wrapped inside a per-fold Pipeline."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is validation overfitting (selection bias) during large-scale hyperparameter tuning?",
+      "options": [
+        { "id": "a", "text": "Running hundreds of trials against the same validation split causes the optimizer to pick parameters that exploit noise in that specific split" },
+        { "id": "b", "text": "The model's training error becomes larger than its validation error" },
+        { "id": "c", "text": "The learning rate becomes negative" },
+        { "id": "d", "text": "Optuna runs out of disk space" }
+      ],
+      "answer": ["a"],
+      "explanation": "Repeatedly selecting the max over 500 trials introduces multiple-testing optimism; a locked outer test set or nested CV is needed for honest evaluation."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the Pareto Efficient Frontier in multi-objective Optuna optimization (e.g., maximizing ROC-AUC while minimizing inference latency)?",
+      "options": [
+        { "id": "a", "text": "The set of trials where no objective can be improved without degrading another objective" },
+        { "id": "b", "text": "The single trial with the fastest runtime regardless of AUC" },
+        { "id": "c", "text": "The average of all completed trials" },
+        { "id": "d", "text": "The set of pruned trials" }
+      ],
+      "answer": ["a"],
+      "explanation": "The Pareto frontier exposes optimal trade-offs so engineers can pick the highest-AUC model that fits within their p99 latency SLA."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why does Gaussian Process Bayesian Optimization struggle in large GBDT tuning pipelines compared to TPE?",
+      "options": [
+        { "id": "a", "text": "GP covariance matrix inversion scales as O(n^3) in trial count and struggles with conditional/categorical parameter spaces" },
+        { "id": "b", "text": "GPs cannot optimize continuous parameters" },
+        { "id": "c", "text": "GPs require 100,000 trials before making a single suggestion" },
+        { "id": "d", "text": "GPs only work on image classification" }
+      ],
+      "answer": ["a"],
+      "explanation": "TPE scales linearly with trial count and naturally handles conditional hierarchies (e.g., booster='dart' specific parameters)."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "When using Optuna with LightGBM, why must the search space constrain num_leaves relative to max_depth?",
+      "options": [
+        { "id": "a", "text": "To prevent leaf-wise growth from creating deep, lopsided trees when num_leaves approaches or exceeds 2^max_depth" },
+        { "id": "b", "text": "Because LightGBM crashes if num_leaves < 2^max_depth" },
+        { "id": "c", "text": "Because max_depth must equal num_leaves" },
+        { "id": "d", "text": "To disable histogram binning" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sampling num_leaves < 2^max_depth keeps trees balanced and prevents memory/latency spikes."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "Nested cross-validation separates hyperparameter selection (inner loop) from unbiased generalization estimation (outer loop).",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "The outer fold never participates in hyperparameter selection, eliminating optimistic selection bias."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why should early stopping (stopping boosting rounds when validation loss plateaus) be combined with tuning learning_rate?",
+      "options": [
+        { "id": "a", "text": "It automatically determines the optimal n_estimators for any sampled learning_rate without wasting an extra search dimension" },
+        { "id": "b", "text": "It sets learning_rate = 1.0 automatically" },
+        { "id": "c", "text": "It disables cross-validation" },
+        { "id": "d", "text": "It eliminates the need for regularization" }
+      ],
+      "answer": ["a"],
+      "explanation": "Fixing a large max n_estimators (e.g., 2000) with early_stopping_rounds lets Optuna focus on learning_rate and tree structure."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In the $340,000 compute runaway & leakage post-mortem, what caused the tuned model to fail in production despite stellar offline metrics?",
+      "options": [
+        { "id": "a", "text": "Brute-force grid search burned compute while data leakage in pre-fitted transformations and test-set tuning produced illusory offline scores" },
+        { "id": "b", "text": "Optuna's TPE sampler used too few trials" },
+        { "id": "c", "text": "The team used Nested Cross-Validation" },
+        { "id": "d", "text": "They tuned reg_lambda on a log scale" }
+      ],
+      "answer": ["a"],
+      "explanation": "Leaking validation/test information into preprocessing and selection hides overfitting until production deployment."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is the role of Optuna's n_startup_trials parameter in TPESampler?",
+      "options": [
+        { "id": "a", "text": "It runs initial random exploration trials to populate enough observations before fitting the l(x) and g(x) Parzen densities" },
+        { "id": "b", "text": "It sets the maximum number of CPU threads" },
+        { "id": "c", "text": "It prunes the first N trials automatically" },
+        { "id": "d", "text": "It fixes the number of CV folds" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without initial random startup trials (typically 10-20), TPE lacks data to separate good from bad regions."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "When using SMOTE oversampling for imbalanced classification inside an Optuna CV loop, SMOTE must be applied ONLY to each training fold—never before splitting.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Applying SMOTE before splitting synthesizes near-duplicate samples across train and validation folds, causing severe leakage."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which Optuna feature enables distributed parallel hyperparameter search across multiple worker machines?",
+      "options": [
+        { "id": "a", "text": "Sharing a centralized relational database storage backend (e.g., PostgreSQL / MySQL) via study = optuna.create_study(storage=...)" },
+        { "id": "b", "text": "Setting n_jobs = -1 on a single Python list" },
+        { "id": "c", "text": "Using GridSampler without a study name" },
+        { "id": "d", "text": "Disabling pruning" }
+      ],
+      "answer": ["a"],
+      "explanation": "Optuna workers coordinate asynchronously through a shared RDB storage URL using atomic trial state updates."
+    }
+  ]
+}

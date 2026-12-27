@@ -1,0 +1,213 @@
+{
+  "title": "Principal Component Analysis (PCA) and Kernel PCA",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/06-unsupervised-learning-and-anomaly-detection/04-principal-component-analysis-pca/README.md",
+  "description": "Dual maximum-variance and minimum-reconstruction formulations, thin SVD vs covariance eigendecomposition, condition number squaring, Eckart-Young-Mirsky, and Kernel PCA Gram centering.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What are the two dual mathematical formulations that define linear PCA?",
+      "options": [
+        { "id": "a", "text": "Maximizing projected sample variance and minimizing squared Euclidean reconstruction error" },
+        { "id": "b", "text": "Minimizing KL divergence and maximizing silhouette score" },
+        { "id": "c", "text": "Maximizing L1 sparsity and minimizing cophenetic distance" },
+        { "id": "d", "text": "Minimizing Gini impurity and maximizing mutual reachability" }
+      ],
+      "answer": ["a"],
+      "explanation": "Both maximizing u^T Sigma u (subject to ||u||=1) and minimizing ||X - X_tilde||_F^2 yield the exact same orthogonal eigenvectors of Sigma."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "When maximizing u^T Sigma u subject to u^T u = 1 via Lagrange multipliers, what does the projected variance Var(Xu) equal at the optimum?",
+      "options": [
+        { "id": "a", "text": "The eigenvalue lambda associated with eigenvector u" },
+        { "id": "b", "text": "The square root of the determinant of Sigma" },
+        { "id": "c", "text": "Zero" },
+        { "id": "d", "text": "The trace of Sigma divided by N" }
+      ],
+      "answer": ["a"],
+      "explanation": "From Sigma u = lambda u and u^T u = 1, Var(Xu) = u^T Sigma u = lambda (u^T u) = lambda."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why is computing PCA via thin SVD (X = U S V^T) numerically superior to eigendecomposition of the explicit covariance matrix X^T X?",
+      "options": [
+        { "id": "a", "text": "Forming X^T X squares the condition number (kappa(X^T X) = kappa(X)^2) and causes catastrophic cancellation in finite precision" },
+        { "id": "b", "text": "X^T X is always non-symmetric" },
+        { "id": "c", "text": "SVD does not require centering X" },
+        { "id": "d", "text": "SVD runs in O(N) time regardless of dimensionality d" }
+      ],
+      "answer": ["a"],
+      "explanation": "If kappa(X) = 10^8, kappa(X^T X) = 10^16 exceeds IEEE-754 float64 precision (~2.2e-16), corrupting small eigenvalues; thin SVD preserves kappa(X)."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Given the thin SVD X = U S V^T of centered matrix X in R^(N x d), how do the eigenvalues lambda_j of Sigma = (1/N) X^T X relate to the singular values s_j?",
+      "options": [
+        { "id": "a", "text": "lambda_j = s_j^2 / N" },
+        { "id": "b", "text": "lambda_j = sqrt(s_j) * N" },
+        { "id": "c", "text": "lambda_j = s_j / d" },
+        { "id": "d", "text": "lambda_j = 1 / s_j^2" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sigma = (1/N) V S^T (U^T U) S V^T = V (S^2 / N) V^T, so lambda_j = s_j^2 / N."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Using thin SVD X = U S V^T, how can projected principal component coordinates Z = X V be obtained without multiplying X by V?",
+      "options": [
+        { "id": "a", "text": "Z = U * S" },
+        { "id": "b", "text": "Z = S * V^T" },
+        { "id": "c", "text": "Z = U^T * U" },
+        { "id": "d", "text": "Z = V * S^-1" }
+      ],
+      "answer": ["a"],
+      "explanation": "Since V^T V = I_d, Z = X V = (U S V^T) V = U S."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does the Eckart-Young-Mirsky Theorem prove about truncated SVD X_k = U_k S_k V_k^T?",
+      "options": [
+        { "id": "a", "text": "X_k is the optimal rank-k matrix approximation of X under both the Frobenius norm and the Spectral 2-norm" },
+        { "id": "b", "text": "X_k preserves all pairwise non-linear geodesic distances" },
+        { "id": "c", "text": "X_k has zero reconstruction error for any k >= 2" },
+        { "id": "d", "text": "X_k maximizes class separability for supervised labels" }
+      ],
+      "answer": ["a"],
+      "explanation": "Eckart-Young-Mirsky proves no rank-k matrix B achieves smaller ||X - B||_F or ||X - B||_2 than X_k."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How is the Explained Variance Ratio (EVR_j) of the j-th principal component computed from singular values s_1, ..., s_d?",
+      "options": [
+        { "id": "a", "text": "s_j^2 / sum_{m=1}^d s_m^2" },
+        { "id": "b", "text": "s_j / sum_{m=1}^d s_m" },
+        { "id": "c", "text": "s_j^2 / N" },
+        { "id": "d", "text": "1 - (s_j / s_1)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because lambda_j = s_j^2 / N, the 1/N factors cancel in lambda_j / sum_m lambda_m = s_j^2 / sum_m s_m^2."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What does the Kaiser-Guttman rule recommend when running PCA on standardized features (correlation matrix)?",
+      "options": [
+        { "id": "a", "text": "Retain only components with eigenvalue lambda_j > 1.0" },
+        { "id": "b", "text": "Retain exactly k = sqrt(d) components" },
+        { "id": "c", "text": "Drop all components with lambda_j > 1.0" },
+        { "id": "d", "text": "Retain components until cumulative EVR reaches 50%" }
+      ],
+      "answer": ["a"],
+      "explanation": "In standardized PCA each feature has unit variance (sum of eigenvalues = d), so lambda_j > 1.0 means a component explains more variance than a single original feature."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why is feature standardization (StandardScaler) mandatory before PCA when features have different units (e.g., dollars vs. milliseconds)?",
+      "options": [
+        { "id": "a", "text": "PCA maximizes coordinate variance, so large-scale units dominate the principal axes regardless of information content" },
+        { "id": "b", "text": "SVD cannot run on positive numbers" },
+        { "id": "c", "text": "StandardScaler makes non-linear manifolds linear" },
+        { "id": "d", "text": "Without StandardScaler, eigenvalues become complex numbers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Multiplying a column by 1,000 inflates its variance by 10^6, pulling the first principal component toward that arbitrary unit."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In Kernel PCA, why can't we center the feature vectors Phi(x_i) explicitly?",
+      "options": [
+        { "id": "a", "text": "For kernels like RBF, the Hilbert feature space F is infinite-dimensional, so Phi(x_i) cannot be materialized in memory" },
+        { "id": "b", "text": "Kernel PCA requires zero-mean labels" },
+        { "id": "c", "text": "Centering destroys positive-definiteness of Euclidean space" },
+        { "id": "d", "text": "Mercer's theorem forbids subtraction" }
+      ],
+      "answer": ["a"],
+      "explanation": "An RBF kernel maps inputs into an infinite-dimensional RKHS, so we cannot compute Phi(x_i) or its mean explicitly."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is the exact matrix equation for implicitly centering an N x N Gram matrix K in Kernel PCA (where 1_N is the N x N matrix of 1/N entries)?",
+      "options": [
+        { "id": "a", "text": "K_tilde = K - 1_N * K - K * 1_N + 1_N * K * 1_N" },
+        { "id": "b", "text": "K_tilde = K - mean(K) * I_N" },
+        { "id": "c", "text": "K_tilde = K^T * K" },
+        { "id": "d", "text": "K_tilde = 1_N * K * 1_N" }
+      ],
+      "answer": ["a"],
+      "explanation": "Double-centering subtracts row means (K 1_N), column means (1_N K), and adds back the grand mean (1_N K 1_N)."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In Kernel PCA, if alpha^(k) is the k-th eigenvector of the centered Gram matrix K_tilde with eigenvalue lambda_tilde_k, how must alpha^(k) be normalized?",
+      "options": [
+        { "id": "a", "text": "||alpha^(k)||_2 = 1 / sqrt(lambda_tilde_k)" },
+        { "id": "b", "text": "||alpha^(k)||_2 = lambda_tilde_k" },
+        { "id": "c", "text": "||alpha^(k)||_2 = 1 / N" },
+        { "id": "d", "text": "||alpha^(k)||_1 = 1" }
+      ],
+      "answer": ["a"],
+      "explanation": "Enforcing unit norm <v_k, v_k> = 1 in feature space requires (alpha^(k))^T K_tilde alpha^(k) = lambda_tilde_k ||alpha^(k)||_2^2 = 1."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "In supervised ML pipelines, dropping the bottom 5% of PCA variance is guaranteed to never remove predictive signal for rare classes like fraud.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "PCA is unsupervised and ranks directions by input variance, not target correlation; rare fraud signals can reside in low-variance components."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is the computational scaling bottleneck of standard Kernel PCA as sample count N grows?",
+      "options": [
+        { "id": "a", "text": "O(N^3) time and O(N^2) memory to build and eigendecompose the N x N Gram matrix" },
+        { "id": "b", "text": "O(d^3) time regardless of N" },
+        { "id": "c", "text": "O(N log N) time and O(N) memory" },
+        { "id": "d", "text": "O(1) per sample" }
+      ],
+      "answer": ["a"],
+      "explanation": "Kernel PCA operates on an N x N Gram matrix rather than a d x d covariance matrix, scaling as O(N^3) in time and O(N^2) in memory."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is the out-of-sample projection cost per new test vector x* in linear PCA (d input dims, k retained PCs)?",
+      "options": [
+        { "id": "a", "text": "O(d * k)" },
+        { "id": "b", "text": "O(N * d)" },
+        { "id": "c", "text": "O(N^2)" },
+        { "id": "d", "text": "O(k^3)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Projecting a centered test vector x* requires a single matrix-vector product (x* - mu) V_k in O(d * k) time."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Linear PCA can perfectly unwrap a 2D concentric-rings dataset into linearly separable clusters with a single principal component.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Linear PCA only performs orthogonal linear projections; concentric rings require non-linear methods such as RBF Kernel PCA."
+    }
+  ]
+}

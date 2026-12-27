@@ -1,0 +1,213 @@
+{
+  "title": "Capstone: production two-stage personalized feed ranker",
+  "topic": "ml",
+  "difficulty": "advanced",
+  "module": "ml/08-recommender-systems-and-ranking/09-capstone-two-stage-personalized-feed-ranker/README.md",
+  "description": "End-to-end 40ms P99 feed architecture, Two-Tower HNSW retrieval, DLRM scoring, fast greedy DPP via Cholesky downdates, payload pre-filtering, fixed GPU batching, and CQRS index updates.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In the capstone's 40 ms P99 latency budget at 50,000 QPS, what are the target latencies for Stage 1 (HNSW), Feature Hydration, Stage 2 (DLRM), and Stage 3 (DPP)?",
+      "options": [
+        { "id": "a", "text": "Stage 1: ~6 ms, Hydration: ~5 ms, Stage 2: ~20 ms, Stage 3: ~4 ms (plus ~5 ms ingress/egress)" },
+        { "id": "b", "text": "Stage 1: 30 ms, Stage 2: 2 ms, Stage 3: 8 ms" },
+        { "id": "c", "text": "Stage 1: 1 ms, Hydration: 35 ms, Stage 2: 2 ms, Stage 3: 2 ms" },
+        { "id": "d", "text": "All stages run sequentially in 100 ms" }
+      ],
+      "answer": ["a"],
+      "explanation": "Stage 2 DLRM GPU scoring dominates the budget (~20 ms), while HNSW (~6 ms), KV hydration (~5 ms), and CPU DPP (~4 ms) stay tight."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is Fast Greedy Determinantal Point Process (DPP) superior to Maximal Marginal Relevance (MMR) for Stage 3 slate diversification?",
+      "options": [
+        { "id": "a", "text": "DPP maximizes det(L_S) proportional to subspace hyper-volume, rejecting any item linearly dependent on a combination of selected items rather than just checking pairwise max similarity" },
+        { "id": "b", "text": "DPP ignores item quality scores q_i completely" },
+        { "id": "c", "text": "MMR requires O(N!) time while DPP is O(1)" },
+        { "id": "d", "text": "DPP always selects items from a single category" }
+      ],
+      "answer": ["a"],
+      "explanation": "MMR is a pairwise heuristic blind to multi-item subspace redundancy; DPP penalizes collinearity across the entire selected subset S."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the time complexity of Fast Greedy DPP slate construction using incremental Cholesky downdates for K items out of |C_u| candidates?",
+      "options": [
+        { "id": "a", "text": "O(K^2 * |C_u|)" },
+        { "id": "b", "text": "O(|C_u|!)" },
+        { "id": "c", "text": "O(|C_u|^3 * K)" },
+        { "id": "d", "text": "O(log |C_u|)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Updating residual norms d_j^2 incrementally avoids recomputing full determinants, running in < 3 ms on CPU for K=10, |C_u|=100."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why should DPP implementations use log-determinant / Cholesky downdate updates instead of computing raw det(L_S) directly?",
+      "options": [
+        { "id": "a", "text": "For slates > 15 items, raw det(L_S) suffers floating-point underflow (10^{-35}) or singular matrix errors" },
+        { "id": "b", "text": "Because NumPy has no determinant function" },
+        { "id": "c", "text": "Raw determinants are always negative" },
+        { "id": "d", "text": "Cholesky downdates eliminate the quality weights q_i" }
+      ],
+      "answer": ["a"],
+      "explanation": "Multiplying many eigenvalues < 1 causes numerical underflow in raw determinants."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What causes 'Real-Time Candidate Generation Starvation' when stock/geo filters are applied *after* Stage 1 ANN retrieval?",
+      "options": [
+        { "id": "a", "text": "If 95% of retrieved neighbors are out of stock locally, post-filtering shrinks 500 candidates down to ~25, starving Stage 2" },
+        { "id": "b", "text": "The ANN index returns duplicate copies of item 0" },
+        { "id": "c", "text": "DLRM runs out of GPU memory" },
+        { "id": "d", "text": "DPP selects too many categories" }
+      ],
+      "answer": ["a"],
+      "explanation": "Payload-filtered Vector ANN (Pre-Filtering) evaluates boolean availability bitmasks during graph traversal so all 500 returned items are valid."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why do production Triton GPU inference servers pad or truncate Stage 2 candidate batches to a fixed power of two (e.g., 512)?",
+      "options": [
+        { "id": "a", "text": "Variable batch sizes trigger CUDA/TensorRT dynamic kernel recompilation and thread starvation under high load, spiking P99 latency" },
+        { "id": "b", "text": "GPUs cannot multiply matrices whose row count is odd" },
+        { "id": "c", "text": "Padding increases pCTR accuracy" },
+        { "id": "d", "text": "To disable FP16 execution" }
+      ],
+      "answer": ["a"],
+      "explanation": "Fixed tensor shapes guarantee deterministic CUDA kernel execution and stable Tensor Core latency."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In the Super Bowl feed outage post-mortem, what caused API latencies to jump from 28 ms to 32,000 ms (98% HTTP 504s)?",
+      "options": [
+        { "id": "a", "text": "85,000 concurrent viral uploads mutated the live HNSW graph on the same cluster serving 65,000 QPS reads, causing exclusive write-lock contention" },
+        { "id": "b", "text": "DLRM used too many embedding tables" },
+        { "id": "c", "text": "DPP category capping dropped all sports items" },
+        { "id": "d", "text": "Sponsored ad slots failed over to organic items" }
+      ],
+      "answer": ["a"],
+      "explanation": "Layer-0 HNSW graph re-wiring acquired write locks across core nodes, queuing 65,000 QPS reads behind mutexes."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What architectural pattern permanently resolves HNSW read/write lock contention during viral catalog spikes?",
+      "options": [
+        { "id": "a", "text": "CQRS read/write separation: ingest writes into an async buffer and atomically swap immutable read-replica snapshots via blue/green directory switching" },
+        { "id": "b", "text": "Switch from HNSW to brute-force numpy dot products" },
+        { "id": "c", "text": "Disable all new video uploads during live events" },
+        { "id": "d", "text": "Increase gRPC timeouts to 60 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "Decoupling writes from immutable read replicas eliminates read-path mutex locking, paired with rate-limiting and a >12 ms Stage 1 circuit breaker."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How does Stage3SlateReRanker inject sponsored items without destroying organic feed relevance?",
+      "options": [
+        { "id": "a", "text": "Price ads via eCPM = pCTR * pCVR * Bid, enforce a minimum quality floor (pCTR_ad >= 0.60 * pCTR_organic) at fixed slots, and condition DPP on sponsored vectors first" },
+        { "id": "b", "text": "Always place sponsored ads at Positions 1 through 5 regardless of pCTR" },
+        { "id": "c", "text": "Never show sponsored items" },
+        { "id": "d", "text": "Ignore category caps for organic items" }
+      ],
+      "answer": ["a"],
+      "explanation": "Failing over to organic items when no ad meets the quality floor protects retention, and conditioning DPP on ads prevents topical clustering around ads."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "In Stage3SlateReRanker, if a candidate's category has already reached max_per_category, the greedy DPP loop skips it even if its marginal DPP gain is highest.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Hard business policy constraints (category frequency capping) are checked inside the greedy selection loop before choosing best_idx."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the DPP kernel L_{ij} = q_i * <phi_i, phi_j> * q_j with q_i = exp(alpha * p_ctr), what does increasing alpha do?",
+      "options": [
+        { "id": "a", "text": "Increases the relative importance of predicted item relevance (p_ctr) over embedding diversity" },
+        { "id": "b", "text": "Forces all items to have equal quality" },
+        { "id": "c", "text": "Makes L_{ij} negative" },
+        { "id": "d", "text": "Disables Stage 1 retrieval" }
+      ],
+      "answer": ["a"],
+      "explanation": "Larger quality_weight alpha amplifies differences in p_ctr exponentially relative to pairwise similarity <phi_i, phi_j>."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How does the dual-path architecture handle a brand-new cold item AND a user's immediate click 3 seconds ago?",
+      "options": [
+        { "id": "a", "text": "Cold items enter the read-replica ANN via DropoutNet content projection + exploration quota; recent clicks shift the online User Tower query vector u_hat via Kafka/Redis" },
+        { "id": "b", "text": "Wait 24 hours for nightly iALS retraining for both" },
+        { "id": "c", "text": "Bypass Stage 1 and pass the whole catalog to DLRM" },
+        { "id": "d", "text": "Use User-User kNN across all 10M users" }
+      ],
+      "answer": ["a"],
+      "explanation": "Content projection handles cold items on ingestion while online User Tower re-encoding adapts to in-session clicks within seconds."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In ProductionFeedOrchestrator, what happens if Stage 1 retrieval latency exceeds its 12 ms circuit-breaker threshold?",
+      "options": [
+        { "id": "a", "text": "Envoy trips the circuit breaker and serves an in-memory Top-100 Trending Cache fallback to protect the 40 ms SLA" },
+        { "id": "b", "text": "The orchestrator switches to brute-force linear scan" },
+        { "id": "c", "text": "The user receives an empty JSON array" },
+        { "id": "d", "text": "The request retries indefinitely" }
+      ],
+      "answer": ["a"],
+      "explanation": "Degrading gracefully to a fast pre-warmed cache preserves availability and prevents cascading thread-pool exhaustion."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In Stage2HeavyRanker, how many unique pairwise dot-product interactions are computed from (v_dense, v_dev, v_cat, v_item)?",
+      "options": [
+        { "id": "a", "text": "4" },
+        { "id": "b", "text": "6" },
+        { "id": "c", "text": "10" },
+        { "id": "d", "text": "16" }
+      ],
+      "answer": ["b"],
+      "explanation": "With 4 representations (1 dense + 3 sparse/item), there are 4 * 3 / 2 = 6 unique pairs, concatenated with 1 dense summary = 7 features."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why does Stage 1 mask out user.recent_consumed_ids before partitioning the top K candidates?",
+      "options": [
+        { "id": "a", "text": "To prevent recommending items the user has already seen or interacted with" },
+        { "id": "b", "text": "To ensure cosine similarities are negative" },
+        { "id": "c", "text": "To reduce embedding dimension d" },
+        { "id": "d", "text": "To force sponsored items into Position 1" }
+      ],
+      "answer": ["a"],
+      "explanation": "Setting similarities[idx] = -1e9 for recently consumed items excludes them from the candidate pool early."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "In Stage 3 DPP, if two items have identical normalized content vectors (phi_i == phi_j), their 2x2 submatrix determinant is 0.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Identical vectors span zero 2D area (Vol = 0), so det(L_S) = 0 and the second item receives zero marginal gain in greedy Cholesky updates."
+    }
+  ]
+}

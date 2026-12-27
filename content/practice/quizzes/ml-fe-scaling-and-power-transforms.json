@@ -1,0 +1,213 @@
+{
+  "title": "Feature scaling, normalization, and power transforms",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/05-feature-engineering-and-feature-stores/01-scaling-normalization-and-power-transforms/README.md",
+  "description": "Hessian conditioning, regularization unit invariance, monotonic invariance in trees, RobustScaler, Box-Cox, Yeo-Johnson, and QuantileTransformer.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why does feature standardization dramatically accelerate gradient descent convergence in linear and neural models?",
+      "options": [
+        { "id": "a", "text": "It reduces the Hessian condition number kappa(H) = lambda_max / lambda_min toward 1, turning narrow loss canyons into spherical contours" },
+        { "id": "b", "text": "It increases the Shannon entropy of every feature" },
+        { "id": "c", "text": "It eliminates the need for a learning rate" },
+        { "id": "d", "text": "It converts non-convex neural losses into strictly convex functions" }
+      ],
+      "answer": ["a"],
+      "explanation": "When feature scales differ wildly, Hessian eigenvalues span orders of magnitude, forcing a tiny learning rate eta < 2/lambda_max that crawls along flat directions. Standardization balances eigenvalues."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is L1 or L2 regularization mathematically invalid on unscaled features with different physical units?",
+      "options": [
+        { "id": "a", "text": "The global penalty lambda penalizes weights uniformly, shrinking features with small numeric units far more heavily than large-unit features" },
+        { "id": "b", "text": "Lasso cannot converge if any feature exceeds 1.0" },
+        { "id": "c", "text": "Ridge regression requires all features to be strictly positive" },
+        { "id": "d", "text": "Unscaled features make the intercept term undefined" }
+      ],
+      "answer": ["a"],
+      "explanation": "If X_1 is in dollars and X_2 is in millions of dollars, w_1 = 10^-6 w_2 for the same prediction, so lambda * w_2^2 is 10^12 times larger than lambda * w_1^2 purely due to unit choice."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "Applying StandardScaler or Yeo-Johnson to continuous features improves the split quality and accuracy of XGBoost and Random Forest models.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "By the Monotonic Invariance Theorem, strictly increasing transforms preserve sorted order statistics, so every candidate split threshold produces the exact same sample partition and impurity reduction."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What caused the Black Friday bid collapse when MinMaxScaler(0, 1) was used on historical_hourly_spend?",
+      "options": [
+        { "id": "a", "text": "Spend exceeded the non-holiday max ($4,200), and clipping mapped 18% of high-value traffic to 1.0, destroying variance and saturating activations" },
+        { "id": "b", "text": "MinMaxScaler divided by zero because all holiday spends were equal" },
+        { "id": "c", "text": "MinMaxScaler converted sparse matrices into dense tensors" },
+        { "id": "d", "text": "MinMaxScaler inverted the sign of negative spends" }
+      ],
+      "answer": ["a"],
+      "explanation": "Bounded MinMaxScaler cannot accommodate unbounded streaming values exceeding training max; clipping compresses the entire high-value tail onto a single boundary point 1.0."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is the statistical breakdown point of RobustScaler (median and IQR) compared to StandardScaler (mean and standard deviation)?",
+      "options": [
+        { "id": "a", "text": "0% for RobustScaler vs. 50% for StandardScaler" },
+        { "id": "b", "text": "50% for RobustScaler vs. 0% for StandardScaler" },
+        { "id": "c", "text": "25% for both scalers" },
+        { "id": "d", "text": "100% for both scalers" }
+      ],
+      "answer": ["b"],
+      "explanation": "A single extreme outlier can arbitrarily corrupt mean and standard deviation (0% breakdown point), whereas median and IQR remain stable even with up to 50% contamination."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the strict domain requirement of the Box-Cox power transformation?",
+      "options": [
+        { "id": "a", "text": "All input values must be strictly positive (x > 0)" },
+        { "id": "b", "text": "All input values must lie in [0, 1]" },
+        { "id": "c", "text": "Inputs must already follow a normal distribution" },
+        { "id": "d", "text": "Inputs must be integers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Box-Cox evaluates ln(x) when lambda = 0 and fractional powers x^lambda, requiring x > 0 strictly. Use Yeo-Johnson when features include zeros or negatives."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How does the Yeo-Johnson transformation improve upon Box-Cox?",
+      "options": [
+        { "id": "a", "text": "It is defined over all real numbers (-inf, +inf), handles zeros and negatives smoothly, and maps 0 to 0" },
+        { "id": "b", "text": "It requires no parameter estimation" },
+        { "id": "c", "text": "It guarantees a uniform output distribution" },
+        { "id": "d", "text": "It runs without any logarithms" }
+      ],
+      "answer": ["a"],
+      "explanation": "Yeo-Johnson uses a piecewise formulation for x >= 0 and x < 0 that is continuous in both x and lambda, preserving psi(lambda, 0) = 0."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is a major trade-off of QuantileTransformer when applied to features fed into linear models or fraud detectors?",
+      "options": [
+        { "id": "a", "text": "It fails on skewed data" },
+        { "id": "b", "text": "It breaks linear correlations and flattens metric distance elasticity in the extreme tail" },
+        { "id": "c", "text": "It has a 0% breakdown point to outliers" },
+        { "id": "d", "text": "It cannot map data to a Gaussian distribution" }
+      ],
+      "answer": ["b"],
+      "explanation": "Because QuantileTransformer is rank-based via the ECDF, it compresses extreme tail magnitudes ($500 vs. $50,000) into a narrow band and destroys linear relationships."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why does StandardScaler(with_mean=True) cause Out-Of-Memory (OOM) crashes on TF-IDF or One-Hot encoded matrices?",
+      "options": [
+        { "id": "a", "text": "Subtracting the column mean converts all structural zeros into non-zero floats, densifying the sparse CSR matrix in RAM" },
+        { "id": "b", "text": "StandardScaler stores a copy of every training row for inference" },
+        { "id": "c", "text": "Mean subtraction requires sorting every column twice" },
+        { "id": "d", "text": "Scikit-learn uses float128 precision when with_mean=True" }
+      ],
+      "answer": ["a"],
+      "explanation": "A 0.01%-dense sparse matrix becomes 100% dense when zeros are shifted to -mu_j, multiplying memory usage by orders of magnitude. Always set with_mean=False for sparse matrices."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "For a Pareto-distributed feature with tail exponent alpha = 1.15 (finite mean, infinite theoretical variance), why does StandardScaler fail across CV folds?",
+      "options": [
+        { "id": "a", "text": "The sample standard deviation does not converge and grows stochastically with sample size N, making fold scalers non-stationary" },
+        { "id": "b", "text": "Pareto variables cannot be centered around their mean" },
+        { "id": "c", "text": "StandardScaler only supports negative numbers" },
+        { "id": "d", "text": "The median is undefined for alpha < 2" }
+      ],
+      "answer": ["a"],
+      "explanation": "When alpha <= 2, E[X^2] = infinity, so sample variance explodes whenever a fold happens to draw an extreme transfer. log(1 + x) stabilizes the power-law tail into an exponential tail with finite variance."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "Passing low-cardinality discrete features (like number_of_children in {0, 1, 2, 3}) through QuantileTransformer(n_quantiles=1000) can manufacture artificial boundary artifacts.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Repeated identical values create huge discontinuous jumps in the empirical CDF, causing quantile interpolation to map identical values to distorted ranks."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How should you scale a continuous regression target y in scikit-learn without leaking test statistics or serving scaled predictions?",
+      "options": [
+        { "id": "a", "text": "Scale y manually before train_test_split" },
+        { "id": "b", "text": "Wrap the estimator in TransformedTargetRegressor so fit and predict automatically transform and inverse_transform y" },
+        { "id": "c", "text": "Put StandardScaler inside a ColumnTransformer targeting y" },
+        { "id": "d", "text": "Divide y by 1,000 only during evaluation" }
+      ],
+      "answer": ["b"],
+      "explanation": "TransformedTargetRegressor fits the target transformer strictly inside training folds and automatically applies inverse_transform during prediction."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does row-wise L2 Normalizer do to feature vectors?",
+      "options": [
+        { "id": "a", "text": "Scales each feature column to zero mean and unit variance" },
+        { "id": "b", "text": "Projects each sample row vector onto the unit hypersphere (||x||_2 = 1), eliminating sample magnitude while preserving direction" },
+        { "id": "c", "text": "Clips each feature to [0, 1] using column quantiles" },
+        { "id": "d", "text": "Applies Box-Cox MLE per row" }
+      ],
+      "answer": ["b"],
+      "explanation": "Row-wise L2 normalization divides each observation vector by its Euclidean norm, projecting samples onto the unit sphere for cosine-similarity spaces."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How is the optimal lambda parameter estimated in Box-Cox and Yeo-Johnson power transforms?",
+      "options": [
+        { "id": "a", "text": "By maximizing the profile log-likelihood under the assumption that transformed values follow a Gaussian distribution" },
+        { "id": "b", "text": "By setting lambda equal to the feature's median" },
+        { "id": "c", "text": "By minimizing the L1 norm of the target variable" },
+        { "id": "d", "text": "By grid searching over integers only" }
+      ],
+      "answer": ["a"],
+      "explanation": "PowerTransformer estimates lambda via Maximum Likelihood Estimation (MLE) of the Gaussian profile log-likelihood on the training split."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In a 50,000 QPS online serving system, how should feature scaling be executed to avoid training-serving skew and latency spikes?",
+      "options": [
+        { "id": "a", "text": "Recompute batch mean and std across the last 10,000 requests on every API call" },
+        { "id": "b", "text": "Freeze offline-fitted parameters (mu, sigma, clip bounds) with the model artifact and fuse the affine scaling into the model's input layer" },
+        { "id": "c", "text": "Query BigQuery for global quantiles synchronously per request" },
+        { "id": "d", "text": "Skip scaling at serving time and rely on batch normalization" }
+      ],
+      "answer": ["b"],
+      "explanation": "Freezing training-split parameters in the versioned model artifact and fusing scaling into the inference graph (e.g., ONNX/Triton SIMD) guarantees zero skew and sub-microsecond execution."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Under what condition is the parameter error contraction factor (kappa - 1) / (kappa + 1) in gradient descent closest to 0 (fastest convergence)?",
+      "options": [
+        { "id": "a", "text": "When the Hessian condition number kappa(H) is close to 1 (spherical loss contours)" },
+        { "id": "b", "text": "When kappa(H) approaches 10^8" },
+        { "id": "c", "text": "When lambda_min is 0" },
+        { "id": "d", "text": "When features differ by 6 orders of magnitude" }
+      ],
+      "answer": ["a"],
+      "explanation": "When kappa(H) = 1, (kappa - 1)/(kappa + 1) = 0, allowing gradient descent to point directly at the optimum and converge in minimal steps."
+    }
+  ]
+}

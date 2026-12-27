@@ -1,11 +1,34 @@
 # Module 01: Hierarchical Clustering, Linkage Criteria, and Dendrograms
 
+<!-- hero: hld -->
+**Track 06: Unsupervised Learning & Anomaly Detection · Lesson 2 of 10** · Prerequisites: K-Means Clustering (`ml/06-unsupervised-learning-and-anomaly-detection/00`), Vector Norms & Matrix Operations (`ml/02-math-for-machine-learning/01`)
+
+> [!sixty]
+> 1. **Hierarchical clustering builds a multi-resolution ultrametric tree without pre-specifying $K$.** Agglomerative (bottom-up) clustering merges the closest pair of clusters at each step, allowing flat partitions to be sliced at any height $\tau$ or cardinality $K$ after fitting.
+> 2. **Linkage criteria dictate cluster geometry and failure modes.** Single linkage finds arbitrary manifolds but suffers from chaining; Complete linkage bounds cluster diameter but is outlier-sensitive; Ward's criterion minimizes variance increase $\Delta \text{ESS}$ to form compact, equal-sized clusters.
+> 3. **The Lance-Williams recurrence unifies all agglomerative linkages.** It computes $D(i \cup j, k)$ in $\mathcal{O}(1)$ from existing inter-cluster distances without rescanning raw points.
+> 4. **Monotonicity is required for valid dendrograms.** Single, Complete, Average, and Ward linkages guarantee non-decreasing merge heights; Centroid and Median linkages can produce dendrogram inversions ($D(A \cup B, C) < D(A, B)$).
+> 5. **Naive agglomeration is $\mathcal{O}(N^2)$ memory and $\mathcal{O}(N^3)$ time.** Nearest-Neighbor Chain reduces time to $\mathcal{O}(N^2)$ for reducible linkages, while web-scale pipelines pre-cluster with BIRCH before running hierarchical agglomeration on micro-cluster centroids.
+
 > **Prerequisites:** [Module 00: K-Means Clustering, K-Means++, and the Elbow Method](../00-k-means-clustering-initialization-and-elbow-method/README.md), [Track 02: Math for Machine Learning - Vector Norms & Matrix Operations](../../02-math-for-machine-learning/01-norms-dot-products-and-cosine-similarity/README.md), and [Track 06 Overview](../README.md).  
 > **Estimated Reading Time:** 45 minutes  
 > **Target Audience:** Staff ML Engineers, Bioinformaticians, Quantitative Researchers, and Data Architects designing multi-resolution entity taxonomies, phylogenetic pipelines, and hierarchical recommendation graphs.
 
 > [!TIP]
 > **The Essence of Hierarchical Clustering:** Unlike flat partitioning algorithms (e.g., K-Means) that require pre-specifying $K$ and discard intermediate granularities, Hierarchical Clustering builds an ultrametric nested tree of clusters. The Lance-Williams recurrence formula unifies all major agglomerative linkage criteria into a single algebraic framework, dictating whether merges minimize point-to-point chains, enforce tight spherical bounds, or minimize total within-cluster variance.
+
+## Roadmap
+
+When you need an entity taxonomy, phylogenetic tree, or multi-resolution customer hierarchy without locking into a single $K$ upfront, hierarchical clustering gives you the entire merge tree—provided you respect its $\mathcal{O}(N^2)$ memory envelope and linkage geometry.
+
+After this lecture you will be able to:
+- Contrast Single, Complete, Average (UPGMA), and Ward's Minimum Variance linkage criteria and their geometric biases.
+- Apply the Lance-Williams recurrence formula to update inter-cluster distances algebraically after each merge.
+- Evaluate dendrogram fidelity using the Cophenetic Correlation Coefficient and explain why Centroid/Median linkages cause inversions.
+- Scale hierarchical clustering past the $\mathcal{O}(N^2)$ memory wall using the Nearest-Neighbor Chain algorithm and BIRCH micro-clustering.
+
+> [!key]
+> Choosing a linkage criterion is choosing a cluster geometry: Ward's minimizes variance for compact spheres, Single traces density chains, and Average balances fidelity—while BIRCH pre-clustering is mandatory when $N$ exceeds tens of thousands.
 
 ---
 
@@ -219,6 +242,12 @@ At each step, Ward's algorithm finds and merges the pair $(A^*, B^*)$ that minim
 Recalculating distances between all points in a newly merged cluster $A \cup B$ and every remaining cluster $C$ from scratch would require $\mathcal{O}(|A \cup B| \cdot |C|)$ operations, yielding an impractical $\mathcal{O}(N^3)$ or $\mathcal{O}(N^4)$ runtime.
 
 In 1967, G. N. Lance and W. T. Williams solved this by discovering an algebraic recurrence relation. When two clusters $i$ and $j$ merge to form $i \cup j$, the distance between the composite cluster $i \cup j$ and any disjoint cluster $k$ can be calculated directly from the existing distances $D(i, k)$, $D(j, k)$, and $D(i, j)$ without examining the underlying data points:
+
+> [!model]
+> Think of the Lance-Williams recurrence as **updating a flight-distance table when two airlines merge**: instead of re-surveying every passenger's home address, you compute the new hub-to-hub distance purely from the previous pairwise distances and fleet sizes.
+
+> [!pitfall]
+> **Running standard SciPy `linkage()` on $N \ge 100{,}000$ samples or using Centroid/Median linkage for thresholded dendrograms.** Materializing an $N \times N$ condensed distance matrix for $N=100{,}000$ requires $\sim 40\text{ GB}$ of RAM in float64 (causing immediate OOM crashes), while Centroid/Median linkages ($\beta < 0$) violate monotonicity and produce inverted dendrogram branches.
 
 $$D(i \cup j, k) = \alpha_i D(i, k) + \alpha_j D(j, k) + \beta D(i, j) + \gamma |D(i, k) - D(j, k)|$$
 
@@ -957,6 +986,78 @@ flowchart TD
 3. **The Lance-Williams Framework:** Unifies all agglomerative linkage updates into a single algebraic recurrence, avoiding the need to rescan raw data points after merges.
 4. **Ultrametric Integrity:** Dendrogram merge heights define an ultrametric cophenetic distance. Centroid and Median linkages violate monotonicity, producing inverted branches, whereas Ward, Complete, and Average linkages guarantee valid, monotonic hierarchies.
 5. **Production Scalability:** Direct agglomeration requires $\mathcal{O}(N^2)$ memory and $\mathcal{O}(N^2 \log N)$ to $\mathcal{O}(N^3)$ compute. Web-scale production pipelines must deploy a hybrid approach: pre-clustering with BIRCH into micro-clusters before executing hierarchical agglomeration on the centroids.
+
+---
+
+> [!cheatsheet] Hierarchical Clustering & Dendrograms — Master Cheat Sheet
+> ### 1. Linkage & Complexity Summary
+> - **Lance-Williams Update:** $D(i \cup j, k) = \alpha_i D(i, k) + \alpha_j D(j, k) + \beta D(i, j) + \gamma |D(i, k) - D(j, k)|$.
+> - **Ward's Merge Cost:** $\Delta \text{ESS}(A, B) = \frac{|A|\cdot|B|}{|A| + |B|} \|\mu_A - \mu_B\|_2^2$.
+> - **Nearest-Neighbor Chain:** $\mathcal{O}(N^2)$ time for reducible linkages (Ward, Average, Complete).
+>
+> ### 2. Production Dendrogram Checklist
+> - [ ] Guard $N$: never materialize a dense $N \times N$ distance matrix for $N > 30{,}000$; pre-cluster with BIRCH first
+> - [ ] Choose Ward, Average (UPGMA), or Complete linkage to guarantee monotonic merge heights (avoid Centroid/Median inversions)
+> - [ ] Validate dendrogram fidelity with Cophenetic Correlation Coefficient ($c > 0.80$ target)
+> - [ ] Slice either by horizontal distance threshold $\tau$ or fixed cardinality $K$ depending on taxonomy requirements
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why did calling `scipy.cluster.hierarchy.linkage()` on 100,000 customer profiles crash a 32 GB container with OOM, and how do you fix it?**  
+> A condensed pairwise distance matrix has $\frac{N(N-1)}{2} \approx 5 \times 10^9$ float64 entries, consuming $\sim 40\text{ GB}$ of RAM before clustering even starts. Fix it by running BIRCH (Balanced Iterative Reducing and Clustering using Hierarchies) in $\mathcal{O}(N)$ streaming time to compress the 100K profiles into $M \ll N$ micro-cluster centroids (e.g., $M = 2{,}000$), then running Ward/Average linkage on the $M$ centroids.
+
+> [!interview]
+> **What is the chaining phenomenon in Single Linkage, and when is Single Linkage still the right choice?**  
+> Because Single Linkage defines cluster distance as $\min_{x \in A, y \in B} d(x, y)$, a sparse bridge of noisy points between two dense clusters causes them to merge prematurely into a long chain. However, when data is clean and forms non-convex manifolds (e.g., concentric rings or elongated filaments), Single Linkage recovers the exact Minimum Spanning Tree structure where Ward's or Complete linkage would slice the manifold.
+
+> [!interview]
+> **What causes dendrogram inversions, and which linkages are immune to them?**  
+> In Centroid (UPGMC) and Median (WPGMC) linkages, the Lance-Williams parameter $\beta$ is negative, so merging two clusters can shift the new centroid closer to a third cluster than either parent was—causing $D(A \cup B, C) < D(A, B)$ and backward-hooking branches. Single, Complete, Average, and Ward linkages satisfy monotonicity ($\alpha_i + \alpha_j + \beta \ge 1$) and never invert.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Hierarchical Clustering Quiz](/practice/quiz/ml-ul-hierarchical-clustering/).
+
+<details>
+<summary><strong>1. Why does Ward's criterion use $\frac{|A|\cdot|B|}{|A|+|B|}\|\mu_A - \mu_B\|_2^2$ instead of raw $\|\mu_A - \mu_B\|_2^2$?</strong></summary>
+
+That weighted squared distance equals the exact increase in total Error Sum of Squares $\Delta \text{ESS}(A, B) = \text{ESS}(A \cup B) - [\text{ESS}(A) + \text{ESS}(B)]$, which penalizes merging large clusters and promotes balanced, compact variance-minimizing clusters.
+</details>
+
+<details>
+<summary><strong>2. Which Lance-Williams parameters $(\alpha_i, \alpha_j, \beta, \gamma)$ recover Single Linkage?</strong></summary>
+
+$\alpha_i = \frac{1}{2}$, $\alpha_j = \frac{1}{2}$, $\beta = 0$, $\gamma = -\frac{1}{2}$, which simplifies algebraically to $\min(D(i, k), D(j, k))$.
+</details>
+
+<details>
+<summary><strong>3. What does a Cophenetic Correlation Coefficient below $0.70$ indicate?</strong></summary>
+
+The dendrogram's cophenetic merge heights correlate poorly with the original pairwise Euclidean distances, meaning the chosen linkage criterion severely distorts the underlying data geometry.
+</details>
+
+<details>
+<summary><strong>4. Why does the Nearest-Neighbor Chain algorithm reduce agglomerative clustering from $\mathcal{O}(N^3)$ to $\mathcal{O}(N^2)$?</strong></summary>
+
+For linkages satisfying the reducibility property (Ward, Average, Complete), merging reciprocal nearest neighbors never alters the final tree topology, so a stack traversal finds and merges mutual nearest neighbors without scanning the full $M \times M$ matrix at every step.
+</details>
+
+<details>
+<summary><strong>5. What is the difference between SLINK/CLINK and Nearest-Neighbor Chain in space complexity?</strong></summary>
+
+SLINK (Single) and CLINK (Complete) run in $\mathcal{O}(N)$ space, whereas Nearest-Neighbor Chain requires $\mathcal{O}(N^2)$ space to maintain the active distance matrix (while generalizing to Ward and Average linkages).
+</details>
+
+<details>
+<summary><strong>6. How do you convert a continuous dendrogram into a flat clustering partition?</strong></summary>
+
+Either apply a horizontal distance threshold $\tau$ (every branch crossing height $\tau$ becomes a cluster) or stop at the $(N - K)$-th merge from the bottom to obtain exactly $K$ clusters.
+</details>
 
 ---
 

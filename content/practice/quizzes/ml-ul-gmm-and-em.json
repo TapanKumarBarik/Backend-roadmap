@@ -1,0 +1,213 @@
+{
+  "title": "Gaussian Mixture Models and the EM algorithm",
+  "topic": "ml",
+  "difficulty": "advanced",
+  "module": "ml/06-unsupervised-learning-and-anomaly-detection/03-gaussian-mixture-models-and-em-algorithm/README.md",
+  "description": "Latent variable formulation, ELBO and Jensen's inequality convergence proof, E/M updates, covariance topologies, BIC vs AIC, K-Means limit, Log-Sum-Exp, and MAP priors.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why can't we solve for the GMM component means mu_k directly in closed form by setting the gradient of ln p(X | theta) to zero?",
+      "options": [
+        { "id": "a", "text": "The mixture sum over K components resides inside the logarithm, coupling each mu_k non-linearly to all posterior responsibilities" },
+        { "id": "b", "text": "The multivariate Gaussian density is not differentiable" },
+        { "id": "c", "text": "Covariance matrices are never invertible" },
+        { "id": "d", "text": "Mixing coefficients pi_k cannot sum to 1" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because ln(sum_k pi_k N(x_i | mu_k, Sigma_k)) has a sum inside the log, the gradient equation couples all mu_j and Sigma_j via the responsibilities."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the EM decomposition ln p(X | theta) = L(q, theta) + D_KL(q(Z) || p(Z | X, theta)), which property makes L(q, theta) a lower bound?",
+      "options": [
+        { "id": "a", "text": "Jensen's Inequality applied to the strictly concave natural logarithm, combined with non-negativity of KL divergence (D_KL >= 0)" },
+        { "id": "b", "text": "The triangle inequality for L2 norms" },
+        { "id": "c", "text": "Bessel's inequality for orthogonal eigenvectors" },
+        { "id": "d", "text": "The Robbins-Monro step-size condition" }
+      ],
+      "answer": ["a"],
+      "explanation": "Since ln is concave, ln E_q[u] >= E_q[ln u] = L(q, theta), and the exact gap is D_KL(q(Z) || p(Z | X, theta)) >= 0."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What happens during the Expectation (E) step of EM?",
+      "options": [
+        { "id": "a", "text": "Holding theta^(t) fixed, q(Z) is set to p(Z | X, theta^(t)), zeroing D_KL and making the ELBO tight to ln p(X | theta^(t))" },
+        { "id": "b", "text": "Holding q(Z) fixed, theta is updated to maximize the ELBO" },
+        { "id": "c", "text": "K is incremented by 1 if BIC decreases" },
+        { "id": "d", "text": "All covariances are reset to the identity matrix" }
+      ],
+      "answer": ["a"],
+      "explanation": "Setting q^(t+1)(Z) = p(Z | X, theta^(t)) computes the posterior responsibilities gamma_ik and makes L(q^(t+1), theta^(t)) = ln p(X | theta^(t))."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In the M-step, what is the closed-form update for the mixing coefficient pi_k?",
+      "options": [
+        { "id": "a", "text": "N_k / N, where N_k = sum_{i=1}^N gamma_{ik}" },
+        { "id": "b", "text": "1 / K for all clusters" },
+        { "id": "c", "text": "det(Sigma_k) / sum_j det(Sigma_j)" },
+        { "id": "d", "text": "max_i gamma_{ik}" }
+      ],
+      "answer": ["a"],
+      "explanation": "Maximizing Q(theta, theta^(t)) with a Lagrange multiplier for sum_k pi_k = 1 yields pi_k^(t+1) = N_k / N."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "Each complete E-step + M-step cycle in EM is guaranteed to monotonically non-decrease the incomplete log-likelihood ln p(X | theta).",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "ln p(X | theta^(t+1)) >= L(q^(t+1), theta^(t+1)) >= L(q^(t+1), theta^(t)) = ln p(X | theta^(t))."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Under what exact conditions does a GMM degenerate into K-Means?",
+      "options": [
+        { "id": "a", "text": "pi_k = 1/K, Sigma_k = sigma^2 * I_d for all k, in the zero-variance limit sigma^2 -> 0" },
+        { "id": "b", "text": "Full covariance matrices with K = N" },
+        { "id": "c", "text": "Diagonal covariance matrices as sigma^2 -> infinity" },
+        { "id": "d", "text": "Tied covariance matrices with BIC minimization" }
+      ],
+      "answer": ["a"],
+      "explanation": "With uniform priors and isotropic tied covariance sigma^2 * I_d, as sigma^2 -> 0 the soft responsibilities gamma_ik collapse to 1 for the nearest centroid and 0 otherwise."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How many total free parameters p does a Full-covariance GMM have with K components in d dimensions?",
+      "options": [
+        { "id": "a", "text": "(K - 1) + K*d + K * d*(d + 1) / 2" },
+        { "id": "b", "text": "(K - 1) + K*d + K" },
+        { "id": "c", "text": "(K - 1) + K*d + K*d" },
+        { "id": "d", "text": "K*d^2" }
+      ],
+      "answer": ["a"],
+      "explanation": "There are K-1 independent mixing weights, K*d mean coordinates, and K symmetric d x d covariance matrices each with d(d+1)/2 free entries."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which covariance topology shares a single arbitrary positive-definite covariance matrix across all K clusters?",
+      "options": [
+        { "id": "a", "text": "Tied covariance" },
+        { "id": "b", "text": "Spherical covariance" },
+        { "id": "c", "text": "Diagonal covariance" },
+        { "id": "d", "text": "Full covariance" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tied covariance constrains Sigma_1 = ... = Sigma_K = Sigma_shared, requiring only d(d+1)/2 covariance parameters total."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "For large sample sizes (N >= 8), why is BIC preferred over AIC for selecting GMM hyperparameters (K, covariance_type)?",
+      "options": [
+        { "id": "a", "text": "BIC penalizes complexity by p * ln(N) rather than 2*p; since ln(N) > 2 for N >= 8, BIC prevents overfitting overly complex mixtures" },
+        { "id": "b", "text": "AIC cannot be computed for diagonal covariances" },
+        { "id": "c", "text": "BIC ignores the log-likelihood term" },
+        { "id": "d", "text": "AIC always selects K = 1" }
+      ],
+      "answer": ["a"],
+      "explanation": "At web scale (e.g., N = 10^6), 2p is too weak relative to log-likelihood gains, so AIC overfits while BIC's p*ln(N) penalty converges consistently."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What causes the likelihood singularity failure mode in unregularized GMM Maximum Likelihood Estimation?",
+      "options": [
+        { "id": "a", "text": "A component centers on a single isolated point (mu_k = x_n) and its variance collapses (det(Sigma_k) -> 0), driving likelihood to +infinity" },
+        { "id": "b", "text": "All mixing weights become equal to 1/K" },
+        { "id": "c", "text": "The number of iterations exceeds 100" },
+        { "id": "d", "text": "All points have identical Euclidean norms" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because |Sigma_k|^(-1/2) appears in the Gaussian density, collapsing a component onto one point sends det(Sigma_k) -> 0 and log-likelihood to +infinity."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which conjugate prior is used in Bayesian MAP estimation for GMMs to eliminate covariance singularities?",
+      "options": [
+        { "id": "a", "text": "Normal-Inverse-Wishart (NIW) prior" },
+        { "id": "b", "text": "Uniform(-1, 1) prior" },
+        { "id": "c", "text": "Exponential(1) prior on centroids only" },
+        { "id": "d", "text": "Beta(0.5, 0.5) prior on Mahalanobis distance" }
+      ],
+      "answer": ["a"],
+      "explanation": "The Inverse-Wishart term exp(-0.5 * Tr(Psi_0 * Sigma_k^-1)) vanishes exponentially as |Sigma_k| -> 0, creating an infinite -infinity log-prior penalty."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why does direct linear-space evaluation of N(x_i | mu_k, Sigma_k) produce NaN responsibilities in high dimensions (d > 50)?",
+      "options": [
+        { "id": "a", "text": "Large Mahalanobis distances cause exp(-0.5 * d_M^2) to underflow IEEE-754 float64 (< 2.2e-308) to 0.0 for all components, yielding 0 / 0 = NaN" },
+        { "id": "b", "text": "The determinant becomes negative for d > 50" },
+        { "id": "c", "text": "Cholesky decomposition only works for d <= 10" },
+        { "id": "d", "text": "Pi_k becomes negative in high dimensions" }
+      ],
+      "answer": ["a"],
+      "explanation": "When all K densities underflow to 0.0 in float64, dividing by their sum produces 0.0 / 0.0 = NaN."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How does the Log-Sum-Exp identity resolve E-step underflow?",
+      "options": [
+        { "id": "a", "text": "By factoring out m_i = max_k a_{ik} so ln sum_k exp(a_{ik}) = m_i + ln sum_k exp(a_{ik} - m_i), ensuring the max exponent is exp(0) = 1" },
+        { "id": "b", "text": "By replacing exp(x) with 1 + x" },
+        { "id": "c", "text": "By dropping all dimensions with variance < 1" },
+        { "id": "d", "text": "By clamping all responsibilities to 1/K" }
+      ],
+      "answer": ["a"],
+      "explanation": "Subtracting m_i = max_k a_{ik} guarantees at least one term equals exp(0) = 1, keeping the sum >= 1 and preventing 0/0."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "For d = 100 and K = 10, what is the parameter count of a Spherical GMM vs. a Diagonal GMM?",
+      "options": [
+        { "id": "a", "text": "Spherical: 1,019 parameters; Diagonal: 2,009 parameters" },
+        { "id": "b", "text": "Spherical: 51,509 parameters; Diagonal: 1,019 parameters" },
+        { "id": "c", "text": "Spherical: 100 parameters; Diagonal: 1,000 parameters" },
+        { "id": "d", "text": "Both have 2,009 parameters" }
+      ],
+      "answer": ["a"],
+      "explanation": "Spherical: (10-1) + 10*100 + 10 = 1,019. Diagonal: (10-1) + 10*100 + 10*100 = 2,009."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Because EM converges monotonically, initializing GMM means with uniform random points always reaches the same global optimum as K-Means++ initialization.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "The GMM incomplete log-likelihood is non-convex with many local optima; EM only guarantees monotonic ascent to a local optimum, so K-Means++ initialization with multiple restarts is critical."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What simple matrix operation guarantees numerical positive-definiteness of Sigma_k during M-step updates?",
+      "options": [
+        { "id": "a", "text": "Adding a small diagonal ridge floor: Sigma_k + epsilon * I_d" },
+        { "id": "b", "text": "Zeroing out the diagonal of Sigma_k" },
+        { "id": "c", "text": "Transposing Sigma_k twice" },
+        { "id": "d", "text": "Multiplying Sigma_k by -1" }
+      ],
+      "answer": ["a"],
+      "explanation": "Adding reg_covar * I_d shifts all eigenvalues by +epsilon, keeping Sigma_k strictly positive definite for Cholesky factorization."
+    }
+  ]
+}

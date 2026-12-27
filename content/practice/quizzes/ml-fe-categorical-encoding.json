@@ -1,0 +1,213 @@
+{
+  "title": "Categorical encoding: one-hot, ordinal, and target encoding",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/05-feature-engineering-and-feature-stores/02-categorical-encoding-onehot-ordinal-and-target-encoding/README.md",
+  "description": "Dummy Variable Trap, ordinal metric assumptions, Out-of-Fold target encoding, Empirical Bayes m-estimate smoothing, CatBoost ordered encoding, and Feature Hashing.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What causes the Dummy Variable Trap when using One-Hot Encoding in an unregularized linear regression model with an intercept?",
+      "options": [
+        { "id": "a", "text": "The K binary columns sum to 1 for every row, creating exact multicollinearity with the intercept column so X^T X is singular" },
+        { "id": "b", "text": "One-hot columns have negative variance" },
+        { "id": "c", "text": "Ordinal integers cannot be multiplied by weights" },
+        { "id": "d", "text": "OneHotEncoder drops the most frequent category automatically" }
+      ],
+      "answer": ["a"],
+      "explanation": "Since every observation belongs to one category, sum_k E_ik = 1, making the design matrix rank-deficient (rank K with K+1 columns). Use drop='first' in OLS or keep all K columns with L2 regularization."
+    },
+    {
+      "id": "q2",
+      "type": "truefalse",
+      "text": "In Ridge or Lasso regression, you must still set drop='first' in OneHotEncoder or the model cannot be fitted.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "In regularized linear models, the L2 penalty lambda*I makes (X^T X + lambda*I) strictly invertible even with all K columns, and keeping all K columns treats every category symmetrically."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why is Ordinal Encoding (e.g., Red=0, Green=1, Blue=2) harmful for nominal categories fed into a linear or neural model?",
+      "options": [
+        { "id": "a", "text": "It forces the model to assume an artificial Euclidean metric where Blue - Green = Green - Red and Average(Red, Blue) = Green" },
+        { "id": "b", "text": "It requires O(N * K) memory" },
+        { "id": "c", "text": "It causes target leakage on rare categories" },
+        { "id": "d", "text": "It cannot be serialized in scikit-learn" }
+      ],
+      "answer": ["a"],
+      "explanation": "Ordinal encoding imposes an ordered distance metric; unless the category has a true monotonic hierarchy (like High School < Bachelors < Masters < PhD), it injects false geometric curvature."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why did in-sample target encoding of 180,000 merchant_id levels cause a $6.8M fraud surge despite 99.4% offline precision?",
+      "options": [
+        { "id": "a", "text": "For rare categories (n_k = 1), the encoded feature equaled the row's own label y_i, letting the model memorize training labels instead of learning fraud patterns" },
+        { "id": "b", "text": "Target encoding dropped all numeric features" },
+        { "id": "c", "text": "Merchant IDs had negative variance" },
+        { "id": "d", "text": "In-sample target encoding only works with OneHotEncoder" }
+      ],
+      "answer": ["a"],
+      "explanation": "When observation i's own label y_i enters its own feature mean, Cov(S_in, Y_i) = p(1-p)/N_k > 0, and for N_k = 1, S_in(X_i) = Y_i identically."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In the m-estimate Empirical Bayes smoothing formula S_k = (n_k * y_bar_k + m * y_global) / (n_k + m), what does the hyperparameter m represent?",
+      "options": [
+        { "id": "a", "text": "The number of K-fold splits" },
+        { "id": "b", "text": "The prior pseudocount controlling how many observations a category needs before its local mean equals the global prior in weight" },
+        { "id": "c", "text": "The maximum cardinality allowed" },
+        { "id": "d", "text": "The hash bucket modulus" }
+      ],
+      "answer": ["b"],
+      "explanation": "When n_k = m, the local mean and global prior each receive 50% weight. When n_k << m, S_k shrinks strongly toward y_global to prevent overfitting rare categories."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How does Out-of-Fold (OOF) K-fold target encoding eliminate self-target leakage during training?",
+      "options": [
+        { "id": "a", "text": "Each fold j is encoded using category means computed strictly from the other K-1 folds, so y_i never enters its own feature" },
+        { "id": "b", "text": "It replaces all target means with random Gaussian noise" },
+        { "id": "c", "text": "It computes target means on the test set instead of the training set" },
+        { "id": "d", "text": "It drops all categories with fewer than 1,000 rows" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because observation i is excluded from the K-1 folds used to compute its category statistic, its label y_i is statistically decoupled from its encoded feature."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "At inference time (serving), which dataset should be used to build the master target encoding lookup table?",
+      "options": [
+        { "id": "a", "text": "Only fold 1 of the training set" },
+        { "id": "b", "text": "The entire training dataset D_train, with unseen production categories falling back to the global training prior" },
+        { "id": "c", "text": "The live production test labels" },
+        { "id": "d", "text": "A uniform random sample of 10% of rows" }
+      ],
+      "answer": ["b"],
+      "explanation": "For serving, fitting on the full training partition maximizes statistical precision, while falling back to y_global prevents KeyError crashes on unseen categories."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How does CatBoost's Ordered Target Encoding prevent target leakage across sequential boosting iterations?",
+      "options": [
+        { "id": "a", "text": "It sorts categories alphabetically before encoding" },
+        { "id": "b", "text": "It orders rows by random permutations and encodes row sigma(t) using only target labels from preceding rows tau < t" },
+        { "id": "c", "text": "It uses One-Hot Encoding for all cardinalities" },
+        { "id": "d", "text": "It freezes tree leaves after the first iteration" }
+      ],
+      "answer": ["b"],
+      "explanation": "Simulating an online arrival stream via random permutations ensures E[x_hat_sigma(t) | y_sigma(t)] = E[x_hat_sigma(t)], breaking target leakage across boosting rounds."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why does One-Hot Encoding a 42,000-level ZIP code column degrade XGBoost or Random Forest models?",
+      "options": [
+        { "id": "a", "text": "It produces 42,000 sparse columns with highly asymmetric splits (1 vs K-1), fracturing leaf sample sizes and inflating training time" },
+        { "id": "b", "text": "XGBoost cannot accept binary 0/1 columns" },
+        { "id": "c", "text": "One-Hot Encoding causes multicollinearity in decision trees" },
+        { "id": "d", "text": "Trees require continuous features to be normalized to [-1, 1]" }
+      ],
+      "answer": ["a"],
+      "explanation": "Greedy tree splits over 42,000 sparse indicators isolate tiny subsets per split, deepening trees, increasing variance, and multiplying split-search cost."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How does LightGBM find optimal splits on a K-category unordered feature without evaluating all 2^(K-1) - 1 subsets?",
+      "options": [
+        { "id": "a", "text": "It converts all categoricals to random integers" },
+        { "id": "b", "text": "It sorts categories by their accumulated gradient-to-Hessian ratio G_k / (H_k + lambda) in O(K log K) and scans only K-1 linear thresholds" },
+        { "id": "c", "text": "It drops categories with K > 10" },
+        { "id": "d", "text": "It evaluates splits only on the first 5 categories" }
+      ],
+      "answer": ["b"],
+      "explanation": "Generalizing Fisher's Exact Theorem, sorting by G_k / (H_k + lambda) reduces the exponential subset search from 2^(K-1)-1 to K-1 linear splits."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is the primary memory advantage of the Hashing Trick (FeatureHasher) for 50 million unique User IDs?",
+      "options": [
+        { "id": "a", "text": "It requires O(1) dictionary storage (zero vocabulary table in RAM) and projects into a fixed B-dimensional space" },
+        { "id": "b", "text": "It compresses every user ID into a 1-bit boolean" },
+        { "id": "c", "text": "It guarantees zero hash collisions for any B >= 100" },
+        { "id": "d", "text": "It stores the inverse mapping in Redis automatically" }
+      ],
+      "answer": ["a"],
+      "explanation": "Feature hashing applies a deterministic hash function h(s) mod B directly on symbols, eliminating vocabulary tables in RAM and naturally handling unseen tokens."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In the signed Hashing Trick (Weinberger et al., 2009), why is an independent sign hash xi(s) in {-1, +1} used alongside the bucket hash h(s)?",
+      "options": [
+        { "id": "a", "text": "To make colliding distinct tokens cancel in expectation (E[xi(s)*xi(t)] = 0), ensuring an unbiased estimator of the inner product" },
+        { "id": "b", "text": "To sort features alphabetically" },
+        { "id": "c", "text": "To prevent negative weights in Ridge regression" },
+        { "id": "d", "text": "To double the number of hash buckets" }
+      ],
+      "answer": ["a"],
+      "explanation": "When s != t collide in the same bucket, pairwise independence of xi gives E[xi(s)xi(t)] = 0, so E[<phi(u), phi(v)>] = <u, v>."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Setting FeatureHasher(n_features=100) for 1,000,000 unique user IDs is safe because MurmurHash3 distributes keys uniformly.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "With B=100 and 1,000,000 IDs, each bucket averages 10,000 colliding users with conflicting target distributions, creating massive collision variance proportional to 1/B."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In Micci-Barreca (2001) sigmoidal target encoding, lambda(n_k) = 1 / (1 + exp(-(n_k - k) / f)), what happens when n_k << k?",
+      "options": [
+        { "id": "a", "text": "lambda approaches 0, shrinking the category estimate almost completely toward the global prior mean" },
+        { "id": "b", "text": "lambda approaches 1, relying solely on the local category mean" },
+        { "id": "c", "text": "The encoding outputs NaN" },
+        { "id": "d", "text": "The category is one-hot encoded" }
+      ],
+      "answer": ["a"],
+      "explanation": "When sample count n_k is far below the inflection point k, the sigmoid approaches 0, regularizing noisy rare categories to the global prior."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What happens in production if a categorical lookup dictionary uses encoding_dict[request.merchant_id] without a fallback when a brand-new merchant arrives?",
+      "options": [
+        { "id": "a", "text": "It silently encodes the merchant as 0.0" },
+        { "id": "b", "text": "It raises an unhandled KeyError, causing HTTP 500 errors and breaking online SLAs" },
+        { "id": "c", "text": "It automatically triggers a K-fold refit" },
+        { "id": "d", "text": "It falls back to MurmurHash3" }
+      ],
+      "answer": ["b"],
+      "explanation": "Production inference code must always use .get(key, global_prior) or OneHotEncoder(handle_unknown='ignore') to handle unseen categories gracefully."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which encoder is best suited for a low-cardinality (K = 5) nominal feature like payment_method fed into Logistic Regression?",
+      "options": [
+        { "id": "a", "text": "OrdinalEncoder" },
+        { "id": "b", "text": "OneHotEncoder (with drop='first' if unregularized, and handle_unknown='ignore')" },
+        { "id": "c", "text": "FeatureHasher with B = 2^20" },
+        { "id": "d", "text": "In-sample mean target encoding" }
+      ],
+      "answer": ["b"],
+      "explanation": "Low-cardinality nominal features in linear models are cleanly and convexly represented with OneHotEncoder without imposing artificial ordinal distances."
+    }
+  ]
+}

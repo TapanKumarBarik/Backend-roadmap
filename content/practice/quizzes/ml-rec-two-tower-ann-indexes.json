@@ -1,0 +1,215 @@
+{
+  "title": "Two-tower candidate generation and vector ANN indexes",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/08-recommender-systems-and-ranking/06-two-tower-neural-retrieval-and-ann-indexes/README.md",
+  "description": "Two-Tower DNNs, temperature-scaled in-batch negatives, log-frequency correction, false-negative masking, HNSW vs. IVF-PQ vector indexes, and blue/green version locking.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why must a Two-Tower retrieval model restrict user-item interaction to a final inner product <u(x), v(y)> rather than feeding [x || y] into a joint MLP?",
+      "options": [
+        { "id": "a", "text": "Inner-product separability lets all 10^8 item vectors v(y) be precomputed offline into an ANN index, so serving runs only 1 User Tower pass + O(log N) search" },
+        { "id": "b", "text": "PyTorch cannot concatenate user and item tensors" },
+        { "id": "c", "text": "Joint MLPs cannot be trained with cross-entropy" },
+        { "id": "d", "text": "Dot products always achieve higher accuracy than joint MLPs" }
+      ],
+      "answer": ["a"],
+      "explanation": "A joint MLP would require N = 10^8 forward passes per query; decoupling allows sublinear retrieval under a 10 ms SLA."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In Two-Tower retrieval, what is the effect of L2-normalizing both tower outputs onto the unit hypersphere before computing logits?",
+      "options": [
+        { "id": "a", "text": "The inner product becomes exact cosine similarity, preventing unbounded norm inflation and stabilizing temperature-scaled softmax" },
+        { "id": "b", "text": "It converts embeddings into sparse one-hot vectors" },
+        { "id": "c", "text": "It eliminates the need for an Item Tower" },
+        { "id": "d", "text": "It doubles the embedding dimension d" }
+      ],
+      "answer": ["a"],
+      "explanation": "L2 normalization bounds dot products to [-1, 1], where temperature tau controls softmax sharpness."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In a mini-batch of size B, how does In-Batch Negative Sampling construct positive and negative pairs?",
+      "options": [
+        { "id": "a", "text": "Diagonal entries (i == j) of the B x B matrix U V^T / tau are positives; off-diagonal entries (i != j) are negatives" },
+        { "id": "b", "text": "All B^2 entries are positives" },
+        { "id": "c", "text": "It scans all 10^8 catalog items for every sample" },
+        { "id": "d", "text": "It only uses items with zero clicks" }
+      ],
+      "answer": ["a"],
+      "explanation": "Other users' positive items in the same batch serve as negatives via a single high-throughput B x B GPU matrix multiply."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why is log-frequency correction (-log p_j) applied to logits in Two-Tower in-batch softmax training?",
+      "options": [
+        { "id": "a", "text": "To stop popular items from being over-penalized simply because they appear as in-batch negatives in nearly every batch" },
+        { "id": "b", "text": "To boost popular items to position 1 regardless of user context" },
+        { "id": "c", "text": "To compress float32 vectors to 8-bit integers" },
+        { "id": "d", "text": "To make temperature tau equal to 1" }
+      ],
+      "answer": ["a"],
+      "explanation": "In-batch negatives are sampled proportional to streaming probability p_j; subtracting log(p_j) corrects this bias so scores reflect pointwise mutual information."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is the 'False Negatives' curse in large-batch (B >= 8,192) in-batch negative sampling, and how is it mitigated?",
+      "options": [
+        { "id": "a", "text": "Users in the same batch share interests, so user A's positive is falsely penalized for user B; mitigated by masking same-category items in the softmax denominator" },
+        { "id": "b", "text": "Positive labels become NaN; mitigated by setting lr = 0" },
+        { "id": "c", "text": "The diagonal of U V^T becomes zero; mitigated by adding +1" },
+        { "id": "d", "text": "GPU memory overflows; mitigated by using B = 1" }
+      ],
+      "answer": ["a"],
+      "explanation": "Masked In-Batch Loss excludes off-diagonal pairs sharing the same leaf category as the user's ground truth item."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How does Hierarchical Navigable Small World (HNSW) achieve O(log N) search latency?",
+      "options": [
+        { "id": "a", "text": "It organizes vectors into a multi-layer skip-graph: sparse top layers take long-range hops, stepping down to a dense Layer 0 for local refinement" },
+        { "id": "b", "text": "It partitions vectors into K-Means cells and scans all vectors linearly" },
+        { "id": "c", "text": "It hashes every vector into a 1-bit scalar" },
+        { "id": "d", "text": "It sorts items alphabetically by ID" }
+      ],
+      "answer": ["a"],
+      "explanation": "Greedy routing through upper highway layers jumps quickly to the target neighborhood before efSearch priority exploration at Layer 0."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In IVF-PQ, how does Product Quantization (PQ) compress a 128-dimensional float32 vector (512 bytes) down to 16 bytes?",
+      "options": [
+        { "id": "a", "text": "It splits the vector into 16 sub-vectors of dim 8 and quantizes each to an 8-bit centroid ID (256 centroids = 1 byte)" },
+        { "id": "b", "text": "It truncates the last 112 dimensions to zero" },
+        { "id": "c", "text": "It uses gzip compression on JSON strings" },
+        { "id": "d", "text": "It stores only every 32nd vector" }
+      ],
+      "answer": ["a"],
+      "explanation": "PQ achieves 8x-32x RAM compression while Asymmetric Distance Computation (ADC) keeps the query unquantized for fast codebook lookups."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "When should an engineering team choose HNSW over IVF-PQ?",
+      "options": [
+        { "id": "a", "text": "When the catalog fits in RAM (<= 10M items), ultra-low P99 latency (1-5 ms) is critical, and >95% recall is required" },
+        { "id": "b", "text": "When scaling to billions of vectors under a tight RAM budget" },
+        { "id": "c", "text": "When 85% recall is acceptable and 32x memory compression is needed" },
+        { "id": "d", "text": "When incremental node insertions must be avoided" }
+      ],
+      "answer": ["a"],
+      "explanation": "HNSW uses 1.5x-2x raw vector RAM for graph pointers but delivers superior recall (>95-99%) and lowest P99 latency."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What happens if you re-index Item Tower vectors from training run v2 into the ANN store while the live User Tower still runs weights from v1?",
+      "options": [
+        { "id": "a", "text": "Retrieval recall collapses to near zero because embedding coordinate axes are not aligned across independent training runs" },
+        { "id": "b", "text": "Recall improves by 50%" },
+        { "id": "c", "text": "HNSW automatically rotates the vectors to match" },
+        { "id": "d", "text": "Only latency increases; relevance is unaffected" }
+      ],
+      "answer": ["a"],
+      "explanation": "User and Item Towers must be version-locked via coordinated blue/green snapshots so both towers share the exact same latent coordinate space."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why do dynamic catalog deletions via 'tombstoning' degrade HNSW search recall over time?",
+      "options": [
+        { "id": "a", "text": "Tombstoned nodes sever navigable routing edges in the small-world graph, creating dead ends until the index is defragmented or rebuilt" },
+        { "id": "b", "text": "Tombstoning converts cosine distance to L1 distance" },
+        { "id": "c", "text": "Tombstoning increases embedding dimension d" },
+        { "id": "d", "text": "Tombstoning disables temperature scaling" }
+      ],
+      "answer": ["a"],
+      "explanation": "Periodic index defragmentation/rebuilding or payload-filtered vector search prevents dead-end routing degradation."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the streaming platform post-mortem, what caused global P99 latency to spike from 12 ms to 82 ms after deploying Two-Tower retrieval?",
+      "options": [
+        { "id": "a", "text": "A leaked staging flag (ANN_INDEX_ENABLED=false) triggered brute-force dot products against all 500,000 items on every request" },
+        { "id": "b", "text": "The temperature parameter tau was set to 0.07" },
+        { "id": "c", "text": "In-batch negatives used too small a batch size" },
+        { "id": "d", "text": "The User Tower ran on a GPU instead of CPU" }
+      ],
+      "answer": ["a"],
+      "explanation": "Brute-force O(N * d) matrix multiplies at 40,000 QPS required 5.12e12 FLOPs/sec, saturating CPU memory bandwidth."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How are real-time contextual features (device, time of day, local weather, current query) incorporated into a Two-Tower architecture?",
+      "options": [
+        { "id": "a", "text": "Strictly through the User Tower at query time (~2 ms), shifting query vector u(x) without re-indexing static Item Tower vectors" },
+        { "id": "b", "text": "By rebuilding the entire HNSW Item index every 5 seconds" },
+        { "id": "c", "text": "By passing user context into the Item Tower offline" },
+        { "id": "d", "text": "Two-Tower models cannot use contextual features" }
+      ],
+      "answer": ["a"],
+      "explanation": "The User Tower runs online per request and encodes user + real-time context into u(x) before querying the static item ANN index."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "In HNSW search, increasing efSearch generally improves Top-K recall at the cost of higher search latency.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "efSearch controls the candidate beam width during Layer 0 priority traversal: wider beams explore more neighbors (higher recall, higher latency)."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What CI/CD and service-mesh guardrails prevent a repeat of the ANN_INDEX_ENABLED=false brute-force outage?",
+      "options": [
+        { "id": "a", "text": "Excising debug brute-force branches from production binaries, adding pre-deployment Helm linters, and enforcing 15 ms Envoy RPC timeouts with circuit breakers" },
+        { "id": "b", "text": "Doubling the timeout to 10 seconds" },
+        { "id": "c", "text": "Removing all unit tests" },
+        { "id": "d", "text": "Disabling HNSW upper layers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Removing dead debug paths and linting production manifests prevents configuration leaks, while tight timeouts protect upstream gateways."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What does the temperature hyperparameter tau > 0 do in s(x, y) = <u(x), v(y)> / tau?",
+      "options": [
+        { "id": "a", "text": "Sharpens (small tau) or smooths (large tau) the softmax probability distribution over unit-normalized dot products" },
+        { "id": "b", "text": "Controls the HNSW m_max degree" },
+        { "id": "c", "text": "Sets the learning rate of Adam" },
+        { "id": "d", "text": "Measures CPU thermal throttling" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because unit-norm dot products lie in [-1, 1], dividing by tau (e.g., 0.07) scales logits so softmax can assign confident probabilities."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In the MiniHNSWIndex implementation, what does cosine distance 1.0 - np.dot(a, b) assume about vectors a and b?",
+      "options": [
+        { "id": "a", "text": "That both vectors are already L2-normalized to unit length" },
+        { "id": "b", "text": "That both vectors contain only positive integers" },
+        { "id": "c", "text": "That a and b are orthogonal" },
+        { "id": "d", "text": "That dim == 2" }
+      ],
+      "answer": ["a"],
+      "explanation": "For unit vectors, cos(a, b) = np.dot(a, b), so cosine distance equals 1 - np.dot(a, b)."
+    }
+  ]
+}

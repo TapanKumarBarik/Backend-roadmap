@@ -1,0 +1,211 @@
+{
+  "title": "CART Regression Trees, Depth Limits, and Cost-Complexity Pruning",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/04-decision-trees-and-gradient-boosting/01-pruning-depth-limits-and-regression-trees/README.md",
+  "description": "Variance reduction splitting, myopic pre-pruning on XOR manifolds, Breiman's minimal cost-complexity alpha-pruning, weakest-link collapsing, and extrapolation limits.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In a CART regression tree minimizing Mean Squared Error (MSE), what constant prediction c_m is optimal for a terminal leaf R_m?",
+      "options": [
+        { "id": "a", "text": "The sample median of targets in R_m" },
+        { "id": "b", "text": "The sample mean of targets in R_m" },
+        { "id": "c", "text": "The midpoint between min and max targets in R_m" },
+        { "id": "d", "text": "The mode of rounded targets in R_m" }
+      ],
+      "answer": ["b"],
+      "explanation": "Setting the derivative of sum((y_i - c)^2) with respect to c to zero yields c_m = (1/|R_m|) sum(y_i), the sample mean."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why does greedy pre-pruning (e.g., min_impurity_decrease) often fail on XOR-like feature interactions?",
+      "options": [
+        { "id": "a", "text": "XOR interactions require non-axis-aligned diagonal splits that CART cannot represent" },
+        { "id": "b", "text": "A single first split yields near-zero variance reduction, causing pre-pruning to halt before the second-level splits can expose the pure quadrants" },
+        { "id": "c", "text": "Pre-pruning forces all leaves to contain exactly one sample" },
+        { "id": "d", "text": "Variance reduction is always negative on XOR datasets" }
+      ],
+      "answer": ["b"],
+      "explanation": "Pre-pruning is myopic: if the first split along x1 leaves equal target means in both halves, variance reduction is ~0 and training stops prematurely."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In Breiman's Minimal Cost-Complexity Pruning objective R_alpha(T) = R(T) + alpha * |T|, what does |T| represent?",
+      "options": [
+        { "id": "a", "text": "The maximum depth of the tree" },
+        { "id": "b", "text": "The total number of training samples" },
+        { "id": "c", "text": "The number of terminal leaf nodes in subtree T" },
+        { "id": "d", "text": "The number of features used in the root split" }
+      ],
+      "answer": ["c"],
+      "explanation": "|T| denotes the number of terminal leaves, penalizing tree complexity linearly as alpha increases."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "During weakest-link pruning, how is the effective complexity threshold g(t) defined for an internal node t with subtree T_t?",
+      "options": [
+        { "id": "a", "text": "g(t) = (R(t) - R(T_t)) / (|T_t| - 1)" },
+        { "id": "b", "text": "g(t) = (R(T_t) - R(t)) * |T_t|" },
+        { "id": "c", "text": "g(t) = R(t) / depth(t)" },
+        { "id": "d", "text": "g(t) = |T_t| / (R(t) + R(T_t))" }
+      ],
+      "answer": ["a"],
+      "explanation": "g(t) measures the training error increase per terminal leaf removed if subtree T_t is collapsed into single leaf t; the node with minimum g(t) is the weakest link."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "A standard CART regression tree can extrapolate linear upward trends beyond the maximum target value observed in the training set.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Every leaf outputs the sample average of training targets inside that leaf, so predictions are strictly bounded within [min(y_train), max(y_train)]."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which production mitigation allows a tree-based pricing model to extrapolate when asset prices break historical all-time highs?",
+      "options": [
+        { "id": "a", "text": "Increasing max_depth from 10 to 50" },
+        { "id": "b", "text": "Predicting stationary fractional returns r_t = (y_t - y_{t-1}) / y_{t-1} or using localized linear models in leaves (Linear Model Trees)" },
+        { "id": "c", "text": "Switching from MSE to Gini impurity" },
+        { "id": "d", "text": "Setting ccp_alpha = 0" }
+      ],
+      "answer": ["b"],
+      "explanation": "Target differencing/returns or Linear Model Trees (fitting w^T x + b in each leaf) allow predictions to project trends outside historical target bounds."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In the DSP real-time ad bidding incident, what caused p99 inference latency to jump from 1.2 ms to 38.5 ms?",
+      "options": [
+        { "id": "a", "text": "An unpruned depth-29 tree with 420,000 leaves caused pointer-chasing memory access that thrashed CPU L3 caches at 250,000 QPS" },
+        { "id": "b", "text": "The model used Shannon Entropy instead of Gini" },
+        { "id": "c", "text": "The DSP used too large a ccp_alpha value" },
+        { "id": "d", "text": "The tree only had 2 leaves" }
+      ],
+      "answer": ["a"],
+      "explanation": "Traversing 29 heap-allocated pointer hops across 420K nodes at high QPS exceeded L3 cache capacity, driving cache miss rates above 78%."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What happens when alpha = 0 in Minimal Cost-Complexity Pruning?",
+      "options": [
+        { "id": "a", "text": "The tree collapses to a single root leaf" },
+        { "id": "b", "text": "The full unconstrained tree T_0 is selected because there is zero penalty for leaf count" },
+        { "id": "c", "text": "All features are weighted equally" },
+        { "id": "d", "text": "Cross-validation is disabled" }
+      ],
+      "answer": ["b"],
+      "explanation": "When alpha = 0, R_alpha(T) = R(T), which is minimized by the unpruned tree T_0."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why does setting min_samples_leaf = 1 expose a regression tree to outlier exploitation in ad bidding or pricing?",
+      "options": [
+        { "id": "a", "text": "It forces every leaf to predict the global dataset mean" },
+        { "id": "b", "text": "A single extreme outlier (e.g., $5,000 bot conversion) can be isolated into its own leaf, causing catastrophic over-bidding on matching traffic" },
+        { "id": "c", "text": "It prevents the tree from splitting continuous features" },
+        { "id": "d", "text": "It makes training time O(n^3)" }
+      ],
+      "answer": ["b"],
+      "explanation": "Single-sample leaves memorize individual anomalies without averaging, allowing extreme target values to directly drive production bids."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which leaf statistic minimizes Mean Absolute Error (MAE) in a regression tree?",
+      "options": [
+        { "id": "a", "text": "Sample mean" },
+        { "id": "b", "text": "Sample median" },
+        { "id": "c", "text": "Sample variance" },
+        { "id": "d", "text": "Geometric mean" }
+      ],
+      "answer": ["b"],
+      "explanation": "The median minimizes the L1 loss sum |y_i - c|, making MAE trees more robust to target outliers than MSE trees."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "Minimal Cost-Complexity Pruning produces a nested sequence of optimal subtrees T_0 > T_1 > ... > {t_0} as alpha increases.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Breiman et al. proved that the optimal subtrees minimizing R_alpha(T) form a nested sequence obtained by iteratively pruning the weakest link."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Minimizing weighted child MSE in a CART regression split is algebraically equivalent to:",
+      "options": [
+        { "id": "a", "text": "Maximizing between-child variance reduction" },
+        { "id": "b", "text": "Minimizing the number of leaves" },
+        { "id": "c", "text": "Maximizing L1 norm of feature weights" },
+        { "id": "d", "text": "Minimizing Gini impurity of discretized bins" }
+      ],
+      "answer": ["a"],
+      "explanation": "Weighted child SSE reduction equals parent SSE minus (SSE_L + SSE_R), which directly maximizes variance reduction across the split."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How should the optimal ccp_alpha value be chosen after generating the pruning path?",
+      "options": [
+        { "id": "a", "text": "Pick the alpha that minimizes training MSE" },
+        { "id": "b", "text": "Evaluate the candidate subtrees on held-out k-fold cross-validation and select the alpha minimizing validation error" },
+        { "id": "c", "text": "Always fix alpha = 0.01 regardless of target scale" },
+        { "id": "d", "text": "Pick the largest alpha that leaves at least 1,000 leaves" }
+      ],
+      "answer": ["b"],
+      "explanation": "Training MSE always increases as alpha grows; cross-validation identifies the subtree on the Pareto frontier that generalizes best."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why is ccp_alpha scale-dependent across different regression problems?",
+      "options": [
+        { "id": "a", "text": "Because R(T) scales with the squared units of the target y (e.g., dollars^2 vs cents^2), so alpha must scale accordingly" },
+        { "id": "b", "text": "Because |T| depends on the number of CPU cores" },
+        { "id": "c", "text": "Because alpha is measured in radians" },
+        { "id": "d", "text": "Because Gini impurity changes with target units" }
+      ],
+      "answer": ["a"],
+      "explanation": "If R(T) is unnormalized SSE or MSE, multiplying target y by 100 multiplies R(T) by 10,000, requiring alpha to scale by 10,000 for the same subtree."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is the primary advantage of post-pruning over pre-pruning when computational budget permits?",
+      "options": [
+        { "id": "a", "text": "Post-pruning avoids the horizon effect where early low-gain splits mask valuable deeper interaction splits" },
+        { "id": "b", "text": "Post-pruning uses zero memory during training" },
+        { "id": "c", "text": "Post-pruning eliminates the need for a validation set" },
+        { "id": "d", "text": "Post-pruning enables regression trees to extrapolate linearly" }
+      ],
+      "answer": ["a"],
+      "explanation": "Growing T_0 first lets the tree look past myopic low-gain splits, and weakest-link pruning then removes only genuinely unhelpful branches."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "In a regression tree, an unconstrained tree grown until every leaf has one sample achieves zero training MSE but suffers from extreme variance.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "A single-sample leaf predicts y_i exactly (training MSE = 0), memorizing all observation noise and maximizing out-of-sample variance."
+    }
+  ]
+}

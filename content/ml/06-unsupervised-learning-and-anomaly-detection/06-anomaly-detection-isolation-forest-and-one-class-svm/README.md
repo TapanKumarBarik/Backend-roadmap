@@ -1,11 +1,34 @@
 # Module 06: Anomaly Detection: Isolation Forest and One-Class SVM
 
+<!-- hero: hld -->
+**Track 06: Unsupervised Learning & Anomaly Detection · Lesson 7 of 10** · Prerequisites: Decision Trees & Ensembles (`ml/04-decision-trees-and-gradient-boosting`), Convex Optimization & RKHS
+
+> [!sixty]
+> 1. **Isolation Forest isolates anomalies rather than modeling nominal density.** Anomalies are few and different, so random axis-aligned cuts isolate them near the root in far fewer splits than dense inliers.
+> 2. **Path lengths normalize against random BST search length $c(n)$.** The score $s(x, n) = 2^{-\mathbb{E}(h(x))/c(n)}$ maps $s \to 1.0$ for definite anomalies, $s \approx 0.5$ for indeterminate points, and $s \to 0.0$ for deep inliers.
+> 3. **Subsampling ($\psi = 256$, $h_{\text{max}} = \lceil \log_2 \psi \rceil = 8$) beats full-data training.** Small subsamples defeat both *swamping* (false positives near dense clusters) and *masking* (coordinated anomaly clusters hiding each other) while keeping training $\mathcal{O}(T\psi \log \psi)$ independent of $N$.
+> 4. **One-Class SVM separates nominal data from the RKHS origin.** Hyperparameter $\nu \in (0, 1]$ simultaneously upper-bounds training outlier fraction and lower-bounds the fraction of support vectors.
+> 5. **iForest scales to 50,000+ RPS (< 10ms SLA); OC-SVM does not.** iForest scores in $\mathcal{O}(T \log \psi)$ comparisons, whereas OC-SVM requires $\mathcal{O}(N^2)$–$\mathcal{O}(N^3)$ QP training and $\mathcal{O}(N_{SV} \cdot D)$ RBF evaluations per request.
+
 > **Prerequisites:** Tree-based algorithms (binary decision trees, recursive splitting), convex optimization (Lagrange multipliers, KKT conditions, quadratic programming), Reproducing Kernel Hilbert Spaces (RKHS), and familiarity with [Module 04: Decision Trees and Ensembles](../../04-decision-trees-and-gradient-boosting/README.md).  
 > **Estimated Reading Time:** 45 minutes  
 > **Target Audience:** Staff Machine Learning Engineers, Fraud & Risk Data Scientists, and Infrastructure Architects building real-time fraud engines, intrusion detection systems, and telemetry anomaly detectors.
 
 > [!TIP]
 > **The Golden Rule of Anomaly Detection:** Real-world anomalies are characterized by two universal axioms: they are **few in number** and **structurally different** in feature space. Do not measure anomaly likelihood by fitting an over-parameterized generative density model over the entire dataset; instead, measure the **topological effort required to isolate** a point from the rest of the distribution.
+
+## Roadmap
+
+Fraud engines, intrusion detection systems, and real-time telemetry monitors must flag rare, adversarial events without drowning in $\mathcal{O}(N^2)$ kernel matrices or failing under sub-10ms API latency SLAs.
+
+After this lecture you will be able to:
+- Derive the Isolation Forest path-length normalization $c(n)$ and anomaly score $s(x, n) = 2^{-\mathbb{E}(h(x))/c(n)}$.
+- Explain why subsampling ($\psi = 256$) eliminates swamping and masking while capping tree depth at $h_{\text{max}} = 8$.
+- Formulate the One-Class SVM primal/dual QP, interpret $\nu$, and explain why OC-SVM requires strict feature scaling.
+- Architect sub-10ms anomaly scoring pipelines by choosing between iForest, Extended Isolation Forest (EIF), and OC-SVM.
+
+> [!key]
+> In high-throughput production anomaly detection, Isolation Forest with $\psi=256$ subsampling delivers scale-invariant, $\mathcal{O}(T \log \psi)$ inference that resists masking—while One-Class SVM should be reserved for smaller ($N \le 50\text{K}$), strictly normalized novelty-detection regimes.
 
 ---
 
@@ -220,6 +243,12 @@ Anomaly Score Threshold Decision Rule:
 ### The Subsampling Advantage: Swamping and Masking
 
 A critical theoretical discovery in Liu et al. (2008) is that **Isolation Forests perform significantly better when trained on small random subsamples ($\psi = 256$) than on the entire dataset ($N = 10^6$)**.
+
+> [!model]
+> Think of Isolation Forest as **guessing a number in a room**: someone standing alone in the corner (an anomaly) can be singled out with just 1 or 2 random yes/no questions ("are you on the far right?"), whereas someone packed inside a crowd (nominal) takes many nested splits to isolate.
+
+> [!pitfall]
+> **Training Isolation Forest on the full $N=10^6$ dataset or deploying One-Class SVM on unscaled high-RPS streams.** Full-data iForest lets coordinated fraud rings mask each other inside dense clusters, while OC-SVM on unscaled features collapses RBF kernels and exceeds latency SLAs via $\mathcal{O}(N_{SV} \cdot D)$ `exp()` evaluations per request.
 
 This counter-intuitive property resolves two classical failures in anomaly detection:
 
@@ -850,6 +879,78 @@ For an SLA of 10ms at 50,000 RPS, **Isolation Forest is architecturally feasible
 - **Inference Path:** Deploy an ensemble of 100 Isolation Trees compiled via `treelite` into a high-performance C++ inference sidecar (Envoy filter or Go worker) running alongside the API gateway, achieving $< 0.1$ms latency overhead.
 - **Offline Batch Path:** Re-fit trees asynchronously every 6 hours using distributed Ray / Spark workers on rolling sliding windows of transaction telemetry.
 
+</details>
+
+---
+
+> [!cheatsheet] Isolation Forest & One-Class SVM — Master Cheat Sheet
+> ### 1. Core Equations & Complexities
+> - **BST Normalization:** $c(n) = 2(\ln(n - 1) + 0.5772156649) - \frac{2(n - 1)}{n}$ ($c(256) \approx 10.24$).
+> - **iForest Score:** $s(x, n) = 2^{-\mathbb{E}(h(x))/c(n)}$ ($s \to 1$: anomaly; $s \approx 0.5$: average; $s \to 0$: inlier).
+> - **OC-SVM Dual:** $\min_\alpha \frac{1}{2}\sum_{i,j}\alpha_i\alpha_j k(x_i,x_j)$ s.t. $0 \le \alpha_i \le \frac{1}{\nu N}$, $\sum_i \alpha_i = 1$.
+>
+> ### 2. Production Anomaly Detection Checklist
+> - [ ] Use $\psi = 256$ subsampling and $h_{\text{max}} = \lceil \log_2 \psi \rceil = 8$ in Isolation Forest to defeat swamping and masking
+> - [ ] Switch to Extended Isolation Forest (EIF) with random oblique hyperplanes $(x - p) \cdot n < 0$ if axis-aligned ghost artifacts appear
+> - [ ] Standardize all features (`StandardScaler`) before fitting OC-SVM, and cap $N \le 50\text{K}$
+> - [ ] Compile iForest ensembles with `treelite` / ONNX for sub-millisecond high-RPS API scoring
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why does subsampling ($\psi = 256$) improve Isolation Forest accuracy compared to training on the full dataset ($N = 10^6$)?**  
+> Full-dataset training suffers from *swamping* (dense clusters overlapping sparse normal points) and *masking* (dense clusters of coordinated anomalies hiding each other, increasing their path length $\mathbb{E}(h(x))$). Subsampling $\psi = 256$ points reduces local noise and breaks up anomaly clusters so rare points are isolated in 1–2 splits near the root, while keeping training $\mathcal{O}(T \psi \log \psi)$ independent of $N$.
+
+> [!interview]
+> **What does the hyperparameter $\nu \in (0, 1]$ control in a One-Class SVM?**  
+> $\nu$ simultaneously acts as an **upper bound** on the fraction of training points allowed to fall outside the margin ($\xi_i > 0$, training outliers) and a **lower bound** on the fraction of training points that become support vectors ($\alpha_i > 0$). Setting $\nu = 0.05$ encodes a prior of at most $5\%$ training outliers.
+
+> [!interview]
+> **You need to score 50,000 API requests/sec with a P99 latency SLA under 10ms. Compare Isolation Forest vs. One-Class SVM.**  
+> Isolation Forest ($T=100$, $\psi=256$, $h_{\text{max}}=8$) requires at most $800$ float comparisons per request ($< 15\ \mu\text{s}$ compiled via `treelite`), easily meeting 50K RPS. One-Class SVM with $N_{SV}=5{,}000$ and $D=30$ requires $150{,}000$ MACs plus $5{,}000$ `exp()` calls per request ($\sim 2.5$–$5\text{ ms}$), making it architecturally infeasible at 50K RPS.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Isolation Forest & OC-SVM Quiz](/practice/quiz/ml-ul-anomaly-isolation-forest-ocsvm/).
+
+<details>
+<summary><strong>1. In Isolation Forest, what does an anomaly score $s(x, n) \to 1.0$, $s(x, n) \approx 0.5$, and $s(x, n) \to 0.0$ indicate?</strong></summary>
+
+$s \to 1.0$ means $\mathbb{E}(h(x)) \to 0$ (definite anomaly isolated near the root); $s \approx 0.5$ means $\mathbb{E}(h(x)) \approx c(n)$ (indeterminate/nominal average); $s \to 0.0$ means $\mathbb{E}(h(x)) \to n - 1$ (deep structural inlier).
+</details>
+
+<details>
+<summary><strong>2. Why does Isolation Forest include the Euler-Mascheroni constant $\gamma \approx 0.5772$ in $c(n)$?</strong></summary>
+
+$c(n) = 2H_{n-1} - \frac{2(n-1)}{n}$ is the average unsuccessful search path length in a Binary Search Tree of $n$ items, where the harmonic number $H_{n-1}$ is approximated by $\ln(n-1) + \gamma$.
+</details>
+
+<details>
+<summary><strong>3. What is the maximum tree depth $h_{\text{max}}$ when $\psi = 256$, and how is path length adjusted if a leaf still has $m > 1$ points?</strong></summary>
+
+$h_{\text{max}} = \lceil \log_2(256) \rceil = 8$, and any unbuilt subtree of size $m > 1$ adds the expected BST remainder $c(m)$, giving $h(x) = e + c(m)$.
+</details>
+
+<details>
+<summary><strong>4. Why does Extended Isolation Forest (EIF) use random oblique hyperplanes $(x - p) \cdot n < 0$ instead of axis-aligned splits?</strong></summary>
+
+Axis-aligned splits create artificial rectangular "ghost" regions of low anomaly score along coordinate axes; oblique hyperplanes with $n \sim \mathcal{N}(0, I)$ eliminate these slicing artifacts.
+</details>
+
+<details>
+<summary><strong>5. Is Isolation Forest sensitive to monotonic feature scaling (e.g., multiplying a column by $1{,}000$ or taking $\log$)?</strong></summary>
+
+No. Because iTrees pick a split value uniformly between $\min$ and $\max$ of a single feature, Isolation Forest is invariant to monotonic scaling—whereas One-Class SVM with an RBF kernel is extremely sensitive and requires standardization.
+</details>
+
+<details>
+<summary><strong>6. What is the training time complexity of Isolation Forest vs. One-Class SVM?</strong></summary>
+
+Isolation Forest trains in $\mathcal{O}(T \cdot \psi \log \psi)$ (independent of $N$), whereas One-Class SVM solves a QP in $\mathcal{O}(N^2 D)$ to $\mathcal{O}(N^3)$.
 </details>
 
 ---

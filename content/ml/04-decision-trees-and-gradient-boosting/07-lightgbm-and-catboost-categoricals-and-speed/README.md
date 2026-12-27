@@ -1,11 +1,33 @@
 # Module 07: LightGBM and CatBoost: Histogram Splits and Ordered Categoricals
 
-> **Prerequisites:** [Module 05: Gradient Boosted Decision Trees (GBDT) Internals](../05-gradient-boosted-decision-trees-gbdt-math/README.md), [Module 06: XGBoost: Regularized Trees, Second-Order Splits, and Sparsity](../06-xgboost-regularized-trees-and-sparsity/README.md), and [Track 04 Overview](../README.md).  
+<!-- hero: hld -->
+**Track 04: Decision Trees & Gradient Boosting · Lesson 8 of 11** · Prerequisites: [Module 05](../05-gradient-boosted-decision-trees-gbdt-math/README.md), [Module 06](../06-xgboost-regularized-trees-and-sparsity/README.md), and [Track 04 Overview](../README.md)
+
+> [!sixty]
+> 1. **LightGBM replaces $O(N \log N)$ sorting with 8-bit histograms.** Binning continuous features into $K \le 256$ `uint8` buckets cuts memory $4\times$ and reduces split finding to $O(K \cdot D)$.
+> 2. **Histogram Subtraction halves child scan work.** Computing $H_{\text{Right}} = H_{\text{Parent}} - H_{\text{Left}}$ lets LightGBM scan only the smaller child and obtain the larger child in $O(K)$ vector subtraction.
+> 3. **GOSS keeps large-gradient rows and reweights small-gradient rows.** Retaining top-$a$ gradients and sampling $b$ of the rest with multiplier $\frac{1-a}{b}$ preserves an unbiased gradient estimate at a fraction of the row scan cost.
+> 4. **Leaf-wise growth needs a `max_depth` guardrail.** Best-first splitting reaches lower training loss faster than level-wise growth, but unbounded `max_depth = -1` with large `num_leaves` grows deep latency-spiking spires.
+> 5. **CatBoost eliminates target leakage and branch misprediction.** Ordered Target Statistics encode categoricals using only prior rows in a random permutation, while Symmetric Oblivious Trees test the same split across an entire level for branch-free SIMD inference.
+
 > **Estimated Reading Time:** 40 minutes  
 > **Target Audience:** Principal & Staff ML Engineers, Tabular ML System Architects, and Performance Infrastructure Engineers deploying billion-row training and sub-millisecond inference pipelines.
 
 > [!TIP]
 > **The Golden Rule of Modern Boosting Engines:** When tabular datasets scale to hundreds of millions of rows and thousands of high-cardinality features, sorting continuous values ($O(N \log N)$) and naive one-hot encoding destroy CPU cache locality and memory bandwidth. **LightGBM optimizes throughput and memory** by discretizing continuous features into 256 discrete bins with Histogram Subtraction, GOSS, and Leaf-wise growth; **CatBoost eliminates target leakage and prediction shift** through Ordered Target Statistics and evaluates branch-free Symmetric Oblivious Decision Trees via bitwise CPU register operations.
+
+## Roadmap
+
+At hundred-million-row scale, exact split sorting hits a memory wall and naive target encoding leaks labels into training. LightGBM and CatBoost solve these hardware and statistical bottlenecks through fundamentally different tree architectures.
+
+After this lecture you will be able to:
+- Explain LightGBM's 8-bit histogram binning, Histogram Subtraction trick, GOSS, and Exclusive Feature Bundling (EFB).
+- Control LightGBM's leaf-wise growth (`num_leaves` vs. `max_depth`) to prevent deep asymmetric spires and p99 latency spikes.
+- Derive CatBoost's Ordered Target Statistics (OTS) and explain how permutation ordering eliminates prediction shift.
+- Contrast Symmetric Oblivious Trees with standard asymmetric trees for cache-friendly, branch-free inference.
+
+> [!key]
+> LightGBM wins on raw training throughput via 8-bit histograms, subtraction, and GOSS; CatBoost wins on high-cardinality categoricals and sub-millisecond inference via Ordered Target Statistics and symmetric oblivious trees.
 
 ---
 
@@ -67,6 +89,9 @@ The infrastructure team:
 ---
 
 ## 1. Architectural Mental Model: LightGBM Speed Innovations
+
+> [!model]
+> Think of LightGBM vs. CatBoost like **two specialized assembly lines**: LightGBM quantizes every measurement onto a 256-slot pegboard (`uint8` histograms) and subtracts the small bin from the parent so it never scans the large side twice, whereas CatBoost deals cards in a strict sequential order (Ordered Target Statistics) so no card peeks at its own label and stamps every tree level with a uniform bitmask (Oblivious Trees) for branch-free CPU execution.
 
 ### 1.1 Histogram-Based Split Finding & The Subtraction Trick
 
@@ -569,6 +594,9 @@ if __name__ == "__main__":
 
 ## 5. Common Pitfalls, Failure Modes & Antipatterns
 
+> [!pitfall]
+> **Setting high `num_leaves` (e.g., 256) with `max_depth = -1` in LightGBM, or using naive in-fold target encoding.** Unbounded leaf-wise growth creates deep, skinny spires that overfit rare slices and blow past p99 latency SLAs, while greedy target encoding leaks target labels into training features and causes severe prediction shift at inference time.
+
 ### 5.1 Unconstrained Leaf-Wise Growth in LightGBM
 Leaving `max_depth = -1` while increasing `num_leaves` beyond 128 on datasets with fewer than 100,000 samples. Leaf-wise growth aggressively splits the single node with highest gain, creating deep asymmetric spires ($> 30$ depth) that isolate outliers.
 - **Rule of Thumb:** Constrain tree structure: set `num_leaves <= 2^(max_depth) - 1` (e.g., `max_depth = 6` with `num_leaves = 45`), paired with `min_data_in_leaf >= 20`.
@@ -713,3 +741,82 @@ An Oblivious Tree of depth $D$ uses the exact same split condition $(x_{f_d} > \
 3. **GOSS Preserves Unbiased Gradients:** Retaining top-gradient samples while randomly sampling and reweighting small gradients by $\frac{1-a}{b}$ provides proven unbiased gradient estimation with massive compute reduction.
 4. **CatBoost Eliminates Prediction Shift:** Ordered Target Statistics (OTS) compute categorical encodings strictly using prior instances along random permutations, mathematically eliminating target leakage.
 5. **Branch-Free Oblivious Trees:** Symmetric trees evaluate splits via bitmask CPU register operations, eliminating branch mispredictions and achieving sub-microsecond inference latency.
+
+---
+
+> [!cheatsheet] LightGBM & CatBoost — Master Cheat Sheet
+> ### 1. LightGBM Throughput Stack
+> - **Histogram Binning (`uint8`):** $K \le 256$ bins; $4\times$ less RAM than `float32`, $O(K \cdot D)$ split scan.
+> - **Histogram Subtraction:** $H_{\text{Large}} = H_{\text{Parent}} - H_{\text{Small}}$ in $O(K)$ operations.
+> - **GOSS & EFB:** Keep top-$a$ gradients + reweight $b$ small gradients by $\frac{1-a}{b}$; bundle mutually exclusive sparse features.
+>
+> ### 2. CatBoost Accuracy & Inference Stack
+> - **Ordered Target Statistics (OTS):** $\hat{x}_k = \frac{\sum_{j < k, x_j = x_k} y_j + a \cdot p}{\text{count}_{j < k} + a}$ along random permutations (zero target leakage).
+> - **Oblivious Trees:** Every node at depth $d$ shares the exact same `(feature, threshold)` — $2^D$ leaf table lookup via $D$-bit index, zero branch misprediction.
+>
+> ### 3. Production Selection Checklist
+> - [ ] Pair `num_leaves < 2^{\text{max\_depth}}` with explicit `max_depth` in LightGBM to prevent deep spires
+> - [ ] Prefer CatBoost when datasets have heavy high-cardinality categoricals or ultra-tight p99 inference SLAs
+> - [ ] Prefer LightGBM when training speed and RAM on $>10\text{M}$-row numerical matrices is the bottleneck
+
+---
+
+## Interview questions
+
+> [!interview]
+> **How does LightGBM's Histogram Subtraction Trick cut split-finding compute in half?**  
+> After splitting a parent node into a smaller child and a larger child, LightGBM builds the gradient/hessian histogram only for the smaller child ($n_{\text{small}}$ rows). Because histogram bin sums are linear, it obtains the larger child's histogram via $H_{\text{Large}} = H_{\text{Parent}} - H_{\text{Small}}$ in $O(K)$ vector operations ($K \le 256$), avoiding scanning the larger child completely.
+
+> [!interview]
+> **What is "prediction shift" in greedy target encoding, and how does CatBoost's Ordered Target Statistics (OTS) eliminate it?**  
+> Greedy target encoding computes a category's mean target using all training rows—including row $i$'s own label $y_i$—causing a distribution shift between training features (correlated with $y_i$) and test features (computed without $y_i$). CatBoost assigns a random permutation and encodes row $k$ using strictly prior rows ($j < k$) with Bayesian prior smoothing $a \cdot p$, eliminating label leakage.
+
+> [!interview]
+> **Why do CatBoost's Symmetric Oblivious Trees achieve faster, more predictable p99 inference latency than deep LightGBM trees?**  
+> An oblivious tree of depth $D$ uses the exact same `(feature, threshold)` split across every node at level $d$. Evaluating $D$ independent comparisons produces a $D$-bit integer index into a contiguous $2^D$ leaf array—eliminating pointer chasing and CPU branch mispredictions—whereas LightGBM's leaf-wise growth can create unbalanced 30-level pointer paths.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question LightGBM & CatBoost Quiz](/practice/quiz/ml-dt-lightgbm-and-catboost/).
+
+<details>
+<summary><strong>1. How much memory does LightGBM's 8-bit (`uint8`) histogram binning save for raw feature storage compared to 32-bit floats?</strong></summary>
+
+$4\times$ memory reduction ($1$ byte per value vs. $4$ bytes for `float32`), while keeping split-finding complexity at $O(K \cdot D)$ with $K \le 256$.
+</details>
+
+<details>
+<summary><strong>2. In LightGBM's GOSS, why are the randomly sampled small-gradient rows multiplied by $\frac{1 - a}{b}$?</strong></summary>
+
+To keep the estimated gradient sum unbiased despite downsampling the small-gradient population from $(1 - a)$ down to $b$.
+</details>
+
+<details>
+<summary><strong>3. What happens when you set `num_leaves = 256` and leave `max_depth = -1` in LightGBM?</strong></summary>
+
+Leaf-wise growth can chase high-gain outlier pockets into deep, lopsided trees (depth 25–40+), causing overfitting and p99 inference latency spikes. Always constrain `max_depth` and keep `num_leaves < 2^max_depth`.
+</details>
+
+<details>
+<summary><strong>4. How does Exclusive Feature Bundling (EFB) compress sparse one-hot matrices?</strong></summary>
+
+Mutually exclusive features (features that rarely take non-zero values simultaneously) are packed into a single dense feature with shifted bin offsets, reducing effective feature count $D$.
+</details>
+
+<details>
+<summary><strong>5. In CatBoost's Ordered Target Statistics, which rows are allowed when computing the encoding for row $k$?</strong></summary>
+
+Only rows appearing strictly before $k$ in the random permutation ($j < k$), smoothed toward the global prior $p$ with prior weight $a$.
+</details>
+
+<details>
+<summary><strong>6. Why are Symmetric Oblivious Trees called "oblivious"?</strong></summary>
+
+Every node at a given depth $d$ tests the exact same feature and threshold regardless of which path led to it, allowing all $D$ comparisons to be evaluated independently and indexed as a $D$-bit lookup.
+</details>
+
+---
+
+[$\leftarrow$ Previous Module](../06-xgboost-regularized-trees-and-sparsity/README.md) | [Track Overview](../README.md) | [Next Module $\rightarrow$](../08-hyperparameter-tuning-grid-random-and-optuna/README.md)

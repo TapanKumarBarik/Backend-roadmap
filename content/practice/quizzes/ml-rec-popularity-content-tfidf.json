@@ -1,0 +1,213 @@
+{
+  "title": "Popularity baselines, content-based filtering, and TF-IDF recommenders",
+  "topic": "ml",
+  "difficulty": "beginner",
+  "module": "ml/08-recommender-systems-and-ranking/01-popularity-content-based-and-tf-idf-recommenders/README.md",
+  "description": "Time-decayed popularity kernels (Hacker News, Reddit, O(1) exponential decay), TF-IDF vs. Okapi BM25, vector similarity metrics, and breaking content filter bubbles.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What failure mode occurs when a popularity baseline ranks items strictly by raw cumulative interaction counts C_i?",
+      "options": [
+        { "id": "a", "text": "Stale-catalog lock-in: older items accumulate clicks over years and permanently suppress newly released high-velocity items" },
+        { "id": "b", "text": "New items always rank at position 1" },
+        { "id": "c", "text": "Cosine similarity becomes undefined" },
+        { "id": "d", "text": "It requires GPU training every hour" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without time decay, historical items retain massive cumulative counts that newly published items cannot overcome."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the Hacker News ranking formula S_HN(i, t) = (U_i - 1) / (t - t_0 + 2)^gamma, why is the constant 2 added to the denominator?",
+      "options": [
+        { "id": "a", "text": "To double the upvote weight of the author" },
+        { "id": "b", "text": "To prevent division by zero or exploding denominators when item age (t - t_0) is zero or near zero" },
+        { "id": "c", "text": "To convert hours into seconds" },
+        { "id": "d", "text": "To enforce a 2-hour minimum display lock" }
+      ],
+      "answer": ["b"],
+      "explanation": "Adding +2 ensures the denominator is strictly positive and bounded even at submission time t = t_0."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In the Reddit ranking formula, what does the term log10(max(1, |U_i - D_i|)) capture?",
+      "options": [
+        { "id": "a", "text": "Linear scaling of votes over time" },
+        { "id": "b", "text": "Diminishing returns on vote volume: the first 10 net votes have the same score impact as the next 100 or 1,000" },
+        { "id": "c", "text": "Inverse document frequency of comment text" },
+        { "id": "d", "text": "Intra-list diversity across subreddits" }
+      ],
+      "answer": ["b"],
+      "explanation": "Base-10 logarithm compresses vote magnitude so early velocity matters as much as massive later vote totals."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How do production systems maintain exponentially time-decayed popularity scores across 10 million items in O(1) per event without O(N) batch decay jobs?",
+      "options": [
+        { "id": "a", "text": "Recompute all 10 million scores in Spark every 5 minutes" },
+        { "id": "b", "text": "Factor out e^{-lambda * t} and increment an epoch-referenced sum A_i <- A_i + e^{lambda * (t_event - t_epoch)} in a Redis ZSET" },
+        { "id": "c", "text": "Store only the last 24 hours of raw logs in memory" },
+        { "id": "d", "text": "Use linear popularity without decay" }
+      ],
+      "answer": ["b"],
+      "explanation": "Because e^{-lambda * t} is a uniform positive scalar across all items at query time t, relative rankings of A_i in a Redis ZSET remain exact with O(1) event updates."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What are the two main flaws of classical TF-IDF compared to Okapi BM25?",
+      "options": [
+        { "id": "a", "text": "TF-IDF cannot handle English text and requires GPUs" },
+        { "id": "b", "text": "TF-IDF scales linearly with term frequency (no saturation) and inadequately normalizes long, verbose documents" },
+        { "id": "c", "text": "TF-IDF ignores rare words and only uses stopwords" },
+        { "id": "d", "text": "TF-IDF always produces negative similarity scores" }
+      ],
+      "answer": ["b"],
+      "explanation": "In TF-IDF, repeating a keyword 40 times roughly doubles the score over 20 times, and long documents accumulate inflated weights."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In Okapi BM25, as raw term frequency f_{t, d} approaches infinity, what upper bound does the term-frequency component approach?",
+      "options": [
+        { "id": "a", "text": "Infinity" },
+        { "id": "b", "text": "k_1 + 1" },
+        { "id": "c", "text": "b / avgdl" },
+        { "id": "d", "text": "0" }
+      ],
+      "answer": ["b"],
+      "explanation": "In f*(k1 + 1) / (f + k1 * (...)), as f -> infinity the ratio approaches k1 + 1, enforcing term-frequency saturation."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What does setting b = 0.75 in Okapi BM25 control?",
+      "options": [
+        { "id": "a", "text": "Document length penalization relative to average catalog document length avgdl" },
+        { "id": "b", "text": "The exponential time-decay half-life" },
+        { "id": "c", "text": "The number of K-Means user centroids" },
+        { "id": "d", "text": "The minimum co-occurrence count" }
+      ],
+      "answer": ["a"],
+      "explanation": "b in [0, 1] scales length normalization: b = 1.0 fully normalizes by |d| / avgdl, b = 0 disables length normalization, and b = 0.75 is the standard balanced setting."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "L2-normalizing BM25 or TF-IDF item vectors onto the unit hypersphere makes their dot product mathematically equivalent to Cosine Similarity.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "When ||u||_2 = 1 and ||x_i||_2 = 1, cos(u, x_i) = (u . x_i) / (||u||_2 ||x_i||_2) = u . x_i."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What happens to Intra-List Diversity (ILD) in a pure content-based recommender as candidates are greedily chosen with cos(u, x_j) >= 1 - epsilon and epsilon -> 0?",
+      "options": [
+        { "id": "a", "text": "ILD approaches 1.0 (maximum diversity)" },
+        { "id": "b", "text": "ILD collapses to 0, mathematically guaranteeing a filter bubble" },
+        { "id": "c", "text": "ILD equals the Gini coefficient" },
+        { "id": "d", "text": "ILD becomes independent of item vectors" }
+      ],
+      "answer": ["b"],
+      "explanation": "By the spherical triangle inequality, pairwise angles between selected items are bounded by 2 * arccos(1 - epsilon) -> 0, driving ILD -> 0."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why does representing a user by a single weighted centroid u fail when the user has two distinct interests (e.g., 50% Rust programming, 50% sourdough baking)?",
+      "options": [
+        { "id": "a", "text": "Averaging orthogonal topic vectors places the centroid in an empty intermediate space representing neither topic well" },
+        { "id": "b", "text": "A single centroid cannot be L2-normalized" },
+        { "id": "c", "text": "Cosine similarity requires at least 1,000 items in history" },
+        { "id": "d", "text": "BM25 does not support multiple tags per item" }
+      ],
+      "answer": ["a"],
+      "explanation": "Multi-centroid clustering (K-Means or GMM) preserves separate persistent vectors per interest cluster instead of blurring them together."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which lexical limitation causes a TF-IDF recommender to suggest organic apple orchard guides to someone searching for 'apple computer repairs'?",
+      "options": [
+        { "id": "a", "text": "Over-regularization" },
+        { "id": "b", "text": "Polysemy (identical surface word with multiple distinct meanings)" },
+        { "id": "c", "text": "Position bias" },
+        { "id": "d", "text": "Cold-user exploration" }
+      ],
+      "answer": ["b"],
+      "explanation": "Bag-of-words/TF-IDF cannot resolve polysemy ('apple' tech vs. fruit) or synonymy ('physician' vs. 'doctor'); dense semantic bi-encoders (e.g., Sentence-BERT) resolve both."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How does a content-based system prevent keyword-stuffed spam articles from outranking high-quality journalism on the same topic?",
+      "options": [
+        { "id": "a", "text": "Increase TF-IDF weight on repeated words" },
+        { "id": "b", "text": "Blend content similarity with an orthogonal global item quality prior Q(i) (completion rate, return rate, creator reputation)" },
+        { "id": "c", "text": "Remove IDF from the calculation" },
+        { "id": "d", "text": "Set diversity_threshold to 1.0" }
+      ],
+      "answer": ["b"],
+      "explanation": "Content similarity alone is quality-blind; blending Sim_cos(u, x_i)^alpha * Q(i)^(1 - alpha) incorporates intrinsic quality."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In the streaming video post-mortem, what combination of flaws caused a 14.2% drop in 30-day retention after a short-term +6.4% CTR gain?",
+      "options": [
+        { "id": "a", "text": "An aggressive 24h half-life centroid, missing intra-list diversity caps, and optimizing short-term CTR over 14-day stream time" },
+        { "id": "b", "text": "Using Matrix Factorization with too many latent factors" },
+        { "id": "c", "text": "Disabling HTTPS on the recommendation endpoint" },
+        { "id": "d", "text": "Too much category diversity in every carousel" }
+      ],
+      "answer": ["a"],
+      "explanation": "Watching two Nordic noir episodes overwrote 85% of the user's profile and filled entire carousels with one micro-genre, driving long-term churn."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Under which operational regime does content-based filtering systematically outperform collaborative filtering?",
+      "options": [
+        { "id": "a", "text": "Extreme item cold start (e.g., breaking news or new SKUs with zero interaction logs)" },
+        { "id": "b", "text": "Dense interaction matrices where every item has 100,000 ratings" },
+        { "id": "c", "text": "When items have zero metadata, text, or attributes" },
+        { "id": "d", "text": "When explainability is prohibited" }
+      ],
+      "answer": ["a"],
+      "explanation": "Content-based filtering scores new items immediately upon metadata ingestion, handles extreme sparsity, avoids popularity bias on niche items, and provides auditable explanations."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "In ContentRecommenderEngine, when a user has an empty interaction history (cold-start user), the engine falls back to time-decayed popularity scoring.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "When _compute_user_profile returns None for an empty history, recommend() invokes _popular_fallback using power-law time-decayed popularity."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "How does Jaccard set similarity J(A_i, A_j) differ from Cosine similarity?",
+      "options": [
+        { "id": "a", "text": "Jaccard operates over binary keyword sets |A_i intersect A_j| / |A_i union A_j|, whereas Cosine operates over weighted continuous vectors" },
+        { "id": "b", "text": "Jaccard requires mean-centering by user average rating" },
+        { "id": "c", "text": "Jaccard is always negative" },
+        { "id": "d", "text": "Jaccard can only be computed on dense neural embeddings" }
+      ],
+      "answer": ["a"],
+      "explanation": "Jaccard measures set overlap over unweighted binary sets, while Cosine measures the angle between weighted vectors (e.g., BM25 or TF-IDF)."
+    }
+  ]
+}

@@ -1,0 +1,213 @@
+{
+  "title": "Missing values, imputation, and missingness signals",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/05-feature-engineering-and-feature-stores/00-missing-values-imputation-and-missingness-signals/README.md",
+  "description": "Rubin's MCAR/MAR/MNAR taxonomy, Little's test, MissingIndicator signals, NaN-Euclidean KNN, MICE, and tree-native sparsity-aware split routing.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Under Donald Rubin's missing data taxonomy, what defines a Missing Completely at Random (MCAR) mechanism?",
+      "options": [
+        { "id": "a", "text": "Missingness is independent of both observed and unobserved data: P(M | X_obs, X_mis) = P(M)" },
+        { "id": "b", "text": "Missingness depends systematically on observed covariates but not on the missing value itself" },
+        { "id": "c", "text": "Missingness depends directly on the unobserved latent value itself" },
+        { "id": "d", "text": "Missingness occurs only in categorical features" }
+      ],
+      "answer": ["a"],
+      "explanation": "MCAR means the probability of missingness is unrelated to any observed or unobserved variable (e.g., a lab vial accidentally dropped). Complete-case analysis remains unbiased under MCAR, though sample size decreases."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "A high-risk loan applicant deliberately skips an optional bank-linking step that exposes their debt-to-income ratio. Which missingness regime is this?",
+      "options": [
+        { "id": "a", "text": "Missing Completely at Random (MCAR)" },
+        { "id": "b", "text": "Missing at Random (MAR)" },
+        { "id": "c", "text": "Missing Not at Random (MNAR)" },
+        { "id": "d", "text": "Ignorable listwise missingness" }
+      ],
+      "answer": ["c"],
+      "explanation": "When the probability of non-disclosure depends on the unobserved value itself (high debt), the mechanism is MNAR and non-ignorable. Standard mean or MICE imputation without a missingness indicator will be biased."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What statistical test evaluates the multivariate null hypothesis that a dataset is Missing Completely at Random (MCAR)?",
+      "options": [
+        { "id": "a", "text": "Shapiro-Wilk normality test" },
+        { "id": "b", "text": "Little's MCAR chi-squared test" },
+        { "id": "c", "text": "Durbin-Watson autocorrelation test" },
+        { "id": "d", "text": "Dickey-Fuller stationarity test" }
+      ],
+      "answer": ["b"],
+      "explanation": "Little's MCAR test compares observed variable means across missing-data patterns against global estimates using a chi-squared statistic; p < 0.05 refutes MCAR."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How does univariate mean imputation affect the sample variance and Pearson correlation of a feature?",
+      "options": [
+        { "id": "a", "text": "It preserves both variance and correlation exactly" },
+        { "id": "b", "text": "It inflates variance and exaggerates correlations" },
+        { "id": "c", "text": "It shrinks sample variance by |O|/N and attenuates Pearson correlation toward zero" },
+        { "id": "d", "text": "It only changes the median while leaving variance untouched" }
+      ],
+      "answer": ["c"],
+      "explanation": "Replacing missing entries with a constant mean adds zero-deviation points, shrinking variance by |O|/N and attenuating correlation by sqrt(|O|/N)."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why should you pair imputation with a binary MissingIndicator flag (M = I(X is NaN)) in linear or neural models?",
+      "options": [
+        { "id": "a", "text": "It reduces the dimensionality of the feature matrix" },
+        { "id": "b", "text": "It isolates the baseline target shift associated with absence, preventing omitted variable bias on the imputed feature's slope" },
+        { "id": "c", "text": "It guarantees that KNN imputation runs in O(1) time" },
+        { "id": "d", "text": "It automatically converts MNAR data into MCAR data" }
+      ],
+      "answer": ["b"],
+      "explanation": "Adding M allows the model to learn a separate intercept shift for missing observations (d y / d M = beta_2) instead of forcing beta_1 to absorb the confounding effect of missingness."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "Replacing missing continuous values with a sentinel like -999 is safe for Logistic Regression and Neural Networks as long as -999 does not appear in real data.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Linear and neural models treat -999 as a real coordinate on the number line, producing huge artificial gradients and distorting weights. Sentinel values are only safe for tree-based splits."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How does KNNImputer measure distance between two records u and v when both contain missing values?",
+      "options": [
+        { "id": "a", "text": "It drops both records from the training set" },
+        { "id": "b", "text": "It uses NaN-Euclidean distance computed over commonly observed features and scaled by sqrt(p / p_common)" },
+        { "id": "c", "text": "It substitutes zeros for all NaNs before computing L1 distance" },
+        { "id": "d", "text": "It hashes the missing pattern into a cosine similarity vector" }
+      ],
+      "answer": ["b"],
+      "explanation": "NaN-Euclidean distance sums squared differences over coordinates observed in both vectors and scales by sqrt(p / p_common), returning infinity if no coordinates overlap."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why is KNNImputer generally unsuitable inside a sub-10ms online inference API?",
+      "options": [
+        { "id": "a", "text": "It cannot impute floating-point columns" },
+        { "id": "b", "text": "It stores the entire training reference matrix and scans O(N_ref * D) distances per incoming request" },
+        { "id": "c", "text": "It only works under MCAR assumptions" },
+        { "id": "d", "text": "It requires GPU acceleration for every single row" }
+      ],
+      "answer": ["b"],
+      "explanation": "Scanning hundreds of thousands of reference rows per request saturates CPU and spikes tail latency into timeouts under concurrent load."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How does MICE (Multivariate Imputation by Chained Equations / IterativeImputer) estimate missing values?",
+      "options": [
+        { "id": "a", "text": "It fits a single global k-means clustering model once" },
+        { "id": "b", "text": "It iteratively models each feature conditionally on all other features via round-robin regressions until convergence" },
+        { "id": "c", "text": "It replaces all missing values with the mode of the target variable" },
+        { "id": "d", "text": "It deletes any column with more than 5% missingness" }
+      ],
+      "answer": ["b"],
+      "explanation": "MICE operates under Fully Conditional Specification (FCS), cycling through each column j to fit f_j(X_-j) on observed rows and update missing cells until the Frobenius norm change falls below epsilon."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How do XGBoost and LightGBM natively handle missing values during tree training?",
+      "options": [
+        { "id": "a", "text": "They impute every NaN with the node mean before splitting" },
+        { "id": "b", "text": "They evaluate routing all missing instances to the left child vs. right child and record the higher-gain default direction" },
+        { "id": "c", "text": "They throw a ValueError unless SimpleImputer is run first" },
+        { "id": "d", "text": "They randomly assign missing rows 50/50 at each node" }
+      ],
+      "answer": ["b"],
+      "explanation": "Sparsity-aware split finding scans non-missing values once and tests placing G_M, H_M into the left or right child, saving the optimal default direction in the tree node."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is a documented failure mode of tree-native sparsity routing compared to explicit imputation?",
+      "options": [
+        { "id": "a", "text": "It forces all missing instances at a node into a single default branch, even if they are heterogeneous, and can misroute sudden sensor-outage nulls in production" },
+        { "id": "b", "text": "It cannot run in O(non-missing) time" },
+        { "id": "c", "text": "It requires all features to be standardized first" },
+        { "id": "d", "text": "It deletes missing rows during inference" }
+      ],
+      "answer": ["a"],
+      "explanation": "A node's single default direction cannot split heterogeneous missing subgroups at that depth, and if an upstream outage turns MCAR nulls into mass nulls, they all route down the learned default branch."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Running imputer.fit_transform(df) on the full dataset before train_test_split is harmless as long as you use median rather than mean imputation.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Any global pre-split fitting leaks test/validation distributional statistics into the training set. Imputers must be fitted strictly on training folds inside a Pipeline."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which imputation strategy has the lowest online serving latency (O(1)) while remaining safe for linear and neural models on heavy-tailed continuous features?",
+      "options": [
+        { "id": "a", "text": "KNNImputer with K=10" },
+        { "id": "b", "text": "Median imputation paired with a binary MissingIndicator" },
+        { "id": "c", "text": "Random-forest MICE executed per HTTP request" },
+        { "id": "d", "text": "Sentinel substitution with -9999" }
+      ],
+      "answer": ["b"],
+      "explanation": "Precomputed column medians resist outliers and execute in O(1) lookup time, while MissingIndicator preserves the missingness signal without distorting linear/neural gradients."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How can you empirically test whether a feature's missingness is MAR rather than MCAR using observed covariates?",
+      "options": [
+        { "id": "a", "text": "Train a logistic regression predicting the binary indicator M from observed features X_-j and run a Likelihood Ratio Test" },
+        { "id": "b", "text": "Check if the feature's mean equals its median" },
+        { "id": "c", "text": "Compare training accuracy before and after dropping the target column" },
+        { "id": "d", "text": "Sort the dataframe by primary key and inspect the first 10 rows" }
+      ],
+      "answer": ["a"],
+      "explanation": "If observed covariates significantly predict M (p < 0.05), missingness is systematically related to observed data, refuting MCAR in favor of MAR (or MNAR)."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In a regulated credit underwriting model with 34% missingness on liquid_assets (suspected MNAR), how do you keep the model auditable for adverse action notices?",
+      "options": [
+        { "id": "a", "text": "Drop the feature completely" },
+        { "id": "b", "text": "Decompose into an imputed value plus an explicit liquid_assets_is_missing flag, enforce monotonic constraints, and attribute impact with TreeSHAP" },
+        { "id": "c", "text": "Impute with -1 and hide the feature from SHAP" },
+        { "id": "d", "text": "Use unsupervised k-means to overwrite all applicant features" }
+      ],
+      "answer": ["b"],
+      "explanation": "Separating the imputed value from the explicit missing flag allows TreeSHAP to attribute adverse action reasons cleanly to 'Failure to verify liquid assets'."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "If an online pipeline requires multivariate MICE-like reconstruction under a strict <1ms latency budget across 120 features, what is a practical production workaround?",
+      "options": [
+        { "id": "a", "text": "Distill MICE predictions for the few strongly correlated features into a vectorized linear Ridge or shallow MLP surrogate, falling back to medians for orthogonal features" },
+        { "id": "b", "text": "Run 20 iterations of Random Forest MICE synchronously in Python on each request" },
+        { "id": "c", "text": "Disable imputation and pass NaNs directly into StandardScaler" },
+        { "id": "d", "text": "Switch to complete-case deletion at inference time" }
+      ],
+      "answer": ["a"],
+      "explanation": "A vectorized linear matrix multiply W * X_obs + b runs in sub-millisecond time via BLAS/SIMD while capturing multivariate correlations for the subset of coupled features."
+    }
+  ]
+}

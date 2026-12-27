@@ -1,0 +1,211 @@
+{
+  "title": "Boosting Intuition: From AdaBoost to Residual Fitting",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/04-decision-trees-and-gradient-boosting/04-boosting-intuition-adaboost-to-residual-fitting/README.md",
+  "description": "PAC weak-to-strong learnability, Forward Stagewise Additive Modeling, AdaBoost exponential loss derivation, margin maximization, outlier sensitivity, and residual fitting.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How does Boosting differ fundamentally from Bagging in the bias-variance trade-off?",
+      "options": [
+        { "id": "a", "text": "Bagging reduces variance via parallel averaging of deep trees; Boosting reduces bias via sequential error correction of weak learners" },
+        { "id": "b", "text": "Bagging reduces bias; Boosting reduces only variance" },
+        { "id": "c", "text": "Both train trees sequentially on residuals" },
+        { "id": "d", "text": "Boosting requires trees to be grown to depth 30+" }
+      ],
+      "answer": ["a"],
+      "explanation": "Boosting chains shallow weak learners sequentially so each learner corrects the bias/residuals left by the prior ensemble."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which loss function does AdaBoost.M1 minimize under Forward Stagewise Additive Modeling (FSAM)?",
+      "options": [
+        { "id": "a", "text": "Mean Squared Error: (y - F(x))^2" },
+        { "id": "b", "text": "Exponential Loss: exp(-y * F(x))" },
+        { "id": "c", "text": "Hinge Loss: max(0, 1 - y * F(x))" },
+        { "id": "d", "text": "Huber Loss" }
+      ],
+      "answer": ["b"],
+      "explanation": "Friedman, Hastie, and Tibshirani (2000) proved AdaBoost.M1 is exact coordinate descent on exponential loss L(y, F) = exp(-y F)."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In AdaBoost.M1, what is the optimal voting weight alpha_t for a weak learner with weighted error epsilon_t < 0.5?",
+      "options": [
+        { "id": "a", "text": "alpha_t = 0.5 * ln((1 - epsilon_t) / epsilon_t)" },
+        { "id": "b", "text": "alpha_t = epsilon_t / (1 - epsilon_t)" },
+        { "id": "c", "text": "alpha_t = 1 - 2 * epsilon_t" },
+        { "id": "d", "text": "alpha_t = exp(-epsilon_t)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Setting the derivative of the stagewise exponential loss with respect to alpha_t to zero yields alpha_t = 0.5 * ln((1 - epsilon_t) / epsilon_t)."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why does AdaBoost destabilize on datasets containing mislabeled transactions or extreme label noise?",
+      "options": [
+        { "id": "a", "text": "Exponential loss multiplies misclassified sample weights by exp(+alpha_t) every round, concentrating massive weight on permanently corrupted labels" },
+        { "id": "b", "text": "AdaBoost drops all samples with weight > 1" },
+        { "id": "c", "text": "AdaBoost cannot handle binary labels {-1, +1}" },
+        { "id": "d", "text": "Exponential loss ignores misclassified points" }
+      ],
+      "answer": ["a"],
+      "explanation": "Unlike Log-Loss (which grows linearly for large negative margins), exponential loss grows exponentially, forcing late stumps to overfit label noise."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "AdaBoost's test error can continue to decrease even after its training error reaches 0%.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Even after training error hits 0% (margin y*F(x) > 0), continued boosting widens the classification margins on training points, improving generalization."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "If every weak learner in AdaBoost maintains an edge gamma_t = 0.5 - epsilon_t > 0, how is the training error bounded after T rounds?",
+      "options": [
+        { "id": "a", "text": "1 / sqrt(T)" },
+        { "id": "b", "text": "exp(-2 * sum(gamma_t^2))" },
+        { "id": "c", "text": "1 - sum(gamma_t)" },
+        { "id": "d", "text": "gamma_t / T" }
+      ],
+      "answer": ["b"],
+      "explanation": "Freund and Schapire proved the training error is bounded by prod(Z_t) <= exp(-2 * sum(gamma_t^2)), decaying exponentially with T."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the population minimizer f*(x) of the expected Exponential Loss E[exp(-y f(x)) | x]?",
+      "options": [
+        { "id": "a", "text": "P(y = +1 | x)" },
+        { "id": "b", "text": "0.5 * ln(P(y = +1 | x) / P(y = -1 | x)) (half the log-odds)" },
+        { "id": "c", "text": "2 * P(y = +1 | x) - 1" },
+        { "id": "d", "text": "ln(P(y = +1 | x))" }
+      ],
+      "answer": ["b"],
+      "explanation": "Differentiating P(y=1|x)*exp(-f) + P(y=-1|x)*exp(f) with respect to f and setting to 0 yields f*(x) = 0.5 * ln(P(y=1|x) / P(y=-1|x))."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In Schapire's (1990) PAC learning equivalence theorem, what is required for a weak learner to be boostable into an arbitrarily strong learner?",
+      "options": [
+        { "id": "a", "text": "The weak learner must achieve at least 95% accuracy on its own" },
+        { "id": "b", "text": "The weak learner only needs a fixed edge gamma > 0 better than random guessing (error <= 0.5 - gamma) on any distribution" },
+        { "id": "c", "text": "The weak learner must be a deep neural network" },
+        { "id": "d", "text": "The dataset must be linearly separable" }
+      ],
+      "answer": ["b"],
+      "explanation": "Weak and strong PAC learnability are equivalent: any learner consistently beating random chance by gamma > 0 can be boosted."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Under squared error loss L(y, F) = 0.5 * (y - F)^2, fitting a tree to the residual r_i = y_i - F_{t-1}(x_i) is equivalent to fitting a tree to:",
+      "options": [
+        { "id": "a", "text": "The negative gradient -dL/dF" },
+        { "id": "b", "text": "The second derivative d^2L/dF^2" },
+        { "id": "c", "text": "The Gini impurity of y_i" },
+        { "id": "d", "text": "The exponential weight exp(-y_i F)" }
+      ],
+      "answer": ["a"],
+      "explanation": "For L = 0.5*(y - F)^2, -dL/dF = y - F, which directly bridges residual fitting to Friedman's Gradient Boosting."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What happens in AdaBoost.M1 if a weak learner returns weighted error epsilon_t = 0.5?",
+      "options": [
+        { "id": "a", "text": "alpha_t = 0 and sample weights remain unchanged; boosting stalls unless the learner is inverted or replaced" },
+        { "id": "b", "text": "alpha_t = +infinity" },
+        { "id": "c", "text": "All sample weights become zero" },
+        { "id": "d", "text": "The ensemble error drops by 50%" }
+      ],
+      "answer": ["a"],
+      "explanation": "At epsilon_t = 0.5, ln((1 - 0.5)/0.5) = ln(1) = 0, so the learner contributes nothing."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "If a binary weak learner has weighted error epsilon_t > 0.5 (worse than random guessing), inverting its predictions gives an error of 1 - epsilon_t < 0.5.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Flipping the sign of h_t(x) turns error epsilon_t > 0.5 into 1 - epsilon_t < 0.5 (equivalently, alpha_t becomes negative)."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why are decision stumps (depth-1 trees) commonly used as weak learners in AdaBoost?",
+      "options": [
+        { "id": "a", "text": "They have high bias and low variance, allowing sequential additive rounds to build complex boundaries without single-tree overfitting" },
+        { "id": "b", "text": "Depth-2 trees cannot be used in AdaBoost" },
+        { "id": "c", "text": "Stumps guarantee zero label noise" },
+        { "id": "d", "text": "Stumps compute exact Newton-Raphson Hessians" }
+      ],
+      "answer": ["a"],
+      "explanation": "Shallow learners (stumps or depth 2-4) keep per-step variance low while boosting drives bias down."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In Forward Stagewise Additive Modeling (FSAM), why are previously fitted learners h_1, ..., h_{t-1} and their weights held fixed at step t?",
+      "options": [
+        { "id": "a", "text": "Jointly re-optimizing all past trees at every step is computationally intractable; greedy stagewise fitting makes additive boosting tractable" },
+        { "id": "b", "text": "Changing past trees would violate Jensen's Inequality" },
+        { "id": "c", "text": "Because decision trees are linear in their thresholds" },
+        { "id": "d", "text": "To keep OOB error constant" }
+      ],
+      "answer": ["a"],
+      "explanation": "FSAM approximates global optimization greedily by fitting only the new basis function (alpha_t, h_t) at each step."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which loss function replaces Exponential Loss in modern classification GBDTs to provide linear (rather than exponential) penalty growth on misclassified outliers?",
+      "options": [
+        { "id": "a", "text": "Logistic Loss (Binomial Deviance / Log-Loss): ln(1 + exp(-2 y F))" },
+        { "id": "b", "text": "0-1 Indicator Loss" },
+        { "id": "c", "text": "Cubed Error Loss" },
+        { "id": "d", "text": "Exponential Margin Loss" }
+      ],
+      "answer": ["a"],
+      "explanation": "Log-loss grows asymptotically linearly for large negative margins, making GBDTs far more robust to label noise than AdaBoost."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Boosting trees can be trained completely independently in parallel across CPU cores just like Random Forest trees.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Tree t depends on the residuals/weights produced by trees 1 through t-1, so boosting is inherently sequential across trees (parallelism happens within each tree's split search)."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In the $1.4M AdaBoost outlier post-mortem, what operational event triggered the model's collapse?",
+      "options": [
+        { "id": "a", "text": "4,200 legitimate high-value transactions were mislabeled as chargebacks, causing AdaBoost's exponential weights to overfit noise" },
+        { "id": "b", "text": "The learning rate was set to 0.01" },
+        { "id": "c", "text": "The dataset had too few rows" },
+        { "id": "d", "text": "The decision stumps were pruned with alpha = 0" }
+      ],
+      "answer": ["a"],
+      "explanation": "Mislabeled webhook records received exponentially compounding weights exp(+alpha_t), hijacking the ensemble."
+    }
+  ]
+}

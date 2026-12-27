@@ -1,0 +1,213 @@
+{
+  "title": "Neighborhood collaborative filtering: User-kNN and Item-kNN",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/08-recommender-systems-and-ranking/02-collaborative-filtering-user-and-item-knn/README.md",
+  "description": "User-kNN vs. Item-kNN, Pearson correlation and Adjusted Cosine similarity, significance shrinkage, hub-item alpha-damping, bot pollution, and sub-5ms Redis serving.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What are the two major industrial advantages of memory-based neighborhood collaborative filtering over batch latent factor models?",
+      "options": [
+        { "id": "a", "text": "Explainability (explicit causal item links) and instant reactivity on the next click without model retraining" },
+        { "id": "b", "text": "Zero sensitivity to sparsity and zero memory usage" },
+        { "id": "c", "text": "Automatic resolution of brand-new cold items with zero interactions" },
+        { "id": "d", "text": "Ability to process unstructured images directly" }
+      ],
+      "answer": ["a"],
+      "explanation": "Item-kNN provides clear explanations ('Because you bought X') and updates recommendations immediately when a user interacts with a new item."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why does User-kNN mean-center ratings by subtracting r_bar_u (the user's average rating) in both Pearson similarity and prediction?",
+      "options": [
+        { "id": "a", "text": "To remove personal rating-scale biases (e.g., optimistic 5-star raters vs. strict 3-star raters)" },
+        { "id": "b", "text": "To convert explicit ratings into binary clicks" },
+        { "id": "c", "text": "To speed up matrix inversion" },
+        { "id": "d", "text": "To penalize popular items" }
+      ],
+      "answer": ["a"],
+      "explanation": "Mean-centering converts absolute ratings into relative deviations from each user's personal baseline."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How does Adjusted Cosine Similarity in Item-kNN differ from standard Cosine Similarity?",
+      "options": [
+        { "id": "a", "text": "It subtracts the item's mean rating from each entry" },
+        { "id": "b", "text": "It subtracts each co-rating user's mean rating r_bar_u across columns before computing the cosine" },
+        { "id": "c", "text": "It divides by the number of items in the catalog" },
+        { "id": "d", "text": "It ignores negative ratings" }
+      ],
+      "answer": ["b"],
+      "explanation": "Standard cosine treats (3, 3) from a strict user and (5, 5) from a generous user as identical directions; Adjusted Cosine subtracts r_bar_u so relative preferences are compared."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why does Item-Item CF overwhelmingly dominate User-User CF in large-scale consumer platforms?",
+      "options": [
+        { "id": "a", "text": "User count M >> Item count N, item relationships are static and offline-precomputable, and items have much higher statistical support" },
+        { "id": "b", "text": "User-User CF cannot compute Pearson correlation" },
+        { "id": "c", "text": "Item-Item CF does not require any interaction data" },
+        { "id": "d", "text": "User-User CF cannot run on CPUs" }
+      ],
+      "answer": ["a"],
+      "explanation": "With 10^8 users and 10^5 items, the item similarity matrix is 10^6x smaller, stable over days, and precomputable into Redis top-K neighbor lists for 2-5 ms serving."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What failure mode does Significance Shrinkage: sim_shrunk(i, j) = sim(i, j) * min(|U_ij|, beta) / beta prevent?",
+      "options": [
+        { "id": "a", "text": "Pairs of obscure items with only 1-2 accidental co-occurrences achieving sim = 1.0 and outranking well-supported pairs" },
+        { "id": "b", "text": "Items with 10,000 co-occurrences having similarity > 1.0" },
+        { "id": "c", "text": "Cold items having zero neighbors" },
+        { "id": "d", "text": "Users rating items above 5 stars" }
+      ],
+      "answer": ["a"],
+      "explanation": "Low-support pairs lack statistical confidence; shrinkage scales down similarity linearly until co-occurrence count |U_ij| reaches threshold beta (typically 25-100)."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "If two items co-occur 5 times and the significance shrinkage threshold is beta = 50, what is their shrinkage multiplier?",
+      "options": [
+        { "id": "a", "text": "0.05" },
+        { "id": "b", "text": "0.10" },
+        { "id": "c", "text": "0.50" },
+        { "id": "d", "text": "1.00" }
+      ],
+      "answer": ["b"],
+      "explanation": "min(5, 50) / 50 = 5 / 50 = 0.10, discounting raw similarity by 90%."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the 'Harry Potter / Hub-Item Parasitism' failure mode in Item-kNN?",
+      "options": [
+        { "id": "a", "text": "Universally popular blockbusters dominate the top-neighbor lists of almost every item in the catalog" },
+        { "id": "b", "text": "Blockbuster items receive zero recommendations" },
+        { "id": "c", "text": "The similarity matrix becomes strictly diagonal" },
+        { "id": "d", "text": "Users stop rating popular items" }
+      ],
+      "answer": ["a"],
+      "explanation": "High-degree hub items co-occur with huge numbers of items across categories, polluting niche item neighborhoods."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How does asymmetric cosine alpha-damping (|U_i|^alpha * |U_j|^(1-alpha)) mitigate hub-item parasitism?",
+      "options": [
+        { "id": "a", "text": "Setting alpha around 0.6-0.7 penalizes high-degree hub items in the denominator, surfacing true categorical affinity" },
+        { "id": "b", "text": "Setting alpha = 0 removes all popular items from the catalog" },
+        { "id": "c", "text": "It multiplies co-occurrence counts by alpha" },
+        { "id": "d", "text": "It converts cosine similarity to Euclidean distance" }
+      ],
+      "answer": ["a"],
+      "explanation": "Asymmetric normalization increases the penalty on the target neighbor's popularity |U_j| or source's degree depending on direction, suppressing generic blockbusters."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How do scraping bots with 50,000+ interactions corrupt Item-Item similarity matrices, and how is this mitigated?",
+      "options": [
+        { "id": "a", "text": "They create spurious co-occurrence edges between unrelated categories; mitigated via Inverse User Frequency (IUF) weighting and >3-sigma user quarantine" },
+        { "id": "b", "text": "They delete rows from Redis; mitigated via backups" },
+        { "id": "c", "text": "They lower the shrinkage beta; mitigated by setting beta = 0" },
+        { "id": "d", "text": "They only affect explicit 5-star ratings" }
+      ],
+      "answer": ["a"],
+      "explanation": "A single bot touching 50,000 items links welding torches to baby diapers. IUF log(|U|/|I_u|) downweights heavy users and outlier quarantine excludes bots from batch jobs."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "In SparseItemItemRecommender, diagonal entries (item similarity to itself) are masked out before truncating to top-K neighbors.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "An item's similarity to itself is trivially 1.0; masking row_indices != col_indices prevents self-similarity from wasting a top-K neighbor slot."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the fashion marketplace post-mortem, why did an automated dropshipping bot with 45,000 cart items spike checkout P99 latency to 14,200 ms?",
+      "options": [
+        { "id": "a", "text": "Real-time User-User kNN scanned the union of users across all 45,000 items (82% of the entire user base) on every cart refresh, saturating CPU and thrashing Redis" },
+        { "id": "b", "text": "The SQL database ran out of disk space" },
+        { "id": "c", "text": "Item-Item kNN had too small a neighbor list K" },
+        { "id": "d", "text": "The TLS certificate expired during the sale" }
+      ],
+      "answer": ["a"],
+      "explanation": "User-User CF's union over I_u scaled to 1.2M users per request for the bot, turning an O(K) lookup into an O(M * |I_u|) catastrophe."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How do you serve Item-kNN under a 5 ms SLA when a legitimate power user has thousands of historical interactions?",
+      "options": [
+        { "id": "a", "text": "Truncate history to the most recent W = 30 items, issue a single pipelined Redis MGET for top-K neighbors, accumulate scores, and extract top-N with a min-heap" },
+        { "id": "b", "text": "Compute all-pairs cosine similarity on the fly for all 10^5 catalog items" },
+        { "id": "c", "text": "Switch from Item-kNN to User-kNN" },
+        { "id": "d", "text": "Disable Redis caching and query Parquet directly" }
+      ],
+      "answer": ["a"],
+      "explanation": "Bounding recent history to W=30 with K=100 limits candidate accumulation to at most 3,000 items, finishing in < 5 ms."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How should newly launched cold items be handled in an Item-kNN architecture between nightly batch similarity runs?",
+      "options": [
+        { "id": "a", "text": "Use a dual-index architecture: seed cold items with content-based semantic neighbors until interaction support crosses shrinkage threshold beta" },
+        { "id": "b", "text": "Wait 30 days before indexing new items" },
+        { "id": "c", "text": "Assign random neighbor lists to new items" },
+        { "id": "d", "text": "Set shrinkage beta = 0 globally" }
+      ],
+      "answer": ["a"],
+      "explanation": "Content-based neighbors bridge the cold-start gap immediately upon launch and transition smoothly to collaborative neighbors as clicks accumulate."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "For binary implicit feedback (r_{u,i} in {0, 1}), what does Adjusted/Cosine similarity between items i and j simplify to?",
+      "options": [
+        { "id": "a", "text": "|U_i intersect U_j| / sqrt(|U_i| * |U_j|)" },
+        { "id": "b", "text": "|U_i union U_j| / (|U_i| + |U_j|)" },
+        { "id": "c", "text": "(|U_i| - |U_j|)^2" },
+        { "id": "d", "text": "1 / |U_i intersect U_j|" }
+      ],
+      "answer": ["a"],
+      "explanation": "For binary vectors, the dot product is the co-occurrence count |U_i intersect U_j| and the L2 norms are sqrt(|U_i|) and sqrt(|U_j|)."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Item-Item CF can discover latent similarity between two items even if zero users have ever interacted with both items.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Memory-based Item-kNN relies on direct co-occurrence |U_i intersect U_j|; if two items share zero co-occurring users, their similarity is 0. Transitive discovery requires latent factor models like Matrix Factorization."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why does the sparse CSR matrix representation R_items.dot(R_items.T) scale well for offline Item-kNN computation?",
+      "options": [
+        { "id": "a", "text": "It only multiplies non-zero user-item entries rather than iterating over all M * N^2 dense triplets" },
+        { "id": "b", "text": "It automatically removes bot accounts" },
+        { "id": "c", "text": "It compresses float32 embeddings into 1-bit integers" },
+        { "id": "d", "text": "It eliminates the need for top-K truncation" }
+      ],
+      "answer": ["a"],
+      "explanation": "CSR sparse matrix multiplication skips the >99.9% zero entries, computing all-pairs item dot products efficiently in memory."
+    }
+  ]
+}

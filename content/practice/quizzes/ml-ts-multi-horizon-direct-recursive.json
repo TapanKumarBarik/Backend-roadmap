@@ -1,0 +1,213 @@
+{
+  "title": "Multi-horizon forecasting: direct vs. recursive",
+  "topic": "ml",
+  "difficulty": "advanced",
+  "module": "ml/07-time-series-forecasting/07-multi-horizon-forecasting-direct-vs-recursive/README.md",
+  "description": "Recursive, Direct, DirRec, and Joint MIMO multi-horizon strategies, Jensen's Inequality compounding bias, scheduled error injection (DAgger), and horizon trade-offs.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why is iterated recursive forecasting unbiased for linear AR(p) models yet systematically biased for non-linear models like GBDTs?",
+      "options": [
+        { "id": "a", "text": "For linear f, E[f(X)] = f(E[X]); for non-linear f, Jensen's Inequality gives E[f(u + eps)] != f(u), introducing ~ 0.5 * f''(u) * sigma^2 bias per step" },
+        { "id": "b", "text": "GBDTs cannot predict more than 1 step in Python" },
+        { "id": "c", "text": "Linear models have zero innovation variance sigma^2" },
+        { "id": "d", "text": "Recursive linear models use Direct weights" }
+      ],
+      "answer": ["a"],
+      "explanation": "Expectation commutes with linear operators, but non-linear curvature f'' != 0 creates systematic Jensen bias when predicted expectations are fed back."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the Taylor expansion of E[f(f(y_t) + eps_{t+1}) | y_t], if f is strictly convex (f'' > 0), what happens to a recursive point forecast?",
+      "options": [
+        { "id": "a", "text": "The recursive point forecast systematically under-predicts the true conditional expectation" },
+        { "id": "b", "text": "The recursive point forecast systematically over-predicts" },
+        { "id": "c", "text": "The bias is identically zero" },
+        { "id": "d", "text": "The variance drops to zero" }
+      ],
+      "answer": ["a"],
+      "explanation": "E[y_{t+2}|y_t] ~ f(f(y_t)) + 0.5 * f'' * sigma^2 > f(f(y_t)) when f'' > 0, so the recursive forecast under-predicts."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What caused the $1.8M dark-store grocery stockout collapse despite a 2.1% Day-1 MAE?",
+      "options": [
+        { "id": "a", "text": "Iterating a 1-step recursive LightGBM model 14 times compounded prediction errors and lag-buffer drift across the 14-day supplier lead time" },
+        { "id": "b", "text": "The store used Joint MIMO with too many layers" },
+        { "id": "c", "text": "Direct models cannot predict Day 14" },
+        { "id": "d", "text": "Suppliers rejected all orders on Mondays" }
+      ],
+      "answer": ["a"],
+      "explanation": "Low 1-step error masked compounding non-linear bias and error feedback over 14 recursive iterations."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How does the Direct forecasting strategy eliminate recursive error propagation?",
+      "options": [
+        { "id": "a", "text": "It trains H independent models f_h(x_t) -> y_{t+h}, each predicting directly from observed features at cutoff t" },
+        { "id": "b", "text": "It averages 14 copies of the 1-step model" },
+        { "id": "c", "text": "It removes all lag features" },
+        { "id": "d", "text": "It enforces linear activation functions" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because every horizon h model conditions strictly on observed features at time t, no predicted values are fed back as inputs."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is a primary disadvantage of training H completely independent Direct models for large horizons (e.g., H = 90)?",
+      "options": [
+        { "id": "a", "text": "High training/maintenance cost (90 models) and loss of cross-horizon error covariance / trajectory smoothness" },
+        { "id": "b", "text": "Direct models suffer from Jensen's Inequality feedback" },
+        { "id": "c", "text": "Direct models cannot use GBDTs" },
+        { "id": "d", "text": "Direct models require future targets at inference" }
+      ],
+      "answer": ["a"],
+      "explanation": "Maintaining 90 independent models is expensive and ignores inter-temporal dependencies between y_{t+h} and y_{t+h+1}."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How does the DirRec (Direct-Recursive) hybrid strategy work?",
+      "options": [
+        { "id": "a", "text": "It trains H separate models where model h conditions on original features x_t plus the predicted outputs [y_hat_{t+1}, ..., y_hat_{t+h-1}]" },
+        { "id": "b", "text": "It trains one model with H outputs" },
+        { "id": "c", "text": "It averages a Direct model and an ARIMA model" },
+        { "id": "d", "text": "It predicts backwards from t+H to t+1" }
+      ],
+      "answer": ["a"],
+      "explanation": "DirRec combines horizon-specific models (Direct) with sequential conditioning on earlier horizon predictions (Recursive)."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "When is a Joint MIMO (Multi-Input Multi-Output) neural architecture preferred over a Direct LightGBM fleet?",
+      "options": [
+        { "id": "a", "text": "When horizon H is large (H >= 30) or decisions depend on joint trajectory covariance Sigma_H and cumulative sums" },
+        { "id": "b", "text": "When H = 1 and tabular categorical features dominate" },
+        { "id": "c", "text": "When you have only 50 training rows" },
+        { "id": "d", "text": "When you need 14 completely independent feature sets" }
+      ],
+      "answer": ["a"],
+      "explanation": "MIMO predicts the full H-step vector in one pass, scaling cleanly to long horizons and preserving cross-horizon covariance."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "In Direct forecasting, horizon h = 1 and horizon h = 24 can naturally rely on completely different optimal feature subsets (e.g., immediate lag y_{t-1} vs. tomorrow's weather forecast).",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Each Direct model f_h is optimized independently for horizon h, allowing tailored feature splits for short vs. long horizons."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is Scheduled Error Injection (DAgger / Professor Forcing) in recursive forecasting?",
+      "options": [
+        { "id": "a", "text": "Adding realistic prediction noise to lag features during offline training so the model handles noisy self-generated inputs during recursive inference" },
+        { "id": "b", "text": "Dropping the test set randomly" },
+        { "id": "c", "text": "Injecting future targets into training" },
+        { "id": "d", "text": "Setting all lags to zero at test time" }
+      ],
+      "answer": ["a"],
+      "explanation": "Noise injection bridges the train-test distribution shift between pristine historical lags and error-corrupted recursive predictions."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why does unrolled multi-step loss training help recursive models?",
+      "options": [
+        { "id": "a", "text": "It optimizes the cumulative error over K unrolled steps rather than only 1-step error, penalizing feedback drift directly" },
+        { "id": "b", "text": "It eliminates the need for a validation set" },
+        { "id": "c", "text": "It converts LightGBM into a linear regression" },
+        { "id": "d", "text": "It reduces horizon H to 1" }
+      ],
+      "answer": ["a"],
+      "explanation": "Backpropagating or optimizing across K unrolled steps forces parameters to stay stable under their own predictions."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is the purpose of enveloping clamps (e.g., clipping recursive predictions to [P05_30d, P95_30d]) in production?",
+      "options": [
+        { "id": "a", "text": "To prevent a single outlier prediction from triggering an exponential runaway feedback spiral across subsequent steps" },
+        { "id": "b", "text": "To increase variance across horizons" },
+        { "id": "c", "text": "To convert MIMO into Direct forecasting" },
+        { "id": "d", "text": "To remove seasonality" }
+      ],
+      "answer": ["a"],
+      "explanation": "Domain bounds stop runaway oscillations before they corrupt the lag buffer for later horizons."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Evaluating a recursive forecasting model strictly on its 1-step-ahead MAE is sufficient to guarantee low 14-step-ahead error.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "1-step MAE uses ground-truth lags and hides compounding non-linear bias and error feedback that emerge at h > 1."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In Direct forecasting with H = 7, how many models must be trained and deployed if you use one global Direct model per horizon?",
+      "options": [
+        { "id": "a", "text": "7 models (one for each horizon h = 1..7)" },
+        { "id": "b", "text": "1 model" },
+        { "id": "c", "text": "49 models" },
+        { "id": "d", "text": "2^7 models" }
+      ],
+      "answer": ["a"],
+      "explanation": "Direct forecasting trains one model per horizon h in 1..H."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How can a single GBDT emulate Direct forecasting across all H horizons without training H separate models?",
+      "options": [
+        { "id": "a", "text": "Stack the training data across horizons and pass the horizon index h as an explicit input feature" },
+        { "id": "b", "text": "Loop the 1-step model H times" },
+        { "id": "c", "text": "Set max_depth = H" },
+        { "id": "d", "text": "It is mathematically impossible" }
+      ],
+      "answer": ["a"],
+      "explanation": "Horizon-conditioned Direct stacking trains one global GBDT on (x_t, h) -> y_{t+h}, sharing structure across horizons while avoiding recursive feedback."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which multi-horizon strategy is most vulnerable to covariate shift in its lag inputs during live inference?",
+      "options": [
+        { "id": "a", "text": "Recursive, because test-time lags are noisy model predictions whereas training lags were exact ground truth" },
+        { "id": "b", "text": "Direct, because it uses observed lags at cutoff t" },
+        { "id": "c", "text": "Joint MIMO, because it outputs all steps at once" },
+        { "id": "d", "text": "All three are equally immune" }
+      ],
+      "answer": ["a"],
+      "explanation": "Recursive models feed their own uncertain predictions back as lag inputs, creating a train-test covariate shift."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "If a business decision requires the probability distribution of cumulative 30-day demand (sum_{h=1}^{30} y_{t+h}), why can summing 30 independent Direct point forecasts be misleading?",
+      "options": [
+        { "id": "a", "text": "Direct models ignore cross-horizon error correlation; positive error covariance across days makes cumulative variance much larger than the sum of daily variances" },
+        { "id": "b", "text": "Direct models always output negative numbers" },
+        { "id": "c", "text": "Summing 30 numbers overflows 64-bit floats" },
+        { "id": "d", "text": "Direct models cannot predict day 30" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cumulative variance includes sum_{i != j} Cov(e_i, e_j); MIMO or simulated sample paths are needed to capture joint trajectory uncertainty."
+    }
+  ]
+}

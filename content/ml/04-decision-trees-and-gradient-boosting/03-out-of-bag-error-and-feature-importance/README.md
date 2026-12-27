@@ -1,11 +1,33 @@
 # Module 03: Out-of-Bag Error and Permutation Feature Importance
 
-> **Prerequisites:** [Module 02: Bootstrap Aggregating (Bagging) and Random Forests](../02-bagging-and-random-forests/README.md)  
+<!-- hero: hld -->
+**Track 04: Decision Trees & Gradient Boosting · Lesson 4 of 11** · Prerequisites: [Module 02: Bootstrap Aggregating (Bagging) and Random Forests](../02-bagging-and-random-forests/README.md)
+
+> [!sixty]
+> 1. **Out-of-Bag (OOB) evaluation is a free validation set.** Every bootstrap tree omits $(1 - 1/n)^n \approx 36.8\%$ of training rows; aggregating each row's predictions strictly across the trees that omitted it estimates generalization error without a separate holdout split.
+> 2. **MDI (Gini Importance) is severely biased toward high-cardinality features.** Continuous timestamps, IDs, and noisy categoricals offer far more candidate split thresholds, inflating their training impurity reduction even when they carry zero predictive signal.
+> 3. **Permutation Feature Importance (PFI) measures true generalization impact.** Shuffling column $j$ in the OOB (or validation) set and measuring the drop in score directly tests whether the model relies on $X_j$ out-of-sample.
+> 4. **Multicollinearity splits PFI credit.** When two features are $>0.95$ correlated, permuting one alone lets the tree fall back on the other, masking both—requiring Grouped PFI or hierarchical clustering.
+> 5. **Standard OOB leaks on time-series and grouped data.** Random row-level bootstrapping shuffles temporal order and splits entity histories across in-bag and OOB, demanding TimeSeriesSplit or Grouped Bootstrap.
+
 > **Estimated Reading Time:** 35-45 minutes  
 > **Target Audience:** Staff ML Engineers, Quantitative Researchers, MLOps Architects evaluating model explainability, feature selection, and validation pipelines
 
 > [!TIP]
 > **The Golden Rule of Feature Importance:** Never use Mean Decrease in Impurity (MDI / Gini Importance) for production feature selection; MDI exhibits a severe high-cardinality bias that rewards continuous noise and high-entropy identifiers over true causal predictors. In production feature governance, always evaluate Out-of-Bag (OOB) Permutation Feature Importance (PFI) or Grouped PFI to obtain unbiased, generalization-grounded feature attributions.
+
+## Roadmap
+
+In production ML governance, choosing the wrong feature-importance metric can cause a model to discard real physiological or financial signals in favor of high-cardinality IDs—collapsing accuracy in deployment.
+
+After this lecture you will be able to:
+- Derive the $1/e \approx 36.8\%$ Out-of-Bag fraction and implement OOB generalization error without holdout splits.
+- Explain why Mean Decrease in Impurity (MDI) systematically over-ranks high-cardinality noise and IDs.
+- Compute unbiased Out-of-Bag Permutation Feature Importance (PFI) and Grouped PFI for collinear feature clusters.
+- Identify when OOB validation fails (time-series autocorrelation and grouped entity records) and apply Grouped Bootstrap.
+
+> [!key]
+> MDI measures in-sample split frequency and favors high-cardinality noise; OOB Permutation Feature Importance measures out-of-sample metric degradation and reveals what actually drives generalization.
 
 ---
 
@@ -46,6 +68,9 @@ Understanding the mathematical foundations of Out-of-Bag sample coverage and the
 ## 1. Architectural & Theoretical Foundations
 
 The cornerstone of ensemble validation in Bagging and Random Forests is the **Out-of-Bag (OOB)** property.
+
+> [!model]
+> Think of Out-of-Bag evaluation like **having every member of an exam committee graded only by the questions they did not help write**: each tree only sees ~63.2% of the training rows, so the remaining ~36.8% act as an uncontaminated mini-test set for that tree—and permuting a feature column in those unseen rows tests whether removing that clue actually hurts the committee's score.
 
 **Step 1: Separate in-bag and out-of-bag samples**
 
@@ -624,6 +649,9 @@ if __name__ == "__main__":
 
 ## 6. Common Pitfalls, Failure Modes & Antipatterns
 
+> [!pitfall]
+> **Pruning features with `feature_importances_` (MDI) or running ungrouped OOB on entity/time-series data.** MDI systematically promotes high-cardinality IDs and timestamps over true causal predictors, while ungrouped OOB leaks future timestamps or duplicate user histories across in-bag and out-of-bag sets.
+
 ### 1. The Multicollinearity Dilution Trap in PFI
 When two features $X_A$ and $X_B$ are strongly collinear ($\text{Corr}(X_A, X_B) > 0.95$, such as `annual_income` and `monthly_income`):
 - If you permute only $X_A$, the trees can still access the intact signal via $X_B$. The drop in validation accuracy will be near zero: $\text{PFI}(X_A) \approx 0$.
@@ -776,6 +804,81 @@ PFI grounds importance in true predictive generalization, completely neutralizin
 **When OOB is Invalid:**
 1. **Time-Series / Autoregressive Data:** Random sampling with replacement shuffles temporal sequence, leaking future data into past validation.
 2. **Grouped / Clustered Data:** If multiple records belong to the same entity (e.g. 50 transactions per `user_id`), standard bootstrap leaks other transactions of that same user into the bag. Requires Grouped Bootstrap.
+</details>
+
+---
+
+> [!cheatsheet] OOB Error & Permutation Feature Importance — Master Cheat Sheet
+> ### 1. Out-of-Bag (OOB) Validation
+> - **OOB Fraction:** $(1 - 1/n)^n \to e^{-1} \approx 36.8\%$ omitted per tree; each sample $i$ is evaluated by $\approx 0.368 B$ trees.
+> - **Invalidity Conditions:** Time-series autocorrelation (lookahead leakage) and grouped/clustered entities (requires Grouped Bootstrap).
+>
+> ### 2. MDI vs. Permutation Feature Importance (PFI)
+> - **MDI (Gini Importance):** Sum of weighted impurity decreases across training splits — biased toward high-cardinality & continuous noise.
+> - **PFI:** $\text{PFI}_j = \text{Score}_{\text{OOB}} - \text{Score}_{\text{OOB}}(\text{permute } X_j)$ — unbiased, measures generalization impact.
+> - **Collinearity Fix:** Permute correlated clusters together (**Grouped PFI**) when $\text{Corr}(X_A, X_B) > 0.9$.
+>
+> ### 3. Feature Governance Checklist
+> - [ ] Never prune production features using `feature_importances_` (MDI) alone
+> - [ ] Compute OOB or validation PFI with multiple shuffle repeats for confidence intervals
+> - [ ] Group collinear features before permuting so shared signal is not masked
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why does Scikit-Learn's default `feature_importances_` (MDI) rank random continuous noise or IDs higher than true binary predictors?**  
+> MDI sums in-sample impurity reductions across all training splits. A high-cardinality continuous feature or random ID offers $O(n)$ candidate split points at every node versus just 1 split point for a binary feature. By multiple-testing chance alone, deep tree nodes repeatedly split on high-cardinality noise to memorize training labels, inflating its MDI score even though it has zero out-of-sample predictive power.
+
+> [!interview]
+> **How does Out-of-Bag (OOB) error work, and when is it statistically invalid?**  
+> Each bootstrap tree trains on $\approx 63.2\%$ of the dataset and omits $\approx 36.8\%$. OOB error evaluates each sample $i$ using only the subset of trees where $i$ was omitted, giving a nearly unbiased generalization estimate without a separate validation split. It becomes invalid on **time-series data** (random row sampling leaks future observations into past training bags) and **grouped data** (multiple rows per user/patient leak entity traits across bags).
+
+> [!interview]
+> **Two features `monthly_income` and `annual_income` have correlation $0.99$. Both show near-zero Permutation Feature Importance—why, and how do you fix it?**  
+> When you permute `monthly_income` alone, the trees still have exact income information available in `annual_income` (or only slightly degraded splits), so validation error barely changes and PFI reports near-zero importance for both. Fix this with **Grouped PFI** (permuting the entire collinear cluster simultaneously) or by clustering/removing redundant features first.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question OOB Error & Feature Importance Quiz](/practice/quiz/ml-dt-oob-and-feature-importance/).
+
+<details>
+<summary><strong>1. Why does each tree in a 200-tree Random Forest leave roughly 36.8% of training samples Out-of-Bag?</strong></summary>
+
+Each of the $n$ uniform draws with replacement misses sample $i$ with probability $1 - 1/n$, so $(1 - 1/n)^n \to e^{-1} \approx 0.368$ as $n \to \infty$.
+</details>
+
+<details>
+<summary><strong>2. In the clinical sepsis case study, why did MDI rank `patient_mrn_id` as the #1 feature?</strong></summary>
+
+`patient_mrn_id` was a high-cardinality integer identifier with thousands of unique values, giving the greedy tree builder far more candidate cutpoints to memorize training labels than clinical markers, inflating its in-sample MDI score.
+</details>
+
+<details>
+<summary><strong>3. What does Permutation Feature Importance (PFI) measure when column $j$ is shuffled in the OOB or validation set?</strong></summary>
+
+It measures the drop in out-of-sample model performance ($\text{Score}_{\text{baseline}} - \text{Score}_{\text{shuffled}}$) when the relationship between feature $X_j$ and target $y$ is broken while preserving $X_j$'s marginal distribution.
+</details>
+
+<details>
+<summary><strong>4. If a pure noise feature is never predictive out-of-sample, what value can its PFI take?</strong></summary>
+
+Near zero (or slightly negative due to random chance in finite samples), whereas its in-sample MDI can be large if it has high cardinality.
+</details>
+
+<details>
+<summary><strong>5. Why does standard row-level OOB fail on a dataset with 50 transactions per `user_id`?</strong></summary>
+
+Randomly sampling individual transactions puts some of a user's transactions in-bag and others out-of-bag, leaking user-specific patterns and making OOB error overly optimistic. Use Grouped Bootstrap by `user_id` instead.
+</details>
+
+<details>
+<summary><strong>6. How does Grouped PFI solve the multicollinearity dilution trap?</strong></summary>
+
+Instead of permuting one correlated feature at a time, Grouped PFI permutes all features in a highly correlated cluster together, measuring the combined predictive contribution of that underlying signal.
 </details>
 
 ---

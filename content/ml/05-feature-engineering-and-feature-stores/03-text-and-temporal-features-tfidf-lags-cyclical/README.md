@@ -1,11 +1,30 @@
 # Module 03: Text and Temporal Features: TF-IDF, Lags, and Cyclical Transforms
 
-> **Prerequisites:** Time-series fundamentals (stationarity, autocorrelation), trigonometry, text tokenization, matrix vectorization, scikit-learn, and pandas. Familiarity with [Module 02: Categorical Encoding](../02-categorical-encoding-onehot-ordinal-and-target-encoding/README.md).  
-> **Estimated Reading Time:** 45 minutes  
-> **Target Audience:** Staff Machine Learning Engineers, Quantitative Strategists, Applied NLP Practitioners, and Stream Processing Architects building leak-free temporal and text feature pipelines.
+<!-- hero: hld -->
+**Track 05: Feature Engineering & Feature Stores · Lesson 4 of 10** · Prerequisites: Time-series fundamentals (stationarity, autocorrelation), trigonometry, text tokenization, matrix vectorization, scikit-learn, and pandas; [Module 02: Categorical Encoding](../02-categorical-encoding-onehot-ordinal-and-target-encoding/README.md)
+
+> [!sixty]
+> 1. **Every temporal feature must respect the filtration $\mathcal{F}_{t-1}$.** An unshifted `.rolling(w).mean()` includes $X_t$ when predicting $Y_t$, creating fatal lookahead leakage that evaporates in live serving.
+> 2. **EWMA tracks infinite history in $\mathcal{O}(1)$ memory.** Exponential decay $S_t = \alpha X_{t-1} + (1 - \alpha) S_{t-1}$ avoids storing full historical windows in streaming systems.
+> 3. **Cyclical features require both $\sin$ and $\cos$.** Projecting $t \in [0, T)$ onto the unit circle $S^1$ fixes the 23:00-to-00:00 discontinuity; using $\sin$ alone conflates symmetric hours like 02:00 and 10:00.
+> 4. **Sublinear TF-IDF with $L_2$ normalization aligns Euclidean distance with cosine similarity.** Damping counts via $1 + \ln(f_{t,d})$ prevents repetitive tokens from dominating, and unit-norming removes document length bias.
+> 5. **Fit `TfidfVectorizer` strictly inside training folds.** Fitting IDF across the full dataset leaks future/test vocabulary rarity into training vectors; for unbounded streaming text, use stateless `HashingVectorizer`.
 
 > [!TIP]
 > **The Temporal Arrow & Causality Principle:** Feature computation at time index $t$ must strictly respect the filtration $\mathcal{F}_{t-1}$ (or $\mathcal{F}_t$ for contemporaneous covariate forecasting). Any rolling aggregation or window that spans $t$ when predicting $Y_t$ is lookahead target leakage. For cyclical features, never map time to raw linear integers ($0 \dots 23$); Euclidean models perceive 23:00 and 00:00 as the maximum possible distance ($23$ hours apart) instead of contiguous neighbors ($1$ hour apart). Always project cyclical domains onto the unit circle via sine-cosine pairs.
+
+## Roadmap
+
+Time-series streams and unstructured text are where production ML models most quietly break—through unshifted rolling windows, midnight discontinuities, irregular event grids, or corpus-wide TF-IDF leakage.
+
+After this lecture you will be able to:
+- Enforce causal $\mathcal{F}_{t-1}$ measurability across lags, shifted rolling moments, expanding windows, and $\mathcal{O}(1)$ EWMA features.
+- Prove why $(\sin(2\pi t/T), \cos(2\pi t/T))$ is an isometric embedding on $S^1$—and why decision trees still struggle with it compared to linear models.
+- Implement sublinear TF-IDF with smoothed IDF and $L_2$ normalization without leaking test-set document frequencies.
+- Handle irregular event timestamps via uniform resampling or continuous time-decay kernels, and align historical joins with `ASOF JOIN`.
+
+> [!key]
+> Shift every rolling/expanding window before aggregating, pair $\sin$ and $\cos$ for cyclical continuity in linear/neural models, and fit TF-IDF vocabularies strictly on training splits.
 
 ---
 
@@ -150,6 +169,9 @@ If hour of day is encoded linearly as an integer:
 $$h \in \{0, 1, 2, \dots, 23\}$$
 Consider the numerical distance between $23:00$ ($h=23$) and midnight $00:00$ ($h=0$):
 $$|23 - 0| = 23$$
+
+> [!model]
+> Think of cyclical time like **a 24-hour analog clock face**: 23:00 and 00:00 sit right next to each other on the rim. Linear integers cut the clock at midnight and stretch it into a straight ruler; $(\sin, \cos)$ puts the numbers back onto the circle.
 A linear model, neural network, or KNN classifier perceives $23:00$ and $00:00$ as **23 hours apart**—the maximum possible distance in the feature space! In physical reality, they are separated by exactly **1 hour**.
 
 ```mermaid
@@ -543,6 +565,9 @@ if __name__ == "__main__":
 
 ## 4. Common Pitfalls, Failure Modes & Antipatterns
 
+> [!pitfall]
+> **Unshifted rolling windows and single-component sine encoding.** Omitting `.shift(1)` before `.rolling(w)` leaks $X_t$ into the prediction of $Y_t$, while encoding hour of day with $\sin$ alone makes 02:00 and 10:00 mathematically indistinguishable ($0.5$).
+
 ### 1. The Unshifted Rolling Window (Lookahead Leakage)
 - **The Anti-Pattern:** Generating rolling features using `df['feat'].rolling(w).mean()` when predicting a concurrent target $y_t$.
 - **Mathematical Failure:** The rolling aggregate at row $t$ computes $\frac{1}{w}(x_{t-w+1} + \dots + x_t)$. Because it includes $x_t$, the model learns a contemporaneous identity mapping rather than a causal forecast. Backtests display near-infinite Sharpe ratios or 99% accuracy, which completely vanishes in live execution. Always apply `.shift(1)` before `.rolling()`.
@@ -745,4 +770,80 @@ flowchart TD
    ```
    This guarantees that every historical training sample sees the exact feature state that was available at the microsecond the prediction was requested.
 
+</details>
+
+---
+
+> [!cheatsheet] Text & Temporal Features — Master Cheat Sheet
+> ### 1. Causal Temporal Operators ($\mathcal{F}_{t-1}$)
+> - **Lags & Rolling:** Always call `.shift(1)` before `.rolling(w)` when predicting contemporaneous $Y_t$.
+> - **EWMA:** $S_t = \alpha X_{t-1} + (1-\alpha) S_{t-1}$ with $\alpha = 1 - e^{-\ln 2 / h_{1/2}}$ ($\mathcal{O}(1)$ memory).
+> - **Irregular Grids:** Resample to uniform time bars or use exponential time-decay kernels $e^{-\lambda \Delta t}$ instead of fixed-row `.shift(1)`.
+>
+> ### 2. Cyclical & Text Encodings
+> - **Cyclical ($S^1$):** Always emit **both** $\sin(2\pi t/T)$ and $\cos(2\pi t/T)$ for linear/NN models; use raw integer/target-encoded hour or radial basis functions for trees.
+> - **Sublinear TF-IDF:** $(1 + \ln f_{t,d}) \times \left(\ln \frac{1+N}{1+\text{DF}(t)} + 1\right)$, then $L_2$ normalize so Euclidean distance maps to cosine similarity.
+>
+> ### 3. Production Safety Checklist
+> - [ ] Verify `.shift(1)` on all rolling/expanding statistics
+> - [ ] Pair `sin` and `cos` for every periodic feature in linear/distance models
+> - [ ] Fit `TfidfVectorizer` strictly on training folds (or use stateless `HashingVectorizer` for unbounded streams)
+> - [ ] Use `ASOF JOIN` ($t_{\text{feature}} \le t_{\text{obs}} - \delta$) for asynchronous event tables
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why does an unshifted `.rolling(w).mean()` ruin live trading or fraud models despite great backtests?**  
+> An unshifted rolling window at time $t$ includes $X_t$ itself in the average. When predicting contemporaneous $Y_t$, the model exploits information from $t$ that is not yet available at decision time—producing inflated backtest Sharpe ratios that collapse immediately in live execution.
+
+> [!interview]
+> **Why do linear models love $(\sin, \cos)$ cyclical features while decision trees struggle with them?**  
+> On $(\sin, \cos)$, a linear model $w_1 \sin\theta + w_2 \cos\theta$ can represent any phase-shifted harmonic and separate any circular arc with a single hyperplane. Decision trees only make axis-aligned splits ($\sin \le s$ or $\cos \le c$), requiring multiple deep orthogonal cuts to isolate a time window like `23:00–02:00`.
+
+> [!interview]
+> **Why is `ASOF JOIN` required when joining asynchronous account balances to loan applications?**  
+> Joining on `DATE(timestamp)` leaks same-day post-approval balance updates (like loan disbursement at 16:00) into an application scored at 14:00. An `ASOF JOIN` enforces $t_{\text{feature}} \le t_{\text{obs}} - \delta_{\text{latency}}$ so training sees only what was observable at decision time.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Text & Temporal Features Quiz](/practice/quiz/ml-fe-text-and-temporal-features/).
+
+<details>
+<summary><strong>1. In Pandas, what must precede <code>.rolling(w).mean()</code> when predicting a contemporaneous target $Y_t$?</strong></summary>
+
+`.shift(1)` so the window spans $[t-w, t-1]$ and remains strictly $\mathcal{F}_{t-1}$-measurable.
+</details>
+
+<details>
+<summary><strong>2. Why does encoding hour of day with only $\sin(2\pi h / 24)$ fail?</strong></summary>
+
+Because $\sin$ is symmetric across quadrants (e.g., 02:00 and 10:00 both evaluate to $0.5$), making distinct times indistinguishable without the $\cos$ coordinate.
+</details>
+
+<details>
+<summary><strong>3. What is the advantage of EWMA over a fixed-size rolling window in high-throughput streaming?</strong></summary>
+
+EWMA updates in $\mathcal{O}(1)$ time and $\mathcal{O}(1)$ memory via $S_t = \alpha X_{t-1} + (1-\alpha) S_{t-1}$ without maintaining a ring buffer of $w$ past observations.
+</details>
+
+<details>
+<summary><strong>4. Why does <code>TfidfVectorizer(sublinear_tf=True, norm='l2')</code> use $1 + \ln(f_{t,d})$ and $L_2$ normalization?</strong></summary>
+
+Sublinear TF damps extreme word repetition so high counts don't dominate dot products, and $L_2$ normalization removes document length bias so Euclidean distance reflects cosine similarity.
+</details>
+
+<details>
+<summary><strong>5. Why does <code>df['price'].shift(1)</code> break on irregular tick or transaction streams?</strong></summary>
+
+Row-based `.shift(1)` represents an arbitrary time gap $\Delta t$ (milliseconds during peak hours vs. hours overnight), violating stationarity; resample to uniform time grids or use continuous time-decay kernels $e^{-\lambda \Delta t}$.
+</details>
+
+<details>
+<summary><strong>6. When should you prefer <code>HashingVectorizer</code> over <code>TfidfVectorizer</code> in production?</strong></summary>
+
+When text vocabularies are massive or unbounded in streaming systems, because `HashingVectorizer` is stateless, requires zero vocabulary RAM, and eliminates corpus-level training-serving skew.
 </details>

@@ -1,5 +1,15 @@
 # Module 06: Tabular Machine Learning for Time Series — Lags, Rolling Windows, and Leak-Free Feature Pipelines
 
+<!-- hero: hld -->
+**Track 07: Time-Series Forecasting · Lesson 7 of 10** · Prerequisites: [Module 00: Time Series Anatomy](../00-time-series-anatomy-trend-seasonality-stationarity/README.md), [Module 01: ACF and PACF](../01-autocorrelation-acf-pacf-and-decomposition/README.md), [Module 02: Time Series Cross-Validation](../02-time-series-cross-validation-and-rolling-windows/README.md)
+
+> [!sixty]
+> 1. **Shift before rolling, every time.** Default `.rolling(W).mean()` uses `closed='right'` and includes $y_t$; computing features for timestamp $t$ requires shifting by at least 1 step (`shift(1).rolling(W)`) so only observations strictly $< t$ enter.
+> 2. **GBDTs dominate tabular forecasting—until trend extrapolates.** LightGBM and XGBoost won the M5 competition on heterogeneous lags and calendars, yet axis-aligned leaf constants cannot predict above historical $\max(y)$.
+> 3. **Fix tree extrapolation via differencing or hybrid detrending.** Predicting $\Delta y_t$ or training GBDTs on residuals $r_t = y_t - \hat{T}_t$ from a linear/Ridge trend model (or using `linear_tree=True`) restores trend extrapolation.
+> 4. **Cyclical calendar features need sin/cos encoding.** Encoding hour-of-day `23` and `0` as raw integers creates artificial distance; mapping $\sin(2\pi t / P)$ and $\cos(2\pi t / P)$ preserves circular continuity.
+> 5. **Prune redundant lags systematically.** Combine PACF / Granger filtering, Spearman correlation clustering, and out-of-fold permutation importance to shrink 150+ candidate lags down to $< 15$ orthogonal features.
+
 This module is part of [Track 07: Time Series Forecasting](../README.md).
 
 > **Prerequisites:** [Module 00: Time Series Anatomy](../00-time-series-anatomy-trend-seasonality-stationarity/README.md), [Module 01: Autocorrelation & PACF](../01-autocorrelation-acf-pacf-and-decomposition/README.md), [Module 02: Time Series Cross-Validation & Purging](../02-time-series-cross-validation-and-rolling-windows/README.md).  
@@ -8,6 +18,21 @@ This module is part of [Track 07: Time Series Forecasting](../README.md).
 
 > [!TIP]
 > **The First Commandment of Temporal Feature Engineering:** A feature computed at timestamp $t$ can only ingest observations whose timestamps are strictly $< t$. In standard data frame libraries (Pandas, Polars), a naive `.rolling(window).mean()` includes the contemporaneous value $y_t$ by default (`closed='right'`). If the target is $y_t$, this leaks the target directly into the feature vector, reducing the learning algorithm to an identity function that fails in live serving.
+
+---
+
+## Roadmap
+
+Gradient boosted trees win large-scale forecasting competitions, yet a single un-shifted `.rolling("24h").mean()` silently leaks the target into `X_t` and ships a 0.992 $R^2$ model that fails on live streams.
+
+After this lecture you will be able to:
+- Build strictly causal lag, rolling, and exponentially-weighted feature pipelines using `shift(1)` and group-aware windowing.
+- Encode cyclical calendar features (hour, day-of-week, day-of-year) without boundary discontinuities.
+- Solve GBDT trend-extrapolation flatlining via target differencing, hybrid linear-trend + GBDT residuals, or linear trees.
+- Prune high-dimensional lag stores using PACF, Granger causality, Spearman clustering, and out-of-fold permutation importance.
+
+> [!key]
+> Every temporal feature computed at timestamp $t$ must depend strictly on observations at timestamps $< t$—and any tree model facing a trending target must predict detrended residuals or differences, never raw unbounded levels.
 
 ---
 
@@ -97,6 +122,9 @@ sequenceDiagram
 ---
 
 ## 1. Mathematical Mental Model & Theoretical Foundations
+
+> [!model]
+> Think of tabular time-series ML as unrolling a chronological stream into supervised pairs $(\mathbf{x}_t, y_{t+h})$ where $\mathbf{x}_t$ is a strictly causal snapshot of past lags $\{y_{t-k}\}_{k \ge 0}$ (or $k \ge 1$ when predicting $y_t$), rolling summaries, and known future calendar covariates—partitioned into leaf regions $R_m$ with constant (or linear) predictions.
 
 ```
 ========================================================================================
@@ -463,6 +491,9 @@ if __name__ == "__main__":
 
 ## 3. Failure Modes, Edge Cases & Antipatterns
 
+> [!pitfall]
+> **Right-Closed Rolling Leakage & Leaf-Boundary Flatlining:** Calling `.rolling(window).mean()` without `.shift(1)` when predicting $y_t$ leaks $y_t$ into its own feature vector (inflating offline $R^2 \to 0.99$), while training standard GBDTs on raw growing levels $y_t$ caps all future predictions at the maximum historical leaf mean.
+
 ### 3.1 Target Encoding Lookahead Across Grouped Hierarchies
 - **The Pitfall:** In hierarchical forecasting (e.g., Walmart retail store/SKU sales), computing out-of-fold target encoding for categorical features (`store_id`, `category_id`) across the entire temporal table.
 - **Failure Mode:** Mean target encoding computes $\mathbb{E}[Y \mid \text{store\_id} = s]$ using future sales numbers. If a store experiences an unannounced store expansion in month 6, the historical rows in months 1–5 receive an artificially high store-level baseline. The model fails to recognize the structural shift when deployed.
@@ -573,4 +604,81 @@ where $c_m$ is a constant scalar (the mean of targets falling into leaf region $
 **Stage 3: Permutation Importance Pruning**
 Train a shallow LightGBM model on the top 20 candidates across purged walk-forward cross-validation folds. Retain the top 12–15 features by Out-of-Fold Permutation Importance, discarding features whose permutation yields negative or zero change in validation loss."
 
+</details>
+
+---
+
+> [!cheatsheet] Tabular ML for Time Series — Master Cheat Sheet
+> ### 1. Leak-Free Feature Construction
+> - **Causality Rule:** Always `df.groupby(entity)[target].shift(1).rolling(W).agg(...)` when predicting `y_t`.
+> - **Cyclical Encoding:** $\sin(2\pi \cdot \text{unit} / P), \cos(2\pi \cdot \text{unit} / P)$ so `23:00` and `00:00` stay adjacent.
+> - **Cold-Start Handling:** Preserve `NaN` for native LightGBM/XGBoost missing-branch routing rather than zero-imputing.
+>
+> ### 2. Solving GBDT Extrapolation Limits
+> - **Target Differencing:** Predict $\Delta y_t = y_t - y_{t-1}$ and integrate forward.
+> - **Hybrid Detrending:** $\hat{y}_{t+h} = \hat{T}_{t+h}^{\text{Linear}} + \hat{r}_{t+h}^{\text{GBDT}}$.
+> - **Linear Trees:** Enable `linear_tree=True` in LightGBM when leaf-level slopes are needed.
+>
+> ### 3. Production Feature Pipeline Checklist
+> - [ ] Assert `max(feature_timestamp) < target_timestamp` in unit tests on every rolling/lag transform
+> - [ ] Compute lags and rolling stats strictly inside `groupby(entity_id)` to prevent cross-SKU bleed
+> - [ ] Detrend or difference targets if training/test levels trend outside historical `[min, max]`
+> - [ ] Prune collinear rolling windows via Spearman clustering ($\rho > 0.85$) + permutation importance
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why does `df['y'].rolling(24).mean()` leak the target when predicting `y_t`, and how do you fix it?**  
+> By default, Pandas `.rolling(24)` uses `closed='right'`, so the window at row $t$ averages $[y_{t-23}, \dots, y_t]$, embedding the target $y_t$ inside `X_t` and driving offline $R^2$ near 0.99. Fixing it requires shifting first (`df['y'].shift(1).rolling(24).mean()`) inside `groupby(entity_id)` so only observations strictly before $t$ enter.
+
+> [!interview]
+> **Why do LightGBM and XGBoost flatline when forecasting a growing trend, and how do you fix it?**  
+> Decision trees partition space into axis-aligned hyper-rectangles and output a constant leaf mean $c_m$. Any future input above the highest training split lands in the boundary leaf and predicts that constant cap forever. Fix it by predicting stationary differences $\Delta y_t$, using a hybrid linear-trend + GBDT-residual ensemble, or enabling `linear_tree=True`.
+
+> [!interview]
+> **How do you prune 160 lag and rolling features down to under 15 orthogonal features for production?**  
+> First filter lags via PACF significance ($|\hat{\phi}_{k,k}| > 1.96/\sqrt{N}$) and Granger causality ($p < 0.01$) for exogenous series. Next, cluster remaining rolling features by Spearman correlation ($\rho > 0.85$) and keep the highest mutual-information representative per cluster. Finally, run out-of-fold permutation importance in walk-forward CV and keep the top 12–15 features.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Tabular ML for Time Series Quiz](/practice/quiz/ml-ts-tabular-ml-lags-rolling/).
+
+<details>
+<summary><strong>1. What is the default window closure in Pandas <code>.rolling()</code> that causes target leakage?</strong></summary>
+
+<code>closed='right'</code>, which includes the current timestamp's observation $y_t$ in the rolling window unless you call <code>.shift(1)</code> first.
+</details>
+
+<details>
+<summary><strong>2. Why can't standard GBDTs extrapolate a linear upward trend beyond the training range?</strong></summary>
+
+Because tree leaves output constant scalar averages $c_m$ over axis-aligned regions; any input beyond the outermost split threshold is clamped to the boundary leaf's constant value.
+</details>
+
+<details>
+<summary><strong>3. How does a hybrid Linear + GBDT architecture solve trend extrapolation?</strong></summary>
+
+A linear/Ridge model fits and extrapolates the global trend $\hat{T}_{t+h}$, while the GBDT is trained strictly on stationary detrended residuals $r_t = y_t - \hat{T}_t$.
+</details>
+
+<details>
+<summary><strong>4. Why use sine and cosine transforms for hour-of-day instead of raw integers 0–23?</strong></summary>
+
+Raw integers place `23` and `0` at opposite ends of the scale; $(\sin(2\pi h/24), \cos(2\pi h/24))$ maps midnight adjacency smoothly on the unit circle.
+</details>
+
+<details>
+<summary><strong>5. Why should cold-start missing lags remain `NaN` in LightGBM/XGBoost instead of being imputed with `0`?</strong></summary>
+
+Imputing `0` mixes true zero-demand events with missing history; tree learners route `NaN` down an optimal learned default branch.
+</details>
+
+<details>
+<summary><strong>6. What happens if you compute `.shift(1)` on a multi-SKU table without `.groupby('sku_id')`?</strong></summary>
+
+Cross-entity leakage: the first row of SKU B inherits the final observation of SKU A as its lag-1 feature.
 </details>

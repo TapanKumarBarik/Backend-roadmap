@@ -1,0 +1,213 @@
+{
+  "title": "Preventing training-serving skew and target leakage",
+  "topic": "ml",
+  "difficulty": "advanced",
+  "module": "ml/05-feature-engineering-and-feature-stores/06-preventing-training-serving-skew-and-target-leakage/README.md",
+  "description": "Causal filtration F_{T_decision}, distribution/reverse-causality/temporal leakage, four skew vectors, PSI/KS drift thresholds, GroupKFold, and SCD Type 2 / ASOF joins.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the Point-in-Time Constraint for a valid feature x_j(t) used to predict an outcome at T_decision?",
+      "options": [
+        { "id": "a", "text": "x_j must belong to the filtration F_{T_decision} (fixed, queryable at T_decision, and excluding downstream consequences of the target)" },
+        { "id": "b", "text": "x_j must be computed using the entire training and test dataset" },
+        { "id": "c", "text": "x_j must have correlation > 0.95 with the target" },
+        { "id": "d", "text": "x_j must be updated retroactively after the outcome settles" }
+      ],
+      "answer": ["a"],
+      "explanation": "Any feature realized after T_decision or caused by the target (y -> x_leak) violates F_{T_decision} and contaminates the model."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the ICU sepsis early warning disaster (0.992 offline ROC-AUC collapsing to 0.528 in production), what caused the failure?",
+      "options": [
+        { "id": "a", "text": "The SQL query joined antibiotics and blood cultures without enforcing admin_time <= observation_timestamp, leaking post-diagnosis treatments" },
+        { "id": "b", "text": "XGBoost could not handle floating-point vitals" },
+        { "id": "c", "text": "The hospital used StandardScaler instead of MinMaxScaler" },
+        { "id": "d", "text": "Too few trees were trained" }
+      ],
+      "answer": ["a"],
+      "explanation": "Clinicians order broad-spectrum antibiotics because they suspect sepsis (reverse causality + temporal smearing). Before suspicion in live serving, the flag is always 0."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which SQL window clause introduces temporal lookahead leakage?",
+      "options": [
+        { "id": "a", "text": "ROWS BETWEEN 30 PRECEDING AND 1 PRECEDING" },
+        { "id": "b", "text": "ROWS BETWEEN 15 PRECEDING AND 15 FOLLOWING" },
+        { "id": "c", "text": "ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING" },
+        { "id": "d", "text": "RANGE BETWEEN INTERVAL '7' DAY PRECEDING AND INTERVAL '1' SECOND PRECEDING" }
+      ],
+      "answer": ["b"],
+      "explanation": "15 FOLLOWING peers into future transactions occurring after T_decision that do not exist at live inference time."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How does Training-Serving Skew differ from Target Leakage?",
+      "options": [
+        { "id": "a", "text": "Skew occurs when offline training and online serving compute or observe different feature distributions/logic (P_train != P_serving) even without future leakage" },
+        { "id": "b", "text": "Skew only happens in linear regression" },
+        { "id": "c", "text": "Skew improves production ROC-AUC" },
+        { "id": "d", "text": "Skew is caused exclusively by missing labels" }
+      ],
+      "answer": ["a"],
+      "explanation": "Even with zero target leakage, dual-codebase divergence, streaming staleness, covariate shift, or representation drift cause P_train(X, Y) != P_serving(X, Y)."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is Dual-Codebase Divergence?",
+      "options": [
+        { "id": "a", "text": "Data scientists write preprocessing in Python/Pandas while backend engineers reimplement it in Go/C++/SQL, introducing subtle edge-case differences" },
+        { "id": "b", "text": "Training two XGBoost models in parallel" },
+        { "id": "c", "text": "Using both Redis and Kafka" },
+        { "id": "d", "text": "Splitting data into train and test" }
+      ],
+      "answer": ["a"],
+      "explanation": "Differences like pandas.cut(right=True) vs Go <, or N-1 vs N std dev, silently shift feature values between training and serving."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What operational action corresponds to a Population Stability Index (PSI) >= 0.25?",
+      "options": [
+        { "id": "a", "text": "Minimal shift — no action required" },
+        { "id": "b", "text": "Moderate shift — log a warning only" },
+        { "id": "c", "text": "Severe covariate shift (SEV-2) — trigger circuit-breaker fallback to heuristic/baseline rules and alert on-call engineers" },
+        { "id": "d", "text": "Delete the training dataset" }
+      ],
+      "answer": ["c"],
+      "explanation": "PSI < 0.10 is minimal; 0.10 <= PSI < 0.25 is moderate; PSI >= 0.25 indicates severe distribution shift invalidating model assumptions."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "If no individual feature has a univariate ROC-AUC above 0.72, your dataset is guaranteed to be free of target leakage.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Latent combinatorial leakage (e.g., total_claim_amount_requested minus payout_balance_remaining) can have low univariate AUC per column while leaking the target across feature interactions."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why does joining historical transactions_2024 against the current production users table leak future state?",
+      "options": [
+        { "id": "a", "text": "Mutable columns like kyc_status reflect today's state (e.g., revoked weeks after fraud) rather than what existed at the 2024 transaction timestamp" },
+        { "id": "b", "text": "INNER JOIN drops all valid transactions" },
+        { "id": "c", "text": "SQL cannot join on user_id" },
+        { "id": "d", "text": "Current tables have fewer rows" }
+      ],
+      "answer": ["a"],
+      "explanation": "Use Slowly Changing Dimensions (SCD Type 2) or a Feature Store with Point-in-Time historical replay."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How do you prevent entity memorization when a dataset contains 20 transactions per customer?",
+      "options": [
+        { "id": "a", "text": "Use random train_test_split" },
+        { "id": "b", "text": "Use GroupKFold or GroupShuffleSplit partitioned by customer_id so all rows for a customer stay in one split" },
+        { "id": "c", "text": "Duplicate the dataset 5 times" },
+        { "id": "d", "text": "Normalize customer_id with StandardScaler" }
+      ],
+      "answer": ["b"],
+      "explanation": "Random splitting lets the same customer appear in both train and test, allowing trees to memorize customer habits instead of generalizing."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In e-commerce, why did a Flink + Redis streaming feature user_items_viewed_last_24h diverge from a BigQuery hourly SQL batch feature?",
+      "options": [
+        { "id": "a", "text": "Window alignment differences (hourly DATE_TRUNC vs. millisecond sliding), at-least-once duplicates in Flink, and offline bot-filtering in BigQuery" },
+        { "id": "b", "text": "Redis cannot store integers" },
+        { "id": "c", "text": "BigQuery uses float32 while Flink uses float64" },
+        { "id": "d", "text": "Kafka deletes messages after 1 hour" }
+      ],
+      "answer": ["a"],
+      "explanation": "Batch ETL and streaming engines often differ in window boundaries, event deduplication, and bot filtering—causing systematic serving skew."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is the 'Log What You See' (Inference Logging) pattern?",
+      "options": [
+        { "id": "a", "text": "Logging the exact feature vector computed at live inference time to an event lake for future training, avoiding retroactive warehouse reconstruction" },
+        { "id": "b", "text": "Printing raw HTTP headers to stdout" },
+        { "id": "c", "text": "Training models only on error logs" },
+        { "id": "d", "text": "Disabling feature caching in Redis" }
+      ],
+      "answer": ["a"],
+      "explanation": "Training on logged serving vectors guarantees 100% parity with what the online feature pipeline actually produced at T_decision."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is Representation Drift?",
+      "options": [
+        { "id": "a", "text": "An upstream service changes how missing/empty values are encoded (e.g., null -> '' or -1), breaking downstream imputation assumptions" },
+        { "id": "b", "text": "Adding more trees to a Random Forest" },
+        { "id": "c", "text": "Changing the learning rate during training" },
+        { "id": "d", "text": "Using PSI instead of KS distance" }
+      ],
+      "answer": ["a"],
+      "explanation": "If training imputed NaN with the median but serving sends -1 as a valid number, the model receives out-of-distribution inputs silently."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why is arterial_blood_gas_ph_is_missing a dangerous MNAR leak in a hospital mortality model?",
+      "options": [
+        { "id": "a", "text": "Doctors only order the expensive test when a patient is already in acute respiratory failure, so non-missingness proxies clinician suspicion" },
+        { "id": "b", "text": "Blood gas pH is always 0.0" },
+        { "id": "c", "text": "Missing indicators cannot be used with XGBoost" },
+        { "id": "d", "text": "It causes multicollinearity with patient age" }
+      ],
+      "answer": ["a"],
+      "explanation": "Missingness driven by clinician intervention leaks the diagnostic workflow rather than measuring underlying physiology prior to suspicion."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In Archetype 1 (Distribution Leakage), what happens when you compute global mu and sigma across train U test before splitting?",
+      "options": [
+        { "id": "a", "text": "Every normalized training sample contains a non-zero partial derivative trace from test samples (dz_i / dx_j != 0), biasing outlier clips, PCA, and target encoders" },
+        { "id": "b", "text": "It makes test variance equal to zero" },
+        { "id": "c", "text": "It prevents Gradient Descent from converging" },
+        { "id": "d", "text": "It converts categoricals to integers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Global preprocessing leaks test distribution parameters (especially damaging for quantile clipping, PCA eigenvectors, and target encoding)."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is Feature Staleness in online serving?",
+      "options": [
+        { "id": "a", "text": "Streaming replication lag (delta_lag) causes Redis to serve outdated aggregates (e.g., failed_logins_5min = 0 during an active attack)" },
+        { "id": "b", "text": "Using features older than 10 columns" },
+        { "id": "c", "text": "Forgetting to normalize TF-IDF vectors" },
+        { "id": "d", "text": "Running GridSearchCV with too many folds" }
+      ],
+      "answer": ["a"],
+      "explanation": "When streaming pipelines lag behind real-time events, the online store serves stale values that disagree with finalized offline batch tables."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Running a 1% shadow validation parity check between Flink streaming features and BigQuery batch features helps detect training-serving skew early.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Automated canary parity checks flag discrepancies above 1% error between online streaming and offline batch pipelines before they silently degrade production models."
+    }
+  ]
+}

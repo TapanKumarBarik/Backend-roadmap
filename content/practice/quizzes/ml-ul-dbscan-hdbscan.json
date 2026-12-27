@@ -1,0 +1,213 @@
+{
+  "title": "DBSCAN, HDBSCAN, and density-based clustering",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/06-unsupervised-learning-and-anomaly-detection/02-dbscan-hdbscan-and-density-clustering/README.md",
+  "description": "Core, border, and noise taxonomy, density-connectivity, k-distance graph epsilon selection, HDBSCAN mutual reachability, condensed tree stability, and high-dimensional limits.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In DBSCAN, what defines a Core Point p?",
+      "options": [
+        { "id": "a", "text": "Its closed epsilon-neighborhood N_eps(p) contains at least MinPts points (including p itself)" },
+        { "id": "b", "text": "It is the geometric mean of its cluster" },
+        { "id": "c", "text": "It has fewer than MinPts neighbors but lies within epsilon of a border point" },
+        { "id": "d", "text": "Its mutual reachability distance to all points is zero" }
+      ],
+      "answer": ["a"],
+      "explanation": "By definition, is_core(p) iff |N_eps(p)| >= MinPts, where N_eps(p) = {q in X | dist(p, q) <= eps}."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is direct density-reachability asymmetric in DBSCAN?",
+      "options": [
+        { "id": "a", "text": "A border point b can be in a core point p's epsilon-neighborhood, but p is not directly density-reachable from b because b is not a core point" },
+        { "id": "b", "text": "Euclidean distance is asymmetric" },
+        { "id": "c", "text": "Core points cannot reach other core points" },
+        { "id": "d", "text": "Noise points are reachable from border points only" }
+      ],
+      "answer": ["a"],
+      "explanation": "Direct density-reachability requires the source point to be a Core point; therefore a border point cannot initiate reachability back to a core point."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why does DBSCAN formally define clusters using density-connectivity rather than density-reachability?",
+      "options": [
+        { "id": "a", "text": "Density-connectivity is symmetric, ensuring two border points on opposite sides of a cluster belong to the same cluster via a shared core point" },
+        { "id": "b", "text": "Density-connectivity runs in O(1) time" },
+        { "id": "c", "text": "Density-reachability assigns noise points to clusters" },
+        { "id": "d", "text": "Density-connectivity eliminates the need for MinPts" }
+      ],
+      "answer": ["a"],
+      "explanation": "Two border points b1 and b2 at opposite ends of a cluster are not density-reachable from each other, but both are density-reachable from an internal core point o (making them density-connected)."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What integer label does DBSCAN (and HDBSCAN) assign to background Noise points?",
+      "options": [
+        { "id": "a", "text": "0" },
+        { "id": "b", "text": "-1" },
+        { "id": "c", "text": "K + 1" },
+        { "id": "d", "text": "NaN" }
+      ],
+      "answer": ["b"],
+      "explanation": "Both DBSCAN and HDBSCAN explicitly label unclustered background outliers as -1."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is the standard heuristic for setting MinPts in d-dimensional space, and what happens if MinPts <= 2 (for d >= 2)?",
+      "options": [
+        { "id": "a", "text": "Set MinPts >= 2*d; at MinPts = 2, DBSCAN degenerates to Single-Linkage hierarchical clustering cut at height epsilon" },
+        { "id": "b", "text": "Set MinPts = d / 2; at MinPts = 2, DBSCAN becomes K-Means" },
+        { "id": "c", "text": "Set MinPts = sqrt(N); at MinPts = 1, all points become noise" },
+        { "id": "d", "text": "Set MinPts = 3 regardless of d" }
+      ],
+      "answer": ["a"],
+      "explanation": "Ester et al. recommend MinPts >= 2*d (up to 4*d on noisy streams). At MinPts = 1 every point is core, and at MinPts = 2 it equals a single-linkage forest cut at epsilon."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How do you select epsilon objectively using a k-distance graph?",
+      "options": [
+        { "id": "a", "text": "Set k = MinPts - 1, sort each point's k-NN distance ascending, and pick epsilon at the sharp knee/elbow" },
+        { "id": "b", "text": "Take the maximum pairwise distance in the dataset" },
+        { "id": "c", "text": "Set epsilon equal to the mean 1-NN distance divided by 10" },
+        { "id": "d", "text": "Maximize the number of noise points" }
+      ],
+      "answer": ["a"],
+      "explanation": "In the sorted (MinPts - 1)-distance plot, dense cluster points form a flat low baseline while noise causes a sharp upward knee; setting epsilon at the knee separates core density from noise."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why does standard DBSCAN fail on datasets containing both a high-density cluster A and a low-density cluster B?",
+      "options": [
+        { "id": "a", "text": "It uses a single global radius epsilon: tuning for A classifies B as noise, while tuning for B merges A with background noise" },
+        { "id": "b", "text": "DBSCAN only supports 2D Euclidean coordinates" },
+        { "id": "c", "text": "DBSCAN requires clusters to have identical cardinalities" },
+        { "id": "d", "text": "Core points cannot exist in low-density clusters" }
+      ],
+      "answer": ["a"],
+      "explanation": "A single global epsilon cannot simultaneously match two distinct local density regimes."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How is HDBSCAN's mutual reachability distance d_mreach-k(a, b) defined?",
+      "options": [
+        { "id": "a", "text": "max{ core_k(a), core_k(b), d(a, b) }" },
+        { "id": "b", "text": "min{ core_k(a), core_k(b), d(a, b) }" },
+        { "id": "c", "text": "(core_k(a) + core_k(b)) / 2" },
+        { "id": "d", "text": "d(a, b) / (core_k(a) * core_k(b))" }
+      ],
+      "answer": ["a"],
+      "explanation": "Mutual reachability takes the maximum of both points' k-NN core distances and their Euclidean distance d(a, b)."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How does mutual reachability distance prevent sparse-bridge chaining in HDBSCAN?",
+      "options": [
+        { "id": "a", "text": "Sparse points have large core_k values, inflating d_mreach on edges connected to them and severing bridges early in the MST" },
+        { "id": "b", "text": "It deletes all points whose Euclidean distance exceeds 1.0" },
+        { "id": "c", "text": "It forces every cluster to be convex" },
+        { "id": "d", "text": "It replaces the MST with K-Means centroids" }
+      ],
+      "answer": ["a"],
+      "explanation": "Even if an outlier is close to a dense cluster, its large core_k inflates d_mreach, pushing it away in the MST so bridges are severed at low density lambda."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In HDBSCAN's condensed cluster tree, how is density scale lambda defined and what is cluster stability S(C)?",
+      "options": [
+        { "id": "a", "text": "lambda = 1 / epsilon, and S(C) = sum_{p in C} (lambda_p - lambda_birth(C))" },
+        { "id": "b", "text": "lambda = epsilon^2, and S(C) = max_{p in C} d(p, mu_C)" },
+        { "id": "c", "text": "lambda = MinPts / N, and S(C) = |C| * epsilon" },
+        { "id": "d", "text": "lambda = log(N), and S(C) = 1 / |C|" }
+      ],
+      "answer": ["a"],
+      "explanation": "HDBSCAN uses inverse distance lambda = 1/epsilon and integrates persistence (lambda_p - lambda_birth(C)) over all points p in cluster C."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How does HDBSCAN's Excess of Mass algorithm select flat clusters from the condensed tree?",
+      "options": [
+        { "id": "a", "text": "Bottom-up dynamic programming selects a parent cluster iff S(parent) > S_hat(left) + S_hat(right), maximizing total stability across variable density levels" },
+        { "id": "b", "text": "It draws a single horizontal cut at the median lambda" },
+        { "id": "c", "text": "It always selects only leaf clusters" },
+        { "id": "d", "text": "It picks the K clusters with largest Euclidean diameter" }
+      ],
+      "answer": ["a"],
+      "explanation": "Excess of Mass compares parent stability against summed child stabilities bottom-up, extracting dense and diffuse clusters simultaneously."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "In DBSCAN, core point and noise classifications are deterministic, whereas border point assignments can depend on data processing order.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "If a border point is within epsilon of core points belonging to two different clusters, it gets assigned to whichever core point is expanded first."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What happens to DBSCAN's KD-Tree / BallTree range-query speedup when feature dimensionality d exceeds 20?",
+      "options": [
+        { "id": "a", "text": "Empty-space and distance concentration break tree pruning, degrading query runtime back to O(N^2 * d)" },
+        { "id": "b", "text": "Tree queries become O(1) due to orthogonal hyperplanes" },
+        { "id": "c", "text": "Memory drops from O(Nd) to O(log N)" },
+        { "id": "d", "text": "All points automatically become core points" }
+      ],
+      "answer": ["a"],
+      "explanation": "The inscribed hypersphere-to-hypercube volume ratio vanishes (~2.46e-8 at d=20) and distances concentrate, forcing spatial trees to scan nearly all nodes."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is the recommended remediation before running DBSCAN or HDBSCAN on 128-dimensional embeddings?",
+      "options": [
+        { "id": "a", "text": "Project to a lower-dimensional latent space (d <= 10) using PCA, UMAP, or an autoencoder" },
+        { "id": "b", "text": "Set MinPts = 1" },
+        { "id": "c", "text": "Square all feature values" },
+        { "id": "d", "text": "Switch to naive O(N^3) single linkage" }
+      ],
+      "answer": ["a"],
+      "explanation": "Reducing dimensionality to d <= 10 restores spatial tree pruning efficiency and mitigates distance concentration."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "DBSCAN requires specifying the target number of clusters K before fitting.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "DBSCAN discovers the number of clusters automatically from density connectivity given epsilon and MinPts."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In HDBSCAN's condensed tree construction, what happens when a split produces a branch with fewer than min_cluster_size points?",
+      "options": [
+        { "id": "a", "text": "Those points are treated as fallen out (noise) and the parent cluster retains its identity" },
+        { "id": "b", "text": "The entire dataset is re-clustered with K-Means" },
+        { "id": "c", "text": "The small branch is always kept as an independent cluster" },
+        { "id": "d", "text": "Both branches are merged into a single root node" }
+      ],
+      "answer": ["a"],
+      "explanation": "Only splits where both child branches have cardinality >= min_cluster_size count as genuine cluster bifurcations; smaller offshoots fall out as noise."
+    }
+  ]
+}

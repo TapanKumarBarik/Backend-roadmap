@@ -1,0 +1,211 @@
+{
+  "title": "Gradient Boosted Decision Trees (GBDT) Internals",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/04-decision-trees-and-gradient-boosting/05-gradient-boosted-decision-trees-gbdt-math/README.md",
+  "description": "Function-space steepest descent, pseudo-residuals, decoupled tree partitioning vs Newton-Raphson leaf updates, log-odds parameterization, and shrinkage.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In Friedman's GBDT formulation, what is gradient descent actually performed over?",
+      "options": [
+        { "id": "a", "text": "A finite-dimensional parameter vector theta in R^p" },
+        { "id": "b", "text": "Non-parametric function space F, represented at the N training points as the prediction vector [F(x_1), ..., F(x_N)]^T" },
+        { "id": "c", "text": "The space of feature thresholds only" },
+        { "id": "d", "text": "Bootstrap sample weights" }
+      ],
+      "answer": ["b"],
+      "explanation": "GBDT takes steepest-descent steps in function space by computing the negative gradient with respect to each F(x_i)."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why does GBDT fit a CART regression tree to pseudo-residuals r_im in binary classification, and then discard the tree's raw leaf means?",
+      "options": [
+        { "id": "a", "text": "The CART tree only discovers the optimal disjoint partitions R_jm; raw leaf means are replaced by exact 1D line search or Newton-Raphson leaf values gamma_jm tailored to Log-Loss" },
+        { "id": "b", "text": "Raw leaf means are always zero" },
+        { "id": "c", "text": "CART trees cannot compute averages" },
+        { "id": "d", "text": "Newton-Raphson replaces the tree structure itself" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tree induction uses MSE on pseudo-residuals to partition feature space, then Newton-Raphson computes the curvature-scaled log-odds step gamma_jm."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "For binary Log-Loss with probability p_i = sigmoid(F(x_i)), what is the exact second-order Newton-Raphson leaf update gamma_jm for leaf R_jm?",
+      "options": [
+        { "id": "a", "text": "sum(y_i - p_i) / |R_jm|" },
+        { "id": "b", "text": "sum(y_i - p_i) / sum(p_i * (1 - p_i))" },
+        { "id": "c", "text": "sum(p_i * (1 - p_i)) / sum(y_i - p_i)" },
+        { "id": "d", "text": "ln(sum(y_i) / sum(1 - y_i))" }
+      ],
+      "answer": ["b"],
+      "explanation": "The first derivative sum is -sum(y_i - p_i) and the second derivative (Hessian) sum is sum(p_i * (1 - p_i)), giving gamma = -g / h."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why do binary classification GBDTs parameterize predictions in unbounded log-odds space F(x) in R rather than probability space [0, 1]?",
+      "options": [
+        { "id": "a", "text": "Additive updates in [0, 1] can violate probability bounds and make the objective non-convex, whereas log-odds space is unconstrained and convex in F(x)" },
+        { "id": "b", "text": "Sigmoid functions are faster to differentiate than linear functions" },
+        { "id": "c", "text": "CART trees cannot output numbers between 0 and 1" },
+        { "id": "d", "text": "Log-odds eliminates the need for a learning rate" }
+      ],
+      "answer": ["a"],
+      "explanation": "Optimizing logits F(x) in (-inf, +inf) and mapping via sigmoid(F(x)) guarantees valid probabilities and a convex Log-Loss."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What should the initial base prediction F_0(x) be set to for binary Log-Loss on an imbalanced dataset with positive rate y_bar = 0.02?",
+      "options": [
+        { "id": "a", "text": "0.0" },
+        { "id": "b", "text": "0.02" },
+        { "id": "c", "text": "ln(0.02 / 0.98) ~ -3.89 (the prior log-odds)" },
+        { "id": "d", "text": "1.0" }
+      ],
+      "answer": ["c"],
+      "explanation": "F_0 = argmin_c sum L(y_i, c) equals the prior log-odds ln(y_bar / (1 - y_bar)), immediately calibrating the baseline to the 2% base rate."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "In GBDT with binary Log-Loss, using the raw leaf means of pseudo-residuals y_i - p_i instead of dividing by sum(p_i * (1 - p_i)) leaves predicted probabilities well-calibrated.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Omitting the Hessian denominator p_i(1-p_i) under-steps log-odds updates (as seen in the $4.8M credit default miscalibration post-mortem)."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the pseudo-residual r_im under Mean Squared Error L(y, F) = 0.5 * (y - F)^2?",
+      "options": [
+        { "id": "a", "text": "y_i - F_{m-1}(x_i)" },
+        { "id": "b", "text": "(y_i - F_{m-1}(x_i))^2" },
+        { "id": "c", "text": "sign(y_i - F_{m-1}(x_i))" },
+        { "id": "d", "text": "y_i / F_{m-1}(x_i)" }
+      ],
+      "answer": ["a"],
+      "explanation": "The negative gradient -dL/dF of 0.5*(y - F)^2 is y - F."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the pseudo-residual r_im under Mean Absolute Error (L1 loss) L(y, F) = |y - F|?",
+      "options": [
+        { "id": "a", "text": "y_i - F_{m-1}(x_i)" },
+        { "id": "b", "text": "sign(y_i - F_{m-1}(x_i))" },
+        { "id": "c", "text": "y_i * (1 - p_i)" },
+        { "id": "d", "text": "0.5 * (y_i - F_{m-1}(x_i))" }
+      ],
+      "answer": ["b"],
+      "explanation": "For L1 loss, -dL/dF = sign(y - F), and the optimal leaf update gamma_jm is the median of residuals in R_jm."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How does the shrinkage parameter nu (learning rate, e.g., 0.05) regularize a GBDT?",
+      "options": [
+        { "id": "a", "text": "It scales each tree's contribution F_m = F_{m-1} + nu * h_m, preventing overshooting and improving generalization when paired with more trees" },
+        { "id": "b", "text": "It randomly drops features during inference" },
+        { "id": "c", "text": "It prunes trees to depth 1" },
+        { "id": "d", "text": "It converts Log-Loss into MSE" }
+      ],
+      "answer": ["a"],
+      "explanation": "Shrinkage slows the descent in function space, acting as continuous regularization at the cost of requiring more boosting iterations."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why do production GBDT implementations add a small epsilon or regularization lambda to the Newton-Raphson denominator sum(p_i * (1 - p_i))?",
+      "options": [
+        { "id": "a", "text": "To prevent division-by-zero or exploding log-odds steps when a leaf becomes nearly pure (p_i -> 0 or 1)" },
+        { "id": "b", "text": "To force all probabilities to 0.5" },
+        { "id": "c", "text": "To speed up root sorting" },
+        { "id": "d", "text": "To convert classification into regression" }
+      ],
+      "answer": ["a"],
+      "explanation": "When p_i approaches 0 or 1, p_i(1-p_i) vanishes; clamping or adding lambda keeps gamma_jm numerically bounded."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does Huber Loss achieve as a GBDT objective compared to pure MSE?",
+      "options": [
+        { "id": "a", "text": "It behaves quadratically (smooth) for small errors |y - F| <= delta and linearly for large errors, resisting target outliers" },
+        { "id": "b", "text": "It is non-differentiable everywhere" },
+        { "id": "c", "text": "It maximizes exponential error on outliers" },
+        { "id": "d", "text": "It only works for binary classification" }
+      ],
+      "answer": ["a"],
+      "explanation": "Huber loss combines MSE's smooth curvature near zero with L1's bounded gradient for large residuals."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "In GBDT, setting max_depth = 1 (stumps) restricts the ensemble to purely additive main-effect functions with no feature interactions.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Each stump splits on only one feature, so summing stumps produces sum_j f_j(x_j) with zero pairwise interactions; max_depth = k enables k-way interactions."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is Stochastic Gradient Boosting (subsample < 1.0)?",
+      "options": [
+        { "id": "a", "text": "Fitting each tree on a random without-replacement subsample (e.g., 80%) of rows, reducing variance and speeding up training" },
+        { "id": "b", "text": "Adding Gaussian noise to test predictions" },
+        { "id": "c", "text": "Training only one tree on 10% of the data" },
+        { "id": "d", "text": "Replacing gradients with random numbers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Row subsampling (Friedman, 2002) introduces bagging-like variance reduction and enables out-of-bag monitoring."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Unlike Random Forests, what happens to a GBDT if you increase n_estimators indefinitely without early stopping or shrinkage?",
+      "options": [
+        { "id": "a", "text": "It can eventually overfit the training residuals and degrade validation error" },
+        { "id": "b", "text": "Validation error is guaranteed to keep decreasing forever" },
+        { "id": "c", "text": "All leaf weights automatically decay to zero" },
+        { "id": "d", "text": "It converts into a Random Forest" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because boosting actively fits remaining residuals, excessive iterations without early stopping will memorize noise."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In a GBDT, what is the maximum order of feature interactions a tree of depth d can capture?",
+      "options": [
+        { "id": "a", "text": "At most d-way interactions" },
+        { "id": "b", "text": "Infinite-way interactions regardless of depth" },
+        { "id": "c", "text": "Only 1-way interactions" },
+        { "id": "d", "text": "2^d-way interactions" }
+      ],
+      "answer": ["a"],
+      "explanation": "A root-to-leaf path of length d tests at most d features, limiting each tree to d-way interactions."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "In GBDT for MSE regression, the Newton-Raphson leaf update gamma_jm equals the exact leaf mean of the residuals.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "For L = 0.5*(y - F)^2, the second derivative is identically 1, so sum(r_i) / sum(1) is simply the mean of the residuals in that leaf."
+    }
+  ]
+}

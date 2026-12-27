@@ -1,6 +1,29 @@
 # Two-Tower Candidate Generation and Vector ANN Indexes
 
+<!-- hero: hld -->
+**Track 08: Recommender Systems & Ranking · Lesson 7 of 10** · Prerequisites: [Lesson 6: Learning to Rank](../05-learning-to-rank-pointwise-pairwise-listwise/README.md), PyTorch embeddings & softmax cross-entropy
+
 This module is part of [Track 08: Recommender Systems & Ranking](../README.md).
+
+> [!sixty]
+> 1. **Two-Tower models trade cross-features for sub-10 ms retrieval.** Decoupling user and item encoders into $\langle \hat{\mathbf{u}}(x), \hat{\mathbf{v}}(y) \rangle / \tau$ lets all $10^8$ item vectors be precomputed offline and searched in $\mathcal{O}(\log N)$.
+> 2. **In-batch negatives turn a $B \times d$ batch into $B^2 - B$ training pairs.** A single GPU matrix multiply $U V^T / \tau$ scores every user against all other users' items in the mini-batch without scanning the full catalog.
+> 3. **Log-frequency correction fixes in-batch popularity penalty.** Subtracting $\log(p_j)$ from logits ($s^c = \langle \hat{\mathbf{u}}_i, \hat{\mathbf{v}}_j \rangle / \tau - \log p_j$) stops frequent items from being over-penalized as batch negatives.
+> 4. **`HNSW` vs. `IVF-PQ` is a RAM-for-recall trade-off.** `HNSW` delivers $>95\%$ recall in $1\text{--}5\text{ ms}$ at $1.5\text{--}2\times$ raw RAM, while `IVF-PQ` compresses vectors $8\text{--}32\times$ via Product Quantization for billion-scale catalogs.
+> 5. **User and Item Tower weights must be version-locked.** Serving a `v2` User Tower against a `v1` Item Tower ANN index produces meaningless dot products because latent coordinate axes rotate across training runs.
+
+## Roadmap
+
+When your catalog hits 100 million items, linear scans blow past an 80 ms SLA. This lesson shows how Two-Tower neural networks and Approximate Nearest Neighbor (`ANN`) indexes retrieve top-$K$ candidates in under 5 milliseconds.
+
+After this lecture you will be able to:
+- Formulate L2-normalized Two-Tower scoring with temperature-scaled in-batch softmax cross-entropy.
+- Apply streaming log-frequency correction ($-\log p_j$) and category masking to eliminate false-negative and popularity biases.
+- Compare `HNSW` (multi-layer skip-graphs) and `IVF-PQ` (Voronoi centroids + Product Quantization) across RAM, latency, and recall.
+- Implement a PyTorch Two-Tower model and a pure-NumPy `MiniHNSWIndex` from scratch, and enforce blue/green index versioning.
+
+> [!key]
+> A Two-Tower retriever is only as fast as its `ANN` index and only as valid as its version lock: never mix User Tower and Item Tower snapshots across training runs, and never fall back to brute-force scans in production.
 
 ---
 
@@ -38,6 +61,12 @@ By decoupling user feature encoding from item feature encoding, the Two-Tower pa
 * **Sublinear Vector Retrieval**: Executes an Approximate Nearest Neighbor search against the pre-indexed item vectors in $\le 5\text{ ms}$, retrieving high-recall candidate sets without scanning the full catalog.
 
 In this module, we derive the mathematical mechanics of Two-Tower networks, in-batch negative sampling, log-frequency correction, vector indexing algorithms (HNSW, IVF-PQ), implement a complete PyTorch model and mini-HNSW index from scratch, and examine a \$M-scale production latency outage.
+
+> [!model]
+> Think of **HNSW (Hierarchical Navigable Small World)** like **flying vs. driving**: the sparse top layers are express cross-country flights that jump near your destination city in a few hops, and Layer 0 is the dense local street grid where you walk block-by-block to the exact address.
+
+> [!pitfall]
+> **Leaking `ANN_INDEX_ENABLED=false` debug flags or serving mismatched tower versions.** Disabling `ANN` forces $\mathcal{O}(N \cdot d)$ brute-force matrix multiplies on every request (spiking P99 from $4\text{ ms}$ to $80+\text{ ms}$), while querying a newly re-indexed Item Tower with an older User Tower binary yields random garbage.
 
 ---
 
@@ -689,4 +718,80 @@ Real-time contextual features represent dynamic variables that cannot be precomp
 3. **ANN Search Execution**:
    The context-aware query vector $\mathbf{u}$ is queried against the static ANN index. If the user is on mobile at 11 PM, the User Tower naturally projects $\mathbf{u}$ toward regions of the embedding space occupied by short-form mobile late-night content, without requiring dynamic re-indexing of items.
 
+</details>
+
+---
+
+> [!cheatsheet] Two-Tower Retrieval & Vector ANN Indexes — Master Cheat Sheet
+> ### 1. Two-Tower & In-Batch Loss
+> - **Separable Score:** $\hat{s}(x, y) = \frac{\langle \hat{\mathbf{u}}(x), \hat{\mathbf{v}}(y) \rangle}{\tau}$ with L2-normalized outputs.
+> - **Log-Frequency Correction:** $s^c(x_i, y_j) = \frac{\langle \hat{\mathbf{u}}_i, \hat{\mathbf{v}}_j \rangle}{\tau} - \log(p_j)$ where $p_j$ is tracked via exponential moving average.
+> - **False-Negative Masking:** Mask out $(i, j)$ in the batch softmax denominator when $\text{Category}(y_j) = \text{Category}(y_i)$.
+>
+> ### 2. ANN Index Selection (`HNSW` vs. `IVF-PQ`)
+> - **`HNSW`:** $\mathcal{O}(\log N)$ search, $>95\%$ recall, $1\text{--}5\text{ ms}$ P99, high RAM ($1.5\text{--}2\times$ vectors), supports incremental inserts.
+> - **`IVF-PQ`:** $8\text{--}32\times$ RAM compression via Product Quantization + Asymmetric Distance Computation (ADC), $5\text{--}15\text{ ms}$, $85\text{--}95\%$ recall.
+>
+> ### 3. Production Deployment Checklist
+> - [ ] Version-lock User Tower binary and Item Tower ANN index (`model_vX.Y.Z`) via blue/green snapshots
+> - [ ] Strip all brute-force debug fallbacks from production runtime binaries
+> - [ ] Defragment HNSW indexes periodically if items are dynamically tombstoned/deleted
+> - [ ] Enforce strict Stage 1 RPC timeouts ($\le 15\text{ ms}$) with cached fallback
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why must User and Item Towers communicate only via a final inner product $\langle \mathbf{u}(x), \mathbf{v}(y) \rangle$?**  
+> Feeding user and item features into a joint MLP would require running $N = 10^8$ neural forward passes per query. Restricting the interaction to an inner product lets all item vectors $\mathbf{v}(y)$ be precomputed offline into an `ANN` index, so online serving runs only one User Tower pass plus an $\mathcal{O}(\log N)$ vector lookup.
+
+> [!interview]
+> **Why is log-frequency correction ($-\log p_j$) critical in in-batch negative sampling?**  
+> In-batch negatives are drawn proportional to streaming item frequency $p_j$. Without correction, popular items appear as negatives in nearly every batch and receive massive negative gradients, pushing them away from all users. Subtracting $\log p_j$ from the logits debias the softmax toward true pointwise mutual information.
+
+> [!interview]
+> **How do you choose between `HNSW` and `IVF-PQ` for a production vector store?**  
+> Use `HNSW` when the catalog fits in RAM ($\le 10^7$ items), sub-$5\text{ ms}$ P99 latency is required, and $>95\%$ recall is critical. Use `IVF-PQ` when scaling to $10^8\text{--}10^9$ vectors under tight RAM budgets, trading $5\%$ quantization recall loss for $8\text{--}32\times$ memory compression.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Two-Tower Retrieval & ANN Quiz](/practice/quiz/ml-rec-two-tower-ann-indexes/).
+
+<details>
+<summary><strong>1. Why do Two-Tower models L2-normalize $\mathbf{u}(x)$ and $\mathbf{v}(y)$ before taking the dot product?</strong></summary>
+
+L2 normalization projects embeddings onto the unit hypersphere so the dot product equals cosine similarity, preventing unbounded embedding norm inflation and stabilizing temperature-scaled softmax training.
+</details>
+
+<details>
+<summary><strong>2. What is the "False Negatives" curse in large-batch ($B \ge 8192$) in-batch negative sampling?</strong></summary>
+
+With large batches, multiple users share identical interests, so user $A$'s positive item gets treated as a negative for user $B$ who actually wants it. Masking same-category items in the denominator mitigates this.
+</details>
+
+<details>
+<summary><strong>3. How does Product Quantization (PQ) compress a 128-d float32 vector from 512 bytes to 16 bytes?</strong></summary>
+
+It splits the 128-d vector into $M = 16$ orthogonal 8-d sub-vectors and quantizes each sub-vector to its nearest 8-bit centroid ID (256 centroids = 1 byte per sub-vector).
+</details>
+
+<details>
+<summary><strong>4. Why does dynamic deletion via "tombstoning" degrade `HNSW` recall over time?</strong></summary>
+
+Tombstoned nodes remain as dead-end routing hops or severed edges in the small-world graph, forcing traversals to stall unless the index is periodically rebuilt or defragmented.
+</details>
+
+<details>
+<summary><strong>5. Where do real-time contextual features (device, time of day, battery, location) enter a Two-Tower model?</strong></summary>
+
+Strictly through the **User Tower**, which runs online per request (~2 ms) and shifts the query vector $\mathbf{u}(x)$ without needing to re-index static Item Tower vectors.
+</details>
+
+<details>
+<summary><strong>6. What happens if you deploy newly re-indexed Item Tower vectors while the User Tower still runs old weights?</strong></summary>
+
+Embedding spaces from different training runs do not share aligned coordinate axes, so dot products between $\mathbf{u}_{\text{old}}$ and $\mathbf{v}_{\text{new}}$ become random noise and retrieval recall collapses to near zero.
 </details>

@@ -1,0 +1,211 @@
+{
+  "title": "Out-of-Bag Error and Permutation Feature Importance",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/04-decision-trees-and-gradient-boosting/03-out-of-bag-error-and-feature-importance/README.md",
+  "description": "The 36.8% Out-of-Bag limit, OOB generalization error, high-cardinality bias in MDI (Gini Importance), unbiased Permutation Feature Importance (PFI), and collinearity handling.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "As dataset size n grows large, what fraction of training observations are omitted from each bootstrap tree and available as Out-of-Bag (OOB) validation samples?",
+      "options": [
+        { "id": "a", "text": "1 / e (approximately 36.8%)" },
+        { "id": "b", "text": "1 - 1 / e (approximately 63.2%)" },
+        { "id": "c", "text": "50.0%" },
+        { "id": "d", "text": "1 / sqrt(n)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each of the n draws with replacement misses sample i with probability 1 - 1/n, giving (1 - 1/n)^n -> e^-1 ~ 36.8%."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How is the Out-of-Bag (OOB) prediction computed for a specific training observation x_i?",
+      "options": [
+        { "id": "a", "text": "By averaging predictions across all B trees in the forest" },
+        { "id": "b", "text": "By averaging predictions strictly across the subset of trees T_b for which x_i was NOT in the bootstrap sample" },
+        { "id": "c", "text": "By training a separate linear model on x_i" },
+        { "id": "d", "text": "By evaluating only the first tree T_1" }
+      ],
+      "answer": ["b"],
+      "explanation": "Evaluating x_i only on trees that never saw x_i during training prevents memorization leakage and yields an unbiased generalization estimate."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why does Mean Decrease in Impurity (MDI / Gini Importance) systematically over-rank high-cardinality features and continuous random noise?",
+      "options": [
+        { "id": "a", "text": "MDI is computed on the test set rather than the training set" },
+        { "id": "b", "text": "High-cardinality features offer far more candidate split thresholds, giving greedy trees many chances to reduce training impurity by chance alone" },
+        { "id": "c", "text": "MDI divides importance by the number of unique values" },
+        { "id": "d", "text": "MDI ignores binary features completely" }
+      ],
+      "answer": ["b"],
+      "explanation": "With O(n) candidate cutpoints vs 1 cutpoint for a binary feature, deep tree nodes repeatedly split on high-cardinality noise to memorize training labels, inflating MDI."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In the clinical sepsis alert post-mortem, why did the model collapse from 0.93 training AUROC to 0.51 in a new hospital wing?",
+      "options": [
+        { "id": "a", "text": "The team used MDI to prune features, ranking patient_mrn_id #1 (36.4%) and discarding real physiological markers like lactate and WBC" },
+        { "id": "b", "text": "The Random Forest had too few trees (200)" },
+        { "id": "c", "text": "Permutation Feature Importance dropped all continuous features" },
+        { "id": "d", "text": "The model used OOB error instead of 10-fold cross-validation" }
+      ],
+      "answer": ["a"],
+      "explanation": "MDI promoted the high-cardinality patient_mrn_id identifier over causal clinical features, so the pruned model failed completely on unseen patient IDs."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How does Permutation Feature Importance (PFI) measure the importance of feature j?",
+      "options": [
+        { "id": "a", "text": "By dropping column j and retraining the entire forest from scratch" },
+        { "id": "b", "text": "By randomly shuffling column j in the OOB or validation set and measuring the resulting drop in model score" },
+        { "id": "c", "text": "By summing the number of times feature j is used at the root node" },
+        { "id": "d", "text": "By computing the Pearson correlation between feature j and the target" }
+      ],
+      "answer": ["b"],
+      "explanation": "Shuffling column j breaks its alignment with y while preserving its marginal distribution, directly measuring how much out-of-sample performance depends on it."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "Standard row-level Out-of-Bag (OOB) error is valid on time-series datasets with strong temporal autocorrelation.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Bootstrap sampling shuffles rows across time, allowing trees to train on future observations and test on past OOB observations (lookahead leakage)."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "When multiple records belong to the same entity (e.g., 50 transactions per user_id), why is standard OOB error overly optimistic?",
+      "options": [
+        { "id": "a", "text": "Bootstrap sampling puts some transactions of a user in-bag and others out-of-bag, leaking user-specific patterns" },
+        { "id": "b", "text": "OOB error cannot be computed when n > 10,000" },
+        { "id": "c", "text": "Grouped data forces all trees to be identical" },
+        { "id": "d", "text": "OOB error always equals 0.5 on grouped data" }
+      ],
+      "answer": ["a"],
+      "explanation": "Entity leakage occurs when the same user appears in both training and OOB evaluation; Grouped Bootstrap (sampling by user_id) is required."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What happens in Permutation Feature Importance when two features X_A and X_B are 0.99 correlated (e.g., monthly_income and annual_income)?",
+      "options": [
+        { "id": "a", "text": "Both features receive double their true importance" },
+        { "id": "b", "text": "Permuting X_A alone lets trees rely on X_B, diluting the measured importance of both features toward zero" },
+        { "id": "c", "text": "PFI throws a singular matrix exception" },
+        { "id": "d", "text": "PFI automatically merges X_A and X_B into one column" }
+      ],
+      "answer": ["b"],
+      "explanation": "Because the redundant twin still supplies the same signal, permuting one feature at a time underestimates both; Grouped PFI fixes this."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How does Grouped Permutation Feature Importance resolve multicollinearity dilution?",
+      "options": [
+        { "id": "a", "text": "By permuting all features in a correlated cluster simultaneously and measuring the joint score drop" },
+        { "id": "b", "text": "By reverting to MDI Gini Importance for correlated features" },
+        { "id": "c", "text": "By multiplying PFI by the correlation coefficient" },
+        { "id": "d", "text": "By setting all correlated features to zero" }
+      ],
+      "answer": ["a"],
+      "explanation": "Permuting the entire correlated group at once prevents trees from falling back on redundant twins, exposing the true shared signal."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "A pure random noise feature can have a non-negative, positive MDI (Gini Importance) score, whereas its out-of-sample PFI should be near zero or slightly negative.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "MDI is strictly non-negative and rewards any training-set split (even on noise), while PFI evaluates out-of-sample score change which averages ~0 for noise."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In a 300-tree Random Forest, roughly how many trees contribute to the OOB prediction of a single sample x_i?",
+      "options": [
+        { "id": "a", "text": "About 300 trees" },
+        { "id": "b", "text": "About 190 trees (63.2%)" },
+        { "id": "c", "text": "About 110 trees (36.8%)" },
+        { "id": "d", "text": "About 30 trees (10%)" }
+      ],
+      "answer": ["c"],
+      "explanation": "Each sample is OOB in ~36.8% of trees: 0.368 * 300 ~ 110 trees."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why is OOB PFI computationally much cheaper than Leave-One-Covariate-Out (LOCO) feature importance?",
+      "options": [
+        { "id": "a", "text": "PFI only requires forward inference passes with shuffled columns, whereas LOCO retrains the entire ensemble d times" },
+        { "id": "b", "text": "PFI only evaluates the root node of each tree" },
+        { "id": "c", "text": "LOCO cannot be used with Random Forests" },
+        { "id": "d", "text": "PFI does not require evaluating any trees" }
+      ],
+      "answer": ["a"],
+      "explanation": "PFI keeps the trained forest fixed and performs fast OOB inference per feature, avoiding d full ensemble retrainings."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does a negative PFI score for a feature X_j indicate?",
+      "options": [
+        { "id": "a", "text": "The feature is the most important predictor in the model" },
+        { "id": "b", "text": "Shuffling X_j slightly improved OOB/validation score by random chance, indicating X_j carries no useful out-of-sample signal" },
+        { "id": "c", "text": "The feature has a negative linear correlation with y" },
+        { "id": "d", "text": "The Random Forest failed to converge" }
+      ],
+      "answer": ["b"],
+      "explanation": "If breaking a feature's alignment with y slightly improves validation score, the feature was only contributing noise."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which artifact can arise when permuting a feature that is physically coupled to another feature (e.g., age and years_employed)?",
+      "options": [
+        { "id": "a", "text": "Permuting one independently can generate unrealistic out-of-distribution combinations (e.g., age=22, years_employed=35) where tree behavior is extrapolated" },
+        { "id": "b", "text": "The tree depth doubles during inference" },
+        { "id": "c", "text": "Gini impurity becomes negative" },
+        { "id": "d", "text": "Bootstrap samples become 100% identical" }
+      ],
+      "answer": ["a"],
+      "explanation": "Marginal permutation breaks feature dependencies, creating implausible synthetic combinations that can distort PFI estimates."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Out-of-Bag error eliminates the need to hold out any separate validation split for hyperparameter tuning when data is i.i.d.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "For i.i.d. data, OOB error provides an unbiased generalization estimate using 100% of training data across the ensemble (though a final untouched test set is still best practice for reporting)."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "When using OOB error to tune n_estimators, why can OOB error be noisy for very small B (e.g., B < 15)?",
+      "options": [
+        { "id": "a", "text": "Some observations may have been OOB in zero or only 1-2 trees, creating high variance in per-sample OOB averages" },
+        { "id": "b", "text": "Bootstrap sampling is deterministic for B < 15" },
+        { "id": "c", "text": "MDI is used instead of OOB for B < 15" },
+        { "id": "d", "text": "Trees with B < 15 have zero depth" }
+      ],
+      "answer": ["a"],
+      "explanation": "With small B, each sample is OOB in ~0.368 * B trees on average, so some samples have zero OOB predictions until B grows larger."
+    }
+  ]
+}

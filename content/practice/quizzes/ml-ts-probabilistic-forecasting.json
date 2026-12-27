@@ -1,0 +1,213 @@
+{
+  "title": "Probabilistic forecasting and prediction intervals",
+  "topic": "ml",
+  "difficulty": "advanced",
+  "module": "ml/07-time-series-forecasting/08-probabilistic-forecasting-and-prediction-intervals/README.md",
+  "description": "Pinball (quantile) loss, asymmetric cost decisions, quantile crossing mitigation, Split Conformal Prediction, Conformalized Quantile Regression (CQR), and Adaptive Conformal Inference (ACI).",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What conditional statistic does a model trained with Mean Absolute Error (MAE) estimate, versus Mean Squared Error (MSE)?",
+      "options": [
+        { "id": "a", "text": "MAE estimates the conditional median (tau = 0.5), whereas MSE estimates the conditional mean E[Y | X]" },
+        { "id": "b", "text": "MAE estimates the 90th percentile, whereas MSE estimates the mode" },
+        { "id": "c", "text": "Both estimate the exact same conditional mean" },
+        { "id": "d", "text": "MAE estimates variance, whereas MSE estimates skewness" }
+      ],
+      "answer": ["a"],
+      "explanation": "MSE minimizes squared deviations (conditional mean); MAE corresponds to Pinball loss at tau = 0.5 (conditional median)."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why did the commercial airline's Gaussian prediction interval (mu +/- 1.96 * sigma) cause a $5.1M overbooking disaster?",
+      "options": [
+        { "id": "a", "text": "No-show distributions are skewed, heteroskedastic, and fat-tailed; symmetric Gaussian intervals severely under-covered tail outcomes" },
+        { "id": "b", "text": "1.96 corresponds to 50% coverage for a normal distribution" },
+        { "id": "c", "text": "Linear models cannot estimate mu" },
+        { "id": "d", "text": "Flights never have passenger no-shows" }
+      ],
+      "answer": ["a"],
+      "explanation": "Assuming homoskedastic Gaussian residuals ignores skewness and heavy tails, leading to frequent denied-boarding penalties."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How is the Pinball (Quantile) Loss rho_tau(y, y_hat) defined for error u = y - y_hat?",
+      "options": [
+        { "id": "a", "text": "max(tau * u, (tau - 1) * u) — penalizing under-predictions by tau and over-predictions by (1 - tau)" },
+        { "id": "b", "text": "tau * u^2 for all u" },
+        { "id": "c", "text": "|u| / tau" },
+        { "id": "d", "text": "exp(tau * u)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pinball loss weights positive residuals (y > y_hat) by tau and negative residuals (y < y_hat) by 1 - tau, targeting the tau-th quantile."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is 'quantile crossing' in probabilistic forecasting?",
+      "options": [
+        { "id": "a", "text": "When independently trained quantile regressors output non-monotonic quantiles, such as q_hat_{0.10} > q_hat_{0.50}" },
+        { "id": "b", "text": "When two time series cross each other" },
+        { "id": "c", "text": "When conformal intervals cover 100% of points" },
+        { "id": "d", "text": "When tau equals 0.5" }
+      ],
+      "answer": ["a"],
+      "explanation": "Separate quantile models do not share ordering constraints, so finite-sample noise can invert lower and upper bounds."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In Split Conformal Prediction with n calibration points and target miscoverage alpha, why is the calibration quantile indexed at ceil((n + 1) * (1 - alpha)) / n rather than 1 - alpha?",
+      "options": [
+        { "id": "a", "text": "Under exchangeability, the test score rank is uniform over {1, ..., n+1}; the (n+1)/n finite-sample correction guarantees P(Y_{n+1} in C(X_{n+1})) >= 1 - alpha" },
+        { "id": "b", "text": "To make intervals narrower than 1 - alpha" },
+        { "id": "c", "text": "Because Python arrays are 1-indexed" },
+        { "id": "d", "text": "To force Gaussian residuals" }
+      ],
+      "answer": ["a"],
+      "explanation": "Accounting for the test point among n+1 exchangeable scores requires rank threshold ceil((n+1)*(1-alpha))."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "Standard Split Conformal Prediction guarantees finite-sample marginal coverage >= 1 - alpha without requiring Gaussian residuals.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Conformal prediction is distribution-free; its coverage guarantee depends only on exchangeability, not normality."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What advantage does Conformalized Quantile Regression (CQR) have over standard residual-based Split Conformal Prediction?",
+      "options": [
+        { "id": "a", "text": "CQR wraps conformal calibration around quantile regressor bounds, producing adaptive heteroskedastic interval widths that vary with X" },
+        { "id": "b", "text": "CQR requires no calibration set" },
+        { "id": "c", "text": "CQR always outputs constant-width intervals" },
+        { "id": "d", "text": "CQR eliminates the need for any base model" }
+      ],
+      "answer": ["a"],
+      "explanation": "Standard residual conformal adds a constant +/- q_hat width; CQR adapts width locally via base quantile models while preserving conformal coverage."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why does standard Split Conformal Prediction fail when market volatility doubles overnight?",
+      "options": [
+        { "id": "a", "text": "The exchangeability assumption between the calm calibration window and the volatile test window is violated" },
+        { "id": "b", "text": "Conformal quantiles cannot handle floating-point numbers" },
+        { "id": "c", "text": "Pinball loss becomes negative" },
+        { "id": "d", "text": "The calibration set automatically deletes itself" }
+      ],
+      "answer": ["a"],
+      "explanation": "Calibration scores from a low-volatility regime are too small for a high-volatility regime, breaking exchangeability."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How does Gibbs and Candes' Adaptive Conformal Inference (ACI) update the nominal miscoverage level alpha_t online?",
+      "options": [
+        { "id": "a", "text": "alpha_{t+1} = alpha_t + gamma * (alpha - err_t), where err_t in {0, 1} indicates whether y_t fell outside the interval" },
+        { "id": "b", "text": "alpha_{t+1} = alpha_t * 2 on every step" },
+        { "id": "c", "text": "alpha_{t+1} = 1 - err_t" },
+        { "id": "d", "text": "alpha_t is kept strictly constant forever" }
+      ],
+      "answer": ["a"],
+      "explanation": "When a miss occurs (err_t = 1), alpha_{t+1} decreases, raising 1 - alpha_{t+1} and widening future intervals."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In ACI, what is the tradeoff controlled by the step size parameter gamma?",
+      "options": [
+        { "id": "a", "text": "Larger gamma adapts faster to sudden volatility shocks but causes noisier steady-state interval widths; smaller gamma is smoother but slower to adapt" },
+        { "id": "b", "text": "Larger gamma always shrinks intervals to zero width" },
+        { "id": "c", "text": "gamma sets the seasonal period m" },
+        { "id": "d", "text": "gamma controls tree depth in LightGBM" }
+      ],
+      "answer": ["a"],
+      "explanation": "Long-run coverage error scales as O(1/(gamma*T) + gamma), balancing adaptation speed against width stability."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does the Winkler Interval Score evaluate?",
+      "options": [
+        { "id": "a", "text": "Both interval sharpness (width) and calibration (penalizing observations that fall outside [L, U] scaled by 2/alpha)" },
+        { "id": "b", "text": "Only the median point forecast error" },
+        { "id": "c", "text": "Only the number of quantile crossings" },
+        { "id": "d", "text": "Training runtime in milliseconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "Winkler score rewards narrow intervals while adding a heavy (2/alpha) * distance penalty whenever actuals breach the interval."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is a simple, effective post-processing fix for quantile crossing across [P10, P50, P90]?",
+      "options": [
+        { "id": "a", "text": "Sort the predicted quantile vector row-wise (or apply isotonic rearrangement) so q_hat_{0.10} <= q_hat_{0.50} <= q_hat_{0.90}" },
+        { "id": "b", "text": "Delete all rows where crossing occurs" },
+        { "id": "c", "text": "Multiply P10 by -1" },
+        { "id": "d", "text": "Replace P50 with the sample mean of the training set" }
+      ],
+      "answer": ["a"],
+      "explanation": "Row-wise sorting (Chernozhukov rearrangement) restores monotonicity and provably does not worsen quantile accuracy."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "The calibration set used for Split Conformal Prediction must be strictly held out from training the base forecaster, otherwise non-conformity scores are artificially small and test coverage will under-shoot 1 - alpha.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "In-sample residuals are overfitted and smaller than out-of-sample residuals; using them for conformal calibration produces overly narrow intervals."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How does CQR define its non-conformity score s_i given lower and upper base quantile predictions [q_low(x_i), q_high(x_i)]?",
+      "options": [
+        { "id": "a", "text": "s_i = max(q_low(x_i) - y_i, y_i - q_high(x_i))" },
+        { "id": "b", "text": "s_i = q_low(x_i) + q_high(x_i)" },
+        { "id": "c", "text": "s_i = (q_low(x_i) - q_high(x_i))^2" },
+        { "id": "d", "text": "s_i = y_i / q_high(x_i)" }
+      ],
+      "answer": ["a"],
+      "explanation": "This signed distance is positive when y_i falls outside [q_low, q_high] and negative when y_i lies inside, expanding or shrinking both bounds uniformly by q_hat."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What does Continuous Ranked Probability Score (CRPS) measure?",
+      "options": [
+        { "id": "a", "text": "The integrated squared difference between the predicted CDF F(y) and the empirical step CDF 1(y >= y_obs), generalizing MAE to full distributions" },
+        { "id": "b", "text": "Only the 99th percentile error" },
+        { "id": "c", "text": "The autocorrelation of residuals at lag 1" },
+        { "id": "d", "text": "The number of parameters in an ARIMA model" }
+      ],
+      "answer": ["a"],
+      "explanation": "CRPS is a strictly proper scoring rule that evaluates the entire predicted probability distribution against the observed outcome."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In cloud infrastructure autoscaling, why is provisioning at the mean forecast (P50) unsafe?",
+      "options": [
+        { "id": "a", "text": "By definition of the median/mean on symmetric traffic, roughly 50% of intervals will exceed capacity and suffer latency spikes or 504 timeouts" },
+        { "id": "b", "text": "P50 is always zero" },
+        { "id": "c", "text": "Autoscalers only accept integers" },
+        { "id": "d", "text": "P50 requires O(N^3) compute" }
+      ],
+      "answer": ["a"],
+      "explanation": "Capacity planning requires high tail quantiles (e.g., P95/P99) because under-provisioning causes outages while slight over-provisioning is far cheaper."
+    }
+  ]
+}

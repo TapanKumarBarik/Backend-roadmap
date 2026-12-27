@@ -1,11 +1,30 @@
 # Module 04: Feature Selection: Filter, Wrapper, and Embedded Methods
 
-> **Prerequisites:** Multivariable statistics, information theory (entropy, mutual information), linear algebra, loss optimization, decision tree ensembles, and cross-validation architectures. Familiarity with [Module 03: Text and Temporal Features](../03-text-and-temporal-features-tfidf-lags-cyclical/README.md).  
-> **Estimated Reading Time:** 45 minutes  
-> **Target Audience:** Staff/Senior Machine Learning Engineers, Quantitative Researchers, and ML Platform Architects designing high-dimensional pruning algorithms, interpretable models, and low-latency feature stores.
+<!-- hero: hld -->
+**Track 05: Feature Engineering & Feature Stores · Lesson 5 of 10** · Prerequisites: Multivariable statistics, information theory (entropy, mutual information), linear algebra, loss optimization, decision tree ensembles, and cross-validation architectures; [Module 03: Text and Temporal Features](../03-text-and-temporal-features-tfidf-lags-cyclical/README.md)
+
+> [!sixty]
+> 1. **Pre-CV feature selection manufactures signal out of pure noise.** Freedman's Paradox proves that screening top correlated features on the full dataset yields $R^2 > 0.60$ on independent Gaussian noise—selection must be nested inside CV folds.
+> 2. **Univariate filters miss interactions like XOR.** Pearson, Spearman, and univariate Mutual Information evaluate features one at a time, giving $I(X_1; Y) = I(X_2; Y) = 0$ on $Y = X_1 \oplus X_2$.
+> 3. **Lasso ($L_1$) achieves exact sparsity via soft-thresholding.** Its diamond constraint ball hits axes at sharp corners, setting weights with $|w_j^{\text{OLS}}| \le \lambda$ identically to zero, unlike $L_2$ Ridge.
+> 4. **Random Forest MDI is severely biased toward high-cardinality features.** Continuous and high-cardinality ID columns get more candidate split thresholds, inflating Gini importance over predictive binary flags.
+> 5. **Permutation Importance (PFI) and TreeSHAP are unbiased on holdout data.** Evaluating metric drop after shuffling column $j$ on validation folds captures interactions without cardinality bias.
 
 > [!TIP]
 > **The Parsimony & Cross-Validation Rule:** More features do not equate to more signal. Unchecked dimensionality triggers the curse of dimensionality, inflates sample variance, degrades serving latency, and creates hidden collinearity traps. Never evaluate feature selection on the global dataset—feature selection is an empirical model step that must be nested strictly inside cross-validation loops to prevent selection bias and Freedman's Paradox.
+
+## Roadmap
+
+Feature stores and automated transforms easily generate thousands of candidate columns—yet uncurated high-dimensional inputs inflate variance, spike serving latency, and trigger Freedman's Paradox.
+
+After this lecture you will be able to:
+- Combine Filter (Pearson, Spearman, ANOVA, KSG Mutual Information), Wrapper (RFECV), and Embedded ($L_1$ Lasso, PFI, TreeSHAP) selectors into a multi-stage pruning funnel.
+- Prove why Freedman's Paradox invalidates pre-CV feature screening and enforce nested cross-validation.
+- Derive the soft-thresholding operator explaining why $L_1$ produces exact zeros while $L_2$ only shrinks weights.
+- Avoid MDI cardinality bias and collinearity instability (using ElasticNet or Spearman clustering) in production pipelines.
+
+> [!key]
+> Prune in stages—fast variance/collinearity clustering, then non-linear MI or surrogate TreeSHAP/PFI—and always nest feature selection strictly inside cross-validation folds.
 
 ---
 
@@ -66,6 +85,9 @@ underwriting for 60 days.
 ### The Feature Selection Taxonomy
 
 Feature selection algorithms fall into three distinct mathematical paradigms:
+
+> [!model]
+> Think of a multi-stage feature selection pipeline like **a hiring funnel**: Filter methods are the automated resume screen ($\mathcal{O}(D)$) dropping obvious noise; Embedded methods ($L_1$ / TreeSHAP) are technical interviews evaluating features inside a working model; Wrapper search (RFECV) is the final expensive panel reserved only for the top candidates.
 
 ```mermaid
 flowchart TD
@@ -484,6 +506,9 @@ if __name__ == "__main__":
 
 ## 4. Common Pitfalls, Failure Modes & Antipatterns
 
+> [!pitfall]
+> **Screening features before cross-validation or trusting Random Forest MDI.** Pre-split selection triggers Freedman's Paradox (high $R^2$ on pure noise), while `feature_importances_` (MDI) systematically favors high-cardinality IDs and continuous columns over true binary signals.
+
 ### 1. Global Pre-Split Feature Selection (Selection Bias / Freedman's Leak)
 - **The Anti-Pattern:** Calculating Mutual Information or ANOVA F-values across the entire combined dataset ($N_{\text{train}} + N_{\text{test}}$) to select the top 50 features prior to cross-validation.
 - **Mathematical Failure:** As proved by Freedman (1983), selecting features that exhibit sample variance correlation with the target leaks the target's noise structure. In small sample regimes ($N < 500, D > 2,000$), standard cross-validation reports 95% accuracy on pure Gaussian noise, leading to catastrophic failure upon deployment.
@@ -711,4 +736,80 @@ flowchart TD
 4. **Production Hand-Off:**
    Feed the curated 150 features into the deep learning ranking model. Training time collapses from 4 hours to 45 minutes, gradient descent conditioning is optimized, and real-time inference latency improves by $13\times$.
 
+</details>
+
+---
+
+> [!cheatsheet] Feature Selection — Master Cheat Sheet
+> ### 1. Filter, Wrapper & Embedded Funnel
+> - **Filter ($\mathcal{O}(N D)$):** Variance threshold + Spearman $|r| \ge 0.90$ clustering $\to$ KSG Mutual Information $I(X; Y)$ (captures non-linearities, misses XOR interactions).
+> - **Embedded:** $L_1$ Lasso soft-thresholding $\mathcal{S}_\lambda(w_j^{\text{OLS}})$ for exact zeros (use ElasticNet under collinearity); LightGBM/XGBoost surrogate + **PFI** or **TreeSHAP**.
+> - **Wrapper ($\mathcal{O}(D^2 \cdot \text{Train})$):** `RFECV` only on the pre-pruned candidate pool ($D \le 200$).
+>
+> ### 2. Critical Statistical Guarantees
+> - **Freedman's Paradox:** Never select features on the full dataset before CV—nest all selectors inside `Pipeline` / training folds.
+> - **MDI vs. PFI:** Avoid Random Forest Gini MDI on mixed-cardinality data; use holdout Permutation Feature Importance or TreeSHAP.
+>
+> ### 3. Production Safety Checklist
+> - [ ] Nest all feature selection inside CV training folds
+> - [ ] Prune collinear clusters ($|r| \ge 0.90$) before $L_1$ Lasso to stabilize selected features
+> - [ ] Never rely solely on univariate filters when feature interactions (XOR) matter
+> - [ ] Use fast GBDT surrogates + TreeSHAP to screen features before training multi-hour deep models
+
+---
+
+## Interview questions
+
+> [!interview]
+> **What is Freedman's Paradox, and how do you prevent it in a feature selection pipeline?**  
+> Freedman (1983) showed that if you screen top target-correlated features across the full dataset ($N=100, D=1,000$ pure Gaussian noise) before fitting OLS, $R^2$ can exceed $0.60$ with bogus $p < 0.001$ significance. You prevent it by nesting all feature selection strictly inside each CV training fold (e.g., inside a `Pipeline`).
+
+> [!interview]
+> **Why does Random Forest MDI (`feature_importances_`) mislead on mixed-type tabular data, and what replaces it?**  
+> MDI sums Gini impurity reductions across splits; high-cardinality and continuous features get many more candidate split thresholds per node, accumulating spurious impurity gains on noise. Replace MDI with holdout Permutation Feature Importance (PFI) or TreeSHAP.
+
+> [!interview]
+> **Why does $L_1$ Lasso produce exact zero weights while $L_2$ Ridge does not?**  
+> Under orthonormal features, $L_1$ yields the soft-thresholding operator $w_j^* = \operatorname{sign}(w_j^{\text{OLS}})\max(|w_j^{\text{OLS}}| - \lambda, 0)$, setting every coefficient with $|w_j^{\text{OLS}}| \le \lambda$ identically to $0$. Ridge yields $w_j^{\text{OLS}} / (1 + 2\lambda)$, which shrinks asymptotically without hitting zero.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Feature Selection Quiz](/practice/quiz/ml-fe-feature-selection/).
+
+<details>
+<summary><strong>1. Why can Pearson correlation $r(X, Y)$ report $0$ on a deterministic relationship like $Y = X^2$ over $[-1, 1]$?</strong></summary>
+
+Pearson $r$ measures only linear covariance; symmetric non-linear relationships have $\operatorname{Cov}(X, X^2) = 0$. Use Spearman rank correlation (monotonic) or Mutual Information (arbitrary non-linear).
+</details>
+
+<details>
+<summary><strong>2. What is the XOR Trap for univariate filter methods?</strong></summary>
+
+For $Y = X_1 \oplus X_2$, each feature alone has $I(X_1; Y) = I(X_2; Y) = 0$, so univariate filters drop both—even though together $I(X_1, X_2; Y) = 1.0$.
+</details>
+
+<details>
+<summary><strong>3. What happens when you run pure $L_1$ Lasso on two nearly identical features ($r = 0.98$)?</strong></summary>
+
+Lasso arbitrarily picks one and zeros the other based on tiny data perturbations, causing unstable feature sets across retrains. Use ElasticNet ($L_1 + L_2$) or cluster-prune collinear features first.
+</details>
+
+<details>
+<summary><strong>4. How does Permutation Feature Importance (PFI) score feature $j$?</strong></summary>
+
+It shuffles column $j$ on a holdout validation set (breaking its link to $Y$ while preserving its marginal distribution) and measures the validation loss increase $\mathcal{L}_{\text{perm}} - \mathcal{L}_{\text{orig}}$.
+</details>
+
+<details>
+<summary><strong>5. Why is <code>RFECV</code> impractical directly on 5,000 raw features with a 4-hour neural network?</strong></summary>
+
+Wrapper search scales as $\mathcal{O}(D \cdot \text{Train})$ or $\mathcal{O}(D^2 \cdot \text{Train})$. Use fast collinearity pruning + MI + a GBDT surrogate with TreeSHAP to reduce $D$ to ~150 before training the deep model.
+</details>
+
+<details>
+<summary><strong>6. In the soft-thresholding operator $\mathcal{S}_\lambda(w_j^{\text{OLS}})$, when is $w_j^*$ set identically to zero?</strong></summary>
+
+Whenever $|w_j^{\text{OLS}}| \le \lambda$.
 </details>

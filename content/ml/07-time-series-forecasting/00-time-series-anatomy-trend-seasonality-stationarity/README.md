@@ -1,5 +1,15 @@
 # Module 00: Time Series Anatomy — Trend, Seasonality, and Stationarity
 
+<!-- hero: hld -->
+**Track 07: Time-Series Forecasting · Lesson 1 of 10** · Prerequisites: [Track 02: Math for Machine Learning](../../02-math-for-machine-learning/README.md), [Track 01: ML Foundations & Evaluation](../../01-ml-foundations-and-evaluation/README.md)
+
+> [!sixty]
+> 1. **Time series violate the i.i.d. assumption.** Observations are ordered along time, creating directional autocorrelation, non-zero lag covariance, and evolving distributions that break standard cross-sectional supervised learning.
+> 2. **Decomposition separates structure from noise.** Every series splits into Trend ($T_t$), Seasonality ($S_t$), Cyclical ($C_t$), and Irregular residuals ($R_t$); choose additive when seasonal amplitude is constant and multiplicative (or log-transformed) when amplitude scales with level.
+> 3. **Weak stationarity is the minimum contract.** Forecasting models require constant mean, finite constant variance, and autocovariance $\gamma(h)$ that depends only on lag $h$, not absolute time $t$.
+> 4. **Trend-stationary and difference-stationary series need opposite fixes.** Regressing on time $t$ detrends deterministic trends, whereas stochastic unit roots ($I(1)$) must be differenced ($\Delta Y_t = Y_t - Y_{t-1}$) to avoid Granger-Newbold spurious regression.
+> 5. **Pair ADF and KPSS before modeling.** ADF tests $H_0$: unit root while KPSS tests $H_0$: stationarity; running both separates true stationarity, unit roots, trend stationarity, and underpowered structural-break ambiguity.
+
 This module is part of [Track 07: Time Series Forecasting](../README.md).
 
 > **Prerequisites:** [Track 02: Math for Machine Learning - Linear Algebra, Gradients & Probability](../../02-math-for-machine-learning/README.md), [Track 01: ML Foundations & Evaluation](../../01-ml-foundations-and-evaluation/README.md).  
@@ -8,6 +18,21 @@ This module is part of [Track 07: Time Series Forecasting](../README.md).
 
 > [!TIP]
 > **The Golden Axiom of Time Series:** Machine learning assumes observations are independent and identically distributed ($\text{i.i.d.}$). Time series data violates $\text{i.i.d.}$ along its primary axis: time generates directional autocorrelation, non-zero covariance across lags, non-constant unconditional distributions, and structural shifts. Modeling raw non-stationary time series with standard supervised algorithms guarantees spurious correlations, inflated test statistics, and catastrophic out-of-sample forecast collapse.
+
+---
+
+## Roadmap
+
+Before fitting ARIMA, gradient-boosted trees, or deep temporal architectures, you need to know whether a series' fluctuations are deterministic, seasonal, or driven by a stochastic unit root—because picking the wrong transformation turns random walks into $R^2 = 0.985$ production failures.
+
+After this lecture you will be able to:
+- Decompose any time series into trend, seasonal, cyclical, and irregular components and choose between additive and multiplicative (Box-Cox / log) forms.
+- Distinguish strict stationarity from weak (covariance) stationarity and verify why i.i.d. assumptions fail under autocorrelation.
+- Separate deterministic trend-stationary processes from stochastic unit-root ($I(1)$) processes without over-differencing.
+- Run and interpret Augmented Dickey-Fuller (ADF) and KPSS tests together to screen features for spurious regression.
+
+> [!key]
+> A forecasting model is only as reliable as the stationarity and variance-stabilization transforms applied before training—never regress un-differenced $I(1)$ levels without proving cointegration.
 
 ---
 
@@ -83,6 +108,9 @@ sequenceDiagram
 ---
 
 ## 1. Mathematical Mental Model & Theoretical Foundations
+
+> [!model]
+> Think of a raw time series $Y_t$ as a composite signal $Y_t = T_t + S_t + C_t + R_t$ (or multiplicative product $T_t \times S_t \times C_t \times R_t$): only after stripping out deterministic trend $T_t$ and cyclic seasonality $S_t$—and differencing any stochastic unit roots—are you left with a covariance-stationary residual $R_t$ whose statistical properties hold out-of-sample.
 
 ```
 ========================================================================================
@@ -791,6 +819,9 @@ if __name__ == "__main__":
 
 ## 4. Failure Modes, Edge Cases & Antipatterns
 
+> [!pitfall]
+> **The Spurious Regression & Over-Differencing Trap:** Regressing two independent $I(1)$ random walks yields artificially high $R^2$ and $t$-statistics ($> 15$) with Durbin-Watson $DW \to 0$, while blindly differencing an already stationary $I(0)$ series injects a non-invertible unit root ($\theta = 1$) into the moving-average polynomial and doubles noise variance ($\text{Var}(\Delta Y_t) = 2\sigma^2$).
+
 ### 4.1 Spurious Regression (Granger-Newbold Phenomenon)
 - **The Pitfall:** Regressing an un-differenced non-stationary metric (e.g., cloud storage volume) against an independent, completely unrelated non-stationary metric (e.g., total active user logins across another cloud region).
 - **Mathematical Reality:** If $X_t \sim I(1)$ and $Y_t \sim I(1)$ are independent random walks, the regression residual $e_t = Y_t - \beta X_t$ is also $I(1)$. Because the error variance grows linearly with $T$, standard OLS assumptions are violated. As sample size $T \to \infty$:
@@ -949,4 +980,80 @@ The MA polynomial is $\Theta(z) = 1 - z$. Setting $\Theta(z) = 0$ yields root $z
 2. **Numerical Instability in MLE:** Standard maximum likelihood estimation engines (such as the Gardner, Harvey, and Phillips Kalman filter) compute likelihood by inverting the covariance matrix. When roots approach $|z| = 1$, the Hessian becomes singular, optimization gradients oscillate wildly, and algorithms fail to converge or terminate on boundary constraints.
 3. **Forecast Degradation:** Point forecasts become excessively sensitive to historical errors, creating large prediction interval explosions."
 
+</details>
+
+---
+
+> [!cheatsheet] Time Series Anatomy — Master Cheat Sheet
+> ### 1. Decomposition & Variance Stabilization
+> - **Additive ($Y_t = T_t + S_t + C_t + R_t$):** Constant seasonal swing independent of trend level; safe when $Y_t \le 0$.
+> - **Multiplicative ($Y_t = T_t \times S_t \times C_t \times R_t$):** Seasonal amplitude scales with level; stabilize with $\ln(Y_t)$ or Box-Cox ($\lambda$).
+>
+> ### 2. Stationarity & Unit-Root Testing
+> - **Weak Stationarity:** Constant $\mathbb{E}[Y_t] = \mu$, finite $\text{Var}(Y_t) = \sigma^2$, and $\text{Cov}(Y_t, Y_{t-h}) = \gamma(h)$.
+> - **ADF ($H_0$: unit root):** Reject ($p < 0.05$) using MacKinnon critical values ($\approx -2.86$ at 5% with constant), never $-1.96$.
+> - **KPSS ($H_0$: stationary):** Reject ($p < 0.05$) indicates non-stationarity; combine with ADF to distinguish $I(1)$ vs. trend-stationary.
+>
+> ### 3. Production Pre-Modeling Checklist
+> - [ ] Check `min(Y_t) > 0` and Spearman correlation between cycle median and IQR before choosing log/Box-Cox
+> - [ ] Run both ADF and KPSS on target and all exogenous features; difference $I(1)$ series or verify Johansen cointegration
+> - [ ] Check for $R^2 > DW$ as an immediate red flag for Granger-Newbold spurious regression
+> - [ ] Screen for structural breaks (Zivot-Andrews) when ADF fails to reject despite regime shifts
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why does regressing two independent random walks produce $R^2 > 0.95$ and huge $t$-statistics, and how do you catch it in production?**  
+> Under $I(1)$ unit roots, error variance grows with $T$ instead of converging, so $\hat{\beta}$ converges to a non-degenerate random variable and $t$-stats diverge at $\mathcal{O}(\sqrt{T})$ (Granger-Newbold spurious regression). In production, flag any regression where $R^2 > DW$, run ADF + KPSS unit-root checks on both target and features, and require first differencing or Johansen cointegration before allowing level regressions.
+
+> [!interview]
+> **How do you decide whether to detrend a series with a time regressor versus taking first differences $\Delta Y_t$?**  
+> Use the joint ADF + KPSS outcome. If the series is trend-stationary (deterministic trend around $I(0)$ noise), regressing on time $t$ removes the trend cleanly without inflating variance. If the series has a stochastic unit root ($I(1)$), detrending leaves a non-stationary random walk in the residuals—you must take first differences $\Delta Y_t = Y_t - Y_{t-1}$ (and avoid over-differencing $I(0)$ series, which introduces a non-invertible MA unit root).
+
+> [!interview]
+> **Why can't you use $-1.96$ as the 5% critical value in a Dickey-Fuller test?**  
+> Under $H_0: \gamma = 0$, $Y_{t-1}$ is $I(1)$, so $\sum Y_{t-1}^2$ diverges at $\mathcal{O}(T^2)$ rather than $\mathcal{O}(T)$ and the $t$-ratio converges to a skewed functional of Brownian motion. Using $-1.96$ instead of the left-skewed MacKinnon critical value ($\approx -2.86$ with intercept) causes false rejections of the unit root.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Time Series Anatomy Quiz](/practice/quiz/ml-ts-anatomy-trend-seasonality/).
+
+<details>
+<summary><strong>1. What are the three conditions required for weak (covariance) stationarity?</strong></summary>
+
+Constant finite mean $\mathbb{E}[Y_t] = \mu$, finite constant variance $\text{Var}(Y_t) = \sigma^2 < \infty$, and autocovariance $\text{Cov}(Y_t, Y_{t-h}) = \gamma(h)$ that depends only on lag $h$ rather than absolute time $t$.
+</details>
+
+<details>
+<summary><strong>2. When should you choose multiplicative decomposition over additive decomposition?</strong></summary>
+
+When the seasonal amplitude grows proportionally with the trend level (and $Y_t > 0$ so log/Box-Cox transformation is valid).
+</details>
+
+<details>
+<summary><strong>3. If ADF fails to reject $H_0$ ($p = 0.42$) and KPSS rejects $H_0$ ($p = 0.01$), what is the diagnosis?</strong></summary>
+
+Both tests agree the series is non-stationary with a unit root ($I(1)$); apply differencing ($\Delta Y_t$) and re-test.
+</details>
+
+<details>
+<summary><strong>4. What happens if you apply first differencing to a series that is already stationary ($I(0)$)?</strong></summary>
+
+You over-difference the series, doubling white-noise variance ($\text{Var}(\Delta \epsilon_t) = 2\sigma^2$) and introducing a non-invertible unit root ($\theta = 1$) into the MA polynomial.
+</details>
+
+<details>
+<summary><strong>5. Why does a structural break cause standard ADF tests to miss stationarity?</strong></summary>
+
+Perron's phenomenon shows that an un-modeled shift in mean or trend mimics persistent random-walk behavior, driving ADF power toward zero; use Zivot-Andrews to allow an endogenous break.
+</details>
+
+<details>
+<summary><strong>6. What is the quick diagnostic rule of thumb for Granger-Newbold spurious regression?</strong></summary>
+
+$R^2 > DW$ (high $R^2$ paired with a Durbin-Watson statistic near zero indicating non-stationary residuals).
 </details>

@@ -1,11 +1,30 @@
 # Module 09: Capstone: Leak-Free Enterprise Feature Pipeline
 
-> **Prerequisites**: Modules 05 through 08 of this track. Proficiency with Scikit-learn `Pipeline` and `ColumnTransformer`, target and temporal leakage prevention, and the dual-store architecture of Feast. [Track 05 Overview](../README.md).  
-> **Estimated Reading Time**: 45 minutes  
-> **Target Audience**: Principal Engineers, Staff ML Engineers, and Data Platform Architects delivering production-grade, zero-leakage, high-throughput feature infrastructure.
+<!-- hero: hld -->
+**Track 05: Feature Engineering & Feature Stores · Lesson 10 of 10** · Prerequisites: Modules 05 through 08 of this track; proficiency with Scikit-learn `Pipeline` and `ColumnTransformer`, target and temporal leakage prevention, and Feast dual-store architecture; [Track 05 Overview](../README.md)
+
+> [!sixty]
+> 1. **Zero-skew invariance requires $\| \mathbf{x}_{\text{offline}}(e, t) - \mathbf{x}_{\text{online}}(e, t) \|_{\infty} = 0$.** Offline training and online serving must share the exact same feature definitions and frozen preprocessing DAG.
+> 2. **Multi-entity transactions require independent Point-in-Time joins.** Fraud scoring at $(u, m, t)$ must resolve $\mathbf{f}_{\text{user}}^*(u, t)$ and $\mathbf{f}_{\text{merchant}}^*(m, t)$ separately with explicit TTLs.
+> 3. **Never anchor Point-in-Time joins on client `device_timestamp`.** Unsynchronized mobile clocks make events appear in the future; always anchor on UTC server ingestion timestamps.
+> 4. **Cold-start missing entities must never default to `0.0`.** Zeroing `user_credit_score` triggers false fraud declines; return `NaN` so the pipeline imputes population medians/cohorts and emits `is_new_user`.
+> 5. **Deploy v2 feature schemas via dual-materialization and shadow mode.** Populate `v1` and `v2` keys in parallel, shadow-test `v2` latency and distributions, then canary-cut over from 5% to 100%.
 
 > [!TIP]
 > **The Capstone Prime Directive**: A machine learning pipeline is only as reliable as its weakest temporal boundary. If your training data is constructed using static SQL joins while your inference microservice fetches from an ad-hoc Redis cache, **your system is broken by design**. True enterprise maturity requires end-to-end mathematical invariance: every historical training sample must reflect the exact, uncorrupted state of the world at the millisecond of decision, and the online serving path must reuse the identical preprocessing DAG without a single line of duplicated feature logic.
+
+## Roadmap
+
+In this capstone, all ten lessons converge into one end-to-end, leak-free fraud detection pipeline—from asynchronous CDC streams and Parquet offline lakes to Redis online caches and sub-15ms FastAPI scoring.
+
+After this lecture you will be able to:
+- Design a unified 3-loop architecture (Ingestion/Offline Lake, Time-Travel Training DAG, and Sub-15ms Online Serving).
+- Execute multi-entity Point-in-Time ASOF joins for `(user_id, merchant_id, timestamp)` transactions with strict TTLs.
+- Prove zero training-serving skew via automated parity assertions ($\|\mathbf{x}_{\text{offline}} - \mathbf{x}_{\text{online}}\|_\infty = 0$).
+- Handle cold-start entities, schema evolution (`v1` $\to$ `v2` shadow mode), UTC server-timestamp anchoring, and 100k RPS Redis cluster topologies.
+
+> [!key]
+> Combine Point-in-Time multi-entity joins, a hermetic serialized Scikit-learn `Pipeline`, a sharded Redis online store, and automated parity checks to guarantee zero leakage and zero skew at scale.
 
 ---
 
@@ -88,6 +107,9 @@ Let $\mathbf{x}_{\text{online}}(e, t_{\text{wall}})$ be the composite feature ve
 
 **The Zero-Skew Invariance Criterion**:
 $$\forall e \in \mathcal{E}, \quad \left\| \mathbf{x}_{\text{offline}}(e, t) - \mathbf{x}_{\text{online}}(e, t) \right\|_{\infty} = 0$$
+
+> [!model]
+> Think of the Unified Capstone Pipeline like **a flight simulator wired to the exact same flight computer as the real aircraft**: the offline lake replays historical airspace via Point-in-Time joins, while the live plane reads Redis `MGET`—and both feed the exact same frozen preprocessing + model binary.
 
 If this condition holds across all entities and features, the offline training distribution and the online serving distribution are mathematically identical:
 $$\mathcal{P}_{\text{train}}(\mathbf{X} \mid t) \equiv \mathcal{P}_{\text{serving}}(\mathbf{X} \mid t)$$
@@ -642,6 +664,9 @@ if __name__ == "__main__":
 
 ## 5. Common Pitfalls, Failure Modes & Antipatterns in Capstone Deployments
 
+> [!pitfall]
+> **Anchoring joins on client `device_timestamp` or sharing mutable DataFrames across worker threads.** Unsynchronized device clocks fabricate future timestamps, while global/class-level DataFrames in FastAPI workers mix User A's transaction with User B's credit profile under concurrency.
+
 ### 5.1 Antipattern 1: Asynchronous Schema Drift in Online Encoders
 - **The Failure**: Adding a new payment channel (`"CRYPTO_NATIVE"`) to the online transactions stream without retraining the offline pipeline. The live request enters the `ColumnTransformer`. If `OneHotEncoder` was fitted with `handle_unknown='error'` (the default), the entire inference microservice raises a `ValueError` and crashes live API traffic.
 - **The Solution**: Always configure `OneHotEncoder(handle_unknown='ignore', sparse_output=False)`. Wrap the preprocessing pipeline in an explicit `ProductionSchemaValidator` that sanitizes incoming request structures.
@@ -725,4 +750,80 @@ if __name__ == "__main__":
    - **Cohort / Geographic Backfill**: Instead of falling back to a global median, fetch coarse-grained cohort features (e.g., median risk score for the user's geographic region or acquisition channel) to serve as an informed baseline.
    - **Cold-Start Indicator Feature**: Explicitly engineer a binary indicator feature: `is_new_user = 1 if user_lifetime_days < 7 or user_not_found else 0`. Train the model to evaluate new users under a distinct decision path tailored to initial transaction verification (e.g., triggering SMS Two-Factor Authentication rather than outright declining).
 
+</details>
+
+---
+
+> [!cheatsheet] Leak-Free Enterprise Feature Pipeline — Master Cheat Sheet
+> ### 1. Three Synchronized Execution Loops
+> - **Ingestion & Offline Lake:** CDC / Kafka streams $\to$ UTC-stamped Parquet tables.
+> - **Offline Training:** Multi-entity Point-in-Time ASOF joins ($\mathbf{f}_{\text{user}}^*, \mathbf{f}_{\text{merchant}}^*$) + frozen `Pipeline` (`SchemaValidator` $\to$ `ColumnTransformer` $\to$ `HistGBDT`) serialized to `joblib`/`skops`.
+> - **Online Serving ($<15\text{ ms}$ p99):** Sharded Redis `MGET` (same-AZ VPC peering) + thread-local DataFrame + read-only `pipeline.predict_proba()`.
+>
+> ### 2. Zero-Downtime Upgrades & Cold-Start
+> - **Schema Migration (`v1` $\to$ `v2`):** Dual-materialize both feature keys for 7 days $\to$ Shadow Mode validation $\to$ weighted canary cutover ($5\% \to 25\% \to 50\% \to 100\%$).
+> - **Cold-Start Entities:** Return `NaN` (never `0.0`), impute historical population/cohort medians inside the pipeline, and emit `is_new_user = 1`.
+>
+> ### 3. Production Safety Checklist
+> - [ ] Assert $\|\mathbf{x}_{\text{offline}} - \mathbf{x}_{\text{online}}\|_\infty = 0$ in automated parity tests
+> - [ ] Anchor all Point-in-Time joins on UTC server ingestion timestamps (never client `device_timestamp`)
+> - [ ] Set `OneHotEncoder(handle_unknown='ignore')` + `ProductionSchemaValidator`
+> - [ ] Keep FastAPI inference paths strictly stateless and thread-local
+
+---
+
+## Interview questions
+
+> [!interview]
+> **In the \$6.5M global payments chargeback cascade, why did a 0.978 offline AUC collapse to 0.541 in production?**  
+> `merchant_historical_chargeback_rate` was computed as a static all-time SQL aggregate through 2025 and joined onto 2024 transactions without a Point-in-Time filter. Compromised merchants accumulate chargebacks *after* an attack, so the model relied on a post-event rate that is `0.0` when a new merchant is first attacked live.
+
+> [!interview]
+> **How do you upgrade a production feature pipeline from `v1` to `v2` (e.g., changing a 7-day rolling window to 14-day + new features) with zero downtime?**  
+> Version the `FeatureView` and `FeatureService` (`v1`, `v2`), dual-materialize both key sets into Redis simultaneously for 7 days, deploy `v2` in Shadow Mode (mirroring 100% traffic asynchronously to verify latency and distributions), then execute a weighted canary rollout ($5\% \to 25\% \to 50\% \to 100\%$) before retiring `v1`.
+
+> [!interview]
+> **How should a real-time fraud gateway handle a brand-new user whose `user:999` key does not exist in Redis?**  
+> Never replace missing Redis keys with `0.0` (which turns `user_credit_score` into extreme subprime risk). Return `NaN` so the Scikit-learn pipeline's `SimpleImputer` substitutes population or geographic cohort medians, and include an explicit `is_new_user` indicator so the model routes cold-start users to step-up verification (e.g., 2FA) rather than false declines.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Capstone Feature Pipeline Quiz](/practice/quiz/ml-fe-capstone-feature-pipeline/).
+
+<details>
+<summary><strong>1. What does the Zero-Skew Invariance Criterion $\|\mathbf{x}_{\text{offline}}(e, t) - \mathbf{x}_{\text{online}}(e, t)\|_\infty = 0$ guarantee?</strong></summary>
+
+That the offline feature vector reconstructed at historical timestamp $t$ is mathematically identical to the online feature vector served at wall-clock time $t$, eliminating training-serving skew.
+</details>
+
+<details>
+<summary><strong>2. Why must transaction fraud models perform two independent Point-in-Time joins?</strong></summary>
+
+Each transaction involves both `user_id` and `merchant_id`, whose feature views update asynchronously on different schedules and TTLs—so both $\mathbf{f}_{\text{user}}^*(u, t)$ and $\mathbf{f}_{\text{merchant}}^*(m, t)$ must be resolved at $t_i$.
+</details>
+
+<details>
+<summary><strong>3. Why should Feature Store Point-in-Time joins never anchor on mobile <code>device_timestamp</code>?</strong></summary>
+
+Unsynchronized client clocks can be skewed forward (e.g., 15 minutes fast), making events appear in the future relative to server ingestion logs. Always use UTC server ingestion timestamps.
+</details>
+
+<details>
+<summary><strong>4. What concurrency bug occurs if a FastAPI worker stores live request DataFrames on a shared instance attribute?</strong></summary>
+
+Concurrent threads overwrite the shared DataFrame, causing User A's transaction to be scored against User B's features. Inference must use purely functional, thread-local DataFrames.
+</details>
+
+<details>
+<summary><strong>5. Why is co-locating inference pods and 16-shard Redis clusters in the same Availability Zone critical for 100k RPS at &lt;15ms p99?</strong></summary>
+
+Same-AZ VPC peering bounds network RTT to $\le 0.8\text{ ms}$, while 16 shards with multi-threaded I/O prevent single-node NIC and event-loop saturation.
+</details>
+
+<details>
+<summary><strong>6. What is the purpose of Shadow Mode during a <code>v1</code> to <code>v2</code> feature pipeline rollout?</strong></summary>
+
+It mirrors 100% of live traffic asynchronously to `v2` without affecting real user decisions, validating latency SLAs, zero errors, and feature distributions before canary traffic shifting.
 </details>

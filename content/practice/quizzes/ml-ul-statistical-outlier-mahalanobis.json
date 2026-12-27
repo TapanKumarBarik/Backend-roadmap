@@ -1,0 +1,213 @@
+{
+  "title": "Statistical outlier detection and Mahalanobis distance",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/06-unsupervised-learning-and-anomaly-detection/07-statistical-outlier-detection-and-mahalanobis/README.md",
+  "description": "Univariate Z-score, MAD (1.4826 consistency), IQR fences, Mahalanobis whitening transform, Chi-squared hypothesis testing, FastMCD 50% breakdown point, and p > N shrinkage.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why do isolated 1D univariate thresholds (e.g., per-sensor Z-score or IQR) fail on correlated multi-sensor telemetry?",
+      "options": [
+        { "id": "a", "text": "A point can sit inside the 99th percentile margin for every individual feature while violating their correlation structure with near-zero joint density" },
+        { "id": "b", "text": "Univariate thresholds cannot be computed in under 5ms" },
+        { "id": "c", "text": "MAD requires multivariate covariance matrices" },
+        { "id": "d", "text": "Univariate thresholds always flag 50% of points as outliers" }
+      ],
+      "answer": ["a"],
+      "explanation": "1D marginal checks are blind to off-axis correlation violations where joint probability density is near zero."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What two geometric assumptions make standard Euclidean distance fail on correlated multivariate data?",
+      "options": [
+        { "id": "a", "text": "Equal spherical variance across all features and zero correlation between features" },
+        { "id": "b", "text": "Non-linear manifolds and discrete categorical labels" },
+        { "id": "c", "text": "Zero mean and unit determinant" },
+        { "id": "d", "text": "L1 sparsity and rank deficiency" }
+      ],
+      "answer": ["a"],
+      "explanation": "Euclidean distance weights all coordinate axes equally and ignores off-diagonal covariances."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the Mahalanobis distance D_M(x) geometrically equivalent to after applying the whitening transform z = Lambda^(-1/2) V^T (x - mu)?",
+      "options": [
+        { "id": "a", "text": "The standard Euclidean L2 norm ||z||_2 in decorrelated, unit-variance space" },
+        { "id": "b", "text": "The L1 Manhattan distance in raw feature space" },
+        { "id": "c", "text": "The cosine similarity between x and mu" },
+        { "id": "d", "text": "The determinant of Sigma" }
+      ],
+      "answer": ["a"],
+      "explanation": "Rotating by V^T and scaling by Lambda^(-1/2) transforms the covariance ellipsoid into the identity sphere, so ||z||_2 = sqrt((x-mu)^T Sigma^-1 (x-mu))."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Under the null hypothesis X ~ N_p(mu, Sigma), what exact probability distribution does the squared Mahalanobis distance D_M^2(X) follow?",
+      "options": [
+        { "id": "a", "text": "Chi-squared distribution with p degrees of freedom (chi^2_p)" },
+        { "id": "b", "text": "Standard Normal N(0, 1)" },
+        { "id": "c", "text": "Student-t distribution with 1 degree of freedom" },
+        { "id": "d", "text": "Exponential(1)" }
+      ],
+      "answer": ["a"],
+      "explanation": "D_M^2(X) = sum_{k=1}^p Z_k^2 where Z_k ~ N(0, 1) i.i.d., which by definition follows chi^2_p."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In chi^2_p hypothesis testing for Mahalanobis outliers at significance level alpha = 0.001, when is x* flagged as an outlier?",
+      "options": [
+        { "id": "a", "text": "When D_M^2(x*) > chi^2_{p, 1-alpha} (equivalently p-value = 1 - CDF_chi2(D_M^2(x*)) < alpha)" },
+        { "id": "b", "text": "When D_M^2(x*) < 1.0" },
+        { "id": "c", "text": "When p-value > 0.999" },
+        { "id": "d", "text": "When D_M(x*) equals p" }
+      ],
+      "answer": ["a"],
+      "explanation": "Exceeding the (1 - alpha) quantile of chi^2_p means the tail probability (p-value) is below alpha, rejecting H_0."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why does classical sample covariance Sigma_MLE have a 0% statistical breakdown point?",
+      "options": [
+        { "id": "a", "text": "Even a small cluster of leverage outliers pulls mu_hat and inflates Sigma_hat along their axis, masking the outliers themselves" },
+        { "id": "b", "text": "Sample covariance is always singular" },
+        { "id": "c", "text": "It divides by N instead of N - 1" },
+        { "id": "d", "text": "It ignores diagonal variance terms" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because sample mean and covariance are unboundedly sensitive to extreme points, outliers elongate the tolerance ellipsoid to absorb themselves (multivariate masking)."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What objective does Rousseeuw's Minimum Covariance Determinant (MCD) estimator optimize?",
+      "options": [
+        { "id": "a", "text": "Finding the subset H of size h (e.g. floor((N + p + 1)/2)) whose sample covariance matrix has the minimum determinant det(Sigma_H)" },
+        { "id": "b", "text": "Maximizing the trace of Sigma_H" },
+        { "id": "c", "text": "Minimizing the L1 norm of the mean vector" },
+        { "id": "d", "text": "Maximizing the number of support vectors" }
+      ],
+      "answer": ["a"],
+      "explanation": "Minimizing det(Sigma_H) minimizes the generalized variance (ellipsoid volume), isolating the tightest nominal core of h points."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the maximum theoretical breakdown point achieved by MCD when h = floor((N + p + 1) / 2)?",
+      "options": [
+        { "id": "a", "text": "50%" },
+        { "id": "b", "text": "0%" },
+        { "id": "c", "text": "10%" },
+        { "id": "d", "text": "100%" }
+      ],
+      "answer": ["a"],
+      "explanation": "With h ≈ N/2, up to nearly half the dataset can be arbitrary outliers without corrupting the core ellipsoid."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does each Concentration Step (C-step) in the FastMCD algorithm guarantee?",
+      "options": [
+        { "id": "a", "text": "Sorting points by D_M under the current subset and keeping the h smallest produces a new subset with det(Sigma_2) <= det(Sigma_1)" },
+        { "id": "b", "text": "It doubles the dimensionality p" },
+        { "id": "c", "text": "It finds the global minimum of an NP-hard problem in 1 step" },
+        { "id": "d", "text": "It converts chi^2_p into a uniform distribution" }
+      ],
+      "answer": ["a"],
+      "explanation": "Rousseeuw and Van Driessen proved that each C-step monotonically non-increases the covariance determinant, converging in ~10-20 steps."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In univariate Modified Z-Score, why is MAD multiplied by 1.4826?",
+      "options": [
+        { "id": "a", "text": "Because 1 / Phi^(-1)(0.75) ≈ 1.4826 makes MAD a consistent estimator of standard deviation sigma for Gaussian data" },
+        { "id": "b", "text": "Because sqrt(2.2) ≈ 1.4826" },
+        { "id": "c", "text": "To convert IQR into variance" },
+        { "id": "d", "text": "To adjust for p degrees of freedom" }
+      ],
+      "answer": ["a"],
+      "explanation": "For N(0, sigma^2), median(|X|) = 0.67449 * sigma, so dividing by 0.67449 (multiplying by 1.4826) recovers sigma."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "The univariate Modified Z-Score (MAD) has a 50% breakdown point, whereas the classical Z-Score has a 0% breakdown point.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Median and MAD resist up to 50% contamination, while a single extreme outlier can arbitrarily corrupt sample mean and standard deviation."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What happens to the sample covariance matrix Sigma_hat when feature dimensionality p exceeds sample count N (p > N)?",
+      "options": [
+        { "id": "a", "text": "Sigma_hat has rank at most N - 1 < p, making it singular (det(Sigma_hat) = 0) and non-invertible" },
+        { "id": "b", "text": "D_M^2 follows chi^2_N instead of chi^2_p" },
+        { "id": "c", "text": "FastMCD runs in O(1) time" },
+        { "id": "d", "text": "Euclidean distance becomes identical to Mahalanobis distance" }
+      ],
+      "answer": ["a"],
+      "explanation": "With fewer samples than dimensions, at least p - (N - 1) eigenvalues are zero, causing Sigma_hat^-1 to fail with division by zero."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How does Ledoit-Wolf shrinkage fix singular or ill-conditioned covariance matrices in p > N regimes?",
+      "options": [
+        { "id": "a", "text": "It shrinks Sigma_hat toward an isotropic target T = (Tr(Sigma_hat)/p)*I_p via (1 - lambda)*Sigma_hat + lambda*T, ensuring all eigenvalues > 0" },
+        { "id": "b", "text": "It drops all features except the first one" },
+        { "id": "c", "text": "It sets off-diagonal covariances to infinity" },
+        { "id": "d", "text": "It replaces covariance with the median" }
+      ],
+      "answer": ["a"],
+      "explanation": "Ledoit-Wolf computes an analytical optimal shrinkage lambda* in (0, 1], guaranteeing a positive-definite, invertible covariance matrix."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In truncated-PCA multivariate monitoring, what two complementary metrics catch both in-subspace and out-of-subspace anomalies?",
+      "options": [
+        { "id": "a", "text": "Hotelling's T^2 (D_{M,k}^2 inside the k PCs) and Q-statistic / SPE (||x - x_hat_PCA||^2 orthogonal residual)" },
+        { "id": "b", "text": "WCSS and Cophenetic Correlation" },
+        { "id": "c", "text": "Perplexity and Excess of Mass" },
+        { "id": "d", "text": "AIC and BIC" }
+      ],
+      "answer": ["a"],
+      "explanation": "T^2 detects anomalies along the top k principal axes, while the Q-statistic catches anomalies that break normal correlations and project outside the subspace."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Once (mu_MCD, Sigma_MCD^-1) are fitted offline, what is the streaming inference latency and complexity per vector x_t in R^p?",
+      "options": [
+        { "id": "a", "text": "O(p^2) matrix-vector product, typically < 2 microseconds" },
+        { "id": "b", "text": "O(N^2 * p)" },
+        { "id": "c", "text": "O(p^3) per incoming event" },
+        { "id": "d", "text": "O(N log N)" }
+      ],
+      "answer": ["a"],
+      "explanation": "With Sigma_MCD^-1 precomputed offline, scoring a new p-dimensional vector only requires (x - mu)^T Sigma^-1 (x - mu) in O(p^2) time (< 2 us)."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "The 1.4826 MAD consistency multiplier is universal and holds identically for Exponential, Uniform, and Cauchy distributions.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "1.4826 = 1 / Phi^(-1)(0.75) holds specifically for Gaussian distributions; non-Gaussian distributions require re-deriving the quantile multiplier."
+    }
+  ]
+}

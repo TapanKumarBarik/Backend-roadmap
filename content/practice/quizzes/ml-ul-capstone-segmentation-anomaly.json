@@ -1,0 +1,213 @@
+{
+  "title": "Capstone: customer segmentation and streaming anomaly detection",
+  "topic": "ml",
+  "difficulty": "advanced",
+  "module": "ml/06-unsupervised-learning-and-anomaly-detection/09-capstone-customer-segmentation-and-anomaly-detector/README.md",
+  "description": "Dual-plane batch/online architecture, Yeo-Johnson + RobustScaler, Isolation Forest outlier sieve, BIC-selected regularized GMM, Mahalanobis quarantine, and PSI drift sentinels.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why does the capstone pipeline apply Yeo-Johnson power transformation before RobustScaler on financial telemetry?",
+      "options": [
+        { "id": "a", "text": "Financial features follow heavy-tailed Pareto power laws; Yeo-Johnson maps skewed positive/negative distributions toward Gaussianity before median/IQR scaling" },
+        { "id": "b", "text": "Yeo-Johnson reduces dimensionality from D to 2" },
+        { "id": "c", "text": "RobustScaler cannot process positive numbers" },
+        { "id": "d", "text": "Yeo-Johnson computes cluster centroids directly" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without power transformation and IQR scaling, the top 0.5% monetary outliers dominate Euclidean and Mahalanobis distances."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How does RobustScaler standardize each feature j?",
+      "options": [
+        { "id": "a", "text": "z_j = (x_j - median(x_j)) / (Q3(x_j) - Q1(x_j))" },
+        { "id": "b", "text": "z_j = (x_j - mean(x_j)) / std(x_j)" },
+        { "id": "c", "text": "z_j = x_j / max(x_j)" },
+        { "id": "d", "text": "z_j = log(x_j)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Subtracting the median and dividing by the interquartile range (Q3 - Q1) prevents residual extreme outliers from distorting the scale."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why is an Isolation Forest outlier sieve (contamination ~ 0.01) executed before fitting the Gaussian Mixture Model?",
+      "options": [
+        { "id": "a", "text": "Leaving extreme fraud/bot spikes in training data causes EM to waste Gaussian components on outliers or stretch legitimate cluster covariances" },
+        { "id": "b", "text": "Isolation Forest computes the exact BIC score for GMM" },
+        { "id": "c", "text": "GMM cannot accept more than 1,000 rows" },
+        { "id": "d", "text": "Isolation Forest converts categorical IDs into embeddings" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because GMM maximizes sum ln p(x_i), even 10 extreme bot-attack vectors distort component means and covariances unless sieved out first."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In the dual-plane architecture, what are the roles of the Batch Plane vs. the Real-Time Online Plane?",
+      "options": [
+        { "id": "a", "text": "Batch Plane discovers clean personas (Yeo-Johnson + RobustScaler + iForest + BIC-GMM); Online Plane fetches Redis baselines and scores risk/persona in < 15ms" },
+        { "id": "b", "text": "Batch Plane handles MFA challenges; Online Plane runs weekly Spark SQL joins" },
+        { "id": "c", "text": "Both planes retrain GMM from scratch on every API request" },
+        { "id": "d", "text": "Batch Plane runs t-SNE; Online Plane runs K-Means++" }
+      ],
+      "answer": ["a"],
+      "explanation": "Separating offline discovery/registration (Feast/MLflow) from Redis-backed sub-15ms online inference meets both persona quality and gateway latency SLAs."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In the online gateway decision gate, what happens when a payment request has Isolation Forest score s(x) >= 0.65?",
+      "options": [
+        { "id": "a", "text": "It is routed to challenge MFA or block, with feature attribution vectors computed" },
+        { "id": "b", "text": "It is immediately granted a $100 VIP cashback voucher" },
+        { "id": "c", "text": "It triggers an immediate full GMM retrain" },
+        { "id": "d", "text": "It is silently dropped without logging" }
+      ],
+      "answer": ["a"],
+      "explanation": "High-risk anomalies (s(x) >= 0.65) are intercepted before financial clearing and routed to MFA/blocking with attribution."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "For nominal requests (s(x) < 0.65), how are primary persona and soft memberships assigned?",
+      "options": [
+        { "id": "a", "text": "Via Mahalanobis distance to GMM centroids and calibrated posterior responsibilities" },
+        { "id": "b", "text": "Via 1D Z-score on transaction amount only" },
+        { "id": "c", "text": "Via random uniform assignment" },
+        { "id": "d", "text": "Via re-running t-SNE on the single request" }
+      ],
+      "answer": ["a"],
+      "explanation": "Nominal requests are evaluated against registered GMM centroids using Mahalanobis distance and soft posterior memberships."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How does the capstone select the optimal number of GMM components K*?",
+      "options": [
+        { "id": "a", "text": "Minimizing the Bayesian Information Criterion: BIC = -2 ln(L_hat) + k_params * ln(N)" },
+        { "id": "b", "text": "Maximizing raw log-likelihood ln(L_hat) without penalty" },
+        { "id": "c", "text": "Fixing K = 5 permanently" },
+        { "id": "d", "text": "Maximizing Cophenetic Correlation" }
+      ],
+      "answer": ["a"],
+      "explanation": "BIC penalizes free parameter count k_params * ln(N), preventing over-segmentation on large customer datasets."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the $14.2M neo-bank incident post-mortem, what caused 840,000 low-income users to be misclassified as High-Net-Worth VIPs?",
+      "options": [
+        { "id": "a", "text": "High inflation shifted nominal spend upward against a frozen 9-month-old GMM, and there was no PSI drift monitoring or outlier quarantine" },
+        { "id": "b", "text": "The database lost all primary keys" },
+        { "id": "c", "text": "Isolation Forest had contamination=0.5" },
+        { "id": "d", "text": "Yeo-Johnson inverted all signs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Non-stationary macroeconomic inflation pushed nominal spend past static cluster boundaries while blind argmax routing disbursed $100 cashback vouchers."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What Population Stability Index (PSI) threshold triggers the automated drift circuit breaker in the remediation architecture?",
+      "options": [
+        { "id": "a", "text": "PSI > 0.2 on any continuous feature" },
+        { "id": "b", "text": "PSI < 0.01" },
+        { "id": "c", "text": "PSI = 0.0" },
+        { "id": "d", "text": "PSI > 10.0" }
+      ],
+      "answer": ["a"],
+      "explanation": "When PSI = sum (P_b - Q_b) ln(P_b / Q_b) exceeds 0.2, the Airflow sentinel pauses automated promotional payouts and triggers retraining."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is the purpose of the > 3.5 sigma Mahalanobis Outlier Quarantine Gate in customer segmentation?",
+      "options": [
+        { "id": "a", "text": "Vectors > 3.5 sigma from all cluster centroids are labeled 'Unsegmented Outlier' and excluded from automated incentive campaigns" },
+        { "id": "b", "text": "It forces every user into the nearest VIP cluster" },
+        { "id": "c", "text": "It deletes the user account from PostgreSQL" },
+        { "id": "d", "text": "It sets all feature values to zero" }
+      ],
+      "answer": ["a"],
+      "explanation": "Quarantining distant points prevents blind argmax leakage from awarding VIP incentives to out-of-distribution users."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why is reg_covar=1e-5 required when fitting GaussianMixture(covariance_type='full') in production?",
+      "options": [
+        { "id": "a", "text": "It adds epsilon * I to Sigma_k, preventing rank-deficient det(Sigma_k) = 0 singularities and NaN log-likelihoods" },
+        { "id": "b", "text": "It forces all clusters to have identical weights pi_k = 1/K" },
+        { "id": "c", "text": "It converts full covariance into spherical covariance" },
+        { "id": "d", "text": "It disables the E-step" }
+      ],
+      "answer": ["a"],
+      "explanation": "Collinear features or small clusters (N_k < D) make Sigma_k singular; reg_covar guarantees strict positive definiteness."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Standard 2D t-SNE coordinates should be used as online input features for a sub-15ms real-time anomaly classifier.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Standard t-SNE is non-parametric with no .transform() method; online pipelines must use PCA or Parametric UMAP if dimensionality reduction is needed at inference."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In the multi-metric audit protocol, what bootstrap stability check confirms cluster boundaries are production-ready?",
+      "options": [
+        { "id": "a", "text": "Retraining on 90% bootstrap resamples across 5 runs must yield Adjusted Rand Index (ARI) >= 0.85" },
+        { "id": "b", "text": "Single-run Silhouette >= 0.10" },
+        { "id": "c", "text": "WCSS = 0" },
+        { "id": "d", "text": "AIC < BIC" }
+      ],
+      "answer": ["a"],
+      "explanation": "If 90% resamples yield ARI < 0.85, the cluster boundaries are mathematically unstable and unsuitable for production."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why is the Silhouette Score alone insufficient on complex enterprise customer data?",
+      "options": [
+        { "id": "a", "text": "It favors convex spherical clusters (often peaking at K=2) and a high global mean can mask sub-clusters with negative s(i)" },
+        { "id": "b", "text": "Silhouette cannot be computed for K > 3" },
+        { "id": "c", "text": "Silhouette requires ground-truth fraud labels" },
+        { "id": "d", "text": "Silhouette ignores intra-cluster distance" }
+      ],
+      "answer": ["a"],
+      "explanation": "Silhouette's spherical bias and global averaging can hide negative-silhouette sub-cohorts or oversimplify multi-persona structures."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What retraining cadence was adopted in the neo-bank incident remediation alongside PSI monitoring?",
+      "options": [
+        { "id": "a", "text": "Automated bi-weekly rolling retraining with human-in-the-loop review of new cluster centroids" },
+        { "id": "b", "text": "Annual manual retraining" },
+        { "id": "c", "text": "Per-request online SGD without drift checks" },
+        { "id": "d", "text": "No retraining once deployed" }
+      ],
+      "answer": ["a"],
+      "explanation": "Bi-weekly rolling retraining keeps persona boundaries aligned with gradual macroeconomic and behavioral shifts."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "In the online gateway, rolling user baselines (e.g., 1h velocity) are fetched from Redis to assemble x in R^D within the sub-15ms SLA.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "The Redis online feature store supplies low-latency rolling baselines so the inference gateway can assemble x and score in < 15ms."
+    }
+  ]
+}

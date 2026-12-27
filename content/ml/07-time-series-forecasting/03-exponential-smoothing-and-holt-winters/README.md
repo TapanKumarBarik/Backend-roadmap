@@ -1,5 +1,15 @@
 # Module 03: Exponential Smoothing, Holt-Winters, and the ETS State-Space Framework
 
+<!-- hero: hld -->
+**Track 07: Time-Series Forecasting · Lesson 4 of 10** · Prerequisites: [Module 00: Time Series Anatomy](../00-time-series-anatomy-trend-seasonality-stationarity/README.md), [Module 01: ACF, PACF, and STL](../01-autocorrelation-acf-pacf-and-decomposition/README.md), [Module 02: Time Series Cross-Validation](../02-time-series-cross-validation-and-rolling-windows/README.md)
+
+> [!sixty]
+> 1. **ETS updates state in $\mathcal{O}(1)$ per observation.** Maintaining Level ($l_t$), Trend ($b_t$), and Seasonality ($s_t$) via scalar recurrence makes Exponential Smoothing ideal for millions of low-latency telemetry series.
+> 2. **Undamped linear trends explode over long horizons.** Holt's $\text{ETS}(A, A, N)$ projects $l_t + h \cdot b_t$ forever; adding a damping factor $\phi \in (0.8, 0.98)$ bounds the asymptotic level to $l_t + \frac{\phi}{1-\phi} b_t$.
+> 3. **Match seasonal formulation to amplitude scaling.** Use additive seasonality when seasonal swings stay constant in absolute units, and multiplicative seasonality when swings scale proportionally with level $l_t$.
+> 4. **Single Source of Error (SSOE) simplifies likelihood.** Unlike Kalman MSOE filters requiring $\mathcal{O}(d^3)$ covariance matrix updates, Hyndman's SSOE drives all state equations with one 1-step innovation $\epsilon_t$, yielding $\mathcal{O}(N)$ MLE.
+> 5. **AICc automates model selection across 30 ETS topologies.** Evaluating $\text{ETS}(\text{Error}, \text{Trend}, \text{Seasonal})$ variants with AICc prevents over-parameterization on short series.
+
 This module is part of [Track 07: Time Series Forecasting](../README.md).
 
 > **Prerequisites:** [Module 00: Time Series Anatomy — Trend, Seasonality, and Stationarity](../00-time-series-anatomy-trend-seasonality-stationarity/README.md), [Module 01: Autocorrelation, ACF, PACF, and Seasonal Decomposition](../01-autocorrelation-acf-pacf-and-decomposition/README.md), [Module 02: Time Series Cross-Validation & Purging](../02-time-series-cross-validation-and-rolling-windows/README.md).  
@@ -8,6 +18,21 @@ This module is part of [Track 07: Time Series Forecasting](../README.md).
 
 > [!TIP]
 > **The Industrial Workhorse:** While deep learning models (Temporal Fusion Transformers, Informers) capture headlines, Exponential Smoothing (ETS) remains the dominant engine in production platforms managing millions of real-time time series (e.g., Amazon supply chain SKU replenishment, Uber rideshare dispatching, and AWS CloudWatch alarms). ETS computes closed-form recursive state updates in $\mathcal{O}(1)$ time per observation with minimal memory overhead, while providing exact likelihood-based prediction intervals.
+
+---
+
+## Roadmap
+
+Deep learning forecasters are expensive to serve across millions of SKUs or container metrics, yet naive linear exponential smoothing can reserve 14,000 unnecessary cloud nodes off a single 4-hour traffic spike.
+
+After this lecture you will be able to:
+- Formulate Simple Exponential Smoothing, Holt's Linear/Damped Trend, and Additive vs. Multiplicative Holt-Winters recursions.
+- Explain why damped trend ($\phi < 1$) prevents runaway multi-horizon extrapolation in autoscaling and capacity planning.
+- Contrast Hyndman's Single Source of Error (SSOE) state-space formulation against classical Multiple Sources of Error (MSOE) Kalman filters.
+- Optimize smoothing parameters $(\alpha, \beta, \gamma, \phi)$ via L-BFGS-B maximum likelihood and select among ETS topologies using AICc.
+
+> [!key]
+> Always prefer damped trend ($\text{ETS}(\cdot, A_d, \cdot)$) over undamped linear trend for multi-step production horizons—short-term slope shocks should decay geometrically, never extrapolate linearly to infinity.
 
 ---
 
@@ -99,6 +124,9 @@ sequenceDiagram
 ---
 
 ## 1. Mathematical Mental Model & Theoretical Foundations
+
+> [!model]
+> Think of ETS as an exponentially weighted moving memory bank tracking three latent states—**Level ($l_t$)**, **Trend ($b_t$)**, and **Seasonality ($s_t$)**—where smoothing parameters $(\alpha, \beta, \gamma)$ control how aggressively each state absorbs the latest 1-step forecast error $\epsilon_t = y_t - \hat{y}_{t|t-1}$.
 
 ```
 ========================================================================================
@@ -572,6 +600,9 @@ if __name__ == "__main__":
 
 ## 3. Failure Modes, Edge Cases & Antipatterns
 
+> [!pitfall]
+> **Undamped Trend Runaway & Multiplicative Zero-Crossing:** Fitting undamped Holt's linear trend on a transient traffic spike projects $l_t + h b_t$ indefinitely into runaway capacity reservations, while applying multiplicative seasonality ($\text{ETS}(\cdot, \cdot, M)$) to series containing zeros or negative values causes division-by-zero and numerical blowups.
+
 ### 3.1 Numerical Collapse with Zero or Negative Values in Multiplicative Models
 - **The Pitfall:** Applying multiplicative seasonality or multiplicative error ($\text{ETS}(M, A, M)$) to metrics that can take zero or negative values (e.g., net revenue, temperature, net power generation).
 - **Failure Mode:** Division by zero occurs in seasonal updates ($y_t / s_{t-m}$) or level updates ($y_t / l_t$). In floating-point implementations, this triggers `NaN` propagation across all subsequent time steps, poisoning production serving caches.
@@ -687,4 +718,80 @@ If an **Additive Seasonality** model were deployed:
 3. In Year 3, when demand is 300,000, subtracting 40,000 predicts Sunday demand of 260,000 (an under-penalized over-forecast by 20,000 visits).
 4. The residual errors will exhibit severe **heteroskedasticity** (variance growing with time), violating model assumptions and invalidating prediction intervals."
 
+</details>
+
+---
+
+> [!cheatsheet] Exponential Smoothing & ETS — Master Cheat Sheet
+> ### 1. Core Model Equations
+> - **SES $\text{ETS}(A,N,N)$:** $l_t = \alpha y_t + (1-\alpha)l_{t-1}$; flat forecast $\hat{y}_{t+h|t} = l_t$.
+> - **Damped Holt $\text{ETS}(A,A_d,N)$:** $\hat{y}_{t+h|t} = l_t + (\phi + \phi^2 + \dots + \phi^h)b_t \xrightarrow{h\to\infty} l_t + \frac{\phi}{1-\phi}b_t$.
+> - **Holt-Winters:** Additive $(l_t + h b_t) + s_{t+h-m}$; Multiplicative $(l_t + h b_t) \cdot s_{t+h-m}$.
+>
+> ### 2. ETS State-Space Taxonomy
+> - **Taxonomy:** $\text{ETS}(\text{Error} \in \{A, M\}, \text{Trend} \in \{N, A, A_d\}, \text{Seasonal} \in \{N, A, M\})$.
+> - **SSOE Advantage:** One scalar innovation $\epsilon_t$ drives all state equations, giving $\mathcal{O}(N)$ likelihood evaluation.
+>
+> ### 3. Production Deployment Checklist
+> - [ ] Default to damped trend ($\phi \in [0.8, 0.98]$) for multi-horizon capacity or demand forecasts
+> - [ ] Enforce $y_t > 0$ before enabling multiplicative error (`M`) or multiplicative seasonality (`M`)
+> - [ ] Bound smoothing parameters $\alpha, \beta, \gamma \in (0, 1)$ and check stability constraints ($\beta \le \alpha$)
+> - [ ] Select across candidate ETS topologies using AICc on small-to-medium sample sizes
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why did an undamped Holt Linear model cause runaway cloud autoscaling after a 4-hour traffic spike, and how does damping fix it?**  
+> Holt's undamped model forecasts $\hat{y}_{t+h|t} = l_t + h \cdot b_t$. A brief viral spike inflates the local slope $b_t$, which is then multiplied linearly by $h$ across a 72-hour horizon. Adding a damping parameter $\phi \in (0, 1)$ makes the cumulative trend contribution a geometric series bounded by $\frac{\phi}{1-\phi} b_t$, preventing unbounded extrapolation.
+
+> [!interview]
+> **How does Hyndman's Single Source of Error (SSOE) differ from classical Kalman Filter MSOE, and why does it matter at scale?**  
+> Classical MSOE assigns independent noise terms to the observation and each latent state, requiring $\mathcal{O}(d^3)$ covariance matrix multiplications and inversions per step. SSOE drives the observation and all state updates with a single 1-step error $\epsilon_t$, reducing likelihood evaluation to $\mathcal{O}(N)$ scalar operations and avoiding non-identifiable noise covariance matrices.
+
+> [!interview]
+> **If traffic triples over three years and the Sunday dip grows from 20,000 to 60,000 visits, should you use additive or multiplicative Holt-Winters?**  
+> Multiplicative seasonality ($\text{ETS}(\cdot, A_d, M)$), because the Sunday dip stays a constant 20% relative contraction of the underlying level. An additive model would lock in a fixed $-40,000$ offset—over-subtracting in Year 1, under-subtracting in Year 3, and inducing heteroskedastic residuals.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Exponential Smoothing & ETS Quiz](/practice/quiz/ml-ts-exponential-smoothing-holt-winters/).
+
+<details>
+<summary><strong>1. What is the time complexity of updating an ETS model when one new observation $y_{t+1}$ arrives?</strong></summary>
+
+$\mathcal{O}(1)$ scalar operations per time step, because only the current level, trend, and seasonal state entries are updated.
+</details>
+
+<details>
+<summary><strong>2. What is the asymptotic upper bound of a damped-trend forecast as $h \to \infty$?</strong></summary>
+
+$l_t + \frac{\phi}{1 - \phi} b_t$ for $0 < \phi < 1$.
+</details>
+
+<details>
+<summary><strong>3. What do the three letters in $\text{ETS}(M, A_d, M)$ stand for?</strong></summary>
+
+Multiplicative Error (`M`), Additive Damped Trend (`A_d`), and Multiplicative Seasonality (`M`).
+</details>
+
+<details>
+<summary><strong>4. Why does SSOE evaluate log-likelihood faster than MSOE Kalman filtering?</strong></summary>
+
+Because all state transitions are deterministic functions of the single scalar 1-step innovation $\epsilon_t$, eliminating $\mathcal{O}(d^3)$ state covariance matrix updates.
+</details>
+
+<details>
+<summary><strong>5. When is multiplicative seasonality mathematically invalid?</strong></summary>
+
+When the series contains zero or negative values ($y_t \le 0$), which can cause division-by-zero in seasonal index updates and unstable variance terms.
+</details>
+
+<details>
+<summary><strong>6. Why use AICc instead of raw in-sample SSE to choose among ETS topologies?</strong></summary>
+
+AICc penalizes model complexity (number of initial states and smoothing parameters) with a small-sample correction, preventing overfitting on short series.
 </details>

@@ -1,0 +1,215 @@
+{
+  "title": "Heavy ranking, calibration, and feature crossing: DLRM and MMoE",
+  "topic": "ml",
+  "difficulty": "advanced",
+  "module": "ml/08-recommender-systems-and-ranking/07-multi-stage-ranking-and-feature-crossing-dlrm/README.md",
+  "description": "DLRM dot-product interactions, Wide & Deep, low-rank DCN-v2 cross layers, MMoE multi-task gating, Platt Scaling vs. Isotonic calibration, Hybrid Parallelism, and logged-impression training.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In Meta's DLRM architecture, why must the Bottom MLP project dense continuous features to the exact same dimension d as the sparse embedding tables?",
+      "options": [
+        { "id": "a", "text": "So the dense vector v_0 and all S sparse vectors can be stacked into V in R^{(S+1) x d} to compute pairwise dot products I = V V^T" },
+        { "id": "b", "text": "Because PyTorch nn.Linear only accepts dimension d" },
+        { "id": "c", "text": "To eliminate the Top MLP" },
+        { "id": "d", "text": "To enable HNSW ANN indexing in Stage 2" }
+      ],
+      "answer": ["a"],
+      "explanation": "Explicit pairwise dot products <v_j, v_k> require all representations in V to share dimension d."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "If a DLRM model has 1 Bottom MLP dense representation and S = 5 sparse categorical tables, how many unique strictly lower-triangular pairwise interactions are extracted?",
+      "options": [
+        { "id": "a", "text": "10" },
+        { "id": "b", "text": "15" },
+        { "id": "c", "text": "21" },
+        { "id": "d", "text": "36" }
+      ],
+      "answer": ["b"],
+      "explanation": "With S + 1 = 6 representations, unique pairs = 6 * 5 / 2 = 15."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In Wide & Deep Learning, what distinct roles do the Wide and Deep components play?",
+      "options": [
+        { "id": "a", "text": "Wide memorizes historical cross-product rules; Deep generalizes to unseen feature combinations via dense embeddings" },
+        { "id": "b", "text": "Wide processes images; Deep processes SQL queries" },
+        { "id": "c", "text": "Wide handles Stage 1 retrieval; Deep handles Stage 3 DPP" },
+        { "id": "d", "text": "Both components compute identical linear regressions" }
+      ],
+      "answer": ["a"],
+      "explanation": "Jointly training both paths lets the wide linear path memorize high-precision exceptions while the deep path generalizes across the long tail."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How does DCN-v2's low-rank factorization W_l = U_l V_l^T reduce cross-layer complexity when input dimension D is large?",
+      "options": [
+        { "id": "a", "text": "It reduces parameter count from O(D^2) to O(2 D r) and FLOPs from O(D^2) to O(D r) for rank r << D" },
+        { "id": "b", "text": "It removes all residual connections" },
+        { "id": "c", "text": "It restricts interactions strictly to degree 2" },
+        { "id": "d", "text": "It replaces Hadamard products with sorting" }
+      ],
+      "answer": ["a"],
+      "explanation": "Factoring W_l into U_l, V_l in R^{D x r} preserves high-order polynomial crosses up to degree L+1 at linear cost in D."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What problem in hard-parameter shared multi-task networks does Multi-gate Mixture-of-Experts (MMoE) solve?",
+      "options": [
+        { "id": "a", "text": "Negative transfer / gradient conflict when tasks (e.g., CTR vs. CVR) have opposing gradients on shared bottom layers" },
+        { "id": "b", "text": "GPU HBM memory overflow from embedding tables" },
+        { "id": "c", "text": "Cold-item zero-interaction errors in ALS" },
+        { "id": "d", "text": "Non-differentiability of NDCG" }
+      ],
+      "answer": ["a"],
+      "explanation": "MMoE uses task-specific softmax gates g^k(x) over shared experts so conflicting tasks can route to different expert subsets."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why is probability calibration critical in Stage 2 ranking even if AUC and NDCG only depend on relative score order?",
+      "options": [
+        { "id": "a", "text": "Ad auctions and expected value calculations (eCPM = Bid * pCTR * pCVR) require predicted probabilities to match true empirical event rates" },
+        { "id": "b", "text": "Uncalibrated probabilities cannot be sorted" },
+        { "id": "c", "text": "Platt Scaling increases embedding dimension d" },
+        { "id": "d", "text": "Calibration eliminates the need for negative samples" }
+      ],
+      "answer": ["a"],
+      "explanation": "Overconfident pCTR predictions cause advertisers to overbid in programmatic auctions and distort revenue attribution."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How does Platt Scaling differ from Isotonic Regression for probability calibration?",
+      "options": [
+        { "id": "a", "text": "Platt Scaling fits a parametric 2-parameter sigmoid (robust on small sets); Isotonic Regression fits a non-parametric monotonic step function via PAVA" },
+        { "id": "b", "text": "Platt Scaling is non-parametric and creates discrete step ties" },
+        { "id": "c", "text": "Isotonic Regression requires a GPU" },
+        { "id": "d", "text": "Platt Scaling reverses the ranking order" }
+      ],
+      "answer": ["a"],
+      "explanation": "Platt Scaling works well on small datasets (<1,000 samples) when distortion is roughly sigmoidal; Isotonic is more flexible but risks overfitting and ties on small sets."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How does Hybrid Parallelism (TorchRec / DLRM Distributed) train models with >1 TB sparse embedding tables?",
+      "options": [
+        { "id": "a", "text": "Model Parallelism shards embedding tables across GPUs; Data Parallelism replicates dense MLPs; an All-to-All collective bridges them" },
+        { "id": "b", "text": "Pure Data Parallelism replicates the 1 TB tables on every GPU" },
+        { "id": "c", "text": "It deletes all sparse embeddings" },
+        { "id": "d", "text": "It trains only on CPU without GPUs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Embedding tables are memory-capacity bound while MLPs are compute-bound; All-to-All redistributes looked-up embeddings across GPUs for each batch slice."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why must Stage 2 heavy rankers train on logged unclicked impressions rather than Stage 1's random in-batch negatives?",
+      "options": [
+        { "id": "a", "text": "Stage 2 only sees relevant candidates that passed Stage 1 and must learn fine-grained intra-candidate trade-offs (e.g., iPhone 15 Pro vs. iPhone 14)" },
+        { "id": "b", "text": "In-batch negatives cannot be used with binary cross-entropy" },
+        { "id": "c", "text": "Logged impressions contain zero position bias" },
+        { "id": "d", "text": "Random negatives take more disk space" }
+      ],
+      "answer": ["a"],
+      "explanation": "Training on random catalog negatives only teaches coarse topical separation, leaving Stage 2 blind to subtle price/brand/quality differences."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In the ad network post-mortem, why did single-task DLRM pCTR optimization drain $2.1M in advertiser budgets?",
+      "options": [
+        { "id": "a", "text": "eCPM = Bid * pCTR awarded 100% of top ad slots to scam listings with sensationalist 18% CTR and 0% checkout conversion" },
+        { "id": "b", "text": "The Top MLP had too many ReLU layers" },
+        { "id": "c", "text": "All-to-All communication timed out" },
+        { "id": "d", "text": "Isotonic regression was applied hourly" }
+      ],
+      "answer": ["a"],
+      "explanation": "Replacing eCPM with Bid * pCTR * (pCVR)^gamma via a Dual-Head MMoE ensures zero-conversion spam gets zero eCPM."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "In DLRM, the explicit dot-product interaction layer contains zero learnable weight parameters of its own.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "DLRM computes parameter-free pairwise inner products V V^T and delegates non-linear weighting to the Top MLP, unlike DCN-v2's parameterized U_l V_l^T cross layers."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why do DLRM implementations extract only the strictly lower triangular entries of I = V V^T (offset = -1)?",
+      "options": [
+        { "id": "a", "text": "Because I is symmetric (I_{jk} = I_{kj}) and diagonal entries I_{jj} = ||v_j||_2^2 carry no cross-feature relational signal" },
+        { "id": "b", "text": "Because upper triangular entries are always negative" },
+        { "id": "c", "text": "Because PyTorch bmm only computes the lower triangle" },
+        { "id": "d", "text": "To remove the Bottom MLP output" }
+      ],
+      "answer": ["a"],
+      "explanation": "Extracting tril(offset=-1) avoids redundant duplicate features and self-norms."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What causes 'Calibration Desynchronization' after a UI redesign moves a recommendation carousel below the fold?",
+      "options": [
+        { "id": "a", "text": "Observed CTR drops sharply due to lower examination probability, while an unconditioned model keeps predicting pre-redesign probabilities" },
+        { "id": "b", "text": "Embedding tables shrink in size" },
+        { "id": "c", "text": "DCN-v2 polynomial degree increases automatically" },
+        { "id": "d", "text": "MMoE gates output negative numbers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Conditioning on position features and retraining Platt/Isotonic calibration on hourly sliding windows prevents post-redesign overbidding."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In DCN-v2, what polynomial interaction degree can be represented by stacking L cross layers?",
+      "options": [
+        { "id": "a", "text": "Degree 2 only" },
+        { "id": "b", "text": "Up to degree L + 1" },
+        { "id": "c", "text": "Degree log2(L)" },
+        { "id": "d", "text": "Degree 1 (linear only)" }
+      ],
+      "answer": ["b"],
+      "explanation": "Each cross layer multiplies x_0 with a linear transform of x_l, increasing maximum polynomial interaction degree by 1 per layer."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What additional training-label rule helps suppress clickbait in ad and feed rankers?",
+      "options": [
+        { "id": "a", "text": "Automated bounce penalization: treating clicks with page dwell time < 5 seconds as negative interactions" },
+        { "id": "b", "text": "Treating all impressions as positive clicks" },
+        { "id": "c", "text": "Removing price features from the Bottom MLP" },
+        { "id": "d", "text": "Setting gamma = 0 in Bid * pCTR * (pCVR)^gamma" }
+      ],
+      "answer": ["a"],
+      "explanation": "Penalizing immediate bounces stops misleading creatives from accumulating positive training labels."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In the PyTorch DLRM implementation, what is the input dimension of the Top MLP?",
+      "options": [
+        { "id": "a", "text": "embedding_dim + (num_sparse + 1) * num_sparse // 2" },
+        { "id": "b", "text": "dense_in_features * num_sparse" },
+        { "id": "c", "text": "embedding_dim only" },
+        { "id": "d", "text": "sum(embedding_sizes)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Top MLP concatenates the Bottom MLP output v_dense (dim = embedding_dim) with the flattened lower-triangular interaction vector."
+    }
+  ]
+}

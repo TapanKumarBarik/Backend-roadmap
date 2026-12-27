@@ -1,6 +1,29 @@
 # Neighborhood Collaborative Filtering: User-kNN and Item-kNN
 
+<!-- hero: hld -->
+**Track 08: Recommender Systems & Ranking · Lesson 3 of 10** · Prerequisites: [Lesson 2: Popularity & Content-Based Filtering](../01-popularity-content-based-and-tf-idf-recommenders/README.md), sparse matrices (CSR), Pearson correlation
+
 This module is part of [Track 08: Recommender Systems & Ranking](../README.md).
+
+> [!sixty]
+> 1. **Item-Item CF dominates User-User CF in production.** Because users outnumber items ($M \gg N$) and item identities are static while user tastes shift every session, Item-Item similarity can be precomputed offline and served via $\mathcal{O}(|\mathcal{I}_u| \cdot K)$ Redis lookups in $2\text{--}5\text{ ms}$.
+> 2. **Adjusted Cosine removes user rating-scale bias.** Subtracting each user's mean $\bar{r}_u$ across columns prevents an optimistic 5-star rater and a strict 3-star rater from looking falsely aligned.
+> 3. **Significance shrinkage stops 1-click coincidences from winning.** Multiplying raw similarity by $\frac{\min(|\mathcal{U}_{ij}|, \beta)}{\beta}$ discounts pairs with tiny co-occurrence counts so a single accidental overlap ($\cos = 1.0$) never outranks 500 strong co-occurrences.
+> 4. **Hub items ("Harry Potter" bias) and bots poison raw co-occurrence.** Asymmetric $\alpha$-damping ($|\mathcal{U}_i|^\alpha |\mathcal{U}_j|^{1-\alpha}$) tames blockbuster hubs, while Inverse User Frequency (`IUF`) and history truncation ($W \le 50$) block scraper bots from saturating lookups.
+> 5. **Memory-based CF gives instant reactivity and clear explanations.** Unlike batch latent models, Item-kNN updates recommendations on the very next click without retraining and explains *why* ("Because you bought X").
+
+## Roadmap
+
+Memory-based collaborative filtering powers the "Customers who bought X also bought Y" widgets across e-commerce—offering instant session reactivity and human-readable explanations without any item metadata.
+
+After this lecture you will be able to:
+- Derive User-kNN (Pearson) and Item-kNN (Adjusted Cosine) predictors and explain why user mean-centering is required across items.
+- Apply significance shrinkage ($\beta$) and asymmetric $\alpha$-damping to eliminate low-support noise and blockbuster hub parasitism.
+- Justify why Item-Item CF scales to $10^8$ users while User-User CF collapses under real-time serving SLAs.
+- Build a sparse CSR Item-Item recommender in SciPy with vectorized shrinkage and top-$K$ neighbor truncation.
+
+> [!key]
+> Item-Item collaborative filtering turns an intractable $\mathcal{O}(M)$ real-time user search into an offline batch matrix multiply followed by $\mathcal{O}(1)$ Redis key-value lookups over the user's last $W$ clicks.
 
 ---
 
@@ -13,6 +36,12 @@ Unlike latent factor models or deep neural networks that compress interactions i
 2. **Instant Reactivity**: When a user purchases an item, the recommendation slate updates immediately via the precomputed neighborhood graph without requiring backpropagation, gradient updates, or model re-training.
 
 However, memory-based methods face severe computational challenges: matrix sparsity ($\rho < 0.01\%$), co-occurrence noise, and an asymmetric scaling divergence between users and items. In this module, we examine the mathematical foundations of User-User and Item-Item kNN, derive similarity shrinkage formulations, analyze why Item-Item CF dominates industrial architectures, and build a production-grade sparse implementation from scratch.
+
+> [!model]
+> Think of **Item-Item CF vs. User-User CF** like **finding a book at a library**: User-User CF tries to interview millions of patrons in real time to find someone with your exact reading taste; Item-Item CF pre-labels every book's shelf with the top 50 books frequently borrowed alongside it, so you only look at the shelves of the last 5 books you read.
+
+> [!pitfall]
+> **Unbounded user history in online neighborhood lookups.** Allowing a bot or power-user account with $45,000$ cart/click events to trigger full neighborhood scans turns an $\mathcal{O}(1)$ lookup into an $\mathcal{O}(M \cdot |\mathcal{I}_u|)$ CPU and Redis cache-eviction storm. Always truncate online history to the most recent $W \le 50$ items.
 
 ---
 
@@ -586,4 +615,80 @@ By centering across rows (users) before computing similarity across columns (ite
 
 If two items are rated above the mean by the same users and below the mean by the same users, their adjusted cosine is strongly positive. If users consistently like item $i$ but dislike item $j$, the product of their deviations is negative, correctly driving $\text{sim}_{\text{adj}}(i, j) < 0$.
 
+</details>
+
+---
+
+> [!cheatsheet] Neighborhood Collaborative Filtering — Master Cheat Sheet
+> ### 1. Core Similarity & Prediction Formulas
+> - **User-kNN (Pearson):** Mean-centers each user's ratings across co-rated items $\mathcal{I}_{uv}$, predicting $\hat{r}_{u, i} = \bar{r}_u + \frac{\sum \text{sim}(u,v)(r_{v,i} - \bar{r}_v)}{\sum |\text{sim}(u,v)|}$.
+> - **Item-kNN (Adjusted Cosine):** Subtracts rating user's mean $\bar{r}_u$ across co-rated users $\mathcal{U}_{ij}$ to remove user scale bias.
+> - **Significance Shrinkage:** $\text{sim}_{\text{shrunk}}(i, j) = \text{sim}(i, j) \cdot \frac{\min(|\mathcal{U}_{ij}|, \beta)}{\beta}$ ($\beta \in [25, 100]$).
+>
+> ### 2. Scaling & Anti-Noise Controls
+> - **Asymmetric $\alpha$-Damping:** Divide by $|\mathcal{U}_i|^\alpha |\mathcal{U}_j|^{1-\alpha}$ ($\alpha \approx 0.6\text{--}0.7$) to suppress blockbuster hub items.
+> - **Inverse User Frequency (IUF):** $w_u = \log(|\mathcal{U}| / |\mathcal{I}_u|)$ downweights super-users/bots.
+>
+> ### 3. Production Serving Checklist
+> - [ ] Precompute Item-Item top-$K$ ($K \le 100$) offline in CSR/Spark and load into Redis
+> - [ ] Truncate online user history to the most recent $W \le 30\text{--}50$ items
+> - [ ] Quarantine bot accounts ($> 3\sigma$ daily interactions) from offline similarity jobs
+> - [ ] Seed cold items with content-based neighbors until support crosses $\beta$
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why does Item-Item CF scale vastly better than User-User CF in consumer platforms?**  
+> First, cardinality: $M \gg N$ ($10^8$ users vs. $10^5$ items), making the user similarity matrix $10^6\times$ larger. Second, stationarity: item relationships are static and can be precomputed offline into top-$K$ Redis lists, whereas user tastes shift every click. Third, statistical support: items accumulate far more ratings per column than individual users do per row.
+
+> [!interview]
+> **What failure mode does significance shrinkage ($\beta$) prevent in Item-kNN?**  
+> Two obscure items that happen to be co-rated once by the same user yield a raw cosine similarity of $1.0$, outranking established pairs with 5,000 co-occurrences and $0.88$ similarity. Multiplying by $\frac{\min(|\mathcal{U}_{ij}|, \beta)}{\beta}$ discounts low-support pairs (e.g., $1/50 = 0.02$) so recommendations reflect genuine statistical confidence.
+
+> [!interview]
+> **How do you serve Item-kNN under a 5 ms SLA when a user has thousands of historical interactions?**  
+> Truncate online history to the most recent $W = 30$ interactions, issue a single pipelined Redis `MGET` for their precomputed top-100 neighbor lists ($3,000$ max candidates), accumulate weighted scores in a local hash map, and extract the top 20 with a min-heap (`heapq.nlargest`) in $< 0.5\text{ ms}$.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Neighborhood Collaborative Filtering Quiz](/practice/quiz/ml-rec-collaborative-filtering-knn/).
+
+<details>
+<summary><strong>1. Why does Adjusted Cosine subtract $\bar{r}_u$ (the user mean) rather than $\bar{r}_i$ (the item mean)?</strong></summary>
+
+Because rating scale bias is a property of the *user* (strict vs. generous raters). Subtracting $\bar{r}_u$ converts each user's ratings into relative deviations above or below their personal baseline before comparing item columns.
+</details>
+
+<details>
+<summary><strong>2. If two items co-occur 4 times and shrinkage threshold $\beta = 40$, what is the shrinkage multiplier?</strong></summary>
+
+$\frac{\min(4, 40)}{40} = \frac{4}{40} = 0.10$, reducing their raw similarity by 90%.
+</details>
+
+<details>
+<summary><strong>3. What is the "Harry Potter" / Hub-Item parasitism problem and how does $\alpha$-damping fix it?</strong></summary>
+
+Universally popular blockbusters co-occur with everything and dominate top-neighbor lists. Asymmetric normalization $|\mathcal{U}_i|^\alpha |\mathcal{U}_j|^{1-\alpha}$ ($\alpha \approx 0.6\text{--}0.7$) penalizes high-degree hub items.
+</details>
+
+<details>
+<summary><strong>4. How do scraping bots corrupt offline Item-Item similarity matrices?</strong></summary>
+
+A bot interacting with 50,000 unrelated items creates spurious co-occurrence edges between completely unrelated categories. Inverse User Frequency (IUF) weighting and outlier user quarantine prevent this.
+</details>
+
+<details>
+<summary><strong>5. What is the online serving time complexity of precomputed Item-Item CF?</strong></summary>
+
+$\mathcal{O}(|\mathcal{I}_u^{\text{recent}}| \cdot K)$, where $|\mathcal{I}_u^{\text{recent}}|$ is the truncated recent history window (e.g., 30) and $K$ is the precomputed neighbor list size (e.g., 100)—independent of total catalog size $N$ and user count $M$.
+</details>
+
+<details>
+<summary><strong>6. When does memory-based Item-kNN fail completely, motivating Matrix Factorization?</strong></summary>
+
+When interaction density drops below $\sim 0.05\%$ or users have zero direct item overlap (e.g., Tarantino vs. Sergio Leone fans with no shared movies), the co-occurrence graph shatters into disconnected islands.
 </details>

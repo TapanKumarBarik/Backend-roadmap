@@ -1,0 +1,213 @@
+{
+  "title": "Capstone: leak-free enterprise feature pipeline",
+  "topic": "ml",
+  "difficulty": "advanced",
+  "module": "ml/05-feature-engineering-and-feature-stores/09-capstone-leak-free-feature-pipeline/README.md",
+  "description": "Zero-skew invariance, multi-entity Point-in-Time joins, UTC server timestamping, cold-start entity fallbacks, dual-materialization shadow rollouts, and 100k RPS Redis serving.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does the Zero-Skew Invariance Criterion ||x_offline(e, t) - x_online(e, t)||_inf = 0 state?",
+      "options": [
+        { "id": "a", "text": "Offline Point-in-Time feature vectors at historical time t must be mathematically identical to online serving vectors at wall-clock time t" },
+        { "id": "b", "text": "All features must be scaled to [0, 1]" },
+        { "id": "c", "text": "Online inference must take 0ms" },
+        { "id": "d", "text": "Offline training must use only 1 entity" }
+      ],
+      "answer": ["a"],
+      "explanation": "When offline and online feature vectors match identically at time t, P_train(X|t) = P_serving(X|t) and training-serving skew is eliminated."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the $6.5M global payments chargeback cascade, why did a 0.978 offline AUC collapse to 0.541 in production?",
+      "options": [
+        { "id": "a", "text": "merchant_historical_chargeback_rate was computed as a static all-time aggregate without a Point-in-Time filter, leaking post-attack chargebacks into earlier transactions" },
+        { "id": "b", "text": "Redis MGET returned floats instead of strings" },
+        { "id": "c", "text": "The FastAPI server ran out of file descriptors" },
+        { "id": "d", "text": "RobustScaler clipped negative amounts" }
+      ],
+      "answer": ["a"],
+      "explanation": "Compromised merchants accumulate chargebacks after an attack; in live serving, a newly attacked merchant has chargeback rate 0.0, tricking the model into approving 65,000 fraudulent transactions."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "For a payment transaction (user_id_i, merchant_id_i, t_i, amount_i), how must the Point-in-Time join resolve entity features?",
+      "options": [
+        { "id": "a", "text": "Independently resolve latest f_user*(user_id_i, t_i) and f_merchant*(merchant_id_i, t_i) each within their own TTLs, then concatenate with request-level amount_i" },
+        { "id": "b", "text": "Join only user_id and average merchant features globally" },
+        { "id": "c", "text": "Use the current merchant table without timestamps" },
+        { "id": "d", "text": "Join on transaction amount" }
+      ],
+      "answer": ["a"],
+      "explanation": "Multi-entity transactions require independent Point-in-Time ASOF resolution for each entity at decision timestamp t_i."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why must Feature Store Point-in-Time joins anchor on UTC Server Ingestion Timestamp rather than mobile client device_timestamp?",
+      "options": [
+        { "id": "a", "text": "Unsynchronized client clocks (e.g., 15 minutes fast) make events appear in the future relative to server logs, breaking temporal ordering" },
+        { "id": "b", "text": "Mobile devices do not have clocks" },
+        { "id": "c", "text": "UTC timestamps take less memory than local timestamps" },
+        { "id": "d", "text": "Parquet does not support client timestamps" }
+      ],
+      "answer": ["a"],
+      "explanation": "Always anchor historical joins on strict UTC server ingestion or database commit timestamps."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What happens if a FastAPI inference worker stores incoming request DataFrames in a shared class-level or global variable?",
+      "options": [
+        { "id": "a", "text": "Concurrent worker threads overwrite the shared DataFrame, causing User A's transaction to be scored against User B's profile" },
+        { "id": "b", "text": "Inference latency drops by 50%" },
+        { "id": "c", "text": "Scikit-learn caches predictions automatically" },
+        { "id": "d", "text": "Nothing, because Python GIL prevents all race conditions" }
+      ],
+      "answer": ["a"],
+      "explanation": "Inference paths must be strictly stateless and thread-local, executing read-only predict_proba() calls."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why is defaulting missing cold-start Redis entity features to 0.0 dangerous for a brand-new user?",
+      "options": [
+        { "id": "a", "text": "Features like user_credit_score become 0.0, signaling extreme subprime risk and causing immediate false fraud declines" },
+        { "id": "b", "text": "0.0 causes JSON serialization errors" },
+        { "id": "c", "text": "Redis cannot store 0.0" },
+        { "id": "d", "text": "Trees cannot split on 0.0" }
+      ],
+      "answer": ["a"],
+      "explanation": "Return NaN for missing entities so the pipeline's SimpleImputer substitutes population/cohort medians, and pair with an explicit is_new_user indicator."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How should you handle an unseen payment channel (e.g., 'CRYPTO_NATIVE') arriving in live transactions before model retraining?",
+      "options": [
+        { "id": "a", "text": "Configure OneHotEncoder(handle_unknown='ignore', sparse_output=False) behind a ProductionSchemaValidator" },
+        { "id": "b", "text": "Leave handle_unknown='error' so the API crashes loudly" },
+        { "id": "c", "text": "Re-fit OneHotEncoder on the single incoming request" },
+        { "id": "d", "text": "Drop the entire transaction" }
+      ],
+      "answer": ["a"],
+      "explanation": "handle_unknown='ignore' emits an all-zero vector for the unseen category without crashing live API traffic."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the safest zero-downtime strategy to migrate from feature pipeline v1 to v2 (changing window sizes and adding features)?",
+      "options": [
+        { "id": "a", "text": "Dual-materialize v1 and v2 keys into Redis simultaneously, validate v2 in Shadow Mode, then execute a weighted canary cutover (5% -> 25% -> 50% -> 100%)" },
+        { "id": "b", "text": "Overwrite v1 keys in place and restart all API pods at once" },
+        { "id": "c", "text": "Disable Redis during the migration window" },
+        { "id": "d", "text": "Train v2 on v1 features and hope shapes match" }
+      ],
+      "answer": ["a"],
+      "explanation": "Dual-materialization + Shadow Mode verifies v2 latency and distributions on live traffic before any real user decisions shift."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "During Shadow Mode rollout of v2, what does the production gateway do?",
+      "options": [
+        { "id": "a", "text": "Routes 100% of real decisions to v1 while asynchronously duplicating payloads to v2 to verify latency, errors, and distributions" },
+        { "id": "b", "text": "Sends 50% of real payments to v2 immediately" },
+        { "id": "c", "text": "Runs v2 only on synthetic data" },
+        { "id": "d", "text": "Logs v1 predictions without scoring" }
+      ],
+      "answer": ["a"],
+      "explanation": "Shadow Mode de-risks new feature schemas and models under full production concurrency with zero customer impact."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How do you architect Redis and worker pods to serve 100,000 scoring requests/sec at <15ms p99 latency?",
+      "options": [
+        { "id": "a", "text": "Use a 16-shard Redis cluster with multi-threaded I/O (io-threads 4), co-located in the same AWS Availability Zone / VPC peering as workers, fetching via concurrent MGET" },
+        { "id": "b", "text": "Use a single-node Redis instance in a different region" },
+        { "id": "c", "text": "Issue 50 sequential GET calls per request" },
+        { "id": "d", "text": "Query Parquet files in S3 on each HTTP request" }
+      ],
+      "answer": ["a"],
+      "explanation": "Co-locating sharded Redis and workers in the same AZ bounds network RTT <= 0.8ms and concurrent MGET eliminates per-feature round trips."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What are the three synchronized execution loops in the Capstone Unified Topology?",
+      "options": [
+        { "id": "a", "text": "Ingestion & Offline Lake Loop, Offline Training Loop (ASOF joins + Pipeline), and Online Serving Loop (<10ms Redis + frozen Pipeline)" },
+        { "id": "b", "text": "GridSearch Loop, RandomSearch Loop, and Bootstrap Loop" },
+        { "id": "c", "text": "SQL Loop, CSS Loop, and HTML Loop" },
+        { "id": "d", "text": "SMOTE Loop, GAN Loop, and PCA Loop" }
+      ],
+      "answer": ["a"],
+      "explanation": "Separating ingestion, time-travel training, and sub-10ms online serving around one shared feature registry and frozen Pipeline prevents skew."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "In the capstone parity audit, diff_user == 0.0 and diff_merchant == 0.0 verify that offline training vectors and online serving vectors are identical.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Asserting zero infinity-norm difference between offline ASOF-joined features and online materialized features proves zero training-serving skew."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why does the capstone serialize the entire Scikit-learn Pipeline (SchemaValidator + ColumnTransformer + HistGBDT) as a single artifact?",
+      "options": [
+        { "id": "a", "text": "So online serving executes the exact same imputation, scaling, encoding, and model weights without duplicating preprocessing code" },
+        { "id": "b", "text": "So Redis can execute Python code directly" },
+        { "id": "c", "text": "So training data is bundled inside the serving container" },
+        { "id": "d", "text": "So the model automatically re-fits on every HTTP request" }
+      ],
+      "answer": ["a"],
+      "explanation": "Hermetic pipeline serialization eliminates dual-codebase divergence and artifact synchronization bugs."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is a multi-tiered cold-start fallback for a new user with no Redis history?",
+      "options": [
+        { "id": "a", "text": "Population/cohort median imputation + explicit is_new_user = 1 flag triggering step-up 2FA verification instead of outright decline" },
+        { "id": "b", "text": "Blocking all new users for 30 days" },
+        { "id": "c", "text": "Substituting -999 for all missing features" },
+        { "id": "d", "text": "Approving all transactions blindly" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cohort priors + an explicit cold-start flag prevent false declines while managing risk via step-up authentication."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "When should v1 feature materialization jobs be decommissioned after a v2 migration?",
+      "options": [
+        { "id": "a", "text": "Immediately before Shadow Mode starts" },
+        { "id": "b", "text": "Only after 30 days of 100% stable live traffic on v2" },
+        { "id": "c", "text": "At 5% canary traffic" },
+        { "id": "d", "text": "Never" }
+      ],
+      "answer": ["b"],
+      "explanation": "Keeping v1 warm during rollout and for a 30-day bake-in window preserves instant rollback capability."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Even with a Feature Store, duplicating feature transformations in separate Go/C++ serving code outside the frozen Pipeline can reintroduce training-serving skew.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Feature stores unify entity state, but downstream model preprocessing must also be shared (via a frozen Pipeline or ONNX graph) to guarantee zero skew."
+    }
+  ]
+}

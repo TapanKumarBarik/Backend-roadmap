@@ -1,6 +1,29 @@
 # Solving Cold-Start, Position Bias, and Exposure Skew
 
+<!-- hero: hld -->
+**Track 08: Recommender Systems & Ranking · Lesson 5 of 10** · Prerequisites: [Lesson 4: Matrix Factorization](../03-matrix-factorization-svd-and-als-implicit-feedback/README.md), ridge regression, basic causal graphs
+
 This module is part of [Track 08: Recommender Systems & Ranking](../README.md).
+
+> [!sixty]
+> 1. **Observational logs measure past policy exposure, not pure preference.** Because $C = O \cdot Y$, naive empirical risk minimization reinforces the **Matthew Effect**, starving long-tail and new inventory of impressions.
+> 2. **DropoutNet prevents representation collapse on cold items.** Randomly masking collaborative vectors ($\mathbf{m}_i = \mathbf{0}$) during training forces content features $\psi_i$ to align directly with the collaborative embedding manifold.
+> 3. **LinUCB solves cold-user onboarding with bounded regret.** Scoring arms via $\hat{\theta}_a^T \mathbf{x}_t + \alpha \sqrt{\mathbf{x}_t^T A_a^{-1} \mathbf{x}_t}$ balances immediate exploitation with uncertainty-driven exploration.
+> 4. **Inverse Propensity Scoring (IPS) yields an unbiased estimator.** Weighting observed losses by $1/p_{ui}$ cancels exposure skew—while propensity clipping ($M_{\text{clip}}$) or `SNIPS` prevents variance explosion on rare items.
+> 5. **Hard SQL gates like `clicks >= 50` create fatal cold-start deadlocks.** New SKUs can never earn their first 50 clicks if they are filtered out of candidate retrieval; dedicated exploration quotas and content projections break the deadlock.
+
+## Roadmap
+
+Every real-world catalog churns daily with new users and new products, while historical logs are heavily skewed toward whatever previous models happened to show. This lesson equips you to solve both cold-start and causal exposure bias.
+
+After this lecture you will be able to:
+- Classify cold-start regimes (New User, New Item, New System) and design DropoutNet content-to-collaborative projectors.
+- Implement a disjoint `LinUCB` contextual bandit with recursive ridge updates for cold-user exploration.
+- Derive Inverse Propensity Scoring (`IPS`) and Self-Normalized `IPS` (`SNIPS`) from the causal exposure DAG ($C = O \cdot Y$).
+- Audit retrieval pipelines for popularity feedback loops and enforce guaranteed cold-item exploration quotas.
+
+> [!key]
+> A recommender trained on unweighted observational clicks optimizes for *historical exposure* rather than *true user relevance*—requiring causal propensity weighting (`IPS`/`SNIPS`) for debiasing and `DropoutNet`/bandits for cold entities.
 
 ---
 
@@ -13,6 +36,12 @@ Industrial recommender systems operate under severe observational bias. Unlike r
 In commercial settings, cold items are frequently high-margin new inventory (e.g., newly launched consumer electronics, seasonal apparel, breaking news), while cold users represent critical user acquisition funnels where early churn is catastrophic. Furthermore, treating raw interaction logs as ground truth creates feedback loops where the model reinforces historical exposure rather than genuine user preference.
 
 This module provides a rigorous mathematical exploration of cold-start architectures and causal debiasing techniques. We analyze content-to-collaborative projection spaces (DropoutNet), formulate Multi-Armed Bandits (LinUCB) for adaptive cold-user exploration, derive Inverse Propensity Scoring (IPS) over causal Directed Acyclic Graphs (DAGs), implement a complete debiased hybrid recommender from scratch in Python, and review an incident where popularity bias caused a \$1.5M inventory write-down.
+
+> [!model]
+> Think of **Inverse Propensity Scoring (IPS)** like **a weighted survey**: if you only polled 1% of rural voters and 100% of urban voters, you multiply each rural response by $100$ ($1 / 0.01$) so the final tally reflects the true population rather than who was easiest to reach.
+
+> [!pitfall]
+> **Unclipped IPS weights or hard `min_impressions` retrieval filters.** Leaving `1 / p_i` unclipped lets a single accidental click on a $p_i = 10^{-5}$ item produce a $100,000\times$ gradient spike, while adding `historical_clicks >= 50` in retrieval permanently locks brand-new SKUs out of the funnel.
 
 ---
 
@@ -716,4 +745,81 @@ Session-based models (such as SR-GNN or SASRec) shift the recommendation paradig
 
 This eliminates reliance on user ID tables entirely. The system achieves high personalization accuracy on anonymous guests by modeling real-time behavioral trajectory rather than static historical identity.
 
+</details>
+
+---
+
+> [!cheatsheet] Cold-Start, Position Bias & Exposure Skew — Master Cheat Sheet
+> ### 1. Cold-Start Solutions
+> - **Cold Items (`DropoutNet`):** Zero out collaborative vector $\mathbf{v}_i$ with $p_{\text{cold}} \approx 0.5$ during training so content encoder $\psi_i$ learns the collaborative manifold.
+> - **Cold Users (`LinUCB`):** $a_t = \arg\max_a [\hat{\theta}_a^T \mathbf{x}_t + \alpha \sqrt{\mathbf{x}_t^T A_a^{-1} \mathbf{x}_t}]$; update $A_a \leftarrow A_a + \mathbf{x}_t \mathbf{x}_t^T$, $\mathbf{b}_a \leftarrow \mathbf{b}_a + r_t \mathbf{x}_t$.
+> - **Anonymous Sessions:** Sequential models (`SR-GNN`, `SASRec`) encode in-session clicks into a real-time query vector.
+>
+> ### 2. Causal Debiasing (`IPS` & `SNIPS`)
+> - **Causal Mechanism:** $C = O \cdot Y$ (click requires both exposure $O=1$ and relevance $Y=1$).
+> - **IPS Estimator:** $\mathcal{L}_{\text{IPS}} = \sum_{O_{ui}=1} \frac{\ell(C_{ui}, f(u,i))}{p_{ui}}$, where $p_i = (N_i / \max_j N_j)^\gamma$.
+> - **Variance Control:** Clip $\hat{p}_{ui} = \max(p_{ui}, 1 / M_{\text{clip}})$ and normalize via `SNIPS`.
+>
+> ### 3. Production Guardrails Checklist
+> - [ ] Never gate Stage 1 retrieval with `historical_clicks >= K` without a cold-start bypass
+> - [ ] Allocate a dedicated cold-exploration budget (e.g., $\le 10\%$ impression share or dedicated carousel)
+> - [ ] Clip IPS weights ($M_{\text{clip}} \in [20, 100]$) to prevent rare-click gradient explosions
+> - [ ] Alert on active catalog items receiving $< 100$ impressions within 48 hours of launch
+
+---
+
+## Interview questions
+
+> [!interview]
+> **How does Inverse Propensity Scoring (IPS) mathematically eliminate the Matthew Effect?**  
+> Under naive ERM, expected loss is weighted by exposure probability $P(O_{ui}=1)$, so popular items dominate gradients. Weighting each observed loss by $1/p_{ui} = 1/P(O_{ui}=1)$ cancels the exposure factor in expectation ($\mathbb{E}_O[O_{ui}/p_{ui}] = 1$), yielding an unbiased estimator of true catalog relevance.
+
+> [!interview]
+> **Why does DropoutNet outperform simple late-fusion concatenation of content and collaborative embeddings for cold items?**  
+> In late fusion, the network learns to rely almost exclusively on the high-signal collaborative vector $\mathbf{v}_{\text{cf}}$, leaving content weights under-trained. When a cold item arrives with $\mathbf{v}_{\text{cf}}=\mathbf{0}$, accuracy collapses. DropoutNet randomly drops $\mathbf{v}_{\text{cf}}$ during training ($p_{\text{cold}} \approx 0.5$), forcing content features to map directly onto the collaborative space.
+
+> [!interview]
+> **How do you tune LinUCB's exploration parameter $\alpha$ in production without cannibalizing core revenue?**  
+> Set $\alpha \in [0.2, 1.0]$ empirically and decay it as item impressions grow, while isolating high-exploration bandit traffic into a dedicated carousel or bounding exploratory impression share to $\le 10\%$ so hero revenue slots remain protected.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Cold-Start & Exposure Debiasing Quiz](/practice/quiz/ml-rec-cold-start-popularity-bias/).
+
+<details>
+<summary><strong>1. In the causal DAG $C = O \cdot Y$, what does $C = 0$ imply?</strong></summary>
+
+Either the item was not relevant ($Y = 0$) **or** the user was never exposed to it ($O = 0$). Treating $C = 0$ as $Y = 0$ confuses lack of exposure with dislike.
+</details>
+
+<details>
+<summary><strong>2. What is the variance risk of unclipped IPS and how do SNIPS and clipping solve it?</strong></summary>
+
+When a rare item has $p_i \to 0$, $1/p_i \to \infty$, causing massive gradient spikes from a single click. Clipping sets $\hat{p}_{ui} = \max(p_{ui}, 1/M_{\text{clip}})$, and SNIPS divides by the sum of inverse propensities to stabilize variance.
+</details>
+
+<details>
+<summary><strong>3. In LinUCB, what does the term $\sqrt{\mathbf{x}_t^T A_a^{-1} \mathbf{x}_t}$ represent?</strong></summary>
+
+The predictive uncertainty (standard deviation) of arm $a$'s reward estimate in direction $\mathbf{x}_t$. Arms explored less often in that context have larger $A_a^{-1}$ eigenvalues and receive an exploration bonus.
+</details>
+
+<details>
+<summary><strong>4. Why did the fashion platform's `historical_clicks >= 50` SQL filter cause a \$1.5M write-down?</strong></summary>
+
+New autumn SKUs started with 0 clicks and were permanently excluded from candidate retrieval, creating a deadlock where they could never earn the 50 clicks needed to enter the pool.
+</details>
+
+<details>
+<summary><strong>5. How do session-based Transformers (`SASRec`) handle completely anonymous cold users?</strong></summary>
+
+They encode the user's real-time in-session click sequence $[i_1, \dots, i_t]$ via causal self-attention into a dynamic query vector $\mathbf{q}_{\text{session}}$ for ANN retrieval, requiring no long-term user ID profile.
+</details>
+
+<details>
+<summary><strong>6. In DropoutNet, what happens when the binary mask $\mathbf{m}_i = \mathbf{0}$ during training?</strong></summary>
+
+The collaborative factor $\mathbf{v}_i$ is zeroed out, forcing the item tower $f_V$ to reconstruct the collaborative representation solely from content features $\psi_i$.
 </details>

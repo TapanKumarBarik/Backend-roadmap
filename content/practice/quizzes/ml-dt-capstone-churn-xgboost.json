@@ -1,0 +1,211 @@
+{
+  "title": "Capstone: Customer Churn Prediction with XGBoost and SHAP",
+  "topic": "ml",
+  "difficulty": "advanced",
+  "module": "ml/04-decision-trees-and-gradient-boosting/10-capstone-churn-prediction-with-xgboost-and-shap/README.md",
+  "description": "Point-in-time temporal feature windows, leak-free Optuna+XGBoost pipelines, Platt/Isotonic calibration, asymmetric dollar utility thresholding, Sleeping Dogs, and CRM SHAP playbooks.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In the $2.4M retention budget burn post-mortem, what caused the churn model to achieve near-perfect offline AUC while failing to save customers in production?",
+      "options": [
+        { "id": "a", "text": "Temporal/target leakage from post-intent features (such as cancellation support tickets) plus a naive 0.5 threshold that discounted customers who had already decided to leave or never intended to" },
+        { "id": "b", "text": "Using XGBoost instead of a single decision stump" },
+        { "id": "c", "text": "Calibrating probabilities with Platt scaling" },
+        { "id": "d", "text": "Using TreeSHAP in the CRM workflow" }
+      ],
+      "answer": ["a"],
+      "explanation": "Post-intent features leak the churn outcome without giving proactive lead time, and naive thresholding ignores asymmetric retention economics."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How do you engineer leak-free features for a subscription churn model with observation cutoff t_obs and prediction horizon H?",
+      "options": [
+        { "id": "a", "text": "Compute all behavioral features strictly from events <= t_obs and define the churn label strictly within (t_obs, t_obs + H]" },
+        { "id": "b", "text": "Use random 80/20 row splitting across all historical months" },
+        { "id": "c", "text": "Include features from t_obs + H/2 to improve recall" },
+        { "id": "d", "text": "Drop all behavioral time-series features" }
+      ],
+      "answer": ["a"],
+      "explanation": "Strict point-in-time cutoffs ensure zero future information leaks into feature windows."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why is probability calibration (Platt Scaling or Isotonic Regression) required before optimizing a dollar-utility decision threshold?",
+      "options": [
+        { "id": "a", "text": "Regularized GBDTs optimize ranking/log-loss under shrinkage and class weights, often distorting raw probability magnitudes needed for expected monetary value calculations" },
+        { "id": "b", "text": "Calibration increases ROC-AUC from 0.70 to 0.99" },
+        { "id": "c", "text": "XGBoost outputs negative numbers instead of probabilities" },
+        { "id": "d", "text": "Calibration eliminates the need for a validation set" }
+      ],
+      "answer": ["a"],
+      "explanation": "Expected dollar value p_hat * (SaveRate * LTV) - Cost requires p_hat to match true empirical churn frequencies."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which metric directly measures both probability calibration and refinement (accuracy of predicted probabilities)?",
+      "options": [
+        { "id": "a", "text": "Brier Score: (1/N) * sum((p_hat_i - y_i)^2)" },
+        { "id": "b", "text": "ROC-AUC" },
+        { "id": "c", "text": "Gini Impurity" },
+        { "id": "d", "text": "F1 Score at threshold 0.5" }
+      ],
+      "answer": ["a"],
+      "explanation": "ROC-AUC is rank-invariant and blind to calibration, whereas Brier Score penalizes squared error between predicted probabilities and binary outcomes."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why must a Platt Scaler or Isotonic Regressor NEVER be fit on the same training data used to train the XGBoost model?",
+      "options": [
+        { "id": "a", "text": "XGBoost's in-sample predictions are overconfident (pushed toward 0 and 1), so fitting a calibrator on them fails to fix out-of-sample miscalibration" },
+        { "id": "b", "text": "Scikit-learn raises a RuntimeError if the same array is passed" },
+        { "id": "c", "text": "It doubles the inference latency of XGBoost" },
+        { "id": "d", "text": "It turns binary labels into continuous targets" }
+      ],
+      "answer": ["a"],
+      "explanation": "Calibration must be fit on a held-out calibration split or out-of-fold predictions."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "When is Platt Scaling (sigmoid) preferred over Isotonic Regression for probability calibration?",
+      "options": [
+        { "id": "a", "text": "When the calibration dataset is small (<1,000 samples) because Isotonic Regression is non-parametric and overfits small samples" },
+        { "id": "b", "text": "Only when the model is a Random Forest" },
+        { "id": "c", "text": "When probabilities are already perfectly calibrated" },
+        { "id": "d", "text": "When features have missing values" }
+      ],
+      "answer": ["a"],
+      "explanation": "Platt scaling fits only 2 logistic parameters, avoiding the staircase overfitting of Isotonic Regression on small calibration sets."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How should the optimal intervention threshold tau* be selected in an enterprise churn engine?",
+      "options": [
+        { "id": "a", "text": "By sweeping tau in (0, 1) on a validation set and selecting the cutoff maximizing Net Expected Dollar Utility given LTV, save rate, and intervention cost" },
+        { "id": "b", "text": "By always fixing tau = 0.5" },
+        { "id": "c", "text": "By setting tau = 0.01 to maximize Recall" },
+        { "id": "d", "text": "By choosing tau equal to the global churn rate" }
+      ],
+      "answer": ["a"],
+      "explanation": "Asymmetric costs (losing LTV vs. paying a discount/CSM cost) mean the profit-maximizing cutoff is rarely 0.5."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the 'Sleeping Dogs' trap in customer retention campaigns?",
+      "options": [
+        { "id": "a", "text": "Targeting customers whose churn probability actually increases when contacted (negative treatment uplift), causing self-inflicted churn" },
+        { "id": "b", "text": "Customers who never log in for 365 days" },
+        { "id": "c", "text": "Setting max_depth too small in XGBoost" },
+        { "id": "d", "text": "Using PR-AUC instead of ROC-AUC" }
+      ],
+      "answer": ["a"],
+      "explanation": "High churn risk does not guarantee positive intervention uplift; contacting dormant or sensitive accounts can trigger cancellations."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "A model with ROC-AUC = 0.92 can still have a poor Brier Score and lose money under expected-value thresholding if its probabilities are uncalibrated.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "ROC-AUC only evaluates ranking order, not whether predicted probabilities match true empirical event rates."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why should local SHAP explanations sent to Customer Success Managers (CSMs) filter out immutable features (like account_age or region) when choosing an intervention?",
+      "options": [
+        { "id": "a", "text": "Immutable attributes cannot be acted upon by a CSM, whereas mutable behavioral drivers (like login_velocity_30d drop) map directly to concrete retention playbooks" },
+        { "id": "b", "text": "Immutable features have invalid SHAP values" },
+        { "id": "c", "text": "TreeSHAP cannot compute values for immutable features" },
+        { "id": "d", "text": "Filtering immutable features increases ROC-AUC" }
+      ],
+      "answer": ["a"],
+      "explanation": "Actionability requires routing CSMs to modifiable behavioral drivers rather than static firmographics."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why is PR-AUC (Average Precision) often more informative than ROC-AUC on a 3% monthly churn dataset?",
+      "options": [
+        { "id": "a", "text": "PR-AUC focuses directly on Precision vs Recall of the rare 3% churners without being diluted by the 97% non-churning majority" },
+        { "id": "b", "text": "ROC-AUC is undefined when churn rate is below 10%" },
+        { "id": "c", "text": "PR-AUC automatically calibrates probabilities" },
+        { "id": "d", "text": "ROC-AUC ignores true positives" }
+      ],
+      "answer": ["a"],
+      "explanation": "With large negative counts, FPR stays small even with many false alarms; PR-AUC immediately exposes precision collapse."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "If an account has LTV = $10,000, a retention offer costs C = $500, and the offer succeeds with probability s = 0.40 when the account would otherwise churn, what is the breakeven churn probability p*?",
+      "options": [
+        { "id": "a", "text": "p* = 500 / (0.40 * 10,000) = 0.125 (12.5%)" },
+        { "id": "b", "text": "p* = 0.50 (50%)" },
+        { "id": "c", "text": "p* = 500 / 10,000 = 0.05 (5%)" },
+        { "id": "d", "text": "p* = 0.40 (40%)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Expected savings p * s * LTV exceeds cost C when p > C / (s * LTV) = 500 / 4,000 = 0.125."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "In a temporal churn pipeline, using TimeSeriesSplit (or expanding-window forward splits) prevents future behavioral trends from leaking into past validation folds.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Forward-in-time splits mirror real deployment where past cohorts predict future cohorts."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is the purpose of adding a buffer gap (e.g., 7 days) between the feature window end t_obs and the churn label window start?",
+      "options": [
+        { "id": "a", "text": "To ensure operational lead time for CRM outreach and prevent boundary events from leaking immediate cancellation signals" },
+        { "id": "b", "text": "To reduce the number of trees in XGBoost" },
+        { "id": "c", "text": "To convert Platt scaling into Isotonic Regression" },
+        { "id": "d", "text": "To increase training set size" }
+      ],
+      "answer": ["a"],
+      "explanation": "An actionability buffer guarantees predictions arrive early enough for a human or automated campaign to intervene."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "When using scale_pos_weight in XGBoost for imbalanced churn data, what happens to the predicted probabilities?",
+      "options": [
+        { "id": "a", "text": "They shift upward toward the reweighted pseudo-prior and MUST be recalibrated back to the true population churn rate before dollar-utility thresholding" },
+        { "id": "b", "text": "They become perfectly calibrated automatically" },
+        { "id": "c", "text": "They are clamped between 0 and 0.1" },
+        { "id": "d", "text": "They become invariant to threshold changes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Upweighting positives shifts log-odds by ln(scale_pos_weight), inflating raw probabilities above true base rates."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Deploying an enterprise churn model without monitoring feature drift and calibration drift over time can cause the dollar-utility threshold tau* to silently misallocate retention budget.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Macroeconomic shifts or product changes alter base churn rates and feature distributions, requiring ongoing calibration and utility monitoring."
+    }
+  ]
+}

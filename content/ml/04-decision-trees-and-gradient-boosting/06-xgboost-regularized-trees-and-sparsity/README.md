@@ -1,11 +1,33 @@
 # Module 06: XGBoost: Regularized Trees, Second-Order Splits, and Sparsity
 
-> **Prerequisites:** [Module 04: Boosting Intuition: From AdaBoost to Residual Fitting](../04-boosting-intuition-adaboost-to-residual-fitting/README.md), [Module 05: Gradient Boosted Decision Trees (GBDT) Internals](../05-gradient-boosted-decision-trees-gbdt-math/README.md), and [Track 04 Overview](../README.md).  
+<!-- hero: hld -->
+**Track 04: Decision Trees & Gradient Boosting · Lesson 7 of 11** · Prerequisites: [Module 04](../04-boosting-intuition-adaboost-to-residual-fitting/README.md), [Module 05](../05-gradient-boosted-decision-trees-gbdt-math/README.md), and [Track 04 Overview](../README.md)
+
+> [!sixty]
+> 1. **XGBoost embeds a second-order Taylor expansion directly into tree splitting.** Using both first ($g_i$) and second ($h_i$) derivatives yields exact closed-form leaf weights $w_j^* = -\frac{G_j}{H_j + \lambda}$ and split gains during tree induction.
+> 2. **Explicit $L_2$ ($\lambda$) and complexity ($\gamma T$) regularization prevent degenerate leaves.** Without $\lambda > 0$ or `min_child_weight > 0`, rare sparse features with tiny $H_j = \sum p_i(1 - p_i)$ cause explosive leaf weights and deep tree spires.
+> 3. **`min_child_weight` bounds the sum of Hessians, not sample count.** In binary Log-Loss, $h_i = p_i(1 - p_i) \le 0.25$, so `min_child_weight = 1.0` requires at least $4$ balanced samples—or hundreds of confident ($p_i \approx 0.001$) samples.
+> 4. **Sparsity-aware split finding learns default missing-value routing.** At every split, XGBoost tests sending missing values Left vs. Right on non-missing rows and stores the higher-gain direction natively, eliminating train-serve imputation skew.
+> 5. **Weighted Quantile Sketch weights split candidates by curvature $h_i$.** Instead of uniform quantiles, XGBoost sketches feature distributions weighted by second-order Hessians, concentrating candidates where predictions are most uncertain.
+
 > **Estimated Reading Time:** 45 minutes  
 > **Target Audience:** Principal & Staff ML Engineers, Quantitative Researchers, and High-Performance ML Infrastructure Practitioners building real-time ranking, scoring, and tabular prediction engines.
 
 > [!TIP]
 > **The Golden Rule of XGBoost:** XGBoost unifies tree induction and numerical optimization by embedding a **second-order Taylor expansion** of the loss function directly into the split-finding criterion. Unlike standard GBDT—which builds a tree on first-order pseudo-residuals and solves leaf weights post-hoc—every candidate split in XGBoost is evaluated by how much it minimizes regularized second-order loss ($\text{Gain} \propto \frac{G_L^2}{H_L + \lambda} + \frac{G_R^2}{H_R + \lambda} - \frac{G^2}{H + \lambda} - \gamma$) while natively discovering optimal routing directions for missing values.
+
+## Roadmap
+
+XGBoost dominates production tabular ML because it merges Newton-Raphson curvature, explicit leaf regularization, and native sparsity handling into a single split-finding engine. Understanding those internals prevents silent latency collapses and Hessian instabilities.
+
+After this lecture you will be able to:
+- Derive XGBoost's closed-form optimal leaf weight $w_j^*$ and second-order split gain from the regularized Taylor objective.
+- Explain what `reg_lambda` ($\lambda$), `gamma` ($\gamma$), and `min_child_weight` ($\sum h_i$) control mathematically under Log-Loss.
+- Trace sparsity-aware split finding and how XGBoost learns optimal default directions for missing values.
+- Describe Weighted Quantile Sketch and why weighting by Hessian $h_i$ outperforms uniform quantile binning.
+
+> [!key]
+> XGBoost's exact split gain $\frac{1}{2}\left[\frac{G_L^2}{H_L+\lambda} + \frac{G_R^2}{H_R+\lambda} - \frac{(G_L+G_R)^2}{H_L+H_R+\lambda}\right] - \gamma$ unifies second-order Newton optimization, $L_2$ leaf shrinkage, and cost-complexity pruning in one formula.
 
 ---
 
@@ -69,6 +91,9 @@ When Black Friday traffic spiked to 85,000 queries per second, queries evaluated
 ---
 
 ## 1. Mathematical Mental Model: XGBoost from First Principles
+
+> [!model]
+> Think of XGBoost like **a structural engineer who scores every floorplan cut by both load and material cost before placing a wall**: first-order GBDT draws rooms based only on slope and figures out beam thickness afterward, whereas XGBoost uses curvature ($h_i$) and regularization ($\lambda, \gamma$) right inside the split score—while automatically routing missing blueprints down whichever hallway reduces stress most.
 
 ### 1.1 The Regularized Objective Function
 
@@ -649,6 +674,9 @@ if __name__ == "__main__":
 
 ## 4. Common Pitfalls, Failure Modes & Antipatterns
 
+> [!pitfall]
+> **Setting `reg_lambda = 0` and `min_child_weight = 0` on sparse features, or treating `min_child_weight` as a row count.** Under binary Log-Loss, $h_i = p_i(1 - p_i) \le 0.25$, so `min_child_weight` bounds total Hessian curvature rather than sample count; setting $\lambda = 0$ and `min_child_weight = 0` lets rare sparse leaves explode in weight and spawn deep latency-killing spires.
+
 ### 4.1 Misinterpreting `min_child_weight` in Binary Classification
 A pervasive misconception is treating `min_child_weight` as the minimum number of samples in a leaf (like scikit-learn's `min_samples_leaf`).
 - **The Failure Mechanism:** In XGBoost, `min_child_weight` represents the minimum **sum of second-order hessians**:
@@ -790,3 +818,82 @@ However, it is **not a pure Newton-Raphson optimization** in function space for 
 3. **Native Sparsity Handling:** Sparsity-aware split finding evaluates default Left vs. Right paths on non-missing data, learning optimal routing for missing values with zero inference overhead.
 4. **Weighted Quantile Sketch:** Discretizes continuous features by weighting samples by their second-order curvature ($h_i$), concentrating split candidates where the loss surface is steepest.
 5. **Production Robustness:** Guarding against small hessians ($H_j \to 0$) via `reg_lambda` and `min_child_weight` is critical for preventing degenerate tree spires on sparse categorical features.
+
+---
+
+> [!cheatsheet] XGBoost: Regularized Trees & Sparsity — Master Cheat Sheet
+> ### 1. Second-Order Objective & Split Gain
+> - **Optimal Leaf Weight:** $w_j^* = -\frac{G_j}{H_j + \lambda}$ (with $L_1$: soft-threshold $G_j$ by $\alpha$).
+> - **Split Gain:** $\text{Gain} = \frac{1}{2}\left[\frac{G_L^2}{H_L+\lambda} + \frac{G_R^2}{H_R+\lambda} - \frac{(G_L+G_R)^2}{H_L+H_R+\lambda}\right] - \gamma$.
+> - **Hessian Floor (`min_child_weight`):** Requires $H_{\text{child}} = \sum h_i \ge \text{min\_child\_weight}$ (in Log-Loss, $h_i = p_i(1-p_i)$).
+>
+> ### 2. Scale & Sparsity Engineering
+> - **Sparsity-Aware Splitting:** Iterates only non-missing rows and tests default Left vs. Right routing for `NaN`/zeros.
+> - **Weighted Quantile Sketch:** Merges feature histograms weighted by $h_i$ (curvature) for `hist` / `approx` tree methods.
+>
+> ### 3. Production Tuning Checklist
+> - [ ] Keep `reg_lambda >= 1.0` and `min_child_weight >= 1.0` to prevent degenerate sparse leaves
+> - [ ] Use `gamma > 0` for built-in post-pruning when trees grow overly deep
+> - [ ] Use `tree_method="hist"` for fast binned splits on datasets $> 50\text{K}$ rows
+
+---
+
+## Interview questions
+
+> [!interview]
+> **How does XGBoost's split criterion differ from standard Friedman GBDT, and why does it matter?**  
+> Standard GBDT fits a regression tree to first-order pseudo-residuals using MSE, then computes Newton-Raphson leaf values afterward. XGBoost embeds the second-order Taylor expansion ($\sum [g_i f_t(x_i) + \frac{1}{2} h_i f_t(x_i)^2]$) plus $L_2$ ($\lambda$) and leaf-count ($\gamma$) penalties directly into the split gain formula, so tree topology and curvature-regularized leaf weights are optimized jointly.
+
+> [!interview]
+> **What does `min_child_weight = 10` mean in XGBoost binary classification vs. MSE regression?**  
+> `min_child_weight` constrains the minimum sum of Hessians $\sum h_i$ in a leaf. Under MSE regression, $h_i = 1$, so `10` means at least $10$ samples. Under binary Log-Loss, $h_i = p_i(1 - p_i) \le 0.25$, so `min_child_weight = 10` requires at least $40$ maximally uncertain samples ($p=0.5$)—or over $1,000$ confident samples ($p=0.01$).
+
+> [!interview]
+> **How does XGBoost handle missing values (`NaN`) at training and inference time without imputation?**  
+> During split finding on feature $j$, XGBoost sorts only non-missing entries, then evaluates two passes: assigning all missing entries to the Left child vs. the Right child. It stores whichever default direction maximizes Gain right inside the tree node, giving zero-overhead native routing at inference time.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question XGBoost Quiz](/practice/quiz/ml-dt-xgboost-regularized-trees/).
+
+<details>
+<summary><strong>1. What is the closed-form optimal leaf weight $w_j^*$ in XGBoost (with $L_2$ regularization $\lambda$ and $L_1 = 0$)?</strong></summary>
+
+$w_j^* = -\frac{G_j}{H_j + \lambda}$, where $G_j = \sum_{i \in I_j} g_i$ and $H_j = \sum_{i \in I_j} h_i$.
+</details>
+
+<details>
+<summary><strong>2. What role does $\gamma$ (`min_split_loss`) play in XGBoost's split gain formula?</strong></summary>
+
+$\gamma$ penalizes each additional leaf in $\gamma T$; a split is only accepted if the second-order loss reduction exceeds $\gamma$ (i.e., $\text{Gain} > 0$).
+</details>
+
+<details>
+<summary><strong>3. In binary Log-Loss, what is the maximum possible value of a single sample's Hessian $h_i = p_i(1 - p_i)$?</strong></summary>
+
+$0.25$, occurring at $p_i = 0.5$. For confident predictions ($p_i \to 0$ or $1$), $h_i \to 0$.
+</details>
+
+<details>
+<summary><strong>4. Why does XGBoost's Weighted Quantile Sketch weight observations by $h_i$ instead of treating every row equally?</strong></summary>
+
+In the second-order Taylor objective, $h_i$ acts as the weight on the quadratic term $\frac{1}{2} h_i (f_t(x_i) + g_i/h_i)^2$, so weighting quantiles by $h_i$ places more candidate split bins where loss curvature is highest.
+</details>
+
+<details>
+<summary><strong>5. How does `reg_alpha` ($\alpha$, $L_1$ regularization) affect leaf weights $w_j^*$?</strong></summary>
+
+It applies soft-thresholding to $G_j$: if $|G_j| \le \alpha$, the optimal leaf weight $w_j^*$ is shrunk identically to $0$, encouraging sparse leaf outputs.
+</details>
+
+<details>
+<summary><strong>6. What happened in the Black Friday ranking incident when `reg_lambda = 0`, `gamma = 0`, and `min_child_weight = 0` were used on 800 sparse features?</strong></summary>
+
+Rare sparse features created tiny leaves with $H_j \to 0$ and unbounded weights, growing deep, bloated trees that blew past the $15\text{ ms}$ p99 latency SLA.
+</details>
+
+---
+
+[$\leftarrow$ Previous Module](../05-gradient-boosted-decision-trees-gbdt-math/README.md) | [Track Overview](../README.md) | [Next Module $\rightarrow$](../07-lightgbm-and-catboost-categoricals-and-speed/README.md)

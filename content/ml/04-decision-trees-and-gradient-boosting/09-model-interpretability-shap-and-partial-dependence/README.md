@@ -1,11 +1,33 @@
 # Module 09: Model Interpretability: SHAP Values and Partial Dependence
 
-> **Prerequisites:** [Track 04, Module 08: Hyperparameter Tuning: Grid, Random, and Bayesian Search with Optuna](../08-hyperparameter-tuning-grid-random-and-optuna/README.md)  
+<!-- hero: hld -->
+**Track 04: Decision Trees & Gradient Boosting · Lesson 10 of 11** · Prerequisites: [Module 08: Hyperparameter Tuning: Grid, Random, and Bayesian Search with Optuna](../08-hyperparameter-tuning-grid-random-and-optuna/README.md)
+
+> [!sixty]
+> 1. **Shapley values are the unique attribution satisfying four fairness axioms.** Local accuracy (efficiency), missingness, symmetry, and consistency/monotonicity uniquely determine the Shapley formula across all feature coalitions.
+> 2. **TreeSHAP cuts exact Shapley computation from $O(2^d)$ to $O(T L D^2)$.** By tracking subset proportions recursively down each tree's path, TreeSHAP computes exact local explanations in milliseconds instead of exponential time.
+> 3. **Interventional vs. Path-Dependent SHAP trade off realism for causality.** Interventional SHAP breaks feature correlations (off-manifold), whereas Path-Dependent TreeSHAP respects conditional tree splits but can assign credit to correlated proxies.
+> 4. **PDP hides heterogeneous subgroups that ICE exposes.** Averaging Individual Conditional Expectation (ICE) curves into a Partial Dependence Plot can cancel positive and negative effects, making a bimodal feature look flat.
+> 5. **SHAP explains the model, not real-world causality.** High SHAP attribution shows what the model used (including proxies or leakage), not what will change the outcome if intervened upon.
+
 > **Estimated Reading Time:** 45 minutes  
 > **Target Audience:** Staff Machine Learning Engineers, Governance & Audit Architects, High-Stakes Model Developers, and Regulatory AI Compliance Officers.
 >
 > [!TIP]
 > **The Golden Rule of Explainable AI:** Never deploy tree ensemble feature importance derived from Mean Decrease in Impurity (MDI / `feature_importances_`) in high-stakes production, as it systematically inflates high-cardinality noise and conceals complex interactions; enforce cooperative game-theoretic attribution via TreeSHAP to guarantee local accuracy, missingness, and consistency, and pair with Individual Conditional Expectation (ICE) to detect non-linear subgroup heterogeneity and off-manifold extrapolation artifacts.
+
+## Roadmap
+
+In regulated domains like credit underwriting and clinical triage, deploying an accurate GBDT without auditable local and global explanations risks regulatory fines and silent Clever Hans failures.
+
+After this lecture you will be able to:
+- Derive Shapley values from cooperative game theory and explain the four uniqueness axioms (Local Accuracy, Missingness, Symmetry, Consistency).
+- Explain how TreeSHAP reduces exact attribution complexity from $O(2^d)$ to $O(T L D^2)$ on tree ensembles.
+- Contrast Partial Dependence Plots (PDP), Individual Conditional Expectation (ICE), and Accumulated Local Effects (ALE) under correlated features.
+- Avoid common XAI pitfalls: mistaking SHAP for causality, off-manifold extrapolation, and synchronous explanation latency bottlenecks.
+
+> [!key]
+> TreeSHAP provides exact, locally additive credit assignment ($\phi_0 + \sum \phi_j = f(x)$) in polynomial time, while ICE and ALE expose non-linear heterogeneity and correlated-feature artifacts that global averages hide.
 
 ---
 
@@ -73,6 +95,9 @@ The system was rebuilt with strict Explainable AI (XAI) CI/CD gates:
 ---
 
 ## 1. Architectural Mental Model: The XAI Landscape
+
+> [!model]
+> Think of SHAP values like **splitting a restaurant bill fairly among diners who arrived in every possible order**: each feature's Shapley value is its average marginal contribution to the model's prediction across all coalitions, ensuring the individual shares sum exactly to $f(x) - \mathbb{E}[f(X)]$—while ICE curves plot how each individual diner's bill changes as you vary one dish alone.
 
 Explainable AI methods can be organized across three distinct operational dimensions:
 1. **Local vs. Global**: Explaining a single prediction instance ($f(x_i)$) versus summarizing the overarching mechanics of the entire model ($f(X)$).
@@ -580,6 +605,9 @@ PRODUCTION REGULATORY ADVERSE ACTION NOTICE (JSON EXPORT)
 
 ## 5. Common Failure Modes, Edge Cases & Antipatterns
 
+> [!pitfall]
+> **Treating SHAP values as causal interventions or relying on PDP alone under correlated features.** SHAP attributes credit within the *trained model* (including spurious proxies), and PDP/interventional SHAP evaluate synthetic off-manifold feature combinations that can be physically impossible—always check ICE curves for subgroup cancellation and ALE for correlated predictors.
+
 ### Antipattern 1: Confusing Model Interpretability with Causal Inference
 
 ```python
@@ -734,6 +762,82 @@ Client Request ---> API Gateway ---> Fast Scoring Engine (C++ / Treelite) ---> R
 3. **Approximation Cache for Synchronous Needs**:
    - If real-time explanation is legally mandated in the synchronous response, fit a shallow linear surrogate or maintain an in-memory k-d tree of precomputed prototype SHAP vectors for typical risk centroids, interpolating the local attribution in sub-millisecond time.
 
+</details>
+
+---
+
+> [!cheatsheet] SHAP & Partial Dependence — Master Cheat Sheet
+> ### 1. Shapley & TreeSHAP Foundations
+> - **Local Accuracy (Efficiency):** $f(x) = \phi_0 + \sum_{j=1}^d \phi_j(x)$, where $\phi_0 = \mathbb{E}[f(X)]$.
+> - **Consistency:** If a model changes so feature $j$'s marginal contribution increases or stays equal in all coalitions, $\phi_j$ cannot decrease (unlike MDI).
+> - **TreeSHAP Complexity:** $O(T L D^2)$ polynomial time vs. $O(2^d)$ brute-force KernelSHAP.
+>
+> ### 2. Global Marginal Curves
+> - **PDP:** Average marginal effect; fast and intuitive, but hides opposing subgroup trends and extrapolates off-manifold.
+> - **ICE:** One curve per sample; reveals heterogeneous interactions (diverging/crossing curves).
+> - **ALE:** Evaluates local differences within conditional intervals; avoids off-manifold extrapolation under correlated features.
+>
+> ### 3. Production XAI Checklist
+> - [ ] Verify $\phi_0 + \sum \phi_j(x) \approx f(x)$ (in log-odds space for classifiers) on every SHAP audit
+> - [ ] Inspect ICE alongside PDP before claiming a feature has a flat or monotonic global effect
+> - [ ] Precompute or asynchronously stream TreeSHAP explanations so synchronous inference stays under SLA
+
+---
+
+## Interview questions
+
+> [!interview]
+> **What four axioms uniquely define Shapley values, and why does MDI violate Consistency?**  
+> Shapley values are the unique additive attribution satisfying **Local Accuracy**, **Missingness**, **Symmetry**, and **Consistency**. MDI violates Consistency: if you modify a tree so a feature contributes *more* to the prediction, its MDI importance can paradoxically *drop* if it appears deeper in the tree where node sample weights are smaller.
+
+> [!interview]
+> **How does TreeSHAP compute exact Shapley values in polynomial time $O(T L D^2)$ instead of exponential time $O(2^d)$?**  
+> Instead of evaluating all $2^d$ feature subsets separately, TreeSHAP pushes the subset-size combinatorics down every root-to-leaf path of a tree in a single recursive pass, tracking the exact proportion of coalitions covered by each split feature in $O(L D^2)$ per tree.
+
+> [!interview]
+> **When can a Partial Dependence Plot (PDP) be dangerously misleading, and what should you plot instead?**  
+> First, if half of your users have a $+0.4$ response and the other half have a $-0.4$ response to a feature, averaging them in a PDP shows a flat $0.0$ line—plotting **ICE** curves exposes the opposing subgroups. Second, when features are strongly correlated, PDP evaluates impossible off-manifold combinations—plotting **ALE (Accumulated Local Effects)** restricts evaluations to realistic conditional neighborhoods.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question SHAP & Partial Dependence Quiz](/practice/quiz/ml-dt-shap-and-partial-dependence/).
+
+<details>
+<summary><strong>1. What does the Local Accuracy (Efficiency) axiom of SHAP guarantee for any single prediction $f(x)$?</strong></summary>
+
+The feature attributions sum exactly to the difference between the instance prediction and the expected baseline: $\phi_0 + \sum_{j=1}^d \phi_j(x) = f(x)$.
+</details>
+
+<details>
+<summary><strong>2. What is the computational complexity of exact TreeSHAP for an ensemble of $T$ trees, maximum leaves $L$, and maximum depth $D$?</strong></summary>
+
+$O(T L D^2)$, down from $O(2^d)$ for exact model-agnostic Shapley enumeration.
+</details>
+
+<details>
+<summary><strong>3. In binary classification with XGBoost, what space are raw TreeSHAP values naturally additive in?</strong></summary>
+
+Log-odds (margin) space $F(x) \in \mathbb{R}$, before applying the non-linear sigmoid transformation $\sigma(F(x))$ (unless probability-space interventional SHAP is explicitly requested).
+</details>
+
+<details>
+<summary><strong>4. Why can a Partial Dependence Plot (PDP) show a completely flat line even when a feature strongly drives predictions?</strong></summary>
+
+Positive effects in one subgroup and negative effects in another subgroup cancel out when averaged into a single PDP line; Individual Conditional Expectation (ICE) plots expose this heterogeneity.
+</details>
+
+<details>
+<summary><strong>5. How do Accumulated Local Effects (ALE) avoid the off-manifold extrapolation flaw of PDP?</strong></summary>
+
+Instead of integrating over the full marginal distribution of other features, ALE computes small finite differences within conditional quantile intervals of $X_j$ and accumulates them.
+</details>
+
+<details>
+<summary><strong>6. If feature $X_A$ has the largest positive SHAP value for churn, does changing $X_A$ guarantee reducing churn in the real world?</strong></summary>
+
+No. SHAP explains how the *model* arrived at its prediction, not causal effects; $X_A$ could be a downstream proxy or correlated indicator rather than a causal lever.
 </details>
 
 ---

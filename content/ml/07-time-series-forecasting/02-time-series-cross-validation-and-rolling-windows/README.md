@@ -1,5 +1,15 @@
 # Module 02: Time Series Cross-Validation, Expanding/Rolling Windows, and Purged Walk-Forward Splitting
 
+<!-- hero: hld -->
+**Track 07: Time-Series Forecasting · Lesson 3 of 10** · Prerequisites: [Module 00: Time Series Anatomy](../00-time-series-anatomy-trend-seasonality-stationarity/README.md), [Module 01: Autocorrelation, ACF, PACF, and STL](../01-autocorrelation-acf-pacf-and-decomposition/README.md), [Track 01: ML Foundations](../../01-ml-foundations-and-evaluation/README.md)
+
+> [!sixty]
+> 1. **Never shuffle temporal observations.** Shuffled $K$-fold cross-validation lets models interpolate between future and past timestamps, turning lookahead leakage into collapsed production forecasts.
+> 2. **Expanding windows vs. rolling windows trade bias for variance.** Expanding windows keep all history (lower variance under stationarity), while fixed-width rolling windows drop stale regimes (lower bias under structural drift).
+> 3. **Purging removes overlapping label spans.** Whenever a target spans $h$ future steps (e.g., 10-day return), training rows whose label window overlaps the test start must be purged from the training fold.
+> 4. **Embargoing blocks post-test autoregressive leakage.** Dropping a buffer immediately after a test block prevents $\text{AR}(p)$ or $\text{GARCH}$ shock memory from leaking test outcomes into post-test training folds.
+> 5. **CPCV measures backtest overfitting across paths.** Combinatorial Purged Cross-Validation evaluates $\binom{N}{k}$ block combinations to produce a distribution of out-of-sample paths and estimate the Probability of Backtest Overfitting (PBO).
+
 This module is part of [Track 07: Time Series Forecasting](../README.md).
 
 > **Prerequisites:** [Module 00: Time Series Anatomy — Trend, Seasonality, and Stationarity](../00-time-series-anatomy-trend-seasonality-stationarity/README.md), [Module 01: Autocorrelation, ACF, PACF, and Seasonal Decomposition](../01-autocorrelation-acf-pacf-and-decomposition/README.md), [Track 01: ML Foundations & Cross-Validation](../../01-ml-foundations-and-evaluation/README.md).  
@@ -8,6 +18,21 @@ This module is part of [Track 07: Time Series Forecasting](../README.md).
 
 > [!TIP]
 > **The Non-Negotiable Law of Temporal Validation:** You can never condition on the future to predict the past. Shuffled $K$-fold cross-validation in temporal data is not merely suboptimal—it is statistically invalid. When labels overlap or errors exhibit serial correlation, standard temporal splitting also leaks information. Production temporal validation requires **Purging** to eliminate overlapping label memory and **Embargoing** to prevent autoregressive post-event shock leakage.
+
+---
+
+## Roadmap
+
+An offline $R^2$ or Sharpe ratio computed with shuffled $K$-fold cross-validation is not a validation score—it is an interpolation artifact that collapses the moment your model faces live unseen time.
+
+After this lecture you will be able to:
+- Design leak-free expanding-window and rolling-window walk-forward splitters aligned with production retraining cadences.
+- Implement Purged Walk-Forward and Combinatorial Purged Cross-Validation (CPCV) to eliminate overlapping label contamination.
+- Size embargo buffers to match the autocorrelation and volatility memory length of the underlying series.
+- Score hyperparameter search trials across non-stationary temporal folds using exponentially-weighted fold objectives.
+
+> [!key]
+> A temporal validation split is only valid when the training set cannot observe any target label span or residual shock memory that overlaps the test window.
 
 ---
 
@@ -91,6 +116,9 @@ sequenceDiagram
 ---
 
 ## 1. Mathematical Mental Model & Theoretical Foundations
+
+> [!model]
+> Think of every observation $i$ as occupying an interval $[t_{i,0}, t_{i,1}]$—from feature timestamp $t_{i,0}$ to label resolution $t_{i,1}$—plus a post-event memory tail of length $h_{\text{embargo}}$. Clean temporal splitting requires every training interval to stay strictly disjoint from every test window and its trailing shock shadow.
 
 ```
 ========================================================================================
@@ -463,6 +491,9 @@ if __name__ == "__main__":
 
 ## 3. Failure Modes, Edge Cases & Antipatterns
 
+> [!pitfall]
+> **Silent Preprocessing & Hyperparameter Leakage:** Even with a strict walk-forward splitter, fitting a `StandardScaler`, target encoder, or PCA on the full dataset before splitting—or tuning hundreds of Optuna trials against only the final test fold—reintroduces lookahead bias and single-fold overfitting.
+
 ### 3.1 Global Feature Scaler Leakage Across Validation Folds
 - **The Pitfall:** Calling `StandardScaler.fit_transform(X)` or `MinMaxScaler.fit_transform(X)` on the entire dataset *before* passing $X$ to temporal cross-validation.
 - **Failure Mode:** Computing the global mean $\bar{\mu}$ and standard deviation $\sigma$ across the entire historical and future timeline leaks future regime shifts and extreme scale changes into historical folds. When a future supply shock or inflation spike occurs, historical feature values are normalized by a denominator containing future information, artificially improving historical prediction accuracy.
@@ -578,4 +609,80 @@ CPCV produces a **distribution of $\binom{N}{k}$ historical performance paths** 
    $$\mathcal{L}_{\text{opt}} = \sum_{k=1}^K w_k \cdot \text{Score}_k \quad \text{where } w_k = \frac{\lambda^{K - k}}{\sum_{j=1}^K \lambda^{K - j}}, \quad \lambda \in [0.7, 0.9]$$
    This anchors the search in broad multi-regime stability while assigning exponentially higher mathematical weight to recent operational reality."
 
+</details>
+
+---
+
+> [!cheatsheet] Time Series Cross-Validation — Master Cheat Sheet
+> ### 1. Splitting Strategies
+> - **Expanding Window:** Train grows $[0, t_k]$; best for stationary series where older history reduces variance.
+> - **Rolling (Sliding) Window:** Fixed width $[t_k - W, t_k]$; best under non-stationary regime drift.
+>
+> ### 2. Leakage Defenses (López de Prado)
+> - **Purging:** Remove training samples whose label span $[t_{j,0}, t_{j,1}]$ overlaps $[T_{\text{test,start}}, T_{\text{test,end}}]$.
+> - **Embargoing:** Drop training samples in $[T_{\text{test,end}}, T_{\text{test,end}} + h_{\text{embargo}}]$ to block $\text{AR}(p)$ / $\text{GARCH}$ shock memory.
+> - **CPCV:** Test all $\binom{N}{k}$ block combinations with purging + embargoing to measure Probability of Backtest Overfitting (PBO).
+>
+> ### 3. Production Validation Checklist
+> - [ ] Fit all scalers, imputers, and feature encoders strictly inside each training fold
+> - [ ] Purge overlapping multi-horizon target windows at every train/test boundary
+> - [ ] Add an embargo buffer when training folds follow test blocks (e.g., CPCV)
+> - [ ] Use exponentially-weighted fold scoring ($w_k \propto \lambda^{K-k}$) for hyperparameter tuning
+
+---
+
+## Interview questions
+
+> [!interview]
+> **What is the difference between Purging and Embargoing, and when do you need both?**  
+> Purging removes training observations whose forward-looking label evaluation span $[t_{j,0}, t_{j,1}]$ overlaps the test window, preventing direct target leakage (e.g., 10-day forward returns). Embargoing drops training observations immediately *after* a test block $[T_{\text{test,end}}, T_{\text{test,end}} + h_{\text{embargo}}]$ because $\text{AR}(p)$ and $\text{GARCH}$ processes carry serial shock memory across the right-hand boundary. You need both whenever non-contiguous blocks (like CPCV) place training data after test blocks on multi-horizon or autocorrelated series.
+
+> [!interview]
+> **When would you choose a fixed-width rolling window over an expanding window in walk-forward validation?**  
+> Choose a rolling window when the data-generating process undergoes structural drift or regime shifts (e.g., post-pandemic consumer demand or new pricing tiers), because older data introduces bias that outweighs lower variance. Choose an expanding window when the process is stationary and more history strictly improves parameter estimation.
+
+> [!interview]
+> **Why does Combinatorial Purged Cross-Validation (CPCV) beat single-path walk-forward validation for model selection?**  
+> Single-path walk-forward yields only one historical trajectory and mixes training-set size effects across early vs. late folds. CPCV evaluates $\binom{N}{k}$ purged and embargoed block combinations, generating a full distribution of out-of-sample backtest paths so you can quantify backtest overfitting (PBO) across regimes.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Time Series Cross-Validation Quiz](/practice/quiz/ml-ts-cross-validation-rolling-windows/).
+
+<details>
+<summary><strong>1. Why is shuffled K-fold cross-validation invalid for time series?</strong></summary>
+
+Shuffling places future timestamps into training folds and past timestamps into validation folds, allowing the model to interpolate between known future states (lookahead leakage) instead of extrapolating forward.
+</details>
+
+<details>
+<summary><strong>2. What does Purging remove from a training fold?</strong></summary>
+
+Any training observation whose label evaluation interval $[t_{j,0}, t_{j,1}]$ overlaps with the test evaluation window $[T_{\text{test,start}}, T_{\text{test,end}}]$.
+</details>
+
+<details>
+<summary><strong>3. Why is Embargoing applied only after a test block rather than before it?</strong></summary>
+
+Because autoregressive and volatility shocks occurring *during* the test window persist forward into immediately following observations; training on $[T_{\text{test,end}}, T_{\text{test,end}} + h]$ leaks test-period shock information.
+</details>
+
+<details>
+<summary><strong>4. When is a rolling window preferred over an expanding window?</strong></summary>
+
+When the series experiences non-stationary regime shifts where stale historical data biases the model more than a smaller sample increases variance.
+</details>
+
+<details>
+<summary><strong>5. How does CPCV help detect backtest overfitting?</strong></summary>
+
+By testing $\binom{N}{k}$ purged and embargoed block combinations, it produces multiple out-of-sample paths and lets you compute the Probability of Backtest Overfitting (PBO).
+</details>
+
+<details>
+<summary><strong>6. What is the risk of tuning hyperparameters strictly on the single most recent walk-forward fold?</strong></summary>
+
+High variance and fold-specific overfitting: running hundreds of Optuna trials against one small window tunes to idiosyncratic noise in that period.
 </details>
