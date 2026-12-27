@@ -1,0 +1,522 @@
+{
+  "title": "GenAI Agents 00: What is an agent",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/10-ai-agents/00-what-makes-something-an-agent/README.md",
+  "description": "Workflow against agent by control flow, the loop and who owns each half, the five parts, input tokens that grow with the square of the steps, success that decays with the power of the steps, scripted policies, repeat guards and a real 0.5B model.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "By the definition used in this track, what separates an agent from a workflow?",
+      "options": [
+        {
+          "id": "a",
+          "text": "An agent calls a model more than once, while a workflow never calls a model more than once"
+        },
+        {
+          "id": "b",
+          "text": "An agent can use tools, while a workflow is not allowed to use any tools at all"
+        },
+        {
+          "id": "c",
+          "text": "In an agent the model chooses the next step at run time; in a workflow the paths are fixed in code"
+        },
+        {
+          "id": "d",
+          "text": "An agent runs on a larger model than a workflow does, with a longer context window"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Anthropic's article puts it as predefined code paths against the model dynamically directing its own process and tool use. Several calls, tools and model size do not decide it: a workflow can have all of them."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which part of the loop does the model own?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Executing the tool and capturing its output"
+        },
+        {
+          "id": "b",
+          "text": "Enforcing the step limit and the token budget"
+        },
+        {
+          "id": "c",
+          "text": "Proposing the next action or the final answer"
+        },
+        {
+          "id": "d",
+          "text": "Appending the observation to the message history"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The model proposes. The host validates, executes, records the observation, enforces the limits and ends the run."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "A team calls their product an agent. It embeds the question, retrieves 5 chunks, calls the model once with a weather tool, runs the tool if asked, and returns the text. What is it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "An agent, because it combines retrieval, a tool and a model together inside one single request"
+        },
+        {
+          "id": "b",
+          "text": "An agent, because the model itself decides whether a tool is run during the request at all"
+        },
+        {
+          "id": "c",
+          "text": "A chatbot, because it returns one answer to one question and keeps no state between requests"
+        },
+        {
+          "id": "d",
+          "text": "An augmented call in a fixed workflow, since the host fixes the order and no loop depends on the model"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The check in Checkpoint 1 is whether there is a loop whose exit depends on what the model returned. Here the host decides retrieve, call, optionally one tool, answer."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which of these is NOT one of the five parts listed in the lesson?",
+      "options": [
+        {
+          "id": "a",
+          "text": "State: the message list that is appended to every step"
+        },
+        {
+          "id": "b",
+          "text": "Guards: step, token and repeat limits"
+        },
+        {
+          "id": "c",
+          "text": "Sensing: real tool results returned by code"
+        },
+        {
+          "id": "d",
+          "text": "A vector database that stores every past conversation"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The five are state, sensing, an action list, a policy and guards. Long-term memory is a later lesson and is not required for a loop to be an agent."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In Program 1 the fixed prompt is 1,200 tokens and each step adds 450. How many input tokens does a 5-step run send in total?",
+      "options": [
+        {
+          "id": "a",
+          "text": "6,000, which is five calls of 1,200 tokens each"
+        },
+        {
+          "id": "b",
+          "text": "8,250, which is 1,200 plus five steps of 450 tokens each"
+        },
+        {
+          "id": "c",
+          "text": "10,500, from 1,200 + 1,650 + 2,100 + 2,550 + 3,000"
+        },
+        {
+          "id": "d",
+          "text": "3,450, which is the last prompt only, 1,200 plus 5 times 450 minus the first"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Call t carries the fixed part plus t earlier steps, so the sum is k*P0 + k(k-1)/2*delta = 6,000 + 10 * 450 = 10,500."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Program 1 shows the 20-step run needing 109,500 input tokens against 24,000 for twenty independent calls. What explains the ratio of 4.6?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The model charges more per token when a prompt contains tool results"
+        },
+        {
+          "id": "b",
+          "text": "Tool descriptions are repeated twice in every prompt of a long run"
+        },
+        {
+          "id": "c",
+          "text": "Each call re-sends the whole history, so the sum of earlier steps grows with the square of k"
+        },
+        {
+          "id": "d",
+          "text": "Output tokens are counted as input tokens on the following call at a higher rate"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The API is stateless, so every call carries the 1,200 tokens plus all earlier steps. The 0 + 1 + ... + (k-1) term is what grows with k squared."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Keeping only the last 3 steps in the prompt changed the 10-step cost in Program 1 by how much, and what does it risk?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It cut the input by 29%, but the model cannot see earlier mistakes"
+        },
+        {
+          "id": "b",
+          "text": "It cut the input by 56%, but the model then loses the system prompt too"
+        },
+        {
+          "id": "c",
+          "text": "It cut the input by 4%, but the loop can then no longer be stopped"
+        },
+        {
+          "id": "d",
+          "text": "It did not change the cost, because the whole history is cached by the provider in any case"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "At k = 10 the saving is 29% (22,800 against 32,250); at k = 20 it is 56%. The price is that a model that cannot see step 4 cannot learn from step 4."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "If each step succeeds independently with probability 0.95, what is the probability that a 10-step run succeeds?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 95%, because the steps are independent and each is right 95% of the time"
+        },
+        {
+          "id": "b",
+          "text": "About 59.9%, because 0.95 to the power 10 is 0.599"
+        },
+        {
+          "id": "c",
+          "text": "About 50%, because ten steps leave about half of the runs intact"
+        },
+        {
+          "id": "d",
+          "text": "About 90%, because failures are removed by retrying each step once"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Independent steps multiply: 0.95^10 = 0.599. Lesson text notes that real agent errors are correlated, so the true curve depends on the task."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "For a 20-step run to succeed 90% of the time with independent steps, how reliable must each step be?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 95.0%"
+        },
+        {
+          "id": "b",
+          "text": "About 98.0%"
+        },
+        {
+          "id": "c",
+          "text": "About 99.47%"
+        },
+        {
+          "id": "d",
+          "text": "About 90.0%"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The per-step rate is 0.90 to the power 1/20, which Program 1 prints as 0.9947."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In Program 2, why does the fixed three-step workflow fail on the database fault?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The workflow cannot call the probe tool at all, so it never sees the status of any service"
+        },
+        {
+          "id": "b",
+          "text": "It runs the same steps whatever it sees, so the rotation does nothing and the gateway stays at 502"
+        },
+        {
+          "id": "c",
+          "text": "The workflow stops after its first step because the gateway returns an error status"
+        },
+        {
+          "id": "d",
+          "text": "The database fault removes the rotate_cert tool from the registry for the whole run"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The script was written for fault A. On fault B its second step has no effect and its last probe still shows 502, because it has no way to take another path."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In Program 2 the agent used 4 tool calls on the certificate fault and 5 on the database fault, while the workflow used 3 on each. What does the extra call buy?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A guarantee that the correct service receives the fix in every one of the runs"
+        },
+        {
+          "id": "b",
+          "text": "A lower cost, because a probe is cheaper than a rotation or a restart is"
+        },
+        {
+          "id": "c",
+          "text": "Protection against prompt injection hidden in the text of the tool results"
+        },
+        {
+          "id": "d",
+          "text": "Looking before acting, so the path follows what was seen"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The agent spends calls on sensing and verifying. That is the price of generality, and the workflow is cheaper when the fault is always the same."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "The scripted policy of Program 2 is a set of if statements on the last observation. What is the honest description of it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A workflow in disguise, kept because the loop around it is the one a model would use"
+        },
+        {
+          "id": "b",
+          "text": "A small language model that has been trained on the observations of the world"
+        },
+        {
+          "id": "c",
+          "text": "A proof that agents built like this will handle any fault they are ever given"
+        },
+        {
+          "id": "d",
+          "text": "A rule engine that removes the need for any message history inside the loop"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The lesson says that a policy with hand-written branches is a workflow. It is a stand-in; the registry, messages and guards are what carry over to a model."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In Program 2, what does the loop append to the messages after it executes a tool?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A single user message that holds the tool name together with the output text of that tool"
+        },
+        {
+          "id": "b",
+          "text": "Only the observation text, because the call itself no longer needs to be kept in the history"
+        },
+        {
+          "id": "c",
+          "text": "A new system message that replaces the earlier system message of the whole run so far"
+        },
+        {
+          "id": "d",
+          "text": "An assistant message with tool_calls, then a tool message with the same id as the call"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The loop uses the OpenAI chat shape: the assistant message carries the call and an id, and the tool message answers it with that id."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In Program 3 the policy restarts a service whenever the status is not 200, and the read tool returns a cached 503 for four more reads. What does a step limit of 8 with no repeat guard produce?",
+      "options": [
+        {
+          "id": "a",
+          "text": "ABORT_MAX_STEPS after 8 steps, with 4 restarts already done"
+        },
+        {
+          "id": "b",
+          "text": "ABORT_CYCLE after 4 steps, with 2 restarts done"
+        },
+        {
+          "id": "c",
+          "text": "COMPLETED after 6 steps, with 1 restart done"
+        },
+        {
+          "id": "d",
+          "text": "ABORT_MAX_STEPS after 30 steps, with 15 restarts done"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The 8-step limit bounds the loop but does not prevent the side effects: 4 restarts happened. The 30-step limit gives the 15 restarts and the repeat guard gives ABORT_CYCLE with 2."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is the weakness of a repeat guard that counts identical (action, arguments) pairs?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A legitimate poll repeats the same call on purpose, so the guard blocks it"
+        },
+        {
+          "id": "b",
+          "text": "It cannot detect a loop where the model alternates between two different tools"
+        },
+        {
+          "id": "c",
+          "text": "It only works if the model has been told about the limit in its system prompt"
+        },
+        {
+          "id": "d",
+          "text": "It slows every step by hashing the full history of the run"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The lesson suggests counting a repeat only when the observation is also identical, so that a poll which eventually turns green is allowed (the Stretch task)."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why does Checkpoint 3 say to keep the repeat limit in host code rather than a system-prompt sentence?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Prompts cannot hold numbers reliably, so a limit has to be written as code"
+        },
+        {
+          "id": "b",
+          "text": "A prompt sentence can be ignored by the model, while code enforces the limit with a named status"
+        },
+        {
+          "id": "c",
+          "text": "Host code is cheaper than the same limit written into the prompt for every call"
+        },
+        {
+          "id": "d",
+          "text": "Providers reject system prompts that mention limits on the number of tool calls made"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A limit in code ends the run whatever the model does; a sentence in the prompt only changes what the model is likely to do."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "With Qwen2.5's tokenizer, the loop of Program 2 sent 272 tokens at the first call and 558 at the sixth. What is the sum over the six calls compared with six single calls?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2,512 against 1,632, a ratio of about 1.5"
+        },
+        {
+          "id": "b",
+          "text": "558 against 272, a ratio of about 2, the growth of the last prompt only"
+        },
+        {
+          "id": "c",
+          "text": "1,632 against 2,512, a ratio of about 0.65, as the loop sends fewer tokens"
+        },
+        {
+          "id": "d",
+          "text": "3,348 against 1,632, a ratio of about 2.1, counting six prompts of 558 tokens"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The sum of 272, 332, 394, 454, 502 and 558 is 2,512; six calls at 272 is 1,632. The ratio is 1.54, a small version of the curve in Program 1 because the observations are short."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "In the Qwen run of Step 3, what did the 0.5B model do when asked why the gateway returns 502 with no observations?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It refused to answer and asked the user to send the logs of each service and of the gateway first"
+        },
+        {
+          "id": "b",
+          "text": "It gave a generic answer, a misconfigured database or network, without admitting it could not know"
+        },
+        {
+          "id": "c",
+          "text": "It correctly named the stopped database process as the one single cause of the 502 error"
+        },
+        {
+          "id": "d",
+          "text": "It invented the name of a service that appears nowhere in the question at all, and blamed it"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The answer was fluent and generic. With the observations pasted in it still did not commit to the stopped database, which shows that sensing is necessary and not sufficient for a small model."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "In the ReAct paper's HotpotQA failure analysis (Table 2), what was the largest share of chain-of-thought failures and of ReAct failures?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Search result error, 23%, for both of the two prompting methods in the table of the paper"
+        },
+        {
+          "id": "b",
+          "text": "Hallucination, 56%, for CoT; reasoning error, 47%, for ReAct"
+        },
+        {
+          "id": "c",
+          "text": "Label ambiguity, 29%, for chain-of-thought and hallucination, 0%, for ReAct alone in the table"
+        },
+        {
+          "id": "d",
+          "text": "Reasoning error, 47%, for chain-of-thought and hallucination, 56%, for ReAct itself in the table"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "In Table 2 hallucination was 56% of CoT's labelled failures and 0% of ReAct's; ReAct's biggest category was reasoning error at 47%, including failing to recover from repetitive steps. Label ambiguity (28-29%) is a separate row for both methods."
+    }
+  ]
+}
