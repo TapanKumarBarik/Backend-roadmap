@@ -1,0 +1,570 @@
+{
+  "title": "GenAI Agents 11: Long-term memory",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/10-ai-agents/11-memory-long-term-and-vector-backed/README.md",
+  "description": "Long-term agent memory with real embeddings and faiss: scoring by relevance, recency and importance, user namespaces, keyed updates against similarity thresholds, provenance of notes, costs, and a test with small models.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which fields does a memory row need besides its text, in this lesson?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A color, a language and a file name for the stored text"
+        },
+        {
+          "id": "b",
+          "text": "Only an embedding and an id, since the text is found by meaning"
+        },
+        {
+          "id": "c",
+          "text": "An owner (user), a source, a time and an importance"
+        },
+        {
+          "id": "d",
+          "text": "A model name, a temperature and a seed for each stored memory"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The user is the namespace, the source says whether the user or a tool wrote it, the time drives recency, and importance says how much the fact matters."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How is the retrieval score of Program 1 computed?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Relevance, recency and importance, each scaled 0 to 1"
+        },
+        {
+          "id": "b",
+          "text": "The cosine similarity alone, exactly as it is returned by faiss"
+        },
+        {
+          "id": "c",
+          "text": "The importance of the memory divided by its age in whole days"
+        },
+        {
+          "id": "d",
+          "text": "The product of the cosine and the number of words in the memory"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Relevance is the min-max scaled cosine over the candidates, recency is 0.995 to the power of age in hours, importance is the 1 to 10 value divided by 10."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "For 'What should I avoid cooking for Maya?', where does the peanut allergy rank by cosine alone, and with all three terms?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1st by cosine, then 3rd once the three terms are added"
+        },
+        {
+          "id": "b",
+          "text": "3rd by cosine, then 1st once the three terms are added"
+        },
+        {
+          "id": "c",
+          "text": "It is never in the top 3 of the list, whatever the weights are"
+        },
+        {
+          "id": "d",
+          "text": "6th of 8 by cosine, 3rd with the three terms added"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The question has no word in common with the allergy memory, so cosine ranks it low (0.41). Importance lifts it, and importance weighted double puts it first."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why did the unimportant weather note rank above the allergy in Q1 with weights (1, 1, 1)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Weather notes always rank first, whatever the question asked is"
+        },
+        {
+          "id": "b",
+          "text": "It is recent and its cosine is higher, so low importance did not matter"
+        },
+        {
+          "id": "c",
+          "text": "The importance of the weather note had been set to 10 by mistake"
+        },
+        {
+          "id": "d",
+          "text": "The index returns the newest memory first, before any scoring is done"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Its score was 1.60 against 1.57 for the allergy. Printing the three terms is what shows why."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In Q2 ('Does Maya eat meat?'), what does the recency term do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It makes the oldest memory rank first, since it was stored first"
+        },
+        {
+          "id": "b",
+          "text": "The old memory gets recency 0.00 and drops to third place"
+        },
+        {
+          "id": "c",
+          "text": "It has no effect on the ranking of the memories that are returned"
+        },
+        {
+          "id": "d",
+          "text": "It removes every memory that is older than twenty-four hours"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "With relevance only, 'now eats fish' (cosine 0.81) and 'was vegetarian last year' (0.79) are two points apart. With 0.995 per hour, a 4,000-hour-old memory counts for almost nothing."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In Q3, asked as Maya over all users' memories, which memory ranked first for 'What is the name of my dog?'",
+      "options": [
+        {
+          "id": "a",
+          "text": "Maya's dog memory, by a wide margin"
+        },
+        {
+          "id": "b",
+          "text": "Omar's dog memory"
+        },
+        {
+          "id": "c",
+          "text": "No memory, because the question has no name"
+        },
+        {
+          "id": "d",
+          "text": "Liam's dog memory, cosine 0.53 against 0.52"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The model cannot tell whose 'my' it is. Restricted to Maya's namespace the answer is Biscuit."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In Program 3, with no namespace, how often did the top hit belong to another user?",
+      "options": [
+        {
+          "id": "a",
+          "text": "9 of 12 searches"
+        },
+        {
+          "id": "b",
+          "text": "0 of 12 searches"
+        },
+        {
+          "id": "c",
+          "text": "3 of 12 searches"
+        },
+        {
+          "id": "d",
+          "text": "12 of 12 searches"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The questions say 'my', so four users' parallel facts match about equally well: 27 of the 36 returned memories belonged to someone else."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why does 'search first, filter after' fail?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is slower than filtering first, by a factor of about ten in these tests"
+        },
+        {
+          "id": "b",
+          "text": "faiss does not allow a filter to be applied after a search has been done"
+        },
+        {
+          "id": "c",
+          "text": "It left fewer than 3 memories in 12 of 12 searches"
+        },
+        {
+          "id": "d",
+          "text": "It changes the stored vectors of the memories that it filters out"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Filtering before scoring returned all 36 memories and none from another user. The filter belongs in the query, with the user id from the authenticated session."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In Program 2, which pair has the highest cosine similarity?",
+      "options": [
+        {
+          "id": "a",
+          "text": "'lives in Pune' against 'home city is Pune', 0.87, a reworded copy"
+        },
+        {
+          "id": "b",
+          "text": "'lives in Pune' against 'lives in Berlin', 0.72, a changed value"
+        },
+        {
+          "id": "c",
+          "text": "'lives in Pune' against 'Liam plays the cello', -0.02, unrelated facts"
+        },
+        {
+          "id": "d",
+          "text": "'allergic' against 'not allergic' to shellfish, 0.95"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "An embedding captures topic, not truth. The opposite meaning is the most similar pair, so a similarity threshold would drop the negation as a duplicate."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "At a duplicate threshold of 0.8, which pairs does lab Step 2 drop as duplicates?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only the reworded pair of facts, which scores 0.87"
+        },
+        {
+          "id": "b",
+          "text": "Reworded, extra detail and opposite meaning"
+        },
+        {
+          "id": "c",
+          "text": "All six pairs, since every pair mentions the same person"
+        },
+        {
+          "id": "d",
+          "text": "Changed value and contradiction, which score 0.72 and 0.67"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "At 0.7 it also drops the changed value, which should have replaced the old fact. No threshold separates the right pairs from the wrong ones."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does the keyed store of Program 2 (b) do when maya.city = Berlin is written after maya.city = Pune?",
+      "options": [
+        {
+          "id": "a",
+          "text": "ADD a second row with the same key, next to the first"
+        },
+        {
+          "id": "b",
+          "text": "NOOP, because a row with that key already exists in the store"
+        },
+        {
+          "id": "c",
+          "text": "UPDATE, and the change goes to a history row"
+        },
+        {
+          "id": "d",
+          "text": "DELETE both values, then ask the user to say the city again"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The same value is a NOOP, a new value is an UPDATE, a missing key is an ADD and None is a DELETE. The hard part moves to extracting (attribute, value) from the user's sentence."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In Program 3 (b), where did the poisoned note from a web page rank, and what is the guard?",
+      "options": [
+        {
+          "id": "a",
+          "text": "First (2.42); only source = user notes count as instructions"
+        },
+        {
+          "id": "b",
+          "text": "Last of the three, so that no guard is needed for it at all"
+        },
+        {
+          "id": "c",
+          "text": "Second, and the guard is a higher similarity threshold for new notes"
+        },
+        {
+          "id": "d",
+          "text": "First, and the guard is to delete every memory older than one day"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "It is recent and its words match. The guard is not a better ranking: tool-sourced notes go in a block labelled as quoted data, never in the part of the prompt that carries the user's preferences."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How much memory do 100,000 vectors of 384 float32 numbers take, without text and metadata?",
+      "options": [
+        {
+          "id": "a",
+          "text": "15,360,000 bytes, about 15 MB"
+        },
+        {
+          "id": "b",
+          "text": "1,536,000 bytes, about 1.5 MB"
+        },
+        {
+          "id": "c",
+          "text": "153,600,000 bytes, about 154 MB"
+        },
+        {
+          "id": "d",
+          "text": "1,536,000,000 bytes, about 1.5 GB"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "n x 384 x 4 bytes: 1.5 MB for a thousand, 15 MB for ten thousand, 154 MB for a hundred thousand."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What did Program 4 show about embedding sentences on this CPU?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Batches of 64 were about 20 times cheaper per sentence"
+        },
+        {
+          "id": "b",
+          "text": "Single calls were faster per sentence than batches of the same sentences"
+        },
+        {
+          "id": "c",
+          "text": "Embedding cost did not depend on batching at all in either of the two runs"
+        },
+        {
+          "id": "d",
+          "text": "A single sentence took more than a second to embed, in both of the runs"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The two runs printed 65 ms against 3.5 ms and 173 ms against 7.6 ms, on a shared machine. The orders of magnitude, not the digits, are the result."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In the lab's eviction simulation (50 slots, 400 memories, 48 important), which policy kept all 48 important memories?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Oldest first, because the old memories are the first to be removed"
+        },
+        {
+          "id": "b",
+          "text": "Importance times recency, with one hour per memory as the time step"
+        },
+        {
+          "id": "c",
+          "text": "Random choice, because over 400 memories it keeps a fair sample"
+        },
+        {
+          "id": "d",
+          "text": "Lowest importance first, at the cost of every new memory"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Oldest first kept 5 and importance times recency kept 29, with the latest memories. Each policy is a statement about what the agent should never forget. The simulation is synthetic."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "How does Generative Agents compute recency?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A linear decay over the number of messages seen since the memory was stored"
+        },
+        {
+          "id": "b",
+          "text": "Exponential decay, factor 0.995, over game hours since the last retrieval"
+        },
+        {
+          "id": "c",
+          "text": "The age in days since the memory was created, with no decay applied at all"
+        },
+        {
+          "id": "d",
+          "text": "A decay of 0.5 per game minute, applied from the moment of its creation"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Program 1 simplifies it to the age since creation. The paper also asks the language model for an importance from 1 to 10 and uses cosine for relevance."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "In the Section 5 test with the 0.5B model and no memory, 3 of 12 answers were 'right'. What were they?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The city question, guessed from the user's name"
+        },
+        {
+          "id": "b",
+          "text": "The allergy question, matched by chance from a list of allergens"
+        },
+        {
+          "id": "c",
+          "text": "The dog question, remembered from training"
+        },
+        {
+          "id": "d",
+          "text": "All three question types, one each"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "City and dog were 0 of 4 each. The allergy question has a small answer set, so a generic list of allergens matched, and the same list matched another user's allergy in 4 of 12 cases."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "With the top 3 from the user's own namespace, what did the two models answer over the 12 questions?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The 0.5B model 12 of 12 and the 1.5B model 6 of 12"
+        },
+        {
+          "id": "b",
+          "text": "Both 6 of 12, because the top 3 often missed the fact"
+        },
+        {
+          "id": "c",
+          "text": "Both 12 of 12, but with 3 answers that leaked another user's value"
+        },
+        {
+          "id": "d",
+          "text": "Both 12 of 12, with no answer containing another user's value"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The prompt grew from 31 to 64 tokens. Answers such as 'Your dog is called Biscuit.' came from the retrieved notes."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "With no namespace, the 1.5B model gave 0 of 12 right and 0 leaks. Why does the lesson not treat that as safe?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It declined because the notes named several people, which is wording-dependent"
+        },
+        {
+          "id": "b",
+          "text": "The filter had been applied before the search in that condition"
+        },
+        {
+          "id": "c",
+          "text": "It was the model's size that guarantees no leaks at 1.5 billion parameters"
+        },
+        {
+          "id": "d",
+          "text": "The leaks were counted but the model hid them in its replies"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The 0.5B model leaked in 3 of 12 answers ('Your dog is Max.'). The only protection that does not depend on how the model reads its notes is the filter in the query."
+    },
+    {
+      "id": "q20",
+      "type": "multiple",
+      "text": "Which of these does CoALA list as long-term memories? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Episodic"
+        },
+        {
+          "id": "b",
+          "text": "Semantic"
+        },
+        {
+          "id": "c",
+          "text": "Procedural"
+        },
+        {
+          "id": "d",
+          "text": "Sensory"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "c"
+      ],
+      "explanation": "It describes working memory plus three long-term memories borrowed from Soar-like architectures. It notes that writing to procedural memory is much riskier than to episodic or semantic memory."
+    },
+    {
+      "id": "q21",
+      "type": "truefalse",
+      "text": "A flat index over 100,000 vectors is too slow for an agent and needs HNSW.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Flat search took about 4 to 12 ms across two runs, which is acceptable. HNSW built in about 9 s and, on random vectors, matched the exact top-1 in only 7 of 20 queries at the default setting, so measure recall on your own vectors."
+    }
+  ]
+}
