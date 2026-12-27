@@ -1,0 +1,211 @@
+{
+  "title": "Duality and the KKT Conditions",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/12-optimisation-for-ml/04-duality-and-the-kkt-conditions/README.md",
+  "description": "Inequality constraints, Lagrange duals, weak vs strong duality, Slater's condition, KKT conditions, and Support Vector Machine sparsity.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What sign constraint applies to Lagrange multipliers lambda_i for inequality constraints g_i(x) <= 0 in min f(x)?",
+      "options": [
+        { "id": "a", "text": "lambda_i <= 0" },
+        { "id": "b", "text": "lambda_i >= 0 (dual feasibility)" },
+        { "id": "c", "text": "lambda_i is unrestricted in sign" },
+        { "id": "d", "text": "lambda_i must equal 1" }
+      ],
+      "answer": ["b"],
+      "explanation": "Dual feasibility requires lambda_i >= 0 so that lambda_i * g_i(x) <= 0 for all feasible x, ensuring L(x, lambda, nu) <= f(x)."
+    },
+    {
+      "id": "q2",
+      "type": "truefalse",
+      "text": "The Lagrange dual function q(lambda, nu) = inf_x L(x, lambda, nu) is always concave, even if the primal objective f(x) is non-convex.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "q(lambda, nu) is the pointwise infimum of affine functions in (lambda, nu), which is always concave."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does Weak Duality state for any optimisation problem?",
+      "options": [
+        { "id": "a", "text": "d* = p* always" },
+        { "id": "b", "text": "d* <= p* always (the dual optimum is a lower bound on the primal optimum)" },
+        { "id": "c", "text": "d* >= p* always" },
+        { "id": "d", "text": "p* - d* = 1" }
+      ],
+      "answer": ["b"],
+      "explanation": "For any primal feasible x and dual feasible lambda >= 0, q(lambda, nu) <= L(x, lambda, nu) <= f(x), so d* <= p*."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does Slater's condition guarantee for a convex optimisation problem?",
+      "options": [
+        { "id": "a", "text": "Strong duality (d* = p*), provided there exists a strictly feasible interior point" },
+        { "id": "b", "text": "That gradient descent converges in 1 step" },
+        { "id": "c", "text": "That all constraints are active at the optimum" },
+        { "id": "d", "text": "That the primal is unbounded" }
+      ],
+      "answer": ["a"],
+      "explanation": "Slater's condition (existence of x_tilde with g_i(x_tilde) < 0 and h_j(x_tilde) = 0) guarantees zero duality gap for convex problems."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which of the following is NOT one of the 4 KKT conditions?",
+      "options": [
+        { "id": "a", "text": "Stationarity: grad_x L(x*, lambda*, nu*) = 0" },
+        { "id": "b", "text": "Primal feasibility: g_i(x*) <= 0, h_j(x*) = 0" },
+        { "id": "c", "text": "Complementary slackness: lambda_i* * g_i(x*) = 0" },
+        { "id": "d", "text": "Diagonal Hessian: nabla^2 f(x*) is diagonal" }
+      ],
+      "answer": ["d"],
+      "explanation": "The 4 KKT conditions are stationarity, primal feasibility, dual feasibility (lambda >= 0), and complementary slackness."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does complementary slackness lambda_i* * g_i(x*) = 0 imply if constraint i is inactive (g_i(x*) < 0)?",
+      "options": [
+        { "id": "a", "text": "lambda_i* > 0" },
+        { "id": "b", "text": "lambda_i* = 0" },
+        { "id": "c", "text": "x* is infeasible" },
+        { "id": "d", "text": "Strong duality fails" }
+      ],
+      "answer": ["b"],
+      "explanation": "If g_i(x*) < 0, the product lambda_i* * g_i(x*) = 0 forces lambda_i* = 0."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "For min 0.5*(x - 3)^2 subject to x <= 2, what are the KKT-optimal (x*, lambda*)?",
+      "options": [
+        { "id": "a", "text": "x* = 3, lambda* = 0" },
+        { "id": "b", "text": "x* = 2, lambda* = 1" },
+        { "id": "c", "text": "x* = 2, lambda* = -1" },
+        { "id": "d", "text": "x* = 0, lambda* = 3" }
+      ],
+      "answer": ["b"],
+      "explanation": "Stationarity gives x = 3 - lambda; since x = 3 violates x <= 2, the constraint is active at x* = 2, giving lambda* = 1 >= 0."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In a hard-margin SVM, how does the primal weight vector w* relate to the dual variables alpha_i*?",
+      "options": [
+        { "id": "a", "text": "w* = sum_i alpha_i* * y_i * x_i" },
+        { "id": "b", "text": "w* = sum_i alpha_i* * x_i^2" },
+        { "id": "c", "text": "w* = alpha* / ||x||" },
+        { "id": "d", "text": "w* is independent of alpha*" }
+      ],
+      "answer": ["a"],
+      "explanation": "Setting grad_w L(w, b, alpha) = w - sum_i alpha_i y_i x_i = 0 yields w* = sum_i alpha_i* y_i x_i."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why do Support Vector Machines produce sparse solutions where most alpha_i* = 0?",
+      "options": [
+        { "id": "a", "text": "Because of L1 regularisation on w" },
+        { "id": "b", "text": "By complementary slackness, any point strictly outside the margin (y_i(w^T x_i + b) > 1) has g_i < 0 and therefore alpha_i* = 0" },
+        { "id": "c", "text": "Because alpha_i is constrained to be binary" },
+        { "id": "d", "text": "Because the dual objective is non-convex" }
+      ],
+      "answer": ["b"],
+      "explanation": "Only support vectors on (or inside, for soft-margin) the margin boundary have active constraints and alpha_i* > 0."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In a soft-margin SVM with penalty C * sum(xi_i), what bound applies to each dual variable alpha_i?",
+      "options": [
+        { "id": "a", "text": "alpha_i >= C" },
+        { "id": "b", "text": "0 <= alpha_i <= C" },
+        { "id": "c", "text": "-C <= alpha_i <= C" },
+        { "id": "d", "text": "alpha_i = C for all i" }
+      ],
+      "answer": ["b"],
+      "explanation": "Differentiating the Lagrangian with respect to slack xi_i gives C - alpha_i - mu_i = 0 with mu_i >= 0, forcing alpha_i <= C."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "For a convex optimisation problem, the KKT conditions are both necessary (under Slater's condition) and sufficient for global optimality.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "For convex f and g_i and affine h_j, any point satisfying KKT automatically minimises the convex Lagrangian L(x, lambda*, nu*), proving global optimality."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is the duality gap at a primal-feasible x and dual-feasible (lambda, nu)?",
+      "options": [
+        { "id": "a", "text": "f(x) - q(lambda, nu)" },
+        { "id": "b", "text": "||grad f(x)||_2" },
+        { "id": "c", "text": "sum(lambda_i)" },
+        { "id": "d", "text": "q(lambda, nu) - f(x)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Since q(lambda, nu) <= d* <= p* <= f(x), the duality gap f(x) - q(lambda, nu) upper-bounds the primal suboptimality f(x) - p*."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How does the SVM dual enable the kernel trick?",
+      "options": [
+        { "id": "a", "text": "It eliminates all constraints" },
+        { "id": "b", "text": "Input vectors x_i appear in the dual objective and predictions only via inner products x_i^T x_j, which can be replaced by K(x_i, x_j)" },
+        { "id": "c", "text": "It projects data into 1 dimension" },
+        { "id": "d", "text": "It makes the Hessian diagonal" }
+      ],
+      "answer": ["b"],
+      "explanation": "Evaluating K(x_i, x_j) implicitly computes inner products in high- or infinite-dimensional feature spaces."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "If a KKT point is found for a non-convex problem, it is guaranteed to be the global minimum.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "On non-convex problems, KKT is only a first-order necessary condition and can hold at local minima, maxima, or saddle points."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In a soft-margin SVM, what does alpha_i* = C indicate about training sample i?",
+      "options": [
+        { "id": "a", "text": "Sample i is strictly outside the margin" },
+        { "id": "b", "text": "Sample i is on or inside the wrong side of the margin (a margin violator with slack xi_i >= 0)" },
+        { "id": "c", "text": "Sample i has zero weight in the decision boundary" },
+        { "id": "d", "text": "The dual is unbounded" }
+      ],
+      "answer": ["b"],
+      "explanation": "When alpha_i* = C, the slack multiplier mu_i* = C - alpha_i* = 0, allowing xi_i > 0 (margin violation)."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why do dual coordinate descent solvers like LIBLINEAR track the duality gap as a stopping criterion?",
+      "options": [
+        { "id": "a", "text": "Because ||grad f(x)||_2 is zero everywhere on SVMs" },
+        { "id": "b", "text": "Because the duality gap provides a rigorous, computable certificate bounding f(x_t) - p*" },
+        { "id": "c", "text": "Because it avoids computing inner products" },
+        { "id": "d", "text": "Because it guarantees zero test error" }
+      ],
+      "answer": ["b"],
+      "explanation": "A duality gap below tolerance epsilon mathematically certifies that the current iterate is within epsilon of the global optimum."
+    }
+  ]
+}

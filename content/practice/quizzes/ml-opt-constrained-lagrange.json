@@ -1,0 +1,211 @@
+{
+  "title": "Constrained Optimisation and Lagrange Multipliers",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/12-optimisation-for-ml/03-constrained-optimisation-and-lagrange-multipliers/README.md",
+  "description": "Equality constraints, tangent spaces, the Lagrangian, shadow prices, LICQ, projected GD, and Augmented Lagrangian methods.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "At a local minimum x* of f(x) subject to h_j(x) = 0 (under LICQ), what must be true of grad f(x*)?",
+      "options": [
+        { "id": "a", "text": "grad f(x*) = 0 always" },
+        { "id": "b", "text": "grad f(x*) is orthogonal to the tangent space of the constraints, so grad f(x*) + sum nu_j grad h_j(x*) = 0" },
+        { "id": "c", "text": "grad f(x*) is parallel to x*" },
+        { "id": "d", "text": "grad f(x*) > 0 in every coordinate" }
+      ],
+      "answer": ["b"],
+      "explanation": "Zero feasible descent means grad f(x*)^T v = 0 for all tangent vectors v, placing grad f(x*) in the span of constraint normals."
+    },
+    {
+      "id": "q2",
+      "type": "truefalse",
+      "text": "Lagrange multipliers nu_j for equality constraints h_j(x) = 0 must always be non-negative (nu_j >= 0).",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Equality constraints forbid moving in either + or - normal direction, so nu_j in R is unrestricted in sign."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In the Lagrangian L(x, nu) = f(x) + sum nu_j h_j(x), what does setting grad_nu L = 0 enforce?",
+      "options": [
+        { "id": "a", "text": "Unconstrained stationarity" },
+        { "id": "b", "text": "Primal feasibility h_j(x) = 0 for all j" },
+        { "id": "c", "text": "Positive definiteness of the Hessian" },
+        { "id": "d", "text": "Zero shadow price" }
+      ],
+      "answer": ["b"],
+      "explanation": "The partial derivative of L with respect to nu_j is h_j(x), so setting it to zero recovers the equality constraints."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "For min 0.5*(x1^2 + x2^2) subject to 2*x1 + x2 = 5, what is the optimal point (x1*, x2*)?",
+      "options": [
+        { "id": "a", "text": "(1, 3)" },
+        { "id": "b", "text": "(2, 1)" },
+        { "id": "c", "text": "(2.5, 0)" },
+        { "id": "d", "text": "(0, 5)" }
+      ],
+      "answer": ["b"],
+      "explanation": "From x1 = -2*nu, x2 = -nu, and 2*x1 + x2 = 5, we get -5*nu = 5 => nu* = -1, giving (x1*, x2*) = (2, 1)."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does the Lagrange multiplier nu_j* represent economically via the Envelope Theorem?",
+      "options": [
+        { "id": "a", "text": "The step size of gradient descent" },
+        { "id": "b", "text": "The shadow price (marginal sensitivity) of the optimal objective to perturbing constraint j" },
+        { "id": "c", "text": "The condition number of f" },
+        { "id": "d", "text": "The number of iterations to converge" }
+      ],
+      "answer": ["b"],
+      "explanation": "For h_j(x) = b_j, d f*(b) / d b_j = -nu_j*, measuring how much the optimal cost shifts per unit change in the constraint."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the Linear Independence Constraint Qualification (LICQ)?",
+      "options": [
+        { "id": "a", "text": "The objective f is linear" },
+        { "id": "b", "text": "The constraint gradients {grad h_j(x*)} are linearly independent at x*" },
+        { "id": "c", "text": "All variables x_i are independent" },
+        { "id": "d", "text": "The Hessian of f is diagonal" }
+      ],
+      "answer": ["b"],
+      "explanation": "LICQ ensures the constraint Jacobian has full row rank at x*, guaranteeing that Lagrange multipliers exist."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "When maximising w^T Sigma w subject to ||w||_2^2 = 1 (PCA), what does the Lagrange multiplier equation grad_w L = 0 yield?",
+      "options": [
+        { "id": "a", "text": "Sigma * w = 0" },
+        { "id": "b", "text": "Sigma * w = nu * w (the eigenvalue equation)" },
+        { "id": "c", "text": "w = Sigma^{-1} * 1" },
+        { "id": "d", "text": "||w||_1 = 1" }
+      ],
+      "answer": ["b"],
+      "explanation": "grad_w (w^T Sigma w - nu*(w^T w - 1)) = 2*Sigma*w - 2*nu*w = 0, so w is an eigenvector and nu is its eigenvalue."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why does a pure quadratic penalty method min f(x) + (rho/2)*||h(x)||_2^2 struggle when high constraint precision is required?",
+      "options": [
+        { "id": "a", "text": "Exact feasibility requires rho -> infinity, which drives the Hessian condition number to infinity" },
+        { "id": "b", "text": "Quadratic penalties are non-differentiable" },
+        { "id": "c", "text": "It violates convexity of f" },
+        { "id": "d", "text": "It cannot handle linear constraints" }
+      ],
+      "answer": ["a"],
+      "explanation": "Large rho creates extreme curvature along constraint normals while leaving tangent directions flat, stalling GD."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How does the Augmented Lagrangian Method avoid sending rho -> infinity?",
+      "options": [
+        { "id": "a", "text": "It drops the constraint completely" },
+        { "id": "b", "text": "It combines a moderate quadratic penalty with an explicit multiplier update nu <- nu + rho * h(x)" },
+        { "id": "c", "text": "It replaces f(x) with 0" },
+        { "id": "d", "text": "It uses random projections" }
+      ],
+      "answer": ["b"],
+      "explanation": "Updating nu shifts the penalty centre so exact feasibility is achieved at finite, moderate rho."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "When is Projected Gradient Descent x_{t+1} = Pi_C(x_t - eta * grad f(x_t)) most effective?",
+      "options": [
+        { "id": "a", "text": "When the feasible set C is non-convex" },
+        { "id": "b", "text": "When Euclidean projection Pi_C onto the convex set C has a fast closed-form or O(d log d) algorithm (e.g., L2 ball, simplex, hyperplane)" },
+        { "id": "c", "text": "Only when f is linear" },
+        { "id": "d", "text": "When C is empty" }
+      ],
+      "answer": ["b"],
+      "explanation": "Projected GD preserves exact feasibility at every step as long as Pi_C is cheap to compute."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "At an equality-constrained local minimum x*, the Hessian of the Lagrangian nabla^2_{xx} L(x*, nu*) must be positive definite on the entire space R^d.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "It only needs to be positive definite on the tangent space T(x*) = {v : J_h(x*) v = 0}."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is the Euclidean projection of a vector z onto the hyperplane a^T x = b?",
+      "options": [
+        { "id": "a", "text": "z - ((a^T z - b) / ||a||_2^2) * a" },
+        { "id": "b", "text": "z + (a^T z) * a" },
+        { "id": "c", "text": "z / ||z||_2" },
+        { "id": "d", "text": "z - b * a" }
+      ],
+      "answer": ["a"],
+      "explanation": "Minimising 0.5*||x - z||_2^2 s.t. a^T x = b via Lagrange multipliers gives x* = z - ((a^T z - b)/||a||_2^2) * a."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why can h(x) = x^2 = 0 violate the standard Lagrange multiplier rule for f(x) = x at x* = 0?",
+      "options": [
+        { "id": "a", "text": "f is non-convex" },
+        { "id": "b", "text": "h'(0) = 0, so LICQ fails at x* = 0 and f'(0) + nu*h'(0) = 1 != 0 for all nu" },
+        { "id": "c", "text": "x* = 0 is infeasible" },
+        { "id": "d", "text": "f'(0) = 0" }
+      ],
+      "answer": ["b"],
+      "explanation": "Because grad h(0) = 0 is linearly dependent, no finite multiplier nu can cancel grad f(0) = 1."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "If you replace a hard constraint sum(w_i) = 1 with a fixed quadratic penalty rho*(sum(w_i) - 1)^2, the solution is guaranteed to satisfy sum(w_i) = 1 exactly for any finite rho > 0.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "A pure quadratic penalty leaves an O(1/rho) feasibility residual unless rho -> infinity or a Lagrange multiplier is included."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In the dual-ascent step nu <- nu + rho * h(x) of Augmented Lagrangian, when does nu stop changing?",
+      "options": [
+        { "id": "a", "text": "When grad f(x) = 0" },
+        { "id": "b", "text": "When primal feasibility h(x) = 0 is achieved" },
+        { "id": "c", "text": "When rho reaches 0" },
+        { "id": "d", "text": "After exactly 1 iteration" }
+      ],
+      "answer": ["b"],
+      "explanation": "When h(x) = 0, nu_{k+1} = nu_k + rho * 0 = nu_k."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which ML problem is a classic example of equality-constrained optimisation solved via Lagrange multipliers?",
+      "options": [
+        { "id": "a", "text": "Unregularised OLS" },
+        { "id": "b", "text": "Principal Component Analysis (maximising variance subject to ||w||_2 = 1)" },
+        { "id": "c", "text": "k-Nearest Neighbours" },
+        { "id": "d", "text": "Decision tree splitting" }
+      ],
+      "answer": ["b"],
+      "explanation": "PCA maximises w^T Sigma w subject to w^T w = 1, whose Lagrangian stationary condition is Sigma w = lambda w."
+    }
+  ]
+}

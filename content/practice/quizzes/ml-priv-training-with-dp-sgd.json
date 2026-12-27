@@ -1,0 +1,211 @@
+{
+  "title": "Training with Differential Privacy (DP-SGD)",
+  "topic": "ml",
+  "difficulty": "advanced",
+  "module": "ml/14-privacy-and-causal-inference/02-training-with-differential-privacy/README.md",
+  "description": "DP-SGD per-sample gradient clipping, Gaussian noise calibration, Poisson subsampling, RDP accounting, BatchNorm pitfalls, and public pre-training + private fine-tuning.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What are the two core modifications that DP-SGD makes to standard minibatch SGD?",
+      "options": [
+        { "id": "a", "text": "Per-sample L2 gradient clipping to threshold C, followed by adding Gaussian noise N(0, sigma^2 C^2 I) to the summed gradients" },
+        { "id": "b", "text": "Adding Laplace noise to the input images once before epoch 1" },
+        { "id": "c", "text": "Clipping the learning rate to 0.001 and removing all bias terms" },
+        { "id": "d", "text": "Averaging weights across random seeds after training finishes" }
+      ],
+      "answer": ["a"],
+      "explanation": "DP-SGD bounds sensitivity per sample via L2 clipping and obscures individual contributions by adding Gaussian noise scaled to sigma * C at each step."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "A per-sample gradient is g = (3.0, 4.0) and the clipping threshold is C = 2.0. What is the clipped gradient g_bar?",
+      "options": [
+        { "id": "a", "text": "(3.0, 4.0)" },
+        { "id": "b", "text": "(1.2, 1.6)" },
+        { "id": "c", "text": "(0.6, 0.8)" },
+        { "id": "d", "text": "(2.0, 2.0)" }
+      ],
+      "answer": ["b"],
+      "explanation": "||g||_2 = 5.0 > 2.0, so g is scaled by C / ||g||_2 = 2.0 / 5.0 = 0.4, giving (1.2, 1.6) with norm 2.0."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why does adding Gaussian noise only once to the final trained weights (without clipping during training) fail to provide Differential Privacy?",
+      "options": [
+        { "id": "a", "text": "Without per-sample gradient clipping during training, the global L2 sensitivity of the final weight vector is effectively unbounded" },
+        { "id": "b", "text": "Gaussian noise cannot be added to floating-point weights" },
+        { "id": "c", "text": "Final weights are always zero" },
+        { "id": "d", "text": "Post-processing immunity forbids modifying final weights" }
+      ],
+      "answer": ["a"],
+      "explanation": "One outlier training point can shift unclipped SGD trajectories arbitrarily far, so noise calibrated without a sensitivity bound offers no DP guarantee."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why is BatchNorm incompatible with DP-SGD?",
+      "options": [
+        { "id": "a", "text": "BatchNorm computes batch-level mean and variance, coupling sample i's gradient to other samples in the same minibatch" },
+        { "id": "b", "text": "BatchNorm only works on 1D tabular data" },
+        { "id": "c", "text": "BatchNorm sets all gradients to zero" },
+        { "id": "d", "text": "BatchNorm requires L1 clipping instead of L2 clipping" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cross-sample normalization means changing one record alters the gradients of all other records in the batch, violating per-sample sensitivity bounds."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which normalization layers are safe drop-in replacements for BatchNorm in DP-SGD?",
+      "options": [
+        { "id": "a", "text": "GroupNorm, LayerNorm, or InstanceNorm" },
+        { "id": "b", "text": "Cross-GPU SyncBatchNorm" },
+        { "id": "c", "text": "Minibatch Discrimination" },
+        { "id": "d", "text": "Spectral Normalization over batch statistics" }
+      ],
+      "answer": ["a"],
+      "explanation": "GroupNorm, LayerNorm, and InstanceNorm normalize strictly within each individual sample, preserving per-sample independence."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In DP-SGD, what is the per-coordinate standard deviation of the noise added to the averaged minibatch gradient (batch size L)?",
+      "options": [
+        { "id": "a", "text": "sigma * C * L" },
+        { "id": "b", "text": "(sigma * C) / L" },
+        { "id": "c", "text": "sigma / C" },
+        { "id": "d", "text": "C / (sigma * sqrt(L))" }
+      ],
+      "answer": ["b"],
+      "explanation": "Noise N(0, sigma^2 C^2 I) is added to the sum of L clipped gradients, so dividing by L scales the noise std to (sigma * C) / L."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "Increasing the clipping threshold C directly increases the formal privacy budget epsilon spent per step when sigma is held fixed.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Because noise std is sigma * C, the ratio of noise to sensitivity (sigma * C / C = sigma) is invariant to C; C affects optimization bias/variance rather than epsilon."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How does Rényi Differential Privacy (RDP) improve privacy accounting for DP-SGD compared to basic sequential composition?",
+      "options": [
+        { "id": "a", "text": "RDP composes additively across moments and tightly incorporates Poisson subsampling amplification, giving ~sqrt(T) growth instead of linear T growth" },
+        { "id": "b", "text": "RDP eliminates the need for gradient clipping" },
+        { "id": "c", "text": "RDP resets epsilon to zero at the start of every epoch" },
+        { "id": "d", "text": "RDP replaces Gaussian noise with deterministic rounding" }
+      ],
+      "answer": ["a"],
+      "explanation": "RDP tracks Renyi divergence of order alpha across subsampled Gaussian steps and converts to a much tighter (epsilon, delta)-DP bound."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is Privacy Amplification by Subsampling?",
+      "options": [
+        { "id": "a", "text": "Including each record independently with probability q = L/N << 1 shrinks the per-step privacy loss roughly proportionally to q" },
+        { "id": "b", "text": "Duplicating minority-class rows to balance the dataset" },
+        { "id": "c", "text": "Downsampling image resolution from 224x224 to 32x32" },
+        { "id": "d", "text": "Running inference on 10% of test queries" }
+      ],
+      "answer": ["a"],
+      "explanation": "An adversary doesn't know which random subset was sampled at step t, amplifying privacy by roughly a factor of q = L/N."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why do DP-SGD practitioners use large virtual batch sizes (e.g., L = 1024 to 4096 via gradient accumulation)?",
+      "options": [
+        { "id": "a", "text": "It reduces the effective gradient noise std (sigma * C / L) linearly while keeping privacy cost manageable" },
+        { "id": "b", "text": "It allows BatchNorm to be re-enabled safely" },
+        { "id": "c", "text": "It reduces the total number of parameters in the model" },
+        { "id": "d", "text": "It eliminates the need for a validation set" }
+      ],
+      "answer": ["a"],
+      "explanation": "Larger batches average out the constant sigma * C noise over more samples, dramatically improving signal-to-noise ratio."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What problem does 'ghost clipping' solve in DP-SGD for large neural networks?",
+      "options": [
+        { "id": "a", "text": "It avoids materializing full per-sample gradient tensors in GPU VRAM by computing per-sample gradient norms from activations and backprop errors first" },
+        { "id": "b", "text": "It hides the model architecture from PyTorch" },
+        { "id": "c", "text": "It automatically sets delta = 0" },
+        { "id": "d", "text": "It removes outliers from the dataset before training" }
+      ],
+      "answer": ["a"],
+      "explanation": "Storing per-sample gradients for large models multiplies memory by batch size L; ghost clipping computes norms without storing L full parameter copies."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Running 50 hyperparameter tuning runs on private data and releasing only the best model incurs zero additional privacy loss beyond that single run's epsilon.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Selecting the winning configuration depends on the private dataset and leaks information unless accounted for via private selection or public proxy tuning."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why does public pre-training followed by DP-SGD fine-tuning dramatically outperform training from scratch with DP-SGD?",
+      "options": [
+        { "id": "a", "text": "Public pre-training learns rich representations at zero privacy cost, so DP-SGD only needs a few steps to adapt a small head or adapter" },
+        { "id": "b", "text": "Pre-trained models have zero parameters" },
+        { "id": "c", "text": "Public pre-training disables gradient clipping" },
+        { "id": "d", "text": "Fine-tuning uses Laplace noise instead of Gaussian noise" }
+      ],
+      "answer": ["a"],
+      "explanation": "Adapting already-useful features requires far fewer private steps and lower parameter dimensionality, avoiding the high-noise early optimization regime."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What happens if you set the clipping threshold C much smaller than the typical gradient norm (e.g., C = 0.01 when ||g|| ~ 5.0)?",
+      "options": [
+        { "id": "a", "text": "Almost every gradient is shrunk aggressively, introducing directional bias (when norms vary) and slowing convergence" },
+        { "id": "b", "text": "Privacy loss epsilon drops to 0" },
+        { "id": "c", "text": "Noise variance explodes to infinity" },
+        { "id": "d", "text": "Training finishes in 1 step" }
+      ],
+      "answer": ["a"],
+      "explanation": "Aggressive clipping turns SGD into normalized/sign-like steps and can bias the average gradient direction away from the true minimizer."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Standard DataLoader(shuffle=True) with fixed-size batches without replacement is mathematically identical to Poisson subsampling in RDP accounting.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Poisson subsampling includes each record independently with probability q (yielding variable batch sizes), whereas fixed-batch shuffling has negative correlation between inclusions."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In the clinical triage case study, which combination of changes raised DP accuracy from 58.4% to 86.7% at epsilon = 2.4?",
+      "options": [
+        { "id": "a", "text": "Initializing from a publicly pre-trained encoder, using LayerNorm, and DP fine-tuning with large virtual batch size L = 1024" },
+        { "id": "b", "text": "Increasing sigma from 1.3 to 10.0 and reducing L to 4" },
+        { "id": "c", "text": "Removing gradient clipping and switching to BatchNorm2d" },
+        { "id": "d", "text": "Training from scratch for 500 epochs with C = 100" }
+      ],
+      "answer": ["a"],
+      "explanation": "Public pre-training + LayerNorm + large virtual batch size L=1024 minimized noise-to-signal ratio within the epsilon <= 3.0 budget."
+    }
+  ]
+}

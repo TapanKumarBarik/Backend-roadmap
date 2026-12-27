@@ -1,0 +1,211 @@
+{
+  "title": "Correlation, Causation and Confounders",
+  "topic": "ml",
+  "difficulty": "beginner",
+  "module": "ml/14-privacy-and-causal-inference/04-correlation-causation-and-confounders/README.md",
+  "description": "Potential Outcomes framework, selection bias decomposition, Simpson's Paradox, confounders, colliders, mediators, and randomized controlled trials.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the Fundamental Problem of Causal Inference?",
+      "options": [
+        { "id": "a", "text": "For any individual i, we only observe one potential outcome (either Y_i(1) or Y_i(0)), never both simultaneously" },
+        { "id": "b", "text": "Linear regression cannot fit non-linear curves" },
+        { "id": "c", "text": "Datasets always contain missing timestamps" },
+        { "id": "d", "text": "Randomization increases selection bias" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because a unit cannot simultaneously receive and not receive treatment at the same moment, the counterfactual outcome is unobserved."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the decomposition E[Y|T=1] - E[Y|T=0] = ATT + Selection Bias, what is the exact formula for Selection Bias?",
+      "options": [
+        { "id": "a", "text": "E[Y(0)|T=1] - E[Y(0)|T=0]" },
+        { "id": "b", "text": "E[Y(1)|T=1] - E[Y(0)|T=1]" },
+        { "id": "c", "text": "E[Y(1)] + E[Y(0)]" },
+        { "id": "d", "text": "P(T=1) - P(T=0)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Selection bias is the difference in baseline untreated outcomes between the treated group and the control group."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How does a Randomized Controlled Trial (RCT) eliminate selection bias in expectation?",
+      "options": [
+        { "id": "a", "text": "Random assignment ensures (Y(1), Y(0)) is independent of treatment T (exchangeability), so E[Y(0)|T=1] = E[Y(0)|T=0]" },
+        { "id": "b", "text": "RCTs delete all covariates before analysis" },
+        { "id": "c", "text": "RCTs force every participant to have the exact same outcome Y" },
+        { "id": "d", "text": "RCTs condition on post-treatment colliders" }
+      ],
+      "answer": ["a"],
+      "explanation": "Exchangeability guarantees that treated and control groups have identical expected baseline potential outcomes."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In the causal structure T <- Z -> Y, what is Z?",
+      "options": [
+        { "id": "a", "text": "A Confounder (fork) that creates a non-causal association between T and Y unless controlled for" },
+        { "id": "b", "text": "A Collider that should never be conditioned on" },
+        { "id": "c", "text": "A Mediator on the causal path from T to Y" },
+        { "id": "d", "text": "An Instrumental Variable" }
+      ],
+      "answer": ["a"],
+      "explanation": "Z is a common cause of both treatment T and outcome Y, forming an open backdoor path."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In the causal structure T -> C <- Y where T and Y are independent causes of C, what happens if you condition on C (e.g., filter to C = 1)?",
+      "options": [
+        { "id": "a", "text": "It opens a non-causal path and induces a spurious correlation between T and Y (Berkson's / collider bias)" },
+        { "id": "b", "text": "It removes all confounding bias" },
+        { "id": "c", "text": "It makes T and Y even more independent" },
+        { "id": "d", "text": "It turns C into a confounder" }
+      ],
+      "answer": ["a"],
+      "explanation": "A collider path is blocked by default; conditioning on C (or its descendant) opens the path and creates fake association."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "When estimating the total causal effect of T on Y in a chain T -> M -> Y, you should always control for the mediator M.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Controlling for a mediator blocks the causal effect flowing from T through M to Y, biasing the total effect estimate."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is Simpson's Paradox?",
+      "options": [
+        { "id": "a", "text": "A relationship that holds consistently within every subgroup reverses direction when the subgroups are pooled together" },
+        { "id": "b", "text": "A neural network achieving 100% training accuracy and 0% test accuracy" },
+        { "id": "c", "text": "A Laplace mechanism outputting negative counts" },
+        { "id": "d", "text": "An RCT failing to converge after 10 epochs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Confounding variables with imbalanced subgroup sizes can cause pooled averages to invert the true subgroup-level causal relationship."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the kidney stone example, Treatment A beats Treatment B in both Small Stones (93.1% vs 87.0%) and Large Stones (73.0% vs 68.8%), yet B wins overall (82.6% vs 78.0%). Why?",
+      "options": [
+        { "id": "a", "text": "Stone size is a confounder: doctors assigned Treatment A mostly to severe large-stone cases and Treatment B mostly to mild small-stone cases" },
+        { "id": "b", "text": "Treatment B actually cured large stones better than A" },
+        { "id": "c", "text": "The sample size was 10 patients" },
+        { "id": "d", "text": "Stone size is a collider caused by recovery" }
+      ],
+      "answer": ["a"],
+      "explanation": "Severe cases were heavily routed to Treatment A, dragging down A's pooled average despite A's superiority in both strata."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In the e-commerce retargeting ad case study, why did observational logs show +10.3% lift while a randomized ghost-bid A/B test showed only +0.3%?",
+      "options": [
+        { "id": "a", "text": "Confounding by user intent: the ad bidder targeted high-intent users who had already added items to their cart and were going to buy anyway" },
+        { "id": "b", "text": "The A/B test used Laplace noise" },
+        { "id": "c", "text": "Retargeting ads caused users to delete their accounts" },
+        { "id": "d", "text": "The observational model forgot to use BatchNorm" }
+      ],
+      "answer": ["a"],
+      "explanation": "Purchase intent drove both ad exposure and conversion, inflating observational association."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "Throwing every available feature in a database into a regression model is a safe way to eliminate all causal bias.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Controlling for colliders or post-treatment mediators introduces bias rather than removing it."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which notation distinguishes an intervention (forcing treatment T=1 on everyone) from passive observation (filtering to T=1)?",
+      "options": [
+        { "id": "a", "text": "P(Y | do(T=1)) vs. P(Y | T=1)" },
+        { "id": "b", "text": "P(Y, T=1) vs. P(Y + T=1)" },
+        { "id": "c", "text": "P(T=1 | Y) vs. P(Y | T=1)" },
+        { "id": "d", "text": "P(Y) vs. E[Y]" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pearl's do-operator P(Y | do(T=1)) represents an external intervention, whereas P(Y | T=1) is observational conditioning."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does the Consistency assumption in the Potential Outcomes framework state?",
+      "options": [
+        { "id": "a", "text": "The observed outcome for unit i equals the potential outcome corresponding to the treatment actually received: Y_i = T_i Y_i(1) + (1 - T_i) Y_i(0)" },
+        { "id": "b", "text": "Every unit receives the same treatment" },
+        { "id": "c", "text": "The treatment effect is constant across all individuals" },
+        { "id": "d", "text": "The dataset has no duplicate rows" }
+      ],
+      "answer": ["a"],
+      "explanation": "Consistency links observed data Y_i to potential outcomes Y_i(t) under the assigned treatment T_i = t."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Suppose a hospital studies whether Smoking (T) protects against Severe COVID, using only hospitalized patients (C = 1). Both Smoking and Severe COVID independently increase hospitalization. What bias is this?",
+      "options": [
+        { "id": "a", "text": "Collider bias (Berkson's paradox)" },
+        { "id": "b", "text": "Mediator bias" },
+        { "id": "c", "text": "Instrument weakness" },
+        { "id": "d", "text": "Differential privacy noise" }
+      ],
+      "answer": ["a"],
+      "explanation": "Hospitalization is a common effect (collider) of both Smoking and COVID severity; conditioning on hospitalized patients induces a spurious negative correlation."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Using the stratified adjustment formula sum_z P(Y=1 | T=t, Z=z) * P(Z=z) on the kidney-stone table (51% small, 49% large), what is P(Y=1 | do(A))?",
+      "options": [
+        { "id": "a", "text": "0.51 * 0.931 + 0.49 * 0.730 = 83.3%" },
+        { "id": "b", "text": "78.0%" },
+        { "id": "c", "text": "93.1%" },
+        { "id": "d", "text": "50.0%" }
+      ],
+      "answer": ["a"],
+      "explanation": "Reweighting Treatment A's subgroup rates by the marginal stone-size distribution recovers 83.3%."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Observational causal inference is unnecessary in industry because every question can be answered with an A/B test.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Many interventions are unethical, illegal, or technically infeasible to randomize (e.g., long-term smoking, outages, pricing fairness)."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which of the following is an example of post-treatment (mediator) bias?",
+      "options": [
+        { "id": "a", "text": "Controlling for 'clicks_after_ad' when estimating the total effect of 'ad_shown' on 'purchase'" },
+        { "id": "b", "text": "Controlling for 'user_country' measured before the ad was shown" },
+        { "id": "c", "text": "Randomly assigning users to ad vs. no-ad" },
+        { "id": "d", "text": "Computing the sample mean of purchases in the control group" }
+      ],
+      "answer": ["a"],
+      "explanation": "clicks_after_ad lies on the causal pathway ad_shown -> clicks -> purchase; conditioning on it blocks the causal effect."
+    }
+  ]
+}

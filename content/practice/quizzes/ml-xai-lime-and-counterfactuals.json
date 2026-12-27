@@ -1,0 +1,211 @@
+{
+  "title": "LIME and Counterfactual Explanations",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/13-explainability-and-fairness/03-lime-and-counterfactual-explanations/README.md",
+  "description": "LIME local surrogate optimization, kernel width bias-variance trade-off, counterfactual recourse, MAD-normalized L1 distance, and actionability constraints.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How does LIME generate an explanation for a single prediction f(x*)?",
+      "options": [
+        { "id": "a", "text": "By sampling perturbations around x*, weighting them by proximity pi_x(z), and fitting a sparse local linear surrogate" },
+        { "id": "b", "text": "By enumerating all 2^d feature coalitions" },
+        { "id": "c", "text": "By computing global Permutation Feature Importance on the validation set" },
+        { "id": "d", "text": "By averaging ICE curves across the dataset" }
+      ],
+      "answer": ["a"],
+      "explanation": "LIME fits an interpretable local surrogate (e.g., weighted Ridge/Lasso) to perturbed samples weighted by an exponential proximity kernel."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What happens in LIME when the kernel width sigma is set too small?",
+      "options": [
+        { "id": "a", "text": "Only a tiny fraction of perturbations receive meaningful weight, increasing variance and explanation instability" },
+        { "id": "b", "text": "LIME becomes identical to a global linear regression" },
+        { "id": "c", "text": "All feature weights become exactly equal" },
+        { "id": "d", "text": "LIME satisfies the Shapley Efficiency axiom" }
+      ],
+      "answer": ["a"],
+      "explanation": "A very narrow kernel concentrates weight on few neighbors, making the fitted surrogate noisy across random seeds."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What happens in LIME when the kernel width sigma is set too large?",
+      "options": [
+        { "id": "a", "text": "The surrogate smooths over a wide region and loses local fidelity to nonlinear decision boundaries near x*" },
+        { "id": "b", "text": "The surrogate overfits a single point" },
+        { "id": "c", "text": "Perturbation sampling stops working" },
+        { "id": "d", "text": "All weights become infinite" }
+      ],
+      "answer": ["a"],
+      "explanation": "A wide kernel turns LIME into a near-global linear fit, which cannot capture local curvature around x*."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "LIME feature weights are mathematically guaranteed to sum to f(x*) - E[f(X)] just like Shapley values.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "LIME fits a weighted local linear regression and does not enforce the Shapley Efficiency axiom."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What question does a counterfactual explanation answer?",
+      "options": [
+        { "id": "a", "text": "What minimal, actionable change to the input x* would flip the model's prediction to y_target?" },
+        { "id": "b", "text": "What is the global ROC-AUC of the model?" },
+        { "id": "c", "text": "Which feature has the highest Gini importance across all trees?" },
+        { "id": "d", "text": "What is the expected value of f(X) over the training set?" }
+      ],
+      "answer": ["a"],
+      "explanation": "Counterfactuals search for the closest valid input x' such that f(x') = y_target."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why is MAD-normalized L1 distance preferred over raw Euclidean L2 distance in tabular counterfactual search?",
+      "options": [
+        { "id": "a", "text": "It is scale-invariant across features with different units and naturally encourages sparse changes" },
+        { "id": "b", "text": "It guarantees the counterfactual is always unique" },
+        { "id": "c", "text": "It removes the need to query f(x')" },
+        { "id": "d", "text": "It forces all features to change simultaneously" }
+      ],
+      "answer": ["a"],
+      "explanation": "Dividing by each feature's Median Absolute Deviation prevents large-scale columns (like dollar income) from dominating small-scale ratios, while L1 promotes sparsity."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which constraint ensures a counterfactual explanation provides valid algorithmic recourse?",
+      "options": [
+        { "id": "a", "text": "Actionability (locking immutable attributes like birth_country and enforcing realistic directional bounds)" },
+        { "id": "b", "text": "Maximizing the number of modified features" },
+        { "id": "c", "text": "Using training-set accuracy as the loss" },
+        { "id": "d", "text": "Setting kernel width sigma = 0" }
+      ],
+      "answer": ["a"],
+      "explanation": "Actionability prevents impossible recommendations such as changing immutable demographics or decreasing age."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Given income=40 (MAD=20) and debt=0.60 (MAD=0.15), if CF1 raises income to 45 and CF2 lowers debt to 0.5333, which has lower MAD-normalized L1 cost?",
+      "options": [
+        { "id": "a", "text": "CF1 (cost 0.25 vs 0.444)" },
+        { "id": "b", "text": "CF2 (cost 0.0667 vs 5.0)" },
+        { "id": "c", "text": "Both have identical cost 1.0" },
+        { "id": "d", "text": "Neither is measurable without L2" }
+      ],
+      "answer": ["a"],
+      "explanation": "|45 - 40| / 20 = 0.25, whereas |0.5333 - 0.60| / 0.15 = 0.444."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is an 'off-manifold' counterfactual failure?",
+      "options": [
+        { "id": "a", "text": "A counterfactual that flips f(x') by entering an impossible feature combination with zero real-world support" },
+        { "id": "b", "text": "A counterfactual that changes only one feature" },
+        { "id": "c", "text": "A counterfactual that achieves target probability 0.99" },
+        { "id": "d", "text": "A counterfactual computed with fixed random seed" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without plausibility/density constraints, counterfactuals can exploit blind spots of f(x) outside the true data manifold."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "Returning unrestricted, exact counterfactuals via a public API can create a model-extraction security risk.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Exact counterfactuals lie directly on the decision boundary, allowing repeated queries to reconstruct the proprietary boundary."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why do frameworks like DiCE generate multiple diverse counterfactuals for a single user?",
+      "options": [
+        { "id": "a", "text": "Because multiple distinct recourse paths (e.g., pay down debt vs increase income) can have similar cost, letting the user choose" },
+        { "id": "b", "text": "Because single counterfactuals are always invalid" },
+        { "id": "c", "text": "To average them into a SHAP value" },
+        { "id": "d", "text": "To bypass immutability constraints" }
+      ],
+      "answer": ["a"],
+      "explanation": "Diversity across the Rashomon set gives users practical alternatives suited to their real-world situation."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which diagnostic should always be logged alongside a LIME explanation in production?",
+      "options": [
+        { "id": "a", "text": "Local surrogate fidelity (e.g., weighted R^2 between g and f)" },
+        { "id": "b", "text": "Training set size" },
+        { "id": "c", "text": "Number of CPU cores" },
+        { "id": "d", "text": "Confusion matrix of the test set" }
+      ],
+      "answer": ["a"],
+      "explanation": "Local R^2 warns engineers when the linear surrogate fails to approximate a highly curved boundary around x*."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In LIME's objective argmin_g L(f, g, pi_x) + Omega(g), what is the role of Omega(g)?",
+      "options": [
+        { "id": "a", "text": "Penalizing surrogate complexity (e.g., number of non-zero features) to keep the explanation concise" },
+        { "id": "b", "text": "Maximizing the number of perturbations" },
+        { "id": "c", "text": "Computing the exact Shapley kernel" },
+        { "id": "d", "text": "Locking immutable features" }
+      ],
+      "answer": ["a"],
+      "explanation": "Omega(g) enforces sparsity/simplicity so the local explanation remains human-interpretable."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "In LIME for tabular data, quartile discretization can cause instability if x* sits right next to a quartile boundary.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Tiny perturbations across a hard bin edge flip the discretized indicator, altering the local linear fit."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which method is best suited when an engineer wants exact, deterministic local attributions for a production XGBoost model?",
+      "options": [
+        { "id": "a", "text": "TreeSHAP rather than random-sampling LIME" },
+        { "id": "b", "text": "Unconstrained counterfactuals" },
+        { "id": "c", "text": "LIME with N = 50 perturbations" },
+        { "id": "d", "text": "Global PDP" }
+      ],
+      "answer": ["a"],
+      "explanation": "TreeSHAP is deterministic, exact in log-odds space, and sub-millisecond on tree ensembles."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What does sparsity (||x' - x||_0) enforce in counterfactual explanations?",
+      "options": [
+        { "id": "a", "text": "Changing as few features as possible (e.g., 1 or 2) to reach y_target" },
+        { "id": "b", "text": "Setting all features to zero" },
+        { "id": "c", "text": "Removing correlated features from training" },
+        { "id": "d", "text": "Using a sparse neural network" }
+      ],
+      "answer": ["a"],
+      "explanation": "Users cannot realistically act on a plan requiring simultaneous changes to 25 features; sparsity keeps recourse focused."
+    }
+  ]
+}

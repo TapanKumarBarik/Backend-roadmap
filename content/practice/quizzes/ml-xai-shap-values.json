@@ -1,0 +1,213 @@
+{
+  "title": "SHAP Values",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/13-explainability-and-fairness/02-shap-values/README.md",
+  "description": "Cooperative game theory, Shapley axioms (Efficiency, Symmetry, Dummy, Additivity), KernelSHAP, TreeSHAP, and interventional vs observational expectations.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which Shapley axiom guarantees that phi_0 + sum_{j=1}^d phi_j(x) = f(x) for every explained instance x?",
+      "options": [
+        { "id": "a", "text": "Efficiency" },
+        { "id": "b", "text": "Symmetry" },
+        { "id": "c", "text": "Dummy" },
+        { "id": "d", "text": "Monotonicity" }
+      ],
+      "answer": ["a"],
+      "explanation": "The Efficiency axiom requires that feature attributions sum exactly to the difference between f(x) and the baseline expectation phi_0."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does the Dummy axiom state?",
+      "options": [
+        { "id": "a", "text": "If a feature adds zero marginal value to every coalition S, its Shapley value must be 0" },
+        { "id": "b", "text": "All categorical features must be one-hot encoded" },
+        { "id": "c", "text": "Two identical features receive different attributions" },
+        { "id": "d", "text": "The baseline phi_0 must equal 0" }
+      ],
+      "answer": ["a"],
+      "explanation": "A player (feature) that never changes v(S U {j}) - v(S) receives zero attribution under the Dummy axiom."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why is the Additivity axiom crucial for TreeSHAP on gradient-boosted decision trees?",
+      "options": [
+        { "id": "a", "text": "Because f = sum_t f_t allows computing exact SHAP values per tree and summing them across all T trees" },
+        { "id": "b", "text": "Because it eliminates the need for leaf nodes" },
+        { "id": "c", "text": "Because it forces all trees to have depth 1" },
+        { "id": "d", "text": "Because it converts MSE into accuracy" }
+      ],
+      "answer": ["a"],
+      "explanation": "Additivity guarantees phi_j(f_1 + f_2) = phi_j(f_1) + phi_j(f_2), so ensemble attributions equal the sum of per-tree attributions."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the time complexity of exact Shapley enumeration over d features?",
+      "options": [
+        { "id": "a", "text": "O(2^d)" },
+        { "id": "b", "text": "O(d log d)" },
+        { "id": "c", "text": "O(d^2)" },
+        { "id": "d", "text": "O(1)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Exact Shapley requires evaluating all 2^d subsets of features, which scales exponentially with d."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is the polynomial time complexity of path-dependent TreeSHAP for T trees with L leaves and maximum depth D?",
+      "options": [
+        { "id": "a", "text": "O(T * L * D^2)" },
+        { "id": "b", "text": "O(T * 2^d)" },
+        { "id": "c", "text": "O(n^3)" },
+        { "id": "d", "text": "O(T * L * 2^D)" }
+      ],
+      "answer": ["a"],
+      "explanation": "TreeSHAP tracks coalition sizes along tree paths in O(T * L * D^2) time, avoiding exponential 2^d enumeration."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In the d=2 Shapley formula, what weight is assigned to the empty coalition S = {} and the singleton coalition S = {k}?",
+      "options": [
+        { "id": "a", "text": "0.5 and 0.5" },
+        { "id": "b", "text": "0.25 and 0.75" },
+        { "id": "c", "text": "1.0 and 0.0" },
+        { "id": "d", "text": "0.33 and 0.67" }
+      ],
+      "answer": ["a"],
+      "explanation": "For d=2, |S|!(d-|S|-1)!/d! gives 0!1!/2! = 0.5 for |S|=0 and 1!0!/2! = 0.5 for |S|=1."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How does KernelSHAP approximate Shapley values for an arbitrary black-box model?",
+      "options": [
+        { "id": "a", "text": "By solving a weighted linear regression over sampled binary coalition masks using the Shapley kernel" },
+        { "id": "b", "text": "By inspecting decision tree split thresholds" },
+        { "id": "c", "text": "By training a deep neural network on gradients" },
+        { "id": "d", "text": "By sorting each feature column once at the root" }
+      ],
+      "answer": ["a"],
+      "explanation": "KernelSHAP samples coalition masks z' in {0,1}^d and fits a weighted linear surrogate whose coefficients approximate phi_j."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Suppose a model never reads `protected_group` A, but splits on a correlated proxy `zip_code` Z. What does interventional SHAP assign to A?",
+      "options": [
+        { "id": "a", "text": "0, because breaking correlations shows f does not depend on A" },
+        { "id": "b", "text": "A large positive attribution equal to Z's attribution" },
+        { "id": "c", "text": "Undefined / NaN" },
+        { "id": "d", "text": "1.0 minus the baseline" }
+      ],
+      "answer": ["a"],
+      "explanation": "Interventional SHAP replaces absent features independently from the background, so unused features always receive phi = 0."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "Observational (conditional) SHAP can assign non-zero attribution to a feature that the model never explicitly uses if that feature is correlated with used features.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Conditioning on an unused feature changes the conditional expectation of correlated features that the model does use."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why does TreeSHAP for binary classification typically compute attributions in log-odds (raw margin) space rather than probability space?",
+      "options": [
+        { "id": "a", "text": "Because tree ensemble outputs are additive in log-odds space, preserving exact Shapley Additivity" },
+        { "id": "b", "text": "Because probabilities cannot be negative" },
+        { "id": "c", "text": "Because log-odds are always between 0 and 1" },
+        { "id": "d", "text": "Because probabilities require O(2^d) time" }
+      ],
+      "answer": ["a"],
+      "explanation": "Logistic transformation is nonlinear; additivity across trees holds in log-odds space before applying the sigmoid."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "The global SHAP importance metric mean(|phi_j|) tells you whether higher values of feature j increase or decrease the model's prediction.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Taking the absolute value discards sign; you must inspect signed beeswarm or dependence plots for directionality."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In KernelSHAP's kernel weight pi_x(z') = (d - 1) / (C(d, |z'|) * |z'| * (d - |z'|)), which coalition sizes receive the highest weight?",
+      "options": [
+        { "id": "a", "text": "Small (|z'| = 1) and large (|z'| = d - 1) coalitions" },
+        { "id": "b", "text": "Mid-sized coalitions (|z'| = d / 2)" },
+        { "id": "c", "text": "Only the empty coalition |z'| = 0" },
+        { "id": "d", "text": "All coalitions receive equal weight" }
+      ],
+      "answer": ["a"],
+      "explanation": "The denominator C(d, |z'|) is largest in the middle, so 1/C(d, |z'|) peaks at |z'| = 1 and |z'| = d - 1."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does the Symmetry axiom of Shapley values require?",
+      "options": [
+        { "id": "a", "text": "Two features that make identical marginal contributions to every coalition receive identical attributions" },
+        { "id": "b", "text": "All features must have zero mean" },
+        { "id": "c", "text": "Positive and negative attributions must cancel to zero" },
+        { "id": "d", "text": "The model must be symmetric around x = 0" }
+      ],
+      "answer": ["a"],
+      "explanation": "Symmetry ensures equal treatment of interchangeable players with identical marginal contributions."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why is using a single zero vector as the SHAP background dataset risky in production?",
+      "options": [
+        { "id": "a", "text": "It shifts phi_0 to f(0) instead of E[f(X)], which can be an unrealistic out-of-distribution baseline" },
+        { "id": "b", "text": "It makes TreeSHAP run in O(2^d) time" },
+        { "id": "c", "text": "It violates the Additivity axiom" },
+        { "id": "d", "text": "It turns classification into regression" }
+      ],
+      "answer": ["a"],
+      "explanation": "Attributions are always measured relative to the background; an unrealistic baseline distorts every feature's contribution."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "If phi_0 = 0.25 and a model predicts f(x*) = 0.80 with d = 3 features where phi_1 = +0.40 and phi_2 = +0.20, what must phi_3 equal?",
+      "options": [
+        { "id": "a", "text": "-0.05" },
+        { "id": "b", "text": "+0.05" },
+        { "id": "c", "text": "+0.15" },
+        { "id": "d", "text": "0.00" }
+      ],
+      "answer": ["a"],
+      "explanation": "By Efficiency, 0.25 + 0.40 + 0.20 + phi_3 = 0.80, so phi_3 = 0.80 - 0.85 = -0.05."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which SHAP visualization best reveals a nonlinear interaction between feature j and feature k across all validation samples?",
+      "options": [
+        { "id": "a", "text": "SHAP dependence plot colored by feature k" },
+        { "id": "b", "text": "Single-instance waterfall plot" },
+        { "id": "c", "text": "Global bar chart of mean(|phi_j|)" },
+        { "id": "d", "text": "Training loss curve" }
+      ],
+      "answer": ["a"],
+      "explanation": "A SHAP dependence plot scatters x_j vs phi_j and colors points by interaction partner x_k, exposing vertical dispersion from interactions."
+    }
+  ]
+}

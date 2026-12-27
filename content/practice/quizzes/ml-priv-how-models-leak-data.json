@@ -1,0 +1,211 @@
+{
+  "title": "How Models Leak Data",
+  "topic": "ml",
+  "difficulty": "beginner",
+  "module": "ml/14-privacy-and-causal-inference/00-how-models-leak-data/README.md",
+  "description": "Memorization vs. generalization, canary exposure, Membership Inference Attacks (MIA), training data extraction, and why naive anonymization fails.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the primary signal exploited by a basic loss-threshold Membership Inference Attack (MIA)?",
+      "options": [
+        { "id": "a", "text": "Models typically assign lower loss and higher confidence to training members than to unseen non-members" },
+        { "id": "b", "text": "Training records always have larger L2 feature norms than test records" },
+        { "id": "c", "text": "Test records are always misclassified with 100% probability" },
+        { "id": "d", "text": "Model weights store plaintext user IDs in JSON headers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because optimization minimizes loss on S_train, training members tend to have lower loss than unseen points from the same distribution."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "A canary string is drawn uniformly from a space of size 2^16. After training, the model ranks the true canary at position 4 among all candidates. What is its exposure in bits?",
+      "options": [
+        { "id": "a", "text": "4 bits" },
+        { "id": "b", "text": "12 bits" },
+        { "id": "c", "text": "14 bits" },
+        { "id": "d", "text": "16 bits" }
+      ],
+      "answer": ["c"],
+      "explanation": "Exposure = log2(|R|) - log2(rank) = 16 - log2(4) = 16 - 2 = 14 bits."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why is overall MIA accuracy (e.g., 51%) an inadequate metric for auditing model privacy?",
+      "options": [
+        { "id": "a", "text": "Accuracy cannot be computed on binary classification tasks" },
+        { "id": "b", "text": "It averages over all records and hides catastrophic, high-certainty leakage on a small subset of outliers at very low FPR" },
+        { "id": "c", "text": "MIA accuracy is always equal to 100% for linear models" },
+        { "id": "d", "text": "Low FPR is irrelevant when an attacker queries an API" }
+      ],
+      "answer": ["b"],
+      "explanation": "A model that leaks 1% of its training set with near-zero false positives only shifts overall accuracy by ~0.5%, so auditors must check TPR at low FPR (e.g., 0.1% or 1%)."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How does Likelihood Ratio Attack (LiRA) improve upon a simple global loss threshold?",
+      "options": [
+        { "id": "a", "text": "It trains shadow models with and without the target record z to calibrate per-example IN vs OUT loss distributions" },
+        { "id": "b", "text": "It deletes the training set before running inference" },
+        { "id": "c", "text": "It only inspects the model's activation function name" },
+        { "id": "d", "text": "It replaces all floating-point weights with integers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Global loss thresholds confuse 'easy' unseen examples with training members; LiRA normalizes against per-example difficulty using IN/OUT shadow models."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does k-eidetic memorization refer to in generative language models?",
+      "options": [
+        { "id": "a", "text": "Memorization of sequences that appear at most k times in the training corpus" },
+        { "id": "b", "text": "Encrypting model weights with k-bit AES keys" },
+        { "id": "c", "text": "Pruning a decision tree to depth k" },
+        { "id": "d", "text": "Splitting data into k cross-validation folds" }
+      ],
+      "answer": ["a"],
+      "explanation": "A string is k-eidetic memorized if it can be extracted from the model and appears in at most k training documents; risk rises sharply with repetition count."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "Removing direct identifiers such as names, emails, and SSNs from a tabular dataset is sufficient to prevent re-identification of individuals.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Quasi-identifiers (e.g., ZIP code, birth date, gender, or movie rating timestamps) uniquely identify most individuals and enable linkage attacks."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "According to Latanya Sweeney's classic study, what percentage of the U.S. population is uniquely identifiable from just {5-digit ZIP code, gender, date of birth}?",
+      "options": [
+        { "id": "a", "text": "About 12%" },
+        { "id": "b", "text": "About 45%" },
+        { "id": "c", "text": "About 87%" },
+        { "id": "d", "text": "Less than 1%" }
+      ],
+      "answer": ["c"],
+      "explanation": "Roughly 87% of the U.S. population is uniquely identified by that 3-attribute quasi-identifier tuple."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is a homogeneity attack against a k-anonymous dataset?",
+      "options": [
+        { "id": "a", "text": "All k records in an equivalence class share the exact same sensitive attribute value, revealing it with certainty" },
+        { "id": "b", "text": "Two datasets have identical column names" },
+        { "id": "c", "text": "An attacker trains a model with homogeneous learning rates" },
+        { "id": "d", "text": "A model predicts the same class for all inputs" }
+      ],
+      "answer": ["a"],
+      "explanation": "k-anonymity only guarantees indistinguishability on quasi-identifiers; if all k rows in a group have the same sensitive label, the label leaks."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How does Model Inversion differ from Membership Inference?",
+      "options": [
+        { "id": "a", "text": "Model Inversion reconstructs representative input features (e.g., a class prototype or face) from model outputs, whereas MIA tests whether a specific record was in S_train" },
+        { "id": "b", "text": "Model Inversion only works on unsupervised k-means clustering" },
+        { "id": "c", "text": "Membership Inference outputs the full training dataset in plaintext" },
+        { "id": "d", "text": "They are identical terms for the same attack" }
+      ],
+      "answer": ["a"],
+      "explanation": "Model Inversion optimizes or inverts inputs to maximize a target class score, recovering input features rather than membership bits."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "Deduplicating exact and near-duplicate documents in a pre-training corpus significantly reduces verbatim training data extraction.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Memorization scales strongly with repetition count; deduplication prevents the same rare sequence from receiving repeated gradient updates."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the Netflix Prize re-identification case study, how did Narayanan and Shmatikov de-anonymize subscribers?",
+      "options": [
+        { "id": "a", "text": "By linking sparse movie ratings and approximate dates to public IMDb user reviews" },
+        { "id": "b", "text": "By brute-forcing SHA-256 hashes of credit card numbers" },
+        { "id": "c", "text": "By exploiting a SQL injection vulnerability on Netflix's website" },
+        { "id": "d", "text": "By running DP-SGD on the rating matrix" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sparse high-dimensional behavioral records (which movies were rated and when) uniquely fingerprinted users across IMDb and Netflix."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which metric best captures the maximum separation between True Positive Rate and False Positive Rate across all thresholds in a Membership Inference Attack?",
+      "options": [
+        { "id": "a", "text": "MIA Advantage: max_tau (TPR(tau) - FPR(tau))" },
+        { "id": "b", "text": "Mean Squared Error (MSE)" },
+        { "id": "c", "text": "Perplexity" },
+        { "id": "d", "text": "L2 weight norm" }
+      ],
+      "answer": ["a"],
+      "explanation": "Yeom et al. define membership advantage as max_tau (TPR(tau) - FPR(tau)), equivalent to the Kolmogorov-Smirnov statistic between member and non-member scores."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "A model with a 0% gap between overall training accuracy and test accuracy is guaranteed to have zero membership inference leakage.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Even with zero average accuracy gap, confidence calibration differences or memorization of rare outliers can yield high TPR at low FPR."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why does k-anonymity struggle on high-dimensional behavioral datasets (e.g., 50+ features)?",
+      "options": [
+        { "id": "a", "text": "Almost every record is sparse and unique, so generalizing features enough to form groups of size k destroys utility" },
+        { "id": "b", "text": "k-anonymity cannot be applied to integer columns" },
+        { "id": "c", "text": "High-dimensional datasets have zero quasi-identifiers" },
+        { "id": "d", "text": "k-anonymity increases the number of rows exponentially" }
+      ],
+      "answer": ["a"],
+      "explanation": "The curse of dimensionality makes records isolated in feature space, forcing extreme suppression/coarsening to achieve k >= 2."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In the enterprise LLM fine-tuning case study, what caused customer emails and partial card numbers to leak in completions?",
+      "options": [
+        { "id": "a", "text": "Automated billing-retry tickets created 40-150 near-duplicate copies of the same customer metadata" },
+        { "id": "b", "text": "The tokenizer converted all digits into random letters" },
+        { "id": "c", "text": "The model was trained with too small a learning rate" },
+        { "id": "d", "text": "The model used GroupNorm instead of BatchNorm" }
+      ],
+      "answer": ["a"],
+      "explanation": "Repeated automated templates inflated k, driving k-eidetic memorization of sensitive customer fields."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which pre-training engineering control directly measures whether a model memorizes rare synthetic secrets before production release?",
+      "options": [
+        { "id": "a", "text": "Injecting random canary strings into staging training data and measuring their exposure" },
+        { "id": "b", "text": "Increasing the number of epochs until training loss reaches zero" },
+        { "id": "c", "text": "Replacing softmax with ReLU at the output layer" },
+        { "id": "d", "text": "Disabling validation splits" }
+      ],
+      "answer": ["a"],
+      "explanation": "Canary injection and exposure measurement quantify memorization risk before any real user-facing weights are deployed."
+    }
+  ]
+}

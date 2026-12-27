@@ -1,0 +1,211 @@
+{
+  "title": "Stochastic Optimisation: SGD, Momentum and Adaptive Methods",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/12-optimisation-for-ml/06-stochastic-optimisation-sgd-momentum-and-adaptive-methods/README.md",
+  "description": "Mini-batch variance, noise balls, Polyak momentum, AdaGrad, RMSProp, Adam bias correction, and decoupled AdamW.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How does mini-batch size B affect the variance of the stochastic gradient estimator g_t?",
+      "options": [
+        { "id": "a", "text": "Variance scales linearly with B" },
+        { "id": "b", "text": "Variance scales as sigma^2 / B (halving variance when B doubles)" },
+        { "id": "c", "text": "Variance is independent of B" },
+        { "id": "d", "text": "Variance scales as 1 / B^2" }
+      ],
+      "answer": ["b"],
+      "explanation": "Averaging B independent sample gradients reduces variance by a factor of 1/B while keeping E[g_t] = grad f(w_t) unbiased."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why does constant-step-size SGD not converge to the exact minimum w* on a strongly convex objective when sigma^2 > 0?",
+      "options": [
+        { "id": "a", "text": "Because SGD is biased" },
+        { "id": "b", "text": "Because mini-batch noise keeps the iterate bouncing in an O(eta * sigma^2 / (mu * B)) noise ball around w*" },
+        { "id": "c", "text": "Because strong convexity fails for mini-batches" },
+        { "id": "d", "text": "Because gradients become zero everywhere" }
+      ],
+      "answer": ["b"],
+      "explanation": "Even at w*, individual batch gradients are non-zero, so a fixed step size sustains an irreducible variance floor."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In Polyak Heavy-Ball momentum m_t = beta * m_{t-1} + g_t with beta = 0.9, what is the steady-state amplification along a constant gradient g?",
+      "options": [
+        { "id": "a", "text": "0.9x" },
+        { "id": "b", "text": "2x" },
+        { "id": "c", "text": "10x (1 / (1 - beta))" },
+        { "id": "d", "text": "100x" }
+      ],
+      "answer": ["c"],
+      "explanation": "The geometric series sum_{k=0}^inf beta^k = 1 / (1 - 0.9) = 10 amplifies persistent directions while cancelling oscillations."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why did AdaGrad often stall prematurely when training deep neural networks?",
+      "options": [
+        { "id": "a", "text": "It uses momentum" },
+        { "id": "b", "text": "Its denominator accumulates all past squared gradients monotonically without decay, driving the effective learning rate toward zero" },
+        { "id": "c", "text": "It requires computing the full Hessian" },
+        { "id": "d", "text": "It only works for batch size 1" }
+      ],
+      "answer": ["b"],
+      "explanation": "Summing g_t^2 from step 1 to T grows unboundedly in long non-convex runs, starving later updates."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How does RMSProp fix AdaGrad's premature learning-rate decay?",
+      "options": [
+        { "id": "a", "text": "It replaces the cumulative sum with an exponential moving average v_t = beta2 * v_{t-1} + (1 - beta2) * g_t^2" },
+        { "id": "b", "text": "It drops the denominator completely" },
+        { "id": "c", "text": "It sets beta1 = 1" },
+        { "id": "d", "text": "It uses second derivatives" }
+      ],
+      "answer": ["a"],
+      "explanation": "An EMA forgets stale historical gradients so the effective step size adapts to recent curvature."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why does Adam apply bias correction m_hat = m_t / (1 - beta1^t) and v_hat = v_t / (1 - beta2^t)?",
+      "options": [
+        { "id": "a", "text": "To make the loss convex" },
+        { "id": "b", "text": "Because m_0 and v_0 start at 0, causing severe downward bias in early steps (especially for beta2 = 0.999)" },
+        { "id": "c", "text": "To enforce weight decay" },
+        { "id": "d", "text": "To eliminate mini-batch variance" }
+      ],
+      "answer": ["b"],
+      "explanation": "Without dividing by (1 - beta^t), v_1 = 0.001*g_1^2 under-estimates E[g^2] by 1000x at step 1."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the key difference between Adam with L2 regularisation and AdamW?",
+      "options": [
+        { "id": "a", "text": "AdamW omits momentum" },
+        { "id": "b", "text": "AdamW decouples weight decay (-eta * lambda * w_t) from the adaptive gradient step instead of adding lambda * w_t into g_t" },
+        { "id": "c", "text": "AdamW uses O(d^2) memory" },
+        { "id": "d", "text": "AdamW does not use bias correction" }
+      ],
+      "answer": ["b"],
+      "explanation": "Coupled L2 inside g_t gets divided by sqrt(v_hat), weakening decay on large-gradient weights; AdamW applies uniform decay directly."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "AdamW requires storing two extra state vectors (m_t and v_t) per parameter, tripling optimiser+parameter memory compared to stateless SGD.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Storing w_t, m_t, and v_t in FP32 takes 12 bytes per parameter (vs 4 bytes for stateless SGD)."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "At t = 1 with beta1 = 0.9, beta2 = 0.999, m_0 = 0, v_0 = 0, and g_1 = 2.0, what are the bias-corrected (m_hat_1, v_hat_1)?",
+      "options": [
+        { "id": "a", "text": "(0.2, 0.004)" },
+        { "id": "b", "text": "(2.0, 4.0)" },
+        { "id": "c", "text": "(1.0, 1.0)" },
+        { "id": "d", "text": "(0.2, 4.0)" }
+      ],
+      "answer": ["b"],
+      "explanation": "m_hat_1 = (0.1*2.0)/(1-0.9) = 2.0 and v_hat_1 = (0.001*4.0)/(1-0.999) = 4.0."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "When scaling SGD batch size up by a factor k (e.g., 256 -> 2048, k = 8), what is the standard Linear Scaling Rule for the learning rate?",
+      "options": [
+        { "id": "a", "text": "Divide eta by k" },
+        { "id": "b", "text": "Multiply eta by k (paired with linear warmup)" },
+        { "id": "c", "text": "Keep eta fixed" },
+        { "id": "d", "text": "Set eta = 1.0" }
+      ],
+      "answer": ["b"],
+      "explanation": "Larger batches take k times fewer steps per epoch with k times lower variance, so scaling eta by k preserves epoch-level progress."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why is linear learning-rate warmup commonly used at the start of Transformer training with AdamW?",
+      "options": [
+        { "id": "a", "text": "To reduce GPU memory" },
+        { "id": "b", "text": "To prevent early divergence while initial gradient second-moment estimates v_t stabilise across layers" },
+        { "id": "c", "text": "To make the loss convex" },
+        { "id": "d", "text": "To disable weight decay" }
+      ],
+      "answer": ["b"],
+      "explanation": "Warmup keeps early steps small until v_t accurately reflects gradient variance across attention and normalisation layers."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "In Adam, if all gradients on a coordinate are scaled by 10x, the update step size scales by 10x as well.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Scaling g by 10 scales both m_hat and sqrt(v_hat) by 10, so the ratio m_hat / sqrt(v_hat) is approximately scale-invariant."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which optimiser is generally preferred for training sparse embedding tables or Transformer language models?",
+      "options": [
+        { "id": "a", "text": "Stateless SGD" },
+        { "id": "b", "text": "AdamW" },
+        { "id": "c", "text": "Exact Newton" },
+        { "id": "d", "text": "Subgradient descent without momentum" }
+      ],
+      "answer": ["b"],
+      "explanation": "AdamW's per-coordinate normalisation handles vastly different gradient scales across embeddings, attention, and MLP layers."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What role does epsilon (e.g., 1e-8) play in Adam's denominator sqrt(v_hat) + epsilon?",
+      "options": [
+        { "id": "a", "text": "It enforces L1 sparsity" },
+        { "id": "b", "text": "It prevents division by zero and caps the maximum amplification when v_hat is tiny" },
+        { "id": "c", "text": "It controls momentum decay" },
+        { "id": "d", "text": "It sets the batch size" }
+      ],
+      "answer": ["b"],
+      "explanation": "epsilon ensures numerical stability when a coordinate's historical squared gradient is near zero."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Using a cosine learning-rate decay schedule to near-zero at the end of training helps collapse SGD's stationary noise ball.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Shrinking eta_t -> 0 reduces the variance floor eta_t * sigma^2 / (mu * B) toward zero."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why does SGD with Momentum sometimes generalise slightly better than Adam on standard image-classification benchmarks (e.g., ResNets on ImageNet)?",
+      "options": [
+        { "id": "a", "text": "Adam cannot minimise training loss" },
+        { "id": "b", "text": "SGD + Momentum's isotropic step sizes and gradient noise favour flatter minima and implicit norm regularisation" },
+        { "id": "c", "text": "SGD uses second-order Hessians" },
+        { "id": "d", "text": "Adam is non-deterministic" }
+      ],
+      "answer": ["b"],
+      "explanation": "Adaptive per-coordinate scaling can converge to sharper directions that generalise slightly worse on well-conditioned CNNs."
+    }
+  ]
+}

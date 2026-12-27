@@ -1,0 +1,211 @@
+{
+  "title": "Estimating Effects from Observational Data",
+  "topic": "ml",
+  "difficulty": "advanced",
+  "module": "ml/14-privacy-and-causal-inference/06-estimating-effects-from-observational-data/README.md",
+  "description": "Ignorability, Positivity, Propensity Score Matching, IPTW, Doubly Robust (AIPW), Difference-in-Differences (DiD), and Instrumental Variables (IV/2SLS).",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What are the three core assumptions required for observational ATE identification via backdoor adjustment?",
+      "options": [
+        { "id": "a", "text": "SUTVA (Consistency & No Interference), Conditional Ignorability/Unconfoundedness, and Positivity/Overlap" },
+        { "id": "b", "text": "Normality of residuals, zero correlation among features, and BatchNorm" },
+        { "id": "c", "text": "Parallel trends, weak instruments, and L1 clipping" },
+        { "id": "d", "text": "Local DP, Secure Aggregation, and Poisson subsampling" }
+      ],
+      "answer": ["a"],
+      "explanation": "SUTVA links observed outcomes to potential outcomes, ignorability rules out unmeasured confounders, and positivity ensures 0 < P(T=1|X) < 1."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does the Rosenbaum-Rubin Propensity Score Theorem guarantee?",
+      "options": [
+        { "id": "a", "text": "If (Y(1), Y(0)) is independent of T given X, then it is also independent of T given the scalar propensity score e(X) = P(T=1 | X)" },
+        { "id": "b", "text": "Propensity scores are always equal to 0.5" },
+        { "id": "c", "text": "Logistic regression always has zero bias on non-linear outcomes" },
+        { "id": "d", "text": "Propensity scores eliminate unmeasured confounders" }
+      ],
+      "answer": ["a"],
+      "explanation": "The scalar propensity score e(X) is a balancing score that compresses high-dimensional observed covariates X."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In Inverse Probability of Treatment Weighting (IPTW), what weight is assigned to a treated unit (T=1) and a control unit (T=0) in the Horvitz-Thompson estimator?",
+      "options": [
+        { "id": "a", "text": "1 / e(X) for treated units; 1 / (1 - e(X)) for control units" },
+        { "id": "b", "text": "e(X) for treated units; 1 - e(X) for control units" },
+        { "id": "c", "text": "1 / N for both groups" },
+        { "id": "d", "text": "e(X) * (1 - e(X)) for both groups" }
+      ],
+      "answer": ["a"],
+      "explanation": "IPTW upweights underrepresented units in each treatment arm by the inverse probability of receiving their observed treatment."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What happens to IPTW when the Positivity (Overlap) assumption is nearly violated (e.g., e_hat(x) = 0.001 for a control unit)?",
+      "options": [
+        { "id": "a", "text": "The unit's weight explodes to 1000+, causing a few observations to dominate the ATE estimate and inflating variance" },
+        { "id": "b", "text": "IPTW automatically becomes Doubly Robust" },
+        { "id": "c", "text": "Variance drops to zero" },
+        { "id": "d", "text": "The propensity score becomes negative" }
+      ],
+      "answer": ["a"],
+      "explanation": "Near-zero denominators create extreme inverse weights, destabilizing finite-sample estimates."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why is the Augmented IPTW (AIPW) estimator called 'Doubly Robust'?",
+      "options": [
+        { "id": "a", "text": "It is consistent if EITHER the propensity score model e_hat(x) OR the outcome regression model mu_hat(x) is correctly specified" },
+        { "id": "b", "text": "It requires running two separate randomized A/B tests" },
+        { "id": "c", "text": "It is immune to unmeasured confounders" },
+        { "id": "d", "text": "It uses twice as many trees as Random Forests" }
+      ],
+      "answer": ["a"],
+      "explanation": "The product of the propensity error and outcome error vanishes in expectation if at least one of the two nuisance models is accurate."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "Doubly Robust (AIPW) estimation can eliminate bias from unmeasured confounders even when ignorability is violated.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "AIPW still relies on conditional ignorability given observed X; it protects against misspecification of e(X) or mu(X), not missing confounders."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In Difference-in-Differences (DiD), what is the key identifying assumption?",
+      "options": [
+        { "id": "a", "text": "Parallel Trends: in the absence of treatment, treated and control groups would have followed parallel outcome trajectories over time" },
+        { "id": "b", "text": "Treated and control groups must have identical baseline outcome levels before treatment" },
+        { "id": "c", "text": "Treatment must be assigned by a coin flip" },
+        { "id": "d", "text": "Outcome variance must be zero" }
+      ],
+      "answer": ["a"],
+      "explanation": "DiD differences out fixed baseline level differences; it requires equal counterfactual trends, not equal baseline levels."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the retail free-shipping DiD example, pre-period spend was $110 (Canada) vs $125 (US), and post-period spend was $124 (Canada) vs $131 (US). What is the DiD estimate?",
+      "options": [
+        { "id": "a", "text": "+$8" },
+        { "id": "b", "text": "+$14" },
+        { "id": "c", "text": "-$7" },
+        { "id": "d", "text": "+$6" }
+      ],
+      "answer": ["a"],
+      "explanation": "(124 - 110) - (131 - 125) = 14 - 6 = +$8."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What are the three core assumptions for a valid Instrumental Variable (IV) Z?",
+      "options": [
+        { "id": "a", "text": "Relevance (Z affects T), Exclusion Restriction (Z affects Y only through T), and Monotonicity (no defiers)" },
+        { "id": "b", "text": "Positivity, Parallel Trends, and L2 clipping" },
+        { "id": "c", "text": "Z directly causes Y, Z is uncorrelated with T, and Z is measured after Y" },
+        { "id": "d", "text": "Z is a collider between T and Y" }
+      ],
+      "answer": ["a"],
+      "explanation": "An instrument must move treatment (relevance), have no direct or confounded path to Y (exclusion), and act monotonically."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What causal estimand does an Instrumental Variable (2SLS / Wald) identify under heterogeneity?",
+      "options": [
+        { "id": "a", "text": "LATE (Local Average Treatment Effect) for compliers whose treatment is shifted by the instrument Z" },
+        { "id": "b", "text": "Global ATE for the entire population including always-takers and never-takers" },
+        { "id": "c", "text": "Individual Treatment Effect for every unit" },
+        { "id": "d", "text": "Selection bias" }
+      ],
+      "answer": ["a"],
+      "explanation": "Always-takers and never-takers do not respond to Z, so IV only identifies the effect on compliers."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What happens in Two-Stage Least Squares (2SLS) when an instrument Z is weak (first-stage F-statistic < 10)?",
+      "options": [
+        { "id": "a", "text": "Variance explodes and 2SLS estimates become severely biased toward the confounded OLS estimate" },
+        { "id": "b", "text": "2SLS becomes more accurate than an RCT" },
+        { "id": "c", "text": "The exclusion restriction is automatically satisfied" },
+        { "id": "d", "text": "Propensity scores become 0.5" }
+      ],
+      "answer": ["a"],
+      "explanation": "Dividing by a near-zero first-stage effect amplifies noise and finite-sample endogeneity bias."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Standardized Mean Difference (SMD) < 0.1 across covariates after matching or weighting is a standard diagnostic for checking covariate balance.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "SMD < 0.1 indicates that treated and control groups have well-balanced observed covariate distributions."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How do Overlap Weights (w_1 = 1 - e(x), w_0 = e(x)) handle positivity violations compared to standard IPTW?",
+      "options": [
+        { "id": "a", "text": "They smoothly downweight units with extreme propensity scores near 0 or 1 to zero weight, focusing on the region of common support" },
+        { "id": "b", "text": "They multiply extreme weights by 1000" },
+        { "id": "c", "text": "They ignore the propensity score completely" },
+        { "id": "d", "text": "They require an instrumental variable" }
+      ],
+      "answer": ["a"],
+      "explanation": "Overlap weights bound weights in [0, 1] and emphasize units in clinical/product equipoise (e(x) ~ 0.5)."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is the Hajek (stabilized/normalized) IPTW estimator?",
+      "options": [
+        { "id": "a", "text": "It divides the weighted outcome sums by the sum of the inverse propensity weights in each arm rather than by N" },
+        { "id": "b", "text": "It drops all control units" },
+        { "id": "c", "text": "It uses L1 sensitivity instead of L2 sensitivity" },
+        { "id": "d", "text": "It adds a proximal penalty to OLS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Normalizing by sum(T_i / e_i) and sum((1-T_i) / (1-e_i)) keeps the estimator bounded and lowers variance."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Classic Two-Way Fixed Effects (TWFE) regressions can produce biased estimates when units adopt treatment at staggered times and treatment effects change over time.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Staggered TWFE uses already-treated units as controls for newly treated units, creating negative-weighting bias when effects are dynamic."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In the B2B SaaS Customer Success Manager case study, how did the team resolve the $9k-account weight=500 explosion?",
+      "options": [
+        { "id": "a", "text": "By trimming to the common support region e(x) in [0.05, 0.95] and switching to Doubly Robust (AIPW) estimation" },
+        { "id": "b", "text": "By setting all propensity scores to 0.001" },
+        { "id": "c", "text": "By removing all enterprise accounts over $10k" },
+        { "id": "d", "text": "By running naive OLS without covariates" }
+      ],
+      "answer": ["a"],
+      "explanation": "Trimming extreme propensities fixed the positivity violation, and AIPW handled non-linear outcome relationships."
+    }
+  ]
+}

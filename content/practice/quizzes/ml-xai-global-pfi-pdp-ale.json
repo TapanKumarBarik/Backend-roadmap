@@ -1,0 +1,213 @@
+{
+  "title": "Global Explanations: Importance and Partial Dependence",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/13-explainability-and-fairness/01-global-explanations-importance-and-partial-dependence/README.md",
+  "description": "Permutation Feature Importance (PFI), Partial Dependence Plots (PDP), Individual Conditional Expectation (ICE), and Accumulated Local Effects (ALE).",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why must Permutation Feature Importance (PFI) be computed on a held-out validation or test set rather than the training set?",
+      "options": [
+        { "id": "a", "text": "Training-set PFI rewards features memorized by an overfit model rather than generalizable predictive signal" },
+        { "id": "b", "text": "Validation sets have fewer columns than training sets" },
+        { "id": "c", "text": "Shuffling a column on the training set is mathematically undefined" },
+        { "id": "d", "text": "Training-set PFI always returns zero for linear models" }
+      ],
+      "answer": ["a"],
+      "explanation": "An overfit model relies on memorized training noise; permuting those features on the training set inflates loss even though they do not help generalization."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What happens to individual PFI scores when two features X_1 and X_2 are 0.98 correlated and both are used by a tree ensemble?",
+      "options": [
+        { "id": "a", "text": "Both features receive artificially low or split importance because the unshuffled twin compensates" },
+        { "id": "b", "text": "Both features receive double their true importance" },
+        { "id": "c", "text": "PFI becomes negative for all uncorrelated features" },
+        { "id": "d", "text": "PFI automatically groups them into a single bar" }
+      ],
+      "answer": ["a"],
+      "explanation": "When X_1 is shuffled, X_2 still supplies nearly identical information, reducing the observed loss increase for each individual feature."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How is a Partial Dependence Plot (PDP) value f_{S,PDP}(x_S) computed from n samples?",
+      "options": [
+        { "id": "a", "text": "By averaging f(x_S, x_C^(i)) over all i = 1..n while holding x_S fixed" },
+        { "id": "b", "text": "By conditioning only on samples where X_S == x_S" },
+        { "id": "c", "text": "By taking the maximum prediction across all samples" },
+        { "id": "d", "text": "By fitting a decision tree to the residuals" }
+      ],
+      "answer": ["a"],
+      "explanation": "PDP sets feature S to x_S for every observation i and averages the resulting model predictions."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which global visualization exposes heterogeneous subgroup slopes that cancel out in a Partial Dependence Plot?",
+      "options": [
+        { "id": "a", "text": "Individual Conditional Expectation (ICE) plot" },
+        { "id": "b", "text": "Confusion matrix" },
+        { "id": "c", "text": "ROC curve" },
+        { "id": "d", "text": "Training loss curve" }
+      ],
+      "answer": ["a"],
+      "explanation": "ICE plots render one curve per sample rather than averaging, revealing subgroups with opposing slopes."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "A flat Partial Dependence Plot (PDP) guarantees that the feature has no effect on the model's predictions for any individual sample.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Positive and negative individual slopes (e.g., from interactions) can average to zero in a PDP."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the primary advantage of Accumulated Local Effects (ALE) over PDP?",
+      "options": [
+        { "id": "a", "text": "ALE avoids evaluating the model on unrealistic off-manifold combinations when features are correlated" },
+        { "id": "b", "text": "ALE does not require a trained model" },
+        { "id": "c", "text": "ALE always produces strictly monotonic curves" },
+        { "id": "d", "text": "ALE works only for linear regression" }
+      ],
+      "answer": ["a"],
+      "explanation": "ALE computes local differences inside conditional quantile bins, respecting the conditional distribution P(X_C | X_S)."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why do we center Individual Conditional Expectation (c-ICE) curves at x_S^min?",
+      "options": [
+        { "id": "a", "text": "To align all curves at zero at the start so differences in slope across samples are easy to see" },
+        { "id": "b", "text": "To remove all interaction effects from the model" },
+        { "id": "c", "text": "To convert classification probabilities into log-odds" },
+        { "id": "d", "text": "To eliminate the need for a validation set" }
+      ],
+      "answer": ["a"],
+      "explanation": "Subtracting each curve's baseline offset removes vertical spread caused by X_C and highlights slope heterogeneity."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In 1D ALE, how are the bin boundaries z_0, z_1, ..., z_K typically chosen?",
+      "options": [
+        { "id": "a", "text": "As empirical quantiles of feature X_S so each bin has roughly equal sample count" },
+        { "id": "b", "text": "By random uniform sampling between -100 and +100" },
+        { "id": "c", "text": "By k-means clustering on the target y" },
+        { "id": "d", "text": "Using powers of 2" }
+      ],
+      "answer": ["a"],
+      "explanation": "Quantile binning ensures each interval has sufficient observations to estimate local differences reliably."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What happens in 1D ALE if the number of quantile bins K is set far too high relative to sample size n?",
+      "options": [
+        { "id": "a", "text": "Bins contain very few samples, causing noisy and jagged accumulated effect estimates" },
+        { "id": "b", "text": "ALE collapses into a constant horizontal line" },
+        { "id": "c", "text": "The model weights are overwritten" },
+        { "id": "d", "text": "PFI becomes exact" }
+      ],
+      "answer": ["a"],
+      "explanation": "Too many bins leave tiny sample counts n_k per bin, increasing variance in the averaged local differences."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "For f(x1, x2) = x1 * x2 with two samples x^(1) = (1, +2) and x^(2) = (1, -2), what is the PDP value for x1 at x1 = 3?",
+      "options": [
+        { "id": "a", "text": "0.0" },
+        { "id": "b", "text": "3.0" },
+        { "id": "c", "text": "6.0" },
+        { "id": "d", "text": "-6.0" }
+      ],
+      "answer": ["a"],
+      "explanation": "PDP(3) = 0.5 * (3*2 + 3*(-2)) = 0.0, even though the two ICE curves have slopes +2 and -2."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which remediation addresses correlated features in Permutation Feature Importance?",
+      "options": [
+        { "id": "a", "text": "Grouped permutation (shuffling correlated clusters together) or conditional permutation" },
+        { "id": "b", "text": "Computing PFI on the training set instead" },
+        { "id": "c", "text": "Using R = 1 permutation repeat" },
+        { "id": "d", "text": "Replacing validation labels with random noise" }
+      ],
+      "answer": ["a"],
+      "explanation": "Permuting correlated features as a group or conditioning on X_{-j} prevents the unshuffled twin from masking importance."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "In 1D ALE, the accumulated curve is centered so that its sample-weighted mean effect across the dataset is zero.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "ALE estimates relative local differences, so subtracting the sample mean centers the curve at zero."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why can PFI be negative on a finite validation set?",
+      "options": [
+        { "id": "a", "text": "By chance, permuting a noisy or unhelpful feature slightly lowers validation loss" },
+        { "id": "b", "text": "Because MSE is always negative" },
+        { "id": "c", "text": "Because the model has 100% accuracy" },
+        { "id": "d", "text": "Because validation loss is subtracted in reverse" }
+      ],
+      "answer": ["a"],
+      "explanation": "If a feature adds noise to predictions on the validation set, shuffling it can slightly improve loss, yielding small negative PFI."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does averaging PFI over R >= 5 random permutations provide?",
+      "options": [
+        { "id": "a", "text": "Lower Monte Carlo variance and confidence intervals (mean +/- std) for importance rankings" },
+        { "id": "b", "text": "Exact Shapley values" },
+        { "id": "c", "text": "Zero correlation between features" },
+        { "id": "d", "text": "Faster model training" }
+      ],
+      "answer": ["a"],
+      "explanation": "Multiple repeats stabilize the importance estimate and quantify sampling variability."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which statement best describes the relationship between PDP and ICE?",
+      "options": [
+        { "id": "a", "text": "PDP is the pointwise arithmetic mean of all ICE curves across the dataset" },
+        { "id": "b", "text": "ICE is the derivative of PDP" },
+        { "id": "c", "text": "PDP only applies to trees while ICE only applies to neural networks" },
+        { "id": "d", "text": "ICE requires conditional quantile binning while PDP does not" }
+      ],
+      "answer": ["a"],
+      "explanation": "PDP(x_S) = (1/n) sum_i ICE^(i)(x_S)."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "When is PDP safe to use without ALE?",
+      "options": [
+        { "id": "a", "text": "When the target feature is approximately independent of the other features and paired with ICE to check interactions" },
+        { "id": "b", "text": "When features have correlation |rho| > 0.9" },
+        { "id": "c", "text": "When you only have 1 training sample" },
+        { "id": "d", "text": "Whenever training loss is zero" }
+      ],
+      "answer": ["a"],
+      "explanation": "PDP's marginal averaging is valid when X_S is independent of X_C; pairing with ICE checks for hidden heterogeneity."
+    }
+  ]
+}

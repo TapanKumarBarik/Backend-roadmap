@@ -843,7 +843,10 @@ export const PLAYS = {
   'ml-recsys-ndcg-lab': { kind: 'Playground', title: 'Ranking metrics live: reorder candidates and watch NDCG and MRR move' },
   'ml-bandit-lab': { kind: 'Playground', title: 'Multi-armed bandits: epsilon-greedy vs UCB1 vs Thompson sampling' },
   'ml-drift-psi-lab': { kind: 'Playground', title: 'Feature drift monitor: shift production data and watch PSI thresholds' },
-  'ml-ab-power-lab': { kind: 'Playground', title: 'A/B test power, sample size per arm, and peeking false-positive inflation' }
+  'ml-ab-power-lab': { kind: 'Playground', title: 'A/B test power, sample size per arm, and peeking false-positive inflation' },
+  'ml-opt-step-lab': { kind: 'Playground', title: 'Optimization step size and conditioning: GD vs Momentum vs Newton' },
+  'ml-fairness-tradeoff-lab': { kind: 'Playground', title: 'Fairness impossibility: demographic parity vs equal opportunity vs calibration' },
+  'ml-causal-confounder-lab': { kind: 'Playground', title: 'Causal backdoor adjustment: naive correlation vs stratified ATE' }
 };
 
 /** Whether `name` is one of the pieces (not an inherited property of the object). */

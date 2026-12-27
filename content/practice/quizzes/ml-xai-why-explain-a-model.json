@@ -1,0 +1,211 @@
+{
+  "title": "Why Explain a Model",
+  "topic": "ml",
+  "difficulty": "beginner",
+  "module": "ml/13-explainability-and-fairness/00-why-explain-a-model/README.md",
+  "description": "Intrinsic vs post-hoc explainability, fidelity, Lipschitz stability, shortcut learning (Clever Hans), stakeholder alignment, and correlation vs causation.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which failure mode occurs when a model achieves high offline AUC by exploiting an artifact (such as an ICU X-ray watermark) rather than the true causal signal?",
+      "options": [
+        { "id": "a", "text": "Shortcut learning (Clever Hans effect)" },
+        { "id": "b", "text": "Vanishing gradient descent" },
+        { "id": "c", "text": "Underfitting due to high bias" },
+        { "id": "d", "text": "Multicollinearity in linear regression" }
+      ],
+      "answer": ["a"],
+      "explanation": "Shortcut learning occurs when a model latches onto spurious correlations present in training/test splits that fail under deployment shift."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What distinguishes an intrinsically interpretable (glass-box) model from a post-hoc explanation?",
+      "options": [
+        { "id": "a", "text": "Glass-box models always have higher AUC than ensembles" },
+        { "id": "b", "text": "Glass-box models are transparent by construction with zero surrogate approximation error" },
+        { "id": "c", "text": "Post-hoc explanations require retraining the model from scratch" },
+        { "id": "d", "text": "Glass-box models cannot be used for classification" }
+      ],
+      "answer": ["b"],
+      "explanation": "In a glass-box model (such as sparse linear regression, shallow trees, or GAMs), the inspected parameters are the exact decision mechanism."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "An explanation that sounds intuitive and plausible to a human is guaranteed to be faithful to the model's actual decision boundary.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Plausibility (human appeal) and fidelity (accuracy to f(x)) are independent; an unfaithful explainer can fabricate intuitive stories."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In local post-hoc explainability, what does local fidelity E[(f(z) - g_x(z))^2] under neighborhood pi_x measure?",
+      "options": [
+        { "id": "a", "text": "How closely the simpler surrogate g_x matches the black-box f near x" },
+        { "id": "b", "text": "The generalization gap between train and test sets" },
+        { "id": "c", "text": "The causal treatment effect of changing feature x_j" },
+        { "id": "d", "text": "The inference latency of the production server" }
+      ],
+      "answer": ["a"],
+      "explanation": "Local fidelity quantifies how accurately the surrogate model approximates the black-box predictor in the local neighborhood pi_x."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does a high Lipschitz stability ratio ||E(f, x) - E(f, x')||_2 / ||x - x'||_2 indicate?",
+      "options": [
+        { "id": "a", "text": "The explainer is highly robust to noise" },
+        { "id": "b", "text": "Tiny input perturbations cause large, erratic changes in the explanation" },
+        { "id": "c", "text": "The model has zero generalization error" },
+        { "id": "d", "text": "All features are statistically independent" }
+      ],
+      "answer": ["b"],
+      "explanation": "A large ratio means similar inputs receive very different explanations, undermining trust and consistency."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which stakeholder need is best served by counterfactual explanations rather than global feature importance?",
+      "options": [
+        { "id": "a", "text": "Detecting global target leakage in a training pipeline" },
+        { "id": "b", "text": "Providing actionable recourse to a rejected loan applicant" },
+        { "id": "c", "text": "Computing training set class imbalance" },
+        { "id": "d", "text": "Profiling GPU memory usage during inference" }
+      ],
+      "answer": ["b"],
+      "explanation": "Affected end users need concrete, actionable changes (counterfactuals) that would alter their individual outcome."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "A high feature attribution for feature X_j proves that intervening to increase X_j in the real world will change the target outcome Y.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Feature attributions describe statistical associations learned by f(x), not real-world causal intervention effects."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which regulatory framework requires specific, principal reasons when taking adverse credit action against an applicant?",
+      "options": [
+        { "id": "a", "text": "US Equal Credit Opportunity Act (ECOA / Regulation B)" },
+        { "id": "b", "text": "HTTP/2 RFC 7540" },
+        { "id": "c", "text": "IEEE 754 Floating-Point Standard" },
+        { "id": "d", "text": "MIT Open Source License" }
+      ],
+      "answer": ["a"],
+      "explanation": "ECOA and Regulation B mandate specific principal reasons for adverse credit decisions."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why does a first-order local linear surrogate lose fidelity on f(x1, x2) = 2*x1 + 3*x1*x2 as distance from x* increases?",
+      "options": [
+        { "id": "a", "text": "Because the interaction term 3*x1*x2 creates curvature that a single tangent plane cannot capture far from x*" },
+        { "id": "b", "text": "Because linear functions cannot represent negative slopes" },
+        { "id": "c", "text": "Because finite-difference gradients are always zero" },
+        { "id": "d", "text": "Because x1 and x2 must be categorical" }
+      ],
+      "answer": ["a"],
+      "explanation": "A local linear surrogate approximates the tangent hyperplane at x*; interaction and higher-order terms cause divergence away from x*."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "During pre-launch explainability review, an engineer sees that `ticket_closed_delay` accounts for 72% of fraud model importance. What should they suspect first?",
+      "options": [
+        { "id": "a", "text": "Target leakage from post-outcome analyst workflows" },
+        { "id": "b", "text": "Insufficient batch size during SGD" },
+        { "id": "c", "text": "Too few trees in the ensemble" },
+        { "id": "d", "text": "A bug in the ROC-AUC plotting library" }
+      ],
+      "answer": ["a"],
+      "explanation": "When a post-event or operational timestamp dominates importance, it is a classic signature of target leakage."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which of the following is an example of an Explainable Boosting Machine (EBM) / Generalized Additive Model (GAM)?",
+      "options": [
+        { "id": "a", "text": "f(x) = beta_0 + sum_j f_j(x_j) + sum_{j<k} f_{jk}(x_j, x_k)" },
+        { "id": "b", "text": "A 50-layer ResNet with no skip-level inspection" },
+        { "id": "c", "text": "An RBF-kernel SVM with 10,000 support vectors" },
+        { "id": "d", "text": "A random forest of 1,000 depth-20 trees" }
+      ],
+      "answer": ["a"],
+      "explanation": "GAMs and EBMs sum univariate (and selected pairwise) shape functions, allowing exact inspection of each term's contribution."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is the primary purpose of sparsity constraints Omega(g_x) in an explanation?",
+      "options": [
+        { "id": "a", "text": "Preventing cognitive overload by limiting the number of non-zero features shown to a human" },
+        { "id": "b", "text": "Maximizing GPU utilization" },
+        { "id": "c", "text": "Removing all correlated features from the training dataset" },
+        { "id": "d", "text": "Forcing the black-box model to have zero training loss" }
+      ],
+      "answer": ["a"],
+      "explanation": "Humans cannot easily parse 200-feature attributions; sparsity limits explanations to the top k most impactful factors."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Dropping a protected attribute like `race` from the feature matrix guarantees that a model's explanations will not rely on proxies for race.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Correlated proxy features (such as ZIP code or school attended) can reconstruct protected attributes, which explainability helps uncover."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which explanation scope is best suited for answering: 'Overall, which features drive the model across our entire customer base?'",
+      "options": [
+        { "id": "a", "text": "Global explanation" },
+        { "id": "b", "text": "Local counterfactual" },
+        { "id": "c", "text": "Single-instance saliency map" },
+        { "id": "d", "text": "Adverse action reason code for one user" }
+      ],
+      "answer": ["a"],
+      "explanation": "Global explanations summarize model behavior across the full input distribution."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "If a regularized logistic regression achieves 0.871 AUC and a deep ensemble achieves 0.874 AUC in a regulated lending product, what is the best engineering practice?",
+      "options": [
+        { "id": "a", "text": "Prefer the logistic regression unless the 0.003 AUC gap has proven high business value that justifies post-hoc approximation risk" },
+        { "id": "b", "text": "Always deploy the deep ensemble because higher AUC is the only criterion" },
+        { "id": "c", "text": "Disable all model monitoring after deployment" },
+        { "id": "d", "text": "Train a second black box to explain the first black box without checking fidelity" }
+      ],
+      "answer": ["a"],
+      "explanation": "When a glass-box model matches black-box accuracy within a negligible margin, intrinsic interpretability eliminates post-hoc fidelity risk."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why is an explanation framework considered a 'contract' between f(x) and a stakeholder?",
+      "options": [
+        { "id": "a", "text": "Because different stakeholders (engineers, users, regulators) require different properties such as debugging insight, recourse, or auditable fidelity" },
+        { "id": "b", "text": "Because explanations legally replace unit tests" },
+        { "id": "c", "text": "Because all explainers must output identical numbers" },
+        { "id": "d", "text": "Because explanations only apply to linear models" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each stakeholder has distinct goals, so the explanation method and its fidelity/stability guarantees must be matched to the use case."
+    }
+  ]
+}

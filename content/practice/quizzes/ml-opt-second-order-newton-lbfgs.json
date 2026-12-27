@@ -1,0 +1,211 @@
+{
+  "title": "Second-Order Methods: Newton and Quasi-Newton",
+  "topic": "ml",
+  "difficulty": "advanced",
+  "module": "ml/12-optimisation-for-ml/05-second-order-methods-newton-and-quasi-newton/README.md",
+  "description": "Newton's method, quadratic convergence, affine invariance, BFGS, L-BFGS two-loop recursion, and Gauss-Newton.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the pure Newton update at iterate x_t with gradient g_t and positive-definite Hessian H_t?",
+      "options": [
+        { "id": "a", "text": "x_{t+1} = x_t - H_t * g_t" },
+        { "id": "b", "text": "x_{t+1} = x_t - H_t^{-1} * g_t" },
+        { "id": "c", "text": "x_{t+1} = x_t - (1 / ||H_t||) * g_t" },
+        { "id": "d", "text": "x_{t+1} = x_t + H_t^{-1} * g_t" }
+      ],
+      "answer": ["b"],
+      "explanation": "Minimising the local second-order Taylor model sets g_t + H_t * delta_x = 0, giving delta_x = -H_t^{-1} g_t."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How many iterations does pure Newton's method (eta = 1) take to minimise a positive-definite quadratic function?",
+      "options": [
+        { "id": "a", "text": "1 iteration" },
+        { "id": "b", "text": "O(kappa) iterations" },
+        { "id": "c", "text": "O(d) iterations" },
+        { "id": "d", "text": "O(sqrt(kappa)) iterations" }
+      ],
+      "answer": ["a"],
+      "explanation": "For a quadratic function, the second-order Taylor expansion is exact globally, so 1 step jumps to the minimum."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does local quadratic convergence ||x_{t+1} - x*|| <= C * ||x_t - x*||^2 mean practically?",
+      "options": [
+        { "id": "a", "text": "The error is halved every step" },
+        { "id": "b", "text": "The number of accurate decimal digits roughly doubles every step once close to x*" },
+        { "id": "c", "text": "It requires O(1/epsilon^2) steps" },
+        { "id": "d", "text": "It only converges for quadratic functions" }
+      ],
+      "answer": ["b"],
+      "explanation": "Squaring an error of 10^{-2} gives ~10^{-4}, then ~10^{-8}, doubling precision each iteration."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "Newton's method is affine-invariant: rescaling or linearly transforming features leaves its trajectory in parameter space unchanged.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Under x = Az, (A^T H A)^{-1} (A^T g) = A^{-1} H^{-1} g, cancelling the linear transformation A."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is the per-iteration time and memory complexity of Exact Newton in d dimensions?",
+      "options": [
+        { "id": "a", "text": "O(d) time, O(d) memory" },
+        { "id": "b", "text": "O(d^2) time, O(d) memory" },
+        { "id": "c", "text": "O(d^3) time, O(d^2) memory" },
+        { "id": "d", "text": "O(d log d) time, O(d) memory" }
+      ],
+      "answer": ["c"],
+      "explanation": "Storing the Hessian takes O(d^2) memory and solving H p = -g via Cholesky/LU takes O(d^3) time."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the secant equation enforced by BFGS and L-BFGS using s_t = x_{t+1} - x_t and y_t = g_{t+1} - g_t?",
+      "options": [
+        { "id": "a", "text": "B_{t+1} s_t = y_t (equivalently H_{t+1}^{inv} y_t = s_t)" },
+        { "id": "b", "text": "s_t^T y_t = 0" },
+        { "id": "c", "text": "B_{t+1} = I" },
+        { "id": "d", "text": "y_t = 0" }
+      ],
+      "answer": ["a"],
+      "explanation": "The secant equation ensures the Hessian approximation matches the observed change in gradient along step s_t."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What condition on (s_t, y_t) is required for BFGS/L-BFGS updates to keep the Hessian approximation positive definite?",
+      "options": [
+        { "id": "a", "text": "s_t^T y_t < 0" },
+        { "id": "b", "text": "s_t^T y_t > 0 (the curvature condition)" },
+        { "id": "c", "text": "||s_t||_2 = 1" },
+        { "id": "d", "text": "y_t = s_t" }
+      ],
+      "answer": ["b"],
+      "explanation": "Positive curvature s_t^T y_t > 0 guarantees rho_t = 1/(s_t^T y_t) > 0, preserving positive definiteness."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How does L-BFGS reduce BFGS's O(d^2) memory and compute cost to O(m*d)?",
+      "options": [
+        { "id": "a", "text": "It only updates the diagonal of H" },
+        { "id": "b", "text": "It stores only the last m pairs (s_k, y_k) and computes H_t^{inv} g_t via a two-loop vector recursion" },
+        { "id": "c", "text": "It drops all gradients except the last one" },
+        { "id": "d", "text": "It projects x onto m dimensions" }
+      ],
+      "answer": ["b"],
+      "explanation": "L-BFGS never materialises the d x d matrix; the two-loop recursion applies the m rank-2 updates directly to g_t."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why should you avoid running L-BFGS on noisy mini-batch gradients?",
+      "options": [
+        { "id": "a", "text": "L-BFGS cannot compute gradients" },
+        { "id": "b", "text": "Mini-batch noise corrupts y_t = g_{t+1} - g_t, breaking the secant/curvature condition s_t^T y_t > 0 and destabilising the Hessian approximation" },
+        { "id": "c", "text": "Mini-batching makes L-BFGS O(d^3)" },
+        { "id": "d", "text": "L-BFGS only works for linear functions" }
+      ],
+      "answer": ["b"],
+      "explanation": "Difference of two noisy gradients on different mini-batches reflects batch variance rather than true curvature."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is the convergence rate of BFGS / L-BFGS on smooth strongly convex problems?",
+      "options": [
+        { "id": "a", "text": "Sublinear O(1/sqrt(T))" },
+        { "id": "b", "text": "Superlinear" },
+        { "id": "c", "text": "Quadratic" },
+        { "id": "d", "text": "Divergent" }
+      ],
+      "answer": ["b"],
+      "explanation": "Quasi-Newton methods achieve superlinear convergence—faster than GD's linear rate, without Exact Newton's O(d^3) cost."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "In production code, solving H_t * p = -g_t via Cholesky factorisation is preferred over explicitly computing np.linalg.inv(H_t) * g_t.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Cholesky solve is faster, exploits symmetry/PD structure, and has far better numerical stability than explicit inversion."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What happens if you apply a pure Newton step where H_t has negative eigenvalues (e.g., near a saddle point)?",
+      "options": [
+        { "id": "a", "text": "It always converges to the global minimum" },
+        { "id": "b", "text": "-H_t^{-1} g_t can point uphill toward the saddle or local maximum instead of downhill" },
+        { "id": "c", "text": "It reduces to gradient descent" },
+        { "id": "d", "text": "The step size becomes zero" }
+      ],
+      "answer": ["b"],
+      "explanation": "Negative eigenvalues flip the sign of the step along those eigenvectors, attracting Newton to saddles unless damped (H_t + lam*I)."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why does Gauss-Newton approximate the Hessian of sum 0.5 * r_i(x)^2 with J^T J?",
+      "options": [
+        { "id": "a", "text": "J^T J is always positive semidefinite and avoids computing second derivatives of the residuals r_i(x)" },
+        { "id": "b", "text": "J^T J is always diagonal" },
+        { "id": "c", "text": "J^T J is O(1) to invert" },
+        { "id": "d", "text": "It converts non-linear least squares into a linear programme" }
+      ],
+      "answer": ["a"],
+      "explanation": "Dropping sum r_i * nabla^2 r_i leaves J^T J >= 0, guaranteeing a descent direction."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "For a 150-feature full-batch logistic regression model, which solver typically reaches 1e-8 gradient norm fastest?",
+      "options": [
+        { "id": "a", "text": "Vanilla GD with fixed eta" },
+        { "id": "b", "text": "L-BFGS or Exact Newton with backtracking line search" },
+        { "id": "c", "text": "Subgradient descent with 1/sqrt(t)" },
+        { "id": "d", "text": "Random search" }
+      ],
+      "answer": ["b"],
+      "explanation": "At d = 150, second-order / quasi-Newton methods are cheap per step and eliminate ill-conditioning."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "In L-BFGS, increasing the history size m from 10 to 10,000 is always beneficial.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Very old (s_k, y_k) pairs reflect stale curvature far from x_t and increase per-step O(md) cost; m = 5 to 20 is usually optimal."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "At x_0 = 1.0 for f(x) = e^x + e^{-2x} (f'(1) = 2.4476, f''(1) = 3.2596), what is the first Newton iterate x_1?",
+      "options": [
+        { "id": "a", "text": "1.7509" },
+        { "id": "b", "text": "0.2491" },
+        { "id": "c", "text": "-1.4476" },
+        { "id": "d", "text": "0.5000" }
+      ],
+      "answer": ["b"],
+      "explanation": "x_1 = 1.0 - 2.4476 / 3.2596 = 1.0 - 0.7509 = 0.2491."
+    }
+  ]
+}

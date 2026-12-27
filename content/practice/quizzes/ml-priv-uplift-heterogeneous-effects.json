@@ -1,0 +1,211 @@
+{
+  "title": "Uplift Modelling and Heterogeneous Effects",
+  "topic": "ml",
+  "difficulty": "advanced",
+  "module": "ml/14-privacy-and-causal-inference/07-uplift-modelling-and-heterogeneous-effects/README.md",
+  "description": "CATE, four uplift quadrants (Persuadables vs. Sleeping Dogs), S/T/X/R-Learners (Double ML), Honest Causal Forests, Qini curves, and AUUC evaluation.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does Conditional Average Treatment Effect (CATE) estimate?",
+      "options": [
+        { "id": "a", "text": "tau(x) = E[Y(1) - Y(0) | X = x], the expected causal effect of treatment for units with features x" },
+        { "id": "b", "text": "P(Y = 1 | X = x), the baseline probability of conversion" },
+        { "id": "c", "text": "P(T = 1 | X = x), the propensity score" },
+        { "id": "d", "text": "The global ATE ignoring all features X" }
+      ],
+      "answer": ["a"],
+      "explanation": "CATE models treatment effect heterogeneity across feature profiles X = x."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the four uplift quadrants, who are 'Sleeping Dogs'?",
+      "options": [
+        { "id": "a", "text": "Users with negative treatment effect (tau < 0) who succeed if untreated (Y(0)=1) but fail if treated (Y(1)=0)" },
+        { "id": "b", "text": "Users who always convert regardless of treatment" },
+        { "id": "c", "text": "Users who never convert regardless of treatment" },
+        { "id": "d", "text": "Users who only convert when treated" }
+      ],
+      "answer": ["a"],
+      "explanation": "Treating Sleeping Dogs actively hurts the outcome (e.g., a win-back email reminding a silent subscriber to cancel)."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why does targeting the top 20% highest churn-risk users often underperform in retention campaigns?",
+      "options": [
+        { "id": "a", "text": "High churn risk mixes Lost Causes (tau=0) and Sleeping Dogs (tau<0) while missing Persuadables (tau>0)" },
+        { "id": "b", "text": "Churn models cannot output probabilities between 0 and 1" },
+        { "id": "c", "text": "High churn risk is always identical to high uplift" },
+        { "id": "d", "text": "Retention emails have zero cost" }
+      ],
+      "answer": ["a"],
+      "explanation": "Predictive risk P(Y|X) does not measure incremental responsiveness to treatment tau(x)."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the primary failure mode of an S-Learner (fitting a single model mu(x, t))?",
+      "options": [
+        { "id": "a", "text": "Regularization or greedy tree splits can ignore the treatment indicator T when features X explain most outcome variance, shrinking tau_hat(x) toward 0" },
+        { "id": "b", "text": "S-Learner requires two separate datasets" },
+        { "id": "c", "text": "S-Learner always overestimates uplift to +1.0" },
+        { "id": "d", "text": "S-Learner cannot accept continuous features" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because T is just one feature among many in X, strong baseline predictors can crowd T out of the model."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "When does a T-Learner (fitting separate mu_1(x) and mu_0(x) models) suffer from spurious heterogeneity?",
+      "options": [
+        { "id": "a", "text": "When one treatment arm is much smaller than the other, causing asymmetric regularization or overfitting between mu_1 and mu_0" },
+        { "id": "b", "text": "When treatment arms are 50/50 balanced and sample size is infinite" },
+        { "id": "c", "text": "When tau(x) is constant and sample size is infinite" },
+        { "id": "d", "text": "When propensity scores are constant at 0.5 and models are unregularized" }
+      ],
+      "answer": ["a"],
+      "explanation": "Subtracting two independently regularized models fitted on imbalanced sample sizes produces artifacts in tau_hat = mu_1 - mu_0."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How does the X-Learner address severe treatment-arm imbalance (e.g., 5% treated, 95% control)?",
+      "options": [
+        { "id": "a", "text": "It imputes individual pseudo-effects D1 and D0, fits separate CATE models tau_1 and tau_0, and combines them with propensity-score weights" },
+        { "id": "b", "text": "It deletes 90% of the control group" },
+        { "id": "c", "text": "It ignores the treatment column during training" },
+        { "id": "d", "text": "It sets all propensity scores to 1.0" }
+      ],
+      "answer": ["a"],
+      "explanation": "Propensity weighting lets the X-Learner lean more heavily on the CATE estimator backed by the larger, better-estimated baseline model."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the key idea behind the R-Learner (Robinson Orthogonalization / Double ML)?",
+      "options": [
+        { "id": "a", "text": "Residualize both Y and T using cross-fitted nuisance models m_hat(x) and e_hat(x), then regress (Y - m_hat) on tau(X) * (T - e_hat)" },
+        { "id": "b", "text": "Train a single neural network with BatchNorm" },
+        { "id": "c", "text": "Evaluate ROC-AUC on Y_i directly" },
+        { "id": "d", "text": "Sort users by baseline outcome mu_0(x)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Orthogonalization removes the confounding/baseline outcome signal first, allowing tau(x) to be learned directly with reduced regularization bias."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "Standard classification ROC-AUC on the observed outcome Y is a valid metric for selecting the best uplift model.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "ROC-AUC evaluates prediction of Y levels, not causal differences Y(1) - Y(0); uplift models must be evaluated with Qini curves, AUUC, or Uplift@k."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What makes a Causal Forest 'honest' (Athey & Imbens, 2016)?",
+      "options": [
+        { "id": "a", "text": "One subsample determines the tree splits and a separate, disjoint subsample estimates the leaf CATEs" },
+        { "id": "b", "text": "It reports 100% training accuracy" },
+        { "id": "c", "text": "It uses only depth-1 decision stumps" },
+        { "id": "d", "text": "It trains on both train and test sets together" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sample splitting between structure learning and leaf estimation prevents overfitting spurious treatment-effect noise."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In the top 20% ranked by predicted uplift (22 treated with 14 conversions; 18 control with 4 conversions), what is the Qini gain Q(k) = Y_T - Y_C * (N_T / N_C)?",
+      "options": [
+        { "id": "a", "text": "+9.11 incremental conversions" },
+        { "id": "b", "text": "+10.00 incremental conversions" },
+        { "id": "c", "text": "+18.00 incremental conversions" },
+        { "id": "d", "text": "+4.89 incremental conversions" }
+      ],
+      "answer": ["a"],
+      "explanation": "Q(k) = 14 - 4 * (22 / 18) = 14 - 4.89 = +9.11."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "If sending a promotional offer costs $2 and a conversion generates $20 in margin, what is the decision rule for treating user x?",
+      "options": [
+        { "id": "a", "text": "Treat only if predicted uplift tau_hat(x) > 2 / 20 = 0.10" },
+        { "id": "b", "text": "Treat everyone with P(Y=1 | X=x) > 0.10" },
+        { "id": "c", "text": "Treat only if tau_hat(x) < 0" },
+        { "id": "d", "text": "Treat 100% of users" }
+      ],
+      "answer": ["a"],
+      "explanation": "Expected net policy value is tau_hat(x) * v - c > 0, which requires tau_hat(x) > c / v = 0.10."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "In the X-Learner, cross-fitting or out-of-fold predictions help avoid overfitting when imputing pseudo-effects D1 and D0.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Out-of-fold nuisance predictions prevent in-sample overfitting from leaking into second-stage CATE regressions."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does a Qini curve plot on the x-axis and y-axis?",
+      "options": [
+        { "id": "a", "text": "Fraction of population targeted (ranked by descending predicted uplift) vs. cumulative incremental outcomes above zero" },
+        { "id": "b", "text": "False Positive Rate vs. True Positive Rate" },
+        { "id": "c", "text": "Training epochs vs. cross-entropy loss" },
+        { "id": "d", "text": "Privacy budget epsilon vs. clipping norm C" }
+      ],
+      "answer": ["a"],
+      "explanation": "The Qini curve visualizes cumulative incremental gain as you expand targeting from the highest-uplift users to the full population."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which uplift quadrant should be excluded from receiving a retention campaign even if budget is unlimited?",
+      "options": [
+        { "id": "a", "text": "Sleeping Dogs (tau < 0)" },
+        { "id": "b", "text": "Persuadables (tau > 0)" },
+        { "id": "c", "text": "Compliers" },
+        { "id": "d", "text": "High-propensity users" }
+      ],
+      "answer": ["a"],
+      "explanation": "Treating Sleeping Dogs reduces net conversions/retention even before accounting for campaign cost."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "If an uplift model ranks users purely by random noise, its Qini curve will follow the straight diagonal line connecting (0, 0) to (1, ATE * N_T).",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Random targeting achieves the population average uplift at every fraction k, forming the diagonal baseline."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In the subscription streaming case study, why did switching from a churn-risk model to an X-Learner uplift model turn -1.4% net retention into +3.1%?",
+      "options": [
+        { "id": "a", "text": "It suppressed Sleeping Dogs who were cancelling when reminded, and redirected discounts to Persuadables" },
+        { "id": "b", "text": "It doubled the discount amount for all users" },
+        { "id": "c", "text": "It trained on test labels directly" },
+        { "id": "d", "text": "It replaced Qini evaluation with ROC-AUC" }
+      ],
+      "answer": ["a"],
+      "explanation": "Optimizing CATE instead of churn risk avoided triggering Sleeping Dogs and focused spend on incremental Persuadables."
+    }
+  ]
+}

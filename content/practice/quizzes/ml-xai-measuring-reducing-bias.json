@@ -1,0 +1,213 @@
+{
+  "title": "Measuring and Reducing Bias",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/13-explainability-and-fairness/05-measuring-and-reducing-bias/README.md",
+  "description": "Subgroup slicing with confidence intervals, Kamiran-Calders reweighting, in-processing Lagrangian constraints, Hardt post-processing thresholds, and Pareto frontiers.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which bias mitigation family adjusts model predictions without requiring any retraining of the underlying model?",
+      "options": [
+        { "id": "a", "text": "Post-processing (e.g., group-specific threshold optimization)" },
+        { "id": "b", "text": "Pre-processing sample reweighting" },
+        { "id": "c", "text": "In-processing adversarial debiasing" },
+        { "id": "d", "text": "Data augmentation" }
+      ],
+      "answer": ["a"],
+      "explanation": "Post-processing operates on already-trained model scores (e.g., choosing thresholds t_0, t_1) without modifying model weights."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In Kamiran & Calders reweighting, what is the sample weight w(a, y) assigned to group A=a and label Y=y?",
+      "options": [
+        { "id": "a", "text": "(P(A = a) * P(Y = y)) / P(A = a, Y = y)" },
+        { "id": "b", "text": "P(A = a, Y = y) / P(Y = y)" },
+        { "id": "c", "text": "1 / P(A = a)" },
+        { "id": "d", "text": "P(Y = y) - P(A = a)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Dividing the expected independent probability by the observed joint probability makes A and Y independent in the weighted dataset."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Given P(A=1) = 0.30, P(Y=1) = 0.40, and observed P(A=1, Y=1) = 0.06, what is the Kamiran & Calders weight w(1, 1)?",
+      "options": [
+        { "id": "a", "text": "2.0" },
+        { "id": "b", "text": "0.5" },
+        { "id": "c", "text": "1.2" },
+        { "id": "d", "text": "0.06" }
+      ],
+      "answer": ["a"],
+      "explanation": "w(1, 1) = (0.30 * 0.40) / 0.06 = 0.12 / 0.06 = 2.0."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why can Hardt post-processing (different thresholds t_0 and t_1) face legal obstacles in US fair lending?",
+      "options": [
+        { "id": "a", "text": "Using protected attribute A directly at inference time to apply different thresholds can constitute unlawful disparate treatment" },
+        { "id": "b", "text": "Because post-processing always reduces AUC to 0.50" },
+        { "id": "c", "text": "Because thresholds cannot be decimals" },
+        { "id": "d", "text": "Because it requires deep neural networks" }
+      ],
+      "answer": ["a"],
+      "explanation": "In regulated domains like credit underwriting, explicitly branching on a protected attribute at decision time is often prohibited."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does sweeping the penalty weight lambda in min_theta L(theta) + lambda * FairnessGap(theta) produce?",
+      "options": [
+        { "id": "a", "text": "An accuracy-fairness Pareto frontier showing the trade-off across operating points" },
+        { "id": "b", "text": "Zero generalization error" },
+        { "id": "c", "text": "Exact Shapley values" },
+        { "id": "d", "text": "Removal of all correlated features" }
+      ],
+      "answer": ["a"],
+      "explanation": "Varying lambda traces optimal models from pure accuracy (lambda = 0) to strict fairness (large lambda)."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "Tuning group thresholds (t_0, t_1) on the same test set used to report final fairness metrics causes optimistic bias and should be avoided.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Thresholds must be fit on a dedicated validation/calibration split and evaluated on an untouched test split."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why must subgroup fairness metrics be accompanied by confidence intervals (e.g., bootstrap or Wilson intervals)?",
+      "options": [
+        { "id": "a", "text": "Small subgroups have high sampling variance, so point estimates alone can trigger false alarms or hide real gaps" },
+        { "id": "b", "text": "Confidence intervals eliminate label bias" },
+        { "id": "c", "text": "Confidence intervals replace the need for a test set" },
+        { "id": "d", "text": "Because accuracy is undefined without them" }
+      ],
+      "answer": ["a"],
+      "explanation": "Uncertainty bounds show whether an observed disparity is statistically meaningful or an artifact of small subgroup size."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is 'fairness gerrymandering'?",
+      "options": [
+        { "id": "a", "text": "Achieving parity on coarse marginal groups while hiding or worsening disparities on intersectional subgroups" },
+        { "id": "b", "text": "Using k-fold cross-validation" },
+        { "id": "c", "text": "Training with class weights" },
+        { "id": "d", "text": "Calibrating probabilities with Platt scaling" }
+      ],
+      "answer": ["a"],
+      "explanation": "A model can satisfy parity on gender and age separately while failing badly on specific intersections like older women."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which type of bias cannot be fixed solely by post-processing decision thresholds?",
+      "options": [
+        { "id": "a", "text": "Historical label bias where the ground-truth target Y systematically undercounts positive outcomes for one group" },
+        { "id": "b", "text": "Misaligned binary cutoffs on calibrated scores" },
+        { "id": "c", "text": "Slightly different TPRs at t = 0.50" },
+        { "id": "d", "text": "Imbalanced selection rates on well-calibrated probabilities" }
+      ],
+      "answer": ["a"],
+      "explanation": "If Y itself is biased, optimizing thresholds against Y still aligns decisions with corrupted labels."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which mitigation approach does NOT require sensitive attribute A at inference time?",
+      "options": [
+        { "id": "a", "text": "Pre-processing reweighting and in-processing constrained optimization" },
+        { "id": "b", "text": "Group-specific post-processing thresholds (t_0, t_1)" },
+        { "id": "c", "text": "Reject-option classification branching on A" },
+        { "id": "d", "text": "Manual human overrides conditioned on A" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pre- and in-processing shape the learned model parameters during training so inference only needs non-sensitive features X."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "Pre-processing reweighting guarantees that a deep neural network or GBDT cannot learn proxy discrimination from non-sensitive features.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Reweighting removes marginal correlation between A and Y, but conditional correlations with proxies in X can still produce group error disparities."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What should you check immediately after applying an in-processing fairness penalty?",
+      "options": [
+        { "id": "a", "text": "Overall utility/AUC, probability calibration (ECE), and intersectional subgroup error rates" },
+        { "id": "b", "text": "Only the training loss" },
+        { "id": "c", "text": "Only the fairness metric that was penalized" },
+        { "id": "d", "text": "Whether the training set can be deleted" }
+      ],
+      "answer": ["a"],
+      "explanation": "Every mitigation can cause unintended regressions in calibration, utility, or unmonitored subgroups."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In Hardt et al. post-processing, why are randomized thresholds sometimes needed for exact Equalized Odds?",
+      "options": [
+        { "id": "a", "text": "To interpolate between discrete ROC operating points when two groups' ROC curves only intersect via convex combinations" },
+        { "id": "b", "text": "Because deterministic thresholds cannot output 0 or 1" },
+        { "id": "c", "text": "To hide the model from auditors" },
+        { "id": "d", "text": "To compute Shapley values" }
+      ],
+      "answer": ["a"],
+      "explanation": "In (FPR, TPR) space, matching both coordinates across groups may require randomizing between two threshold points on a group's ROC curve."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why can enriching features (e.g., adding cash-flow data for thin-file applicants) reduce bias better than pure algorithmic reweighting?",
+      "options": [
+        { "id": "a", "text": "It reduces differential measurement noise and reliance on coarse proxies for underrepresented groups" },
+        { "id": "b", "text": "It forces Demographic Parity to 1.0" },
+        { "id": "c", "text": "It eliminates the need for evaluation" },
+        { "id": "d", "text": "It guarantees zero false positives" }
+      ],
+      "answer": ["a"],
+      "explanation": "When one group has noisier features (e.g., thin credit files), adding informative features improves accuracy and reduces error-rate gaps simultaneously."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is a Pareto-dominated operating point in bias mitigation?",
+      "options": [
+        { "id": "a", "text": "A model that is strictly worse (or equal) in both accuracy and fairness compared to another feasible model" },
+        { "id": "b", "text": "The model with highest possible accuracy" },
+        { "id": "c", "text": "The model with zero fairness gap" },
+        { "id": "d", "text": "Any model trained with L2 regularization" }
+      ],
+      "answer": ["a"],
+      "explanation": "You should never deploy a Pareto-dominated model when another configuration achieves both higher accuracy and better fairness."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which evaluation order is the safest engineering practice for bias reduction?",
+      "options": [
+        { "id": "a", "text": "Slice and measure with CIs -> diagnose root cause (data/label/threshold) -> apply targeted mitigation -> verify Pareto frontier on untouched test split" },
+        { "id": "b", "text": "Delete sensitive attributes -> deploy immediately -> check metrics next year" },
+        { "id": "c", "text": "Tune thresholds on the test set -> skip calibration check" },
+        { "id": "d", "text": "Maximize lambda until accuracy is 50%" }
+      ],
+      "answer": ["a"],
+      "explanation": "Structured diagnosis, targeted mitigation, and untouched test-set verification prevent silent regressions."
+    }
+  ]
+}

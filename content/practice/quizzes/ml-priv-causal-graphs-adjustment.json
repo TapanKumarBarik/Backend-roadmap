@@ -1,0 +1,211 @@
+{
+  "title": "Causal Graphs and Adjustment",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/14-privacy-and-causal-inference/05-causal-graphs-and-adjustment/README.md",
+  "description": "Causal DAGs, Structural Causal Models, d-separation, Pearl's do-calculus graph surgery, Backdoor Criterion, Frontdoor Criterion, M-bias, and bad controls.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In Pearl's Structural Causal Model framework, what does the intervention do(T = t) do to the Causal DAG?",
+      "options": [
+        { "id": "a", "text": "It performs graph surgery: deleting all incoming edges into T while keeping outgoing edges and other structural equations intact" },
+        { "id": "b", "text": "It deletes all outgoing edges from T" },
+        { "id": "c", "text": "It reverses the direction of every arrow in the graph" },
+        { "id": "d", "text": "It conditions on every descendant of Y" }
+      ],
+      "answer": ["a"],
+      "explanation": "Forcing T = t overrides T's natural causes, severing incoming arrows into T so only causal downstream paths remain."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Under d-separation, when is a path containing a collider A -> B <- C open (unblocked)?",
+      "options": [
+        { "id": "a", "text": "When we condition on B or any descendant of B" },
+        { "id": "b", "text": "When B is left completely unconditioned" },
+        { "id": "c", "text": "When we condition on A and C" },
+        { "id": "d", "text": "A collider path is never open under any circumstances" }
+      ],
+      "answer": ["a"],
+      "explanation": "Colliders block paths by default; conditioning on the collider B or its descendant opens the path."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What are the two requirements for an adjustment set Z to satisfy the Backdoor Criterion relative to (T, Y)?",
+      "options": [
+        { "id": "a", "text": "No node in Z is a descendant of T, AND Z blocks every path between T and Y that has an arrow into T" },
+        { "id": "b", "text": "Z contains all descendants of T and all colliders" },
+        { "id": "c", "text": "Z is empty and T is uncorrelated with Y" },
+        { "id": "d", "text": "Z contains only variables measured after Y" }
+      ],
+      "answer": ["a"],
+      "explanation": "Avoiding descendants of T prevents mediator/post-treatment collider bias, while blocking all backdoor paths removes confounding."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In the M-structure graph T <- U1 -> M <- U2 -> Y with T -> Y (where U1, U2 are unobserved and M is observed), what happens if you include M in your adjustment set?",
+      "options": [
+        { "id": "a", "text": "You open the collider path at M and introduce spurious M-bias" },
+        { "id": "b", "text": "You eliminate confounding from U1 and U2" },
+        { "id": "c", "text": "You satisfy the Frontdoor Criterion" },
+        { "id": "d", "text": "Nothing changes because M is pre-treatment" }
+      ],
+      "answer": ["a"],
+      "explanation": "M is a collider on T <- U1 -> M <- U2 -> Y; leaving M unconditioned keeps the path blocked, whereas conditioning on M opens it."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "Conditioning on a descendant of a collider can open the collider path just like conditioning on the collider itself.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Because a descendant of a collider is noisy information about the collider, conditioning on it partially opens the path."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In the Backdoor Adjustment Formula P(Y = y | do(T = t)) = sum_z P(Y = y | T = t, Z = z) * P(Z = z), what is P(Z = z)?",
+      "options": [
+        { "id": "a", "text": "The marginal population distribution of Z" },
+        { "id": "b", "text": "The conditional distribution P(Z = z | T = t)" },
+        { "id": "c", "text": "The propensity score P(T = t | Z = z)" },
+        { "id": "d", "text": "A uniform constant 1/N" }
+      ],
+      "answer": ["a"],
+      "explanation": "Backdoor adjustment standardizes conditional outcome rates against the marginal distribution P(Z = z) across the target population."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "When is the Frontdoor Criterion applicable?",
+      "options": [
+        { "id": "a", "text": "When an unmeasured confounder U links T and Y, but an observed mediator M captures the full effect of T on Y without unblocked T->M confounding" },
+        { "id": "b", "text": "Whenever there are zero mediators between T and Y" },
+        { "id": "c", "text": "Only in randomized controlled trials" },
+        { "id": "d", "text": "When M is a collider between T and Y" }
+      ],
+      "answer": ["a"],
+      "explanation": "The Frontdoor Formula chains P(M | do(T)) and P(Y | do(M)) to bypass an unmeasured confounder U."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is 'Z-bias' (bias amplification) in causal inference?",
+      "options": [
+        { "id": "a", "text": "Controlling for an instrument Z -> T when an unmeasured confounder U links T and Y, which amplifies the relative bias from U" },
+        { "id": "b", "text": "Standardizing features to zero mean and unit variance" },
+        { "id": "c", "text": "Using Laplace noise instead of Gaussian noise" },
+        { "id": "d", "text": "Forgetting to include an intercept in OLS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Removing exogenous variation in T from Z increases the fraction of remaining variance in T driven by the unmeasured confounder U."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why is including a pure outcome precision covariate W -> Y (with no path to T) in the adjustment set generally helpful?",
+      "options": [
+        { "id": "a", "text": "It reduces residual outcome variance (tighter confidence intervals) without introducing confounding or collider bias" },
+        { "id": "b", "text": "It blocks a backdoor path between T and Y" },
+        { "id": "c", "text": "It turns an observational study into an RCT" },
+        { "id": "d", "text": "It increases selection bias" }
+      ],
+      "answer": ["a"],
+      "explanation": "Variables that predict Y without being affected by T or opening backdoor paths improve statistical precision safely."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "If a Causal DAG has no unmeasured confounders and satisfies the Backdoor Criterion with set Z, then any valid minimal adjustment set Z yields the same asymptotic causal effect.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Any valid backdoor adjustment set identifies the exact same causal estimand P(Y | do(T)), though finite-sample variance may differ."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the insurance telematics case study, why did controlling for 'miles_driven_after_discount' and 'mid_year_policy_renewal' flip the estimated effect to +$140?",
+      "options": [
+        { "id": "a", "text": "One was a post-treatment mediator (overcontrol bias) and the other was a collider (collider/M-bias)" },
+        { "id": "b", "text": "The dataset had 0 rows" },
+        { "id": "c", "text": "Both variables were pre-treatment confounders" },
+        { "id": "d", "text": "The discount caused cars to break down" }
+      ],
+      "answer": ["a"],
+      "explanation": "Adjusting for post-treatment mediators and colliders distorted the true -$85 causal savings into +$140."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "If T -> M -> Y has direct effect 1.3 (T -> Y), T -> M coefficient 0.7, and M -> Y coefficient 1.0, what is the total causal effect of T on Y?",
+      "options": [
+        { "id": "a", "text": "1.3" },
+        { "id": "b", "text": "0.7" },
+        { "id": "c", "text": "2.0" },
+        { "id": "d", "text": "2.3" }
+      ],
+      "answer": ["c"],
+      "explanation": "Total effect = direct (1.3) + indirect (0.7 * 1.0) = 2.0."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In a chain A -> B -> C, when are A and C d-separated?",
+      "options": [
+        { "id": "a", "text": "When we condition on B" },
+        { "id": "b", "text": "When we leave B unconditioned" },
+        { "id": "c", "text": "Only when C -> A also exists" },
+        { "id": "d", "text": "Never" }
+      ],
+      "answer": ["a"],
+      "explanation": "In a chain (or fork), conditioning on the middle node B blocks the flow of association between A and C."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "In a Causal DAG, omitting an edge between two variables X and Y represents a strong assumption that X has no direct causal effect on Y.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Missing edges are the strongest assumptions in a DAG—they assert zero direct causal influence."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why should you anchor all variables on a timeline relative to treatment assignment t_0 before drawing a DAG?",
+      "options": [
+        { "id": "a", "text": "Because any variable measured after t_0 cannot be a pre-treatment confounder and is likely a mediator or collider" },
+        { "id": "b", "text": "Because timestamps are required by OLS matrix inversion" },
+        { "id": "c", "text": "To convert a DAG into a cyclic graph" },
+        { "id": "d", "text": "To remove all pre-treatment covariates" }
+      ],
+      "answer": ["a"],
+      "explanation": "Temporal ordering prevents accidentally treating post-treatment outcomes or mediators as pre-treatment controls."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which condition would invalidate the Frontdoor Criterion for mediator M between T and Y?",
+      "options": [
+        { "id": "a", "text": "T also has a direct causal arrow T -> Y that bypasses M, or the unmeasured confounder U also causes M" },
+        { "id": "b", "text": "U causes both T and Y" },
+        { "id": "c", "text": "M is discrete instead of continuous" },
+        { "id": "d", "text": "T is binary" }
+      ],
+      "answer": ["a"],
+      "explanation": "Frontdoor identification requires M to intercept all directed paths from T to Y and have no unblocked confounding from U into M."
+    }
+  ]
+}

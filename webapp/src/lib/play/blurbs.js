@@ -278,5 +278,8 @@ export const BLURBS = {
   'ml-recsys-ndcg-lab': "Move five candidate items up and down the ranked list to watch DCG, IDCG, NDCG@5, and MRR update immediately.",
   'ml-bandit-lab': "Switch between epsilon-greedy, UCB1, and Thompson sampling over 10 to 200 rounds to compare cumulative regret and best-arm pull share.",
   'ml-drift-psi-lab': "Slide the covariate shift between baseline and production bins to watch the Population Stability Index cross the 0.10 and 0.25 alert thresholds.",
-  'ml-ab-power-lab': "Adjust baseline conversion rate and minimum detectable effect to compute required sample size per arm, then toggle peeking to see false-positive inflation."
+  'ml-ab-power-lab': "Adjust baseline conversion rate and minimum detectable effect to compute required sample size per arm, then toggle peeking to see false-positive inflation.",
+  'ml-opt-step-lab': "Slide the condition number and step size to compare vanilla gradient descent, momentum, and Newton preconditioning on an ill-conditioned quadratic bowl.",
+  'ml-fairness-tradeoff-lab': "Move group B's classification threshold against group A's fixed threshold to watch demographic parity, equal opportunity, and precision gaps trade off.",
+  'ml-causal-confounder-lab': "Toggle between naive observational difference and backdoor-adjusted ATE as confounder strength rises to see Simpson's paradox appear and vanish."
 };

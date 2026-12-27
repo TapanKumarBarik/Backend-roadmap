@@ -1,0 +1,211 @@
+{
+  "title": "Differential Privacy Basics",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/14-privacy-and-causal-inference/01-differential-privacy-basics/README.md",
+  "description": "Formal (epsilon, delta)-DP definition, global L1/L2 sensitivity, Laplace and Gaussian mechanisms, Randomized Response, and composition theorems.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In the formal definition of (epsilon, delta)-Differential Privacy, what does D ~ D' mean?",
+      "options": [
+        { "id": "a", "text": "D and D' are neighboring datasets differing by at most one individual's record" },
+        { "id": "b", "text": "D and D' have identical mean and variance" },
+        { "id": "c", "text": "D is encrypted and D' is plaintext" },
+        { "id": "d", "text": "D and D' are completely disjoint with no shared columns" }
+      ],
+      "answer": ["a"],
+      "explanation": "Neighboring datasets differ by adding, removing, or replacing a single individual's record."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "For a counting query with L1 global sensitivity Delta_1 f = 1 and privacy budget epsilon = 0.5, what is the Laplace scale parameter b?",
+      "options": [
+        { "id": "a", "text": "0.5" },
+        { "id": "b", "text": "1.0" },
+        { "id": "c", "text": "2.0" },
+        { "id": "d", "text": "4.0" }
+      ],
+      "answer": ["c"],
+      "explanation": "Laplace scale is b = Delta_1 f / epsilon = 1 / 0.5 = 2.0."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "If you halve the privacy budget epsilon from 1.0 to 0.5 in the Laplace mechanism, what happens to the noise variance?",
+      "options": [
+        { "id": "a", "text": "It halves" },
+        { "id": "b", "text": "It doubles" },
+        { "id": "c", "text": "It quadruples (4x)" },
+        { "id": "d", "text": "It remains unchanged" }
+      ],
+      "answer": ["c"],
+      "explanation": "Laplace variance is 2 * (Delta_1 f / epsilon)^2; halving epsilon multiplies variance by 4."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why is delta required to satisfy delta << 1/N in (epsilon, delta)-Differential Privacy?",
+      "options": [
+        { "id": "a", "text": "If delta >= 1/N, a mechanism could release an entire random user's record in plaintext with probability 1/N and still satisfy the inequality" },
+        { "id": "b", "text": "Because Python's math.log throws an error when delta >= 1/N" },
+        { "id": "c", "text": "To make the Laplace distribution symmetric" },
+        { "id": "d", "text": "To ensure parallel composition holds" }
+      ],
+      "answer": ["a"],
+      "explanation": "A failure probability of 1/N permits catastrophic disclosure of one individual out of N, violating individual privacy."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why is the Gaussian mechanism preferred over the Laplace mechanism for high-dimensional ML gradient vectors?",
+      "options": [
+        { "id": "a", "text": "Gaussian noise scales with L2 sensitivity (Delta_2) rather than L1 sensitivity (Delta_1), avoiding an extra sqrt(d) noise factor" },
+        { "id": "b", "text": "Gaussian noise provides pure (epsilon, 0)-DP" },
+        { "id": "c", "text": "Gaussian noise requires zero clipping of gradients" },
+        { "id": "d", "text": "Laplace noise cannot be sampled for vectors" }
+      ],
+      "answer": ["a"],
+      "explanation": "A d-dimensional vector with L2 norm <= C can have L1 norm up to sqrt(d)*C, so L2-calibrated Gaussian noise has much lower variance."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "Applying a deterministic rounding or clipping function (e.g., max(0, noisy_count)) to the output of an epsilon-DP mechanism weakens its privacy guarantee.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "By Post-Processing Immunity, any function applied solely to a DP output preserves (epsilon, delta)-DP with zero extra privacy cost."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "You run 5 sequential queries on the same dataset, each with epsilon_i = 0.2. Under basic sequential composition, what is the total privacy loss?",
+      "options": [
+        { "id": "a", "text": "0.2" },
+        { "id": "b", "text": "0.5" },
+        { "id": "c", "text": "1.0" },
+        { "id": "d", "text": "5.0" }
+      ],
+      "answer": ["c"],
+      "explanation": "Basic sequential composition sums the individual budgets: 5 * 0.2 = 1.0."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "A dataset is partitioned into 50 mutually disjoint U.S. states, and an epsilon=0.8 Laplace count is computed per state. What is the total privacy loss?",
+      "options": [
+        { "id": "a", "text": "0.8" },
+        { "id": "b", "text": "40.0" },
+        { "id": "c", "text": "0.8 / 50" },
+        { "id": "d", "text": "8.0" }
+      ],
+      "answer": ["a"],
+      "explanation": "By Parallel Composition on disjoint partitions, adding or removing one person affects at most one state, so total cost is max_i epsilon_i = 0.8."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why is it unsafe to calibrate DP noise using the observed maximum value (local sensitivity) in the current dataset?",
+      "options": [
+        { "id": "a", "text": "The magnitude of the noise itself would reveal whether an extreme outlier is present in the dataset" },
+        { "id": "b", "text": "Local sensitivity is always smaller than 1" },
+        { "id": "c", "text": "Global sensitivity cannot be computed for bounded queries" },
+        { "id": "d", "text": "Local sensitivity requires GPU acceleration" }
+      ],
+      "answer": ["a"],
+      "explanation": "If noise scale varies between D and D', an adversary can infer dataset membership just from the variance of the output."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In Warner's Randomized Response for Local DP, what is the probability p of reporting the true binary value x_i?",
+      "options": [
+        { "id": "a", "text": "p = e^epsilon / (1 + e^epsilon)" },
+        { "id": "b", "text": "p = 1 / (1 + e^epsilon)" },
+        { "id": "c", "text": "p = epsilon / 2" },
+        { "id": "d", "text": "p = 1 - delta" }
+      ],
+      "answer": ["a"],
+      "explanation": "Setting p = e^epsilon / (1 + e^epsilon) ensures p / (1 - p) = e^epsilon, satisfying pure epsilon-Local DP."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "Under Advanced Composition, running k identical (epsilon, delta)-DP mechanisms causes privacy loss to grow roughly as O(sqrt(k) * epsilon) rather than k * epsilon.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Advanced composition trades a small slack delta' to achieve sqrt(2k * ln(1/delta')) * epsilon scaling."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How do you enforce finite global sensitivity for a sum query over unbounded user purchases?",
+      "options": [
+        { "id": "a", "text": "Clamp each user's contribution to a fixed range [L, U] before summing, giving Delta_1 = U - L" },
+        { "id": "b", "text": "Divide the sum by the number of CPU cores" },
+        { "id": "c", "text": "Use delta = 0.5" },
+        { "id": "d", "text": "Sort the records alphabetically" }
+      ],
+      "answer": ["a"],
+      "explanation": "Per-user clamping bounds the worst-case impact of any single individual to U - L."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is a differencing attack against an un-noised aggregate analytics API?",
+      "options": [
+        { "id": "a", "text": "Querying an aggregate before and after a single user joins (or excluding one user via a filter) to recover that user's exact value" },
+        { "id": "b", "text": "Computing the difference between two model loss curves" },
+        { "id": "c", "text": "Running gradient descent with negative learning rates" },
+        { "id": "d", "text": "Replacing Laplace noise with Gaussian noise" }
+      ],
+      "answer": ["a"],
+      "explanation": "Comparing count(all) vs count(all except Alice) or Tuesday vs Monday isolates a single individual's exact contribution."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In the 2020 U.S. Census disclosure avoidance motivation, what vulnerability did traditional table suppression and swapping fail against?",
+      "options": [
+        { "id": "a", "text": "Database reconstruction attacks using SAT solvers and commercial external datasets" },
+        { "id": "b", "text": "SQL injection on public census PDFs" },
+        { "id": "c", "text": "Gradient inversion of neural networks" },
+        { "id": "d", "text": "Buffer overflows in CSV parsers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Census researchers reconstructed exact block-level records for 52 million people by solving systems of published aggregate constraints."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Local Differential Privacy generally achieves lower error than Central Differential Privacy for the same epsilon because each user adds independent noise.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Adding noise to N individual reports accumulates O(sqrt(N)) noise in the sum, whereas Central DP adds O(1) noise once to the aggregate."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why can naive IEEE-754 floating-point Laplace sampling subtly violate pure epsilon-DP in production?",
+      "options": [
+        { "id": "a", "text": "Discrete gaps in representable floating-point numbers differ across shifted means, creating non-zero probabilities on one neighbor that are zero on another" },
+        { "id": "b", "text": "Floats cannot represent negative numbers" },
+        { "id": "c", "text": "Floating-point addition is always associative" },
+        { "id": "d", "text": "It violates parallel composition" }
+      ],
+      "answer": ["a"],
+      "explanation": "Mironov (2012) showed that IEEE-754 rounding breaks the support/ratio guarantee of Laplace noise; production DP libraries use snapping or discrete mechanisms."
+    }
+  ]
+}

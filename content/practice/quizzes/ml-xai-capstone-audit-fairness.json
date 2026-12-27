@@ -1,0 +1,213 @@
+{
+  "title": "Capstone: Audit a Model for Explainability and Fairness",
+  "topic": "ml",
+  "difficulty": "advanced",
+  "module": "ml/13-explainability-and-fairness/07-capstone-audit-a-model-for-explainability-and-fairness/README.md",
+  "description": "End-to-end 5-stage explainability and fairness audit: global proxy detection, local SHAP and counterfactuals, disaggregated slicing, mitigation Pareto check, and Model Card verdict.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why does a production model audit combine global explainability (PFI/SHAP) with disaggregated fairness slicing?",
+      "options": [
+        { "id": "a", "text": "Fairness slicing identifies which group is harmed, while global XAI reveals which features or proxies drive the disparity" },
+        { "id": "b", "text": "Global XAI replaces the need for test labels" },
+        { "id": "c", "text": "Fairness slicing computes Shapley values automatically" },
+        { "id": "d", "text": "They are redundant checks of the same number" }
+      ],
+      "answer": ["a"],
+      "explanation": "Together they connect outcome disparities ('who') to internal model mechanisms ('why')."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In Stage 1 of the audit, global PFI shows `zip_proxy` has the largest validation log-loss increase. What should the auditor check next?",
+      "options": [
+        { "id": "a", "text": "Correlation with sensitive groups, group TPR/FPR gaps, and whether removing or replacing the proxy improves fairness" },
+        { "id": "b", "text": "Immediately deploy the model because log-loss is low" },
+        { "id": "c", "text": "Delete the validation set" },
+        { "id": "d", "text": "Set all weights to zero" }
+      ],
+      "answer": ["a"],
+      "explanation": "High reliance on a demographic/geographic proxy is a prime suspect for disparate error rates."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why must post-processing thresholds (t_0, t_1) be tuned on a validation split rather than the final audit test split?",
+      "options": [
+        { "id": "a", "text": "Tuning on the audit test split leaks test information and produces optimistically biased fairness and accuracy metrics" },
+        { "id": "b", "text": "Validation splits have no labels" },
+        { "id": "c", "text": "Python cannot loop over test splits" },
+        { "id": "d", "text": "It violates the Shapley Dummy axiom" }
+      ],
+      "answer": ["a"],
+      "explanation": "Keeping an untouched test split ensures the final Go/No-Go verdict reflects true out-of-sample generalization."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "When auditing counterfactual recourse for a rejected applicant in Stage 2, why should proxy or immutable features be locked?",
+      "options": [
+        { "id": "a", "text": "To verify that the applicant can actually flip the decision using legitimate, actionable features" },
+        { "id": "b", "text": "To increase the MAD-normalized cost" },
+        { "id": "c", "text": "To force Demographic Parity to 1.0" },
+        { "id": "d", "text": "To disable local SHAP" }
+      ],
+      "answer": ["a"],
+      "explanation": "If flipping a rejection requires changing an immutable or proxy attribute, the model fails actionable recourse."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "A model that achieves 0.88 overall ROC-AUC and excludes protected attributes from X is guaranteed to receive a 'GO' verdict in a fairness audit.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Correlated proxies can still induce large group TPR/FPR gaps or calibration failures hidden by aggregate AUC."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What additional insight does auditing average counterfactual recourse cost across groups provide beyond TPR and FPR?",
+      "options": [
+        { "id": "a", "text": "It reveals whether rejected members of one group face a much steeper burden to qualify on appeal" },
+        { "id": "b", "text": "It replaces calibration ECE" },
+        { "id": "c", "text": "It measures GPU memory usage" },
+        { "id": "d", "text": "It proves causal treatment effects" }
+      ],
+      "answer": ["a"],
+      "explanation": "Even with equal TPR, one group might sit much farther from the decision boundary, requiring larger effort to flip."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "When is a 'CONDITIONAL GO' verdict appropriate instead of 'GO' or 'NO-GO'?",
+      "options": [
+        { "id": "a", "text": "When core parity and calibration pass, but a low-n slice or minor recourse gap requires controlled rollout and timed re-audit" },
+        { "id": "b", "text": "When overall accuracy is below random guessing" },
+        { "id": "c", "text": "When calibration ECE is 0.45" },
+        { "id": "d", "text": "When the model has severe target leakage" }
+      ],
+      "answer": ["a"],
+      "explanation": "Conditional Go pairs controlled deployment (e.g., human review / feature flag) with a concrete remediation deadline."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In a linear logistic regression model f(x) = w^T x + b in log-odds space with independent features, what is the exact Shapley value phi_j(x)?",
+      "options": [
+        { "id": "a", "text": "w_j * (x_j - E[X_j])" },
+        { "id": "b", "text": "w_j * x_j^2" },
+        { "id": "c", "text": "b / d" },
+        { "id": "d", "text": "x_j - E[X_j]" }
+      ],
+      "answer": ["a"],
+      "explanation": "For an additive linear function under interventional expectations, each feature's exact Shapley contribution is w_j * (x_j - E[X_j])."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which condition would immediately trigger a 'NO-GO' verdict in Stage 5?",
+      "options": [
+        { "id": "a", "text": "Severe target leakage, broken calibration ECE, or a group TPR gap exceeding policy tolerance on the untouched test set" },
+        { "id": "b", "text": "A 0.005 trade-off in accuracy for a 0.18 reduction in TPR gap" },
+        { "id": "c", "text": "Having a complete Model Card" },
+        { "id": "d", "text": "Using TreeSHAP instead of KernelSHAP" }
+      ],
+      "answer": ["a"],
+      "explanation": "Target leakage, miscalibration, and policy-violating error disparities are hard blockers."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why must the audit pipeline be re-run periodically after production deployment?",
+      "options": [
+        { "id": "a", "text": "Data drift, upstream schema changes, and shifting demographics can reintroduce disparities and miscalibration" },
+        { "id": "b", "text": "Model weights randomly mutate in memory" },
+        { "id": "c", "text": "Because Model Cards expire every 24 hours by law" },
+        { "id": "d", "text": "To delete historical logs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Continuous monitoring on delayed-label cohorts catches post-launch fairness and calibration drift."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "If removing a proxy feature and adding richer domain features improves both overall AUC and group TPR parity, the new model Pareto-dominates the baseline.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Improving both utility and fairness strictly dominates the previous operating point."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What should be verified about local SHAP attributions in Stage 2 before using them for regulatory adverse-action notices?",
+      "options": [
+        { "id": "a", "text": "Efficiency (phi_0 + sum phi_j == f(x)) and clear unit labeling (log-odds vs probability)" },
+        { "id": "b", "text": "That all phi_j are positive" },
+        { "id": "c", "text": "That phi_0 equals 0" },
+        { "id": "d", "text": "That they match PFI rankings identically for every single user" }
+      ],
+      "answer": ["a"],
+      "explanation": "Exact Efficiency and unambiguous scale reporting ensure faithful, auditable reason codes."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why is checking intersectional slices (e.g., group x age_tier) important in Stage 3?",
+      "options": [
+        { "id": "a", "text": "Marginal group parity can mask severe disparities on specific intersectional subgroups" },
+        { "id": "b", "text": "It reduces the number of metrics to 1" },
+        { "id": "c", "text": "It eliminates the need for a test split" },
+        { "id": "d", "text": "It guarantees Chouldechova's theorem does not apply" }
+      ],
+      "answer": ["a"],
+      "explanation": "Intersectional slicing catches hidden subgroup failures before deployment."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In the 5-stage audit, what is the output of Stage 5?",
+      "options": [
+        { "id": "a", "text": "A versioned, machine-readable Model Card and an explicit Go / Conditional-Go / No-Go verdict" },
+        { "id": "b", "text": "A raw CSV of training features" },
+        { "id": "c", "text": "An uncalibrated neural network" },
+        { "id": "d", "text": "A single overall accuracy float" }
+      ],
+      "answer": ["a"],
+      "explanation": "Stage 5 formalizes the audit findings into a gated governance artifact tied to the model release."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "If a model's baseline TPR_0 = 0.84 and TPR_1 = 0.62, and mitigation yields TPR_0 = 0.79, TPR_1 = 0.77 with accuracy dropping from 0.810 to 0.802, how would an auditor summarize this?",
+      "options": [
+        { "id": "a", "text": "A 0.20 reduction in TPR gap (0.22 -> 0.02) achieved at a minimal 0.008 accuracy cost" },
+        { "id": "b", "text": "A catastrophic failure because accuracy dropped below 0.81" },
+        { "id": "c", "text": "Zero change in fairness" },
+        { "id": "d", "text": "Impossible under Chouldechova's theorem" }
+      ],
+      "answer": ["a"],
+      "explanation": "Quantifying the exact fairness gain against the small utility trade-off is the core of Pareto-frontier reporting."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which artifact links the audit script, policy thresholds, and Model Card together in production MLOps?",
+      "options": [
+        { "id": "a", "text": "Version control (Git) + model registry metadata binding commit SHA, artifact hash, and model_card.json" },
+        { "id": "b", "text": "An unversioned local Jupyter notebook" },
+        { "id": "c", "text": "A Slack poll" },
+        { "id": "d", "text": "A screenshot of a confusion matrix" }
+      ],
+      "answer": ["a"],
+      "explanation": "Binding code, weights, and the structured Model Card in Git/registry makes every audit reproducible."
+    }
+  ]
+}

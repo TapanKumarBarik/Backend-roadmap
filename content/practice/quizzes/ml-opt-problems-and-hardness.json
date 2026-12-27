@@ -1,0 +1,211 @@
+{
+  "title": "Optimisation Problems and What Makes Them Hard",
+  "topic": "ml",
+  "difficulty": "beginner",
+  "module": "ml/12-optimisation-for-ml/00-optimisation-problems-and-what-makes-them-hard/README.md",
+  "description": "Standard optimisation form, local vs global minima, saddle points, conditioning, non-smoothness, and where ML problems sit.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In standard optimisation form min f(theta) subject to g_i(theta) <= 0 and h_j(theta) = 0, what is the feasible set C?",
+      "options": [
+        { "id": "a", "text": "The set of all theta in the domain where every g_i(theta) <= 0 and every h_j(theta) = 0" },
+        { "id": "b", "text": "The set of points where grad f(theta) = 0" },
+        { "id": "c", "text": "Only the boundary points where g_i(theta) = 0" },
+        { "id": "d", "text": "The set of all theta where f(theta) <= 0" }
+      ],
+      "answer": ["a"],
+      "explanation": "A point is feasible if it lies in the common domain and satisfies all inequality and equality constraints simultaneously."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "When is an optimisation problem called 'infeasible'?",
+      "options": [
+        { "id": "a", "text": "When the objective f(theta) is non-convex" },
+        { "id": "b", "text": "When the feasible set C is empty—no point satisfies all constraints simultaneously" },
+        { "id": "c", "text": "When f(theta) can be driven to -infinity" },
+        { "id": "d", "text": "When gradient descent takes more than 1000 steps" }
+      ],
+      "answer": ["b"],
+      "explanation": "Infeasibility means the constraints are mutually contradictory so C = empty set."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "At a stationary point theta* where grad f(theta*) = 0, what does an indefinite Hessian (both positive and negative eigenvalues) indicate?",
+      "options": [
+        { "id": "a", "text": "A strict global minimum" },
+        { "id": "b", "text": "A strict local maximum" },
+        { "id": "c", "text": "A strict saddle point" },
+        { "id": "d", "text": "An infeasible point" }
+      ],
+      "answer": ["c"],
+      "explanation": "An indefinite Hessian curves upward along eigenvectors with positive eigenvalues and downward along eigenvectors with negative eigenvalues, defining a saddle point."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "If an unconstrained smooth function satisfies grad f(theta*) = 0, then theta* must be a local minimum.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Zero gradient is a necessary condition for unconstrained smooth extrema, but it also holds at local maxima and saddle points."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "For f(theta) = (1/4)theta^4 - (1/3)theta^3 - theta^2 + 2, what are its stationary points?",
+      "options": [
+        { "id": "a", "text": "theta in {-2, 0, 1}" },
+        { "id": "b", "text": "theta in {-1, 0, 2}" },
+        { "id": "c", "text": "theta in {0, 1, 2}" },
+        { "id": "d", "text": "theta in {-1, 1}" }
+      ],
+      "answer": ["b"],
+      "explanation": "f'(theta) = theta^3 - theta^2 - 2*theta = theta*(theta - 2)*(theta + 1) = 0, giving -1, 0, and 2."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the condition number kappa of a positive-definite Hessian with eigenvalues lambda_min = 0.2 and lambda_max = 200?",
+      "options": [
+        { "id": "a", "text": "100" },
+        { "id": "b", "text": "40" },
+        { "id": "c", "text": "1000" },
+        { "id": "d", "text": "199.8" }
+      ],
+      "answer": ["c"],
+      "explanation": "kappa = lambda_max / lambda_min = 200 / 0.2 = 1000."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why does ill-conditioning (kappa >> 1) slow down standard gradient descent?",
+      "options": [
+        { "id": "a", "text": "The gradient points almost perpendicular to the valley floor, causing zig-zagging across steep walls while making tiny progress along the flat axis" },
+        { "id": "b", "text": "The objective becomes non-convex" },
+        { "id": "c", "text": "The gradient becomes zero everywhere" },
+        { "id": "d", "text": "The feasible set becomes empty" }
+      ],
+      "answer": ["a"],
+      "explanation": "High curvature in one direction forces a small step size 2/L, which crawls along the low-curvature direction."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which of the following ML objectives is convex but NOT smooth?",
+      "options": [
+        { "id": "a", "text": "Ridge regression" },
+        { "id": "b", "text": "Logistic regression with L2 penalty" },
+        { "id": "c", "text": "Lasso regression (MSE + lambda * ||theta||_1)" },
+        { "id": "d", "text": "Deep neural network with tanh activations" }
+      ],
+      "answer": ["c"],
+      "explanation": "The L1 norm ||theta||_1 is convex everywhere but has non-differentiable corners wherever any coordinate theta_j = 0."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why does unregularised logistic regression on linearly separable data have no finite minimiser?",
+      "options": [
+        { "id": "a", "text": "The loss is non-convex" },
+        { "id": "b", "text": "Scaling a separating weight vector w -> infinity drives the cross-entropy loss asymptotically toward 0" },
+        { "id": "c", "text": "The Hessian is always singular at the origin" },
+        { "id": "d", "text": "Sigmoid saturates to 0.5" }
+      ],
+      "answer": ["b"],
+      "explanation": "On separable data, y_i * w^T x_i > 0 for all i, so scaling w by c -> +inf drives loss to 0 without a finite minimum."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "Standardising numerical features to zero mean and unit variance can dramatically reduce the Hessian condition number kappa of linear and logistic regression.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Balancing feature scales prevents one high-variance feature from dominating lambda_max of X^T X."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which problem class best describes training a multi-layer neural network with cross-entropy loss?",
+      "options": [
+        { "id": "a", "text": "Strongly convex quadratic programme" },
+        { "id": "b", "text": "Linear programme" },
+        { "id": "c", "text": "High-dimensional non-convex stochastic optimisation" },
+        { "id": "d", "text": "Smooth convex unconstrained optimisation" }
+      ],
+      "answer": ["c"],
+      "explanation": "Hidden-layer compositions and permutation symmetries make neural network training non-convex, typically solved with mini-batch stochastic methods."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "If a constrained problem has f(theta) = -theta_1 with feasible set theta_1 >= 0, what is its status?",
+      "options": [
+        { "id": "a", "text": "Infeasible" },
+        { "id": "b", "text": "Unbounded below" },
+        { "id": "c", "text": "Has a unique global minimum at theta_1 = 0" },
+        { "id": "d", "text": "Has a saddle point at theta_1 = 1" }
+      ],
+      "answer": ["b"],
+      "explanation": "As theta_1 -> +inf within the feasible set theta_1 >= 0, f(theta) = -theta_1 -> -inf."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In Ridge regression (0.5 * ||X theta - y||_2^2 + 0.5 * lambda * ||theta||_2^2 with lambda > 0), what effect does adding lambda I to X^T X have on the Hessian?",
+      "options": [
+        { "id": "a", "text": "It makes the Hessian non-convex" },
+        { "id": "b", "text": "It shifts every eigenvalue up by lambda, guaranteeing strong convexity and lowering the condition number" },
+        { "id": "c", "text": "It removes smoothness at theta = 0" },
+        { "id": "d", "text": "It introduces inequality constraints" }
+      ],
+      "answer": ["b"],
+      "explanation": "Adding lambda I changes eigenvalues from sigma_i^2 to sigma_i^2 + lambda >= lambda > 0, bounding kappa from above."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "For a non-convex objective, a strict local minimum is always a global minimum.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "A strict local minimum only beats points in a small neighbourhood; another basin elsewhere can have a strictly lower objective value."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is the primary reason standard gradient descent struggles on non-smooth convex objectives like Lasso?",
+      "options": [
+        { "id": "a", "text": "Lasso has exponentially many local minima" },
+        { "id": "b", "text": "The gradient is undefined at corners where theta_j = 0, causing fixed-step GD to oscillate across the kink" },
+        { "id": "c", "text": "Lasso is unbounded below" },
+        { "id": "d", "text": "Lasso has equality constraints" }
+      ],
+      "answer": ["b"],
+      "explanation": "The L1 kink at theta_j = 0 requires subgradient diminishing steps or proximal operators (soft-thresholding) to reach exact sparsity."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which statement best summarises what makes an optimisation problem easy or hard in ML?",
+      "options": [
+        { "id": "a", "text": "Only the number of parameters d matters" },
+        { "id": "b", "text": "Geometry—specifically convexity, smoothness, and Hessian conditioning—governs tractability and convergence speed" },
+        { "id": "c", "text": "Any problem with constraints is NP-hard" },
+        { "id": "d", "text": "All smooth problems are convex" }
+      ],
+      "answer": ["b"],
+      "explanation": "Convexity guarantees global optimality, smoothness enables fast gradient steps, and low condition number kappa governs iteration count."
+    }
+  ]
+}

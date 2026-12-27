@@ -1,0 +1,211 @@
+{
+  "title": "Convex Sets and Convex Functions",
+  "topic": "ml",
+  "difficulty": "beginner",
+  "module": "ml/12-optimisation-for-ml/01-convex-sets-and-convex-functions/README.md",
+  "description": "Convex sets, Jensen's chord inequality, tangent lower bounds, PSD Hessians, strong convexity, and convexity-preserving rules.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the defining property of a convex set C in R^d?",
+      "options": [
+        { "id": "a", "text": "For any x, y in C and lambda in [0, 1], lambda*x + (1 - lambda)*y is also in C" },
+        { "id": "b", "text": "C must contain the origin 0" },
+        { "id": "c", "text": "C must be bounded and closed" },
+        { "id": "d", "text": "For any x in C, -x is also in C" }
+      ],
+      "answer": ["a"],
+      "explanation": "A set is convex iff it contains the entire line segment connecting any two of its points."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which of the following sets is NOT convex?",
+      "options": [
+        { "id": "a", "text": "A half-space {x : a^T x <= b}" },
+        { "id": "b", "text": "The L1 norm ball {x : ||x||_1 <= 1}" },
+        { "id": "c", "text": "The sparse set {x in R^2 : ||x||_0 <= 1}" },
+        { "id": "d", "text": "The intersection of 100 half-spaces" }
+      ],
+      "answer": ["c"],
+      "explanation": "(1, 0) and (0, 1) both have L0 norm 1, but their midpoint (0.5, 0.5) has L0 norm 2 > 1."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "The intersection of any collection of convex sets is always convex.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "If x and y belong to every set in the collection, their convex combination belongs to every set, hence to the intersection."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does the first-order convexity condition f(y) >= f(x) + grad f(x)^T (y - x) state?",
+      "options": [
+        { "id": "a", "text": "The tangent hyperplane at x is a global lower bound on f" },
+        { "id": "b", "text": "The gradient is constant everywhere" },
+        { "id": "c", "text": "f is bounded above by a linear function" },
+        { "id": "d", "text": "f has no stationary points" }
+      ],
+      "answer": ["a"],
+      "explanation": "For a differentiable convex function, the first-order Taylor approximation at any point x never lies above f(y)."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "For a twice-differentiable function f on R^d, what is the necessary and sufficient condition for convexity?",
+      "options": [
+        { "id": "a", "text": "grad f(x) >= 0 everywhere" },
+        { "id": "b", "text": "The Hessian nabla^2 f(x) is positive semidefinite (all eigenvalues >= 0) everywhere" },
+        { "id": "c", "text": "The trace of the Hessian is positive" },
+        { "id": "d", "text": "f(x) >= 0 everywhere" }
+      ],
+      "answer": ["b"],
+      "explanation": "Twice-differentiable f is convex iff nabla^2 f(x) >= 0 (PSD) for all x in the interior of its domain."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why is every local minimum of a convex function on a convex set a global minimum?",
+      "options": [
+        { "id": "a", "text": "Because convex functions have no stationary points" },
+        { "id": "b", "text": "Because moving from a local min x* toward any strictly better point y along (1-lam)x* + lam*y strictly decreases f for arbitrarily small lam > 0" },
+        { "id": "c", "text": "Because convex functions are always quadratic" },
+        { "id": "d", "text": "Because the feasible set must be finite" }
+      ],
+      "answer": ["b"],
+      "explanation": "By Jensen's inequality, f((1-lam)x* + lam*y) <= (1-lam)f(x*) + lam*f(y) < f(x*), contradicting local minimality of x*."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the second derivative of the 1D logistic loss l(z) = ln(1 + e^{-z})?",
+      "options": [
+        { "id": "a", "text": "-sigmoid(-z)" },
+        { "id": "b", "text": "sigmoid(z) * (1 - sigmoid(z)) > 0" },
+        { "id": "c", "text": "e^{-z}" },
+        { "id": "d", "text": "0" }
+      ],
+      "answer": ["b"],
+      "explanation": "l'(z) = -1/(1 + e^z) and l''(z) = e^z / (1 + e^z)^2 = sigmoid(z)*(1 - sigmoid(z)), which is strictly positive for all z."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why is the Hinge Loss max(0, 1 - y * w^T x) convex despite its kink at y * w^T x = 1?",
+      "options": [
+        { "id": "a", "text": "It is the pointwise maximum of two affine (convex) functions" },
+        { "id": "b", "text": "It is twice differentiable everywhere" },
+        { "id": "c", "text": "It is a non-negative product of two linear functions" },
+        { "id": "d", "text": "All piecewise functions are convex" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pointwise maximum preserves convexity, and both 0 and 1 - y*w^T x are affine in w."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does mu-strong convexity (nabla^2 f(x) >= mu * I with mu > 0) guarantee beyond ordinary convexity?",
+      "options": [
+        { "id": "a", "text": "That f has no constraints" },
+        { "id": "b", "text": "A unique global minimiser and a quadratic lower bound on f around the optimum" },
+        { "id": "c", "text": "That f is linear" },
+        { "id": "d", "text": "That f can be solved in 1 step" }
+      ],
+      "answer": ["b"],
+      "explanation": "Strong convexity bounds curvature away from zero, preventing flat regions and guaranteeing a unique global minimum."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "If f and g are convex functions, then their composition f(g(x)) is always convex.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "f(g(x)) requires f to be convex AND non-decreasing (when g is convex); otherwise convexity can fail."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which loss function is non-convex in the margin z = y * w^T x?",
+      "options": [
+        { "id": "a", "text": "Logistic loss ln(1 + e^{-z})" },
+        { "id": "b", "text": "Hinge loss max(0, 1 - z)" },
+        { "id": "c", "text": "Squared sigmoid loss (1 - sigmoid(z))^2" },
+        { "id": "d", "text": "Squared error (1 - z)^2" }
+      ],
+      "answer": ["c"],
+      "explanation": "(1 - sigmoid(z))^2 has negative curvature for negative margins, creating flat plateaus and local traps."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In Elastic Net (MSE + lam1 * ||w||_1 + 0.5 * lam2 * ||w||_2^2 with lam1 > 0, lam2 > 0), which properties hold?",
+      "options": [
+        { "id": "a", "text": "Non-convex and smooth" },
+        { "id": "b", "text": "Strongly convex and non-smooth" },
+        { "id": "c", "text": "Strongly convex and smooth" },
+        { "id": "d", "text": "Convex but not strongly convex" }
+      ],
+      "answer": ["b"],
+      "explanation": "The L2 term adds lam2-strong convexity while the L1 term preserves convexity but introduces kinks at w_j = 0."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is the epigraph of a function f: R^d -> R?",
+      "options": [
+        { "id": "a", "text": "{(x, t) : t >= f(x)}" },
+        { "id": "b", "text": "{x : f(x) = 0}" },
+        { "id": "c", "text": "{(x, t) : t <= f(x)}" },
+        { "id": "d", "text": "The set of all subgradients of f" }
+      ],
+      "answer": ["a"],
+      "explanation": "The epigraph is the set of points lying on or above the graph of f; f is convex iff its epigraph is a convex set."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "A function f(x) = x^4 is strictly convex even though f''(0) = 0.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "x^4 satisfies Jensen's strict chord inequality everywhere, though it is not mu-strongly convex because f''(0) = 0."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "If f(w) is convex in w, what can you say about g(x) = f(Ax + b) for any matrix A and vector b?",
+      "options": [
+        { "id": "a", "text": "g(x) is always linear" },
+        { "id": "b", "text": "g(x) is always convex" },
+        { "id": "c", "text": "g(x) is convex only if A is square and invertible" },
+        { "id": "d", "text": "g(x) is non-convex" }
+      ],
+      "answer": ["b"],
+      "explanation": "Composition with an affine map Ax + b always preserves convexity."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why do ML classifiers minimise logistic loss or hinge loss instead of 0-1 classification error?",
+      "options": [
+        { "id": "a", "text": "0-1 loss is non-convex and discontinuous, making exact minimisation NP-hard; logistic and hinge are convex surrogates" },
+        { "id": "b", "text": "0-1 loss cannot be evaluated on test data" },
+        { "id": "c", "text": "Logistic loss always equals 0-1 loss" },
+        { "id": "d", "text": "Hinge loss is differentiable everywhere" }
+      ],
+      "answer": ["a"],
+      "explanation": "Convex surrogates upper-bound 0-1 loss while enabling polynomial-time global optimisation."
+    }
+  ]
+}

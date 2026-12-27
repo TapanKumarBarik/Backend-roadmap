@@ -1,0 +1,213 @@
+{
+  "title": "Fairness: Definitions and Trade-Offs",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/13-explainability-and-fairness/04-fairness-definitions-and-trade-offs/README.md",
+  "description": "Demographic parity, equal opportunity, equalized odds, calibration within groups, fairness through unawareness, and Chouldechova's impossibility theorem.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why does 'fairness through unawareness' (deleting sensitive columns like race or gender) fail in practice?",
+      "options": [
+        { "id": "a", "text": "Correlated proxy features allow models to reconstruct the sensitive attribute while blinding engineers to group disparities" },
+        { "id": "b", "text": "Because decision trees cannot train without a gender column" },
+        { "id": "c", "text": "Because deleting columns increases overfitting" },
+        { "id": "d", "text": "Because ROC-AUC becomes undefined" }
+      ],
+      "answer": ["a"],
+      "explanation": "Proxy variables (e.g., ZIP code, school) encode sensitive attributes redundantly, so removing the column does not remove bias."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which fairness criterion requires P(Y_hat = 1 | A = 0) = P(Y_hat = 1 | A = 1)?",
+      "options": [
+        { "id": "a", "text": "Demographic Parity (Statistical Parity)" },
+        { "id": "b", "text": "Equal Opportunity" },
+        { "id": "c", "text": "Calibration within groups" },
+        { "id": "d", "text": "Predictive Parity" }
+      ],
+      "answer": ["a"],
+      "explanation": "Demographic Parity equalizes overall positive selection rates across groups regardless of true label Y."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How does Equal Opportunity differ from Equalized Odds?",
+      "options": [
+        { "id": "a", "text": "Equal Opportunity equalizes only TPR, whereas Equalized Odds equalizes both TPR and FPR" },
+        { "id": "b", "text": "Equal Opportunity equalizes PPV, whereas Equalized Odds equalizes selection rate" },
+        { "id": "c", "text": "Equal Opportunity applies only to regression" },
+        { "id": "d", "text": "They are identical names for Demographic Parity" }
+      ],
+      "answer": ["a"],
+      "explanation": "Equal Opportunity conditions on Y = 1 (TPR parity), while Equalized Odds conditions on both Y = 1 (TPR) and Y = 0 (FPR)."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does the EEOC 80% (four-fifths) rule test?",
+      "options": [
+        { "id": "a", "text": "Whether the selection rate of the lowest-selected group is at least 80% of the highest-selected group's rate" },
+        { "id": "b", "text": "Whether model accuracy is at least 80%" },
+        { "id": "c", "text": "Whether 80% of features have non-zero SHAP values" },
+        { "id": "d", "text": "Whether calibration ECE is below 0.80" }
+      ],
+      "answer": ["a"],
+      "explanation": "The four-fifths rule is a disparate-impact screening threshold on selection-rate ratios."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does Calibration within Groups require for a probability score S?",
+      "options": [
+        { "id": "a", "text": "P(Y = 1 | S = s, A = a) = s for every group a and score s" },
+        { "id": "b", "text": "P(Y_hat = 1 | A = 0) = P(Y_hat = 1 | A = 1)" },
+        { "id": "c", "text": "FPR_0 = FPR_1" },
+        { "id": "d", "text": "S must equal 0.5 for all inputs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Calibration within groups ensures that a predicted score s corresponds to the same true outcome probability across all groups."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "According to Chouldechova's Impossibility Theorem, an imperfect classifier can simultaneously satisfy Calibration (equal PPV), equal FPR, and equal FNR even when group base rates differ.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "When p_0 != p_1 and the classifier is imperfect, equal PPV mathematically forces differing FPR and/or FNR."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In Chouldechova's identity FPR_a = (p_a / (1 - p_a)) * ((1 - PPV_a) / PPV_a) * (1 - FNR_a), if PPV_0 = PPV_1 = 0.75 and FNR_0 = FNR_1 = 0.20, which group has the higher FPR?",
+      "options": [
+        { "id": "a", "text": "The group with the higher base rate p_a" },
+        { "id": "b", "text": "The group with the lower base rate p_a" },
+        { "id": "c", "text": "Both groups have identical FPR" },
+        { "id": "d", "text": "FPR becomes negative" }
+      ],
+      "answer": ["a"],
+      "explanation": "Since p_a / (1 - p_a) increases monotonically with p_a, the higher base-rate group must have a higher FPR."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "If Group 0 has base rate 0.20 and Group 1 has base rate 0.40, with PPV=0.75 and TPR=0.80 for both, what are FPR_0 and FPR_1?",
+      "options": [
+        { "id": "a", "text": "FPR_0 = 6.67% and FPR_1 = 17.78%" },
+        { "id": "b", "text": "FPR_0 = 17.78% and FPR_1 = 6.67%" },
+        { "id": "c", "text": "Both are 10.0%" },
+        { "id": "d", "text": "Both are 20.0%" }
+      ],
+      "answer": ["a"],
+      "explanation": "FPR_0 = (0.2/0.8)*(0.25/0.75)*0.8 = 0.0667; FPR_1 = (0.4/0.6)*(0.25/0.75)*0.8 = 0.1778."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Under what special condition CAN Calibration, Equal FPR, and Equal FNR all hold simultaneously for an imperfect classifier?",
+      "options": [
+        { "id": "a", "text": "When the true base rates are identical across groups (p_0 = p_1)" },
+        { "id": "b", "text": "When the classifier uses L2 regularization" },
+        { "id": "c", "text": "When sensitive features are dropped from X" },
+        { "id": "d", "text": "When the dataset has > 1 million rows" }
+      ],
+      "answer": ["a"],
+      "explanation": "If p_0 = p_1, the p_a/(1-p_a) factor is identical across groups, removing the algebraic conflict."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which fairness metric is most appropriate when human decision-makers interpret the model's output as an accurate probability of default across all groups?",
+      "options": [
+        { "id": "a", "text": "Calibration within groups" },
+        { "id": "b", "text": "Demographic Parity" },
+        { "id": "c", "text": "Disparate Impact Ratio" },
+        { "id": "d", "text": "Fairness through unawareness" }
+      ],
+      "answer": ["a"],
+      "explanation": "Calibration ensures a score of 0.30 means a 30% true event rate regardless of group membership."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is intersectional fairness auditing?",
+      "options": [
+        { "id": "a", "text": "Evaluating fairness metrics on joint combinations of sensitive attributes (e.g., gender x race) rather than each attribute marginally" },
+        { "id": "b", "text": "Intersecting train and test sets" },
+        { "id": "c", "text": "Averaging TPR and FPR into a single number" },
+        { "id": "d", "text": "Using only tree-based models" }
+      ],
+      "answer": ["a"],
+      "explanation": "A model can look fair marginally on gender and race separately while exhibiting severe disparities on specific intersections."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "To audit a model for fairness, protected attributes A should be retained in a secure evaluation table even if they are excluded from the model's input features.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Without protected attributes in the evaluation dataset, it is impossible to measure group error rates or disparities."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In a fraud-blocking system where falsely freezing a legitimate user's account (FP) and missing real fraud (FN) are both costly, which criterion directly targets error-rate parity?",
+      "options": [
+        { "id": "a", "text": "Equalized Odds" },
+        { "id": "b", "text": "Demographic Parity" },
+        { "id": "c", "text": "Fairness through unawareness" },
+        { "id": "d", "text": "Global accuracy" }
+      ],
+      "answer": ["a"],
+      "explanation": "Equalized Odds enforces parity on both False Positive Rates and True Positive Rates (hence FNR as well)."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is a major risk of blindly enforcing Demographic Parity in a clinical diagnostic model?",
+      "options": [
+        { "id": "a", "text": "If disease prevalence differs by age group, equalizing positive diagnoses can under-diagnose high-risk groups or over-treat low-risk groups" },
+        { "id": "b", "text": "It guarantees 100% sensitivity" },
+        { "id": "c", "text": "It eliminates the need for ground-truth labels" },
+        { "id": "d", "text": "It always improves ROC-AUC" }
+      ],
+      "answer": ["a"],
+      "explanation": "Demographic Parity ignores Y; when true disease base rates differ, forcing equal positive rates degrades clinical accuracy."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which pair of fairness metrics represents 'Separation' and 'Sufficiency' respectively in fairness theory?",
+      "options": [
+        { "id": "a", "text": "Equalized Odds (Separation) and Calibration/Predictive Parity (Sufficiency)" },
+        { "id": "b", "text": "Demographic Parity (Separation) and Equal Opportunity (Sufficiency)" },
+        { "id": "c", "text": "Accuracy (Separation) and F1 (Sufficiency)" },
+        { "id": "d", "text": "SHAP (Separation) and LIME (Sufficiency)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Separation is conditional independence Y_hat perp A | Y (Equalized Odds); Sufficiency is Y perp A | S (Calibration)."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Who decides which fairness definition a production ML system should optimize?",
+      "options": [
+        { "id": "a", "text": "Product, legal, and domain stakeholders based on the real-world cost of false positives vs false negatives" },
+        { "id": "b", "text": "The gradient descent optimizer automatically" },
+        { "id": "c", "text": "Whichever metric has the highest default value on the training set" },
+        { "id": "d", "text": "SHAP values alone" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because fairness definitions conflict mathematically, choosing the right criterion is a policy and domain-harm decision."
+    }
+  ]
+}

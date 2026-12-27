@@ -1,0 +1,211 @@
+{
+  "title": "Federated Learning",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/14-privacy-and-causal-inference/03-federated-learning/README.md",
+  "description": "FedAvg protocol, cross-device vs. cross-silo FL, non-IID client drift, FedProx, Secure Aggregation (SecAgg), and User-Level DP-FedAvg.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In Federated Averaging (FedAvg), how does the coordinator server combine updated weights from participating clients in round t?",
+      "options": [
+        { "id": "a", "text": "By taking a weighted average proportional to each client's local sample count n_k" },
+        { "id": "b", "text": "By selecting the single client with the smallest dataset" },
+        { "id": "c", "text": "By concatenating all client weight matrices side by side" },
+        { "id": "d", "text": "By shipping all clients' raw datasets to the server for centralized SGD" }
+      ],
+      "answer": ["a"],
+      "explanation": "FedAvg weights each client update by n_k / sum(n_j) so the expected update matches the global empirical risk over all records."
+    },
+    {
+      "id": "q2",
+      "type": "truefalse",
+      "text": "Keeping raw data on client devices via Federated Learning is by itself sufficient to prevent an honest-but-curious server from reconstructing training inputs.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Unmasked gradients or weight deltas can be inverted via Deep Leakage from Gradients (DLG) to reconstruct raw images or text."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is 'client drift' in Federated Learning?",
+      "options": [
+        { "id": "a", "text": "When non-IID clients take multiple local SGD steps toward their own distinct local optima w_k*, pulling the averaged model away from the true global optimum w*" },
+        { "id": "b", "text": "When mobile devices physically move between cell towers during training" },
+        { "id": "c", "text": "When the server's clock drifts by 10 milliseconds" },
+        { "id": "d", "text": "When clients share identical IID data distributions" }
+      ],
+      "answer": ["a"],
+      "explanation": "Under non-IID data, local gradients differ at w*, so many local epochs E pull each client toward its own local minimizer."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How does FedProx mitigate client drift on non-IID data?",
+      "options": [
+        { "id": "a", "text": "By adding a proximal penalty (mu / 2) * ||w - w_t||_2^2 to each client's local objective, tethering local updates near the broadcast model w_t" },
+        { "id": "b", "text": "By forcing all clients to use E = 1000 local epochs" },
+        { "id": "c", "text": "By deleting 50% of each client's local data" },
+        { "id": "d", "text": "By disabling gradient descent on clients with small datasets" }
+      ],
+      "answer": ["a"],
+      "explanation": "The proximal term penalizes large deviations from w_t, bounding client drift and stabilizing convergence."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does Secure Aggregation (SecAgg) protect against in Federated Learning?",
+      "options": [
+        { "id": "a", "text": "It hides individual client updates from the server using pairwise cryptographic masks so the server only observes the aggregate sum" },
+        { "id": "b", "text": "It guarantees the final global model has zero membership inference leakage" },
+        { "id": "c", "text": "It eliminates non-IID data heterogeneity" },
+        { "id": "d", "text": "It compresses model weights to 1 bit" }
+      ],
+      "answer": ["a"],
+      "explanation": "SecAgg prevents the server from inspecting any single client's delta_k, blocking per-client gradient inversion; output privacy still requires User-Level DP."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How does User-Level DP-FedAvg differ from standard example-level DP-SGD?",
+      "options": [
+        { "id": "a", "text": "User-Level DP-FedAvg clips each client's entire round update delta_k to L2 norm C and adds Gaussian noise to the aggregated server update" },
+        { "id": "b", "text": "User-Level DP-FedAvg only protects one single row per user" },
+        { "id": "c", "text": "User-Level DP-FedAvg never clips any updates" },
+        { "id": "d", "text": "User-Level DP-FedAvg requires centralizing all user data first" }
+      ],
+      "answer": ["a"],
+      "explanation": "Clipping the entire client update bounds the worst-case influence of all records owned by that user."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which characteristic distinguishes Cross-Silo FL from Cross-Device FL?",
+      "options": [
+        { "id": "a", "text": "Cross-Silo FL coordinates 2-100 reliable institutional nodes (e.g., hospitals or banks) with ~100% availability, whereas Cross-Device FL coordinates millions of unreliable edge devices" },
+        { "id": "b", "text": "Cross-Silo FL cannot use FedAvg" },
+        { "id": "c", "text": "Cross-Device FL has zero communication constraints" },
+        { "id": "d", "text": "Cross-Silo FL only runs on smartwatches" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cross-silo involves few, always-online organizations; cross-device involves massive scale, intermittent connectivity, and strict uplink limits."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why can strict round deadlines that drop slow devices (stragglers) degrade a cross-device FL model?",
+      "options": [
+        { "id": "a", "text": "Device speed and network reliability correlate with user demographics and hardware tiers, introducing participation selection bias" },
+        { "id": "b", "text": "Fast devices always have corrupted labels" },
+        { "id": "c", "text": "Dropping stragglers increases uplink bandwidth per client" },
+        { "id": "d", "text": "SecAgg fails if more than 10 clients finish early" }
+      ],
+      "answer": ["a"],
+      "explanation": "If low-end phones or rural networks consistently time out, the global model overfits affluent, high-bandwidth users."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "In FedAvg on IID data, increasing local epochs E reduces the number of communication rounds needed to reach a target accuracy.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "When client distributions are IID, multiple local steps align with the global gradient and cut communication rounds significantly."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In the Deep Leakage from Gradients (DLG) attack, how does an adversary reconstruct a client's private input?",
+      "options": [
+        { "id": "a", "text": "By optimizing a dummy input (x', y') via gradient descent until its model gradient matches the observed client gradient" },
+        { "id": "b", "text": "By guessing the user's Wi-Fi password" },
+        { "id": "c", "text": "By running k-means on the learning rate schedule" },
+        { "id": "d", "text": "By inverting the SecAgg Diffie-Hellman keys in O(1) time" }
+      ],
+      "answer": ["a"],
+      "explanation": "Matching the gradient of a synthetic input to the leaked gradient recovers pixel-accurate images and text tokens."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which mechanism in DP-FedAvg simultaneously helps defend against Byzantine model-poisoning attacks (e.g., scaling an update by 100x)?",
+      "options": [
+        { "id": "a", "text": "Per-client L2 norm clipping of round updates delta_k" },
+        { "id": "b", "text": "Increasing local epochs E to 50" },
+        { "id": "c", "text": "Disabling TLS encryption" },
+        { "id": "d", "text": "Removing the server learning rate" }
+      ],
+      "answer": ["a"],
+      "explanation": "Norm clipping caps how much any single malicious client can shift the aggregated update."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How do pairwise masks r_{u,v} cancel out in Secure Aggregation (SecAgg)?",
+      "options": [
+        { "id": "a", "text": "Client u adds r_{u,v} while client v subtracts r_{u,v}, so summing across all participating clients yields zero net mask" },
+        { "id": "b", "text": "The server knows every client's secret key and subtracts them manually" },
+        { "id": "c", "text": "Each client sets r_{u,v} = 0" },
+        { "id": "d", "text": "Masks are divided by the number of epochs E" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pairwise additive masks cancel out in the sum while keeping each individual masked vector information-theoretically hidden."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which technique reduces uplink communication cost by 10-100x when fine-tuning large foundation models in FL?",
+      "options": [
+        { "id": "a", "text": "Federated LoRA (transmitting only low-rank adapter updates) combined with quantization/sparsification" },
+        { "id": "b", "text": "Sending uncompressed FP64 weights every minibatch" },
+        { "id": "c", "text": "Broadcasting the entire training dataset to every client" },
+        { "id": "d", "text": "Increasing batch size to 1" }
+      ],
+      "answer": ["a"],
+      "explanation": "Updating and transmitting only low-rank adapters or quantized/top-k sparse deltas dramatically cuts uplink bytes."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Under non-IID data, even if every client runs local SGD to exact convergence on its local objective F_k, the average of local optima generally equals the global optimum w*.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Because local curvatures and optima differ, the weighted average of local minimizers is generally biased away from the true global minimizer w*."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In the 12-hospital sepsis prediction failure mode, why did FedAvg with E=10 local epochs oscillate?",
+      "options": [
+        { "id": "a", "text": "Strong non-IID demographic skew (e.g., geriatric ICU vs. pediatric ER) caused severe client drift across the 10 local epochs" },
+        { "id": "b", "text": "Hospitals used Python instead of C++" },
+        { "id": "c", "text": "The global model had too few parameters to fit 12 rows" },
+        { "id": "d", "text": "Parallel composition doubled the privacy budget" }
+      ],
+      "answer": ["a"],
+      "explanation": "Different patient populations pulled local hospital models toward conflicting optima during long local training phases."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "If two equally sized clients have F_1(w) = 0.5(w - 2)^2 and F_2(w) = 0.5(w - 6)^2, what is the true global optimum w*?",
+      "options": [
+        { "id": "a", "text": "2.0" },
+        { "id": "b", "text": "4.0" },
+        { "id": "c", "text": "6.0" },
+        { "id": "d", "text": "8.0" }
+      ],
+      "answer": ["b"],
+      "explanation": "The global loss 0.25(w-2)^2 + 0.25(w-6)^2 has derivative 0.5(w-2) + 0.5(w-6) = w - 4 = 0, so w* = 4.0."
+    }
+  ]
+}

@@ -283,5 +283,8 @@ export const PIECES = {
   'ml-recsys-ndcg-lab': () => import('./widgets/mlRecsysNdcgLab.js'),
   'ml-bandit-lab': () => import('./widgets/mlBanditLab.js'),
   'ml-drift-psi-lab': () => import('./widgets/mlDriftPsiLab.js'),
-  'ml-ab-power-lab': () => import('./widgets/mlAbPowerLab.js')
+  'ml-ab-power-lab': () => import('./widgets/mlAbPowerLab.js'),
+  'ml-opt-step-lab': () => import('./widgets/mlOptStepLab.js'),
+  'ml-fairness-tradeoff-lab': () => import('./widgets/mlFairnessTradeoffLab.js'),
+  'ml-causal-confounder-lab': () => import('./widgets/mlCausalConfounderLab.js')
 };

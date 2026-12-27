@@ -1,0 +1,211 @@
+{
+  "title": "Non-Convex Landscapes in Deep Learning",
+  "topic": "ml",
+  "difficulty": "advanced",
+  "module": "ml/12-optimisation-for-ml/07-non-convex-landscapes-in-deep-learning/README.md",
+  "description": "High-dimensional saddle points, strict saddles vs plateaus, overparameterisation, mode connectivity, flat minima, and open theoretical gaps.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why do saddle points vastly outnumber local minima at critical points in high-dimensional (d >> 1) neural networks?",
+      "options": [
+        { "id": "a", "text": "Because neural networks are convex" },
+        { "id": "b", "text": "A local minimum requires all d Hessian eigenvalues to be positive (probability ~ p^d -> 0), whereas mixed signs occur almost everywhere" },
+        { "id": "c", "text": "Because gradients are always zero" },
+        { "id": "d", "text": "Because ReLU is smooth" }
+      ],
+      "answer": ["b"],
+      "explanation": "Requiring all d eigenvalues > 0 is exponentially unlikely in high dimensions, so mixed-sign saddles dominate."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What defines a 'strict saddle point' at w* where grad f(w*) = 0?",
+      "options": [
+        { "id": "a", "text": "All Hessian eigenvalues are zero" },
+        { "id": "b", "text": "The minimum Hessian eigenvalue is strictly negative (lambda_min < -gamma < 0)" },
+        { "id": "c", "text": "All Hessian eigenvalues are positive" },
+        { "id": "d", "text": "The function value is global minimum" }
+      ],
+      "answer": ["b"],
+      "explanation": "A strictly negative eigenvalue guarantees an escape direction along which f decreases quadratically."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "For f(x, y) = 0.5*(x^2 - y^2), why does deterministic GD starting at (x_0, y_0) = (2.0, 0.0) get stuck at the saddle (0, 0)?",
+      "options": [
+        { "id": "a", "text": "Because the Hessian is positive definite" },
+        { "id": "b", "text": "Because y = 0 lies on the stable manifold where df/dy = 0, so deterministic GD never perturbs y away from 0" },
+        { "id": "c", "text": "Because f is unbounded below" },
+        { "id": "d", "text": "Because the step size is too large" }
+      ],
+      "answer": ["b"],
+      "explanation": "Without noise or perturbation off y = 0, GD contracts x -> 0 while keeping y = 0 forever."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How does mini-batch SGD escape strict saddle points?",
+      "options": [
+        { "id": "a", "text": "It inverts the Hessian" },
+        { "id": "b", "text": "Stochastic gradient noise perturbs iterates off the stable manifold onto the negative-curvature escape ridge" },
+        { "id": "c", "text": "It converts the loss into a convex function" },
+        { "id": "d", "text": "It sets the learning rate to 0" }
+      ],
+      "answer": ["b"],
+      "explanation": "Once noise gives a tiny component along the negative eigenvector, gradient descent amplifies it exponentially."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "A dead ReLU plateau (where grad f = 0 and nabla^2 f = 0 across a region) is a strict saddle point and is easily escaped by tiny gradient noise.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "A dead ReLU has zero gradient and zero curvature everywhere in its inactive half-space, so small perturbations do not revive it."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What geometric phenomenon does overparameterisation (d >> N) create in deep neural network loss landscapes?",
+      "options": [
+        { "id": "a", "text": "Connected manifolds (valleys) of near-zero-loss global minima ('mode connectivity') rather than isolated traps" },
+        { "id": "b", "text": "Strictly convex quadratic bowls" },
+        { "id": "c", "text": "Exponentially worse training loss" },
+        { "id": "d", "text": "Diagonal Hessians everywhere" }
+      ],
+      "answer": ["a"],
+      "explanation": "With more parameters than training equations, solutions form high-dimensional connected valleys."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why do flatter minima often generalise better to test data than sharp minima?",
+      "options": [
+        { "id": "a", "text": "Flat minima always have zero training loss" },
+        { "id": "b", "text": "Under train-test distribution shift, a small shift in the landscape causes much smaller loss degradation when Hessian curvature is low" },
+        { "id": "c", "text": "Sharp minima cannot be reached by SGD" },
+        { "id": "d", "text": "Flat minima use fewer parameters" }
+      ],
+      "answer": ["b"],
+      "explanation": "Taylor expansion 0.5 * dw^T H dw shows loss sensitivity to landscape shifts scales directly with Hessian eigenvalues."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do residual connections (x + F(x)) improve non-convex optimisation in very deep networks?",
+      "options": [
+        { "id": "a", "text": "They eliminate all non-linearities" },
+        { "id": "b", "text": "They preserve gradient flow and dramatically smooth the Hessian spectrum, preventing chaotic ridges" },
+        { "id": "c", "text": "They make the network convex" },
+        { "id": "d", "text": "They remove the need for backpropagation" }
+      ],
+      "answer": ["b"],
+      "explanation": "Skip connections keep the Jacobian well-conditioned and smooth loss contours across depth."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the primary optimisation role of LayerNorm / BatchNorm in deep networks?",
+      "options": [
+        { "id": "a", "text": "Bounding activation scales and the gradient Lipschitz constant L so larger learning rates stay stable" },
+        { "id": "b", "text": "Making the objective strongly convex" },
+        { "id": "c", "text": "Computing second-order Newton steps" },
+        { "id": "d", "text": "Enforcing L1 sparsity" }
+      ],
+      "answer": ["a"],
+      "explanation": "Normalisation smooths the loss surface and bounds L, reducing sensitivity to initialisation and step size."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why is gradient norm clipping (||g||_2 <= c) widely used in deep sequence and Transformer training?",
+      "options": [
+        { "id": "a", "text": "To speed up matrix multiplication" },
+        { "id": "b", "text": "To prevent sudden gradient spikes at sharp non-convex 'cliffs' from catapulting weights out of the basin" },
+        { "id": "c", "text": "To convert Adam into Newton's method" },
+        { "id": "d", "text": "To eliminate mini-batch variance" }
+      ],
+      "answer": ["b"],
+      "explanation": "Clipping bounds the maximum step length on steep landscape cliffs."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "Initialising all weights in a hidden layer to the exact same constant creates a symmetry saddle point where all neurons receive identical gradients.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Identical weights produce identical activations and identical backpropagated gradients, preventing hidden units from specialising."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is the 'Edge of Stability' phenomenon observed in deep learning?",
+      "options": [
+        { "id": "a", "text": "Training diverges whenever eta > 2/L" },
+        { "id": "b", "text": "Gradient descent remains stable and decreases loss non-monotonically while the largest Hessian eigenvalue hovers around 2/eta" },
+        { "id": "c", "text": "Loss drops monotonically to zero in 1 step" },
+        { "id": "d", "text": "The Hessian becomes strictly diagonal" }
+      ],
+      "answer": ["b"],
+      "explanation": "Contrary to classical convex L-smoothness bounds, deep nets self-stabilise with lambda_max ~ 2/eta."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is 'grokking' in neural network training?",
+      "options": [
+        { "id": "a", "text": "Immediate generalisation on epoch 1" },
+        { "id": "b", "text": "A delayed phase transition where a model memorises training data early and suddenly generalises to 100% test accuracy thousands of steps later" },
+        { "id": "c", "text": "Divergence caused by NaN gradients" },
+        { "id": "d", "text": "Pruning 90% of weights before training" }
+      ],
+      "answer": ["b"],
+      "explanation": "Grokking (often driven by weight decay) shows generalisation dynamics not captured by classical convex convergence theory."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does 'implicit bias' of gradient descent refer to in overparameterised models?",
+      "options": [
+        { "id": "a", "text": "Systematic label errors in the dataset" },
+        { "id": "b", "text": "Among infinitely many zero-loss solutions, GD/SGD naturally converges toward specific structured solutions (such as minimum-norm or max-margin)" },
+        { "id": "c", "text": "Bias terms in linear layers" },
+        { "id": "d", "text": "Using biased mini-batch sampling" }
+      ],
+      "answer": ["b"],
+      "explanation": "Even without explicit regularisation, GD's trajectory selects low-norm/max-margin solutions among the zero-loss manifold."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Classical convex optimisation theory completely explains why AdamW outperforms SGD on Transformer language models.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Transformer loss landscapes exhibit heavy-tailed noise and block-heterogeneous curvature that remain an active area of theoretical research."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "When a deep network stalls at random-chance loss from epoch 1, what is the LEAST likely root cause?",
+      "options": [
+        { "id": "a", "text": "Vanishing/exploding gradients or dead ReLUs" },
+        { "id": "b", "text": "Symmetric weight initialisation or broken normalisation" },
+        { "id": "c", "text": "Being trapped in an isolated, strict local minimum" },
+        { "id": "d", "text": "Learning rate too large or too small" }
+      ],
+      "answer": ["c"],
+      "explanation": "Early training stalls are almost always due to conditioning, initialisation, or gradient-flow bugs rather than isolated bad local minima."
+    }
+  ]
+}

@@ -1,0 +1,211 @@
+{
+  "title": "Gradient Descent: Convergence and Step Sizes",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/12-optimisation-for-ml/02-gradient-descent-convergence-and-step-sizes/README.md",
+  "description": "L-smoothness, the descent lemma, step-size stability bounds, strong convexity rates, Armijo backtracking, and Nesterov acceleration.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does L-smoothness of a differentiable function f mean?",
+      "options": [
+        { "id": "a", "text": "||grad f(y) - grad f(x)||_2 <= L * ||y - x||_2 for all x, y" },
+        { "id": "b", "text": "f(x) <= L for all x" },
+        { "id": "c", "text": "||grad f(x)||_2 <= L for all x" },
+        { "id": "d", "text": "f is infinitely differentiable" }
+      ],
+      "answer": ["a"],
+      "explanation": "L-smoothness means the gradient is L-Lipschitz continuous, bounding how fast the slope can change."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "For a twice-differentiable convex function, what is L-smoothness equivalent to?",
+      "options": [
+        { "id": "a", "text": "nabla^2 f(x) >= L * I" },
+        { "id": "b", "text": "All eigenvalues of nabla^2 f(x) are at most L (nabla^2 f(x) <= L * I)" },
+        { "id": "c", "text": "det(nabla^2 f(x)) = L" },
+        { "id": "d", "text": "nabla^2 f(x) = 0" }
+      ],
+      "answer": ["b"],
+      "explanation": "L-Lipschitz gradient bounds the largest eigenvalue of the Hessian by L everywhere."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "According to the Descent Lemma, what step size eta maximises the guaranteed single-step decrease on an L-smooth function?",
+      "options": [
+        { "id": "a", "text": "eta = 2 / L" },
+        { "id": "b", "text": "eta = 1 / L" },
+        { "id": "c", "text": "eta = L" },
+        { "id": "d", "text": "eta = 1 / (2 * L^2)" }
+      ],
+      "answer": ["b"],
+      "explanation": "Minimising -eta*(1 - L*eta/2) over eta yields eta = 1/L, giving decrease >= ||grad f||^2 / (2L)."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "For f(x) = 2*x^2 (so L = 4), what happens to gradient descent starting at x_0 = 3 with eta = 0.6?",
+      "options": [
+        { "id": "a", "text": "It converges monotonically to 0" },
+        { "id": "b", "text": "It converges in 1 step" },
+        { "id": "c", "text": "It oscillates and diverges because eta = 0.6 > 2/L = 0.5" },
+        { "id": "d", "text": "It stalls at x = 3" }
+      ],
+      "answer": ["c"],
+      "explanation": "x_{t+1} = (1 - 0.6*4)*x_t = -1.4*x_t, which grows exponentially in magnitude."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is the convergence rate of gradient descent (with eta = 1/L) on a smooth convex function that is NOT strongly convex?",
+      "options": [
+        { "id": "a", "text": "O(1 / T)" },
+        { "id": "b", "text": "O(1 / sqrt(T))" },
+        { "id": "c", "text": "O(e^{-T})" },
+        { "id": "d", "text": "O(1 / T^2)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Smooth convex GD achieves f(x_T) - f(x*) <= L * ||x_0 - x*||^2 / (2*T), i.e., O(1/T)."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How many iterations does standard GD require to reach epsilon-accuracy on a mu-strongly convex, L-smooth function with kappa = L/mu?",
+      "options": [
+        { "id": "a", "text": "O(1 / epsilon)" },
+        { "id": "b", "text": "O(1 / epsilon^2)" },
+        { "id": "c", "text": "O(kappa * log(1 / epsilon))" },
+        { "id": "d", "text": "O(sqrt(kappa) * log(1 / epsilon))" }
+      ],
+      "answer": ["c"],
+      "explanation": "Linear convergence shrinks error by (1 - mu/L) per step, requiring O((L/mu) * log(1/epsilon)) steps."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How does Nesterov Accelerated Gradient (NAG) improve iteration complexity on strongly convex, L-smooth functions?",
+      "options": [
+        { "id": "a", "text": "From O(kappa * log(1/epsilon)) to O(sqrt(kappa) * log(1/epsilon))" },
+        { "id": "b", "text": "From O(kappa * log(1/epsilon)) to O(1) independent of kappa" },
+        { "id": "c", "text": "From O(1/T) to O(1/sqrt(T))" },
+        { "id": "d", "text": "It removes the need for gradients" }
+      ],
+      "answer": ["a"],
+      "explanation": "NAG achieves the optimal first-order lower bound with sqrt(kappa) dependence."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "On a non-smooth convex function (e.g., Lasso), subgradient descent with a fixed step size converges to the exact global minimum.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Fixed-step subgradient descent oscillates in an O(eta) ball around the minimum; diminishing step sizes (e.g. 1/sqrt(t)) are needed."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the Armijo sufficient-decrease condition in backtracking line search?",
+      "options": [
+        { "id": "a", "text": "f(x - eta * g) <= f(x) - c * eta * ||g||_2^2" },
+        { "id": "b", "text": "f(x - eta * g) == 0" },
+        { "id": "c", "text": "||g(x - eta * g)||_2 == 0" },
+        { "id": "d", "text": "eta >= 2 / L" }
+      ],
+      "answer": ["a"],
+      "explanation": "Armijo accepts eta when the actual decrease is at least a fraction c of the linear-approximation decrease."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "For a strongly convex quadratic with mu = 1 and L = 99, what is the optimal fixed step size eta = 2 / (L + mu)?",
+      "options": [
+        { "id": "a", "text": "0.01" },
+        { "id": "b", "text": "0.02" },
+        { "id": "c", "text": "0.5" },
+        { "id": "d", "text": "1.0" }
+      ],
+      "answer": ["b"],
+      "explanation": "eta = 2 / (99 + 1) = 2 / 100 = 0.02."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why does standard GD with eta = 1/L oscillate less than eta = 1.9/L on a 1D quadratic, yet eta = 2/(L+mu) is faster overall on ill-conditioned quadratics?",
+      "options": [
+        { "id": "a", "text": "eta = 2/(L+mu) balances the contraction factors |1 - eta*mu| and |1 - eta*L| at (kappa - 1)/(kappa + 1)" },
+        { "id": "b", "text": "eta = 2/(L+mu) uses second-order Hessian inversion" },
+        { "id": "c", "text": "eta = 1/L is unstable" },
+        { "id": "d", "text": "eta = 2/(L+mu) makes the objective non-convex" }
+      ],
+      "answer": ["a"],
+      "explanation": "Setting 1 - eta*mu = -(1 - eta*L) minimises max(|1 - eta*mu|, |1 - eta*L|) = (kappa - 1)/(kappa + 1)."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "In Nesterov Accelerated Gradient, the gradient is evaluated at the extrapolated lookahead point y_t = x_t + beta*(x_t - x_{t-1}) rather than x_t.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Evaluating the gradient at the lookahead point y_t anticipates overshooting and dampens high-curvature oscillations."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is the convergence rate of subgradient descent with step size eta_t proportional to 1/sqrt(t) on a G-Lipschitz non-smooth convex function?",
+      "options": [
+        { "id": "a", "text": "O(1 / sqrt(T))" },
+        { "id": "b", "text": "O(1 / T)" },
+        { "id": "c", "text": "O(1 / T^2)" },
+        { "id": "d", "text": "O(e^{-T})" }
+      ],
+      "answer": ["a"],
+      "explanation": "Non-smooth convex subgradient descent achieves O(1/sqrt(T)), requiring O(1/epsilon^2) iterations."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why is Armijo backtracking useful when training logistic regression on streaming daily snapshots?",
+      "options": [
+        { "id": "a", "text": "It eliminates the need to compute gradients" },
+        { "id": "b", "text": "It automatically shrinks eta if a traffic spike increases L, preventing divergence without manual tuning" },
+        { "id": "c", "text": "It converts logistic regression into a linear programme" },
+        { "id": "d", "text": "It guarantees 1-step convergence" }
+      ],
+      "answer": ["b"],
+      "explanation": "Backtracking adapts to changing data curvature by halving eta whenever sufficient decrease fails."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "If you double the strong convexity parameter mu while keeping L fixed, the condition number kappa doubles.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "kappa = L / mu, so doubling mu cuts the condition number kappa in half, speeding up convergence."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which regime gives the fastest asymptotic convergence rate for first-order gradient methods?",
+      "options": [
+        { "id": "a", "text": "Non-smooth convex" },
+        { "id": "b", "text": "Smooth convex (mu = 0)" },
+        { "id": "c", "text": "Smooth and mu-strongly convex with Nesterov acceleration" },
+        { "id": "d", "text": "Non-convex without smoothness" }
+      ],
+      "answer": ["c"],
+      "explanation": "Strong convexity + smoothness + Nesterov acceleration achieves exponential convergence O((1 - 1/sqrt(kappa))^T)."
+    }
+  ]
+}
