@@ -1,0 +1,495 @@
+{
+  "title": "GenAI Agents 01: Agents or workflows",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/10-ai-agents/01-agents-vs-chatbots-vs-workflows/README.md",
+  "description": "Chatbot, workflow or agent by who chooses the next step, the five workflow patterns, counting what each design can reach, cost per resolved request and the break-even coverage, serial depth, and measuring a router with a real 0.5B model.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "By the definition used in this track, what separates a workflow from an agent?",
+      "options": [
+        {
+          "id": "a",
+          "text": "How many model calls the system makes: a workflow makes one and an agent makes several"
+        },
+        {
+          "id": "b",
+          "text": "Whether tools are used: a workflow has none and an agent is the only design with tools"
+        },
+        {
+          "id": "c",
+          "text": "Who chooses the next step: the developer's code in a workflow, the model at run time in an agent"
+        },
+        {
+          "id": "d",
+          "text": "The size of the model: workflows use small models and agents use frontier-size models"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Anthropic's article puts it as predefined code paths against the model dynamically directing its own process and tool use. Call count, tools and model size can all be the same in both."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "A support chat window answers from the documentation, looks up orders with a tool and issues refunds through a router and fixed pipelines. What is it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A chatbot, because the user interacts with it through a chat window, which settles it"
+        },
+        {
+          "id": "b",
+          "text": "An agent, because it has several tools and can finish a refund without any person"
+        },
+        {
+          "id": "c",
+          "text": "A workflow with a router; chatbot names the interface, not the control flow"
+        },
+        {
+          "id": "d",
+          "text": "A single call, because every message from the user produces exactly one reply"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The lesson treats chatbot as a different axis: the same chat window can sit on a single call, a workflow or an agent. The router and fixed pipelines make it a workflow."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which pattern has the number of model calls set by the input, while the code path stays fixed?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Prompt chaining, because every step of the chain gets its own separate call of the model"
+        },
+        {
+          "id": "b",
+          "text": "Orchestrator-workers: a model splits the task and the worker count follows the pieces"
+        },
+        {
+          "id": "c",
+          "text": "Evaluator-optimizer, because the critique loop always runs for exactly three full rounds"
+        },
+        {
+          "id": "d",
+          "text": "Routing, because the router makes one call for each of the available pipelines"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "In Program 2 a ticket with two parts took 4 calls, three parts would take 5. It is still a workflow because the split, work, combine path is written by the developer."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which of these is NOT one of the five workflow patterns in Anthropic's article?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Prompt chaining with checks between the steps of the chain"
+        },
+        {
+          "id": "b",
+          "text": "Parallelization by sectioning or by voting on repeated outputs"
+        },
+        {
+          "id": "c",
+          "text": "Evaluator-optimizer, a generating call and a critiquing call in a loop"
+        },
+        {
+          "id": "d",
+          "text": "Plan-and-execute with a self-reflection memory"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The five are prompt chaining, routing, parallelization, orchestrator-workers and evaluator-optimizer. Planning and reflection are agent techniques treated in later lessons."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In Program 1 the workflow has three routes. What does the final check show about send_email?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is reachable only through the refund route, the same way as the issue_refund tool is"
+        },
+        {
+          "id": "b",
+          "text": "It is reachable by the workflow and by the agent only after a person has approved it"
+        },
+        {
+          "id": "c",
+          "text": "It is reachable by the agent only after the model has called the search_docs tool first"
+        },
+        {
+          "id": "d",
+          "text": "Unreachable in the workflow, but reachable by the agent at every step"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "No route lists send_email, so a reviewer can read that it cannot be called. The agent can choose any of the five tools at every step."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "With five tools of which two are dangerous, how many eight-step call sequences does an agent have, and what share contains a dangerous call?",
+      "options": [
+        {
+          "id": "a",
+          "text": "40,000 sequences, of which 40% contain at least one dangerous call"
+        },
+        {
+          "id": "b",
+          "text": "390,625 sequences, of which 40% contain at least one dangerous call"
+        },
+        {
+          "id": "c",
+          "text": "8 sequences, one per step, and all of them contain a dangerous call"
+        },
+        {
+          "id": "d",
+          "text": "390,625 sequences, of which 98.3% contain at least one dangerous call"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "5 to the power 8 is 390,625; 3 to the power 8 of them avoid the dangerous tools, leaving 384,064, which is 98.3%. The count ignores arguments, so the real space is larger."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What does the count of sequences in Program 1 NOT tell you?",
+      "options": [
+        {
+          "id": "a",
+          "text": "How many different tools the agent is able to call at each step"
+        },
+        {
+          "id": "b",
+          "text": "How likely a particular model is to choose a dangerous sequence"
+        },
+        {
+          "id": "c",
+          "text": "Whether a dangerous tool is reachable by the agent at all"
+        },
+        {
+          "id": "d",
+          "text": "How the space of call sequences grows with the step limit"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The lesson says it is a lower bound on freedom, and that a well-behaved model will mostly choose sensible sequences. The count shows what is possible, not what is probable."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In Program 2 the prompt chain made 4 calls, not 3. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The toy model returned an error and the chain retried the draft once more"
+        },
+        {
+          "id": "b",
+          "text": "The judge found the draft too long, so the chain made a shortening call after it"
+        },
+        {
+          "id": "c",
+          "text": "The classify step was added in front of the chain when the ticket was refund-related"
+        },
+        {
+          "id": "d",
+          "text": "Each step of a chain is always followed by a second call that checks its output"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The toy draft is 72 characters and the judge's limit is 60, so the shorten step ran. A check in code between calls can add calls, which is why serial depth is worth reading off."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does the serial depth of a design tell you?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The number of calls that must happen one after another, which sets the delay"
+        },
+        {
+          "id": "b",
+          "text": "The number of tools that the design is allowed to use during a single run"
+        },
+        {
+          "id": "c",
+          "text": "The total number of tokens that the design sends to the model in a run"
+        },
+        {
+          "id": "d",
+          "text": "The share of requests that the design resolves without a person"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Parallel calls overlap, so they add little depth. Delay is roughly depth times the time of one call, as in the c2 estimate."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In Program 3 the formula for cost per request is the machine attempt plus what?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The share resolved by the machine, times the cost of a person taking over"
+        },
+        {
+          "id": "b",
+          "text": "The cost of the agent minus the cost of the workflow, times the coverage"
+        },
+        {
+          "id": "c",
+          "text": "The share not resolved by the machine, times the cost of a person taking over"
+        },
+        {
+          "id": "d",
+          "text": "The success rate of the agent divided by the success rate of the workflow"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Every request pays for the machine attempt, and every request the machine does not resolve pays for a person as well."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "With the made-up inputs of Program 3, at what workflow coverage do the workflow and the agent cost the same per request?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 0.97, the success rate of the workflow on tickets inside its graph"
+        },
+        {
+          "id": "b",
+          "text": "About 0.50, where the workflow handles half of the traffic"
+        },
+        {
+          "id": "c",
+          "text": "About 0.15, the point where the agent costs the same as one person"
+        },
+        {
+          "id": "d",
+          "text": "About 0.853, with the agent cheaper below it and the workflow cheaper above"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The break-even is (0.03 - 0.12 + 0.85 x 4.00) / (0.97 x 4.00) = 0.853. At 90% coverage the workflow costs 0.538 against 0.720, and at 85% the agent is already cheaper."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In Program 3, the workflow's success rate on tickets inside its graph falls from 0.97 to 0.90. What happens to the break-even coverage?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It rises to about 0.92, so the workflow needs more coverage to stay ahead"
+        },
+        {
+          "id": "b",
+          "text": "It falls to about 0.80, so the workflow stays ahead with less coverage"
+        },
+        {
+          "id": "c",
+          "text": "It stays at 0.853, because success inside the graph does not enter the formula"
+        },
+        {
+          "id": "d",
+          "text": "It rises to 1.00, so the agent wins whatever the coverage of the workflow"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "cover = (0.03 - 0.12 + 3.40) / (0.90 x 4.00) = 0.919. An unreliable node pushes the break-even towards the agent."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why does the lesson warn against carrying the figures of Program 3 to a real decision?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The figures were taken from a provider's price list that has changed since then"
+        },
+        {
+          "id": "b",
+          "text": "The formula is only valid for support desks and does not apply to other kinds of task"
+        },
+        {
+          "id": "c",
+          "text": "Every input is made up; what carries over is the structure of the comparison"
+        },
+        {
+          "id": "d",
+          "text": "The agent was run with a model that was too small for the real comparison"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The lesson labels the costs, success rates and the price of a person as made up. The structure (coverage, reliability, cost of failure) is what you measure on your own traffic."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In the routing experiment, the keyword rule scored 24 of 24 on the first set and 4 of 12 on the held-out set. What does that show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "That keyword rules are always worse than a small model on every kind of support ticket"
+        },
+        {
+          "id": "b",
+          "text": "A rule tuned on its own test data looks perfect and says nothing about new tickets"
+        },
+        {
+          "id": "c",
+          "text": "That the held-out tickets were mislabelled, so they should be removed from the test"
+        },
+        {
+          "id": "d",
+          "text": "That the model should be used for the 24 tickets and the rule for the other 12"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The rule was written after reading the 24 tickets, so its score there is memorization. The held-out set, written after the rule was frozen, is the honest measure."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Qwen2.5-0.5B used as a free-text router returned 'billings', 'address' and 'yes' on the first 24 tickets. What is the fix that the lesson recommends?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Add the word 'only' to the system prompt and trust the model to follow it on every ticket"
+        },
+        {
+          "id": "b",
+          "text": "Constrain the output to the label set, or use structured outputs, with a fallback route"
+        },
+        {
+          "id": "c",
+          "text": "Use a larger context window so that the model can see all of the four labels at once"
+        },
+        {
+          "id": "d",
+          "text": "Lower the temperature to zero, since random sampling is the cause of the extra words"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The run was already greedy (temperature zero). Choosing among the first tokens of the four labels gave 16 of 24 against 14 and cannot return a word outside the set."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "On the 12 held-out tickets, how did the model score as free text and constrained to the four labels?",
+      "options": [
+        {
+          "id": "a",
+          "text": "8 of 12 in both cases"
+        },
+        {
+          "id": "b",
+          "text": "12 of 12 in both cases, because the 4 examples in the prompt were enough"
+        },
+        {
+          "id": "c",
+          "text": "4 of 12 for free text and 8 of 12 when constrained to the labels"
+        },
+        {
+          "id": "d",
+          "text": "10 of 12 for free text and 8 of 12 when constrained to the labels"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Both scored 8 of 12 (67%), against 4 of 12 for the keyword rule. The lesson adds that 12 tickets are far too few to rank them."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "Why is a wrong route label from a router dangerous in a workflow?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A wrong label is a valid value, so nothing fails and the ticket takes the wrong pipeline"
+        },
+        {
+          "id": "b",
+          "text": "It raises an exception that stops the whole workflow for each ticket that follows it"
+        },
+        {
+          "id": "c",
+          "text": "It makes the router call the dangerous tool itself before the pipeline has started"
+        },
+        {
+          "id": "d",
+          "text": "It forces the workflow to restart from the first node again with a longer prompt"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Checkpoint 2: a wrong label is a valid value. Only a labelled test set, run whenever the prompt or the model changes, measures it."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "A review asks 'what can this agent do?' and gets the answer 'only sensible things'. What does the lesson say the answer should be?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A list of tools marked for side effects, each dangerous one with the control that stops a bad call"
+        },
+        {
+          "id": "b",
+          "text": "A statement from the model vendor that the model is aligned and will avoid harmful tool calls in use"
+        },
+        {
+          "id": "c",
+          "text": "A promise in the system prompt that the model will only call tools that are relevant to the task"
+        },
+        {
+          "id": "d",
+          "text": "A log of the last 1,000 runs showing that no dangerous tool was ever called by the agent"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Checkpoint 3 and the last lines of Program 1: for each dangerous tool, either unreachable or reachable with a named control, tested with a scripted policy that tries the call."
+    }
+  ]
+}
