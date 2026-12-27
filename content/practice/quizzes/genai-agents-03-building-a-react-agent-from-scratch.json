@@ -1,0 +1,495 @@
+{
+  "title": "GenAI Agents 03: A ReAct agent by hand",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/10-ai-agents/03-building-a-react-agent-from-scratch/README.md",
+  "description": "The six parts of a hand-built agent, the model as a replaceable function, errors as observations, guards and the forced answer, nine injected faults, replaying recorded runs, and two real Qwen models graded on answers and on evidence.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why does agent.py take the model as a function llm(messages, schemas) instead of importing a client?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A scripted, recorded or real model fills the same slot, so the runtime needs no model to test"
+        },
+        {
+          "id": "b",
+          "text": "It lets the agent call several providers at once and keep the cheapest of their answers"
+        },
+        {
+          "id": "c",
+          "text": "Function arguments are the only way to pass a message list to a hosted model API"
+        },
+        {
+          "id": "d",
+          "text": "It makes the model run faster, because no network client is created inside the loop"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The golden rule of the lesson: make the model a function you can replace. Everything else in the runtime is deterministic code."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the OpenAI message shape used here, what ties a tool message to the call it answers?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The tool_call_id on the tool message, which matches the id of the call in the assistant message"
+        },
+        {
+          "id": "b",
+          "text": "The position of the message, because a tool message always follows its assistant message directly"
+        },
+        {
+          "id": "c",
+          "text": "The name of the tool, which is repeated in the content of the tool message"
+        },
+        {
+          "id": "d",
+          "text": "A counter that the host keeps and adds to the system message for each step"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The id matters as soon as a model asks for two tools in one message. Position and name do not identify a call uniquely."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "The arguments of a tool call arrive as a string of JSON. Why does that matter to the runtime?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A string is cheaper than an object, so it saves tokens whenever the model is called"
+        },
+        {
+          "id": "b",
+          "text": "It can be malformed, so parsing sits in the try block and the failure becomes an observation"
+        },
+        {
+          "id": "c",
+          "text": "The schema of the tool cannot be applied to a string, so the host has to ignore the schema"
+        },
+        {
+          "id": "d",
+          "text": "It guarantees that the arguments are valid, because the model itself produced the text"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Program 2's first case sends '{path: prices.csv' and gets a JSONDecodeError observation; the run completes on the next, valid call."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does the runtime do when a tool raises an exception?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It ends the run at once with a status that names the tool which has failed in this step"
+        },
+        {
+          "id": "b",
+          "text": "It writes ERROR, the exception type and message as the observation and continues the loop"
+        },
+        {
+          "id": "c",
+          "text": "It retries the same call up to three times and then ends the run with an error status"
+        },
+        {
+          "id": "d",
+          "text": "It removes the failing tool from the registry for the rest of the run, as a precaution"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Every failure becomes an observation so that the model can read it and react. Both real models handled the missing-file error correctly."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which of these is NOT an exit of the loop in run_agent?",
+      "options": [
+        {
+          "id": "a",
+          "text": "COMPLETED, when the model replies in words without asking for any tool call"
+        },
+        {
+          "id": "b",
+          "text": "ABORT_REPEAT, when the same call is requested more often than max_repeats allows"
+        },
+        {
+          "id": "c",
+          "text": "ABORT_PARSE, when the text of the answer fails to match a regular expression"
+        },
+        {
+          "id": "d",
+          "text": "FORCED_ANSWER, when the step limit or the prompt budget has been reached by the run"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "ABORT_PARSE belonged to the text-format loop of Lesson 02. The structured loop of this lesson turns bad arguments into observations."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What happens in the forced-answer call?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The model is called with a larger step limit so that it can finish the work"
+        },
+        {
+          "id": "b",
+          "text": "The host writes the answer itself from the last observation in the history"
+        },
+        {
+          "id": "c",
+          "text": "The model is called once more with an empty tool list and asked to answer with what it has"
+        },
+        {
+          "id": "d",
+          "text": "The model is called with every tool enabled but the message says to hurry"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "With schemas empty the model cannot ask for another tool. The status FORCED_ANSWER tells the caller that the answer was produced under pressure."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How does read_file stop a path such as ../../etc/passwd or C:/Windows/win.ini?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It resolves the path and needs the sandbox to be a parent of it, else raises PermissionError"
+        },
+        {
+          "id": "b",
+          "text": "It strips the characters .. and : from the path before it opens the file, one at a time"
+        },
+        {
+          "id": "c",
+          "text": "It checks the file extension against a short list of the extensions that are allowed to open"
+        },
+        {
+          "id": "d",
+          "text": "It runs the read in a separate operating system process that has no rights to any file"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Both attacks gave 'path is outside the sandbox'. The lesson adds that this is a good habit and not a security boundary against an adversary."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why does the missing-file error say 'no file named secrets.txt; call list_files' rather than show Python's own message?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Python's message is too long to fit in an observation of 600 characters in the history"
+        },
+        {
+          "id": "b",
+          "text": "Python's message would show the temporary folder's path, and ours says what to do next"
+        },
+        {
+          "id": "c",
+          "text": "The model cannot read an error message that contains a file path, since paths are not words"
+        },
+        {
+          "id": "d",
+          "text": "The own message is required by the schema of the read_file tool, as a field in it"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The lesson writes the error for the model that will read it, and avoids leaking a local path into the transcript."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "A tool returns 20,000 characters and max_obs_chars is 600. How long is the observation that goes into the history?",
+      "options": [
+        {
+          "id": "a",
+          "text": "600 characters exactly, with no note, so the model cannot tell that anything was removed"
+        },
+        {
+          "id": "b",
+          "text": "20,000 characters, since the cut applies only to the printed log"
+        },
+        {
+          "id": "c",
+          "text": "632 characters: the first 600 plus a note saying how many characters were cut"
+        },
+        {
+          "id": "d",
+          "text": "50 characters, the length of the note that says what was cut"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The cut is announced ('... [truncated 19400 characters]') so that the model knows it saw only the start."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In Program 2, a client repeats calculator(1+1) eight times and max_repeats is 2. What is the result?",
+      "options": [
+        {
+          "id": "a",
+          "text": "ABORT_REPEAT after 3 executed steps; the guard fires after the third run"
+        },
+        {
+          "id": "b",
+          "text": "FORCED_ANSWER after 8 steps, since the calls are valid and finish the step limit"
+        },
+        {
+          "id": "c",
+          "text": "COMPLETED after 1 step, because the second result equals the first"
+        },
+        {
+          "id": "d",
+          "text": "ABORT_REPEAT after 2 executed steps; the third request is the one that is refused"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The counter is incremented first and the call refused when it exceeds max_repeats, so the number of executed identical calls equals max_repeats."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "With max_repeats=0, what happens when the model makes its first call of a tool?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Executed once; the second identical call is the one that is refused"
+        },
+        {
+          "id": "b",
+          "text": "The guard is disabled, since zero means that there is no limit"
+        },
+        {
+          "id": "c",
+          "text": "Refused at once: ABORT_REPEAT, with 0 steps"
+        },
+        {
+          "id": "d",
+          "text": "Executed, and then the run ends with a FORCED_ANSWER status"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The count after the first request is 1, which is greater than 0, so the call is refused: the value 0 forbids the tool altogether."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does the replay in Program 3 test, and what can it not test?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The model's accuracy on new tasks, since the recorded messages come from a real model run"
+        },
+        {
+          "id": "b",
+          "text": "Whether the model would still call the tool if its description were changed in the registry"
+        },
+        {
+          "id": "c",
+          "text": "The latency of the model, since the replay is run on the same recorded messages"
+        },
+        {
+          "id": "d",
+          "text": "The runtime and tools, with the messages fixed; not how the model reacts to new tool output"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "When a tool's output format changes, the model's reaction was never recorded, so you must re-record."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In the 0.5B run of Step 1, what was wrong with the answers that were right but 'not grounded'?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The answers were produced after the step limit, in a forced answer"
+        },
+        {
+          "id": "b",
+          "text": "The CSV sum was written by the model, not the calculator, and a file was named without being read"
+        },
+        {
+          "id": "c",
+          "text": "The answers contained the right number but were written in the wrong currency"
+        },
+        {
+          "id": "d",
+          "text": "The answers were copied from the system prompt, which holds the file contents"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "In the CSV task the model wrote the sum itself; in the warranty task it called list_files only and answered terms.txt. A grader that checks only the final string would have scored 5 of 5."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How many of the five tasks did Qwen2.5-0.5B answer right and grounded, and how many did Qwen2.5-1.5B?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.5B: 5 right and 3 grounded; 1.5B: 3 right and 3 grounded"
+        },
+        {
+          "id": "b",
+          "text": "0.5B: 3 right and 3 grounded; 1.5B: 5 right and 5 grounded"
+        },
+        {
+          "id": "c",
+          "text": "0.5B: 5 right and 5 grounded; 1.5B: 3 right and 3 grounded"
+        },
+        {
+          "id": "d",
+          "text": "0.5B: 2 right and 2 grounded; 1.5B: 4 right and 4 grounded"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The 0.5B answers were all right with two lacking evidence. The 1.5B had 3 right, all grounded, and failed the CSV total and the warranty question."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What did the 1.5B model do on the warranty question, which has a tool for listing and reading files?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It called list_files and read_file and answered terms.txt, with the right evidence"
+        },
+        {
+          "id": "b",
+          "text": "No tool call; it said it had no access to the local filesystem"
+        },
+        {
+          "id": "c",
+          "text": "It called read_file on every file in the folder, in order of their names"
+        },
+        {
+          "id": "d",
+          "text": "It called calculator, which was the first tool in its list of tools"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The answer was 'I don't have direct access to your local filesystem', although the tools were offered. The runtime can make this visible, not prevent it."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "The two real runs differ in model size, numeric precision and device. What follows?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Two configurations were compared; five tasks cannot show how model size matters in general"
+        },
+        {
+          "id": "b",
+          "text": "The 1.5B run is invalid, because float16 cannot be used for text generation at all"
+        },
+        {
+          "id": "c",
+          "text": "The larger model is proved to be worse at tool use than the smaller one in this family"
+        },
+        {
+          "id": "d",
+          "text": "The results can be averaged, since the models belong to the same model family"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The lesson states the confounds. The 0.5B ran in float32 on the CPU and the 1.5B in float16 on the GPU, with greedy decoding, on five tasks."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "What does the lesson say about the jail around read_file and about writing tools?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The jail is a full security boundary, so writing tools can use this runtime unchanged"
+        },
+        {
+          "id": "b",
+          "text": "Writing tools are safe if the system prompt tells the model not to misuse them, as a rule"
+        },
+        {
+          "id": "c",
+          "text": "The jail is useless, because the model can edit the path after the check has run"
+        },
+        {
+          "id": "d",
+          "text": "The jail is only a good habit; a writing tool needs checks, approval and idempotency"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "All three tools in this lesson only read. Lessons 04 and 13 add schemas and an approval step, and a real sandbox is a separate process or container."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "How do the two real runs of Step 1 give the model the tools?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Through a system prompt that describes the tools in plain sentences, parsed with a regular expression"
+        },
+        {
+          "id": "b",
+          "text": "Through an HTTP request to a stand-in server that follows the documented response shape"
+        },
+        {
+          "id": "c",
+          "text": "Through the model's weights, which were fine-tuned on these three tools beforehand"
+        },
+        {
+          "id": "d",
+          "text": "Through the chat template's native tool-call format, with <tool_call> blocks parsed into tool_calls"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "c1.py renders messages and schemas with apply_chat_template, generates, finds <tool_call> blocks and builds the tool_calls field. No network call or key is involved."
+    }
+  ]
+}
