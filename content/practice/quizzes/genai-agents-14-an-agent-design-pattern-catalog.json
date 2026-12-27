@@ -1,0 +1,514 @@
+{
+  "title": "GenAI Agents 14: Design pattern catalog",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/10-ai-agents/14-an-agent-design-pattern-catalog/README.md",
+  "description": "Single call, chain, routing, parallel sections and voting, orchestrator-workers, evaluator-optimizer and agent loops: counted in calls, tokens and critical path, priced on constructed traffic, and tested with a real 0.5B model as router and voter.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the variable that separates a workflow from an agent in this lesson?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Who chooses the next step: code in a workflow, the model in an agent"
+        },
+        {
+          "id": "b",
+          "text": "Whether a person approves every step before it runs"
+        },
+        {
+          "id": "c",
+          "text": "Whether the system calls at least one external tool during a run"
+        },
+        {
+          "id": "d",
+          "text": "Whether the design uses more than one model call per request"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "In a workflow the order of calls is written in code, so the cost is known in advance. In an agent the model chooses each turn, so cost is a distribution."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In Program 1, which pattern had the shortest virtual latency on the ticket?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The prompt chain at 3.16 s"
+        },
+        {
+          "id": "b",
+          "text": "Routing at 2.22 s"
+        },
+        {
+          "id": "c",
+          "text": "Parallel sections at 2.22 s"
+        },
+        {
+          "id": "d",
+          "text": "The single call at 1.40 s"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "One call is 0.8 s plus 0.02 s per output token, 1.40 s for 30 output tokens. Every other pattern adds calls on the critical path."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why did parallel sections (4 calls) finish in 2.22 s while the 3-call prompt chain took 3.16 s?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Parallel sections skip the final drafting call, so they do less work in total"
+        },
+        {
+          "id": "b",
+          "text": "The three checks overlap in time, so only the slowest one counts on the critical path"
+        },
+        {
+          "id": "c",
+          "text": "The chain re-sends the whole conversation to the tokenizer before every step"
+        },
+        {
+          "id": "d",
+          "text": "Parallel calls produce fewer output tokens than chained calls do in total"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Latency follows the longest chain of dependent calls. The three checks are independent, so they cost the slowest one, then the draft. The chain's calls each wait for the previous output."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the cost rule for tokens in a parallel fan-out?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The tokens of the first branch to finish, since the rest are cancelled"
+        },
+        {
+          "id": "b",
+          "text": "The tokens of the synthesiser alone, because the branches are free"
+        },
+        {
+          "id": "c",
+          "text": "The sum over all branches, because each branch pays for its own prompt"
+        },
+        {
+          "id": "d",
+          "text": "The tokens of the longest branch only, since the others overlap with it"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Parallel sections used 108 input tokens against 27 for the single call. Latency takes the maximum over branches, tokens take the sum."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What distinguishes orchestrator-workers from parallel sectioning?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The sub-tasks are fixed in code ahead of time and never change per request"
+        },
+        {
+          "id": "b",
+          "text": "A model decides the sub-tasks at run time, so their number is not known in advance"
+        },
+        {
+          "id": "c",
+          "text": "Orchestrator-workers never use a final synthesis step to merge the results"
+        },
+        {
+          "id": "d",
+          "text": "The workers run strictly one after the other instead of at the same time"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "In sectioning and voting the branches are fixed in code. In orchestrator-workers the central model creates them from the request, which is why it fits tasks whose subtasks cannot be predicted."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In the simulation with independent 20% errors, what accuracy did a majority of 5 votes reach?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.915"
+        },
+        {
+          "id": "b",
+          "text": "0.805"
+        },
+        {
+          "id": "c",
+          "text": "0.993"
+        },
+        {
+          "id": "d",
+          "text": "0.962"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The simulated accuracies were 0.805 (1 vote), 0.915 (3), 0.962 (5) and 0.993 (9). The result depends on the assumption that each vote's error is independent."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In the real run on 18 messages, how many did the 0.5B model route correctly with greedy decoding, and how many with a 5-sample majority vote?",
+      "options": [
+        {
+          "id": "a",
+          "text": "9 of 18 greedy and 10 of 18 with the vote"
+        },
+        {
+          "id": "b",
+          "text": "14 of 18 greedy and 15 of 18 with the vote"
+        },
+        {
+          "id": "c",
+          "text": "5 of 18 greedy and 18 of 18 with the vote"
+        },
+        {
+          "id": "d",
+          "text": "18 of 18 for both"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The greedy call got 9 of 18 and the vote 10 of 18, with only 7 of 18 vote sets unanimous. The keyword rule got 18 of 18 on messages it was written for."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why is the keyword rule's 18 of 18 an optimistic number?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The rule was trained on the 18 messages with gradient descent"
+        },
+        {
+          "id": "b",
+          "text": "The model's answers were used to correct the rule"
+        },
+        {
+          "id": "c",
+          "text": "Keyword rules cannot be wrong on short messages"
+        },
+        {
+          "id": "d",
+          "text": "The author wrote the rules while composing those same messages"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The rules were written with the test messages in view. On messages written by someone else the rule would likely score lower."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What did the confusion table reveal about the real router?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It confused billing and other equally often and nothing else"
+        },
+        {
+          "id": "b",
+          "text": "It never answered 'tech' and answered 'billing' 12 times out of 18"
+        },
+        {
+          "id": "c",
+          "text": "It answered 'other' for every message"
+        },
+        {
+          "id": "d",
+          "text": "It answered correctly on every tech message"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Five of the six tech messages went to billing and one to other. A systematic bias, not random noise."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why did voting help so little with the real model?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The votes were counted before the model had finished generating its answer"
+        },
+        {
+          "id": "b",
+          "text": "Majority voting cannot be used when there are three possible labels"
+        },
+        {
+          "id": "c",
+          "text": "The errors were systematic: the same wrong preference repeated across samples"
+        },
+        {
+          "id": "d",
+          "text": "Sampling at temperature 0.8 always gives identical outputs, so votes never differ"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Votes for tech messages were mostly 'other' and 'billing', so sampling five times repeated the same mistake with variation. Voting reduces random error, not a consistent one."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "If each of 10 independent steps is right with probability 0.95, how often is the whole pipeline right?",
+      "options": [
+        {
+          "id": "a",
+          "text": "77.5 percent"
+        },
+        {
+          "id": "b",
+          "text": "59.9 percent"
+        },
+        {
+          "id": "c",
+          "text": "95.0 percent"
+        },
+        {
+          "id": "d",
+          "text": "35.8 percent"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "0.95 to the power 10 is 0.599. Twenty steps give 0.358, which is the other option's value."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In Program 2 on the 70/25/5 traffic mix, what did the routed design cost per 1,000 tickets and how does it compare with the agent for everything?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2.336, about 11 percent below the agent's 2.620"
+        },
+        {
+          "id": "b",
+          "text": "2.820, the same as the chain"
+        },
+        {
+          "id": "c",
+          "text": "2.336, about 28 percent below the agent's 3.240"
+        },
+        {
+          "id": "d",
+          "text": "3.240, about 28 percent above the agent's 2.336"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Routed 2.336, agent 3.240, chain 2.820. The saving needs an accurate router and branches that are good enough, which the table does not check."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "When the traffic mix shifted to 30 percent hard tickets, what happened to the routed design's advantage over the agent?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It grew to about 50 percent"
+        },
+        {
+          "id": "b",
+          "text": "It disappeared and the routed design became more expensive"
+        },
+        {
+          "id": "c",
+          "text": "It stayed at 28 percent"
+        },
+        {
+          "id": "d",
+          "text": "It shrank to about 11 percent (5.529 against 6.216)"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "More tickets take the agent path anyway, and every ticket pays for the router call, so the saving fell from 28 to 11 percent."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "When the per-turn context growth of 250 tokens was set to zero in Program 2, what happened to the agent design's input tokens per ticket?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They stayed at 2,675 because the number of turns is unchanged"
+        },
+        {
+          "id": "b",
+          "text": "They rose, because the model has to re-read the history more often"
+        },
+        {
+          "id": "c",
+          "text": "They fell from 2,675 to about 1,570, below the chain's 2,100"
+        },
+        {
+          "id": "d",
+          "text": "They fell to zero, because no history means no input"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Each turn then costs 500 input tokens and the mean is 3.14 turns, so about 1,570. History is the price of working memory, which Lesson 16 trims, summarises and caches."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "According to the Anthropic essay read for this lesson, when does evaluator-optimizer fit?",
+      "options": [
+        {
+          "id": "a",
+          "text": "When the task splits cleanly into fixed subtasks that always run in order"
+        },
+        {
+          "id": "b",
+          "text": "When there are clear evaluation criteria and iterative refinement measurably helps"
+        },
+        {
+          "id": "c",
+          "text": "When the subtasks cannot be predicted and must be found at run time"
+        },
+        {
+          "id": "d",
+          "text": "When the input falls into distinct categories that are handled differently"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "That is its stated fit. Routing fits distinct categories, orchestrator-workers fits unpredictable subtasks and prompt chaining fits cleanly separable fixed subtasks."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What did the ReAct paper (Yao et al., 2022) report on ALFWorld and WebShop?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A 91 percent pass@1 on HumanEval, ahead of the 80 percent of GPT-4"
+        },
+        {
+          "id": "b",
+          "text": "Relative gains of 34 and 10 percent over chain-of-thought prompting on HotpotQA"
+        },
+        {
+          "id": "c",
+          "text": "Gains of about 20 percent on seven writing and reasoning tasks"
+        },
+        {
+          "id": "d",
+          "text": "Absolute gains of 34 and 10 points over imitation and reinforcement learning"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The abstract reports absolute success-rate gains of 34 percent on ALFWorld and 10 percent on WebShop, with one or two in-context examples. The 91 percent figure belongs to Reflexion and the seven tasks to Self-Refine."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "What does the MAST study (Cemri et al., 2025) describe?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A benchmark of 40 hard Leetcode problems released after a model's cutoff date"
+        },
+        {
+          "id": "b",
+          "text": "A taxonomy of 14 failure modes in 3 categories from over 1,600 annotated traces"
+        },
+        {
+          "id": "c",
+          "text": "A cache design with a five-minute lifetime and a discounted read price"
+        },
+        {
+          "id": "d",
+          "text": "A list of ten attacks that exploit excessive agency in tool-using agents"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The study's categories are system design issues, inter-agent misalignment and task verification."
+    },
+    {
+      "id": "q18",
+      "type": "truefalse",
+      "text": "True or false: a router built on a language model should be evaluated like any other classifier, with labelled cases and a confusion table.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "A model that answers 'billing' 12 times out of 18 looks plausible on a few examples. The confusion table showed it never answered 'tech'."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "The prompt chain's gate stops the chain when extraction returns a question mark. On a ticket with no order number, how many calls did the chain make?",
+      "options": [
+        {
+          "id": "a",
+          "text": "3 calls, at 3.16 virtual seconds"
+        },
+        {
+          "id": "b",
+          "text": "2 calls, at 2.22 virtual seconds"
+        },
+        {
+          "id": "c",
+          "text": "1 call, at 0.88 virtual seconds"
+        },
+        {
+          "id": "d",
+          "text": "0 calls, because the gate runs first"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The first call (extract) ran, the gate saw the question mark and stopped. A gate turns an input the chain cannot handle into a cheap explicit stop."
+    }
+  ]
+}
