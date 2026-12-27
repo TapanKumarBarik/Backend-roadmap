@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { lazy, Suspense, useRef, useState } from 'react';
 import { PlayIcon, YoutubeIcon } from '../common/icons.jsx';
 import { PLAYER_ALLOW, embedUrl, sharpThumbnailUrl, thumbnailUrl, fallBackToStandardThumbnail, watchUrl } from '../../lib/markdown/video.js';
 import { formatClock, nextVideo, notesAddress } from '../../lib/curriculum/videos.js';
@@ -8,11 +8,15 @@ import { LECTURE } from '../../config/videos.js';
 import { NOTES } from '../../config/index.js';
 import '../../styles/video.css';
 
+const TransformerWorkshop = lazy(() => import('./TransformerWorkshop.jsx'));
+
 // The video (or videos) of a module, from the channel's registry (content/videos.json, docs/VIDEOS.md), shown at the top of
 // the module. It is the same card as a video written into a module's text: the thumbnail and a play button, and nothing
 // is fetched from YouTube until the reader presses play. Beneath it are the video's chapters, each of which starts the
 // player at that point. A module with several videos shows one at a time and lists the others.
 export default function LectureVideos({ videos, playlists, allVideos = [], onOpenFile }) {
+  const player = useRef(null);
+  const [replayCount, setReplayCount] = useState(0);
   const [picked, setPicked] = useState(0);
   // null: the thumbnail is showing; a number: the player is open and started at that second.
   const [start, setStart] = useState(null);
@@ -38,11 +42,11 @@ export default function LectureVideos({ videos, playlists, allVideos = [], onOpe
 
   return (
     <section className="lecture" aria-label={videos.length > 1 ? LECTURE.many : LECTURE.one}>
-      <figure className={'video' + (playing ? ' playing' : '')} data-video={video.id}>
+      <figure ref={player} className={'video' + (playing ? ' playing' : '')} data-video={video.id}>
         {playing
           ? (
             <iframe
-              key={start}
+              key={start + '-' + replayCount}
               src={embedUrl(video.id, start)}
               title={video.title}
               allow={PLAYER_ALLOW}
@@ -69,6 +73,16 @@ export default function LectureVideos({ videos, playlists, allVideos = [], onOpe
           <YoutubeIcon aria-hidden="true" />{LECTURE.watchOnYouTube}
         </a>
       </div>
+
+      {video.id === 'qLN9Achk-9A' && (
+        <Suspense fallback={<p role="status">Loading Transformer exercises…</p>}>
+          <TransformerWorkshop replay={(second) => {
+            setReplayCount((count) => count + 1);
+            setStart(second);
+            player.current?.scrollIntoView({ block: 'center' });
+          }} />
+        </Suspense>
+      )}
 
       {next && (
         <p className="lecture-next">

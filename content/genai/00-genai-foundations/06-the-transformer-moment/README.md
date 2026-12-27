@@ -2,6 +2,37 @@
 
 > **Difficulty**: Advanced | **Estimated Time**: 40m | **Hands-On**: Mandatory
 
+## Video workshop
+
+How would you translate **bank** in *the river bank* and *the central bank*? The last word stays the same. A different clue changes the French answer from *la rive* to *la banque*.
+
+Open [Figure 1](https://arxiv.org/pdf/1706.03762#page=3) and follow the arrow from the encoder into the decoder. Then open [Figure 2](https://arxiv.org/pdf/1706.03762#page=4). The **Attention** lab above lets you work through its left panel one row at a time.
+
+| Pause at | Experiment | Check your result |
+| --- | --- | --- |
+| 14:03 | Give *bank* a query of [2, 0, 0, 0]. The raw scores for *the*, *river*, *bank* are [0, 4, 2]. Divide by √4. | Softmax of [0, 2, 1] gives *river* 66.52%. With values [0, 10, 0], the output is about 6.652. |
+| 31:26 | In **Mask**, increase the hidden future score to 18. Then reveal the future. | The forbidden token goes from zero weight to almost all the weight. |
+| 43:06 | In **Beam search**, compare 0.6 × 0.3 with 0.4 × 0.8. | The weaker first choice wins the two-step comparison, 0.32 to 0.18. |
+| 55:25 | In **KV cache**, double the length from 1,024 to 2,048. Keep six layers and eight KV heads. | The cache doubles from 12 to 24 MiB. Compare that with the fourfold increase in dense attention scores. |
+
+<details>
+<summary>Predict the result before halving the river value. Which percentages move?</summary>
+
+All three weights stay fixed. The query and keys still give the same scores. Only the weighted sum changes, from about 6.652 to 3.326. Reset and halve the **key** instead. Now *river* and *bank* tie at about 42.23% each.
+
+</details>
+
+<details>
+<summary>Interview challenge · How would you catch a decoder that can see the answer?</summary>
+
+Keep the prefix fixed and replace a later token. Compare the earlier output with dropout disabled. A causal decoder should give the same result. Run the same input with the mask deliberately removed to check that the test can detect a leak. The downloadable example measures a change of 0 with the mask and about 1.253 without it.
+
+</details>
+
+Run `python attention.py` with Python 3.9 or later. The example uses only the standard library. Pages 18–19 of the **revision PDF** walk through the assertions. Page 26 is a one-page reference. The **offline labs** include the PDF, script, transcript and exercises.
+
+---
+
 > [!TIP]
 > **The Golden Rule of the Transformer Architecture:**
 > **Drop recurrence; relate every position to every other in one step.** Vaswani et al. (2017) built a model "based solely on attention mechanisms, dispensing with recurrence and convolutions entirely". **Self-attention** connects all positions with a constant number of sequential operations (their Table 1), and **positional encodings** put back the word order that attention alone cannot see. The computation becomes a few large matrix multiplications per layer, which suits GPUs far better than a step-by-step recurrence.
@@ -494,5 +525,7 @@ Confirm your mastery of Transformer mechanics with these scenarios.
 ---
 
 ## Next
+
+After the translation example, try **[The KV cache](../../14-inference-and-serving-vllm/03-the-kv-cache/README.md)**. Once the decoder has written *la*, which keys and values can it keep for the next word? Use the prefix test in `attention.py` to check your answer.
 
 Continue to **[07-the-scaling-era-gpt-1-to-chatgpt](../07-the-scaling-era-gpt-1-to-chatgpt/README.md)** to see how scaling laws, compute, and RLHF turned laboratory transformers into ChatGPT and global consumer foundation models.
