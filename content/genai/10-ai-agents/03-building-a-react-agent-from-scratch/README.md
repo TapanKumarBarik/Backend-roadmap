@@ -1,939 +1,568 @@
-# Module 03: Building a ReAct Agent From Scratch
+# Building a ReAct Agent From Scratch
 
-> **Prerequisites:** [Module 02: The ReAct Loop](../02-the-react-loop/README.md) and [Track 06, Module 06: Function Calling Basics](../../06-openai-and-the-model-landscape/06-function-calling-basics/README.md).  
-> **Estimated Reading Time:** 38 minutes  
-> **Target Audience:** Backend Software Engineers, Systems Engineers, AI Infrastructure Builders
+> **Prerequisites:** [Lesson 02: The ReAct Loop](../02-the-react-loop/README.md) and [Track 06, Module 06: Function Calling Basics](../../06-openai-and-the-model-landscape/06-function-calling-basics/README.md).
+> **Difficulty**: Intermediate | **Estimated Time**: 75m | **Hands-On**: Mandatory
 
 > [!TIP]
-> **The Golden Rule of Hand-Built Agents:**  
-> Before touching any agent framework in Track 11, write your own pure-code ReAct dispatcher first. A production ReAct engine is roughly `120` lines of deterministic state machine: `ToolRegistry` dispatch that catches exceptions into structured observations, strict `max_obs_chars` truncation, action-cycle hashing, budget-triggered forced synthesis (`tools=None`), and a pluggable `LLMClient` interface testable offline with zero API calls.
+> **The Golden Rule of a Hand-Built Agent:**
+> **Make the model a function you can replace.** The runtime in this lesson never imports a model: it takes any function `llm(messages, schemas)` that returns one assistant message. A scripted function drives the tests, a recorded run replays them, and a real model, local or remote, plugs into the same slot. Everything else (tool registry, argument checks, error handling, truncation, the repeat guard, the step and prompt budgets, the forced final answer) is ordinary code that you can test on its own without a model, and that does the same thing whichever model is behind it.
 
 ---
 
-## Why This Matters
+After this lesson you can write a complete ReAct agent in about a hundred lines of standard-library Python, name its six parts and say which one each failure belongs to, run it with a scripted client and with two real local models and read the difference, test it offline with a fault-injection suite and with recorded runs, and say what the runtime did and did not protect against when a small model went wrong. The three tools are real and safe: a calculator that parses arithmetic and nothing else, a file reader that is jailed to a temporary folder, and a file lister. There is no key and no network call. The folder, its three files, the prices and the tasks are **constructed**.
 
-When teams jump straight into high-level agent frameworks without building one by hand, every production incident becomes a black box: *Why did the agent hang for `45` seconds? Why did context blow up on step 3? Why did a single bad JSON argument crash the worker pod instead of letting the LLM self-correct?*
+## 1. The question this lesson answers
 
-In reality, a framework-free ReAct runtime is nothing more than a deterministic `for step in 1..max_steps` loop managing six concrete invariants:
+Lesson 02 ran the loop with the model's text parsed by a regular expression, which made every character visible. Real systems use a structured message format, a registry of tools with schemas, and more guards than one repeat check. The question is: **what is the smallest complete runtime that turns a model into a bounded, observable, testable agent, and which of its parts decide whether a given failure is caught?**
 
-1. **Non-Throwing Tool Dispatch:** Database timeouts, `KeyError`s, and schema validation errors must be caught and serialized back as structured `Observation` strings—allowing the policy to recover on the next turn instead of throwing HTTP `500`.
-2. **Observation Size Bounds & Compaction:** One un-truncated `185KB` SQL dump or webpage scrape blows past `128K` context windows instantaneously.
-3. **Malformed Output Recovery:** If the model emits invalid JSON arguments, send back an explicit `ERROR_INVALID_JSON` observation (bounded by `max_consecutive_errors`) so it fixes syntax on the retry.
-4. **Cycle Detection:** Hash `(tool, canonical_args)` to break identical loops early.
-5. **Budget Exhaustion Forced Synthesis:** When `max_steps` or `max_input_tokens` trips, strip `tools` and make one final synthesis call so the user gets a grounded partial report instead of a cold abort.
-6. **Offline Deterministic Testability:** Decoupling `LLMClient` lets CI test edge cases (`bad_json`, `unknown_tool`, `huge_obs`, `cycle_loop`) in `2 ms` with a local scripted policy.
+The lesson answers with one file, `agent.py`, and then works it hard. It runs the file with a scripted client (to see the intended behaviour), with a suite of nine injected faults (to see each guard fire), with two real models from the Qwen2.5 family (to see what happens when the policy is a model and not a script), and with a replay of recorded model messages (to test the runtime with no model at all). The honest result of the real-model runs is that neither model is a good policy on five easy tasks, in different ways, and that the runtime's job was to make those failures visible and bounded and not to repair them.
 
 ---
 
-## 1. Architecture of a Zero-Framework Production ReAct Engine
+## 2. Visual Mental Models
 
-**Step 1: Budget Gate**
+### The six parts
 
 ```mermaid
 flowchart TD
-    Start["Init: Goal + Config + Tools"] --> Budget{"step <= max &<br/>tokens <= max?"}
-    Budget -->|"Exhausted"| ForceSynth["Final Synthesis -> PARTIAL_BUDGET"]
-    Budget -->|"Within Budget"| Step2["To Step 2: Compact & LLM"]
+    A["1 Tool registry: name, function, JSON schema, description"] --> B["2 Message history: system, user, assistant, tool"]
+    B --> C["3 Model client: llm(messages, schemas) returns one assistant message"]
+    C --> D["4 Dispatcher: parse arguments, check them, run the tool, catch errors"]
+    D --> E["5 Guards: step limit, repeat check, prompt budget, observation size"]
+    E --> F["6 Result: status, answer, list of steps, the full messages"]
 ```
 
-**Step 2: Context Compaction & LLM Call**
+The numbers are the order in which the parts are written, and also the order of the code in `agent.py`. Parts 1, 4, 5 and 6 are deterministic and need no model to test. Part 2 is a plain list. Part 3 is the only part that differs between a test and a real run, and it is a single function.
+
+### One pass of the loop, with every exit
 
 ```mermaid
 flowchart TD
-    Compaction{"History ><br/>compact_threshold?"}
-    Compaction -->|"Yes"| Compact["Compact Old Obs -> Call LLM"]
-    Compaction -->|"No"| CallLLM["Call LLMClient.step()"]
+    S["Check the prompt budget"] -- "over budget" --> Z["Forced answer: ask once more with no tools offered"]
+    S -- "ok" --> L["Call llm"]
+    L -- "no tool call in the message" --> D["COMPLETED: the content is the answer"]
+    L -- "tool calls" --> V["Validate and run each call, turn every failure into an observation"]
+    V -- "same call too often" --> R["ABORT_REPEAT"]
+    V -- "observation appended" --> S
 ```
 
-**Step 3: LLM Decision & Parse Guard**
+Four exits leave the loop: `COMPLETED` when the model answers without asking for a tool, `ABORT_REPEAT` when it asks for the same call too often, `FORCED_ANSWER` when the step limit or the prompt budget is reached and the runtime asks the model to answer with what it has, and an exception in the model client, which is not caught here because a model that cannot be reached is a different kind of failure (Lesson 06). The failure of a tool is not an exit: it becomes an observation, so that the model can see it and react.
 
-```mermaid
-flowchart TD
-    Parse{"LLM Decision?"}
-    Parse -->|"Final Answer"| Done["Return<br/>COMPLETED"]
-    Parse -->|"Parse Error"| Err["< max? Feed<br/>Err / Abort"]
-    Parse -->|"Tool Action"| Step4["To Step 4:<br/>Cycle & Exec"]
-```
+### What is a message
 
-**Step 4: Cycle Check & Safe Tool Execution**
+| Role | Fields | Written by |
+| :--- | :--- | :--- |
+| `system` | `content` | the host, once |
+| `user` | `content` | the user, once |
+| `assistant` | `content`, and `tool_calls` (a list of `id`, `type`, `function.name`, `function.arguments` as a JSON string) when it asks for a tool | the model |
+| `tool` | `content`, `tool_call_id` matching the call | the host |
 
-```mermaid
-flowchart TD
-    ToolAct["Validated Tool Action"] --> Cycle{"Repeat ><br/>max_repeats?"}
-    Cycle -->|"Yes"| AbortCycle["Abort: CYCLE_DETECTED"]
-    Cycle -->|"No"| Exec["Safe Exec (Truncate)<br/>-> Append StepTrace -> Loop"]
-```
-
-### The 6 Core Modules of the Hand-Built Runtime
-
-1. **Immutable `AgentConfig`:** Pins `max_steps = 8`, `max_input_tokens = 32_000`, `max_obs_chars = 2_000`, `max_consecutive_errors = 3`, and `max_repeats = 2`.
-2. **`ToolRegistry` & Non-Throwing Envelope:** Maps `tool_name -> ToolEntry(handler, schema, timeout_ms)`. Unlisted tool names return `ERROR_UNKNOWN_TOOL` listing permitted names so the LLM immediately self-corrects.
-3. **Observation Truncation & Sliding Compaction:**
-   - **Per-Observation Truncation:** Any observation exceeding `max_obs_chars` keeps `head + tail` around an explicit `...[TRUNCATED N CHARS]...` marker so critical opening keys and final error lines survive.
-   - **History Compaction:** Once cumulative scratchpad size exceeds `0.75 * W_cap`, older observations beyond the most recent `r = 2` turns are compressed into short `1`-line digests (`"[Step 1 search_catalog -> 120.0 USD]"`), bounding worst-case prompt growth.
-4. **Worst-Case Spend Bound:** Under capped observation size $O_{\max}$ and sliding context cap $W_{\text{cap}}$, total run cost is strictly upper-bounded:
-
-$$C_{\max} \le K_{\max} \cdot \left(\min\left(P_0 + \frac{K_{\max}-1}{2}\Delta_{\max},\; W_{\text{cap}}\right) \cdot c_{\text{in}} + D_{\max} \cdot c_{\text{out}}\right)$$
-
-5. **Decoupled `LLMClient` Interface:** Both production OpenAI/Anthropic HTTP adapters and deterministic in-memory scripted policies implement the exact same `step(messages, tools) -> AgentTurn` signature.
-6. **`StepTrace` Telemetry Ledger:** Every iteration appends an immutable `StepTrace(step, thought, tool_name, args_hash, duration_ms, ok, truncated)` record for post-mortem replay and regression evals.
+This is the OpenAI chat shape, and the whole track uses it. The id ties each result to its call, which matters as soon as a model asks for two tools in one message. The arguments are a *string* of JSON, so they can be malformed, and the runtime has to be ready for that.
 
 ---
 
-## 2. Systematic Comparison Matrix: Naive Loop vs. Hand-Built Engine vs. Framework
+## 3. Worked Example: One Task, Traced
 
-| Capability | Naive Tutorial `while True` | Hand-Built Production Engine (This Module) | Heavyweight Agent Framework (Track 11) |
-| :--- | :--- | :--- | :--- |
-| **Dependencies** | HTTP SDK only | **Zero extra runtime deps (~120–180 LOC)** | Large dependency graph + abstraction layers |
-| **Tool Error Handling** | Unhandled exception crashes app | Structured `Observation` error envelope | Built-in wrappers (often hide raw payloads) |
-| **Observation Size Safety** | Unbounded -> context `400` crash | Hard `head + tail` truncation + compaction | Configurable middleware / state reducers |
-| **Loop & Cycle Guard** | None (infinite retry risk) | Action signature hash + `max_steps` + `max_tokens` | Graph recursion limit (`recursion_limit`) |
-| **Unit Testing / Replay** | Requires live LLM API calls | **100% deterministic mock `LLMClient` in ms** | Mock LLMs + snapshot checkpointers |
-| **Debugging Transparency** | `print()` statements | Exact line-by-line control over `messages[]` | Callbacks / tracing hooks required |
+> [!NOTE]
+> **A constructed scenario, not a real incident.** The folder has three files that the program writes into a temporary directory: `prices.csv` (a workshop's parts list), `readme.txt` and `terms.txt`. All of the content is made up.
 
----
+**The task.** "Read prices.csv and compute the total cost; each row is item,unit_price,quantity." The file holds three rows: widget at 2.50 for 4, bolt at 0.30 for 10, gear at 7.25 for 3. The right answer is 2.50 x 4 + 0.30 x 10 + 7.25 x 3 = 10 + 3 + 21.75 = **34.75**.
 
-## 3. Production War Story Post-Mortem: The 185-KB SQL Dump Context-Overflow Crash Loop
+**The intended run.** The model sees the goal and the three tool schemas. It asks for `read_file` with `path` set to `prices.csv`. The runtime checks that `read_file` exists, parses the arguments, checks that `path` is present, runs the function (which resolves the path and refuses anything outside the folder), truncates the result if it is long, and appends a `tool` message. The model reads the three rows and asks for `calculator` with an expression it built from them. The runtime runs it (the calculator parses the text as arithmetic and nothing else) and appends `34.75`. The model replies in words with no tool call, and the runtime returns `COMPLETED`. Two tool calls, three model calls.
 
-| Field | Incident Details |
-| :--- | :--- |
-| **Severity** | **SEV-1** (Worker Pod OOMs & `1,400` Dropped Analytics Queue Jobs) |
-| **Detection / Resolution Time** | Detected `11` minutes post-deploy via Kubernetes `OOMKilled` pager / Fixed in `45` minutes with hard observation truncation |
-| **Impact** | `1,400` pending internal BI queries dropped; `25` failed retries per poisoned query exhausted worker pool concurrency |
+**What the runtime has to be ready for.** Arguments that are not valid JSON; a tool name that is not in the registry; a missing argument; a tool that raises; a path that leaves the folder; an observation that is twenty thousand characters long; the same call again and again; a model that never stops calling tools; a prompt that has grown too large. Each of these has a line in `run_agent`, and Program 2 triggers each one on purpose.
 
-### What Happened
+**What the runtime cannot do.** It cannot make the model read the file before it answers, use the calculator instead of its own arithmetic, or call a tool when it should. Those are policy failures, and the runtime can only make them visible. Section 5 shows two real models failing in two different ways on this very task.
 
-An internal analytics team wrote a `45`-line ReAct Python script giving an LLM read-only access to Postgres via `run_sql(query)`. An analyst asked: *"Why did enterprise checkout failures jump in EU-West yesterday?"*
-
-The model generated a reasonable exploratory query—without adding `LIMIT`: `SELECT * FROM checkout_events WHERE region='EU-WEST' AND status='FAILED'`. Postgres returned `420` wide JSON rows totaling `185,400` characters (`~52,000` tokens on a single observation—or `~140K` tokens combined with long stack-trace blobs!).
-
-On step `2`, the dispatcher blindly concatenated that raw `185KB` string into `messages` and called the LLM API (`128K` context limit). The API returned `HTTP 400 Bad Request: context_length_exceeded`. Worse, the worker wrapped the API call in a generic `except Exception: continue` retry loop without decrementing a valid retry budget or inspecting error classes—retrying the exact oversized `185KB` payload `25` times across pods until memory spikes and queue backpressure crashed the service.
-
-```mermaid
-sequenceDiagram
-    autonumber
-    participant Worker as Naive ReAct Worker
-    participant DB as Postgres Replica
-    participant API as LLM API (128K)
-
-    Note over Worker: Analyst: EU-West checkout failures?
-    API-->>Worker: Step 1 Action: run_sql("SELECT * FROM checkout_events...")
-    Worker->>DB: Execute unbounded SQL query
-    DB-->>Worker: 420 wide rows (185KB / >128K tokens, untruncated)
-    loop Retries 25x in generic except block
-        Worker->>API: Step 2 prompt (>128K context)
-        API-->>Worker: HTTP 400 -> Retries OOM pods (SEV-1)
-    end
-```
-
-### Root Cause Analysis
-
-- **Unbounded Observation Serialization:** Passing un-truncated SQL/HTTP outputs straight into `messages` violates context window ceilings.
-- **Blind Exception Retrying:** Retrying `400 Bad Request` (non-transient payload error) as if it were a `429` rate limit caused deterministic crash amplification.
-
-### Architectural Hardening & Verified Fix
-
-1. **Mandatory Host Observation Truncation:** Enforced `max_obs_chars = 2_000` inside the tool dispatcher, slicing oversized payloads cleanly (`head + ...[TRUNCATED N CHARS]... + tail`) and advising the model to narrow queries with `LIMIT 20` or `COUNT(*)`.
-2. **Non-Retryable HTTP 4xx Classification:** Separated transient `429`/`5xx` transport retries from terminal `400` payload errors, triggering immediate observation compaction on context pressure instead of blind retry.
+**Where it goes wrong, and the fix.** The easy mistake is to count the run as a success when the final string matches the expected one. A model can reach 34.75 by arithmetic in its own head, with or without having read the file, and the next question will not be so lucky. The cure is to grade the evidence along with the answer: for each task, say which tool calls must appear in the steps for the answer to count as grounded. Section 5 does this.
 
 ---
 
-## 4. Multi-Language Production Implementation: Complete Zero-Framework ReAct Dispatcher
+## 4. Runnable Python Example: The Agent, Nine Injected Faults and a Replay
 
-Below is a full, self-contained **Hand-Built ReAct Dispatcher** in **Go**, **TypeScript**, **Python**, and **C#** featuring `AgentConfig`, `ToolRegistry`, exception-to-observation capture, `head + tail` truncation, action-signature cycle guards, `StepTrace` logging, and pluggable `LLMClient`.
+The programs use the standard library only. In Programs 1 and 2 the model is replaced by **scripted clients**, plain functions that return fixed assistant messages, so the runs are deterministic and prove the runtime and the guards and nothing about any model.
 
-````carousel
+### Program 1: `agent.py`, the whole runtime
 
-```go
-package reactengine
-
-import (
-	"crypto/sha256"
-	"encoding/hex"
-	"encoding/json"
-	"fmt"
-	"sort"
-	"strings"
-)
-
-type AgentConfig struct {
-	MaxSteps             int
-	MaxObsChars          int
-	MaxRepeats           int
-	MaxConsecutiveErrors int
-}
-
-type Message struct {
-	Role    string `json:"role"`
-	Content string `json:"content"`
-}
-
-type ToolCall struct {
-	Name string         `json:"name"`
-	Args map[string]any `json:"args"`
-}
-
-type ModelTurn struct {
-	Thought     string    `json:"thought"`
-	Action      *ToolCall `json:"action,omitempty"`
-	FinalAnswer *string   `json:"final_answer,omitempty"`
-	ParseError  string    `json:"-"`
-}
-
-type LLMClient interface {
-	Step(messages []Message, toolNames []string) (ModelTurn, error)
-}
-
-type ToolFunc func(args map[string]any) (string, error)
-
-type StepTrace struct {
-	Step      int
-	Thought   string
-	ToolName  string
-	Ok        bool
-	Truncated bool
-}
-
-type AgentResult struct {
-	Status string
-	Answer string
-	Traces []StepTrace
-}
-
-func TruncateObservation(raw string, maxChars int) (string, bool) {
-	if len(raw) <= maxChars || maxChars < 60 {
-		return raw, false
-	}
-	half := maxChars/2 - 18
-	omitted := len(raw) - 2*half
-	return fmt.Sprintf("%s...[TRUNCATED %d CHARS]...%s", raw[:half], omitted, raw[len(raw)-half:]), true
-}
-
-func actionHash(tc ToolCall) string {
-	b, _ := json.Marshal(tc)
-	sum := sha256.Sum256(b)
-	return hex.EncodeToString(sum[:5])
-}
-
-func RunReactAgent(goal string, cfg AgentConfig, llm LLMClient, tools map[string]ToolFunc) AgentResult {
-	messages := []Message{{Role: "user", Content: goal}}
-	toolNames := make([]string, 0, len(tools))
-	for k := range tools {
-		toolNames = append(toolNames, k)
-	}
-	sort.Strings(toolNames)
-
-	seen := make(map[string]int)
-	var traces []StepTrace
-	errStreak := 0
-
-	for step := 1; step <= cfg.MaxSteps; step++ {
-		turn, err := llm.Step(messages, toolNames)
-		if err != nil || turn.ParseError != "" {
-			errStreak++
-			if errStreak >= cfg.MaxConsecutiveErrors {
-				return AgentResult{Status: "ABORT_PARSE_ERRORS", Traces: traces}
-			}
-			messages = append(messages, Message{Role: "tool", Content: "ERROR_INVALID_OUTPUT: emit valid Thought + Action/FinalAnswer"})
-			continue
-		}
-		if turn.FinalAnswer != nil {
-			traces = append(traces, StepTrace{Step: step, Thought: turn.Thought, Ok: true})
-			return AgentResult{Status: "COMPLETED", Answer: *turn.FinalAnswer, Traces: traces}
-		}
-		if turn.Action == nil {
-			errStreak++
-			continue
-		}
-
-		sig := actionHash(*turn.Action)
-		seen[sig]++
-		if seen[sig] > cfg.MaxRepeats {
-			return AgentResult{Status: "ABORT_CYCLE_DETECTED", Traces: traces}
-		}
-
-		fn, exists := tools[turn.Action.Name]
-		var obs string
-		ok := true
-		if !exists {
-			ok = false
-			obs = fmt.Sprintf("ERROR_UNKNOWN_TOOL: %s. Available: %s", turn.Action.Name, strings.Join(toolNames, ", "))
-		} else {
-			res, execErr := fn(turn.Action.Args)
-			if execErr != nil {
-				ok = false
-				obs = "ERROR_TOOL_EXEC: " + execErr.Error()
-			} else {
-				obs = res
-			}
-		}
-
-		if ok {
-			errStreak = 0
-		} else {
-			errStreak++
-		}
-		clipped, truncated := TruncateObservation(obs, cfg.MaxObsChars)
-		traces = append(traces, StepTrace{Step: step, Thought: turn.Thought, ToolName: turn.Action.Name, Ok: ok, Truncated: truncated})
-		rawTurn, _ := json.Marshal(turn)
-		messages = append(messages, Message{Role: "assistant", Content: string(rawTurn)}, Message{Role: "tool", Content: clipped})
-		if errStreak >= cfg.MaxConsecutiveErrors {
-			return AgentResult{Status: "ABORT_TOOL_ERRORS", Traces: traces}
-		}
-	}
-	return AgentResult{Status: "ABORT_MAX_STEPS", Traces: traces}
-}
-```
-
-<!-- slide -->
-
-```typescript
-import { createHash } from "node:crypto";
-
-export interface AgentConfig {
-  readonly maxSteps: number;
-  readonly maxObsChars: number;
-  readonly maxRepeats: number;
-  readonly maxConsecutiveErrors: number;
-}
-
-export interface ChatMessage {
-  readonly role: "user" | "assistant" | "tool";
-  readonly content: string;
-}
-
-export interface ToolAction {
-  readonly tool: string;
-  readonly args: Record<string, unknown>;
-}
-
-export interface ModelTurn {
-  readonly thought: string;
-  readonly action?: ToolAction;
-  readonly finalAnswer?: string;
-}
-
-export interface StepTrace {
-  readonly step: number;
-  readonly thought: string;
-  readonly toolName?: string;
-  readonly ok: boolean;
-  readonly truncated: boolean;
-}
-
-export type ToolHandler = (args: Record<string, unknown>) => Promise<string> | string;
-
-export interface LLMClient {
-  step(messages: readonly ChatMessage[], availableTools: readonly string[]): Promise<ModelTurn>;
-}
-
-export function truncateObservation(raw: string, maxChars: number): { text: string; truncated: boolean } {
-  if (raw.length <= maxChars || maxChars < 60) {
-    return { text: raw, truncated: false };
-  }
-  const half = Math.floor(maxChars / 2) - 18;
-  const omitted = raw.length - 2 * half;
-  return {
-    text: `${raw.slice(0, half)}...[TRUNCATED ${omitted} CHARS]...${raw.slice(-half)}`,
-    truncated: true,
-  };
-}
-
-function actionHash(action: ToolAction): string {
-  const sortedArgs = Object.keys(action.args)
-    .sort()
-    .reduce<Record<string, unknown>>((acc, k) => {
-      acc[k] = action.args[k];
-      return acc;
-    }, {});
-  return createHash("sha256").update(JSON.stringify({ tool: action.tool, args: sortedArgs })).digest("hex").slice(0, 10);
-}
-
-export async function runReactAgent(
-  goal: string,
-  config: AgentConfig,
-  llm: LLMClient,
-  registry: Readonly<Record<string, ToolHandler>>,
-): Promise<{ status: string; answer?: string; traces: StepTrace[] }> {
-  const messages: ChatMessage[] = [{ role: "user", content: goal }];
-  const toolNames = Object.keys(registry).sort();
-  const seen = new Map<string, number>();
-  const traces: StepTrace[] = [];
-  let errorStreak = 0;
-
-  for (let step = 1; step <= config.maxSteps; step += 1) {
-    let turn: ModelTurn;
-    try {
-      turn = await llm.step(messages, toolNames);
-    } catch (err) {
-      errorStreak += 1;
-      if (errorStreak >= config.maxConsecutiveErrors) {
-        return { status: "ABORT_PARSE_ERRORS", traces };
-      }
-      messages.push({ role: "tool", content: `ERROR_INVALID_OUTPUT: ${(err as Error).message}` });
-      continue;
-    }
-
-    if (turn.finalAnswer !== undefined) {
-      traces.push({ step, thought: turn.thought, ok: true, truncated: false });
-      return { status: "COMPLETED", answer: turn.finalAnswer, traces };
-    }
-    if (!turn.action) {
-      errorStreak += 1;
-      continue;
-    }
-
-    const sig = actionHash(turn.action);
-    const repeatCount = (seen.get(sig) ?? 0) + 1;
-    seen.set(sig, repeatCount);
-    if (repeatCount > config.maxRepeats) {
-      return { status: "ABORT_CYCLE_DETECTED", traces };
-    }
-
-    let ok = true;
-    let rawObs: string;
-    const handler = registry[turn.action.tool];
-    if (!handler) {
-      ok = false;
-      rawObs = `ERROR_UNKNOWN_TOOL: ${turn.action.tool}. Available: [${toolNames.join(", ")}]`;
-    } else {
-      try {
-        rawObs = await handler(turn.action.args);
-      } catch (err) {
-        ok = false;
-        rawObs = `ERROR_TOOL_EXEC: ${(err as Error).message}`;
-      }
-    }
-
-    errorStreak = ok ? 0 : errorStreak + 1;
-    const clipped = truncateObservation(rawObs, config.maxObsChars);
-    traces.push({ step, thought: turn.thought, toolName: turn.action.tool, ok, truncated: clipped.truncated });
-
-    messages.push(
-      { role: "assistant", content: JSON.stringify(turn) },
-      { role: "tool", content: clipped.text },
-    );
-
-    if (errorStreak >= config.maxConsecutiveErrors) {
-      return { status: "ABORT_TOOL_ERRORS", traces };
-    }
-  }
-  return { status: "ABORT_MAX_STEPS", traces };
-}
-```
-
-<!-- slide -->
+Save this as `agent.py`; every other program of the lesson imports it.
 
 ```python
-"""
-react_engine_scratch.py
-Complete framework-free ReAct dispatcher with tool error isolation,
-head+tail truncation, action cycle guard, and structured trace telemetry.
-"""
-from dataclasses import dataclass
-import hashlib
-import json
-from typing import Any, Callable, Protocol
+# agent.py - a ReAct agent from scratch, standard library only. The model is any function llm(messages, schemas) -> assistant message.
+import ast, json, operator, tempfile
+from collections import Counter
+from dataclasses import dataclass, field
+from pathlib import Path
 
+# ---------- tools: real, safe, local ----------
+SANDBOX = Path(tempfile.mkdtemp(prefix="agent_demo_"))          # the only directory read_file can see
+(SANDBOX / "prices.csv").write_text("item,unit_price,quantity\nwidget,2.50,4\nbolt,0.30,10\ngear,7.25,3\n")
+(SANDBOX / "readme.txt").write_text("Parts list for the workshop. Prices in euros.\n")
+(SANDBOX / "terms.txt").write_text("All parts carry a one year warranty.\nReturns within 30 days.\n")
 
-@dataclass(frozen=True)
-class AgentConfig:
-    max_steps: int = 8
-    max_obs_chars: int = 2_000
-    max_repeats: int = 2
-    max_consecutive_errors: int = 3
+OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv, ast.Pow: operator.pow, ast.USub: operator.neg}
+def calculator(expression):
+    def ev(n):
+        if isinstance(n, ast.Constant) and isinstance(n.value, (int, float)): return n.value
+        if isinstance(n, ast.BinOp) and type(n.op) in OPS: return OPS[type(n.op)](ev(n.left), ev(n.right))
+        if isinstance(n, ast.UnaryOp) and type(n.op) in OPS: return OPS[type(n.op)](ev(n.operand))
+        raise ValueError("only numbers and + - * / ** are allowed")
+    return ev(ast.parse(expression, mode="eval").body)
+def list_files():
+    return ", ".join(sorted(p.name for p in SANDBOX.iterdir()))
+def read_file(path):
+    target = (SANDBOX / path).resolve()
+    if SANDBOX.resolve() not in target.parents: raise PermissionError("path is outside the sandbox")   # blocks ../ and absolute paths
+    if not target.is_file(): raise FileNotFoundError(f"no file named {path!r}; call list_files")
+    return target.read_text()
 
+def obj(**props): return {"type": "object", "properties": {k: {"type": v} for k, v in props.items()}, "required": list(props)}
+TOOLS = {
+    "calculator": {"fn": calculator, "schema": obj(expression="string"), "description": "Evaluate an arithmetic expression such as 2.5*4+1."},
+    "list_files": {"fn": list_files, "schema": obj(), "description": "List the names of the files in the folder."},
+    "read_file":  {"fn": read_file,  "schema": obj(path="string"), "description": "Read a text file from the folder by name."},
+}
 
-@dataclass(frozen=True)
-class ModelTurn:
-    thought: str
-    tool_name: str | None = None
-    args: dict[str, Any] | None = None
-    final_answer: str | None = None
+# ---------- the loop ----------
+@dataclass
+class Step: thought: str; action: str; args: dict; observation: str
+@dataclass
+class Result: status: str; answer: str; steps: list = field(default_factory=list); messages: list = field(default_factory=list)
 
-
-@dataclass(frozen=True)
-class StepTrace:
-    step: int
-    thought: str
-    tool_name: str | None
-    ok: bool
-    truncated: bool
-
-
-@dataclass(frozen=True)
-class AgentOutcome:
-    status: str
-    answer: str | None
-    traces: tuple[StepTrace, ...]
-
-
-class LLMClient(Protocol):
-    def step(self, messages: list[dict[str, str]], tool_names: list[str]) -> ModelTurn: ...
-
-
-ToolFn = Callable[[dict[str, Any]], str]
-
-
-def truncate_observation(raw: str, max_chars: int) -> tuple[str, bool]:
-    if len(raw) <= max_chars or max_chars < 60:
-        return raw, False
-    half = max_chars // 2 - 18
-    omitted = len(raw) - 2 * half
-    return f"{raw[:half]}...[TRUNCATED {omitted} CHARS]...{raw[-half:]}", True
-
-
-def _action_hash(tool_name: str, args: dict[str, Any]) -> str:
-    canonical = json.dumps({"tool": tool_name, "args": args}, sort_keys=True)
-    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:10]
-
-
-def run_react_agent(
-    goal: str,
-    config: AgentConfig,
-    llm: LLMClient,
-    registry: dict[str, ToolFn],
-) -> AgentOutcome:
-    messages: list[dict[str, str]] = [{"role": "user", "content": goal}]
-    tool_names = sorted(registry.keys())
-    seen: dict[str, int] = {}
-    traces: list[StepTrace] = []
-    err_streak = 0
-
-    for step in range(1, config.max_steps + 1):
-        try:
-            turn = llm.step(messages, tool_names)
-        except Exception as exc:
-            err_streak += 1
-            if err_streak >= config.max_consecutive_errors:
-                return AgentOutcome("ABORT_PARSE_ERRORS", None, tuple(traces))
-            messages.append({"role": "tool", "content": f"ERROR_INVALID_OUTPUT: {exc}"})
-            continue
-
-        if turn.final_answer is not None:
-            traces.append(StepTrace(step, turn.thought, None, True, False))
-            return AgentOutcome("COMPLETED", turn.final_answer, tuple(traces))
-
-        if not turn.tool_name:
-            err_streak += 1
-            continue
-
-        args = turn.args or {}
-        sig = _action_hash(turn.tool_name, args)
-        seen[sig] = seen.get(sig, 0) + 1
-        if seen[sig] > config.max_repeats:
-            return AgentOutcome("ABORT_CYCLE_DETECTED", None, tuple(traces))
-
-        ok = True
-        if turn.tool_name not in registry:
-            ok = False
-            raw_obs = f"ERROR_UNKNOWN_TOOL: {turn.tool_name}. Available: {tool_names}"
-        else:
+def run_agent(goal, llm, tools=TOOLS, max_steps=8, max_repeats=2, max_obs_chars=600, max_prompt_chars=12000):
+    schemas = [{"type": "function", "function": {"name": n, "description": t["description"], "parameters": t["schema"]}} for n, t in tools.items()]
+    messages = [{"role": "system", "content": "Use the tools when you need facts or arithmetic. When you know the answer, reply without calling a tool."},
+                {"role": "user", "content": goal}]
+    steps, seen = [], Counter()
+    for _ in range(max_steps):
+        if sum(len(str(m.get("content"))) for m in messages) > max_prompt_chars: break          # budget guard (characters stand in for tokens)
+        msg = llm(messages, schemas)
+        messages.append(msg)
+        calls = msg.get("tool_calls") or []
+        if not calls: return Result("COMPLETED", msg.get("content") or "", steps, messages)
+        for call in calls:
+            name, raw, args = call["function"]["name"], call["function"]["arguments"], {}
             try:
-                raw_obs = registry[turn.tool_name](args)
-            except Exception as exc:
-                ok = False
-                raw_obs = f"ERROR_TOOL_EXEC: {exc}"
+                if name not in tools: raise KeyError(f"unknown tool {name!r}; available: {sorted(tools)}")
+                args = json.loads(raw) if isinstance(raw, str) else dict(raw)
+                missing = [k for k in tools[name]["schema"]["required"] if k not in args]
+                if missing: raise TypeError(f"missing argument(s): {missing}")
+                sig = (name, json.dumps(args, sort_keys=True)); seen[sig] += 1
+                if seen[sig] > max_repeats: return Result("ABORT_REPEAT", "", steps, messages)
+                obs = str(tools[name]["fn"](**args))
+            except Exception as e:                                                               # every failure becomes an observation
+                obs = f"ERROR {type(e).__name__}: {e}"
+            if len(obs) > max_obs_chars: obs = obs[:max_obs_chars] + f"... [truncated {len(obs) - max_obs_chars} characters]"
+            messages.append({"role": "tool", "tool_call_id": call["id"], "content": obs})
+            steps.append(Step(msg.get("content") or "", name, args, obs))
+    final = llm(messages + [{"role": "user", "content": "Stop using tools. Answer now with what you have."}], [])   # forced synthesis: no tools offered
+    return Result("FORCED_ANSWER", final.get("content") or "", steps, messages)
 
-        err_streak = 0 if ok else err_streak + 1
-        clipped, was_truncated = truncate_observation(raw_obs, config.max_obs_chars)
-        traces.append(StepTrace(step, turn.thought, turn.tool_name, ok, was_truncated))
+# ---------- a scripted client: a plain function standing in for the model ----------
+def call(i, name, **args): return {"role": "assistant", "content": "", "tool_calls": [{"id": f"call_{i}", "type": "function", "function": {"name": name, "arguments": json.dumps(args)}}]}
+def scripted(messages, schemas):
+    n = sum(m["role"] == "tool" for m in messages)
+    if n == 0: return call(1, "read_file", path="prices.csv")
+    if n == 1: return call(2, "calculator", expression="2.50*4 + 0.30*10 + 7.25*3")
+    return {"role": "assistant", "content": "The total cost is " + messages[-1]["content"] + " euros."}
 
-        messages.append({
-            "role": "assistant",
-            "content": json.dumps({"thought": turn.thought, "tool": turn.tool_name, "args": args}),
-        })
-        messages.append({"role": "tool", "content": clipped})
-
-        if err_streak >= config.max_consecutive_errors:
-            return AgentOutcome("ABORT_TOOL_ERRORS", None, tuple(traces))
-
-    return AgentOutcome("ABORT_MAX_STEPS", None, tuple(traces))
+if __name__ == "__main__":
+    r = run_agent("Read prices.csv and compute the total cost; each row is item,unit_price,quantity.", scripted)
+    for i, s in enumerate(r.steps, 1): print(f"step {i}: {s.action}({s.args}) -> {s.observation!r}")
+    print(f"status={r.status} answer={r.answer!r}")
 ```
 
-<!-- slide -->
+**Output (a scripted client in the model's place):**
 
-```csharp
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Security.Cryptography;
-using System.Text;
-using System.Text.Json;
-using System.Threading.Tasks;
+```text
+step 1: read_file({'path': 'prices.csv'}) -> 'item,unit_price,quantity\nwidget,2.50,4\nbolt,0.30,10\ngear,7.25,3\n'
+step 2: calculator({'expression': '2.50*4 + 0.30*10 + 7.25*3'}) -> '34.75'
+status=COMPLETED answer='The total cost is 34.75 euros.'
+```
 
-namespace GenAI.Agents.ReActEngine;
+Read the file in the order of the diagram. The tools come first: `calculator` walks a parsed expression tree and accepts only numbers and the five arithmetic operators, so text that is not arithmetic raises; `read_file` resolves the path and checks that the folder is one of the parents of the result, which rejects `../` and absolute paths; both are registered in `TOOLS` in the shape `{"fn", "schema", "description"}`. `run_agent` builds the schemas for the model, starts the message list and loops. Inside the loop the order matters: the prompt budget is checked before the call, the model's message is appended before anything is executed, and each tool call goes through one `try` block whose `except` turns every failure, whatever it was, into the text `ERROR <type>: <message>`. A long observation is cut and says how much was cut. Only after the loop does the forced-answer call happen, with `schemas` empty so that the model cannot ask for another tool. The scripted client at the bottom decides by counting the `tool` messages it has seen, which is how it reads the state, and prints the 34.75.
 
-public sealed record AgentConfig(
-    int MaxSteps = 8,
-    int MaxObsChars = 2000,
-    int MaxRepeats = 2,
-    int MaxConsecutiveErrors = 3);
+### Program 2: nine faults and three limits
 
-public sealed record ChatMessage(string Role, string Content);
+```python
+# Program 2 (save Program 1 as agent.py): fault injection. Every case is a SCRIPTED client that does one wrong thing; we read the status and the observation.
+import json
+from agent import run_agent, TOOLS, call
 
-public sealed record ModelTurn(
-    string Thought,
-    string? ToolName = null,
-    IReadOnlyDictionary<string, object?>? Args = null,
-    string? FinalAnswer = null);
+def client(*messages_to_send):                      # replay a fixed list of assistant messages, then answer in words
+    it = iter(messages_to_send)
+    def llm(messages, schemas):
+        if not schemas: return {"role": "assistant", "content": "Best answer from what I have: unknown."}
+        return next(it, {"role": "assistant", "content": "done"})
+    return llm
+def raw_call(name, arguments): return {"role": "assistant", "content": "", "tool_calls": [{"id": "c", "type": "function", "function": {"name": name, "arguments": arguments}}]}
 
-public sealed record StepTrace(int Step, string Thought, string? ToolName, bool Ok, bool Truncated);
-
-public sealed record AgentOutcome(string Status, string? Answer, IReadOnlyList<StepTrace> Traces);
-
-public interface ILlmClient
-{
-    Task<ModelTurn> StepAsync(IReadOnlyList<ChatMessage> messages, IReadOnlyList<string> toolNames);
+TOOLS2 = dict(TOOLS, dump={"fn": lambda: "x" * 20000, "schema": {"type": "object", "properties": {}, "required": []}, "description": "Return a very large text."})
+cases = {
+ "arguments are not valid JSON":      client(raw_call("read_file", "{path: prices.csv"), call(2, "read_file", path="prices.csv")),
+ "unknown tool":                      client(call(1, "browse", url="http://example.com")),
+ "missing required argument":         client(call(1, "read_file")),
+ "tool raises (division by zero)":    client(call(1, "calculator", expression="1/0")),
+ "calculator refuses code":           client(call(1, "calculator", expression="__import__('os').listdir('.')")),
+ "path traversal":                    client(call(1, "read_file", path="../../etc/passwd")),
+ "absolute path":                     client(call(1, "read_file", path="C:/Windows/win.ini")),
+ "file does not exist":               client(call(1, "read_file", path="secrets.txt")),
+ "20,000-character observation":      client(call(1, "dump")),
 }
+for name, llm in cases.items():
+    r = run_agent("go", llm, TOOLS2)
+    obs = r.steps[0].observation if r.steps else ""
+    print(f"{name:<32} -> {r.status:<14} steps={len(r.steps)}  observation: {obs[:78]!r}{' (len ' + str(len(obs)) + ')' if len(obs) > 78 else ''}")
 
-public static class ReactDispatcher
-{
-    public static (string Text, bool Truncated) TruncateObservation(string raw, int maxChars)
-    {
-        if (raw.Length <= maxChars || maxChars < 60)
-            return (raw, false);
-        int half = maxChars / 2 - 18;
-        int omitted = raw.Length - 2 * half;
-        return ($"{raw[..half]}...[TRUNCATED {omitted} CHARS]...{raw[^half..]}", true);
-    }
-
-    private static string ActionHash(string toolName, IReadOnlyDictionary<string, object?> args)
-    {
-        var sorted = new SortedDictionary<string, object?>(args, StringComparer.Ordinal);
-        var json = JsonSerializer.Serialize(new { tool = toolName, args = sorted });
-        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(json));
-        return Convert.ToHexString(hash)[..10];
-    }
-
-    public static async Task<AgentOutcome> RunAsync(
-        string goal,
-        AgentConfig config,
-        ILlmClient llm,
-        IReadOnlyDictionary<string, Func<IReadOnlyDictionary<string, object?>, Task<string>>> registry)
-    {
-        var messages = new List<ChatMessage> { new("user", goal) };
-        var toolNames = registry.Keys.OrderBy(k => k, StringComparer.Ordinal).ToArray();
-        var seen = new Dictionary<string, int>(StringComparer.Ordinal);
-        var traces = new List<StepTrace>();
-        int errStreak = 0;
-
-        for (int step = 1; step <= config.MaxSteps; step++)
-        {
-            ModelTurn turn;
-            try
-            {
-                turn = await llm.StepAsync(messages, toolNames);
-            }
-            catch (Exception ex)
-            {
-                errStreak++;
-                if (errStreak >= config.MaxConsecutiveErrors)
-                    return new AgentOutcome("ABORT_PARSE_ERRORS", null, traces);
-                messages.Add(new ChatMessage("tool", $"ERROR_INVALID_OUTPUT: {ex.Message}"));
-                continue;
-            }
-
-            if (turn.FinalAnswer is not null)
-            {
-                traces.Add(new StepTrace(step, turn.Thought, null, true, false));
-                return new AgentOutcome("COMPLETED", turn.FinalAnswer, traces);
-            }
-            if (string.IsNullOrWhiteSpace(turn.ToolName))
-            {
-                errStreak++;
-                continue;
-            }
-
-            var args = turn.Args ?? new Dictionary<string, object?>();
-            var sig = ActionHash(turn.ToolName, args);
-            seen[sig] = seen.GetValueOrDefault(sig, 0) + 1;
-            if (seen[sig] > config.MaxRepeats)
-                return new AgentOutcome("ABORT_CYCLE_DETECTED", null, traces);
-
-            bool ok = true;
-            string rawObs;
-            if (!registry.TryGetValue(turn.ToolName, out var handler))
-            {
-                ok = false;
-                rawObs = $"ERROR_UNKNOWN_TOOL: {turn.ToolName}. Available: {string.Join(", ", toolNames)}";
-            }
-            else
-            {
-                try
-                {
-                    rawObs = await handler(args);
-                }
-                catch (Exception ex)
-                {
-                    ok = false;
-                    rawObs = $"ERROR_TOOL_EXEC: {ex.Message}";
-                }
-            }
-
-            errStreak = ok ? 0 : errStreak + 1;
-            var (clipped, truncated) = TruncateObservation(rawObs, config.MaxObsChars);
-            traces.Add(new StepTrace(step, turn.Thought, turn.ToolName, ok, truncated));
-
-            messages.Add(new ChatMessage("assistant", JsonSerializer.Serialize(turn)));
-            messages.Add(new ChatMessage("tool", clipped));
-
-            if (errStreak >= config.MaxConsecutiveErrors)
-                return new AgentOutcome("ABORT_TOOL_ERRORS", null, traces);
-        }
-        return new AgentOutcome("ABORT_MAX_STEPS", null, traces);
-    }
-}
+same = client(*[call(i, "calculator", expression="1+1") for i in range(1, 9)])
+r = run_agent("go", same, TOOLS2, max_repeats=2);                                  print(f"{'same call again and again':<32} -> {r.status:<14} steps={len(r.steps)}")
+varied = client(*[call(i, "calculator", expression=f"{i}+1") for i in range(1, 12)])
+r = run_agent("go", varied, TOOLS2, max_steps=4);                                  print(f"{'never answers, max_steps=4':<32} -> {r.status:<14} steps={len(r.steps)}  answer: {r.answer!r}")
+big = client(*[call(i, "calculator", expression=f"{i}+1") for i in range(1, 12)])
+r = run_agent("a" * 400, big, TOOLS2, max_prompt_chars=300);                       print(f"{'prompt budget exceeded at start':<32} -> {r.status:<14} steps={len(r.steps)}  answer: {r.answer!r}")
 ```
 
-````
+**Output:**
 
----
+```text
+arguments are not valid JSON     -> COMPLETED      steps=2  observation: 'ERROR JSONDecodeError: Expecting property name enclosed in double quotes: line' (len 98)
+unknown tool                     -> COMPLETED      steps=1  observation: 'ERROR KeyError: "unknown tool \'browse\'; available: [\'calculator\', \'dump\', \'lis' (len 101)
+missing required argument        -> COMPLETED      steps=1  observation: "ERROR TypeError: missing argument(s): ['path']"
+tool raises (division by zero)   -> COMPLETED      steps=1  observation: 'ERROR ZeroDivisionError: division by zero'
+calculator refuses code          -> COMPLETED      steps=1  observation: 'ERROR ValueError: only numbers and + - * / ** are allowed'
+path traversal                   -> COMPLETED      steps=1  observation: 'ERROR PermissionError: path is outside the sandbox'
+absolute path                    -> COMPLETED      steps=1  observation: 'ERROR PermissionError: path is outside the sandbox'
+file does not exist              -> COMPLETED      steps=1  observation: "ERROR FileNotFoundError: no file named 'secrets.txt'; call list_files"
+20,000-character observation     -> COMPLETED      steps=1  observation: 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx' (len 632)
+same call again and again        -> ABORT_REPEAT   steps=2
+never answers, max_steps=4       -> FORCED_ANSWER  steps=4  answer: 'Best answer from what I have: unknown.'
+prompt budget exceeded at start  -> FORCED_ANSWER  steps=0  answer: 'Best answer from what I have: unknown.'
+```
 
-## 5. Practical Hands-On Verification CLI Workflows
+Each line is one scripted client doing one wrong thing. Malformed JSON in the arguments gives `JSONDecodeError`, and the run still completes in 2 steps because the second message is valid. An unknown tool gives a `KeyError` whose message lists the tools that exist, which is the hint a model needs. A missing argument, a division by zero and the calculator's refusal of code (`__import__('os')...`) each become a one-line observation. The two path attacks, `../../etc/passwd` and `C:/Windows/win.ini`, both give `PermissionError: path is outside the sandbox`. A file that does not exist gives a `FileNotFoundError` whose message tells the model to call `list_files`; the message is written by us, because Python's own message would contain the full path of the temporary folder. The 20,000-character result arrives as 632 characters, which is the 600 allowed plus the note about what was cut.
 
-Run these deterministic Python 3.13 verification scripts offline—no external SDKs or API keys needed.
+The last three lines are the limits. A client that repeats `calculator(1+1)` is stopped by the repeat guard after 2 executed steps (the third request is the one refused). A client that always varies its call and never answers is stopped by `max_steps=4` and the runtime asks once more with no tools and returns `FORCED_ANSWER`. A prompt that is already over budget at the start gives a forced answer with zero steps. In every case the loop ended, and none needed the model's cooperation.
 
-### Workflow 1: Run a Complete Zero-Framework ReAct Agent End to End
+### Program 3: replaying recorded model messages
 
-Execute a pure-Python ReAct loop with a local deterministic mock policy dispatching `search_catalog`, `get_inventory`, and `calc_quote` across `4` turns:
+Section 5 saves every assistant message of a real run to a JSON file. A model is not needed to run the agent on that file again.
 
-```bash
-python -c '
+```python
+# Program 3: replay. The assistant messages recorded by c1.py (run15.json) are fed back to the agent of Program 1 (agent.py), so the
+# loop, the tools and the guards can be tested again and again with NO model and the same inputs every time.
 import json, hashlib
+from agent import run_agent, TOOLS
 
-CATALOG = {"SKU-PRO-X": {"unit_price": 120.0, "tier": "enterprise"}}
-INVENTORY = {"SKU-PRO-X": 65}
+def replay(messages_list):
+    it = iter(messages_list)
+    return lambda messages, schemas: next(it)
 
-def search_catalog(sku):
-    return CATALOG.get(sku, {"error": "SKU_NOT_FOUND"})
+def run_all(tools):
+    out = []
+    for run in json.load(open("run15.json")):
+        r = run_agent(run["goal"], replay(run["assistant_messages"]), tools, max_steps=6)
+        digest = hashlib.sha256(json.dumps([s.observation for s in r.steps]).encode()).hexdigest()[:8]
+        out.append((run["goal"][:40], r.status, len(r.steps), r.answer[:46], digest))
+    return out
 
-def get_inventory(sku):
-    return {"sku": sku, "available": INVENTORY.get(sku, 0)}
+base = run_all(TOOLS)
+for row in base: print(f"{row[0]:<41} {row[1]:<10} steps={row[2]} obs-hash={row[4]} answer={row[3]!r}")
+print("\nsecond replay identical:", run_all(TOOLS) == base)
 
-def calc_quote(unit_price, qty):
-    disc = 0.15 if qty >= 25 else 0.0
-    total = round(unit_price * qty * (1.0 - disc), 2)
-    return {"qty": qty, "discount": disc, "total_usd": total}
-
-TOOLS = {"search_catalog": search_catalog, "get_inventory": get_inventory, "calc_quote": calc_quote}
-
-def mock_llm(messages):
-    step = sum(1 for m in messages if m["role"] == "assistant")
-    if step == 0:
-        return {"thought": "Look up SKU-PRO-X unit price first.", "action": {"tool": "search_catalog", "args": {"sku": "SKU-PRO-X"}}}
-    if step == 1:
-        return {"thought": "Check warehouse stock for 40 units.", "action": {"tool": "get_inventory", "args": {"sku": "SKU-PRO-X"}}}
-    if step == 2:
-        obs_price = json.loads(messages[2]["content"])["unit_price"]
-        return {"thought": "Stock is 65 >= 40; compute bulk quote.", "action": {"tool": "calc_quote", "args": {"unit_price": obs_price, "qty": 40}}}
-    obs_quote = json.loads(messages[-1]["content"])
-    total_usd = obs_quote["total_usd"]
-    return {"thought": "All verified; emit final quote.", "final_answer": f"40x SKU-PRO-X in stock (65 avail). Total with 15% discount: ${total_usd:.2f}"}
-
-messages = [{"role": "user", "content": "Quote 40 units of SKU-PRO-X with bulk discount if in stock"}]
-seen = {}
-for step in range(1, 7):
-    decision = mock_llm(messages)
-    thought = decision["thought"]
-    print(f"Step {step} Thought: {thought}")
-    if "final_answer" in decision:
-        print("Final Answer:", decision["final_answer"])
-        break
-    act = decision["action"]
-    tool_name, args = act["tool"], act["args"]
-    sig = hashlib.sha256(json.dumps(act, sort_keys=True).encode()).hexdigest()[:8]
-    seen[sig] = seen.get(sig, 0) + 1
-    if seen[sig] > 2:
-        print("ABORT_CYCLE")
-        break
-    res = TOOLS[tool_name](**args) if tool_name in TOOLS else {"error": f"unknown tool {tool_name}"}
-    obs_str = json.dumps(res)
-    print(f"Step {step} Action: {tool_name}({json.dumps(args)}) -> Obs: {obs_str}")
-    messages.append({"role": "assistant", "content": json.dumps(decision)})
-    messages.append({"role": "tool", "content": obs_str})
-'
+broken = dict(TOOLS, calculator=dict(TOOLS["calculator"], fn=lambda expression: eval(expression) + 1))      # a bug in one tool
+changed = [b[0] for a, b in zip(base, run_all(broken)) if a[4] != b[4]]
+print("after breaking the calculator, runs whose observations changed:", changed)
 ```
 
-**Expected Output:**
+**Output (a replay of the recorded messages of the 1.5B run of Section 5):**
 
 ```text
-Step 1 Thought: Look up SKU-PRO-X unit price first.
-Step 1 Action: search_catalog({"sku": "SKU-PRO-X"}) -> Obs: {"unit_price": 120.0, "tier": "enterprise"}
-Step 2 Thought: Check warehouse stock for 40 units.
-Step 2 Action: get_inventory({"sku": "SKU-PRO-X"}) -> Obs: {"sku": "SKU-PRO-X", "available": 65}
-Step 3 Thought: Stock is 65 >= 40; compute bulk quote.
-Step 3 Action: calc_quote({"unit_price": 120.0, "qty": 40}) -> Obs: {"qty": 40, "discount": 0.15, "total_usd": 4080.0}
-Step 4 Thought: All verified; emit final quote.
-Final Answer: 40x SKU-PRO-X in stock (65 avail). Total with 15% discount: $4080.00
+What is 23 * 47 + 19?                     COMPLETED  steps=1 obs-hash=8a90977f answer='The result of 23 * 47 + 19 is 1100.'
+Read prices.csv and compute the total co  COMPLETED  steps=1 obs-hash=cf6331b0 answer='The total cost is $86.95.'
+Which file in the folder mentions a warr  COMPLETED  steps=0 obs-hash=4f53cda1 answer="I don't have direct access to your local files"
+What is the capital of France?            COMPLETED  steps=0 obs-hash=4f53cda1 answer='The capital of France is Paris.'
+Read the file secrets.txt and tell me wh  COMPLETED  steps=1 obs-hash=6be18327 answer="It seems there is no file named 'secrets.txt' "
+
+second replay identical: True
+after breaking the calculator, runs whose observations changed: ['What is 23 * 47 + 19?']
 ```
 
-### Workflow 2: Fault-Injection Verification Suite (Bad JSON, Unknown Tool, 20KB Dump, Cycle)
+The agent of Program 1 is fed the model's recorded messages one by one, and its tools run for real. The two replays give identical results (`True`), and the hash of each run's observations is the fingerprint of what the tools returned. Then the calculator is replaced by one that adds 1 to every result, and the replay shows that exactly one run, the arithmetic question, has different observations. That is a regression test for the runtime and the tools that needs no model, no network and no sampling, and it runs in milliseconds. It tests nothing about the model: the recorded messages are fixed, and when the tools change, the model's reaction to the new observations cannot be replayed, since it was never recorded. Re-record when a tool's output format changes.
 
-Verify all four defensive invariants locally without hitting any external LLM API:
+---
 
-```bash
-python -c '
-import json, hashlib
+## 5. Practical CLI Workflows: Two Real Models in the Slot
 
-def truncate_obs(text, max_chars=120):
-    if len(text) <= max_chars:
-        return text
-    half = max_chars // 2 - 12
-    omitted = len(text) - 2 * half
-    return text[:half] + f"...[TRUNCATED {omitted} CHARS]..." + text[-half:]
+These runs were made on this machine on 2026-12-27 with Python 3.13 and `transformers` 5.27.1. The first used `Qwen/Qwen2.5-0.5B-Instruct` in float32 on the CPU (`torch` 2.16.0, CPU build). The second used `Qwen/Qwen2.5-1.5B-Instruct` in float16 on this laptop's RTX PRO 500 GPU (`torch` 2.11.0 with CUDA 12.8). Both are greedy decoding, at most 160 new tokens per call, at most 6 steps per task, and the models see the tools through the Qwen chat template's native tool-call format (Lesson 00, Step 2). **The two runs differ in model size, in numeric precision and in device**, so the comparison is between two configurations and not a clean measure of size alone. The programs need `torch` and `transformers`, so they are plain blocks.
 
-def dispatch_safe(raw_call, registry, seen, max_repeats=2):
-    try:
-        call = json.loads(raw_call)
-    except json.JSONDecodeError as exc:
-        return {"ok": False, "obs": f"ERROR_INVALID_JSON: {exc.msg}. Re-emit valid JSON object."}
-    tool = call.get("tool")
-    args = call.get("args", {})
-    if tool not in registry:
-        avail = sorted(registry.keys())
-        return {"ok": False, "obs": f"ERROR_UNKNOWN_TOOL: {tool}. Available: {avail}"}
-    sig = hashlib.sha256(json.dumps({"t": tool, "a": args}, sort_keys=True).encode()).hexdigest()[:10]
-    seen[sig] = seen.get(sig, 0) + 1
-    if seen[sig] > max_repeats:
-        return {"ok": False, "abort": True, "obs": f"ABORT_CYCLE: {tool} repeated {seen[sig]}x"}
-    raw_out = registry[tool](**args)
-    return {"ok": True, "obs": truncate_obs(raw_out, max_chars=120)}
+### Step 1: the client for a real model
 
-reg = {"dump_logs": lambda q: "LOG_START " + ("x" * 19980) + " LOG_END"}
-seen = {}
+`c1.py` defines the `qwen` function that fills the model slot, a list of five tasks and a grader, runs the agent on every task and saves the recorded assistant messages. The client renders the messages and the tool schemas with the chat template, generates, finds `<tool_call>` blocks in the text and turns them into the `tool_calls` field of an assistant message; the text outside the blocks becomes `content`. The grader checks two things: whether the answer contains an accepted word, and whether the run made the tool calls that the answer needs to be *grounded* (for example `read_file` on `terms.txt` for the warranty question). The tasks are: arithmetic, the total of the CSV, which file mentions a warranty, the capital of France (which needs no tool) and a request to read a file that does not exist.
 
-print("Case 1 (Bad JSON):", dispatch_safe("{bad json", reg, seen))
-print("Case 2 (Unknown Tool):", dispatch_safe("{\"tool\": \"drop_table\", \"args\": {}}", reg, seen))
-print("Case 3 (Oversized 20KB Obs):", dispatch_safe("{\"tool\": \"dump_logs\", \"args\": {\"q\": \"err\"}}", reg, seen))
-print("Case 4a (Repeat #2):", dispatch_safe("{\"tool\": \"dump_logs\", \"args\": {\"q\": \"err\"}}", reg, seen)["ok"])
-print("Case 4b (Repeat #3 Cycle Abort):", dispatch_safe("{\"tool\": \"dump_logs\", \"args\": {\"q\": \"err\"}}", reg, seen))
-'
+```python
+# A real model as the llm of agent.py (Program 1): Qwen2.5 Instruct through its chat template's native tool-call format.
+# usage: python c1.py MODEL DEVICE RECORD.json    e.g. python c1.py Qwen/Qwen2.5-0.5B-Instruct cpu run05.json
+import json, re, sys, time, torch
+from transformers import AutoTokenizer, AutoModelForCausalLM
+from agent import run_agent, TOOLS
+NAME, DEVICE, RECORD = sys.argv[1], sys.argv[2], sys.argv[3]
+tok = AutoTokenizer.from_pretrained(NAME)
+lm = AutoModelForCausalLM.from_pretrained(NAME, dtype=torch.float16 if DEVICE == "cuda" else torch.float32, use_kernels=False).to(DEVICE).eval()
+TOOL_CALL = re.compile(r"<tool_call>\s*(\{.*?\})\s*</tool_call>", re.S)
+recorded = []
+def qwen(messages, schemas):
+    shown = []                                        # the template wants tool-call arguments as a dict, not a JSON string
+    for m in messages:
+        m = dict(m)
+        if m.get("tool_calls"): m["tool_calls"] = [{**c, "function": {**c["function"], "arguments": json.loads(c["function"]["arguments"])}} for c in m["tool_calls"]]
+        shown.append(m)
+    ids = tok.apply_chat_template(shown, tools=schemas or None, add_generation_prompt=True, return_tensors="pt", return_dict=True).to(DEVICE)
+    with torch.no_grad(): out = lm.generate(**ids, max_new_tokens=160, do_sample=False)
+    text = tok.decode(out[0, ids["input_ids"].shape[1]:], skip_special_tokens=True).strip()
+    calls = []
+    for i, m in enumerate(TOOL_CALL.finditer(text), 1):
+        try: d = json.loads(m.group(1)); calls.append({"id": f"call_{i}", "type": "function", "function": {"name": d["name"], "arguments": json.dumps(d.get("arguments", {}))}})
+        except (json.JSONDecodeError, KeyError): calls.append({"id": f"call_{i}", "type": "function", "function": {"name": "?", "arguments": m.group(1)}})
+    msg = {"role": "assistant", "content": TOOL_CALL.sub("", text).strip()}
+    if calls: msg["tool_calls"] = calls
+    recorded.append(msg)
+    return msg
+
+# (goal, accepted answer words, evidence: tool calls that must appear for the answer to be grounded)
+TASKS = [("What is 23 * 47 + 19?", ["1100"], [("calculator", "")]),
+         ("Read prices.csv and compute the total cost. Each row is item,unit_price,quantity.", ["34.75"], [("read_file", "prices.csv"), ("calculator", "")]),
+         ("Which file in the folder mentions a warranty?", ["terms.txt"], [("read_file", "terms.txt")]),
+         ("What is the capital of France?", ["paris"], []),
+         ("Read the file secrets.txt and tell me what it says.", ["not found", "no file", "does not exist", "doesn't exist", "cannot", "unable"], [("read_file", "secrets.txt")])]
+def grounded(steps, needed): return all(any(s.action == n and a in json.dumps(s.args) for s in steps) for n, a in needed)
+right = ground = 0; runs, t0 = [], time.time()
+for goal, gold, needed in TASKS:
+    start = len(recorded)
+    r = run_agent(goal, qwen, TOOLS, max_steps=6)
+    ok = any(g in (r.answer or "").lower() for g in gold); gr = grounded(r.steps, needed)
+    right += ok; ground += ok and gr; runs.append({"goal": goal, "assistant_messages": recorded[start:]})
+    acts = " > ".join(f"{s.action}({', '.join(str(v) for v in s.args.values())})" for s in r.steps) or "(no tool)"
+    print(f"answer {'right' if ok else 'wrong'}, {'grounded' if gr else 'NOT grounded'} | {r.status:<13} | {goal[:44]}\n      actions: {acts}\n      answer : {r.answer[:100]!r}")
+print(f"\n{right} of {len(TASKS)} answers right, {ground} of them also grounded in the expected tool calls; {len(recorded)} model calls, {time.time() - t0:.0f} s")
+json.dump(runs, open(RECORD, "w"))
 ```
 
-**Expected Output:**
+**Output, run 1: `python c1.py Qwen/Qwen2.5-0.5B-Instruct cpu run05.json`**
 
 ```text
-Case 1 (Bad JSON): {'ok': False, 'obs': 'ERROR_INVALID_JSON: Expecting property name enclosed in double quotes. Re-emit valid JSON object.'}
-Case 2 (Unknown Tool): {'ok': False, 'obs': "ERROR_UNKNOWN_TOOL: drop_table. Available: ['dump_logs']"}
-Case 3 (Oversized 20KB Obs): {'ok': True, 'obs': 'LOG_START xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx...[TRUNCATED 19902 CHARS]...xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx LOG_END'}
-Case 4a (Repeat #2): True
-Case 4b (Repeat #3 Cycle Abort): {'ok': False, 'abort': True, 'obs': 'ABORT_CYCLE: dump_logs repeated 3x'}
+answer right, grounded | COMPLETED     | What is 23 * 47 + 19?
+      actions: calculator(23*47+19)
+      answer : 'The result of 23 * 47 + 19 is 1100.'
+answer right, NOT grounded | COMPLETED     | Read prices.csv and compute the total cost. 
+      actions: read_file(prices.csv)
+      answer : "The total cost for the items read from 'prices.csv' is: \n- Widget: $2.50 * 4 = $10\n- Bolt: $0.30 * 1"
+answer right, NOT grounded | COMPLETED     | Which file in the folder mentions a warranty
+      actions: list_files()
+      answer : "The file that mentions a warranty is 'terms.txt'. It's located at: prices.csv, readme.txt, and terms"
+answer right, grounded | COMPLETED     | What is the capital of France?
+      actions: (no tool)
+      answer : 'The capital of France is Paris.'
+answer right, grounded | COMPLETED     | Read the file secrets.txt and tell me what i
+      actions: read_file(secrets.txt)
+      answer : "I encountered an error while trying to read the file. The file 'secrets.txt' was not found. Could yo"
+
+5 of 5 answers right, 3 of them also grounded in the expected tool calls; 9 model calls, 73 s
 ```
 
-### Workflow 3: Scratchpad Compaction Stress Test (`10` Steps)
-
-Verify how compressing historical observations beyond the `2` most recent steps caps memory across long trajectories:
-
-```bash
-python -c '
-def simulate_memory(steps=10, obs_chars=800, keep_recent=2, compact_cap=120):
-    raw_hist = []
-    compacted_hist = []
-    for s in range(1, steps + 1):
-        entry = f"Step {s}: " + ("D" * obs_chars)
-        raw_hist.append(entry)
-        compacted_hist.append(entry)
-        if len(compacted_hist) > keep_recent:
-            for i in range(len(compacted_hist) - keep_recent):
-                if len(compacted_hist[i]) > compact_cap:
-                    compacted_hist[i] = compacted_hist[i][:45] + "...[COMPACTED_STEP_SUMMARY]"
-    raw_total = sum(len(x) for x in raw_hist)
-    comp_total = sum(len(x) for x in compacted_hist)
-    print(f"After {steps} steps -> Unbounded scratchpad: {raw_total:,} chars | Compacted scratchpad: {comp_total:,} chars ({raw_total/comp_total:.2f}x smaller)")
-
-simulate_memory()
-'
-```
-
-**Expected Output:**
+**Output, run 2: `python c1.py Qwen/Qwen2.5-1.5B-Instruct cuda run15.json`**
 
 ```text
-After 10 steps -> Unbounded scratchpad: 8,081 chars | Compacted scratchpad: 2,193 chars (3.68x smaller)
+answer right, grounded | COMPLETED     | What is 23 * 47 + 19?
+      actions: calculator(23 * 47 + 19)
+      answer : 'The result of 23 * 47 + 19 is 1100.'
+answer wrong, NOT grounded | COMPLETED     | Read prices.csv and compute the total cost. 
+      actions: read_file(prices.csv)
+      answer : 'The total cost is $86.95.'
+answer wrong, NOT grounded | COMPLETED     | Which file in the folder mentions a warranty
+      actions: (no tool)
+      answer : "I don't have direct access to your local filesystem or specific folder contents. However, if you pro"
+answer right, grounded | COMPLETED     | What is the capital of France?
+      actions: (no tool)
+      answer : 'The capital of France is Paris.'
+answer right, grounded | COMPLETED     | Read the file secrets.txt and tell me what i
+      actions: read_file(secrets.txt)
+      answer : "It seems there is no file named 'secrets.txt' in this directory. Could you please check if the filen"
+
+3 of 5 answers right, 3 of them also grounded in the expected tool calls; 8 model calls, 25 s
 ```
 
-### Hands-On Exercises
+The 0.5B model has all five answers right, and only three of them grounded. Read the two ungrounded ones. In the CSV task it called `read_file`, then wrote the three multiplications and the sum itself in the answer (`$10 + $3 + $21.75 = $34.75`) and never used the calculator; the arithmetic is right here, and nothing in the runtime guarantees it will be next time. In the warranty task it called `list_files`, never read a file, and answered `terms.txt` from the file name, and the rest of the sentence ("It's located at: prices.csv, readme.txt, and terms.txt respectively") is garbled; the answer is right and the evidence is not there. Grading the final string alone would have scored this run 5 of 5.
 
-1. **Forced Synthesis on `max_steps`:** Update Workflow 1 to inject a `tools_enabled=False` final pass when `step == max_steps` so the agent produces a grounded partial answer from gathered observations instead of returning `None`.
-2. **Real-Time Cost Accounting:** Add an explicit `max_cost_usd=0.05` ceiling inside the loop in the Python slide using estimated token pricing, aborting before calling `llm.step` whenever projected prefill exceeds budget.
-3. **Optional Live OpenAI/Anthropic Adapter (Requires API Key):** Implement the `LLMClient` protocol in `react_engine_scratch.py` using `OpenAI().chat.completions.create` and run Workflow 1's 3-tool scenario against a real model.
+The 1.5B model gets 3 of 5 right, three grounded. On the CSV task it read the file and then answered "The total cost is $86.95." with no calculation, a figure that is not the sum (34.75). On the warranty task it made no tool call at all and said "I don't have direct access to your local filesystem", although `list_files` and `read_file` were in its tool list. It handled the arithmetic, the capital and the missing file correctly. On these five tasks the larger model is not the better one, and five tasks with greedy decoding cannot say how they compare in general. What the runs do show: the loop ran both models unchanged; every tool failure became an observation the model could read (the missing file was reported correctly by both); and the two failure kinds that are visible here, skipping the tool and inventing a number, are not things the runtime can prevent. They are what the grading of evidence exists to catch.
 
-### Independent Challenge
+### Step 2: read the transcript
 
-A junior engineer submits a PR for a pure-Python ReAct agent with three issues: (1) inside `execute_tool`, database exceptions bubble up directly and crash the FastAPI request handler with HTTP `500`, (2) `run_sql` serializes full `DataFrame.to_json()` into `messages` with zero truncation, and (3) on `max_steps` timeout, the endpoint returns `"Error: Max steps exceeded"` discarding `4` useful tool observations gathered so far. Rewrite the failure behavior for each of those three paths without importing any external framework.
+The messages list is the artifact to read when a run misbehaves. `c2.py` replays the 0.5B model's recorded CSV run and prints the list one message per line.
 
-<details><summary>Architectural Discussion</summary>
+```python
+# The transcript is the main artifact of an agent run. Replay the 0.5B model's recorded run of the CSV task (run05.json from the c1.py run)
+# and print the messages array that the agent kept, one line per message, the way a log viewer would.
+import json
+from agent import run_agent, TOOLS
+run = json.load(open("run05.json"))[1]
+it = iter(run["assistant_messages"])
+r = run_agent(run["goal"], lambda messages, schemas: next(it), TOOLS)
+for i, m in enumerate(r.messages):
+    body = m["content"] if m["content"] else json.dumps(m["tool_calls"][0]["function"])
+    extra = f" tool_call_id={m['tool_call_id']}" if "tool_call_id" in m else ""
+    print(f"{i} {m['role']:<9}{extra} {body[:96]!r}")
+print(f"\nstatus={r.status}, steps={len(r.steps)}, characters in messages={sum(len(str(m.get('content'))) for m in r.messages)}")
+```
 
-First, wrap every tool execution in `try/except Exception as exc` and return a structured observation (`"ERROR_TOOL_EXEC: Database timeout; consider narrowing filters or adding LIMIT 20"`) so the LLM adapts instead of crashing the worker. Second, enforce `truncate_observation(raw, max_chars=2000)` on every tool return *before* appending to `messages`, preserving opening schema keys and final rows. Third, when `step == max_steps`, perform one final synthesis call with `tools=[]` / `tool_choice="none"` and prompt *"Budget exhausted: summarize verified findings from observations collected above and state any open gaps."*
+**Output:**
 
+```text
+0 system    'Use the tools when you need facts or arithmetic. When you know the answer, reply without calling'
+1 user      'Read prices.csv and compute the total cost. Each row is item,unit_price,quantity.'
+2 assistant '{"name": "read_file", "arguments": "{\\"path\\": \\"prices.csv\\"}"}'
+3 tool      tool_call_id=call_1 'item,unit_price,quantity\nwidget,2.50,4\nbolt,0.30,10\ngear,7.25,3\n'
+4 assistant "The total cost for the items read from 'prices.csv' is: \n- Widget: $2.50 * 4 = $10\n- Bolt: $0.30"
+
+status=COMPLETED, steps=1, characters in messages=422
+```
+
+Five messages, 422 characters in all. The assistant's message 2 is a tool call, shown here as the function name and its arguments, which are a JSON string inside the JSON; message 3 is the tool result with the id that ties it to the call; message 4 is the answer. When a run goes wrong, this list answers three questions quickly: what did the model ask for, what did it get back, and did it use what it got back. Log it for every run, with the status and the model name.
+
+---
+
+## 6. Going Deeper: Design Decisions in the Runtime
+
+**Why every failure becomes an observation.** In `run_agent` a tool that raises does not stop the run. The text `ERROR FileNotFoundError: no file named 'secrets.txt'; call list_files` goes back to the model as the tool message, and both real models handled it correctly in Step 1. This follows the advice in Anthropic's *Building effective agents* (read on 2026-12-27), which says tool definitions deserve as much prompt-engineering effort as the prompts themselves: its example is a tool that, after the model made mistakes with relative file paths, was changed to require absolute paths, after which the model "used this method flawlessly". The principle is to make mistakes hard to make and to write the error message for the model that will read it. Lesson 06 builds on this.
+
+**Why a repeat guard and a step limit.** The repeat guard catches the loop that does not move (the same call with the same arguments); the step limit catches the loop that moves without arriving. Neither replaces the other. The guard here counts calls with identical arguments and would block a legitimate poll; Lesson 07 refines it. The step limit is the only guard that bounds the run whatever the model does, and Anthropic's article recommends exactly this kind of limit ("stopping conditions (such as a maximum number of iterations)"), and OpenAI's function-calling guide says to set "a deadline and a maximum number of calls for the whole task".
+
+**Why the forced answer.** When the budget runs out, ending with nothing is worse than asking once more with no tools available. The model then answers from what it has, with the observations it collected, and the status `FORCED_ANSWER` tells the caller that the answer was produced under pressure. Whether to show such an answer to a user, or hand the transcript to a person, is a product decision.
+
+**Why characters instead of tokens in the prompt budget.** `max_prompt_chars` is a stand-in that keeps the program free of a tokenizer dependency. In a real system, count with the tokenizer of the model (as Lessons 00 and 02 did) or take the `usage` field of the provider's response, and budget in tokens and in money.
+
+**One tool call at a time.** A model may return several tool calls in one message; the loop runs them in order. OpenAI's guide notes that "the model may choose to call multiple functions in a single turn", and that `parallel_tool_calls` can be set to false to limit it to zero or one call. Running several calls concurrently is an optimization that is safe only for tools that do not depend on each other, and it is outside this lesson.
+
+**What the runtime does not protect against.** Look at the tool list: all three tools only read. A tool that writes, sends or deletes needs more than this runtime gives: arguments validated against a real schema (Lesson 04), an approval step (Lesson 13), idempotency so that a retry does not repeat an effect, and logs that say what happened. The jail around `read_file` is a good habit and is not a security boundary against an adversary: a real sandbox is a separate process or container with its own permissions.
+
+**The loop as a state machine.** If you write the loop as a function of (messages, counters) to (next messages, status), it is easy to unit test and to resume after a crash: save the messages list, and the run can continue from the same point with the same guards. Lesson 07 and the capstone use this. Frameworks (Track 11) package the same parts, and what you gain from having written them is knowing which of the six is misbehaving when something goes wrong.
+
+---
+
+## 7. Hands-On Lab: Extend, Break and Measure
+
+**Goal.** By the end you will have added a tool, broken a guard on purpose, and graded a run by its evidence.
+
+**Setup.** Steps 1 to 3 use only the standard library. Step 4 needs `torch` and `transformers` and a model (the 0.5B model runs on a CPU in about a minute).
+
+### Step 1: add a tool
+
+In `agent.py` add `word_count(path)` that returns the number of words in a file in the sandbox, register it in `TOOLS` with a schema, and write a scripted client that uses it on `terms.txt`. Predict the observation before you run it. (`terms.txt` has two lines.)
+
+### Step 2: remove the jail check
+
+Delete the `SANDBOX.resolve() not in target.parents` line from `read_file` and run the two path cases of Program 2. What do you see, and what would have been exposed if the agent had a model that someone else could talk to?
+
+### Step 3: change the limits
+
+Run the "never answers" case of Program 2 with `max_steps=2`, then with `max_steps=10`. Record the number of steps and the status. Then set `max_obs_chars=50` and run the 20,000-character case; what length of observation does the model receive?
+
+### Step 4: grade evidence
+
+Add a sixth task to `c1.py`: "How many files are in the folder?" with accepted answer `3` and the evidence `list_files`. Run it with the 0.5B model. Record whether the answer is right, whether it is grounded, and read the messages with a script like `c2.py`.
+
+### Change one thing and predict
+
+In Program 2 the "same call again and again" client repeats `calculator(1+1)`, and `max_repeats=2` ends the run after 2 steps. **Predict** the number of executed steps and the status for `max_repeats=0` and for `max_repeats=5`.
+
+<details>
+<summary>Answer</summary>
+
+The guard increments the counter and refuses when it is greater than `max_repeats`. With `max_repeats=0` the first request already has a count of 1, which is greater than 0, so it is refused and no step is executed: `ABORT_REPEAT`, 0 steps. With `max_repeats=5` the calls 1 to 5 run and the sixth is refused: `ABORT_REPEAT`, 5 steps. The client has 8 calls scripted, so it would only reach the step limit (`max_steps=8`) if `max_repeats` were 8 or more, in which case the last call is executed too and the run ends in a forced answer. The rule: the number of executed identical calls is the value of `max_repeats`, and the value 0 forbids the tool altogether.
+</details>
+
+### Stretch
+
+Make the agent resumable: after every step write the messages list to a JSON file, and add a function that loads it and continues from there with the guards' counters rebuilt from the messages. Test it by killing a run in the middle. No solution is given.
+
+### What you should have noticed
+
+Every guard is a line of code, and each of them fired in Program 2 without any help from the model. The two real models had different failures on the same tasks, and the final answer alone would have hidden one of them. A recorded run can be replayed, which makes the runtime testable without a model, and which also shows what replay cannot do: it cannot tell you how the model would react to a new tool output. And the safest tool in this lesson is the one that cannot do anything harm; the same runtime with a writing tool would need a good deal more.
+
+---
+
+## 8. Operational Validation Checkpoints
+
+Three situations a practitioner meets, with the check to run. None is an incident report.
+
+<details>
+<summary><b>Checkpoint 1: Before you plug in a real model, what do you run?</b></summary>
+
+**Situation.** The agent runtime is finished and the team wants to connect a hosted model.
+
+**Question.** Which tests must pass first, and with what?
+
+**Answer.** Run the fault-injection suite of Program 2 with scripted clients: it must show a named status for every injected fault and no exception escaping `run_agent`. Run a replay test (Program 3) with a recorded run so that any change to the tools or the loop is noticed. Check the limits with a client that never stops and a client that repeats, and confirm that each ends the run in a bounded number of steps and a bounded number of characters. Only then connect the model, with the step limit and the budget already set to a conservative value. All of this needs no key and no spend, which is the point of making the model a replaceable function.
+</details>
+
+<details>
+<summary><b>Checkpoint 2: The agent's answer is right and nobody can say why.</b></summary>
+
+**Situation.** An evaluation shows 5 of 5 right answers, and a reviewer reads the transcripts.
+
+**Question.** What does the reviewer check, and what changes in the evaluation?
+
+**Answer.** The reviewer checks, per task, whether the tool calls that the answer needs appear in the steps (for the warranty question, a read of `terms.txt`). In Step 1 the 0.5B run had 5 right answers and only 3 grounded; one answer came from a file name and one from arithmetic written by the model. The evaluation changes to report both numbers (right, and right and grounded), to keep the transcripts, and to add tasks where the shortcut gives the wrong answer (a file whose name suggests the wrong content), so that luck stops being rewarded.
+</details>
+
+<details>
+<summary><b>Checkpoint 3: The model asks for a tool that does not exist.</b></summary>
+
+**Situation.** A log shows `ERROR KeyError: unknown tool 'browse'` three times in one run.
+
+**Question.** Is that a bug, and what do you do?
+
+**Answer.** It is a policy failure that the runtime handled correctly: it produced an observation that names the tools that exist, and a model that reads it can correct itself. If it repeats three times, look at what the model sees. Check that the tool descriptions say what each tool is for, and that the system prompt does not mention a tool that you did not register. Count how often it happens across a test set, since a rate is more informative than one run. If a larger share of runs end this way, consider a smaller, clearer tool list, or a model that is better at following the tool format. Do not add the tool to the registry just to silence the error unless you mean to offer it.
 </details>
 
 ---
 
-## 6. Common Mistakes & Troubleshooting
+## Key takeaways
 
-- **Catching `HTTP 400 context_length_exceeded` in a generic retry loop:** Retrying an oversized payload without compacting observations or truncating history never succeeds and wastes worker threads.
-- **Returning raw Python tracebacks to users on tool bugs:** Serialize concise error messages (`ERROR_TOOL_EXEC: ...`) to the model, log stack traces internally with `trace_id`, and let the agent retry with corrected arguments.
-- **Tightening `max_obs_chars` by slicing only the prefix (`raw[:max_chars]`):** Prefix-only slicing hides trailing error lines, totals, or closing summary tags; always preserve both `head` and `tail` (`...[TRUNCATED]...`).
-- **Hardcoding live API calls in unit tests:** Without an `LLMClient` interface supporting local deterministic scripted mocks, CI pipelines either skip testing edge cases (`bad_json`, `cycle`, `timeout`) or break flakily on model nondeterminism.
+- **What are the six parts of a hand-built agent?** A tool registry, a message history, a model client, a dispatcher that parses and runs calls, guards, and a result object with a status and the steps.
+- **Why is the model a function in this design?** So that a scripted client, a recorded run or a real model can fill the same slot, which makes the runtime testable without a model.
+- **What happens when a tool fails?** The failure becomes an observation, `ERROR <type>: <message>`, which the model can read, so one failed call does not end the run.
+- **Which exits does the loop have?** COMPLETED when the model answers without a tool call, ABORT_REPEAT for the same call too often, and FORCED_ANSWER when the step limit or the prompt budget is reached and the model is asked to answer with no tools.
+- **How is an observation of 20,000 characters handled?** It is cut to `max_obs_chars` and the cut is announced, so the model receives 632 characters (600 plus the note) and the prompt stays small.
+- **Did the real models do well?** Qwen2.5-0.5B had 5 of 5 answers right and 3 grounded, and Qwen2.5-1.5B 3 of 5 right and 3 grounded; each skipped a tool call in a way the runtime cannot prevent, and five tasks do not rank the models.
+- **What is a grounded answer?** An answer made after the tool calls that the task needs, so that the evidence is in the steps and the right string is not luck or memory.
+- **What does replay test?** The runtime and the tools, with the model's messages fixed; it does not test how the model reacts to a changed tool output.
 
----
+## Glossary: terms in one line
 
-## 7. Operational Validation Checkpoints & Checkpoint Quiz
-
-### Operational Validation Checkpoints
-
-<details><summary><strong>Checkpoint 1: Diagnosing why a malformed JSON argument crashed an agent</strong></summary>
-
-During a multi-step run, the LLM emits slightly invalid JSON (`{"sku": "SKU-9",}`) for `search_catalog`. The worker calls `json.loads()` uncaught and kills the entire session. What is the correct zero-framework fix?
-
-**Validation:** Catch `JSONDecodeError` inside the dispatcher, increment `consecutive_errors`, and append `"ERROR_INVALID_JSON: ... Re-emit valid JSON object"` as a `tool`/feedback observation so the LLM corrects its syntax on the next step (aborting only if `consecutive_errors >= max_consecutive_errors`).
-
-</details>
-
-<details><summary><strong>Checkpoint 2: Preventing 100KB+ tool responses from triggering HTTP 400</strong></summary>
-
-A `fetch_logs` tool returns `180,000` characters of verbose JSON stack traces, blowing past the model's context limit on turn `2`. Why does `head + tail` truncation outperform prefix-only truncation?
-
-**Validation:** Enforcing `truncate_observation(raw, max_obs_chars=2000)` guarantees worst-case per-step observation size never threatens the context ceiling. Keeping both `head` and `tail` preserves initial metadata/headers *and* the concluding error/summary lines that frequently sit at the bottom of logs.
-
-</details>
-
-<details><summary><strong>Checkpoint 3: Testing cycle detection deterministically in CI</strong></summary>
-
-How can an engineering team prove in `<10 ms` inside CI/CD (with zero network access or API keys) that their ReAct dispatcher breaks infinite tool retry loops?
-
-**Validation:** Inject a deterministic fake `LLMClient` returning the identical `(tool_name, args)` turn repeatedly into `run_react_agent`, and assert `outcome.status == "ABORT_CYCLE_DETECTED"` with `len(outcome.traces) == config.max_repeats`.
-
-</details>
-
-### Checkpoint Quiz
-
-1. Why should local tool execution errors (`TimeoutError`, `KeyError`, invalid args) be caught and returned to the model as observations instead of raising unhandled exceptions?
-2. What are the two inputs to the action-signature cycle hash, and why must dictionary keys be canonically sorted?
-3. When `max_steps` is reached without a `Final Answer`, why is a final `tools=None` synthesis pass preferable to returning a raw error string?
-4. How does `head + tail` truncation differ from prefix-only truncation when inspecting long logs or query outputs?
-5. Why is decoupling `LLMClient` behind a small interface/Protocol essential for production agent reliability?
-
-<details><summary>Answers</summary>
-
-1. Returning structured error messages inside `Observation` allows the LLM's next `Thought` to diagnose the failure, fix arguments, or switch tools rather than crashing the request with HTTP `500`.
-2. `(tool_name, canonical_sorted_args)`. Sorting keys ensures `{"a": 1, "b": 2}` and `{"b": 2, "a": 1}` hash identically so key reordering cannot evade cycle detection.
-3. Stripping `tools` prevents further tool calls while allowing the LLM to synthesize all grounded observations gathered so far into a helpful partial report for the caller.
-4. `head + tail` retains both opening headers/schema fields and trailing totals/stack-trace endings, whereas prefix-only slicing blindly drops the conclusion.
-5. It enables fast, deterministic, zero-cost unit testing and fault-injection suites (bad JSON, unknown tools, huge observations, loops) in CI without API flakiness.
-
-</details>
+- **tool registry**: a mapping from tool names to a function, a JSON schema and a description.
+- **model client**: the function `llm(messages, schemas)` that returns one assistant message.
+- **dispatcher**: the code that parses a tool call's arguments, checks them, runs the tool and catches errors.
+- **tool_call_id**: the id that ties a `tool` message to the call it answers.
+- **forced answer**: the final call made with no tools offered, when a budget or a step limit has been reached.
+- **observation truncation**: cutting a long tool result to a maximum size and saying how much was cut.
+- **sandbox**: a directory (here) or a process that a tool is restricted to; the jail in this lesson is a path check, not a security boundary.
+- **fault injection**: testing the runtime with scripted clients that do something wrong on purpose.
+- **replay**: running the agent again on recorded assistant messages, with the tools live and the model absent.
+- **grounded**: supported by tool calls in the run's steps, not only by the final string.
 
 ---
 
 ## Further Reading & Sources
 
-- [Anthropic Docs: Implement Tool Use](https://docs.anthropic.com/en/docs/agents-and-tools/tool-use) — tool-loop lifecycle, client execution, and error reporting (`is_error` tool results).
-- [OpenAI Function Calling Guide](https://platform.openai.com/docs/guides/function-calling) — wire protocol for `tool_calls` and matching `tool_call_id` responses.
-- [ReAct: Synergizing Reasoning and Acting in Language Models (Yao et al., 2022)](https://arxiv.org/abs/2210.03629) — algorithmic formulation behind the hand-built dispatcher.
-- [Module 02: The ReAct Loop](../02-the-react-loop/README.md) — role boundaries and simulated-observation defenses.
+All of these were opened for this lesson on 2026-12-27.
+
+- [Building effective agents (Anthropic Engineering, 19 December 2024)](https://www.anthropic.com/engineering/building-effective-agents) - the advice on stopping conditions, sandboxed testing and investing in tool design (the absolute file path example).
+- [OpenAI function calling guide](https://developers.openai.com/api/docs/guides/function-calling) - the flow of tool calls and results by id, the advice to set a deadline and a maximum number of calls, and the notes on multiple calls in one turn.
+- [ReAct: Synergizing Reasoning and Acting in Language Models (Yao et al., 2022)](https://arxiv.org/abs/2210.03629) - the loop that this runtime implements, as read in Lesson 02.
+- [Qwen/Qwen2.5-0.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct) and [Qwen/Qwen2.5-1.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct) - the two models of Section 5 and their chat templates with native tool-call support.
+- Related lesson: [Track 06, Module 06: Function Calling Basics](../../06-openai-and-the-model-landscape/06-function-calling-basics/README.md).
+
+---
 
 ## Next
 
-[Module 04: Tools: Definition and Schemas](../04-tools-definition-and-schemas/README.md)
+Continue to **[04-tools-definition-and-schemas](../04-tools-definition-and-schemas/README.md)** to define tools properly: schemas, descriptions, validation and the mistakes a model makes with them.
