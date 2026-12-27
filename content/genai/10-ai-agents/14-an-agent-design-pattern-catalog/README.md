@@ -1,736 +1,539 @@
-# Module 14: An Agent Design Pattern Catalog
+# An Agent Design Pattern Catalog
 
-> **Prerequisites:** [Module 01: Agents vs. Chatbots vs. Workflows](../01-agents-vs-chatbots-vs-workflows/README.md), [Module 02: The ReAct Loop](../02-the-react-loop/README.md), [Module 09: Planning: Plan-and-Execute](../09-planning-plan-and-execute/README.md), [Module 12: Reflection and Self-Correction](../12-reflection-and-self-correction/README.md), and [Module 13: Human-in-the-Loop Patterns](../13-human-in-the-loop-patterns/README.md).  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** AI Backend Engineers, Distributed Systems Architects, Agent Platform Engineers
+**Prerequisites:** [Agents vs. Chatbots vs. Workflows](../01-agents-vs-chatbots-vs-workflows/README.md), [The ReAct Loop](../02-the-react-loop/README.md), [Planning: Plan-and-Execute](../09-planning-plan-and-execute/README.md) and [Reflection and Self-Correction](../12-reflection-and-self-correction/README.md).
+
+> **Difficulty**: Intermediate | **Estimated Time**: 75m | **Hands-On**: Mandatory
 
 > [!TIP]
-> **The Golden Rule of Agent Design Patterns:** Always select the **least autonomous pattern** that satisfies your task variance (`Deterministic Workflow Hybrid -> Routing -> Parallel Fan-Out -> Plan-and-Execute -> Evaluator-Optimizer -> CodeAct / ReAct`). Never wrap a predictable control path inside an unbounded ReAct loop—every unnecessary autonomous turn multiplies token cost, tail latency, and compounding failure probability.
+> **The Golden Rule of Agent Patterns:**
+> **Start with the simplest pattern that could work, count what it costs, and climb only when a measured failure asks you to.** The patterns form a ladder: one call, a fixed chain, a router, parallel calls, a planner that hires workers, a generate-and-check loop, and finally an agent that decides its own next step. Each rung buys flexibility with calls, tokens and latency, and adds a new way to fail. A pattern is a shape you can count: how many model calls, in what order, who decides what comes next.
 
 ---
 
-## Why This Matters
+After this lesson you can name the standard patterns for building with language models, draw the call graph of each, count the model calls, tokens and the critical-path latency each one costs on the same task, choose between them with a short list of questions, and say what each is known to get wrong. You will have run the patterns as code on a constructed support ticket, computed the expected cost of three designs for the same traffic, seen how error compounds with the number of steps, and measured a real 0.5B model as a router and as a voter, where it was worse than a keyword rule.
 
-Once backend teams learn the ReAct loop ([Module 02](../02-the-react-loop/README.md)), a predictable anti-pattern emerges: engineers dump 15 tools into one system prompt and ask a frontier LLM to figure everything out dynamically. On three interactive demo queries, it looks magical. On `10,000` daily production tasks, that single-loop hammer becomes an operational liability—taking 11 turns to execute a fixed 3-step pipeline, burning `4x–8x` excess tokens, timing out downstream gateways, and occasionally skipping mandatory compliance checks.
+Nothing here calls a paid API. The "model calls" in Programs 1 and 2 are **scripted stand-ins** (plain rules that return a fixed kind of text), counted with a real tokenizer; the latencies are a **virtual clock** with made-up round numbers. Section 5 uses a real small model on this machine. The company, tickets and traffic mix are constructed.
 
-As Anthropic documented in *Building Effective Agents*, reliable agent engineering begins by distinguishing **Workflows** (systems where LLMs and tools are orchestrated along predefined code paths) from **Agents** (systems where LLMs dynamically direct their own control flow and tool usage). Master backend architects treat ReAct, Plan-and-Execute, Routing, Map-Reduce Fan-Out, Evaluator-Optimizer, Swarm Handoffs, and CodeAct as **composable building blocks**, matching pattern autonomy strictly to task uncertainty.
+## 1. The question this lesson answers
+
+Given a task that needs a language model, which structure should wrap the model? One call may be enough. Or the work splits into fixed steps, or inputs fall into classes that deserve different handling, or independent sub-tasks can run at the same time, or the sub-tasks are not known in advance, or the output needs checking and improving, or the path through the task truly depends on what each step finds. These are different shapes with different costs, and the names for them are now standard: the Anthropic essay *Building effective agents* lists prompt chaining, routing, parallelization, orchestrator-workers and evaluator-optimizer as workflows, and agents as the open-ended end of the range (page read 2026-12-27).
+
+The lesson gives you a way to pick without folklore. Section 2 draws the ladder and a choice chart. Section 3 prices each pattern on one ticket. Section 4 runs them. Section 5 asks a real model to do the routing step and counts how often it is right. The pattern names are vocabulary, and the useful skill is the arithmetic behind them: calls, tokens, critical path and the chance that a long chain survives.
 
 ---
 
-## 1. Architectural Mental Model & Pattern Taxonomy
+## 2. Visual Mental Models
 
-Every production agentic architecture resolves a trade-off between **control-flow predictability** and **environmental adaptability**. You can classify all canonical industry and research patterns along how much control-flow authority code retains versus ceding it to the model:
-
-1. **Deterministic Workflow Hybrid (Prompt Chaining + Code Gates):** Application code owns the directed acyclic graph (DAG) of steps. LLMs perform bounded classification, extraction, or synthesis at fixed nodes, while deterministic code asserts schemas, runs business rules, and branches cleanly.
-2. **Routing / Triage:** A lightweight, low-latency model classifies the incoming request into one of $M$ explicit intents and hands execution to a specialized prompt template, model tier, or sub-workflow.
-3. **Parallel Fan-Out / Map-Reduce (Sectioning & Voting):** Independent sub-tasks (e.g., auditing 6 contract sections, running 3 diverse verifiers) execute concurrently across workers and merge via deterministic aggregation or a bounded reducer call.
-4. **Plan-and-Execute (`arXiv:2305.04091`) / Orchestrator-Workers:** A planner model decomposes an ambiguous multi-step goal into an explicit task DAG upfront; lightweight workers execute leaf tasks; a bounded replanner adjusts only when an execution invariant breaks.
-5. **Evaluator-Optimizer / Reflexion (`arXiv:2303.11366`):** An Actor generates a candidate artifact (SQL, code patch, compliance memo), an independent Evaluator (unit test runner, linter, or rubric LLM) emits structured critique stored in an episodic buffer, and the Actor iterates up to $R_{\max}$ bounded rounds.
-6. **Swarm / Handoff (Decentralized Role Transfer):** Specialized agents hold narrow tool subsets (`billing_agent`, `refund_agent`, `infra_agent`) and transfer active session control via explicit `transfer_to_<agent>` handoff tools, avoiding one bloated 40-tool prompt.
-7. **ReAct (`arXiv:2210.03629`):** Interleaved `Thought -> Action -> Observation` closed loop where the next tool depends strictly on the previous external environment observation and the step count cannot be predicted statically.
-8. **Code-Execution Agent / CodeAct (`arXiv:2402.01030`):** Instead of emitting $N$ separate JSON tool calls to filter records, loop over pagination cursors, and compute aggregates, the LLM emits executable sandboxed code (Python/TypeScript/SQL) that composes tools, loops, and branches inside a single turn.
-
-**Step 1: Predictability & Pattern Router**
+### The ladder: who decides the next step
 
 ```mermaid
 flowchart TD
-    Q1{"Control Path Known?"}
-    Q1 -->|"Yes: Fixed Steps"| WF["Deterministic Workflow Hybrid"]
-    Q1 -->|"Yes: Multi-Intent"| Router["1. Fast Router -> Step 2"]
+    A["One call: the model answers in one go"] --> B["Workflow: code fixes the order of the calls"]
+    B --> C["Workflow with a decision: code or a classifier picks the branch"]
+    C --> D["Agent: the model picks the next step each turn"]
 ```
 
-**Step 2: Structured vs. Open-Ended Dispatch**
+The variable that matters is who chooses the next step. In a workflow the order of calls is written in code, so the cost is known before the run and the failures are the ones you can enumerate. In an agent the model chooses, so the cost is a distribution and the failures include loops, wrong tools and early stops. The Anthropic essay draws the same line: workflows follow predefined code paths, agents direct their own process and tool use, and the essay recommends starting with the simplest solution and adding complexity only when it demonstrably helps. The ReAct paper (Yao et al., 2022) is the origin of the agent end: reasoning and actions interleaved, with each observation feeding the next thought.
+
+### Choosing a pattern
 
 ```mermaid
 flowchart TD
-    Router["Router Dispatch"] -->|"Structured"| S1["2. Fan-Out / 3. Plan<br/>/ 4. Swarm"]
-    Router -->|"Open-Ended"| Q2{"Data Loops / Filtering?"}
-    Q2 -->|"Yes"| CodeAct["5. CodeAct (Sandboxed)"]
-    Q2 -->|"No"| ReAct["6. Bounded ReAct Loop"]
+    Q1{"Can one call do it well enough?"} -- "yes" --> S["Single call"]
+    Q1 -- "no" --> Q2{"Are the steps known in advance?"}
+    Q2 -- "yes" --> Q3{"Are some steps independent?"}
+    Q3 -- "yes" --> P["Parallel sections, or voting"]
+    Q3 -- "no" --> C["Prompt chain with gates"]
+    Q2 -- "no" --> Q4{"Do inputs fall into classes?"}
+    Q4 -- "yes" --> R["Route, then a pattern per class"]
+    Q4 -- "no" --> A["Orchestrator-workers or an agent loop"]
 ```
 
-**Step 3: Quality Gate & Evaluator-Optimizer Exit**
+Read the chart top to bottom as a series of cheap tests. The first exit is the most important one: a single call that is good enough beats every other pattern on cost, latency and the number of things that can break. The last box is the most expensive and the least predictable, which is why it is last. Two further patterns attach to any box: **evaluator-optimizer** (generate, check against a criterion, revise) when you have a check you trust, and **human approval** (Lesson 13) when the action cannot be undone.
+
+### Fan-out and fan-in
 
 ```mermaid
 flowchart TD
-    EvalGate{"Quality / Test Gate Needed?<br/>(FanOut / Plan / CodeAct / ReAct)"}
-    EvalGate -->|"Yes: R <= R_max"| EvalOpt["7. Evaluator-Optimizer / Reflexion"]
-    EvalGate -->|"No: Deterministic Valid"| Out["Verified Final Output"]
+    I["Input"] --> O["Orchestrator or splitter"]
+    O --> W1["Worker 1"]
+    O --> W2["Worker 2"]
+    O --> W3["Worker 3"]
+    W1 --> S["Synthesiser"]
+    W2 --> S
+    W3 --> S
 ```
 
-### Quantitative Mechanics: Latency, Token Cost, and Error Compounding
-
-Before choosing a pattern, quantify how turns, concurrency, and per-step accuracy govern production reliability:
-
-- **Sequential Reliability Compounding:** If each autonomous step succeeds independently with probability $1 - \epsilon$ (where $\epsilon$ covers schema drift, tool mis-selection, or observation misreads), an unguarded $k$-turn trajectory completes cleanly with probability:
-
-$$P(\text{clean trajectory}) = (1 - \epsilon)^k$$
-
-At $\epsilon = 0.05$ (`95%` per-step accuracy!), a `2`-step workflow succeeds `90.2%` of the time, whereas an unconstrained `12`-turn ReAct loop drops to $0.95^{12} = 54.0\%$ end-to-end reliability unless verified mid-flight.
-
-- **Sequential vs. Parallel Fan-Out Wall Latency:** Across $m$ independent sub-tasks requiring $L_{\text{split}}$ triage, $L_i$ worker execution, and $L_{\text{reduce}}$ synthesis:
-
-$$L_{\text{seq}} = \sum_{i=1}^{m} (L_{\text{LLM}, i} + L_{\text{tool}, i}), \qquad L_{\text{fanout}} = L_{\text{split}} + \max_{i=1..m}(L_i) + L_{\text{reduce}}$$
-
-- **CodeAct Turn Compression:** Filtering and aggregating $N$ tool outputs via sequential JSON tool calls requires $N + 1$ full prompt-prefill cycles ($O(N^2)$ cumulative input tokens; detailed in [Module 16](../16-cost-and-latency-control-in-agents/README.md)), whereas CodeAct executes the loop inside a local sandbox in $C \approx 2$ turns (code generation + result synthesis), saving $(N + 1 - C)$ inference round-trips.
+Parallel sections, voting and orchestrator-workers share this shape, and the difference is who creates the branches. In sectioning and voting the branches are fixed in code (three checks, five samples). In orchestrator-workers a model creates them at run time, so their number is unknown until the first call returns. The shape has one cost rule for latency and another for tokens. Latency is the slowest branch plus the split and the synthesis. Tokens are the sum over all branches, because every branch pays for its own prompt.
 
 ---
 
-## 2. Systematic Comparison Matrix & Composability Rules
+## 3. Worked Example: One Ticket, Seven Shapes
 
-### Pattern Selection Matrix
+> [!NOTE]
+> **A constructed scenario, not a real incident.** The ticket text, the scripted skills and the virtual clock (0.8 s per call plus 0.02 s per output token) are made up. They make the counting honest; they are not a benchmark of any model or provider.
 
-| Pattern | Control Flow Owner | Ideal Task Structure | Token & Latency Multiplier | Primary Failure Risk | When NOT to Use |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **Deterministic Workflow Hybrid** | Application code DAG | Fixed-order ETL, form triage, compliance pipelines | `1x` baseline (lowest cost & lowest variance) | Brittle if unexpected edge cases exceed static branches | Open-ended debugging or dynamic tool paths |
-| **Routing / Triage** | Single classifier LLM + code switch | Multi-intent support desks, model-tier dispatch | `~1.05x` (`1` fast call saves downstream waste) | Misclassification sends task to wrong specialist | Single uniform task type needing no specialization |
-| **Parallel Fan-Out / Map-Reduce** | Code orchestrator + `m` workers | Auditing `N` independent docs, multi-perspective voting | `~1.3x–2.5x` tokens, `0.3x` wall latency | Reducer context overload if raw worker dumps exceed cap | Sequential dependencies where step $i+1$ needs step $i$ |
-| **Plan-and-Execute (`arXiv:2305.04091`)** | Planner LLM + DAG runner | Multi-step research, migration plans, report generation | `~1.8x–3.0x` tokens, moderate latency | Stale plan rigidity or infinite replanning loops | Simple 1-step lookups or volatile real-time APIs |
-| **Evaluator-Optimizer / Reflexion (`arXiv:2303.11366`)** | Generator + bounded Critic (`<= R_max`) | Code patching, SQL generation, strict rubric writing | `~(1 + R)x` tokens and latency | Sycophantic critic rubber-stamping or oscillating edits | Tasks lacking deterministic tests or clear rubrics |
-| **Swarm / Handoff** | Active persona agent + handoff tool | Multi-department workflows (Sales -> Billing -> Tech) | `~1.5x–2.8x` tokens across transfers | Ping-pong handoff cycles without shared state summary | Single-domain tasks where 3–5 tools fit cleanly |
-| **ReAct (`arXiv:2210.03629`)** | LLM dynamic loop | Exploratory debugging, interactive incident triage | `3x–10x` ($O(k^2)$ prefill growth across $k$ turns) | Tool thrashing, goal drift, runaway loop cost | Predictable ETL, fixed pipelines, bulk row iteration |
-| **CodeAct (`arXiv:2402.01030`)** | LLM emitting sandboxed code | Data filtering, math, multi-API joins, batch loops | `0.2x–0.5x` vs. sequential ReAct on batch data | Arbitrary code RCE / infinite `while` loops without sandbox | Simple single API calls or non-programmable actions |
+**The task.** A customer writes: "Hi, I was charged twice for order 1042, 120 USD each time. Please refund one of them. Thanks, Ana". The system should produce a reply that names the order and the refund.
 
-### Composability Rules (How Patterns Snap Together)
+**What each shape does with it.** A *single call* writes the reply directly: 1 call. A *prompt chain* extracts the order and amount, checks that extraction found them (a gate in code stops the chain if not), classifies the ticket and writes the reply: 3 calls in sequence. *Routing* classifies first and then runs the handler for that class: 2 calls. *Parallel sections* run three independent checks at once (personal data, tone, policy) and then write the reply: 4 calls, but the three checks overlap in time. An *orchestrator* splits the job into three sub-tasks, three workers run, and a synthesiser merges: 5 calls. An *evaluator-optimizer* writes, checks the length, and rewrites until the check passes or three tries are used: 3 calls on the example. An *agent loop* takes turns until the model decides to stop: 4 turns here.
 
-Production architectures rarely deploy one pattern in isolation. Follow these strict composition rules:
+**The counts.** Program 1 counts each shape with a real tokenizer (tiktoken, `cl100k_base`, a stand-in; other models count differently). The single call is the cheapest at 1 call, 27 input and 30 output tokens, 1.40 virtual seconds. The chain costs 3.16 s, more than twice as long, because its calls are sequential. Parallel sections cost 2.22 s even though they make 4 calls, because three of them overlap, and they use 108 input tokens, four times the single call, because every branch re-reads the ticket. The orchestrator spends the most output tokens (138) because each worker writes. These are different prices for different jobs, not a ranking.
 
-1. **Top-Down Funnel (`Router -> Specialized Workflow / Pattern -> Evaluator-Optimizer`):** Always route *first* on cheap features or a small classifier so high-volume predictable queries hit `Deterministic Workflow Hybrid` (`1`–`2` calls) while complex queries enter `Plan-and-Execute` or `CodeAct`, gated at the exit by a bounded `Evaluator-Optimizer` (`R_max <= 2`).
-2. **Scoped Worker Substitution (`Plan-and-Execute -> Parallel Map-Reduce / CodeAct Workers`):** Let the Planner emit a typed DAG where independent nodes fan out concurrently (`Parallel Map-Reduce`) and data-heavy nodes run inside a `CodeAct` sandbox rather than spawning nested autonomous ReAct loops.
-3. **Never Nest Unbounded Loops Inside Loops:** Wrapping a `10`-step ReAct loop inside a `3`-round Evaluator-Optimizer inside a Swarm without a shared global `RunBudget` explodes worst-case inference calls to $3 \times 10 \times \text{handoffs}$. Pass one shared, immutable `BudgetContext` down every composition boundary ([Module 07](../07-the-agent-loop-termination-and-limits/README.md)).
+**Where it goes wrong, and the fix.** The first failure is choosing a pattern by its name instead of its cost: a team that reaches for an agent loop on a task that a three-step chain solves pays for a context that grows every turn (Section 4, Program 2: 3.14 calls and 2,675 input tokens per ticket against 3.00 and 2,100 for the chain, on the constructed traffic). The second is assuming voting gives independent errors. Program 1's simulation shows a majority of nine voters lifting accuracy from 0.805 to 0.993, but it assumed a fresh independent 20% coin flip for each vote. Section 5 measures a real model that is wrong in the same direction every time, and voting did almost nothing. The fix for both is the same habit: measure the pattern on your own cases before it is the default.
 
 ---
 
-## 3. Production War Story Post-Mortem: The \$42,000 ReAct-for-ETL Thrashing Outage
+## 4. Runnable Python Example: Count the Patterns
 
-| Field | Incident Details |
-| :--- | :--- |
-| **Severity** | **SEV-2** (Monthly FinOps Budget Exhaustion & 19-Hour Batch SLA Breach) |
-| **Detection / Resolution Time** | Detected 14 hours into month-end close via cloud billing alert and batch queue lag / Mitigated in 6 hours via Router + Deterministic Workflow refactor |
-| **Impact** | `8,000` invoice reconciliations took `19` hours (SLA: `4` hours); LLM API spend spiked from **\$1,800** baseline to **\$42,000**; `6.2%` invoices still failed mid-loop |
+Both programs use the standard library (Program 1 also uses `tiktoken`, which is not available to the Run button, so run it locally: `pip install tiktoken`). Neither calls a model. Every "call" is a scripted rule.
 
-### What Happened
-
-A fintech operations team needed to reconcile `8,000` multi-page vendor invoices every month-end: extract line items from OCR text, normalize SKU tax codes, cross-check against ERP purchase orders, and flag variances over **\$50**. Instead of modeling the fixed pipeline as a workflow, the team reused their customer support ReAct harness—binding `18` tools (`read_ocr`, `lookup_vendor`, `get_po`, `calc_tax`, `format_currency`, `post_ledger`, etc.) into one autonomous loop with `max_steps = 25`.
-
-During month-end load, ReAct behavior degraded catastrophically:
-
-1. **Redundant Exploration:** On `68%` of invoices, the agent re-called `lookup_vendor` and `get_po` multiple times because OCR formatting variations confused the scratchpad.
-2. **JSON Tool Math Thrashing:** Without `CodeAct` or deterministic Python arithmetic, the agent executed `5`–`8` sequential `calc_tax` JSON calls per invoice (one per line item), exploding turn counts to an average of `11.4` turns (`91,200` frontier LLM calls) and quadratically re-prefilling long OCR payloads on every step.
-3. **Compounding Step Failures:** At $\epsilon \approx 0.035$ per step across `11.4` turns, roughly `6.2%` of invoices exhausted `max_steps = 25` mid-reconciliation without posting.
-
-```mermaid
-sequenceDiagram
-    autonumber
-    participant ReAct as Unconstrained ReAct (18 Tools)
-    participant LLM as Frontier LLM
-    participant ERP as Tax & PO Tools
-
-    Note over ReAct: Queue dispatches 8,000 invoices (12 items each)
-    loop Avg 11.4 autonomous turns per invoice
-        ReAct->>LLM: Full history + 18 schemas + OCR text
-        LLM-->>ReAct: 1 JSON tool call (calc_tax or re-fetch PO)
-        ReAct->>ERP: Sequential tool call
-        ERP-->>ReAct: Raw JSON obs appended to history
-    end
-    Note over ReAct,ERP: 91,200 calls took 19h, burned $42,000 (6.2% hit cap)
-```
-
-### Root Cause Analysis
-
-- **Autonomy Mismatch:** Invoice reconciliation follows a **known control path** (`Classify -> Parallel Extract -> Deterministic Arithmetic -> Variance Check`). Giving an LLM dynamic loop control over a deterministic ETL pipeline turned `3` predictable stages into `11.4` stochastic turns.
-- **Missing Code Execution / Batching:** Issuing sequential JSON tool calls for per-line math inflated turns linearly and input tokens quadratically.
-
-### The Fix & Architectural Hardening
-
-- **Replaced ReAct with `Router -> Parallel Fan-Out -> Deterministic Workflow + Evaluator-Optimizer`:**
-  - A fast router classifies invoice template complexity (`standard` vs. `multi_po_exception`).
-  - Line-item extraction and PO lookup execute via deterministic concurrent calls (`Parallel Fan-Out`), arithmetic runs deterministically in application code (`0` LLM turns), and only flagged anomalies enter a `1`-round `Evaluator-Optimizer` check (`R_max = 1`).
-  - Result: average LLM calls dropped from `11.4` to `1.8` per invoice, batch runtime fell from `19 hours` to `48 minutes`, and monthly API spend dropped from **\$42,000** to **\$1,420**.
-
----
-
-## 4. Multi-Language Production Implementation: Composable Pattern Router & Bounded Orchestrator
-
-Below is a production-grade **Pattern Router & Bounded Orchestrator** across **Go**, **TypeScript**, **Python**, and **C#**. It implements strict autonomy triage (`DeterministicWorkflow` vs. `ParallelFanOut` vs. `EvaluatorOptimizer` vs. `BoundedReAct`), propagates an immutable `RunBudget` across composed patterns, and enforces deterministic exit conditions.
-
-````carousel
-
-```go
-package agentpatterns
-
-import (
-	"context"
-	"errors"
-	"fmt"
-	"sync"
-	"time"
-)
-
-type PatternKind string
-
-const (
-	PatternDeterministicDAG   PatternKind = "deterministic_dag"
-	PatternParallelFanOut     PatternKind = "parallel_fan_out"
-	PatternEvaluatorOptimizer PatternKind = "evaluator_optimizer"
-	PatternBoundedReAct       PatternKind = "bounded_react"
-)
-
-type RunBudget struct {
-	MaxSteps     int
-	MaxRevisions int
-	Deadline     time.Time
-	StepsUsed    int
-}
-
-func (b *RunBudget) ConsumeStep() error {
-	if time.Now().After(b.Deadline) {
-		return errors.New("global pattern deadline exceeded")
-	}
-	if b.StepsUsed >= b.MaxSteps {
-		return fmt.Errorf("global step cap exhausted (%d)", b.MaxSteps)
-	}
-	b.StepsUsed++
-	return nil
-}
-
-type TaskRequest struct {
-	TaskID           string
-	KnownControlPath bool
-	IndependentParts []string
-	NeedsCriticGate  bool
-}
-
-// RoutePattern picks the least-autonomous valid pattern before dispatching work.
-func RoutePattern(req TaskRequest) PatternKind {
-	if req.KnownControlPath && len(req.IndependentParts) > 1 {
-		return PatternParallelFanOut
-	}
-	if req.KnownControlPath {
-		return PatternDeterministicDAG
-	}
-	if req.NeedsCriticGate {
-		return PatternEvaluatorOptimizer
-	}
-	return PatternBoundedReAct
-}
-
-func ExecuteComposed(
-	ctx context.Context,
-	req TaskRequest,
-	workerFn func(context.Context, string) (string, error),
-	criticFn func(string) (bool, string),
-) (PatternKind, []string, error) {
-	budget := &RunBudget{MaxSteps: 8, MaxRevisions: 2, Deadline: time.Now().Add(15 * time.Second)}
-	pattern := RoutePattern(req)
-
-	var results []string
-	if pattern == PatternParallelFanOut {
-		if err := budget.ConsumeStep(); err != nil {
-			return pattern, nil, err
-		}
-		results = make([]string, len(req.IndependentParts))
-		errs := make([]error, len(req.IndependentParts))
-		var wg sync.WaitGroup
-		for i, part := range req.IndependentParts {
-			wg.Add(1)
-			go func(idx int, p string) {
-				defer wg.Done()
-				results[idx], errs[idx] = workerFn(ctx, p)
-			}(i, part)
-		}
-		wg.Wait()
-		for _, err := range errs {
-			if err != nil {
-				return pattern, nil, err
-			}
-		}
-	} else {
-		if err := budget.ConsumeStep(); err != nil {
-			return pattern, nil, err
-		}
-		out, err := workerFn(ctx, req.TaskID)
-		if err != nil {
-			return pattern, nil, err
-		}
-		results = []string{out}
-	}
-
-	// Optional bounded Evaluator-Optimizer gate composed at the exit boundary
-	if req.NeedsCriticGate && len(results) > 0 {
-		for rev := 0; rev <= budget.MaxRevisions; rev++ {
-			passed, critique := criticFn(results[0])
-			if passed {
-				return pattern, results, nil
-			}
-			if rev == budget.MaxRevisions {
-				return pattern, results, fmt.Errorf("critic gate unresolved after %d revisions: %s", rev, critique)
-			}
-			if err := budget.ConsumeStep(); err != nil {
-				return pattern, results, err
-			}
-			revised, err := workerFn(ctx, results[0]+"|fix:"+critique)
-			if err != nil {
-				return pattern, results, err
-			}
-			results[0] = revised
-		}
-	}
-	return pattern, results, nil
-}
-```
-
-<!-- slide -->
-
-```typescript
-export type PatternKind =
-  | "deterministic_dag"
-  | "parallel_fan_out"
-  | "evaluator_optimizer"
-  | "bounded_react";
-
-export interface TaskRequest {
-  readonly taskId: string;
-  readonly knownControlPath: boolean;
-  readonly independentParts: readonly string[];
-  readonly needsCriticGate: boolean;
-}
-
-export class RunBudget {
-  private stepsUsed = 0;
-  private readonly deadlineMs: number;
-
-  constructor(
-    public readonly maxSteps = 8,
-    public readonly maxRevisions = 2,
-    timeoutMs = 15_000,
-  ) {
-    this.deadlineMs = Date.now() + timeoutMs;
-  }
-
-  consumeStep(): void {
-    if (Date.now() > this.deadlineMs) {
-      throw new Error("Global pattern timeout exceeded");
-    }
-    if (this.stepsUsed >= this.maxSteps) {
-      throw new Error(`Global step budget exhausted (${this.maxSteps})`);
-    }
-    this.stepsUsed += 1;
-  }
-}
-
-export function routePattern(req: TaskRequest): PatternKind {
-  if (req.knownControlPath && req.independentParts.length > 1) {
-    return "parallel_fan_out";
-  }
-  if (req.knownControlPath) {
-    return "deterministic_dag";
-  }
-  return req.needsCriticGate ? "evaluator_optimizer" : "bounded_react";
-}
-
-export async function executeComposedPattern(
-  req: TaskRequest,
-  runWorker: (input: string) => Promise<string>,
-  evaluateDraft: (draft: string) => { passed: boolean; critique: string },
-): Promise<{ pattern: PatternKind; outputs: string[] }> {
-  const budget = new RunBudget(8, 2, 15_000);
-  const pattern = routePattern(req);
-  let outputs: string[];
-
-  budget.consumeStep();
-  if (pattern === "parallel_fan_out") {
-    outputs = await Promise.all(req.independentParts.map((part) => runWorker(part)));
-  } else {
-    outputs = [await runWorker(req.taskId)];
-  }
-
-  if (req.needsCriticGate && outputs.length > 0) {
-    for (let rev = 0; rev <= budget.maxRevisions; rev += 1) {
-      const verdict = evaluateDraft(outputs[0]);
-      if (verdict.passed) return { pattern, outputs };
-      if (rev === budget.maxRevisions) {
-        throw new Error(`Evaluator gate failed after ${rev} revisions: ${verdict.critique}`);
-      }
-      budget.consumeStep();
-      outputs[0] = await runWorker(`${outputs[0]}|fix:${verdict.critique}`);
-    }
-  }
-  return { pattern, outputs };
-}
-```
-
-<!-- slide -->
+### Program 1: seven patterns on one ticket, and voting
 
 ```python
-"""
-pattern_orchestrator.py
-Composable agent pattern router enforcing least-autonomy selection and shared RunBudget bounds.
-"""
-from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
-from enum import Enum
-import time
-from typing import Callable, Sequence
+# Program 1: seven workflow and agent patterns on one constructed task, with calls, tokens and latency counted. tiktoken + stdlib.
+# Every "model call" is a SCRIPTED STAND-IN: a plain function (regex rules) that returns a fixed kind of text. Nothing here is a model's answer.
+# Latency is a VIRTUAL CLOCK with made-up round numbers: a call costs 0.8 s + 0.02 s per output token. Parallel calls cost the slowest one.
+import re, random, tiktoken
+enc = tiktoken.get_encoding("cl100k_base")
+def ntok(s): return len(enc.encode(s))
 
+class Meter:
+    def __init__(self): self.calls = 0; self.tin = 0; self.tout = 0
+    def call(self, fn, prompt):
+        out = fn(prompt); self.calls += 1; self.tin += ntok(prompt); self.tout += ntok(out)
+        return out, 0.8 + 0.02 * ntok(out)                       # (text, seconds of this call)
 
-class PatternKind(str, Enum):
-    DETERMINISTIC_DAG = "deterministic_dag"
-    PARALLEL_FAN_OUT = "parallel_fan_out"
-    EVALUATOR_OPTIMIZER = "evaluator_optimizer"
-    BOUNDED_REACT = "bounded_react"
+# ---- scripted "skills": what a model call would do, as rules ----
+def extract(p):  m = re.search(r"order (\d+).*?(\d+(?:\.\d+)?) (?:USD|dollars)", p, re.S); return f"order={m.group(1)} amount={m.group(2)}" if m else "order=? amount=?"
+def classify(p): return "billing" if re.search(r"refund|charge|invoice", p, re.I) else "tech" if re.search(r"error|crash|login", p, re.I) else "other"
+def draft(p):    return "Hello, we are sorry about this. We looked at your order and will refund it within 7 business days. Please reply if anything is missing."
+def check(p):    return "ok" if len(p.split()) < 60 else "too long"
+def split(p):    return "1. find the order 2. check the refund policy 3. write the reply"
 
+TICKET = "Hi, I was charged twice for order 1042, 120 USD each time. Please refund one of them. Thanks, Ana"
+results = {}
 
-@dataclass(frozen=True)
-class TaskRequest:
-    task_id: str
-    known_control_path: bool
-    independent_parts: tuple[str, ...]
-    needs_critic_gate: bool
+def single():
+    m = Meter(); t = 0; out, s = m.call(draft, TICKET); t += s; return m, t
+def chain():
+    m = Meter(); t = 0
+    ex, s = m.call(extract, TICKET); t += s
+    if "?" in ex: return m, t                                    # the gate between steps
+    cl, s = m.call(classify, TICKET + " " + ex); t += s
+    dr, s = m.call(draft, f"{cl}: {ex}"); t += s
+    return m, t
+def routing():
+    m = Meter(); cl, s = m.call(classify, TICKET); dr, s2 = m.call(draft, TICKET); return m, s + s2
+def sectioning():
+    m = Meter(); ss = [m.call(f, TICKET)[1] for f in (check, check, check)]; dr, s = m.call(draft, TICKET); return m, max(ss) + s
+def orchestrator():
+    m = Meter(); plan, t = m.call(split, TICKET); steps = re.findall(r"\d\. ([^1-9]+)", plan)
+    ws = [m.call(draft, st)[1] for st in steps]; syn, s = m.call(draft, " ".join(steps)); return m, t + max(ws) + s
+def evaluator_optimizer():
+    m = Meter(); t = 0; text = "x " * 80                           # a first draft that is too long
+    for i in range(3):
+        v, s = m.call(check, text); t += s
+        if v == "ok": break
+        text, s = m.call(draft, text); t += s
+    return m, t
+def react_agent():
+    m = Meter(); t = 0
+    for step in range(4):                                         # a loop whose length the model decides; here it takes 4 turns
+        out, s = m.call(classify if step % 2 else extract, TICKET + " " * step); t += s
+    return m, t
 
+print(f"{'pattern':<22}{'calls':>6}{'tokens in':>11}{'tokens out':>11}{'seconds (virtual)':>19}")
+for name, fn in [("single call", single), ("prompt chain", chain), ("routing", routing), ("parallel sections", sectioning),
+                 ("orchestrator-workers", orchestrator), ("evaluator-optimizer", evaluator_optimizer), ("agent loop (4 turns)", react_agent)]:
+    m, t = fn(); print(f"{name:<22}{m.calls:>6}{m.tin:>11}{m.tout:>11}{t:>19.2f}")
 
-class RunBudget:
-    def __init__(self, max_steps: int = 8, max_revisions: int = 2, timeout_s: float = 15.0) -> None:
-        self.max_steps = max_steps
-        self.max_revisions = max_revisions
-        self.deadline = time.monotonic() + timeout_s
-        self.steps_used = 0
-
-    def consume_step(self) -> None:
-        if time.monotonic() > self.deadline:
-            raise TimeoutError("Global pattern execution deadline exceeded")
-        if self.steps_used >= self.max_steps:
-            raise RuntimeError(f"Global step cap exhausted ({self.max_steps})")
-        self.steps_used += 1
-
-
-def route_pattern(req: TaskRequest) -> PatternKind:
-    if req.known_control_path and len(req.independent_parts) > 1:
-        return PatternKind.PARALLEL_FAN_OUT
-    if req.known_control_path:
-        return PatternKind.DETERMINISTIC_DAG
-    if req.needs_critic_gate:
-        return PatternKind.EVALUATOR_OPTIMIZER
-    return PatternKind.BOUNDED_REACT
-
-
-def execute_composed_pattern(
-    req: TaskRequest,
-    worker_fn: Callable[[str], str],
-    critic_fn: Callable[[str], tuple[bool, str]],
-) -> tuple[PatternKind, list[str]]:
-    budget = RunBudget(max_steps=8, max_revisions=2, timeout_s=15.0)
-    pattern = route_pattern(req)
-    budget.consume_step()
-
-    if pattern == PatternKind.PARALLEL_FAN_OUT:
-        with ThreadPoolExecutor(max_workers=min(8, len(req.independent_parts))) as pool:
-            outputs = list(pool.map(worker_fn, req.independent_parts))
-    else:
-        outputs = [worker_fn(req.task_id)]
-
-    if req.needs_critic_gate and outputs:
-        for rev in range(budget.max_revisions + 1):
-            passed, critique = critic_fn(outputs[0])
-            if passed:
-                return pattern, outputs
-            if rev == budget.max_revisions:
-                raise ValueError(f"Critic gate unresolved after {rev} revisions: {critique}")
-            budget.consume_step()
-            outputs[0] = worker_fn(f"{outputs[0]}|fix:{critique}")
-
-    return pattern, outputs
+# ---- voting: n noisy classifiers, majority wins. The 20% error is a MADE-UP independent coin flip. ----
+rng = random.Random(3); LABELS = ["billing", "tech", "other"]; truth = [rng.choice(LABELS) for _ in range(5000)]
+def noisy(t): return t if rng.random() > 0.20 else rng.choice([l for l in LABELS if l != t])
+print("\nvoting with independent 20% errors, 5000 tickets (a simulation, not a model)")
+for n in (1, 3, 5, 9):
+    right = 0
+    for t in truth:
+        votes = [noisy(t) for _ in range(n)]; right += max(set(votes), key=votes.count) == t
+    print(f"  {n} vote(s): {right / len(truth):.3f} accuracy, {n} call(s) per ticket")
 ```
 
-<!-- slide -->
+**Output** (scripted stand-ins and a virtual clock, not a model):
 
-```csharp
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Threading;
-using System.Threading.Tasks;
+```text
+pattern                calls  tokens in tokens out  seconds (virtual)
+single call                1         27         30               1.40
+prompt chain               3         70         38               3.16
+routing                    2         54         31               2.22
+parallel sections          4        108         33               2.22
+orchestrator-workers       5         51        138               3.96
+evaluator-optimizer        3        192         33               3.06
+agent loop (4 turns)       4        111         16               3.52
 
-namespace GenAI.AgentPatterns;
-
-public enum PatternKind
-{
-    DeterministicDag,
-    ParallelFanOut,
-    EvaluatorOptimizer,
-    BoundedReact
-}
-
-public sealed record TaskRequest(
-    string TaskId,
-    bool KnownControlPath,
-    IReadOnlyList<string> IndependentParts,
-    bool NeedsCriticGate);
-
-public sealed class RunBudget
-{
-    private readonly DateTimeOffset _deadline;
-    public int MaxSteps { get; }
-    public int MaxRevisions { get; }
-    public int StepsUsed { get; private set; }
-
-    public RunBudget(int maxSteps = 8, int maxRevisions = 2, TimeSpan? timeout = null)
-    {
-        MaxSteps = maxSteps;
-        MaxRevisions = maxRevisions;
-        _deadline = DateTimeOffset.UtcNow.Add(timeout ?? TimeSpan.FromSeconds(15));
-    }
-
-    public void ConsumeStep()
-    {
-        if (DateTimeOffset.UtcNow > _deadline)
-            throw new TimeoutException("Global pattern deadline exceeded.");
-        if (StepsUsed >= MaxSteps)
-            throw new InvalidOperationException($"Global step cap exhausted ({MaxSteps}).");
-        StepsUsed++;
-    }
-}
-
-public static class PatternOrchestrator
-{
-    public static PatternKind Route(TaskRequest req)
-    {
-        if (req.KnownControlPath && req.IndependentParts.Count > 1)
-            return PatternKind.ParallelFanOut;
-        if (req.KnownControlPath)
-            return PatternKind.DeterministicDag;
-        return req.NeedsCriticGate ? PatternKind.EvaluatorOptimizer : PatternKind.BoundedReact;
-    }
-
-    public static async Task<(PatternKind Pattern, string[] Outputs)> ExecuteAsync(
-        TaskRequest req,
-        Func<string, CancellationToken, Task<string>> workerAsync,
-        Func<string, (bool Passed, string Critique)> criticFn,
-        CancellationToken ct = default)
-    {
-        var budget = new RunBudget(maxSteps: 8, maxRevisions: 2);
-        var pattern = Route(req);
-        budget.ConsumeStep();
-
-        string[] outputs = pattern == PatternKind.ParallelFanOut
-            ? await Task.WhenAll(req.IndependentParts.Select(part => workerAsync(part, ct)))
-            : [await workerAsync(req.TaskId, ct)];
-
-        if (req.NeedsCriticGate && outputs.Length > 0)
-        {
-            for (int rev = 0; rev <= budget.MaxRevisions; rev++)
-            {
-                var (passed, critique) = criticFn(outputs[0]);
-                if (passed) return (pattern, outputs);
-                if (rev == budget.MaxRevisions)
-                    throw new InvalidOperationException($"Critic failed after {rev} revisions: {critique}");
-                budget.ConsumeStep();
-                outputs[0] = await workerAsync($"{outputs[0]}|fix:{critique}", ct);
-            }
-        }
-
-        return (pattern, outputs);
-    }
-}
+voting with independent 20% errors, 5000 tickets (a simulation, not a model)
+  1 vote(s): 0.805 accuracy, 1 call(s) per ticket
+  3 vote(s): 0.914 accuracy, 3 call(s) per ticket
+  5 vote(s): 0.960 accuracy, 5 call(s) per ticket
+  9 vote(s): 0.993 accuracy, 9 call(s) per ticket
 ```
 
-````
+The first table is the argument of Section 3 in numbers. The single call has the fewest calls and the shortest time. The chain's 3 calls add up to 3.16 s because they cannot overlap, while parallel sections make more calls (4) yet finish in 2.22 s because the three checks run together. The evaluator-optimizer's input tokens are the largest (192) because each retry re-sends the growing draft. The agent loop's 4 turns look cheap here only because every turn is a short scripted rule; Program 2 shows what a growing context does to a real loop.
+
+The second table is a simulation, and it deserves a careful reading. With an independent 20% error per vote, 3 votes give 0.915, 5 give 0.962 and 9 give 0.993, a little above the binomial formula, which the lab computes. The assumption that carries the result is **independence**. Real samples from one model on one input are not independent, and Section 5 measures what happens then.
+
+### Program 2: the expected cost of three designs, and how errors compound
+
+```python
+# Program 2: expected cost of three designs for the same traffic, and how errors compound with the number of steps. Standard library only.
+# Everything is CONSTRUCTED: the traffic mix, the tokens per call and the price are round numbers chosen to show the shape.
+import random
+random.seed(21)
+MIX = {"simple": 0.70, "medium": 0.25, "hard": 0.05}          # share of tickets by difficulty (assumed)
+PRICE_IN, PRICE_OUT = 1.00e-6, 3.00e-6                        # per token, made up
+def call_cost(tin, tout): return tin * PRICE_IN + tout * PRICE_OUT
+
+def agent_loop(difficulty):
+    """An agent run: the model decides how many turns it takes. Context grows each turn (every observation is appended)."""
+    turns = {"simple": random.choice([2, 3]), "medium": random.choice([3, 4, 5]), "hard": random.choice([6, 8, 10])}[difficulty]
+    tin = sum(500 + 250 * k for k in range(turns))             # prompt of turn k = 500 fixed + 250 per earlier turn
+    return turns, tin, 60 * turns
+def chain():                                                   # three fixed steps: extract, classify, draft
+    return 3, 3 * 700, 3 * 80
+def single():
+    return 1, 600, 120
+def routed(difficulty):
+    c, tin, tout = 1, 300, 5                                   # a short router call
+    k = {"simple": single, "medium": chain}.get(difficulty)
+    if k: calls, i, o = k()
+    else: calls, i, o = agent_loop("hard")
+    return c + calls, tin + i, tout + o
+
+N = 10_000
+tickets = random.choices(list(MIX), weights=list(MIX.values()), k=N)
+designs = {"agent for everything": lambda d: agent_loop(d), "chain for everything": lambda d: chain(), "router + single/chain/agent": routed}
+print(f"{'design':<30}{'calls/ticket':>13}{'tokens in':>11}{'tokens out':>11}{'cost per 1000 tickets':>23}")
+for name, f in designs.items():
+    calls = tin = tout = 0
+    for d in tickets:
+        c, i, o = f(d); calls += c; tin += i; tout += o
+    cost = call_cost(tin, tout) / N * 1000
+    print(f"{name:<30}{calls / N:>13.2f}{tin / N:>11.0f}{tout / N:>11.0f}{cost:>23.3f}")
+
+print("\nsuccess of a pipeline of n steps when each step is right with probability r (independent steps, an assumption)")
+print(f"{'r':>6}" + "".join(f"{'n=' + str(n):>9}" for n in (1, 3, 6, 10, 20)))
+for r in (0.99, 0.95, 0.90):
+    print(f"{r:>6}" + "".join(f"{r ** n:>9.3f}" for n in (1, 3, 6, 10, 20)))
+```
+
+**Output** (a seeded simulation of constructed traffic: 70% simple, 25% medium, 5% hard tickets):
+
+```text
+design                         calls/ticket  tokens in tokens out  cost per 1000 tickets
+agent for everything                   3.14       2675        188                  3.240
+chain for everything                   3.00       2100        240                  2.820
+router + single/chain/agent            2.85       1817        173                  2.336
+
+success of a pipeline of n steps when each step is right with probability r (independent steps, an assumption)
+     r      n=1      n=3      n=6     n=10     n=20
+  0.99    0.990    0.970    0.941    0.904    0.818
+  0.95    0.950    0.857    0.735    0.599    0.358
+   0.9    0.900    0.729    0.531    0.349    0.122
+```
+
+Read the first table with its assumptions in view. The agent-for-everything design costs 3.14 calls and 2,675 input tokens per ticket because even a simple ticket pays for a context that grows by an observation every turn. The chain-for-everything design is cheaper, 3.00 calls and 2,100 tokens, but it is only valid if a fixed chain can handle the hard 5%, which this constructed table does not check. The routed design spends one short call to classify and then gives each ticket the lightest structure that fits: 2.85 calls, 1,817 input tokens, 2.336 per 1,000 tickets against 3.240 for the agent. The saving, 28%, exists only if the router is accurate enough and the cheap branches are good enough, and the next section measures a router that is not.
+
+The second table is the reason for short pipelines. If each of n independent steps is right with probability r, the pipeline is right with probability r to the power n. At r = 0.95, ten steps succeed 59.9% of the time and twenty steps 35.8%; at r = 0.99 the same twenty steps give 81.8%. Independence is an assumption, and a real step usually depends on the previous one, which can make the picture better (a later step corrects an earlier one) or worse (an early error is inherited). The direction of the advice survives: every step you can remove, or protect with a check, raises the chance of a good result. This is the arithmetic behind the gates of the prompt-chaining pattern and the verification step of Lesson 12.
 
 ---
 
-## 5. Practical Hands-On Verification CLI Workflows
+## 5. Practical CLI Workflows: A Real Model as Router and as Voter
 
-Run these deterministic Python 3.13 verification scripts offline—zero third-party libraries or API keys required.
+These ran on this machine on 2026-12-27 with Python 3.13, `torch` 2.16.0 (CPU build) and `transformers` 5.27.1. The model is `Qwen/Qwen2.5-0.5B-Instruct` on the CPU. Eighteen constructed customer messages (six each of billing, tech and other) are classified by (a) the model with greedy decoding, (b) five samples at temperature 0.8 and a majority vote, and (c) a keyword rule. The rule was written by the author while composing the messages, so its 18 of 18 is an optimistic figure for rules; on messages written by someone else it would be lower. No API was called. The blocks need those libraries and are plain blocks.
 
-### Workflow 1: Quantify Token Spend, Wall Latency, and Compounding Reliability Across 5 Patterns
+### Step 1: the helper
 
-Compare `DeterministicDAG`, `ParallelMapReduce4`, `PlanAndExecute`, `CodeAct_Sandbox`, and `UnboundedReAct_x10` across sequential stages, total inference calls, cumulative input tokens, wall latency, dollar cost (\$2.50/M input, \$10.00/M output), and compounding trajectory survival probability $(1 - \epsilon)^k$:
+```python
+import torch, time
+from transformers import AutoTokenizer, AutoModelForCausalLM
+NAME = "Qwen/Qwen2.5-0.5B-Instruct"
+tok = AutoTokenizer.from_pretrained(NAME)
+lm = AutoModelForCausalLM.from_pretrained(NAME, dtype=torch.float32).eval()
+def chat(messages, max_new_tokens=220, temperature=None, n=1, seed=0):
+    ids = tok.apply_chat_template(messages, add_generation_prompt=True, return_tensors="pt", return_dict=True)
+    torch.manual_seed(seed); t = time.time()
+    kw = dict(do_sample=True, temperature=temperature, top_p=1.0, top_k=0, num_return_sequences=n) if temperature else dict(do_sample=False)
+    with torch.no_grad(): out = lm.generate(**ids, max_new_tokens=max_new_tokens, **kw)
+    L = ids["input_ids"].shape[1]
+    return [tok.decode(o[L:], skip_special_tokens=True) for o in out], L, time.time() - t
+```
 
-```bash
-python -c '
-patterns = [
-    ("DeterministicDAG",   3, 3, 0.02, 1800, 120, 420),
-    ("ParallelMapReduce4", 3, 6, 0.02, 2200, 180, 480),
-    ("PlanAndExecute",     5, 5, 0.03, 2400, 220, 520),
-    ("CodeAct_Sandbox",    2, 2, 0.03, 2800, 350, 680),
-    ("UnboundedReAct_x10", 10, 10, 0.05, 2800, 190, 450),
+### Step 2: route 18 messages three ways
+
+```python
+# Routing and voting with a real small model. Qwen2.5-0.5B-Instruct on this machine's CPU.
+import json, re, collections
+from qwen import chat
+LABELS = ["billing", "tech", "other"]
+SYS = "Classify the customer message into exactly one category: billing, tech, or other. billing = money, charges, refunds, invoices. tech = errors, crashes, login, API problems. other = anything else. Reply with the single category word only."
+DATA = [
+ ("I was charged twice this month", "billing"), ("Please send me last month's invoice", "billing"), ("How do I get a refund for the annual plan?", "billing"),
+ ("My card was declined at renewal", "billing"), ("Why did the price on my bill go up?", "billing"), ("Can I get a receipt for tax purposes?", "billing"),
+ ("The API returns error 4092 on every call", "tech"), ("I cannot log in since this morning", "tech"), ("The dashboard crashes when I open reports", "tech"),
+ ("Webhooks stopped arriving yesterday", "tech"), ("My export job fails with a timeout", "tech"), ("The SDK throws an import error on Python 3.13", "tech"),
+ ("Do you have an office in Berlin?", "other"), ("I would like to speak to a sales person", "other"), ("Is there a student discount?", "other"),
+ ("Can you add a dark mode?", "other"), ("Who are your investors?", "other"), ("What are your support hours?", "other"),
 ]
-
-for name, stages, calls, step_err, p0, out_tok, lat_ms in patterns:
-    delta = out_tok + 450
-    if name == "ParallelMapReduce4":
-        input_tok = p0 + 4 * (p0 + 400) + (p0 + 4 * 350)
-    else:
-        input_tok = stages * p0 + (stages * (stages - 1) // 2) * delta
-    est_cost = (input_tok * 2.50 + calls * out_tok * 10.00) / 1_000_000
-    wall_ms = stages * lat_ms
-    p_clean = (1.0 - step_err) ** calls
-    print(f"{name:<19} | stages={stages:>2} | calls={calls:>2} | in_tok={input_tok:>6,} | wall={wall_ms:>4}ms | cost=${est_cost:.4f} | P(clean)={p_clean:.1%}")
-'
+def keyword(msg):
+    if re.search(r"charge|invoice|refund|bill|price|card|receipt", msg, re.I): return "billing"
+    if re.search(r"error|crash|log in|login|api|webhook|timeout|sdk|fail", msg, re.I): return "tech"
+    return "other"
+def norm(t):
+    t = t.strip().lower()
+    for l in LABELS:
+        if l in t: return l
+    return "invalid"
+single = 0; kw = 0; vote5 = 0; votes_agree_all = 0; secs = []; bad = 0
+for msg, gold in DATA:
+    m = [{"role":"system","content":SYS},{"role":"user","content":msg}]
+    out, L, s = chat(m, max_new_tokens=6); secs.append(s); p = norm(out[0]); single += p == gold; bad += p == "invalid"
+    kw += keyword(msg) == gold
+    outs, _, s5 = chat(m, max_new_tokens=6, temperature=0.8, n=5, seed=1); vs = [norm(o) for o in outs]
+    top, cnt = collections.Counter(vs).most_common(1)[0]; vote5 += top == gold; votes_agree_all += cnt == 5
+    print(f"{msg[:44]:<44} gold={gold:<8} greedy={p:<8} keyword={keyword(msg):<8} votes={vs}", flush=True)
+n = len(DATA)
+print(f"greedy single call: {single}/{n} (invalid outputs {bad}); keyword rules: {kw}/{n}; 5 sampled votes at T=0.8: {vote5}/{n}; unanimous votes: {votes_agree_all}/{n}")
+print(f"mean seconds per greedy call on this machine: {sum(secs)/len(secs):.2f}")
 ```
 
-**Expected Output:**
+**Output** (a real run of the model above, one run on this machine):
 
 ```text
-DeterministicDAG    | stages= 3 | calls= 3 | in_tok= 7,110 | wall=1260ms | cost=$0.0214 | P(clean)=94.1%
-ParallelMapReduce4  | stages= 3 | calls= 6 | in_tok=16,200 | wall=1440ms | cost=$0.0513 | P(clean)=88.6%
-PlanAndExecute      | stages= 5 | calls= 5 | in_tok=18,700 | wall=2600ms | cost=$0.0578 | P(clean)=85.9%
-CodeAct_Sandbox     | stages= 2 | calls= 2 | in_tok= 6,400 | wall=1360ms | cost=$0.0230 | P(clean)=94.1%
-UnboundedReAct_x10  | stages=10 | calls=10 | in_tok=56,800 | wall=4500ms | cost=$0.1610 | P(clean)=59.9%
+I was charged twice this month               gold=billing  greedy=billing  keyword=billing  votes=['billing', 'billing', 'billing', 'billing', 'billing']
+Please send me last month's invoice          gold=billing  greedy=invalid  keyword=billing  votes=['invalid', 'invalid', 'invalid', 'invalid', 'invalid']
+How do I get a refund for the annual plan?   gold=billing  greedy=billing  keyword=billing  votes=['billing', 'billing', 'billing', 'billing', 'billing']
+My card was declined at renewal              gold=billing  greedy=billing  keyword=billing  votes=['billing', 'billing', 'billing', 'billing', 'billing']
+Why did the price on my bill go up?          gold=billing  greedy=billing  keyword=billing  votes=['billing', 'billing', 'billing', 'billing', 'billing']
+Can I get a receipt for tax purposes?        gold=billing  greedy=billing  keyword=billing  votes=['other', 'other', 'billing', 'billing', 'billing']
+The API returns error 4092 on every call     gold=tech     greedy=billing  keyword=tech     votes=['other', 'other', 'billing', 'billing', 'billing']
+I cannot log in since this morning           gold=tech     greedy=other    keyword=tech     votes=['other', 'other', 'other', 'other', 'tech']
+The dashboard crashes when I open reports    gold=tech     greedy=billing  keyword=tech     votes=['other', 'other', 'billing', 'tech', 'tech']
+Webhooks stopped arriving yesterday          gold=tech     greedy=billing  keyword=tech     votes=['other', 'other', 'billing', 'billing', 'billing']
+My export job fails with a timeout           gold=tech     greedy=billing  keyword=tech     votes=['billing', 'billing', 'billing', 'billing', 'billing']
+The SDK throws an import error on Python 3.1 gold=tech     greedy=billing  keyword=tech     votes=['other', 'other', 'billing', 'billing', 'billing']
+Do you have an office in Berlin?             gold=other    greedy=other    keyword=other    votes=['other', 'other', 'billing', 'other', 'billing']
+I would like to speak to a sales person      gold=other    greedy=other    keyword=other    votes=['other', 'other', 'billing', 'other', 'billing']
+Is there a student discount?                 gold=other    greedy=billing  keyword=other    votes=['other', 'other', 'billing', 'other', 'billing']
+Can you add a dark mode?                     gold=other    greedy=other    keyword=other    votes=['other', 'other', 'billing', 'other', 'billing']
+Who are your investors?                      gold=other    greedy=other    keyword=other    votes=['other', 'other', 'other', 'other', 'other']
+What are your support hours?                 gold=other    greedy=billing  keyword=other    votes=['other', 'other', 'billing', 'billing', 'billing']
+greedy single call: 9/18 (invalid outputs 1); keyword rules: 18/18; 5 sampled votes at T=0.8: 10/18; unanimous votes: 7/18
+mean seconds per greedy call on this machine: 1.00
 ```
 
-Notice why `UnboundedReAct_x10` is a production trap whenever a structured pattern fits: `7.5x` the cost of `DeterministicDAG`, `3.5x` the wall latency, and `P(clean) = 59.9%` vs. `94.1%`.
+The headline is plain: the model chose the right route for 9 of 18 messages with a greedy call, the five-sample vote got 10 of 18, and the keyword rule got 18 of 18 on messages it was written for. A 0.5B model is a weak classifier for this task and a frontier model would differ; what carries over is the way of finding out.
 
-### Workflow 2: Composable `Router -> Parallel Fan-Out -> Evaluator-Optimizer` Dry Run
+### Step 3: read where the router was wrong
 
-Verify how a fast router dispatches a multi-section audit into parallel section drafts and enforces bounded critic revision (`max_revisions = 2`):
-
-```bash
-python -c '
-def route_task(task_kind):
-    routes = {
-        "invoice_ocr": "DeterministicDAG",
-        "multi_doc_audit": "Router->ParallelFanOut->EvaluatorOptimizer",
-        "incident_triage": "PlanAndExecute->CodeAct",
-    }
-    return routes.get(task_kind, "BoundedReAct")
-
-def run_composed_audit(sections, max_revisions=2):
-    pattern = route_task("multi_doc_audit")
-    drafts = [f"{s}:ok(cited)" if s != "pricing" else "pricing:missing_citation" for s in sections]
-    revisions = 0
-    while True:
-        missing = [d for d in drafts if "missing_citation" in d]
-        print(f"pass={revisions} | pattern={pattern} | drafts={drafts} | missing={len(missing)}")
-        if not missing or revisions >= max_revisions:
-            status = "PASSED" if not missing else "ESCALATE_HITL"
-            print(f"final_status={status} | total_critic_rounds={revisions}")
-            break
-        revisions += 1
-        drafts = [d.replace("missing_citation", "ok(cited)") for d in drafts]
-
-run_composed_audit(["sla", "security", "pricing"])
-'
+```python
+# confusion.py: read the saved routing run (real.out) and count what the greedy router answered for each true label. Standard library only.
+import re, collections
+rows = [re.search(r"gold=(\w+)\s+greedy=(\w+)\s+keyword=(\w+)\s+votes=(\[.*\])", l) for l in open("real.out", encoding="utf8", errors="replace") if "gold=" in l]
+c = collections.Counter((m.group(1), m.group(2)) for m in rows)
+labels = ["billing", "tech", "other"]
+print(f"{'true label':<12}" + "".join(f"{'said ' + l:>14}" for l in labels + ['invalid']))
+for g in labels: print(f"{g:<12}" + "".join(f"{c[(g, p)]:>14}" for p in labels + ["invalid"]))
+said = collections.Counter(m.group(2) for m in rows)
+print("greedy answers overall:", dict(said))
 ```
 
-**Expected Output:**
+**Output:**
 
 ```text
-pass=0 | pattern=Router->ParallelFanOut->EvaluatorOptimizer | drafts=['sla:ok(cited)', 'security:ok(cited)', 'pricing:missing_citation'] | missing=1
-pass=1 | pattern=Router->ParallelFanOut->EvaluatorOptimizer | drafts=['sla:ok(cited)', 'security:ok(cited)', 'pricing:ok(cited)'] | missing=0
-final_status=PASSED | total_critic_rounds=1
+true label    said billing     said tech    said other  said invalid
+billing                  5             0             0             1
+tech                     5             0             1             0
+other                    2             0             4             0
+greedy answers overall: {'billing': 12, 'invalid': 1, 'other': 5}
 ```
 
-### Workflow 3: CodeAct vs. Sequential JSON Tool-Calling Turn Compression
+The model never said "tech": 0 of 6 tech messages were routed correctly, and 5 of them were sent to billing. Overall it answered "billing" 12 times out of 18. That is a systematic bias, not noise, and it explains the voting result. The votes for the tech messages were mostly "other" and "billing" (look at the `votes=` lists above), so sampling five times did not recover "tech"; it just repeated the same wrong preference with some variation. The simulation of Program 1 predicted that five votes raise 0.805 to 0.962 under independent errors. The real model went from 9 of 18 to 10 of 18, and only 7 of the 18 vote sets were unanimous. Voting reduces random error, not a consistent mistake.
 
-Verify how collapsing iterative tool calls over `N` items into sandboxed `CodeAct` turns eliminates quadratic prompt prefill inflation:
+The cost side is real too. A greedy call took 1.00 s on average on this machine, so a router that uses this model adds about a second per ticket before any handler runs, and five votes multiply the calls by five. With the router wrong half the time, the routed design of Program 2 would have sent most tech tickets down the cheap single-call path. The saving of Program 2 vanishes if the router is no better than the pipeline it replaces; Lesson 01 measured the same thing with a different task.
 
-```bash
-python -c '
-p0 = 2400
-per_tool_obs = 550
-for n_items in (4, 10, 25):
-    seq_in = n_items * p0 + (n_items * (n_items - 1) // 2) * (120 + per_tool_obs)
-    codeact_turns = 2
-    codeact_in = codeact_turns * p0 + 900
-    reduction = (1.0 - codeact_in / seq_in) * 100
-    print(f"items={n_items:>2} | ReAct_turns={n_items:>2} in_tok={seq_in:>7,} | CodeAct_turns={codeact_turns} in_tok={codeact_in:>5,} | savings={reduction:.1f}%")
-'
-```
+---
 
-**Expected Output:**
+## 6. Going Deeper: The Patterns, Their Names and Their Failure Modes
+
+**The five workflows.** The essay *Building effective agents* describes each with the situation it fits (page read 2026-12-27):
+
+- **Prompt chaining** splits a task into fixed subtasks, with programmatic gates between steps. It trades latency for accuracy by making each call easier. Fit: the task splits cleanly. Failure: an early error is inherited, and a long chain multiplies unreliability, as the table of Program 2 shows.
+- **Routing** classifies the input and sends it to a specialised path, which can also send easy queries to cheaper models and hard ones to stronger ones. Fit: distinct categories and a classifier that is accurate. Failure: a wrong route sends the input to a handler that cannot succeed, as Section 5 measured.
+- **Parallelization** has two forms: sectioning (independent subtasks at once) and voting (the same task several times for confidence). Fit: speed, or the need for several perspectives. Failure: voting over correlated errors, and a bill that scales with the number of branches.
+- **Orchestrator-workers** has a central model that breaks a task into subtasks it could not predict and delegates them. Fit: the subtasks cannot be listed in advance, such as editing a number of files whose identity depends on the request. Failure: a poor split, duplicated work, and a synthesis step that has to reconcile outputs.
+- **Evaluator-optimizer** has one call generate and another evaluate, in a loop. Fit: there are clear evaluation criteria and iteration measurably helps. Failure: Lesson 12's: an evaluator without a real oracle flips right answers to wrong ones.
+
+**Agents.** An agent is the model choosing the next action from the observations so far, in a loop with tools. The ReAct paper (Yao et al., 2022) showed the interleaving of reasoning traces and actions on question answering and decision-making benchmarks, reporting absolute success-rate gains of 34 and 10 points over imitation and reinforcement-learning baselines on ALFWorld and WebShop with one or two in-context examples. The same flexibility is the cost: the number of turns is not known in advance, the context grows each turn, and the loop needs the stopping rules and guards of Lessons 07, 13 and 15.
+
+**Two patterns that wrap the others.** *Reflection* (Lesson 12) is evaluator-optimizer with an external check; Shinn et al. (2023) write verbal lessons from failed trials into an episodic memory for the next trial, and the useful condition there is an oracle such as unit tests. *Human approval* (Lesson 13) is a gate in the loop for calls that cannot be undone. Neither is a workflow of its own; they attach to any box of the choice chart.
+
+**Multi-agent systems.** Several model-driven roles that talk to each other are an extension of orchestrator-workers or of an agent loop, and they add failure modes of their own. The MAST study (Cemri et al., 2025) analysed more than 1,600 annotated traces from 7 multi-agent frameworks and derived a taxonomy of 14 failure modes in three categories: system design issues, inter-agent misalignment, and task verification. It reports that failures of system design were the largest category in its annotated set (41.8% of failures in the first 30 traces per system, with inter-agent misalignment 36.9% and task verification 21.3%). Take two points from it for the choice chart: more agents means more messages that can be ignored or misread, and "no or incomplete verification" is a named failure mode, which is Lesson 12's point seen from the other side.
+
+**Counting is the method.** Whatever the pattern, the count of calls, the tokens in and out, and the critical path are computable before shipping. Latency follows the critical path (the longest sequence of dependent calls). Tokens follow the sum over branches, plus a re-read of the growing context for each turn of a loop. Reliability follows the product of step reliabilities, adjusted by what the checks catch. If you can state those three numbers for a design on your own traffic, you can compare it with a simpler design on evidence.
+
+---
+
+## 7. Hands-On Lab: Price a Design
+
+**Goal.** Change a pattern, predict its cost, and check.
+
+**Setup.** Program 1 needs `pip install tiktoken`; Program 2 and `confusion.py` are standard-library Python (Run button).
+
+### Step 1: give the chain a ticket it cannot parse
+
+In Program 1 replace the ticket with `"Hi, my login fails with an error since this morning. Thanks, Bo"` (no order number). **Predict** how many calls the prompt chain makes, because its gate stops the chain when the extraction returns a question mark, and what that does to its cost. Then run it.
 
 ```text
-items= 4 | ReAct_turns= 4 in_tok= 13,620 | CodeAct_turns=2 in_tok=5,700 | savings=58.1%
-items=10 | ReAct_turns=10 in_tok= 54,150 | CodeAct_turns=2 in_tok=5,700 | savings=89.5%
-items=25 | ReAct_turns=25 in_tok=261,000 | CodeAct_turns=2 in_tok=5,700 | savings=97.8%
+pattern                calls  tokens in tokens out  seconds (virtual)
+single call                1         15         30               1.40
+prompt chain               1         15          4               0.88
+routing                    2         30         31               2.22
+parallel sections          4         60         33               2.22
 ```
 
-### Hands-On Exercises
+The chain stops after 1 call instead of 3: the gate converts an input it cannot handle into a cheap, explicit stop. A single call would have drafted a reply to a ticket with no order in it. Whether stopping is better than drafting is a product decision, and the gate is what makes it a decision instead of an accident.
 
-1. **Failure Escalation Test:** Modify Workflow 2 so `"pricing"` stays `"pricing:missing_citation"` across every revision and verify that `max_revisions = 2` halts cleanly with `ESCALATE_HITL` rather than looping infinitely.
-2. **Swarm Handoff Guard:** Extend the `RunBudget` class in your preferred carousel language (`Go`, `TypeScript`, `Python`, or `C#`) with a `visited_agents` list that rejects ping-pong transitions (`Billing -> Support -> Billing`) once any agent appears twice in one turn chain.
-3. **Optional Live API Pattern Benchmark (Requires API Key):** Run a 5-section document extraction task via (a) a single sequential prompt chain vs. (b) concurrent `Promise.all`/`asyncio.gather` Map-Reduce using OpenAI or Anthropic SDKs, and record real wall-clock latency `p50`/`p95`.
+### Step 2: check the voting formula
 
-### Independent Challenge
+For n = 3 voters with independent error p = 0.20 a majority is wrong when two or three voters are wrong, so the error is 3 × p² × (1 − p) + p³. Compute it by hand, then compare with the simulated `0.915` of Program 1.
 
-Your platform team operates a Customer Onboarding Verification service that receives new vendor applications (`company_profile`, `tax_pdf`, `soc2_report`, `bank_letter`), validates all four documents independently against compliance rules, cross-checks bank routing vs. tax EIN via an external API, and produces an auditable onboarding memo—escalating to a human analyst whenever confidence is ambiguous. A junior engineer proposes implementing this with a 3-agent Swarm (`intake_agent <-> compliance_agent <-> writer_agent`) using free-form ReAct loops inside each agent. Critique this design using the catalog and propose a simpler, faster, higher-reliability composed architecture.
+```text
+formula error 0.104 accuracy 0.896
+5 voters: error 0.0579 accuracy 0.9421
+```
 
-<details><summary>Architectural Discussion</summary>
+The formula gives 0.896 for three voters, below the simulated 0.915. The simulation is not the binomial: with three labels the wrong votes can disagree with each other, so a wrong majority is less likely than the formula, which treats every wrong vote as the same wrong answer. That makes the formula a worst case for this setup.
 
-A free-form 3-agent Swarm with nested ReAct loops is over-engineered and fragile because the control path of onboarding verification is **95% deterministic**: all 4 documents arrive upfront and every compliance check is mandatory. Nesting autonomous loops introduces non-deterministic handoff ping-pong, skips checks silently when step caps hit, and blows up latency (`O(k^2)` token re-prefill per agent).
+### Step 3: shift the traffic
 
-Replace it with **Router -> Parallel Fan-Out -> Deterministic Gate -> Bounded Evaluator-Optimizer**: (1) a fast **Router** checks document completeness; (2) **Parallel Fan-Out** runs 4 independent extraction/validation workers concurrently (`wall latency = max(doc_i)`); (3) **Deterministic Code** verifies EIN-to-bank matching via exact API calls (`0` LLM variance); and (4) an **Evaluator-Optimizer** (`R_max = 1`) reviews only the drafted memo against citation rules before routing unresolved flags to HITL ([Module 13](../13-human-in-the-loop-patterns/README.md)).
+In Program 2 change the mix to `{"simple": 0.30, "medium": 0.40, "hard": 0.30}` and run it. **Predict** which design wins and whether the routed design still beats the agent.
 
+```text
+design                         calls/ticket  tokens in tokens out  cost per 1000 tickets
+agent for everything                   4.75       5361        285                  6.216
+chain for everything                   3.00       2100        240                  2.820
+router + single/chain/agent            4.88       4689        280                  5.529
+```
+
+The routed design still beats the agent, but by 11% (5.529 against 6.216) instead of 28%, because 30% of the tickets now take the agent path anyway and every ticket pays for the router call. The chain is the cheapest on paper, and its row is the trap of this table: nothing in the constructed model checks that a fixed three-step chain can handle the hard tickets, so its low cost is not a result.
+
+### Step 4: a better router
+
+Use the keyword rule from Section 5 as the router in a reproduction of Program 2 and give it an assumed accuracy of 0.5 (half of the tickets are sent down the wrong path, where a wrong cheap path means a retry through the agent). Add the retry cost to the routed design and find the accuracy at which the routed design stops beating the agent. No solution is given for the last part.
+
+### Change one thing and predict
+
+In Program 2, change the agent's per-turn context growth from 250 to 0 tokens (`500 + 250 * k` becomes `500`), which is what a loop would cost if it never kept the history. **Predict** the new input tokens per ticket for the agent design.
+
+<details>
+<summary>Answer</summary>
+
+Without growth each turn costs 500 input tokens, so a run of t turns costs 500 × t. The mean number of turns on this traffic is the agent's calls per ticket, 3.14, so the expected input is about 500 × 3.14 = 1,570 tokens, down from 2,675, and the agent becomes cheaper than the chain's 2,100. The history is where an agent's cost grows; Lesson 16 turns that into trimming, summarising and caching. The model needs the history to act, so the number is the price of working memory, not waste to be deleted.
+
+On this machine the changed program reports:
+
+```text
+design                         calls/ticket  tokens in tokens out  cost per 1000 tickets
+agent for everything                   3.14       1570        188                  2.135
+chain for everything                   3.00       2100        240                  2.820
+router + single/chain/agent            2.85       1444        173                  1.963
+```
+</details>
+
+### Stretch
+
+Implement evaluator-optimizer for the ticket with a real check (the reply must contain the order number and the word "refund" and be under 40 words) and a scripted generator that fixes one defect per revision. Report how many revisions each of five seeded bad drafts needs. No solution is given.
+
+### What you should have noticed
+
+The patterns differ in a number you can compute, and the cheap ones are cheap because they take decisions out of the model. A router is a classifier and has to be measured as one. Voting needs independent errors, and a model's mistakes on one kind of input are rarely independent. The cost of an agent is dominated by the context it carries, not by its number of turns.
+
+---
+
+## 8. Operational Validation Checkpoints
+
+Three situations a practitioner meets, with the check to run. None is an incident report.
+
+<details>
+<summary><b>Checkpoint 1: The team wants an agent for a task that has the same four steps every time.</b></summary>
+
+**Situation.** A proposal to build a tool-using agent for invoice processing, where every invoice needs extract, validate, look up the vendor, and file.
+
+**Question.** What do you check before agreeing?
+
+**Answer.** Write down the steps and ask the choice chart's second question: are they known in advance? Here they are, so a chain with a gate after each step is the first design to try. Count it (3 or 4 calls, a known cost) and measure its accuracy on a set of real invoices. Build the agent only if there are cases the chain fails because the path really depends on what a step finds, and then use the agent only for that branch, behind a router. An agent here would add cost variance and loop failures without adding a capability the task needs.
+</details>
+
+<details>
+<summary><b>Checkpoint 2: A router sends a third of the tickets to the wrong handler.</b></summary>
+
+**Situation.** After adding a model-based router, resolution quality on one class dropped.
+
+**Question.** What do you run to find out why?
+
+**Answer.** Treat the router as a classifier. Label 50 to 100 real tickets, run the router on them and print the confusion table (as `confusion.py` did): rows are the true class, columns the answer. A column that is empty means the model never answers that class; a row that is spread out means the class is confused with others. Check the base rate of the class too, since a router that always says the most common label looks fine on average. Compare with a rule or a small supervised classifier on the same labels before keeping a model call in the path, and measure the cost of a wrong route, not only its frequency.
+</details>
+
+<details>
+<summary><b>Checkpoint 3: The bill grows faster than the traffic.</b></summary>
+
+**Situation.** Requests rose 20% last month and model spend rose 60%.
+
+**Question.** Which pattern-level causes do you check?
+
+**Answer.** First the mix: are more requests taking the agent branch, or are more agent runs taking more turns? Log the number of turns per run and look at the tail. Then the context: input tokens per turn grow with each observation, so a longer run costs more than proportionally (Program 2's first table and Lesson 16). Then retries: an evaluator-optimizer or a repair loop with no cap multiplies calls on the hardest inputs. A histogram of calls per request by pattern shows which of these moved. Fix the pattern that grew, with a cap or a cheaper structure for the common case, and re-count.
 </details>
 
 ---
 
-## 6. Common Mistakes & Troubleshooting
+## Key takeaways
 
-- **Choosing Swarm/Multi-Agent Personas for aesthetic "org-chart" appeal:** Splitting one cohesive 4-tool workflow into "Manager, Researcher, Reviewer, Writer" personas adds inter-agent serialization overhead, drops shared context nuances across handoffs, and makes debugging `4x` harder. Split agents only when distinct tool permissions, context budgets, or domain prompts genuinely conflict.
-- **Building a ReAct loop to iterate over arrays or paginated APIs:** Asking an LLM to call `fetch_page(cursor=1)`, `fetch_page(cursor=2)`, ... one JSON call at a time causes quadratic token growth and transcription errors. Use deterministic code loops or **CodeAct** inside an isolated sandbox.
-- **Running Evaluator-Optimizer without a deterministic exit signal or `R_max`:** Pairing two LLMs (`Generator` + `Critic`) on subjective prose with `while not approved` leads to endless stylistic nitpicking. Always bind `R_max <= 2–3` and prefer programmatic validators (tests, regex, schema parsers, linters) as the primary Evaluator.
-- **Letting nested sub-patterns maintain independent step counters:** If an Orchestrator allows 5 sub-tasks and each sub-task runs `max_steps = 10`, one user request can trigger `50` LLM calls. Propagate one shared global `RunBudget` across every child pattern.
+- **What decides how much a pattern costs?** Who chooses the next step: in a workflow, code does and the cost is known in advance, in an agent the model does and cost is a distribution.
+- **Which pattern first?** The single call, then a fixed chain with gates, climbing only when a measured failure demands it; the same ticket cost 1 call and 1.40 virtual seconds as a single call and 3 calls and 3.16 s as a chain.
+- **Why is parallel faster but not cheaper?** Latency is the slowest branch, but tokens are the sum: parallel sections made 4 calls and took 2.22 s, the same as the 2-call router, at 108 input tokens against 27 for the single call.
+- **When does voting work?** Only when errors are independent: a simulation lifted 0.805 to 0.962 with five votes, while a real 0.5B router went from 9 to 10 of 18 because it never said "tech".
+- **How does error compound in a pipeline?** As r to the power n: at r = 0.95, ten steps succeed 59.9% of the time and twenty 35.8%.
+- **What do the five workflows and the agent each fit?** Chaining fits fixed steps, routing fits distinct classes, parallelization fits independent or repeated work, orchestrator-workers fits unpredictable subtasks, evaluator-optimizer fits a trusted check, and an agent fits a path that depends on what each step finds.
+- **What is a router?** A classifier: measure it with a confusion table on labelled cases, since a model that answers "billing" 12 times out of 18 looks plausible until you read the columns.
+- **What dominates an agent's bill?** The growing context: removing the 250-token growth per turn from the constructed loop cut its input from 2,675 to about 1,570 tokens per ticket.
 
----
+## Glossary: terms in one line
 
-## 7. Operational Validation Checkpoints & Checkpoint Quiz
-
-### Operational Validation Checkpoints
-
-<details><summary><strong>Checkpoint 1: Selecting between Deterministic Workflow Hybrid, CodeAct, and ReAct</strong></summary>
-
-A backend service answers queries like *"Calculate average p95 latency across the 18 microservices tagged `tier=payments` over the past 7 days by joining Prometheus metrics with PagerDuty incident IDs."* Why should this use **CodeAct** (or a deterministic analytics query) instead of sequential **ReAct** JSON tool calls?
-
-**Validation:** Sequential ReAct would emit 18+ separate `get_service_metrics(service)` and `get_incidents(service)` JSON tool turns, compounding failure probability $(1-\epsilon)^{18}$ and paying $O(k^2)$ prefill costs over 18+ rounds. **CodeAct (`arXiv:2402.01030`)** lets the model emit one sandboxed Python script executing the loop, join, and p95 aggregation deterministically in `1`–`2` LLM turns (`~89%–97%` input token savings).
-
-</details>
-
-<details><summary><strong>Checkpoint 2: Diagnosing why a Swarm handoff dropped critical compliance state</strong></summary>
-
-In a two-agent Swarm (`TriageAgent -> BillingAgent`), `TriageAgent` extracts the customer's verified `account_tier = "ENTERPRISE"` during step `1`, then invokes `transfer_to_billing()`. `BillingAgent` immediately asks the user for their account tier again or applies standard consumer rules. What architectural omission caused this?
-
-**Validation:** Decentralized Swarm handoffs fail when only the user's raw last message or an ambiguous prose summary passes across the handoff boundary. Every `transfer_to_<agent>` tool must persist an explicit, schema-validated **Shared State Envelope** (`account_tier`, `verified_claims`, `handoff_count`) and prepend it deterministically to the receiving agent's prompt context.
-
-</details>
-
-<details><summary><strong>Checkpoint 3: Preventing runaway loops in composed Plan-and-Execute + Evaluator-Optimizer pipelines</strong></summary>
-
-You compose `Plan-and-Execute -> Evaluator-Optimizer` for automated SQL dashboard generation. During an edge-case query where an upstream table column was renamed, the Evaluator rejects every generated SQL query and triggers full replanning repeatedly until the process hits a 5-minute API timeout. Which three bounds fix this?
-
-**Validation:** Enforce: (1) a hard **replan cap** (`max_replans <= 2`) on the Planner so missing schema errors abort or escalate instead of replanning endlessly; (2) a strict **critic iteration cap** (`R_max <= 2`) inside Evaluator-Optimizer; and (3) one shared global **`RunBudget`** (`max_steps` + `deadline`) passed across Planner, Workers, and Evaluator so total calls remain strictly bounded.
-
-</details>
-
-### Checkpoint Quiz
-
-1. According to Anthropic's *Building Effective Agents* taxonomy, what is the primary structural difference between a **Workflow** and an **Agent**?
-2. If an autonomous agent has a `4%` per-step error rate ($\epsilon = 0.04$), what is its expected clean completion probability across a `10`-step sequential ReAct loop versus a `2`-step CodeAct execution?
-3. Name two **canonical legal pattern compositions** and one **anti-composition** to avoid.
-4. Why does **Parallel Fan-Out (Map-Reduce)** cut end-to-end wall latency even when total token consumption increases slightly?
-5. When should you reach for **Swarm / Handoff** rather than keeping a single prompt with all tools?
-
-<details><summary>Answers</summary>
-
-1. In a **Workflow**, LLMs and tools are orchestrated along predefined, deterministic code paths; in an **Agent**, the LLM dynamically directs its own control flow, branching, and tool selection at runtime.
-2. For `10`-step ReAct: $(1 - 0.04)^{10} = 0.96^{10} \approx 66.5\%$. For `2`-step CodeAct: $(1 - 0.04)^2 = 0.96^2 = 92.2\%$.
-3. Legal compositions: `Router -> Parallel Fan-Out -> Evaluator-Optimizer` and `Plan-and-Execute -> CodeAct Workers`. Anti-composition: nesting unbounded ReAct loops inside an unbounded Evaluator-Optimizer or Swarm without a shared global `RunBudget`.
-4. Because $m$ independent LLM/tool calls execute concurrently, compressing wall-clock latency from the sum $\sum_{i=1}^m L_i$ down to $\max_{i=1..m}(L_i)$ plus split/reduce overhead.
-5. Only when distinct domain workflows require mutually conflicting instructions, strict least-privilege tool scoping per role, or large persona-specific context that degrades tool-selection accuracy when crammed into one prompt—and always paired with a handoff hop cap and shared state envelope.
-
-</details>
+- **workflow**: a design in which code fixes the order of the model calls.
+- **agent**: a design in which the model chooses the next action from the observations so far, in a loop.
+- **prompt chain**: a fixed sequence of calls, each using the previous output, usually with a check between steps.
+- **router**: a step that classifies the input and picks the path or handler for it.
+- **sectioning**: running independent sub-tasks of one job at the same time.
+- **voting**: running the same task several times and taking the majority answer.
+- **orchestrator-workers**: a central model splits the task at run time and delegates the parts to worker calls.
+- **evaluator-optimizer**: one call generates, another checks against a criterion, and the loop revises.
+- **critical path**: the longest chain of dependent calls, which sets the latency of a design.
+- **correlated errors**: mistakes that share a cause, so that repeating the call repeats the mistake.
 
 ---
 
 ## Further Reading & Sources
 
-- [Anthropic Engineering: Building Effective Agents](https://www.anthropic.com/engineering/building-effective-agents) — canonical production taxonomy contrasting composable Workflows vs. autonomous Agents.
-- [ReAct: Synergizing Reasoning and Acting in Language Models (Yao et al., 2022)](https://arxiv.org/abs/2210.03629) — foundational interleaved reasoning/action loop specification.
-- [Plan-and-Solve Prompting (Wang et al., 2023)](https://arxiv.org/abs/2305.04091) — upfront structured decomposition for multi-step reasoning stability.
-- [Reflexion: Language Agents with Verbal Reinforcement Learning (Shinn et al., 2023)](https://arxiv.org/abs/2303.11366) — episodic verbal feedback and bounded self-correction architecture.
-- [Executable Code Actions Elicit Better LLM Agents / CodeAct (Wang et al., 2024)](https://arxiv.org/abs/2402.01030) — unifying agent action spaces via sandboxed code execution rather than sequential JSON tool calls.
+All were opened for this lesson (read on 2026-12-27).
+
+- [Building effective agents (Anthropic)](https://www.anthropic.com/engineering/building-effective-agents) - the five workflow patterns, agents versus workflows, and the advice to start simple.
+- [ReAct: Synergizing Reasoning and Acting in Language Models (Yao et al., 2022)](https://arxiv.org/abs/2210.03629) - interleaved reasoning and actions; the ALFWorld and WebShop gains of 34 and 10 points absolute.
+- [Reflexion: Language Agents with Verbal Reinforcement Learning (Shinn et al., 2023)](https://arxiv.org/abs/2303.11366) - verbal reflection stored in an episodic memory.
+- [Why Do Multi-Agent LLM Systems Fail? (Cemri et al., 2025)](https://arxiv.org/abs/2503.13657) - MAST: 14 failure modes in 3 categories from more than 1,600 annotated traces over 7 frameworks.
+- [Qwen/Qwen2.5-0.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct) - the model used in Section 5.
+- Related lessons: [Agents vs. Chatbots vs. Workflows](../01-agents-vs-chatbots-vs-workflows/README.md), [Planning: Plan-and-Execute](../09-planning-plan-and-execute/README.md) and [Cost and Latency Control in Agents](../16-cost-and-latency-control-in-agents/README.md).
+
+---
 
 ## Next
 
-[Module 15: Agent Failure Modes and Debugging](../15-agent-failure-modes-and-debugging/README.md)
+Continue to **[Agent Failure Modes and Debugging](../15-agent-failure-modes-and-debugging/README.md)** to see how each of these patterns fails and how to detect it in a trace.
