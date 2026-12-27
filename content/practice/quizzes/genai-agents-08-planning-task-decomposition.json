@@ -508,7 +508,7 @@
         }
       ],
       "answer": [
-        "a"
+        "true"
       ],
       "explanation": "Waves have a barrier after each level; the critical path does not. For the example plan, 15 s against 18 s."
     }

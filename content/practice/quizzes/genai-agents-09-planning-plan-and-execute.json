@@ -508,7 +508,7 @@
         }
       ],
       "answer": [
-        "b"
+        "false"
       ],
       "explanation": "It is code: a regular expression, a type check or a range check. It cannot judge a summary, but it catches empty results, error strings and numbers outside a plausible range."
     }

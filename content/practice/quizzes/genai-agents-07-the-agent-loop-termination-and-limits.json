@@ -534,7 +534,7 @@
         }
       ],
       "answer": [
-        "b"
+        "false"
       ],
       "explanation": "The 1.5B model's '180 days' for the logs question was a lucky guess with no tool call. A success test should check that the facts in the answer appear in an observation."
     }

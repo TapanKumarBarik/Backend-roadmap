@@ -562,7 +562,7 @@
         }
       ],
       "answer": [
-        "b"
+        "false"
       ],
       "explanation": "It can cut the call from its result (a pairing error) and it loses facts found early in the run, such as the ticket id in step 1."
     }

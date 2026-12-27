@@ -562,7 +562,7 @@
         }
       ],
       "answer": [
-        "b"
+        "false"
       ],
       "explanation": "Flat search took about 4 to 12 ms across two runs, which is acceptable. HNSW built in about 9 s and, on random vectors, matched the exact top-1 in only 7 of 20 queries at the default setting, so measure recall on your own vectors."
     }
