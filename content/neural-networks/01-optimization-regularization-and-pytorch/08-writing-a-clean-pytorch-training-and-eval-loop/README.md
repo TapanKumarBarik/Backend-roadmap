@@ -1,8 +1,33 @@
 # Module 08: Structuring Production-Clean PyTorch Training and Evaluation Loops with AMP and Fault Tolerance
 
+<!-- hero: hld -->
+**Track 01: Optimization, Regularization & PyTorch · Lesson 9 of 11** · Prerequisites: [Module 07: nn.Module, Datasets & DataLoaders](../07-nn-module-datasets-dataloaders-and-transforms/README.md)
+
+> [!sixty]
+> 1. **Use `zero_grad(set_to_none=True)` to save memory and bandwidth.** Deallocating `.grad` instead of writing `0.0f` lets `backward()` assign directly rather than read-modify-write.
+> 2. **FP16 AMP needs `GradScaler`; BF16 usually does not.** FP16 underflows below $5.96 \times 10^{-8}$, requiring `scaler.scale(loss).backward()`, `scaler.unscale_(opt)` before clipping, and `scaler.step(opt)`.
+> 3. **Guard `scheduler.step()` against skipped AMP steps.** If `GradScaler` detects `Inf`/`NaN`, it skips `optimizer.step()` and shrinks the scale (`scale_after < scale_before`)—stepping the LR scheduler anyway desynchronizes the schedule.
+> 4. **Divide loss by $K$ in gradient accumulation.** Because `backward()` sums gradients, calling `(loss / K).backward()` over $K$ microbatches yields the exact global-batch gradient.
+> 5. **Atomic checkpointing prevents preemption corruption.** Write state (`model`, `optimizer`, `scheduler`, `scaler`, `step`) to a `.tmp` file, `fsync`, and `os.replace()` atomically.
+
 > **Prerequisites:** [Module 07: PyTorch nn.Module Architecture, Custom Datasets, High-Throughput DataLoaders, and Worker Multiprocessing](../07-nn-module-datasets-dataloaders-and-transforms/README.md)  
 > **Estimated Reading Time:** 45-55 minutes  
 > **Target Audience:** Senior ML Infrastructure Engineers, Distributed Training Architects, and Staff MLOps Engineers.
+
+## Roadmap
+
+A naive five-line PyTorch loop works on a toy laptop script and silently fails on multi-GPU clusters—stalling on FP16 underflow, desynchronizing LR schedules on overflow skips, or corrupting checkpoints during spot-instance preemptions.
+
+After this lecture you will be able to:
+- Explain why `zero_grad(set_to_none=True)` reduces GPU memory traffic and how FP16 vs. BF16 dynamic ranges govern `GradScaler` usage.
+- Sequence AMP `scale`, `unscale_`, `clip_grad_norm_`, `step`, `update`, and overflow-guarded `scheduler.step()` over $K$-step gradient accumulation.
+- Write memory-safe validation loops using `model.eval()`, `torch.inference_mode()`, and detached scalar/streaming metrics.
+- Implement crash-safe atomic checkpointing (`temp` file + `os.replace()`) saving model, optimizer, scheduler, scaler, and RNG states.
+
+> [!key]
+> A production training loop enforces strict step ordering—`loss / K` accumulation, `scaler.unscale_` before gradient clipping, overflow-guarded `scheduler.step()`, `inference_mode()` evaluation, and atomic checkpointing.
+
+<!-- play: nn-init-gradient-lab -->
 
 ---
 
@@ -93,6 +118,9 @@ Standard deep learning models default to IEEE 754 single-precision float32. Mode
 | **Bfloat16 (BF16)** | 1 | 8 | 7 | 127 | $\approx 10^{-38} \dots 10^{38}$ | $1.17 \times 10^{-38}$ |
 
 In FP16, any gradient magnitude smaller than $2^{-24} \approx 5.96 \times 10^{-8}$ underflows to absolute zero ($0.0$). In deep neural networks, a large fraction of weight gradients naturally reside in the range $[10^{-7}, 10^{-4}]$. Without loss scaling, these gradients underflow, leading to complete training stagnation.
+
+> [!model]
+> Think of `GradScaler` in FP16 AMP like **weighing milligrams on a kitchen scale that only reads grams**: you multiply the sample by $65{,}536$ (`scaler.scale`) before putting it on the scale (`backward()`), divide back down (`scaler.unscale_`) before checking the speed limit (`clip_grad_norm_`), and if the scale overflows, you skip the step and halve the multiplier instead of advancing the recipe (`scheduler.step()`).
 
 ### 3. Dynamic Loss Scaling Mathematics (`torch.amp.GradScaler`)
 
@@ -516,6 +544,9 @@ if __name__ == "__main__":
 
 ### 1. Stepping the Scheduler on Skipped Optimizer Steps
 
+> [!pitfall]
+> **Calling `scheduler.step()` unconditionally after `scaler.step(optimizer)` desynchronizes the learning rate schedule whenever `GradScaler` skips an overflowed step.** Check `scale_after >= scale_before` before advancing the scheduler, and always call `scaler.unscale_(optimizer)` before `clip_grad_norm_`.
+
 ```python
 # ❌ FATAL ANTIPATTERN: Unconditional scheduler step
 scaler.step(optimizer)
@@ -773,6 +804,130 @@ When `optimizer.step()` is invoked on the $K$-th step, the accumulated gradient 
 If you fail to divide by $K$, the accumulated gradient will be $K$ times larger than intended, effectively multiplying the learning rate by $K$ and destabilizing training.
 
 </details>
+
+---
+
+> [!cheatsheet] Production PyTorch Training & Eval Loop — Master Cheat Sheet
+> ### 1. Exact AMP + Accumulation Step Order
+> 1. `loss = criterion(model(x), y) / accum_steps` inside `torch.amp.autocast(...)`
+> 2. `scaler.scale(loss).backward()`
+> 3. On step `% accum_steps == 0`: `scaler.unscale_(optimizer)` -> `clip_grad_norm_` -> `scale_before = scaler.get_scale()` -> `scaler.step(optimizer)` -> `scaler.update()` -> if `scaler.get_scale() >= scale_before`: `scheduler.step()` -> `optimizer.zero_grad(set_to_none=True)`
+>
+> ### 2. Evaluation & Checkpointing Checklist
+> - [ ] Wrap evaluation in `model.eval()` and `with torch.inference_mode():` (restore `model.train()` afterward)
+> - [ ] Accumulate `loss.item() * batch_size`, never raw `loss` tensors
+> - [ ] Save `model`, `optimizer`, `scheduler`, `scaler`, `epoch/step`, and RNG states atomically via temp file + `os.replace()`
+> - [ ] Use `bfloat16` on Ampere/Hopper GPUs when supported to eliminate FP16 `GradScaler` overhead
+
+### Try It Live (Browser Python)
+
+Run this pure-Python state machine simulating $K$-step gradient accumulation, dynamic `GradScaler` overflow detection, and overflow-guarded LR scheduler stepping:
+
+```python
+class MockGradScaler:
+    def __init__(self, init_scale=65536.0):
+        self.scale_val = init_scale
+        self.found_inf = False
+
+    def scale(self, loss):
+        return loss * self.scale_val
+
+    def unscale(self, grad):
+        g = grad / self.scale_val
+        self.found_inf = (abs(g) > 100.0)
+        return g
+
+    def step_and_update(self):
+        before = self.scale_val
+        if self.found_inf:
+            self.scale_val *= 0.5
+            skipped = True
+        else:
+            skipped = False
+        return before, self.scale_val, skipped
+
+scaler = MockGradScaler()
+accum_steps = 2
+lr_step = 0
+micro_losses = [0.8, 0.6, 500.0, 0.7, 0.5, 0.4]  # step 2 simulates an overflow spike
+
+accum_grad = 0.0
+for idx, raw_loss in enumerate(micro_losses, 1):
+    scaled_loss = scaler.scale(raw_loss / accum_steps)
+    accum_grad += scaled_loss * 2.0  # simulated backward
+    if idx % accum_steps == 0:
+        true_grad = scaler.unscale(accum_grad)
+        before, after, skipped = scaler.step_and_update()
+        if after >= before:
+            lr_step += 1
+        print(f"micro={idx} | true_grad={true_grad:6.2f} | skipped={str(skipped):5s} | scale={after:7.1f} | lr_step={lr_step}")
+        accum_grad = 0.0
+```
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why is `optimizer.zero_grad(set_to_none=True)` faster and more memory-efficient than `optimizer.zero_grad()`?**  
+> Setting `.grad = None` deallocates gradient buffers instead of launching CUDA kernels to fill them with `0.0f`. During the next `backward()`, PyTorch assigns `p.grad = incoming_grad` directly rather than performing a read-modify-write `p.grad += incoming_grad`, cutting memory footprint and memory-bus traffic.
+
+> [!interview]
+> **How do you prevent `scheduler.step()` from advancing when `GradScaler` skips an optimizer step due to `Inf`/`NaN`?**  
+> Record `scale_before = scaler.get_scale()` before `scaler.step(optimizer)` and `scaler.update()`. Whenever `GradScaler` detects `Inf` or `NaN` gradients, it skips the optimizer update and halves the scale factor, so `scaler.get_scale() < scale_before`—only call `scheduler.step()` when `scale_after >= scale_before`.
+
+> [!interview]
+> **Why is `torch.inference_mode()` preferred over `torch.no_grad()` during validation and serving?**  
+> Both disable autograd graph tracking, but `torch.inference_mode()` also disables tensor version-counter tracking and view-tracking metadata overhead, making forward passes slightly faster and leaner for pure evaluation/inference.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Production Training Loop Quiz](/practice/quiz/nn01-08-pytorch-training-eval-loop/).
+
+<details>
+<summary><strong>1. Why does FP16 training require `GradScaler` while BF16 typically does not?</strong></summary>
+
+FP16 has only 5 exponent bits (smallest normal $\approx 6.1 \times 10^{-5}$, underflowing below $5.96 \times 10^{-8}$), whereas BF16 has 8 exponent bits matching FP32's full dynamic range ($\approx 10^{-38}$ to $10^{38}$).
+</details>
+
+<details>
+<summary><strong>2. In $K$-step gradient accumulation, what happens if you call `loss.backward()` without dividing `loss` by $K$?</strong></summary>
+
+Gradients accumulate $K\times$ larger than the true global-batch mean gradient, effectively multiplying the learning rate by $K$.
+</details>
+
+<details>
+<summary><strong>3. Where must `scaler.unscale_(optimizer)` be called relative to `clip_grad_norm_`?</strong></summary>
+
+Strictly **before** `clip_grad_norm_`, so clipping operates on true unscaled gradients rather than `S * g`.
+</details>
+
+<details>
+<summary><strong>4. How can you detect in code whether `scaler.step(optimizer)` skipped the update due to gradient overflow?</strong></summary>
+
+Compare `scaler.get_scale()` before and after `scaler.update()`; an overflow halves the scale factor (`scale_after < scale_before`).
+</details>
+
+<details>
+<summary><strong>5. Why should checkpoints be written to a temporary file and moved via `os.replace()`?</strong></summary>
+
+If a spot instance or node is preempted mid-write, writing directly overwrites the only good checkpoint with a corrupted partial file; `os.replace()` is atomic at the POSIX filesystem level.
+</details>
+
+<details>
+<summary><strong>6. True or False: Calling `model.eval()` disables autograd gradient computation in PyTorch.</strong></summary>
+
+False: `model.eval()` only switches layer behavior (Dropout, BatchNorm); you still need `with torch.inference_mode():` (or `torch.no_grad()`) to disable autograd graph construction.
+</details>
+
+## Summary
+
+- **Memory-Lean Zeroing:** Use `optimizer.zero_grad(set_to_none=True)` to free gradient buffers and avoid read-modify-write overhead.
+- **AMP Precision & Scaling:** Prefer BF16 on supported hardware; for FP16, use `GradScaler` with `unscale_` before clipping and guard `scheduler.step()` with `scale_after >= scale_before`.
+- **Exact Accumulation:** Divide microbatch loss by `accum_steps` ($K$) so summed gradients match the true global mini-batch gradient.
+- **Safe Eval & Checkpoints:** Pair `model.eval()` with `torch.inference_mode()` and `loss.item()`, and save full training state atomically via temp file + `os.replace()`.
 
 ---
 

@@ -1,0 +1,211 @@
+{
+  "title": "Encoder-decoder and Bahdanau attention",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "neural-networks/03-recurrent-networks-and-sequence-models/06-encoder-decoder-and-bahdanau-attention/README.md",
+  "description": "Seq2Seq fixed-vector bottleneck, Bahdanau additive vs Luong multiplicative attention, padding mask pitfalls, Teacher Forcing, Scheduled Sampling, and Beam Search.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the Fixed-Vector Information Bottleneck in vanilla Seq2Seq models?",
+      "options": [
+        { "id": "a", "text": "The encoder must compress the entire source sequence into a single fixed-size vector c in R^H" },
+        { "id": "b", "text": "The decoder cannot output more than 5 tokens" },
+        { "id": "c", "text": "The embedding dimension must equal vocabulary size" },
+        { "id": "d", "text": "Only one batch can be trained at a time" }
+      ],
+      "answer": ["a"],
+      "explanation": "Compressing arbitrarily long source sentences into one terminal hidden vector loses early-token detail, causing BLEU to drop past ~20-30 tokens."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How does Bahdanau attention eliminate the Seq2Seq information bottleneck?",
+      "options": [
+        { "id": "a", "text": "It removes the decoder completely" },
+        { "id": "b", "text": "It computes a dynamic weighted sum c_i = sum_j alpha_{ij} h_j over all encoder states at every decoder step i" },
+        { "id": "c", "text": "It doubles the encoder hidden size" },
+        { "id": "d", "text": "It replaces Softmax with ReLU" }
+      ],
+      "answer": ["b"],
+      "explanation": "By attending over all encoder hidden states h_1..h_{T_x} at each step i, the decoder retrieves relevant source tokens directly."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which alignment score equation defines Bahdanau (additive) attention?",
+      "options": [
+        { "id": "a", "text": "e_{ij} = s_i^T h_j" },
+        { "id": "b", "text": "e_{ij} = v_a^T tanh(W_a s_{i-1} + U_a h_j)" },
+        { "id": "c", "text": "e_{ij} = ||s_i - h_j||_2^2" },
+        { "id": "d", "text": "e_{ij} = sigmoid(s_i + h_j)" }
+      ],
+      "answer": ["b"],
+      "explanation": "Bahdanau attention projects the previous decoder state s_{i-1} and encoder state h_j, sums them through tanh, and dots with v_a."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How does Luong (multiplicative) attention differ from Bahdanau attention?",
+      "options": [
+        { "id": "a", "text": "Luong uses the current decoder state s_i and a fast dot/bilinear product s_i^T W_a h_j" },
+        { "id": "b", "text": "Luong does not use Softmax" },
+        { "id": "c", "text": "Luong only attends to the first encoder token" },
+        { "id": "d", "text": "Luong requires T_x = T_y" }
+      ],
+      "answer": ["a"],
+      "explanation": "Luong attention uses s_i and batched matrix multiplication (s_i^T W_a h_j), avoiding element-wise tanh broadcasting."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What happens if you mask padded encoder tokens by setting their attention scores to 0.0 instead of -1e9 before Softmax?",
+      "options": [
+        { "id": "a", "text": "Padding tokens receive exp(0) = 1.0 in the Softmax, stealing large attention probability mass" },
+        { "id": "b", "text": "Padding tokens receive exactly 0.0 attention weight" },
+        { "id": "c", "text": "PyTorch throws a RuntimeError" },
+        { "id": "d", "text": "The decoder skips padding automatically" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because exp(0) = 1, zeroed padding slots contribute 1.0 to both numerator and denominator, leaking probability mass into <PAD>."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How can you speed up Bahdanau attention inside a Seq2Seq decoder loop?",
+      "options": [
+        { "id": "a", "text": "Precompute U_a * h_j for all encoder states once before the decoder loop starts" },
+        { "id": "b", "text": "Set T_y = 1" },
+        { "id": "c", "text": "Remove v_a" },
+        { "id": "d", "text": "Run the encoder inside the decoder loop" }
+      ],
+      "answer": ["a"],
+      "explanation": "Encoder states h_j are static during decoding, so projecting U_a h_j once saves T_y redundant matrix multiplications."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "Attention weights alpha_{ij} must sum to 1.0 across all valid source tokens j for each decoder step i.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Softmax normalization ensures sum_j alpha_{ij} = 1.0, with masked padding slots receiving 0.0."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is Teacher Forcing during Seq2Seq training?",
+      "options": [
+        { "id": "a", "text": "Feeding the ground-truth target token y*_{t-1} as the decoder input at step t instead of the model's own prediction" },
+        { "id": "b", "text": "Freezing encoder weights" },
+        { "id": "c", "text": "Training with batch size 1" },
+        { "id": "d", "text": "Using a pretrained word2vec table" }
+      ],
+      "answer": ["a"],
+      "explanation": "Teacher Forcing stabilizes early training by keeping the decoder on the true target trajectory, though it introduces exposure bias."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What problem does n-gram repetition blocking in Beam Search solve?",
+      "options": [
+        { "id": "a", "text": "It prevents the decoder from getting trapped in infinite repeating phrase loops" },
+        { "id": "b", "text": "It doubles training speed" },
+        { "id": "c", "text": "It eliminates the need for an encoder" },
+        { "id": "d", "text": "It removes all punctuation" }
+      ],
+      "answer": ["a"],
+      "explanation": "Penalizing or blocking repeated n-grams stops self-reinforcing decoding loops during beam search."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why does attention improve gradient flow from the decoder back to early encoder tokens?",
+      "options": [
+        { "id": "a", "text": "It creates a direct O(1) weighted shortcut from decoder loss to every encoder state h_j" },
+        { "id": "b", "text": "It removes all tanh activations in the encoder" },
+        { "id": "c", "text": "It clips gradients to 0" },
+        { "id": "d", "text": "It uses BatchNorm" }
+      ],
+      "answer": ["a"],
+      "explanation": "Gradients flow directly from c_i through alpha_{ij} into h_j without traversing T_x sequential encoder steps."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "Greedy decoding (picking argmax at every step) is guaranteed to find the sequence with the highest joint probability P(Y | X).",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Greedy decoding makes locally optimal choices at each step and can miss higher-scoring full sequences found by Beam Search."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why does Beam Search apply length normalization to cumulative log-probabilities?",
+      "options": [
+        { "id": "a", "text": "Adding negative log-probabilities penalizes longer sequences, so unnormalized beams bias toward overly short outputs" },
+        { "id": "b", "text": "To make all beams have the same word count" },
+        { "id": "c", "text": "To convert probabilities to integers" },
+        { "id": "d", "text": "To remove attention weights" }
+      ],
+      "answer": ["a"],
+      "explanation": "Since log P <= 0 at every step, longer hypotheses accumulate more negative terms unless normalized by length."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In monotonic translation (e.g., English to French), what visual pattern does a well-trained attention matrix alpha (T_y x T_x) typically show?",
+      "options": [
+        { "id": "a", "text": "A clear diagonal ridge of high attention weights" },
+        { "id": "b", "text": "A single vertical column on the last token" },
+        { "id": "c", "text": "Uniform 1/T_x everywhere" },
+        { "id": "d", "text": "All zeros" }
+      ],
+      "answer": ["a"],
+      "explanation": "As target generation progresses from start to end, attention tracks corresponding source positions along a near-diagonal path."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is the time complexity of computing attention across all T_y decoder steps and T_x encoder steps?",
+      "options": [
+        { "id": "a", "text": "O(T_x + T_y)" },
+        { "id": "b", "text": "O(T_x * T_y)" },
+        { "id": "c", "text": "O(1)" },
+        { "id": "d", "text": "O(T_x^3)" }
+      ],
+      "answer": ["b"],
+      "explanation": "Each of the T_y decoder steps scores all T_x encoder states, yielding O(T_x * T_y) alignment evaluations."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In the Bahdanau attention snippet with mask [1, 1, 1, 0], what attention weight does the 4th (<PAD>) position receive?",
+      "options": [
+        { "id": "a", "text": "0.25" },
+        { "id": "b", "text": "0.0" },
+        { "id": "c", "text": "1.0" },
+        { "id": "d", "text": "-1e9" }
+      ],
+      "answer": ["b"],
+      "explanation": "Masking the 4th logit to -1e9 drives exp(-1e9) to 0.0, giving exact 0.0 weight."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "In Bahdanau-attentive Seq2Seq, the encoder still runs sequentially in O(T_x) steps because it uses a recurrent backbone.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Recurrent Seq2Seq with attention still relies on an RNN/GRU/LSTM encoder, motivating the Transformer's shift to pure self-attention."
+    }
+  ]
+}

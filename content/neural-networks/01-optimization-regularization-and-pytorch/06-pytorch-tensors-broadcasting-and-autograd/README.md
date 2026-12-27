@@ -1,8 +1,33 @@
 # Module 06: PyTorch Tensors, Memory Layout, Broadcasting Semantics, and Dynamic Autograd Engine
 
+<!-- hero: hld -->
+**Track 01: Optimization, Regularization & PyTorch · Lesson 7 of 11** · Prerequisites: [Module 05: Neural Regularization](../05-regularization-dropout-weight-decay-label-smoothing/README.md), linear algebra, and multivariable calculus
+
+> [!sixty]
+> 1. **A Tensor is a lightweight metadata view over a flat 1D `UntypedStorage`.** Shape, `stride`, and `storage_offset` map logical indices $I(\mathbf{i}) = \text{offset} + \sum i_k S_k$ into raw bytes—so `.t()` and slicing are $O(1)$ zero-copy operations.
+> 2. **`view()` requires stride compatibility; `reshape()` may copy.** Calling `.view()` on a non-contiguous tensor raises `RuntimeError`, whereas `.reshape()` silently allocates a `.contiguous()` copy when strides don't align.
+> 3. **Broadcasting uses zero-stride (`S_k = 0`) expansion, but shape mismatches silently explode.** Subtracting `(B, 1)` from `(B,)` broadcasts to `(B, B)` ($O(B^2)$ memory) without raising any error.
+> 4. **Logging `loss` instead of `loss.item()` leaks the entire autograd DAG.** Holding a tensor with `grad_fn` in a Python list pins every intermediate activation in VRAM until OOM.
+> 5. **Slicing a single row keeps the whole parent `Storage` alive.** `row = big[0]` pins all 40 MB of `big`; use `.clone()` when discarding the parent buffer.
+
 > **Prerequisites:** [Module 05: Neural Regularization: Dropout, Decoupled Weight Decay, and Label Smoothing](../05-regularization-dropout-weight-decay-label-smoothing/README.md)  
 > **Estimated Reading Time:** 40-50 minutes  
 > **Target Audience:** Senior Backend Engineers, ML Systems Engineers, and Infrastructure Architects building scalable deep learning systems and custom operators.
+
+## Roadmap
+
+Treating PyTorch tensors as opaque mathematical arrays causes the hardest-to-debug GPU failures: silent $O(B^2)$ broadcast explosions, VRAM leaks from logging raw loss tensors, and uncoalesced memory stalls.
+
+After this lecture you will be able to:
+- Compute physical storage indices from `storage_offset` and `stride` tuples, and distinguish zero-copy views (`view`) from copies (`reshape`, `.contiguous()`).
+- Apply right-aligned NumPy/PyTorch broadcasting rules and explain how zero-stride views map to CUDA warp broadcast reads.
+- Trace how PyTorch's dynamic autograd engine builds a DAG of `grad_fn` nodes and enforces version counters against in-place mutations.
+- Eliminate VRAM leaks caused by un-detached loss logging and parent-storage retention in slices.
+
+> [!key]
+> A PyTorch tensor separates logical metadata (shape, strides, offset, `grad_fn`) from physical 1D storage—mastering strides, broadcasting, and DAG detachment prevents both OOM leaks and memory-bandwidth stalls.
+
+<!-- play: nn-init-gradient-lab -->
 
 ---
 
@@ -55,6 +80,9 @@ $$I(\mathbf{i}) = \text{storage\_offset} + \sum_{k=0}^{d-1} i_k \cdot S_k$$
 Where:
 - $\text{storage\_offset} \in \mathbb{N}_0$ is the starting element index inside the underlying storage buffer.
 - $S_k \in \mathbb{Z}$ represents the step size (in units of elements, not bytes) required to advance by 1 unit along dimension $k$.
+
+> [!model]
+> Think of a PyTorch `Tensor` like **a library index card pointing to a continuous shelf of books (`UntypedStorage`)**: transposing a matrix or broadcasting a row doesn't move any books on the shelf—it just writes a new stride rule on the index card telling the reader how many books to skip per step.
 
 For a standard row-major (C-contiguous) tensor, the strides are defined recursively from right to left:
 
@@ -588,6 +616,9 @@ epoch_losses.append(loss.item())  # Extracts raw Python float, drops DAG referen
 
 ### 2. Silent Broadcast Size Inflation
 
+> [!pitfall]
+> **Mismatched 1D `(B,)` and 2D `(B, 1)` tensors silently broadcast into a `(B, B)` matrix instead of raising an error.** Always `.squeeze(-1)` or assert shapes before subtracting predictions and targets, and always log `loss.item()` rather than `loss` so Python lists never pin the autograd computation graph in GPU VRAM.
+
 ```python
 # Mismatched shapes: targets is 1D (B,), outputs is 2D (B, 1)
 targets = torch.randn(64)       # Shape: [64]
@@ -843,6 +874,146 @@ On NVIDIA GPUs, memory coalescing is the consolidation of global memory accesses
   The NVIDIA SM memory controller detects this condition as a **broadcast read**: a single 32-byte request is issued, and the resulting word is broadcasted over the warp's internal interconnect to all 32 registers simultaneously. While this avoids memory divergence, having zero-stride across inner dimensions can prevent vectorization (such as `float4` SIMD load instructions), which is why compilers like Triton or PyTorch Inductor prefer broadcasting outer dimensions whenever possible.
 
 </details>
+
+---
+
+> [!cheatsheet] PyTorch Tensors, Broadcasting & Autograd — Master Cheat Sheet
+> ### 1. Memory Layout & Strides
+> - **Index Equation:** $I(\mathbf{i}) = \text{storage\_offset} + \sum_{k=0}^{d-1} i_k S_k$.
+> - **C-Contiguous:** $S_{d-1} = 1$ and $S_k = S_{k+1} D_{k+1}$.
+> - **`view()` vs `reshape()`:** `view()` is strictly zero-copy (errors if non-contiguous); `reshape()` copies via `.contiguous()` if needed.
+> - **Broadcasting:** Align shapes from the right; dimensions match if equal or `1` (expanded via stride `0`).
+>
+> ### 2. Production Memory & Autograd Checklist
+> - [ ] Log `loss.item()` or `loss.detach()`, never raw `loss` tensors with `grad_fn`
+> - [ ] Call `.clone()` when keeping a small slice of a large tensor so the parent `UntypedStorage` can be freed
+> - [ ] Avoid in-place ops (`x.add_()`, `x[i] = ...`) on tensors needed for `backward()` (version counter errors)
+> - [ ] Assert tensor shapes before arithmetic to catch `(B, 1) - (B,) -> (B, B)` broadcast bugs
+
+### Try It Live (Browser Python)
+
+Run this pure-Python strided tensor & broadcasting simulator plus scalar reverse-mode autograd node to see how strides and topological backward passes work under the hood:
+
+```python
+# 1. Strided 2D view & transpose without copying storage
+storage = [10, 20, 30, 40, 50, 60]  # flat 1D storage
+
+def get_elem(shape, stride, offset, idx):
+    phys = offset + sum(i * s for i, s in zip(idx, stride))
+    return storage[phys]
+
+shape_orig, stride_orig = (2, 3), (3, 1)
+shape_t, stride_t = (3, 2), (1, 3)  # transpose swaps shape and stride!
+print("Orig (1, 2):", get_elem(shape_orig, stride_orig, 0, (1, 2)))
+print("Transposed (2, 1):", get_elem(shape_t, stride_t, 0, (2, 1)))
+
+# 2. Mini reverse-mode autograd engine
+class Val:
+    def __init__(self, data, children=(), op=""):
+        self.data = float(data)
+        self.grad = 0.0
+        self._backward = lambda: None
+        self._prev = set(children)
+
+    def __add__(self, other):
+        out = Val(self.data + other.data, (self, other), "+")
+        def _bw():
+            self.grad += out.grad
+            other.grad += out.grad
+        out._backward = _bw
+        return out
+
+    def __mul__(self, other):
+        out = Val(self.data * other.data, (self, other), "*")
+        def _bw():
+            self.grad += other.data * out.grad
+            other.grad += self.data * out.grad
+        out._backward = _bw
+        return out
+
+    def backward(self):
+        topo, visited = [], set()
+        def build(v):
+            if v not in visited:
+                visited.add(v)
+                for c in v._prev:
+                    build(c)
+                topo.append(v)
+        build(self)
+        self.grad = 1.0
+        for v in reversed(topo):
+            v._backward()
+
+a, b, c = Val(2.0), Val(3.0), Val(4.0)
+loss = (a * b) + c
+loss.backward()
+print(f"loss={loss.data}, dloss/da={a.grad}, dloss/db={b.grad}, dloss/dc={c.grad}")
+```
+
+---
+
+## Interview questions
+
+> [!interview]
+> **What is the difference between `tensor.view()` and `tensor.reshape()` in PyTorch?**  
+> `view()` strictly returns a zero-copy metadata view sharing the same `UntypedStorage` and raises a `RuntimeError` if the target shape is incompatible with the tensor's strides (e.g., after `.t()`). `reshape()` returns a view when possible, but silently allocates a new `.contiguous()` memory copy if the strides are incompatible.
+
+> [!interview]
+> **Why does appending `loss` directly to a Python list cause a GPU Out-Of-Memory (OOM) crash?**  
+> A scalar `loss` tensor holds a reference to `grad_fn`, which points to the entire dynamic autograd DAG and all saved intermediate activations from that forward pass. Storing `loss` in a list prevents Python's garbage collector from freeing those activations across steps; always log `loss.item()` or `loss.detach()`.
+
+> [!interview]
+> **How does PyTorch represent a broadcasted tensor in memory without copying data?**  
+> It creates a new tensor view pointing to the same storage with the expanded dimension's stride set to `0` (`S_k = 0`). Indexing `i_k * 0 = 0` reads the exact same element for every index along that axis, and CUDA warps can service inner-dimension zero-stride reads via a hardware broadcast.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question PyTorch Tensors & Autograd Quiz](/practice/quiz/nn01-06-pytorch-tensors-autograd/).
+
+<details>
+<summary><strong>1. For a C-contiguous tensor of shape `(2, 3, 4)`, what is `stride()`?</strong></summary>
+
+`(12, 4, 1)` — advancing 1 step in dim 0 skips $3 \times 4 = 12$ elements; dim 1 skips $4$; dim 2 skips $1$.
+</details>
+
+<details>
+<summary><strong>2. Why does `x.t().data_ptr() == x.data_ptr()` evaluate to `True`?</strong></summary>
+
+Transpose `.t()` only swaps the `shape` and `stride` metadata on the `TensorImpl` without copying or moving any bytes in `UntypedStorage`.
+</details>
+
+<details>
+<summary><strong>3. What shape results from `torch.randn(64, 1) - torch.randn(64)`?</strong></summary>
+
+`(64, 64)` — right-aligned broadcasting expands `(64,)` to `(1, 64)` and pairs it with `(64, 1)`, silently inflating memory from $O(B)$ to $O(B^2)$.
+</details>
+
+<details>
+<summary><strong>4. Why does `row = big_tensor[0]; del big_tensor` fail to free `big_tensor`'s GPU memory?</strong></summary>
+
+`row` is a view into `big_tensor`'s `UntypedStorage`, keeping the storage's reference count $> 0$ until `row` is cloned or deleted.
+</details>
+
+<details>
+<summary><strong>5. What mechanism does PyTorch's autograd engine use to detect illegal in-place modifications to tensors saved for `backward()`?</strong></summary>
+
+A monotonic `_version` counter on the tensor's storage; if the version at `backward()` differs from the version recorded during `forward()`, PyTorch raises a `RuntimeError`.
+</details>
+
+<details>
+<summary><strong>6. True or False: Setting `stride = 0` along a broadcasted dimension allocates $M\times$ more bytes in `UntypedStorage`.</strong></summary>
+
+False: `stride = 0` is a zero-copy metadata trick that reads the same physical address for all $M$ indices.
+</details>
+
+## Summary
+
+- **Storage vs. Metadata:** Tensors pair a flat 1D `UntypedStorage` with `shape`, `stride`, and `storage_offset` metadata, enabling $O(1)$ transposes, slices, and zero-stride broadcasts.
+- **View Safety:** Prefer `view()` when zero-copy is required (so non-contiguous bugs fail fast), or `reshape()` when a fallback copy is acceptable.
+- **Broadcast Vigilance:** Right-aligned broadcasting can silently turn `(B, 1) - (B,)` into `(B, B)`; always align ranks explicitly.
+- **Autograd Memory Hygiene:** Always log `loss.item()` (never raw `loss`), `.clone()` small slices of huge tensors, and avoid in-place ops on tensors saved for backward.
 
 ---
 

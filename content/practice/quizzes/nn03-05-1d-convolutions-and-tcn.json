@@ -1,0 +1,211 @@
+{
+  "title": "1D convolutions and TCN for sequences",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "neural-networks/03-recurrent-networks-and-sequence-models/05-1d-convolutions-and-tcn-for-sequences/README.md",
+  "description": "Recurrent parallelism barrier, asymmetric causal 1D convolutions, exponential dilation receptive fields, TCN vs RNN vs Transformer complexity, and FIFO ring-buffer streaming.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What hardware bottleneck limits Vanilla RNN, LSTM, and GRU training throughput on long sequences?",
+      "options": [
+        { "id": "a", "text": "Sequential dependency: h_t cannot be computed until h_{t-1} finishes, serializing T kernel steps" },
+        { "id": "b", "text": "RNNs cannot use FP32" },
+        { "id": "c", "text": "RNNs have too few parameters" },
+        { "id": "d", "text": "GPUs do not support tanh" }
+      ],
+      "answer": ["a"],
+      "explanation": "Recurrent state updates serialize computation along time T, leaving parallel GPU tensor cores underutilized."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How does a TCN achieve O(1) sequential depth during training?",
+      "options": [
+        { "id": "a", "text": "By dropping every other token" },
+        { "id": "b", "text": "By applying 1D convolutions across all T time steps simultaneously in parallel" },
+        { "id": "c", "text": "By using batch size 1" },
+        { "id": "d", "text": "By replacing weights with constants" }
+      ],
+      "answer": ["b"],
+      "explanation": "Convolutional filters depend only on layer l-1 inputs, not on neighboring outputs at the same layer, enabling full temporal parallelism."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "For kernel size k and dilation factor d, how much asymmetric left-padding P is needed for a strictly causal 1D convolution?",
+      "options": [
+        { "id": "a", "text": "P = k * d" },
+        { "id": "b", "text": "P = (k - 1) * d" },
+        { "id": "c", "text": "P = (k - 1) / 2" },
+        { "id": "d", "text": "P = d" }
+      ],
+      "answer": ["b"],
+      "explanation": "A filter of width k with dilation d spans (k - 1)*d steps behind t; padding (k - 1)*d zeros on the left ensures y_t only reads x_{<= t}."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "Using PyTorch's symmetric padding='same' in a 1D convolution is safe for causal forecasting and autoregressive generation.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Symmetric padding centers the kernel on t, leaking future inputs x_{t+1}, ... into y_t and breaking live causal inference."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is the receptive field of a 4-layer TCN with kernel size k=3, dilation d=2^l, and 2 causal convolutions per residual block?",
+      "options": [
+        { "id": "a", "text": "15" },
+        { "id": "b", "text": "31" },
+        { "id": "c", "text": "61" },
+        { "id": "d", "text": "127" }
+      ],
+      "answer": ["c"],
+      "explanation": "RF = 1 + 2*(k-1)*(2^L - 1) = 1 + 2*2*(16 - 1) = 1 + 60 = 61 steps."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why do TCNs increase dilation exponentially (d = 1, 2, 4, 8, ...)?",
+      "options": [
+        { "id": "a", "text": "To grow the receptive field exponentially (O(2^L)) without pooling or losing temporal resolution" },
+        { "id": "b", "text": "To reduce sequence length T by half at every layer" },
+        { "id": "c", "text": "To make the model bidirectional" },
+        { "id": "d", "text": "To avoid residual connections" }
+      ],
+      "answer": ["a"],
+      "explanation": "Exponential dilation covers hundreds of steps with a shallow stack of layers while preserving output length T."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How does TCN training memory scale with sequence length T compared to a standard Transformer?",
+      "options": [
+        { "id": "a", "text": "TCN is O(T^2), Transformer is O(T)" },
+        { "id": "b", "text": "TCN is O(L * B * T * H) (linear in T), whereas Transformer attention is O(T^2)" },
+        { "id": "c", "text": "Both are O(1)" },
+        { "id": "d", "text": "Both are O(T^2)" }
+      ],
+      "answer": ["b"],
+      "explanation": "TCNs store linear convolutional feature maps and never materialize a T x T attention matrix."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What data structure allows a TCN to execute real-time streaming inference in O(1) time per incoming sample with respect to stream length?",
+      "options": [
+        { "id": "a", "text": "A circular FIFO ring buffer of size RF (receptive field)" },
+        { "id": "b", "text": "A growing KV cache of all past tokens" },
+        { "id": "c", "text": "A priority queue" },
+        { "id": "d", "text": "A full re-run from t=0 at every sample" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because y_t depends only on the most recent RF inputs, a fixed-size FIFO ring buffer gives constant O(L * k) latency per step."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why do TemporalBlocks include a 1x1 convolution on the residual skip path when C_in != C_out?",
+      "options": [
+        { "id": "a", "text": "To match the channel dimension so x + F(x) can be added element-wise" },
+        { "id": "b", "text": "To increase sequence length T" },
+        { "id": "c", "text": "To add future lookahead" },
+        { "id": "d", "text": "To replace ReLU" }
+      ],
+      "answer": ["a"],
+      "explanation": "Element-wise residual addition requires identical shapes (B, C_out, T), so a 1x1 conv projects C_in to C_out."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How do you write an automated unit test to prove a TCN has zero future leakage?",
+      "options": [
+        { "id": "a", "text": "Check that training loss decreases" },
+        { "id": "b", "text": "Mutate x[:, :, t+1:] and assert that y[:, :, :t+1] is bit-for-bit identical" },
+        { "id": "c", "text": "Count the number of parameters" },
+        { "id": "d", "text": "Check that weights are positive" }
+      ],
+      "answer": ["b"],
+      "explanation": "If changing future inputs after step t causes any change in outputs at or before step t, causality is violated."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "TCNs suffer from the same temporal BPTT vanishing gradient problem as Vanilla RNNs because they also backpropagate through T sequential steps.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "In a TCN, gradient path length depends on network depth L (e.g., 4-8 layers) with residual skips, not sequence length T."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is the receptive field of a 6-layer TCN with k=3, d=2^l, and 2 causal convs per block?",
+      "options": [
+        { "id": "a", "text": "127" },
+        { "id": "b", "text": "253" },
+        { "id": "c", "text": "63" },
+        { "id": "d", "text": "511" }
+      ],
+      "answer": ["b"],
+      "explanation": "1 + 2*(3-1)*(2^6 - 1) = 1 + 4 * 63 = 253."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is a potential drawback of TCNs when migrating a model to a much longer context horizon than seen in training?",
+      "options": [
+        { "id": "a", "text": "TCNs have a fixed maximum receptive field RF set by L, k, and dilation; tokens beyond RF are completely invisible" },
+        { "id": "b", "text": "TCNs cannot process batch sizes > 1" },
+        { "id": "c", "text": "TCNs require O(T^2) memory" },
+        { "id": "d", "text": "TCNs cannot use WeightNorm" }
+      ],
+      "answer": ["a"],
+      "explanation": "Unlike attention (global context) or RNNs (unbounded decay), a TCN has a hard finite cutoff at RF unless more layers/dilations are added."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why is Weight Normalization often preferred over Batch Normalization inside TCN TemporalBlocks?",
+      "options": [
+        { "id": "a", "text": "WeightNorm decouples weight direction from magnitude without depending on batch statistics or padding ratios" },
+        { "id": "b", "text": "BatchNorm is illegal in 1D convs" },
+        { "id": "c", "text": "WeightNorm doubles the receptive field" },
+        { "id": "d", "text": "BatchNorm only works on CPUs" }
+      ],
+      "answer": ["a"],
+      "explanation": "WeightNorm normalizes filter weights directly, avoiding batch-size sensitivity and padding pollution in variable-length sequences."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "WaveNet's gated activation unit replaces ReLU with tanh(W_f * x) * sigma(W_g * x).",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "WaveNet uses gated tanh-sigmoid activations inside dilated causal residual blocks for high-fidelity audio waveform modeling."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "If you pad symmetrically by P = (k-1)*d in PyTorch Conv1d, how do you recover a strictly causal output of length T?",
+      "options": [
+        { "id": "a", "text": "Slice off the last P time steps: out[:, :, :-P]" },
+        { "id": "b", "text": "Slice off the first P time steps: out[:, :, P:]" },
+        { "id": "c", "text": "Average the first and last steps" },
+        { "id": "d", "text": "Multiply by 0.5" }
+      ],
+      "answer": ["a"],
+      "explanation": "Chomp1d slices off the extra P right-side outputs, leaving T strictly causal outputs."
+    }
+  ]
+}

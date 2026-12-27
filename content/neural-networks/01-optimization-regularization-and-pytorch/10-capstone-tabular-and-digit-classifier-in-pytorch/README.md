@@ -1,8 +1,33 @@
 # Module 10: Capstone: Architecting and Deploying a Production-Grade Deep Multimodal Classifier in PyTorch
 
+<!-- hero: hld -->
+**Track 01: Optimization, Regularization & PyTorch · Lesson 11 of 11** · Prerequisites: [Module 09: Debugging Neural Networks](../09-debugging-neural-networks-dead-relus-and-nan-losses/README.md)
+
+> [!sixty]
+> 1. **Entity embeddings beat one-hot encoding for high-cardinality categoricals.** Sizing each embedding as $D_k = \min(50, \max(4, \lceil C_k^{0.5} \rceil))$ and reserving index $C_k$ for Out-of-Vocabulary (OOV) tokens prevents memory blowups and runtime `IndexError` crashes.
+> 2. **Freeze training statistics in persistent buffers.** Standardize continuous features using $\mu_{\text{train}}, \sigma_{\text{train}}$ stored via `register_buffer(..., persistent=True)`—computing `.mean()/.std()` on test batches leaks data or yields `NaN` at `N = 1`.
+> 3. **Pre-LayerNorm residual fusion keeps deep multimodal blocks stable.** Placing `LayerNorm` inside the residual branch preserves an unattenuated identity gradient path from the classification head to all modality projections.
+> 4. **Always declare `dynamic_axes` when exporting to ONNX.** Omitting `dynamic_axes` hardcodes the dummy batch size into the exported graph, crashing production requests whenever batch size differs.
+> 5. **Choose `torch.jit.script` over `trace` when control flow is dynamic.** `torch.jit.trace` records only the branch executed by the dummy input, silently pruning untaken `if/else` paths.
+
 > **Prerequisites:** [Module 09: Debugging Neural Networks: Systematic Triage of Dead ReLUs, Exploding Gradients, and NaN Losses](../09-debugging-neural-networks-dead-relus-and-nan-losses/README.md)  
 > **Estimated Reading Time:** 50-60 minutes  
 > **Target Audience:** Staff ML Engineers, Lead AI Architects, and Production Systems Engineers taking deep learning models from prototype to high-throughput deployment.
+
+## Roadmap
+
+Taking a multimodal neural network from a Jupyter prototype to a sub-10ms P99 production service requires tying together every Track 01 primitive—entity embeddings, frozen standardization buffers, Pre-LN residual blocks, AMP training, and ONNX/TorchScript export.
+
+After this lecture you will be able to:
+- Design a multimodal classifier fusing continuous numerical features, OOV-safe categorical entity embeddings, and dense digit projections.
+- Store training standardization statistics ($\mu, \sigma$) in persistent `nn.Module` buffers to prevent inference-time leakage and `N = 1` variance collapse.
+- Train the architecture end-to-end with Kaiming/Xavier initialization, AdamW, Warmup + Cosine Annealing, gradient clipping, and AMP.
+- Export the trained model safely to TorchScript (`trace` vs. `script`) and ONNX with `dynamic_axes`, and benchmark P50/P99 inference latency.
+
+> [!key]
+> A production-ready multimodal PyTorch system pairs OOV-safe embeddings, frozen training-stat buffers, and Pre-LN residual blocks with dynamic-batch ONNX/TorchScript export and P50/P99 latency verification.
+
+<!-- play: nn-init-gradient-lab -->
 
 ---
 
@@ -92,6 +117,9 @@ The transformed modalities are concatenated into a unified latent representation
 $$h_0 = \left[ e_1 \parallel e_2 \parallel \dots \parallel e_M \parallel \hat{x}_{\text{num}} \parallel \text{GELU}(W_{\text{digit}} x_{\text{digit}} + b_{\text{digit}}) \right] \in \mathbb{R}^{D_{\text{total}}}$$
 
 The representation passes through a series of $L$ **Pre-LayerNorm Residual Feed-Forward Blocks**:
+
+> [!model]
+> Think of a multimodal classifier like **an airport customs checkpoint combining three inspection lanes**: continuous numbers (standardized on a fixed ruler from training), categorical IDs (looked up in dense passport embedding tables with an "unknown visitor" slot), and image/digit scans (projected through a learned lens)—all merged into a shared Pre-LN residual highway before the final decision gate.
 
 $$h_{l+1} = h_l + \text{Dropout}\left( W_{l, 2} \cdot \text{GELU}\left( \text{LayerNorm}(W_{l, 1} h_l + b_{l, 1}) \right) + b_{l, 2} \right)$$
 
@@ -498,6 +526,9 @@ if __name__ == "__main__":
 
 ## 4. Failure Modes, Edge Cases & Antipatterns
 
+> [!pitfall]
+> **Exporting ONNX without `dynamic_axes`, omitting an OOV embedding index, or tracing dynamic `if/else` control flow with `torch.jit.trace` causes immediate production outages.** Always allocate `C_k + 1` embedding rows for unseen categories, freeze train $\mu/\sigma$ in persistent buffers, and specify `dynamic_axes` for variable batch sizes.
+
 ### 1. Exporting ONNX Without Dynamic Axes
 
 ```python
@@ -783,6 +814,117 @@ Unlike computer vision or natural language data (which possess spatial or sequen
      Because the identity connection $\mathbf{I}$ is completely unimpeded by normalization layers, gradients flow unattenuated directly from the loss head back to the input embeddings. Pre-norm architectures exhibit superior training stability, converge faster, and eliminate the need for delicate warmup tuning.
 
 </details>
+
+---
+
+> [!cheatsheet] Production Multimodal PyTorch Capstone — Master Cheat Sheet
+> ### 1. Multimodal Architecture Rules
+> - **Categorical Embeddings:** Size $D_k = \min(50, \max(4, \lceil C_k^{0.5} \rceil))$; allocate `C_k + 1` rows with index `C_k` reserved for OOV.
+> - **Numerical Standardization:** Compute $\mu, \sigma$ strictly on training split; store in `register_buffer(..., persistent=True)`.
+> - **Fusion Backbone:** Concatenate `[embeddings, x_norm, h_digit]` -> `Linear + LayerNorm` -> Pre-LN Residual Blocks -> `LayerNorm + Linear`.
+>
+> ### 2. Training & Deployment Checklist
+> - [ ] Train with AdamW (excluding 1D norm/bias params from decay), Warmup + Cosine LR, and `clip_grad_norm_`
+> - [ ] Call `model.eval()` and `torch.inference_mode()` before TorchScript/ONNX export
+> - [ ] Declare `dynamic_axes` on batch dimension `0` for all ONNX inputs and outputs
+> - [ ] Use `torch.jit.script` (not `trace`) if `forward()` contains input-dependent branching; benchmark P50/P99 latency
+
+### Try It Live (Browser Python)
+
+Run this pure-Python multimodal feature-sizer, OOV-safe embedding lookup, and frozen-buffer standardizer to verify the capstone's preprocessing and fusion dimensions:
+
+```python
+import math
+
+def emb_dim(cardinality):
+    return min(50, max(4, math.ceil(math.sqrt(cardinality))))
+
+# Categorical cardinalities (e.g., country=195, merchant_cat=800, device_type=6)
+cardinalities = [195, 800, 6]
+dims = [emb_dim(c) for c in cardinalities]
+print("Embedding dimensions:", dims, "Total emb dim:", sum(dims))
+
+# OOV-safe index mapping (reserve index == cardinality for OOV)
+raw_ids = [12, 9999, 4]  # 9999 is unseen in production
+safe_ids = [cid if 0 <= cid < c else c for cid, c in zip(raw_ids, cardinalities)]
+print("OOV-safe IDs:", safe_ids)
+
+# Frozen training standardization buffer applied to single-sample inference
+train_mu = [100.0, 2.5]
+train_std = [25.0, 0.5]
+x_test = [150.0, 2.0]
+x_norm = [(x - m) / (s + 1e-6) for x, m, s in zip(x_test, train_mu, train_std)]
+print("Standardized single sample:", [round(v, 4) for v in x_norm])
+
+# Total fused dimension with 2 numerical features + 64-d digit projection
+d_fused = sum(dims) + len(train_mu) + 64
+print("Fused latent dimension:", d_fused)
+```
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why should categorical entity embeddings in production reserve an extra row (`C_k + 1`) and how do you size their dimension?**  
+> Unseen categories inevitably appear in production traffic; without a dedicated Out-of-Vocabulary (OOV) index at `C_k`, `nn.Embedding(C_k, D_k)` raises an `IndexError` crash. Sizing $D_k = \min(50, \max(4, \lceil C_k^{0.5} \rceil))$ gives small vocabularies enough dimensions to separate concepts while capping high-cardinality memory footprint.
+
+> [!interview]
+> **What is the danger of standardizing numerical features using `x.mean()` and `x.std()` inside `forward()`?**  
+> Computing batch statistics inside `forward()` leaks information across test samples and breaks completely at batch size `1` (where `std` is `0`, producing `NaN`). Training-set $\mu$ and $\sigma$ must be frozen into persistent `nn.Module` buffers and reused deterministically at inference.
+
+> [!interview]
+> **When does `torch.jit.trace` silently produce a buggy production model compared to `torch.jit.script`, and what breaks in `torch.onnx.export` without `dynamic_axes`?**  
+> `torch.jit.trace` executes `forward()` once with a dummy tensor and records only the operations that ran—permanently pruning any untaken `if/else` control-flow branches, whereas `torch.jit.script` parses the Python AST to preserve dynamic branches. In `torch.onnx.export`, omitting `dynamic_axes` hardcodes the dummy batch size into the ONNX graph, causing runtime shape errors on any other batch size.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Multimodal PyTorch Capstone Quiz](/practice/quiz/nn01-10-capstone-pytorch-classifier/).
+
+<details>
+<summary><strong>1. Using the heuristic $D_k = \min(50, \max(4, \lceil C_k^{0.5} \rceil))$, what embedding dimension is assigned to a feature with cardinality $C_k = 10{,}000$?</strong></summary>
+
+$\lceil \sqrt{10000} \rceil = 100$, capped at `50`.
+</details>
+
+<details>
+<summary><strong>2. Why must `nn.Embedding` tables have `C_k + 1` rows instead of `C_k` rows in production?</strong></summary>
+
+To reserve index `C_k` for Out-of-Vocabulary (OOV) categories unseen during training, preventing runtime `IndexError` crashes.
+</details>
+
+<details>
+<summary><strong>3. How should training-set numerical mean $\mu$ and standard deviation $\sigma$ be stored inside the PyTorch model?</strong></summary>
+
+As persistent buffers via `self.register_buffer("num_mean", ...)` and `self.register_buffer("num_std", ...)` so they move with `.to(device)` and serialize into `state_dict()`.
+</details>
+
+<details>
+<summary><strong>4. What happens when you export a model with `torch.onnx.export` without `dynamic_axes` using a dummy batch of size `1`?</strong></summary>
+
+The exported ONNX graph hardcodes input batch dimension `[1, ...]`, rejecting any inference request with `batch_size > 1`.
+</details>
+
+<details>
+<summary><strong>5. Why does `torch.jit.trace` fail silently on models with input-dependent `if x.sum() > 0:` branches?</strong></summary>
+
+Tracing only records the single execution path taken by the dummy input, permanently dropping the other branch from the exported graph.
+</details>
+
+<details>
+<summary><strong>6. True or False: In a Pre-LN residual block $h_{l+1} = h_l + \mathcal{F}(\operatorname{LayerNorm}(h_l))$, the identity connection $\mathbf{I}$ in the backward Jacobian is unimpeded by LayerNorm.</strong></summary>
+
+True: $\frac{\partial h_{l+1}}{\partial h_l} = \mathbf{I} + \frac{\partial \mathcal{F}}{\partial \tilde{h}_l}\mathbf{J}_{\text{LN}}$, enabling stable gradient flow from the output head to early embeddings.
+</details>
+
+## Summary
+
+- **Multimodal Encoding:** Pair OOV-safe entity embeddings (`C_k + 1` rows, $D_k = \min(50, \max(4, \lceil C_k^{0.5} \rceil))$) with frozen training-stat standardization buffers and dense projections.
+- **Pre-LN Residual Backbone:** Fuse modalities through `LayerNorm` inside residual branches so identity gradients flow unattenuated.
+- **End-to-End Track 01 Training:** Combine Kaiming/Xavier init, AdamW (no decay on 1D params), Warmup + Cosine Annealing, gradient clipping, and AMP.
+- **Production Export & SLAs:** Export in `eval()` mode with `dynamic_axes` for ONNX, use `torch.jit.script` for dynamic control flow, and verify P50/P99 latency.
 
 ---
 

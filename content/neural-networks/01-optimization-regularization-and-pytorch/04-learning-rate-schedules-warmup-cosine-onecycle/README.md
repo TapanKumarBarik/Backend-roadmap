@@ -1,7 +1,32 @@
 # Module 04: Learning Rate Schedules: Warmup, Cosine Decay, and 1Cycle
 
+<!-- hero: hld -->
+**Track 01: Optimization, Regularization & PyTorch · Lesson 5 of 11** · Prerequisites: [Module 03: Deep Optimizers](../03-optimizers-sgd-momentum-rmsprop-adam-adamw/README.md), multivariable calculus, and optimization theory
+
+> [!sixty]
+> 1. **Learning rate controls optimizer "temperature."** High $\eta / B$ injects kinetic energy to escape sharp, poorly generalizing minima; decaying $\eta \to \eta_{\min}$ cools the trajectory into broad, flat basins.
+> 2. **Linear warmup stabilizes early adaptive moments.** Starting at peak $\eta$ when Adam's second moment $v_t$ has only 1–2 samples causes giant uncalibrated jumps—warmup must be specified in **absolute steps**, not epochs.
+> 3. **Cosine annealing avoids StepLR's discontinuous shock.** Smoothly decaying $\eta_t$ from $\eta_{\max}$ to $\eta_{\min} \approx 0.01\text{–}0.05 \cdot \eta_{\max}$ eliminates momentum buffer mismatches and avoids wasting final steps at $\eta = 0$.
+> 4. **1Cycle pairs LR ascent with inverse momentum.** Increasing LR while decreasing momentum ($\beta_1: 0.95 \to 0.85$) acts as dynamic regularization, often achieving super-convergence in fewer epochs.
+> 5. **Linear vs. square-root batch scaling.** When scaling batch size by $k$, SGD typically scales $\eta$ linearly ($k \cdot \eta$), whereas AdamW scales closer to $\sqrt{k} \cdot \eta$ with mandatory warmup.
+
 > **Prerequisites:** Multivariable calculus, optimization theory (loss landscapes, local vs. global minima, saddle points), and familiarity with first-order gradient optimizers (SGD, AdamW).  
 > **Target Audience:** Senior ML infrastructure engineers, deep learning researchers, and performance architects scaling distributed training runs across large GPU clusters.
+
+## Roadmap
+
+A static learning rate forces a losing tradeoff between diverging on step 1 and getting trapped in sharp minima at step 100,000—whereas modern schedules orchestrate exploration and convergence smoothly across the entire training run.
+
+After this lecture you will be able to:
+- Connect learning-rate-to-batch-size ratio ($\eta / B$) to SDE temperature and flat vs. sharp minimum generalization.
+- Explain why linear warmup must be measured in optimization steps rather than epochs, especially at large batch sizes.
+- Implement Warmup + Cosine Annealing (with non-zero $\eta_{\min}$) and the 1Cycle policy (with inverse momentum) in PyTorch.
+- Use `torch.optim.lr_scheduler.SequentialLR` and step-level scheduler calls without losing state on checkpoint resume.
+
+> [!key]
+> Specify warmup in absolute optimization steps to calibrate early gradient statistics, decay smoothly with Cosine Annealing to a non-zero $\eta_{\min}$, and pair `SequentialLR` with step-level updates.
+
+<!-- play: nn-init-gradient-lab -->
 
 ---
 
@@ -74,6 +99,9 @@ The continuous stochastic differential equation (SDE) approximation of SGD dynam
 $$T_{\text{kinetic}} \propto \frac{\eta}{B} \Sigma$$
 - When $\frac{\eta}{B}$ is large, the optimizer has high kinetic energy, easily jumping out of narrow, sharp valleys.
 - When $\eta$ decays smoothly toward zero, the optimizer cools down, annealing into the lowest point of the broadest basin.
+
+> [!model]
+> Think of learning rate scheduling like **annealing a forged sword**: you start with controlled pre-heating (linear warmup) so the metal doesn't crack from thermal shock, hold high temperature (peak $\eta$) so atoms can escape brittle defects (sharp minima), and cool slowly along a smooth curve (cosine decay) into a stable, resilient crystal (flat minimum).
 
 ---
 
@@ -454,7 +482,10 @@ flowchart TD
 ```
 
 **The Mathematical Flaw:**  
-Warmup is fundamentally a function of **optimization steps**, not data epochs. 
+Warmup is fundamentally a function of **optimization steps**, not data epochs.
+
+> [!pitfall]
+> **Defining warmup in epochs instead of steps—or setting Cosine Annealing `eta_min=0`—causes silent training failures.** At batch size 32,768, a "5-epoch warmup" shrinks to ~150 steps and can blow up attention logits immediately; conversely, `eta_min=0` freezes weight updates during the final 5% of GPU compute. 
 At batch size 512, a 5-epoch warmup on a 1-million-sample dataset equals:
 $$T_{\text{steps}} = 5 \times \frac{1,000,000}{512} \approx 9,765 \text{ steps}$$
 At batch size 32,768, 5 epochs equals:
@@ -665,6 +696,109 @@ $$\frac{\|\Delta \theta_t^{\text{decay}}\|}{\|\Delta \theta_t^{\text{grad}}\|} \
 The $\eta_t$ term cancels out in the ratio. If one were to keep weight decay constant while decaying learning rate ($\Delta \theta^{\text{decay}} = -\lambda \theta_t$), weight decay would completely dominate the gradient update near the end of training, erasing learned features.
 
 </details>
+
+---
+
+> [!cheatsheet] Learning Rate Schedules: Warmup, Cosine & 1Cycle — Master Cheat Sheet
+> ### 1. Core Schedule Formulas
+> - **Linear Warmup ($t \le T_w$):** $\eta_t = \eta_{\max} \cdot \frac{t}{T_w}$ (always measure $T_w$ in steps, e.g., $2000$ steps).
+> - **Cosine Annealing ($t > T_w$):** $\eta_t = \eta_{\min} + \frac{1}{2}(\eta_{\max} - \eta_{\min})\left(1 + \cos\left(\pi \frac{t - T_w}{T_{\text{total}} - T_w}\right)\right)$.
+> - **1Cycle Policy:** Ramps LR $\eta_{\max}/\text{div} \to \eta_{\max}$ while dropping momentum $\beta_1: 0.95 \to 0.85$, then anneals LR down to $\eta_{\max}/10^4$.
+>
+> ### 2. Production Scheduling Checklist
+> - [ ] Configure warmup in **absolute steps** ($T_w$), never data epochs
+> - [ ] Set $\eta_{\min} \in [0.01 \eta_{\max}, 0.05 \eta_{\max}]$ (avoid $\eta_{\min} = 0$ unless intentionally freezing)
+> - [ ] Call `scheduler.step()` per optimizer step (not per epoch) for Warmup/Cosine/1Cycle
+> - [ ] Save and restore `scheduler.state_dict()` in every training checkpoint
+
+### Try It Live (Browser Python)
+
+Run this pure-Python implementation of Linear Warmup + Cosine Annealing (with $\eta_{\min} = 0.05 \eta_{\max}$) and inspect the learning rate curve across key training milestones:
+
+```python
+import math
+
+def warmup_cosine_lr(step, total_steps, warmup_steps, lr_max, lr_min):
+    if step <= warmup_steps:
+        return lr_max * (step / max(1, warmup_steps))
+    progress = (step - warmup_steps) / max(1, total_steps - warmup_steps)
+    return lr_min + 0.5 * (lr_max - lr_min) * (1.0 + math.cos(math.pi * progress))
+
+total = 10000
+warmup = 1000
+lr_max = 3e-4
+lr_min = 0.05 * lr_max
+
+for s in [1, 250, 500, 1000, 2500, 5000, 7500, 9000, 10000]:
+    lr = warmup_cosine_lr(s, total, warmup, lr_max, lr_min)
+    bar = "#" * int(round(lr / lr_max * 30))
+    print(f"step={s:5d} | lr={lr:.6e} | {bar}")
+```
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why does omitting learning rate warmup at large batch sizes (e.g., 32,768) cause immediate divergence in Transformers?**  
+> At step 1, weights are uncalibrated and Adam's second moment $v_t$ has seen only a single noisy gradient sample. Applying a large peak learning rate before $v_t$ and layer statistics stabilize produces oversized updates that saturate attention softmax logits and trigger `NaN` divergence.
+
+> [!interview]
+> **Why is Cosine Annealing preferred over StepLR, and why should $\eta_{\min}$ be non-zero?**  
+> StepLR introduces sudden discontinuous drops in learning rate while momentum buffers still carry large historical velocities, causing transient instability. Cosine Annealing decays $\eta_t$ smoothly, and setting $\eta_{\min} \approx 0.01\text{–}0.05 \cdot \eta_{\max}$ prevents updates from grinding to zero during the final 5% of training.
+
+> [!interview]
+> **In AdamW, why don't we need a separate schedule to decay weight decay alongside the learning rate?**  
+> AdamW's decoupled decay step is $-\eta_t \lambda \theta_t$, so it already scales proportionally with $\eta_t$. Keeping $\lambda$ constant preserves the relative ratio between weight shrinkage and the adaptive gradient step throughout the schedule.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Learning Rate Schedules Quiz](/practice/quiz/nn01-04-lr-schedules-warmup-cosine/).
+
+<details>
+<summary><strong>1. Why do flat minima generalize better than sharp minima under distribution shift?</strong></summary>
+
+Around a minimum $\theta^*$, loss grows as $\frac{1}{2}\Delta\theta^T H \Delta\theta$; flat minima have small Hessian eigenvalues $\lambda_{\max}$, so small shifts between train and test distributions cause minimal loss increase.
+</details>
+
+<details>
+<summary><strong>2. In the SDE approximation of SGD, what is the optimizer's effective kinetic temperature proportional to?</strong></summary>
+
+$T_{\text{kinetic}} \propto \frac{\eta}{B}\Sigma$ — higher learning rate $\eta$ or smaller batch size $B$ increases exploration noise.
+</details>
+
+<details>
+<summary><strong>3. Why should warmup duration be specified in optimization steps rather than epochs?</strong></summary>
+
+When batch size increases (e.g., from 512 to 32,768), the number of steps per epoch drops by $64\times$, shrinking an epoch-based warmup to too few steps to calibrate Adam moments.
+</details>
+
+<details>
+<summary><strong>4. In the 1Cycle policy, how does momentum $\beta_1$ move as learning rate increases?</strong></summary>
+
+Inversely: as LR ramps up toward $\eta_{\max}$, momentum decreases (e.g., $0.95 \to 0.85$) so the optimizer stays agile and doesn't overshoot; as LR anneals down, momentum rises back to $0.95$.
+</details>
+
+<details>
+<summary><strong>5. How does `OneCycleLR` / `CosineAnnealingLR` expect `scheduler.step()` to be called?</strong></summary>
+
+At every **optimizer step** (iteration), not once per epoch (unless `T_max` was explicitly configured in epochs).
+</details>
+
+<details>
+<summary><strong>6. True or False: Setting `eta_min = 0` in Cosine Annealing guarantees the final 5% of training steps make the largest parameter refinements.</strong></summary>
+
+False: near $t = T$, $\eta_t \approx 0$, so both gradient updates and AdamW weight decay shrink to near zero, wasting GPU compute.
+</details>
+
+## Summary
+
+- **Temperature & Generalization:** $\eta / B$ governs exploration noise; decaying $\eta$ cools the optimizer into flat, generalizable minima.
+- **Step-Based Warmup:** Always define linear warmup in absolute steps ($T_w$) so Adam moments and attention norms stabilize before peak $\eta$.
+- **Smooth Cosine Decay:** Cosine Annealing avoids StepLR's discontinuous momentum shock; keep $\eta_{\min} \approx 0.01\text{–}0.05 \cdot \eta_{\max}$.
+- **1Cycle & PyTorch API:** Pair `SequentialLR` or `OneCycleLR` with step-level `scheduler.step()` calls and persist `scheduler.state_dict()` in checkpoints.
 
 ---
 

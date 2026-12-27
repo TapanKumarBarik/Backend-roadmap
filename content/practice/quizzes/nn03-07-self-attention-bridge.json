@@ -1,0 +1,211 @@
+{
+  "title": "Self-attention bridge to Transformers",
+  "topic": "ml",
+  "difficulty": "advanced",
+  "module": "neural-networks/03-recurrent-networks-and-sequence-models/07-self-attention-bridge-to-transformers/README.md",
+  "description": "Scaled dot-product attention, sqrt(d_k) variance stabilization, Multi-Head Attention, permutation equivariance, sinusoidal positional encoding, RNN vs TCN vs Self-Attention complexity, and KV-Cache.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What two architectural breakthroughs did replacing recurrence with pure Self-Attention achieve in Transformers?",
+      "options": [
+        { "id": "a", "text": "O(1) sequential depth (full training parallelism) and O(1) maximum path length between any two tokens" },
+        { "id": "b", "text": "O(1) memory on infinite sequences and zero matrix multiplications" },
+        { "id": "c", "text": "Elimination of Softmax and embeddings" },
+        { "id": "d", "text": "Automatic OOV character hashing" }
+      ],
+      "answer": ["a"],
+      "explanation": "Self-attention computes all pairwise token interactions in parallel with a single direct path between any two positions."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why does Scaled Dot-Product Attention divide Q K^T by sqrt(d_k)?",
+      "options": [
+        { "id": "a", "text": "Because the dot product of d_k unit-variance vectors has variance d_k, which would saturate Softmax without 1/sqrt(d_k)" },
+        { "id": "b", "text": "To reduce parameter count" },
+        { "id": "c", "text": "To make attention weights negative" },
+        { "id": "d", "text": "To enforce causality" }
+      ],
+      "answer": ["a"],
+      "explanation": "Dividing by sqrt(d_k) normalizes the pre-Softmax logit variance back to 1.0, preventing vanishing Softmax gradients."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "If q and k have independent zero-mean, unit-variance entries of dimension d_k = 64, what is Var(q^T k) before scaling?",
+      "options": [
+        { "id": "a", "text": "1" },
+        { "id": "b", "text": "8" },
+        { "id": "c", "text": "64" },
+        { "id": "d", "text": "4096" }
+      ],
+      "answer": ["c"],
+      "explanation": "The sum of 64 independent unit-variance products has variance 64 (standard deviation sqrt(64) = 8)."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How does Multi-Head Attention with h heads split the model dimension d_model?",
+      "options": [
+        { "id": "a", "text": "Each head operates on dimension d_k = d_model / h in parallel, then outputs are concatenated and projected by W^O" },
+        { "id": "b", "text": "Each head uses dimension h * d_model" },
+        { "id": "c", "text": "Heads run sequentially one after another" },
+        { "id": "d", "text": "Only the first head is trained" }
+      ],
+      "answer": ["a"],
+      "explanation": "Splitting d_model across h heads of size d_k = d_model/h lets the model attend to multiple subspaces at similar total FLOPs."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "Without Positional Encoding, a Self-Attention layer is permutation-equivariant and cannot distinguish word order.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Because Q, K, V projections are identical per token and dot products are symmetric over set elements, permuting inputs identically permutes outputs."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why does Sinusoidal Positional Encoding use both sin and cos across geometrically spaced frequencies?",
+      "options": [
+        { "id": "a", "text": "So any fixed relative offset PE_{pos+k} can be expressed as a linear rotation of PE_{pos}" },
+        { "id": "b", "text": "Because sin alone is always positive" },
+        { "id": "c", "text": "To double the sequence length" },
+        { "id": "d", "text": "To replace the Value matrix V" }
+      ],
+      "answer": ["a"],
+      "explanation": "By angle-addition identities, sin(w(pos+k)) and cos(w(pos+k)) are linear combinations of sin(w*pos) and cos(w*pos)."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the per-layer computational complexity of Self-Attention vs. an RNN for sequence length T and dimension d?",
+      "options": [
+        { "id": "a", "text": "Self-Attention: O(T^2 * d), RNN: O(T * d^2)" },
+        { "id": "b", "text": "Self-Attention: O(T * d^2), RNN: O(T^2 * d)" },
+        { "id": "c", "text": "Both are O(T * d)" },
+        { "id": "d", "text": "Both are O(T^3)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Self-attention computes QK^T of cost O(T^2 d), which is faster than RNN's O(T d^2) whenever T < d."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the maximum path length between any two tokens in RNN, TCN, and Self-Attention?",
+      "options": [
+        { "id": "a", "text": "RNN: O(T), TCN: O(log_k T), Self-Attention: O(1)" },
+        { "id": "b", "text": "RNN: O(1), TCN: O(T), Self-Attention: O(T)" },
+        { "id": "c", "text": "All three are O(1)" },
+        { "id": "d", "text": "All three are O(T)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Self-attention connects all pairs in 1 hop; dilated TCNs form a log-depth tree; RNNs traverse T sequential steps."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does a causal mask in decoder self-attention do?",
+      "options": [
+        { "id": "a", "text": "Masks upper-triangular future positions (j > i) with -1e9/-1e4 so token i only attends to tokens <= i" },
+        { "id": "b", "text": "Masks the diagonal (j == i)" },
+        { "id": "c", "text": "Masks all even-numbered tokens" },
+        { "id": "d", "text": "Normalizes V to unit length" }
+      ],
+      "answer": ["a"],
+      "explanation": "Preventing attention to j > i preserves the autoregressive property during parallel training."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How does KV-Caching reduce per-token autoregressive decoding cost at step t+1?",
+      "options": [
+        { "id": "a", "text": "It caches past K and V tensors so only q_{t+1}, k_{t+1}, v_{t+1} are projected, cutting step cost from O(t^2 d) to O(t d)" },
+        { "id": "b", "text": "It deletes all past tokens after step 1" },
+        { "id": "c", "text": "It replaces attention with an LSTM" },
+        { "id": "d", "text": "It runs Softmax only once at the end" }
+      ],
+      "answer": ["a"],
+      "explanation": "Reusing cached K_{1:t} and V_{1:t} turns each decoding step into a single query GEMV against the cache."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In MultiHeadAttention, what is the standard 4D tensor shape before computing Q @ K^T?",
+      "options": [
+        { "id": "a", "text": "(B, h, T, d_k)" },
+        { "id": "b", "text": "(T, B, d_model, h)" },
+        { "id": "c", "text": "(B, T, T, T)" },
+        { "id": "d", "text": "(h, d_k)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Reshaping and transposing to (B, h, T, d_k) lets batched matmul compute all B*h attention matrices in parallel."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Self-attention memory scales as O(T^2) with sequence length T unless specialized tiled kernels like FlashAttention are used.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Materializing the T x T attention score and Softmax matrices requires O(T^2) VRAM per head per layer."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In the 3-token Scaled Dot-Product Attention example where Q=K, why does token i usually assign the highest weight to itself?",
+      "options": [
+        { "id": "a", "text": "q_i^T k_i = ||q_i||^2 is larger than cross-token dot products when vectors align with themselves" },
+        { "id": "b", "text": "Softmax forces the diagonal to 1.0" },
+        { "id": "c", "text": "V is an identity matrix" },
+        { "id": "d", "text": "Causal masking zeroes out off-diagonals" }
+      ],
+      "answer": ["a"],
+      "explanation": "When Q=K, a vector's self-dot-product tends to be largest unless another key has higher magnitude along q_i."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What happens to the rank/expressivity of attention if you use 1 single large head instead of 8 heads?",
+      "options": [
+        { "id": "a", "text": "A single head averages all relationships with one Softmax map, whereas 8 heads produce 8 distinct attention maps with higher combined rank" },
+        { "id": "b", "text": "1 head always has higher rank than 8 heads" },
+        { "id": "c", "text": "8 heads cannot attend to token 0" },
+        { "id": "d", "text": "1 head uses 8x more parameters" }
+      ],
+      "answer": ["a"],
+      "explanation": "Multi-head attention allows simultaneous focus on different syntactic and semantic subspaces."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In Sinusoidal Positional Encoding, which dimension indices oscillate fastest with position pos?",
+      "options": [
+        { "id": "a", "text": "Low indices (i = 0) where 10000^{0/d} = 1" },
+        { "id": "b", "text": "High indices (i = d - 2) where 10000^{1} = 10000" },
+        { "id": "c", "text": "All dimensions oscillate at the exact same frequency" },
+        { "id": "d", "text": "Only odd indices oscillate" }
+      ],
+      "answer": ["a"],
+      "explanation": "At i=0 the angular frequency is 1 rad/step (fast), whereas at high i it is 1/10000 rad/step (slow)."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "In a Transformer, Q, K, and V in self-attention are all linear projections of the same input sequence X.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Self-attention derives Q = X W_Q, K = X W_K, and V = X W_V from the same sequence X (unlike cross-attention where Q comes from decoder and K, V from encoder)."
+    }
+  ]
+}

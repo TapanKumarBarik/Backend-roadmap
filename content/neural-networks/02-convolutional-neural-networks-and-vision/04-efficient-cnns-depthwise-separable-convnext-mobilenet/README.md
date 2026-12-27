@@ -1,10 +1,34 @@
 # Efficient CNNs: Depthwise Separable Convolutions, MobileNet, and ConvNeXt
 
-> **Prerequisites:** [Module 00: Images as Tensors, Spatial Convolutions, and Edge Kernels](../00-images-as-tensors-convolutions-and-kernels/README.md), [Module 01: Stride, Padding, Dilated Convolutions, and Receptive Fields](../01-stride-padding-receptive-field-and-pooling/README.md), [Module 03: ResNet, Residual Skip Connections, and Deep Gradient Flow](../03-resnet-skip-connections-and-highway-gradients/README.md).  
+<!-- hero: hld -->
+**Track 02: Convolutional Neural Networks & Vision · Lesson 5 of 10** · Prerequisites: [Module 00: Images as Tensors, Spatial Convolutions, and Edge Kernels](../00-images-as-tensors-convolutions-and-kernels/README.md), [Module 01: Stride, Padding, Dilated Convolutions, and Receptive Fields](../01-stride-padding-receptive-field-and-pooling/README.md), [Module 03: ResNet, Residual Skip Connections, and Deep Gradient Flow](../03-resnet-skip-connections-and-highway-gradients/README.md)
+
+> [!sixty]
+> 1. **DRAM traffic, not FLOPs, is the real latency bottleneck.** On 45nm silicon, a 32-bit DRAM read costs 640 pJ versus 3.7 pJ for an FP32 multiply (173x more); low-FLOP layers with low arithmetic intensity stall on memory bandwidth.
+> 2. **Depthwise Separable Convolutions cut $3 \times 3$ FLOPs by ~8–9x.** Factoring a dense $K \times K$ conv into a per-channel depthwise filter plus a $1 \times 1$ pointwise mixer yields ratio $\frac{1}{C_{out}} + \frac{1}{K^2}$.
+> 3. **MobileNetV2's Linear Bottleneck prevents ReLU manifold collapse.** Applying ReLU inside a narrow compressed channel space zeros out negative half-spaces and destroys information; keeping the final $1 \times 1$ projection linear preserves rank.
+> 4. **Inverted Residuals invert ResNet's bottleneck.** MobileNetV2 expands narrow channels ($C \to tC$) for the depthwise $3 \times 3$ conv, then projects back to $C$ with skip connections linking the *thin* bottlenecks.
+> 5. **ConvNeXt modernizes ResNet using ViT macro-design.** $7 \times 7$ depthwise kernels, `LayerNorm`, `GELU`, fewer activations, and a `4x` inverted bottleneck match Vision Transformers using pure convolutions.
+
 > **Estimated Reading Time:** 45-55 minutes  
 > **Target Audience:** Edge AI systems engineers, mobile perception architects, and deep learning researchers designing hardware-efficient computer vision models for resource-constrained environments.
 
 This module is part of [Track 02: Convolutional Neural Networks & Vision](../README.md).
+
+## Roadmap
+
+Cutting FLOPs by 10x on paper does not automatically make a neural network 10x faster on a phone or GPU—memory bandwidth, cache reuse, and activation bottlenecks decide real-world throughput. MobileNetV1/V2 and ConvNeXt show how to co-design convolutional math with hardware rooflines.
+
+After this lecture you will be able to:
+- Apply the Roofline Model and Operational Intensity ($I = \text{FLOPs} / \text{Bytes}$) to diagnose compute-bound vs. memory-bound layers.
+- Derive the exact parameter and FLOP reduction ratio ($\frac{1}{C_{out}} + \frac{1}{K^2}$) of Depthwise Separable Convolutions.
+- Explain why MobileNetV2 uses Inverted Residuals with strictly linear $1 \times 1$ output projections.
+- Contrast ResNet-50 and ConvNeXt design choices ($7 \times 7$ depthwise, `LayerNorm`, `GELU`, patchify stem).
+
+> [!key]
+> Depthwise separable convolutions and inverted linear bottlenecks slash parameters and FLOPs by ~8–9x, while ConvNeXt proves that modernizing CNN blocks with $7 \times 7$ depthwise kernels, `LayerNorm`, and `GELU` matches Vision Transformers.
+
+<!-- play: nn-conv-shape-lab -->
 
 ---
 
@@ -38,6 +62,9 @@ This module explores the modern science of convolutional network efficiency. We 
 ---
 
 ## 1. The Modern Efficiency Paradigm: FLOPs, MAC, and the Roofline Model
+
+> [!model]
+> Think of Depthwise Separable Convolution like **dividing a kitchen into prep cooks and a head chef**: each prep cook (`Depthwise 3x3`) chops only one ingredient channel independently, and then the head chef (`Pointwise 1x1`) blends all channels together at each pixel—achieving the same dish with ~9x less work.
 
 ### 1.1 FLOPs vs. Parameters vs. Memory Access Cost (MAC)
 
@@ -602,6 +629,9 @@ SoC power draw dropped from $6.8\text{ W}$ to **$1.9\text{ W}$**, eliminating th
 
 ## 7. Failure Modes, Edge Cases & Antipatterns
 
+> [!pitfall]
+> Placing `ReLU` after the narrow $1 \times 1$ compression projection in an Inverted Residual block collapses the low-dimensional feature manifold; always keep the bottleneck projection linear.
+
 ### 7.1 Non-Linearities Inside Narrow Bottlenecks
 
 ```python
@@ -728,6 +758,118 @@ $$C_{\text{hidden}} = C_{\text{in}} \times t = 32 \times 6 = 192$$
 $$\text{Total} = 6,528 + 2,112 + 12,416 = \mathbf{21,056\text{ parameters}}$$
 
 </details>
+
+---
+
+> [!cheatsheet] Efficient CNNs: MobileNet & ConvNeXt — Master Cheat Sheet
+> ### 1. Depthwise Separable & Inverted Residual Formulas
+> - **Standard Conv Cost:** $H \cdot W \cdot C_{in} \cdot C_{out} \cdot K^2$ MACs
+> - **Depthwise + Pointwise Cost:** $H \cdot W \cdot C_{in} \cdot (K^2 + C_{out})$ MACs
+> - **Reduction Ratio:** $\frac{1}{C_{out}} + \frac{1}{K^2} \approx \frac{1}{9}$ for $3 \times 3$ kernels
+>
+> ### 2. MobileNetV2 vs. ConvNeXt Block Design
+> - **MobileNetV2:** `1x1 Expand (ReLU6) -> 3x3 DW (ReLU6) -> 1x1 Project (Linear)` + skip on thin bottlenecks.
+> - **ConvNeXt:** `7x7 DW -> LayerNorm -> 1x1 Expand (4x, GELU) -> 1x1 Project` + LayerScale + DropPath.
+>
+> ### 3. Edge & Hardware Optimization Checklist
+> - [ ] Profile **latency and memory bandwidth** on target hardware, not just FLOPs
+> - [ ] Keep the final $1 \times 1$ projection in narrow bottlenecks strictly linear (no ReLU)
+> - [ ] Use `LayerNorm` + `GELU` + $7 \times 7$ depthwise kernels when scaling modern ConvNeXt backbones
+
+---
+
+### Try It Live (Browser Python)
+
+Run this pure-Python efficiency calculator comparing **Standard $3 \times 3$ Conv**, **Depthwise Separable Conv**, and **MobileNetV2 Inverted Residual** MACs and parameters:
+
+```python
+def compare_conv_blocks(h, w, cin, cout, k=3, expand=6):
+    # 1. Standard 3x3 conv
+    std_params = cin * cout * k * k
+    std_macs = h * w * std_params
+
+    # 2. Depthwise Separable (3x3 DW + 1x1 PW)
+    dw_params = cin * k * k + cin * cout
+    dw_macs = h * w * dw_params
+
+    # 3. MobileNetV2 Inverted Residual (1x1 expand -> 3x3 DW -> 1x1 linear project)
+    mid = cin * expand
+    inv_params = (cin * mid) + (mid * k * k) + (mid * cout)
+    inv_macs = h * w * inv_params
+
+    print(f"Input: {h}x{w}x{cin} -> {cout} (k={k})")
+    print(f"  Standard 3x3       : params={std_params:>7,} | MACs={std_macs/1e6:6.2f}M (1.00x)")
+    print(f"  Depthwise Separable: params={dw_params:>7,} | MACs={dw_macs/1e6:6.2f}M ({std_macs/dw_macs:.2f}x fewer)")
+    print(f"  Inverted Res (t={expand}) : params={inv_params:>7,} | MACs={inv_macs/1e6:6.2f}M ({std_macs/inv_macs:.2f}x vs std)")
+
+compare_conv_blocks(56, 56, 64, 128, k=3, expand=6)
+```
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why can a Depthwise Separable Convolution with 8x fewer FLOPs still run slower than a standard $3 \times 3$ convolution on a GPU?**  
+> Depthwise $3 \times 3$ convolutions have very low arithmetic intensity (only 9 MACs per input element per channel, with zero cross-channel reuse), making them **memory-bandwidth bound** on GPU Tensor Cores unless fused with the subsequent $1 \times 1$ pointwise operation.
+
+> [!interview]
+> **Why does MobileNetV2 omit ReLU after the final $1 \times 1$ projection in an Inverted Residual block?**  
+> ReLU zeroes out negative coordinates. When applied to a low-dimensional bottleneck manifold, it discards essential information; keeping the projection linear preserves the manifold's representational rank while non-linearities operate safely inside the expanded $tC$-dimensional space.
+
+> [!interview]
+> **What key changes turn a standard ResNet-50 into ConvNeXt?**  
+> ConvNeXt adopts a ViT-style $4 \times 4$ stride-4 patchify stem, inverted bottlenecks ($4\times$ expansion), larger $7 \times 7$ depthwise convolutions, `GELU` instead of `ReLU`, `LayerNorm` instead of `BatchNorm`, fewer normalization/activation layers per block, and separate downsampling layers.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Efficient CNNs Quiz](/practice/quiz/nn02-04-efficient-cnns-mobilenet-convnext/).
+
+<details>
+<summary><strong>1. What is the approximate FLOP reduction ratio of a $3 \times 3$ Depthwise Separable Convolution over a standard $3 \times 3$ convolution when $C_{out} = 256$?</strong></summary>
+
+$\frac{1}{256} + \frac{1}{9} \approx 0.115$, meaning roughly $8.7\times$ fewer FLOPs.
+</details>
+
+<details>
+<summary><strong>2. Why is a 32-bit DRAM read roughly $173\times$ more expensive in energy than an FP32 multiply?</strong></summary>
+
+On a 45nm CMOS process, an FP32 multiply consumes ~3.7 pJ whereas an off-chip DRAM read consumes ~640 pJ, making data movement the dominant energy and latency cost.
+</details>
+
+<details>
+<summary><strong>3. In MobileNetV2, where do the residual skip connections attach?</strong></summary>
+
+Between the **narrow** bottleneck tensors (input and output of the block), whereas ResNet attaches skip connections between the **wide** outer tensors.
+</details>
+
+<details>
+<summary><strong>4. What is the kernel size of the depthwise spatial convolution in ConvNeXt?</strong></summary>
+
+$7 \times 7$ depthwise convolution (`groups=dim`), matching the local window size of Swin Transformer.
+</details>
+
+<details>
+<summary><strong>5. Why does ConvNeXt replace BatchNorm with LayerNorm and use fewer activations per block?</strong></summary>
+
+LayerNorm removes batch-size dependence and aligns with Transformer training recipes, while reducing redundant activations/normalizations improves both throughput and accuracy.
+</details>
+
+<details>
+<summary><strong>6. What happens on the Roofline Model when an operator's arithmetic intensity $I$ is below the hardware ridge point?</strong></summary>
+
+The operator is **memory-bandwidth bound**, meaning peak GFLOPS cannot be reached because execution stalls waiting on DRAM/HBM reads and writes.
+</details>
+
+## Summary
+
+- **Roofline & Memory Access Cost:** Off-chip DRAM traffic dominates energy and latency; optimizing FLOPs without raising arithmetic intensity can still stall on memory bandwidth.
+- **Depthwise Separable Convolutions:** Decoupling spatial filtering (`3x3 DW`) from channel mixing (`1x1 PW`) cuts parameters and MACs by $\approx 8$–$9\times$.
+- **Inverted Linear Bottlenecks:** Expanding channels for depthwise filtering and keeping the final $1 \times 1$ projection linear prevents ReLU manifold collapse.
+- **ConvNeXt Modernization:** $7 \times 7$ depthwise kernels, `LayerNorm`, `GELU`, and ViT macro-design let pure CNNs match Vision Transformer accuracy.
+- **Up Next:** [Transfer Learning, Feature Extraction, and Backbone Fine-Tuning](../05-transfer-learning-and-fine-tuning-backbones/README.md) shows how to adapt pretrained backbones to scarce target domains without destroying their representations.
 
 ---
 

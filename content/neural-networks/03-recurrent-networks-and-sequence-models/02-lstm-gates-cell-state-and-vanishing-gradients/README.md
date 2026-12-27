@@ -1,10 +1,35 @@
 # LSTM Internals: Forget, Input, and Output Gates, Cell State, and Vanishing Gradient Resolution
 
+<!-- hero: hld -->
+**Track 03: Recurrent Networks & Sequence Models · Lesson 3 of 9** · Prerequisites: [Module 01: Recurrent Neural Networks & BPTT](../01-recurrent-neural-networks-and-bptt/README.md), [Track 00: Computation Graphs & Autograd](../../00-perceptrons-mlps-and-backpropagation/05-computation-graphs-and-chain-rule-by-hand/README.md), [Track 01: Optimization & Regularization](../../01-optimization-regularization-and-pytorch/README.md)
+
+> [!sixty]
+> 1. **The LSTM splits memory into an additive Cell State $\mathbf{C}_t$ and a gated Hidden State $\mathbf{h}_t$.** Replacing multiplicative state overwrites with $\mathbf{C}_t = \mathbf{f}_t \odot \mathbf{C}_{t-1} + \mathbf{i}_t \odot \tilde{\mathbf{C}}_t$ creates the Constant Error Carousel (CEC).
+> 2. **Forget gates control gradient persistence through time.** When $\mathbf{f}_t \approx 1$, $\frac{\partial \mathbf{C}_t}{\partial \mathbf{C}_{t-1}} \approx \mathbf{f}_t \approx 1$, allowing error signals to flow unattenuated across hundreds of steps.
+> 3. **Initialize forget gate bias $b_f = 1.0$ (or $2.0$).** Starting with $b_f = 0$ sets $\sigma(0) = 0.5$, decaying gradients by $0.5^T$ at epoch 0 before the network learns to remember.
+> 4. **Gates use $\sigma \in (0,1)$; candidates use $\tanh \in (-1,1)$.** Sigmoids act as non-inverting soft masks, while zero-centered $\tanh$ lets $\tilde{\mathbf{C}}_t$ both increment and decrement cell memory.
+> 5. **Fused gate GEMMs cut kernel overhead by $4\times$.** Packing $\mathbf{W}_f, \mathbf{W}_i, \mathbf{W}_c, \mathbf{W}_o$ into one $(4h \times (d+h))$ matrix executes all four gates in a single GPU kernel launch.
+
 > **Prerequisites:** [Module 01: Recurrent Neural Networks & BPTT](../01-recurrent-neural-networks-and-bptt/README.md), [Track 00: Computation Graphs & Autograd](../../00-perceptrons-mlps-and-backpropagation/05-computation-graphs-and-chain-rule-by-hand/README.md), [Track 01: Optimization & Regularization](../../01-optimization-regularization-and-pytorch/README.md).  
 > **Estimated Reading Time:** 50-60 minutes  
 > **Target Audience:** Deep learning infrastructure engineers, sequence modeling specialists, and backend ML platform architects seeking an exact mathematical derivation and systems-level implementation of gated recurrent dynamics.
 
 This module is part of [Track 03: Recurrent Networks & Sequence Models](../README.md).
+
+## Roadmap
+
+Vanilla RNNs lose gradients after 10–15 steps because every time step forces the entire hidden state through a dense matrix multiply and $\tanh$ nonlinearity.
+
+After this lecture you will be able to:
+- Trace the exact dataflow of the forget ($\mathbf{f}_t$), input ($\mathbf{i}_t$), candidate ($\tilde{\mathbf{C}}_t$), and output ($\mathbf{o}_t$) gates.
+- Prove how the additive cell state $\mathbf{C}_t$ resolves horizontal vanishing gradients and explain when vertical or saturated vanishing still occurs.
+- Justify why gates use sigmoid ($\sigma$) while candidate and output squashing use $\tanh$, and why forget bias $b_f$ must be initialized positively.
+- Implement a fused-GEMM LSTM cell and explain its $8\times$ activation memory footprint relative to a Vanilla RNN.
+
+> [!key]
+> The LSTM's additive cell state $\mathbf{C}_t = \mathbf{f}_t \odot \mathbf{C}_{t-1} + \mathbf{i}_t \odot \tilde{\mathbf{C}}_t$ turns temporal backpropagation from an exponential matrix product into an element-wise gated highway—the temporal twin of ResNet skip connections.
+
+<!-- play: nn-rnn-gate-lab -->
 
 ---
 
@@ -278,9 +303,49 @@ $$\mathbf{A}_t = \mathbf{z}_t \mathbf{W}_{gate}^T + \mathbf{b}_{gate} \in \mathb
 
 This executes in **1 kernel launch**, cuts GPU memory bus traffic by **$75\%$**, and improves training throughput by **up to $3.2\times$**.
 
+> [!model]
+> Think of the **LSTM Cell State $\mathbf{C}_t$** as a **conveyor belt** running across time: the **forget gate** wipes off obsolete items ($\mathbf{f}_t \odot \mathbf{C}_{t-1}$), the **input gate** places new items on the belt ($\mathbf{i}_t \odot \tilde{\mathbf{C}}_t$), and the **output gate** reads only what is needed right now ($\mathbf{o}_t \odot \tanh(\mathbf{C}_t)$).
+
+> [!pitfall]
+> **Leaving `bias_f = 0.0` at initialization or forgetting vertical residual connections in deep stacked LSTMs.** With $b_f = 0$, $\sigma(0) = 0.5$ shrinks gradients by $2^{-50}$ on step 1; and even with a healthy horizontal cell highway, stacked layers without vertical residuals still vanish from layer $L$ down to layer $1$.
+
 ---
 
 ## 4. Production-Grade Implementation: PyTorch & NumPy LSTM from Scratch
+
+### Try It Live (Browser Python)
+
+Run this pure-Python 1D LSTM simulation (standard library only) to see how forget gate bias ($b_f = -1.0, 0.0, +2.0$) governs whether an impulse at $t=0$ survives to $t=12$:
+
+```python
+import math
+
+def sig(z):
+    return 1.0 / (1.0 + math.exp(-z))
+
+def run_lstm_1d(b_f, T=12):
+    c, h = 0.0, 0.0
+    for t in range(T):
+        x = 1.0 if t == 0 else 0.0
+        f = sig(0.5 * h + 0.5 * x + b_f)
+        i = sig(0.5 * h + 1.5 * x)
+        c_tilde = math.tanh(0.5 * h + 1.5 * x)
+        o = sig(0.5 * h + 0.5 * x)
+        c = f * c + i * c_tilde
+        h = o * math.tanh(c)
+    return c, h
+
+for bf in (-1.0, 0.0, 2.0):
+    cT, hT = run_lstm_1d(bf)
+    print(f"forget_bias={bf:+4.1f} -> C_12={cT:.5f}, h_12={hT:.5f}")
+```
+
+**Expected output:**
+```text
+forget_bias=-1.0 -> C_12=0.00003, h_12=0.00002
+forget_bias=+0.0 -> C_12=0.00572, h_12=0.00286
+forget_bias=+2.0 -> C_12=0.93656, h_12=0.40326
+```
 
 Below is a complete, fully vectorised implementation of an LSTM from scratch featuring:
 1. Unified fused gate projection matrix $\mathbf{W}_{gate} \in \mathbb{R}^{4h \times (d+h)}$.
@@ -640,3 +705,111 @@ ResNet is essentially a spatial, feedforward adaptation of the LSTM Constant Err
 1. **Verify Fused GEMM Speedup:** Benchmark the forward and backward passes of `ProductionLSTMCellFromScratch` (fused linear) against an unfused cell with 4 separate `nn.Linear` layers on a GPU. Measure latency across batch sizes $B \in [1, 16, 64, 256]$.
 2. **Implement Peephole LSTM:** Extend `ProductionLSTMCellFromScratch` to support peephole weight vectors $\mathbf{p}_f, \mathbf{p}_i, \mathbf{p}_o \in \mathbb{R}^h$. Compare its capability to learn an artificial temporal counting task (e.g., counting pulses separated by variable intervals of 100 zeros) against standard LSTM.
 3. **Weight Initialization Sensitivity:** Train an LSTM on the synthetic sequential dataset from Module 00 with $b_f \in \{-2.0, 0.0, +1.0, +3.0\}$. Plot the loss convergence curves and confirm that $b_f \ge 1.0$ converges significantly faster.
+
+---
+
+## Master Cheat Sheet
+
+> [!cheatsheet] LSTM Internals & Gradient Highways — Master Cheat Sheet
+> ### 1. Gate Equations
+> - $\mathbf{f}_t = \sigma(\mathbf{W}_f[\mathbf{h}_{t-1}, \mathbf{x}_t] + \mathbf{b}_f)$ (retain vs. erase)
+> - $\mathbf{i}_t = \sigma(\mathbf{W}_i[\mathbf{h}_{t-1}, \mathbf{x}_t] + \mathbf{b}_i)$, $\tilde{\mathbf{C}}_t = \tanh(\mathbf{W}_c[\mathbf{h}_{t-1}, \mathbf{x}_t] + \mathbf{b}_c)$
+> - $\mathbf{C}_t = \mathbf{f}_t \odot \mathbf{C}_{t-1} + \mathbf{i}_t \odot \tilde{\mathbf{C}}_t$ (additive Constant Error Carousel)
+> - $\mathbf{o}_t = \sigma(\mathbf{W}_o[\mathbf{h}_{t-1}, \mathbf{x}_t] + \mathbf{b}_o)$, $\mathbf{h}_t = \mathbf{o}_t \odot \tanh(\mathbf{C}_t)$
+>
+> ### 2. Engineering Numbers & Properties
+> - **Parameters:** $4 \times (d + h + 1) \times h$ (4× a Vanilla RNN of the same width $h$).
+> - **Activation VRAM:** $\approx (d + 8h)$ floats per step (~$8\times$ Vanilla RNN).
+> - **Fused GEMM:** Single $(4h \times (d+h))$ projection cuts kernel launches $4 \to 1$ (~$3.2\times$ faster).
+> - **Isomorphism:** $\mathbf{C}_t = \mathbf{C}_{t-1} + \mathcal{G}$ (when $\mathbf{f}_t = \mathbf{1}$) mirrors ResNet $\mathbf{x}_{l+1} = \mathbf{x}_l + \mathcal{F}(\mathbf{x}_l)$.
+>
+> ### 3. Production Checklist
+> - [ ] Forget gate bias initialized to $b_f = +1.0$ (or $+2.0$ for long sequences).
+> - [ ] Gates concatenated into a single fused linear layer (`4 * hidden_size`).
+> - [ ] Gradient norm clipping (`max_norm=1.0`) still enabled to guard against exploding gate updates.
+
+---
+
+## Interview questions
+
+> [!interview]
+> How does the LSTM cell state $\mathbf{C}_t$ solve the vanishing gradient problem of Vanilla RNNs?
+
+<details><summary>What a strong answer covers</summary>
+
+- $\mathbf{C}_t = \mathbf{f}_t \odot \mathbf{C}_{t-1} + \mathbf{i}_t \odot \tilde{\mathbf{C}}_t$ replaces repeated dense matrix multiplication $\mathbf{W}_{hh}^T$ with an element-wise additive recurrence.
+- $\frac{\partial \mathbf{C}_t}{\partial \mathbf{C}_k} \approx \prod_{j=k+1}^t \text{diag}(\mathbf{f}_j)$; when $\mathbf{f}_j \approx 1$, gradients traverse hundreds of steps without exponential decay.
+
+</details>
+
+> [!interview]
+> Why must LSTM gates use sigmoid ($\sigma$) while the candidate state $\tilde{\mathbf{C}}_t$ and output squashing use $\tanh$?
+
+<details><summary>What a strong answer covers</summary>
+
+- Gates act as multiplicative routing masks in $(0, 1)$; $\tanh$ would allow negative gate values that flip feature signs.
+- $\tilde{\mathbf{C}}_t$ is added to $\mathbf{C}_t$, so it needs zero-centered $[-1, 1]$ values to both increment and decrement memory; $\tanh(\mathbf{C}_t)$ bounds the emitted $\mathbf{h}_t$ so downstream sigmoids do not saturate.
+
+</details>
+
+> [!interview]
+> Why does an LSTM still sometimes suffer from vanishing gradients despite the Constant Error Carousel?
+
+<details><summary>What a strong answer covers</summary>
+
+- Prolonged low forget gates ($\mathbf{f}_j < 0.7$ over many steps) still decay the product $\prod \mathbf{f}_j$.
+- Deep stacked LSTMs lack an identity highway vertically across layers unless residual connections are added.
+- Large $|\mathbf{C}_t|$ saturates $\tanh'(\mathbf{C}_t) = 1 - \tanh^2(\mathbf{C}_t) \to 0$, blocking gradients from entering $\mathbf{C}_t$.
+
+</details>
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question LSTM Gates & Gradients Quiz](/practice/quiz/nn03-02-lstm-gates-and-gradients/).
+
+<details>
+<summary><strong>1. Why should the forget gate bias $b_f$ be initialized to $+1.0$ instead of $0.0$?</strong></summary>
+
+At $b_f = 0$, $\sigma(0) = 0.5$, so gradients halve at every step ($0.5^T$) before training begins. Setting $b_f = 1.0$ gives $\sigma(1) \approx 0.73$ (or $b_f = 2 \implies 0.88$), keeping the error carousel open at initialization.
+</details>
+
+<details>
+<summary><strong>2. How many parameters does an LSTM layer have compared to a Vanilla RNN of identical input dim $d$ and hidden dim $h$?</strong></summary>
+
+$4\times$ as many: $4h(d + h + 1)$ versus $h(d + h + 1)$, because it computes four gate projections ($\mathbf{f}, \mathbf{i}, \tilde{\mathbf{C}}, \mathbf{o}$).
+</details>
+
+<details>
+<summary><strong>3. What happens if you omit $\tanh(\mathbf{C}_t)$ and compute $\mathbf{h}_t = \mathbf{o}_t \odot \mathbf{C}_t$?</strong></summary>
+
+Because $\mathbf{C}_t$ is an unbounded accumulator, large $\mathbf{C}_t$ values leak into $\mathbf{h}_t$ and saturate downstream gate sigmoids at $0$ or $1$, killing gradients.
+</details>
+
+<details>
+<summary><strong>4. Why do production LSTM implementations fuse all four gate linear layers into one matrix?</strong></summary>
+
+A single batched GEMM of size $(B, 4h)$ executes in 1 CUDA kernel launch instead of 4, reducing memory bus traffic by 75% and improving throughput by up to $3.2\times$.
+</details>
+
+<details>
+<summary><strong>5. How much activation VRAM does an LSTM cache per step compared to a Vanilla RNN?</strong></summary>
+
+Approximately $8\times$ more ($\approx (d + 8h)$ floats vs. $(d + h)$ floats), because it must store all four gate activations, $\mathbf{C}_{t-1}$, $\mathbf{C}_t$, and $\tanh(\mathbf{C}_t)$ for BPTT.
+</details>
+
+<details>
+<summary><strong>6. How is the LSTM cell state mathematically related to ResNet skip connections?</strong></summary>
+
+When $\mathbf{f}_t = \mathbf{1}$, $\mathbf{C}_t = \mathbf{C}_{t-1} + \mathbf{i}_t \odot \tilde{\mathbf{C}}_t$, which is isomorphic to ResNet's $\mathbf{x}_{l+1} = \mathbf{x}_l + \mathcal{F}(\mathbf{x}_l)$ additive gradient highway.
+</details>
+
+---
+
+## Summary
+
+- The LSTM introduces an additive Cell State $\mathbf{C}_t$ regulated by forget, input, and output gates, creating a Constant Error Carousel that preserves gradients across long horizons.
+- Sigmoid gates $(0,1)$ act as non-inverting masks while $\tanh$ $(-1,1)$ provides zero-centered updates and bounded state emission.
+- Initializing $b_f \ge 1.0$ and fusing all four gate projections into a single GEMM are essential for fast convergence and GPU throughput.
+- Despite horizontal gradient stability, LSTMs require $4\times$ parameters, ~$8\times$ activation VRAM, and vertical residual connections when stacked deeply.

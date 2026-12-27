@@ -1,0 +1,213 @@
+{
+  "title": "Vision Augmentation: Albumentations, Mixup, CutMix, and RandAugment",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "neural-networks/02-convolutional-neural-networks-and-vision/06-data-augmentation-mixup-cutmix-and-randaugment/README.md",
+  "description": "Vicinal Risk Minimization (VRM), Mixup, CutMix area-adjusted lambda, RandAugment (N, M), soft-target cross-entropy, and GPU-vectorized batch mixing.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How does Vicinal Risk Minimization (VRM) improve upon Empirical Risk Minimization (ERM)?",
+      "options": [
+        { "id": "a", "text": "VRM replaces Dirac delta point masses with continuous vicinal neighborhoods, smoothing decision boundaries between classes" },
+        { "id": "b", "text": "VRM removes the validation set" },
+        { "id": "c", "text": "VRM uses L1 loss instead of cross-entropy" },
+        { "id": "d", "text": "VRM freezes all backbone weights" }
+      ],
+      "answer": ["a"],
+      "explanation": "ERM only penalizes errors at exact training points, whereas VRM generates virtual samples in their neighborhood to regularize the manifold."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In Mixup, how are the synthetic input x_tilde and target y_tilde constructed from two samples (x_i, y_i) and (x_j, y_j)?",
+      "options": [
+        { "id": "a", "text": "Concatenated side by side" },
+        { "id": "b", "text": "Linearly interpolated: x_tilde = lambda*x_i + (1-lambda)*x_j and y_tilde = lambda*y_i + (1-lambda)*y_j" },
+        { "id": "c", "text": "Averaged with fixed 0.5 and hard argmax label" },
+        { "id": "d", "text": "Multiplied element-wise" }
+      ],
+      "answer": ["b"],
+      "explanation": "Mixup enforces linear behavior in-between training examples by interpolating both pixels and one-hot label vectors with lambda ~ Beta(alpha, alpha)."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What distribution is the Mixup/CutMix mixing coefficient lambda sampled from?",
+      "options": [
+        { "id": "a", "text": "Normal(0, 1)" },
+        { "id": "b", "text": "Beta(alpha, alpha)" },
+        { "id": "c", "text": "Poisson(alpha)" },
+        { "id": "d", "text": "Exponential(1)" }
+      ],
+      "answer": ["b"],
+      "explanation": "Beta(alpha, alpha) is symmetric on [0, 1]; alpha=1 gives Uniform(0, 1), while small alpha concentrates near 0 and 1."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why must CutMix recompute lambda_exact from the clipped bounding-box coordinates (x1, y1, x2, y2)?",
+      "options": [
+        { "id": "a", "text": "Because border clipping reduces the actual pasted patch area, so the raw Beta sample would mislabel the image proportions" },
+        { "id": "b", "text": "Because Beta samples can be negative" },
+        { "id": "c", "text": "To convert floats to integers" },
+        { "id": "d", "text": "To make CutMix deterministic" }
+      ],
+      "answer": ["a"],
+      "explanation": "lambda_exact = 1 - ((x2 - x1)*(y2 - y1)) / (H * W) ensures the soft label matches the exact fraction of pixels from image A vs image B."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "If a 100x100 CutMix box is pasted onto a 200x200 image, what is lambda_exact for the background image?",
+      "options": [
+        { "id": "a", "text": "0.25" },
+        { "id": "b", "text": "0.50" },
+        { "id": "c", "text": "0.75" },
+        { "id": "d", "text": "0.90" }
+      ],
+      "answer": ["c"],
+      "explanation": "Patch area = 10,000 / 40,000 = 0.25, so background fraction lambda_exact = 1 - 0.25 = 0.75."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What advantage does CutMix have over Mixup for object localization and detection?",
+      "options": [
+        { "id": "a", "text": "CutMix avoids unnatural blended ghost pixels and forces the network to localize objects even when discriminative parts are occluded" },
+        { "id": "b", "text": "CutMix requires zero label modification" },
+        { "id": "c", "text": "CutMix increases image resolution" },
+        { "id": "d", "text": "CutMix works without backpropagation" }
+      ],
+      "answer": ["a"],
+      "explanation": "Every local region in a CutMix image remains a sharp, natural image patch."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "Converting CutMix soft targets back to hard integer class IDs via argmax(y_soft) is recommended when using nn.CrossEntropyLoss.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Argmax discards the minority class entirely, injecting severe label-flipping noise; always use soft-target cross-entropy: lambda*CE(z, y_a) + (1-lambda)*CE(z, y_b)."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Where should Mixup and CutMix be executed in a high-throughput PyTorch training pipeline?",
+      "options": [
+        { "id": "a", "text": "Inside Dataset.__getitem__ on CPU workers" },
+        { "id": "b", "text": "As a vectorized tensor operation on GPU right after DataLoader collation" },
+        { "id": "c", "text": "In SQL before downloading images" },
+        { "id": "d", "text": "During validation and test evaluation" }
+      ],
+      "answer": ["b"],
+      "explanation": "Running Mixup/CutMix per-item on CPU causes double decoding and IPC bottlenecks; GPU batch indexing is nearly instantaneous."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What two hyperparameters control RandAugment?",
+      "options": [
+        { "id": "a", "text": "Learning rate and weight decay" },
+        { "id": "b", "text": "N (number of sequential transforms) and M (shared distortion magnitude)" },
+        { "id": "c", "text": "Alpha and Beta" },
+        { "id": "d", "text": "Width and height" }
+      ],
+      "answer": ["b"],
+      "explanation": "RandAugment eliminates AutoAugment's RL search by sampling N ops uniformly at shared magnitude M."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which RandAugment operations should be excluded for medical histopathology or traffic-sign classification?",
+      "options": [
+        { "id": "a", "text": "Small translations" },
+        { "id": "b", "text": "Invert, Solarize, and aggressive Hue/ColorJitter (plus HorizontalFlip for directional signs)" },
+        { "id": "c", "text": "Identity" },
+        { "id": "d", "text": "ImageNet mean/std normalization" }
+      ],
+      "answer": ["b"],
+      "explanation": "Polarity inversions and color shifts destroy diagnostic stain colors or road-sign semantics."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What happens if you combine Mixup (alpha=1.0), CutMix (alpha=1.0), and Label Smoothing (epsilon=0.2) simultaneously?",
+      "options": [
+        { "id": "a", "text": "Calibration becomes perfect" },
+        { "id": "b", "text": "Target entropy becomes too high, causing under-confident, near-uniform logits" },
+        { "id": "c", "text": "Training converges 10x faster" },
+        { "id": "d", "text": "BatchNorm stops updating" }
+      ],
+      "answer": ["b"],
+      "explanation": "Over-smoothing target probabilities pushes the model toward uniform predictions; disable or reduce label smoothing when Mixup/CutMix is active."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Mixup and CutMix should remain active during validation and test evaluation to stabilize accuracy metrics.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Test-time accuracy must be evaluated on unmixed, clean images; strictly gate mixing behind `if model.training:`."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In Albumentations, why must geometric transforms (flips, rotations, crops) be synchronized with bounding boxes and masks?",
+      "options": [
+        { "id": "a", "text": "Otherwise spatial annotations become misaligned with the transformed image pixels" },
+        { "id": "b", "text": "Because Albumentations only supports PNG files" },
+        { "id": "c", "text": "To reduce JPEG file size" },
+        { "id": "d", "text": "Because bounding boxes use 3D coordinates" }
+      ],
+      "answer": ["a"],
+      "explanation": "Any spatial warp applied to an image must be identically applied to its ground-truth boxes, keypoints, or segmentation masks."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How does Mixup affect model calibration (Expected Calibration Error) and adversarial robustness?",
+      "options": [
+        { "id": "a", "text": "It degrades both" },
+        { "id": "b", "text": "It improves both by preventing overconfident logits and smoothing input-space gradients" },
+        { "id": "c", "text": "It only affects training speed" },
+        { "id": "d", "text": "It forces all probabilities to 0 or 1" }
+      ],
+      "answer": ["b"],
+      "explanation": "Linear interpolation between classes penalizes sharp overconfident decision boundaries."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In distributed multi-GPU training, how can you avoid small per-GPU micro-batch correlation in CutMix without exchanging full image tensors across nodes?",
+      "options": [
+        { "id": "a", "text": "Use DistributedSampler with per-epoch shuffling so each local batch already contains diverse random samples" },
+        { "id": "b", "text": "All-gather every image tensor across all GPUs before CutMix" },
+        { "id": "c", "text": "Disable CutMix whenever num_gpus > 1" },
+        { "id": "d", "text": "Mix every image with itself" }
+      ],
+      "answer": ["a"],
+      "explanation": "Global shuffling via DistributedSampler ensures local batches are independent random draws from the dataset without all-gather bandwidth overhead."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the soft-target cross-entropy loss formula for Mixup/CutMix with logits z and targets y_a, y_b?",
+      "options": [
+        { "id": "a", "text": "CE(z, y_a) * CE(z, y_b)" },
+        { "id": "b", "text": "lambda * CE(z, y_a) + (1 - lambda) * CE(z, y_b)" },
+        { "id": "c", "text": "max(CE(z, y_a), CE(z, y_b))" },
+        { "id": "d", "text": "CE(z, y_a) - CE(z, y_b)" }
+      ],
+      "answer": ["b"],
+      "explanation": "By linearity of cross-entropy in the target distribution y_tilde = lambda*y_a + (1-lambda)*y_b, the loss is the convex combination of the two losses."
+    }
+  ]
+}

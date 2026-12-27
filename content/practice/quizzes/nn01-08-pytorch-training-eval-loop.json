@@ -1,0 +1,425 @@
+{
+  "title": "Production PyTorch Training and Evaluation Loops with AMP",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "neural-networks/01-optimization-regularization-and-pytorch/08-writing-a-clean-pytorch-training-and-eval-loop/README.md",
+  "description": "zero_grad(set_to_none=True), FP16 vs BF16, GradScaler ordering, overflow-guarded scheduler steps, gradient accumulation, inference_mode(), and atomic checkpointing.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why is optimizer.zero_grad(set_to_none=True) preferred over optimizer.zero_grad()?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It deallocates .grad tensors so backward() performs direct memory assignment instead of read-modify-write, saving memory and CUDA kernels"
+        },
+        {
+          "id": "b",
+          "text": "It disables weight decay"
+        },
+        {
+          "id": "c",
+          "text": "It automatically clips gradients to 1.0"
+        },
+        {
+          "id": "d",
+          "text": "It converts gradients to int8"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Setting p.grad = None frees gradient memory during the forward pass and avoids launching zero-fill kernels."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why does FP16 mixed-precision training require dynamic loss scaling (GradScaler), whereas BF16 usually does not?",
+      "options": [
+        {
+          "id": "a",
+          "text": "FP16 has only 5 exponent bits and underflows gradients < 5.96e-8 to zero, while BF16 has 8 exponent bits matching FP32's dynamic range"
+        },
+        {
+          "id": "b",
+          "text": "BF16 has higher mantissa precision than FP32"
+        },
+        {
+          "id": "c",
+          "text": "GradScaler crashes on BF16 tensors"
+        },
+        {
+          "id": "d",
+          "text": "FP16 cannot represent negative numbers"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "BF16 trades mantissa bits (7 vs FP16's 10) for 8 exponent bits, preserving FP32's ~10^-38 to 10^38 range without underflowing small gradients."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In an FP16 AMP loop with gradient clipping, what is the exact correct sequence?",
+      "options": [
+        {
+          "id": "a",
+          "text": "scaler.scale(loss).backward() -> clip_grad_norm_ -> scaler.unscale_(opt) -> scaler.step(opt) -> scaler.update()"
+        },
+        {
+          "id": "b",
+          "text": "scaler.scale(loss).backward() -> scaler.unscale_(opt) -> clip_grad_norm_ -> scaler.step(opt) -> scaler.update()"
+        },
+        {
+          "id": "c",
+          "text": "scaler.unscale_(opt) -> scaler.scale(loss).backward() -> scaler.step(opt)"
+        },
+        {
+          "id": "d",
+          "text": "clip_grad_norm_ -> scaler.scale(loss).backward() -> scaler.update()"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "You must unscale gradients before clipping so clip_grad_norm_ sees true gradient magnitudes rather than S * g."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How do you prevent scheduler.step() from advancing when GradScaler skips an optimizer step due to Inf/NaN gradients?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Call scheduler.step() before scaler.step(optimizer)"
+        },
+        {
+          "id": "b",
+          "text": "Check scale_after >= scale_before around scaler.step/update and only step the scheduler if the scale did not drop"
+        },
+        {
+          "id": "c",
+          "text": "Reset the scheduler to epoch 0"
+        },
+        {
+          "id": "d",
+          "text": "GradScaler automatically calls scheduler.step()"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "When Inf/NaN is detected, GradScaler skips optimizer.step() and halves the scale factor, so scale_after < scale_before."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In K-step gradient accumulation, why must each microbatch loss be divided by K before calling backward()?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because backward() sums gradients across calls; dividing by K makes the accumulated gradient equal the true global-batch mean gradient"
+        },
+        {
+          "id": "b",
+          "text": "To keep loss values below 1.0 for CrossEntropyLoss"
+        },
+        {
+          "id": "c",
+          "text": "Because PyTorch divides gradients by K inside optimizer.step()"
+        },
+        {
+          "id": "d",
+          "text": "To disable BatchNorm updates"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Without dividing by K, summing K microbatch gradients produces K times the intended gradient magnitude."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What extra overhead does torch.inference_mode() eliminate compared to torch.no_grad()?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It eliminates tensor version-counter and view-tracking metadata overhead in addition to disabling autograd"
+        },
+        {
+          "id": "b",
+          "text": "It automatically quantizes weights to INT4"
+        },
+        {
+          "id": "c",
+          "text": "It disables Dropout and BatchNorm without model.eval()"
+        },
+        {
+          "id": "d",
+          "text": "It compiles the model with TensorRT"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "inference_mode() is strictly faster than no_grad() for pure evaluation/serving because it skips autograd version/view bookkeeping."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "Calling model.eval() automatically disables autograd gradient graph construction, making torch.inference_mode() or torch.no_grad() unnecessary.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "model.eval() only toggles module behavior (Dropout, BatchNorm); without inference_mode() or no_grad(), PyTorch still builds the full autograd graph in VRAM."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why should production checkpoints be written to a temporary file first and renamed via os.replace()?",
+      "options": [
+        {
+          "id": "a",
+          "text": "os.replace() is atomic, preventing a preemption mid-write from corrupting your only valid checkpoint"
+        },
+        {
+          "id": "b",
+          "text": "torch.save() cannot overwrite existing files"
+        },
+        {
+          "id": "c",
+          "text": "It compresses the checkpoint by 50%"
+        },
+        {
+          "id": "d",
+          "text": "It saves GPU VRAM"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Writing directly to the target path leaves a truncated, unreadable file if the job is killed mid-write; temp + os.replace() is crash-safe."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Besides model.state_dict(), which states must a fault-tolerant training checkpoint save for exact resume?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only the learning rate float"
+        },
+        {
+          "id": "b",
+          "text": "optimizer, scheduler, scaler state_dicts, epoch/global_step, and RNG states"
+        },
+        {
+          "id": "c",
+          "text": "Only the DataLoader batch size"
+        },
+        {
+          "id": "d",
+          "text": "All validation images"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Without optimizer moments, scheduler step, GradScaler scale, and RNG states, resuming causes loss spikes and breaks reproducibility."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In a validation loop, why should total_loss += loss.item() * batch_size be used instead of averaging batch losses?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The final batch may be smaller than batch_size; weighting by actual batch_size computes the exact dataset mean, and .item() prevents VRAM leaks"
+        },
+        {
+          "id": "b",
+          "text": "loss.item() multiplies the loss by 2"
+        },
+        {
+          "id": "c",
+          "text": "PyTorch requires integer multiplication for validation"
+        },
+        {
+          "id": "d",
+          "text": "Averaging batch losses raises a ZeroDivisionError"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Unweighted averaging over batches overweights a small remainder batch; multiplying by x.size(0) and dividing by total samples gives the exact mean."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is the smallest positive normal number in IEEE 754 Float16 (FP16)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1.17e-38"
+        },
+        {
+          "id": "b",
+          "text": "6.10e-5 (2^-14)"
+        },
+        {
+          "id": "c",
+          "text": "1.0e-8"
+        },
+        {
+          "id": "d",
+          "text": "0.5"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "FP16's exponent bias is 15, so the smallest normal exponent is 2^(1-15) = 2^-14 ~ 6.10e-5 (subnormals extend down to ~5.96e-8)."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Where should autocast be enabled in a training iteration?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Around the forward pass and loss computation, NOT around loss.backward()"
+        },
+        {
+          "id": "b",
+          "text": "Only around optimizer.step()"
+        },
+        {
+          "id": "c",
+          "text": "Only inside Dataset.__getitem__"
+        },
+        {
+          "id": "d",
+          "text": "Only around checkpoint saving"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Backward ops automatically run in the same precision as their corresponding forward ops; autocast wraps forward() and loss calculation."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "In gradient accumulation, optimizer.zero_grad(set_to_none=True) should be called after every single microbatch.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Calling zero_grad() after every microbatch erases the accumulated gradients! Call it only once after optimizer.step() every K microbatches."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does torch.amp.autocast do to numerically sensitive reductions like CrossEntropyLoss, Softmax, and LayerNorm?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Forces them to FP16 to save memory"
+        },
+        {
+          "id": "b",
+          "text": "Automatically keeps them in FP32 while running matmuls/convs in FP16/BF16"
+        },
+        {
+          "id": "c",
+          "text": "Skips them during validation"
+        },
+        {
+          "id": "d",
+          "text": "Converts them to int32"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Autocast maintains an op-type policy list: compute-bound GEMMs/Convs use Tensor Core half precision, while reductions/norms stay in FP32."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What happens if you forget to call model.train() after running a validation loop inside an epoch?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Subsequent training epochs run with Dropout disabled and BatchNorm frozen in eval mode"
+        },
+        {
+          "id": "b",
+          "text": "PyTorch raises a RuntimeError on the next backward()"
+        },
+        {
+          "id": "c",
+          "text": "The optimizer stops updating weights"
+        },
+        {
+          "id": "d",
+          "text": "Nothing; DataLoader resets model.train()"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "model.eval() mutates module.training = False persistently until model.train() is explicitly called again."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In a DDP training loop with gradient accumulation over K microbatches, how can you avoid K - 1 unnecessary all_reduce syncs?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Wrap the first K - 1 microbatches in with model.no_sync(): and sync only on the K-th microbatch"
+        },
+        {
+          "id": "b",
+          "text": "Set pin_memory=False"
+        },
+        {
+          "id": "c",
+          "text": "Call dist.barrier() after every microbatch"
+        },
+        {
+          "id": "d",
+          "text": "Disable GradScaler"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "model.no_sync() accumulates local gradients on each GPU without triggering all_reduce until the final microbatch of the accumulation window."
+    }
+  ]
+}

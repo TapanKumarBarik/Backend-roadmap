@@ -1,7 +1,32 @@
 # Module 03: Deep Optimizers: SGD+Momentum, RMSprop, Adam, and AdamW
 
+<!-- hero: hld -->
+**Track 01: Optimization, Regularization & PyTorch · Lesson 4 of 11** · Prerequisites: [Module 02: Normalization Layers](../02-normalization-batchnorm-layernorm-and-rmsnorm/README.md), multivariable calculus (Hessians, Taylor series), and exponential moving averages
+
+> [!sixty]
+> 1. **Anisotropic curvature breaks vanilla SGD.** When Hessian condition number $\kappa = \lambda_{\max} / \lambda_{\min} \gg 1$, SGD oscillates violently across steep ravine walls while crawling along the valley floor.
+> 2. **Momentum cancels transverse oscillation.** Accumulating velocity $v_t = \beta v_{t-1} + g_t$ averages out alternating orthogonal gradients while compounding consistent steps along the valley.
+> 3. **Adam combines momentum with RMSProp + bias correction.** First moment $m_t$ and second moment $v_t$ are initialized at $0$ and divided by $1 - \beta_1^t$ and $1 - \beta_2^t$ to remove cold-start bias toward zero.
+> 4. **Adam's coupled L2 decay is broken; AdamW decouples it.** In `torch.optim.Adam`, L2 regularization is divided by $\sqrt{v_t} + \epsilon$, over-penalizing sparse parameters like embeddings; `AdamW` applies $(1 - \eta \lambda)\theta_t$ uniformly.
+> 5. **FP16/BF16 training requires larger `eps` in AdamW.** Default `eps=1e-8` underflows in FP16 (`subnormal ~ 6e-8`), risking division by zero—set `eps=1e-6` or `1e-5` in mixed precision.
+
 > **Prerequisites:** Multivariable calculus (gradients, Hessian matrices, Taylor approximations, condition numbers), probability and statistics (expectations, exponential moving averages, geometric series), and linear algebra.  
 > **Target Audience:** Systems engineers, ML researchers, and deep learning infrastructure specialists seeking mathematical mastery over first-order and adaptive optimization algorithms in high-dimensional non-convex landscapes.
+
+## Roadmap
+
+Choosing between SGD+Momentum and AdamW—and knowing why `torch.optim.Adam(..., weight_decay=0.1)` silently corrupts Transformer embeddings—separates stable multi-GPU training from mysterious divergence.
+
+After this lecture you will be able to:
+- Quantify ill-conditioned loss ravines using the Hessian condition number $\kappa = \lambda_{\max} / \lambda_{\min}$ and SGD's contraction bound.
+- Compare Heavy-Ball Momentum, Nesterov Accelerated Gradient, AdaGrad, RMSProp, Adam, and AdamW.
+- Derive Adam's bias-correction factors $1 / (1 - \beta^t)$ and explain why AdaGrad's monotonic step-size decay stalls deep networks.
+- Diagnose coupled-L2 vs. decoupled weight decay and FP16 `eps` underflow in production `AdamW` runs.
+
+> [!key]
+> Adaptive optimizers equalize curvature across ill-conditioned parameter coordinates via EMA second moments, while AdamW's decoupled weight decay $(1 - \eta\lambda)\theta$ keeps regularization uniform regardless of gradient sparsity.
+
+<!-- play: nn-init-gradient-lab -->
 
 ---
 
@@ -97,6 +122,9 @@ Polyak modeled optimization as a heavy particle rolling down a potential well wi
 $$v_t = \beta v_{t-1} + g_t$$
 $$\theta_{t+1} = \theta_t - \eta v_t$$
 where $\beta \in [0, 1)$ is the momentum decay factor (typically $0.9$).
+
+> [!model]
+> Think of SGD+Momentum vs. AdamW like **skiing down a narrow, icy canyon**: vanilla SGD bounces from canyon wall to canyon wall; Momentum gives you mass so side-to-side bounces cancel out while forward speed builds; AdamW additionally puts custom shock absorbers on every ski coordinate so steep directions are damped and flat directions get boosted.
 
 Expanding $v_t$ recursively:
 $$v_t = \sum_{k=0}^{t-1} \beta^k g_{t-k}$$
@@ -542,6 +570,9 @@ if __name__ == "__main__":
 
 ## Failure Modes, Edge Cases & Antipatterns
 
+> [!pitfall]
+> **Passing `weight_decay > 0` to `torch.optim.Adam` instead of `torch.optim.AdamW` corrupts sparse parameters.** Because `Adam` adds $\lambda \theta$ into the gradient before dividing by $\sqrt{\hat{v}_t} + \epsilon$, parameters with small or infrequent gradients (embeddings, LayerNorm weights) get shrunk by $\frac{\eta\lambda}{\epsilon}$—orders of magnitude more than intended.
+
 ### 1. The Adam L2 Regularization Disaster in Transformer Fine-Tuning
 A common error when porting training code between frameworks is instantiating PyTorch's `torch.optim.Adam` with `weight_decay > 0`, instead of `torch.optim.AdamW`.
 
@@ -779,6 +810,134 @@ In text classification or recommendation systems with sparse one-hot or TF-IDF f
 3. **Loss Landscape Non-Stationarity:** In deep networks, the loss surface changes as parameters evolve. A parameter may need large steps late in training to escape saddle points or traverse flat plateaus. Because AdaGrad has accumulated all past gradients, its learning rate is permanently frozen at near-zero, rendering late-stage learning impossible. RMSProp resolves this by exponentially decaying historical gradients, effectively restricting memory to a sliding window of $\approx \frac{1}{1 - \alpha}$ steps.
 
 </details>
+
+---
+
+> [!cheatsheet] Deep Optimizers: SGD+Momentum, RMSprop, Adam & AdamW — Master Cheat Sheet
+> ### 1. Update Equations
+> - **SGD+Momentum:** $v_t = \beta v_{t-1} + g_t$, $\theta_{t+1} = \theta_t - \eta v_t$.
+> - **RMSProp:** $v_t = \alpha v_{t-1} + (1 - \alpha) g_t^2$, $\theta_{t+1} = \theta_t - \frac{\eta}{\sqrt{v_t} + \epsilon} g_t$.
+> - **Adam:** $\hat{m}_t = \frac{m_t}{1 - \beta_1^t}$, $\hat{v}_t = \frac{v_t}{1 - \beta_2^t}$, $\theta_{t+1} = \theta_t - \frac{\eta}{\sqrt{\hat{v}_t} + \epsilon} \hat{m}_t$.
+> - **AdamW:** $\theta_{t+1} = (1 - \eta \lambda)\theta_t - \frac{\eta}{\sqrt{\hat{v}_t} + \epsilon} \hat{m}_t$ (decoupled weight decay).
+>
+> ### 2. Production Optimizer Checklist
+> - [ ] Always use `torch.optim.AdamW` (never `Adam` with `weight_decay > 0`) for Transformers and modern backbones
+> - [ ] Exclude 1D parameters (biases, LayerNorm/RMSNorm gains) from weight decay
+> - [ ] Set `eps=1e-6` (or `1e-5`) when training in FP16/BF16 to prevent denominator underflow
+> - [ ] Budget optimizer state memory: AdamW stores FP32 `m` and `v` ($8$ bytes/param on top of FP32 weights)
+
+### Try It Live (Browser Python)
+
+Run this pure-Python optimization benchmark on the ill-conditioned quadratic ravine $f(x, y) = 0.05 x^2 + 50 y^2$ ($\kappa = 1000$) comparing Vanilla SGD, SGD+Momentum, and AdamW:
+
+```python
+import math
+
+def loss_and_grad(x, y):
+    return 0.05 * x * x + 50.0 * y * y, (0.1 * x, 100.0 * y)
+
+def run_sgd(steps=60, lr=0.018):
+    x, y = 10.0, 2.0
+    for _ in range(steps):
+        _, (gx, gy) = loss_and_grad(x, y)
+        x -= lr * gx
+        y -= lr * gy
+    return loss_and_grad(x, y)[0]
+
+def run_momentum(steps=60, lr=0.018, beta=0.9):
+    x, y, vx, vy = 10.0, 2.0, 0.0, 0.0
+    for _ in range(steps):
+        _, (gx, gy) = loss_and_grad(x, y)
+        vx = beta * vx + gx
+        vy = beta * vy + gy
+        x -= lr * vx
+        y -= lr * vy
+    return loss_and_grad(x, y)[0]
+
+def run_adamw(steps=60, lr=0.3, b1=0.9, b2=0.999, eps=1e-8, wd=0.0):
+    x, y = 10.0, 2.0
+    mx = my = vx = vy = 0.0
+    for t in range(1, steps + 1):
+        _, (gx, gy) = loss_and_grad(x, y)
+        mx = b1 * mx + (1 - b1) * gx
+        my = b1 * my + (1 - b1) * gy
+        vx = b2 * vx + (1 - b2) * gx * gx
+        vy = b2 * vy + (1 - b2) * gy * gy
+        mhx, mhy = mx / (1 - b1 ** t), my / (1 - b1 ** t)
+        vhx, vhy = vx / (1 - b2 ** t), vy / (1 - b2 ** t)
+        x = x * (1 - lr * wd) - lr * mhx / (math.sqrt(vhx) + eps)
+        y = y * (1 - lr * wd) - lr * mhy / (math.sqrt(vhy) + eps)
+    return loss_and_grad(x, y)[0]
+
+print(f"Vanilla SGD final loss: {run_sgd():.4f}")
+print(f"Momentum    final loss: {run_momentum():.4f}")
+print(f"AdamW       final loss: {run_adamw():.4f}")
+```
+
+---
+
+## Interview questions
+
+> [!interview]
+> **What is the mathematical difference between `Adam` with L2 regularization and `AdamW`?**  
+> In `Adam`, the L2 penalty gradient $\lambda \theta_t$ is added to $g_t$ before entering the adaptive denominator $\sqrt{\hat{v}_t} + \epsilon$, so parameters with small historical gradients receive huge effective decay ($\eta\lambda / \epsilon$). `AdamW` decouples weight decay from the gradient and applies $\theta_{t+1} = (1 - \eta \lambda)\theta_t - \eta \hat{m}_t / (\sqrt{\hat{v}_t} + \epsilon)$, ensuring uniform shrinkage across all parameters.
+
+> [!interview]
+> **Why does Adam need bias correction ($1 - \beta_1^t$ and $1 - \beta_2^t$) during early steps?**  
+> Both moment buffers $m_0$ and $v_0$ are initialized to $0$. Without dividing by $1 - \beta^t$, at $t = 1$ with $\beta_2 = 0.999$, $v_1 = 0.001 g_1^2$ is $1000\times$ smaller than the true second moment, biasing early estimates toward zero and distorting initial step sizes.
+
+> [!interview]
+> **Why does AdaGrad stall in deep neural networks while RMSProp does not?**  
+> AdaGrad accumulates $G_t = \sum_{k=1}^t g_k^2$ monotonically without decay, so $\sqrt{G_t}$ grows unboundedly and drives the effective learning rate $\eta / \sqrt{G_t} \to 0$ before deep non-convex optimization finishes. RMSProp replaces the cumulative sum with an exponential moving average $v_t = \alpha v_{t-1} + (1 - \alpha) g_t^2$, forgetting stale early gradients.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Deep Optimizers Quiz](/practice/quiz/nn01-03-optimizers-sgd-adamw/).
+
+<details>
+<summary><strong>1. What does the Hessian condition number $\kappa = \lambda_{\max} / \lambda_{\min}$ measure?</strong></summary>
+
+The ratio of steepest to flattest curvature at a minimum; large $\kappa$ indicates an elongated, ill-conditioned ravine where vanilla SGD converges slowly at rate $((\kappa - 1)/(\kappa + 1))^t$.
+</details>
+
+<details>
+<summary><strong>2. How does Nesterov Accelerated Gradient (NAG) differ from Polyak Heavy-Ball Momentum?</strong></summary>
+
+NAG evaluates the gradient at the lookahead position $\theta_t - \eta \beta v_{t-1}$ rather than at $\theta_t$, applying a corrective braking force before overshooting sharp turns.
+</details>
+
+<details>
+<summary><strong>3. Why is `eps=1e-8` risky in FP16 mixed-precision training with AdamW?</strong></summary>
+
+In FP16, subnormal numbers end near $5.96 \times 10^{-8}$; if $v_t$ underflows to $0$, $\sqrt{v_t} + 10^{-8}$ can underflow or produce unstable divisions. Setting `eps=1e-6` prevents this.
+</details>
+
+<details>
+<summary><strong>4. Which parameter groups are typically excluded from weight decay in AdamW?</strong></summary>
+
+1D parameters—specifically bias vectors and LayerNorm/RMSNorm scale/shift parameters ($\gamma, \beta$)—because shrinking them degrades feature calibration without meaningful capacity control.
+</details>
+
+<details>
+<summary><strong>5. How many bytes per parameter do AdamW's `m` and `v` FP32 state buffers consume?</strong></summary>
+
+$8$ bytes per parameter ($4$ bytes for FP32 first moment $m$ + $4$ bytes for FP32 second moment $v$).
+</details>
+
+<details>
+<summary><strong>6. True or False: In `AdamW`, weight decay shrinkage is proportional to the current learning rate $\eta_t$.</strong></summary>
+
+True: the decoupled decay step is $-\eta_t \lambda \theta_t$, so as $\eta_t$ decays via a schedule, weight decay scales down proportionally.
+</details>
+
+## Summary
+
+- **Ill-Conditioned Landscapes:** High Hessian condition numbers ($\kappa \gg 1$) cause vanilla SGD to oscillate across steep directions and stall along flat directions.
+- **Momentum & Adaptive Scaling:** Momentum cancels orthogonal oscillations; RMSProp and Adam normalize per-parameter step sizes using EMA second moments with bias correction.
+- **AdamW Decoupling:** Decoupling weight decay from adaptive gradient scaling prevents sparse parameters (embeddings, norm gains) from being over-penalized.
+- **Mixed-Precision Safety:** Use `eps=1e-6` in FP16/BF16, exclude 1D bias/norm parameters from weight decay, and account for AdamW's $8$ bytes/param FP32 optimizer state.
 
 ---
 

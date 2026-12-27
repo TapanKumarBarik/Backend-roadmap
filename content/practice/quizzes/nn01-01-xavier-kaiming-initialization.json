@@ -1,0 +1,425 @@
+{
+  "title": "Weight Initialization: Symmetry Breaking, Xavier, and Kaiming",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "neural-networks/01-optimization-regularization-and-pytorch/01-weight-initialization-xavier-and-kaiming/README.md",
+  "description": "Symmetry breaking proof, variance propagation, Xavier/Glorot and Kaiming/He derivations, orthogonal initialization, and 1/sqrt(2L) residual scaling.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What happens if all weights in a multi-layer perceptron are initialized to the exact same constant c (e.g., c = 0.0)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Each hidden neuron computes the same activation and receives the same gradient forever, locking the layer at rank 1"
+        },
+        {
+          "id": "b",
+          "text": "Random mini-batch sampling breaks symmetry on step 2"
+        },
+        {
+          "id": "c",
+          "text": "The network converges faster because weights start aligned"
+        },
+        {
+          "id": "d",
+          "text": "Only the bias terms fail to update"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "With identical weights, every neuron in a layer sees the exact same pre-activation, activation, and backpropagated gradient, so all rows of W_l remain identical across all updates."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "For y = sum_{i=1}^{n_in} w_i x_i with independent zero-mean weights w_i and zero-mean inputs x_i, what is Var(y)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Var(w) + Var(x)"
+        },
+        {
+          "id": "b",
+          "text": "n_in * Var(w) * Var(x)"
+        },
+        {
+          "id": "c",
+          "text": "n_in^2 * Var(w) * Var(x)"
+        },
+        {
+          "id": "d",
+          "text": "Var(w) * Var(x) / n_in"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "For independent zero-mean variables, cross-terms vanish and Var(sum w_i x_i) = sum Var(w_i) Var(x_i) = n_in * Var(w) * Var(x)."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which weight variance formula defines Xavier (Glorot) Normal initialization?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Var(W) = 2 / n_in"
+        },
+        {
+          "id": "b",
+          "text": "Var(W) = 2 / (n_in + n_out)"
+        },
+        {
+          "id": "c",
+          "text": "Var(W) = 1 / (3 * n_in)"
+        },
+        {
+          "id": "d",
+          "text": "Var(W) = 1 / sqrt(n_in * n_out)"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Xavier initialization averages the forward constraint (1/n_in) and backward constraint (1/n_out) via harmonic mean: Var(W) = 2 / (n_in + n_out)."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why does Kaiming (He) initialization use Var(W) = 2 / n_in for ReLU networks?",
+      "options": [
+        {
+          "id": "a",
+          "text": "ReLU doubles the gradient norm during backward()"
+        },
+        {
+          "id": "b",
+          "text": "ReLU zeroes out negative pre-activations, halving E[a^2] to (1/2) Var(z), so weight variance must double to preserve signal variance"
+        },
+        {
+          "id": "c",
+          "text": "ReLU requires n_out to be ignored in all matrix multiplications"
+        },
+        {
+          "id": "d",
+          "text": "Kaiming init assumes biases are initialized to 1.0"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "For symmetric zero-mean z, E[ReLU(z)^2] = (1/2) Var(z). Multiplying by n_in * Var(W) = 2 cancels the 1/2 factor and keeps Var(z_l) constant."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is the variance of PyTorch's default nn.Linear uniform initialization U(-1/sqrt(n_in), 1/sqrt(n_in))?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1 / n_in"
+        },
+        {
+          "id": "b",
+          "text": "2 / n_in"
+        },
+        {
+          "id": "c",
+          "text": "1 / (3 * n_in)"
+        },
+        {
+          "id": "d",
+          "text": "1 / (12 * n_in)"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The variance of U(-a, a) is a^2 / 3. With a = 1 / sqrt(n_in), Var(W) = 1 / (3 * n_in), which is 6x smaller than Kaiming's 2 / n_in."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "A 30-layer ReLU MLP uses PyTorch's default nn.Linear initialization (Var = 1/(3*n_in)). By what factor does activation variance shrink per layer?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1/2"
+        },
+        {
+          "id": "b",
+          "text": "1/3"
+        },
+        {
+          "id": "c",
+          "text": "1/6"
+        },
+        {
+          "id": "d",
+          "text": "1"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Each ReLU layer multiplies variance by (1/2) * n_in * Var(W) = (1/2) * (1/3) = 1/6, decaying to (1/6)^30 ~ 4.5e-24 after 30 layers."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "For Leaky ReLU with negative slope alpha, what is the Kaiming Normal weight variance in fan_in mode?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2 / ((1 + alpha^2) * n_in)"
+        },
+        {
+          "id": "b",
+          "text": "2 * (1 + alpha^2) / n_in"
+        },
+        {
+          "id": "c",
+          "text": "1 / ((1 - alpha) * n_in)"
+        },
+        {
+          "id": "d",
+          "text": "2 / (alpha * n_in)"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "E[LeakyReLU(z)^2] = (1/2)(1 + alpha^2) Var(z), so setting n_in * Var(W) * (1 + alpha^2) / 2 = 1 gives Var(W) = 2 / ((1 + alpha^2) * n_in)."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the bound 'a' of Xavier Uniform U(-a, a)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "sqrt(2 / (n_in + n_out))"
+        },
+        {
+          "id": "b",
+          "text": "sqrt(6 / (n_in + n_out))"
+        },
+        {
+          "id": "c",
+          "text": "sqrt(3 / n_in)"
+        },
+        {
+          "id": "d",
+          "text": "6 / (n_in + n_out)"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Setting U(-a, a) variance a^2 / 3 equal to 2 / (n_in + n_out) gives a^2 = 6 / (n_in + n_out), so a = sqrt(6 / (n_in + n_out))."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "Initializing all biases to 0.0 breaks neuron symmetry even if weights are also initialized to 0.0.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Zero biases plus zero weights still give identical zero pre-activations and identical gradients for every neuron; continuous random weights are required to break symmetry."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In an L-block Transformer where each block has 2 residual sub-layers (attention and MLP), how should residual output projections be scaled?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Multiplied by sqrt(2L)"
+        },
+        {
+          "id": "b",
+          "text": "Scaled by 1 / sqrt(2L)"
+        },
+        {
+          "id": "c",
+          "text": "Initialized to identity matrices"
+        },
+        {
+          "id": "d",
+          "text": "Zeroed out except for the last layer"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Scaling residual output projection standard deviations by 1 / sqrt(2L) keeps the total accumulated variance across 2L residual additions bounded at O(1)."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why is the LSTM forget gate bias commonly initialized to 1.0 instead of 0.0?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To make sigmoid(b_f) close to 1 so long-term cell memory does not decay by 0.5^T at step 0"
+        },
+        {
+          "id": "b",
+          "text": "Because PyTorch raises an error if forget gate bias is 0"
+        },
+        {
+          "id": "c",
+          "text": "To force ReLU activations to stay positive"
+        },
+        {
+          "id": "d",
+          "text": "To double the hidden state dimension"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "With b_f = 0, sigmoid(0) = 0.5 forgets half the cell state each step; setting b_f = 1.0 keeps the forget gate mostly open at initialization."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What mathematical property makes Orthogonal initialization (W^T W = I) effective for deep linear or recurrent layers?",
+      "options": [
+        {
+          "id": "a",
+          "text": "All its entries are strictly positive"
+        },
+        {
+          "id": "b",
+          "text": "All its singular values equal 1.0, preserving Euclidean vector norms exactly"
+        },
+        {
+          "id": "c",
+          "text": "It is sparse with 90% zeros"
+        },
+        {
+          "id": "d",
+          "text": "It sets all eigenvalues to 0"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Orthogonal matrices have unit singular values, ensuring ||Wx||_2 = ||x||_2 and avoiding spectral explosion or collapse."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "For a Conv2d layer with kernel size k x k and C_in input channels, what is fan_in?",
+      "options": [
+        {
+          "id": "a",
+          "text": "C_in"
+        },
+        {
+          "id": "b",
+          "text": "k * k * C_in"
+        },
+        {
+          "id": "c",
+          "text": "C_out * k"
+        },
+        {
+          "id": "d",
+          "text": "H * W"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Each output neuron in a 2D convolution sums over k * k * C_in receptive field weights, so fan_in = C_in * k_h * k_w."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "In Kaiming initialization, fan_in mode preserves forward activation variance while fan_out mode preserves backward gradient variance.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "fan_in sets Var(W) = 2/n_in for forward activations; fan_out sets Var(W) = 2/n_out for backward gradients."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why should biases in a standard ReLU MLP generally be initialized to 0.0 rather than a small positive constant like 0.1?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Positive biases shift E[z] > 0, breaking Kaiming's zero-mean assumption and drifting activations positive"
+        },
+        {
+          "id": "b",
+          "text": "Non-zero biases cause immediate division by zero in CrossEntropyLoss"
+        },
+        {
+          "id": "c",
+          "text": "PyTorch autograd does not differentiate biases unless they start at 0"
+        },
+        {
+          "id": "d",
+          "text": "Biases are not updated by AdamW"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Kaiming variance preservation assumes zero-mean pre-activations E[z] = 0; setting b = 0.0 preserves that symmetry at initialization."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "If weights in a 50-layer network are initialized from N(0, 1) without fan_in scaling (width 128), what happens on the first forward pass?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Activations vanish to 0"
+        },
+        {
+          "id": "b",
+          "text": "Variance grows by 128x (or 64x with ReLU) per layer, overflowing to Inf and NaN"
+        },
+        {
+          "id": "c",
+          "text": "The network trains cleanly without any scaling"
+        },
+        {
+          "id": "d",
+          "text": "Only the final layer has non-zero gradients"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "With Var(W) = 1 and n_in = 128, each layer amplifies variance by ~64x-128x, rapidly overflowing IEEE 754 floating-point range."
+    }
+  ]
+}

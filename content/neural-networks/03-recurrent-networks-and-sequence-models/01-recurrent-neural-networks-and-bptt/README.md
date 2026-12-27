@@ -1,10 +1,35 @@
 # Recurrent Neural Networks and Backpropagation Through Time (BPTT)
 
+<!-- hero: hld -->
+**Track 03: Recurrent Networks & Sequence Models · Lesson 2 of 9** · Prerequisites: [Module 00: Sequence Modeling Patterns](../00-sequence-modeling-many-to-one-and-seq2seq/README.md), [Track 00: Computation Graphs and Backpropagation](../../00-perceptrons-mlps-and-backpropagation/05-computation-graphs-and-chain-rule-by-hand/README.md), [Track 01: Vanishing & Exploding Gradients](../../01-optimization-regularization-and-pytorch/00-vanishing-exploding-gradients-and-gradient-clipping/README.md)
+
+> [!sixty]
+> 1. **An RNN unrolls a single cell into a $T$-layer weight-tied network.** Sharing $\mathbf{W}_{hh}, \mathbf{W}_{xh}$ across time lets the model process arbitrary lengths with fixed parameter count.
+> 2. **BPTT accumulates gradients through compounding transition Jacobians.** The gradient $\frac{\partial \mathbf{h}_t}{\partial \mathbf{h}_k} = \prod_{j=k+1}^t \mathbf{W}_{hh}^T \text{diag}(1 - \mathbf{h}_j^2)$ multiplies $t-k$ matrices together.
+> 3. **Vanishing and exploding gradients stem from spectral scaling.** Because $|\tanh'(z)| \le 1$, eigenvalues $< 1$ decay exponentially toward zero while eigenvalues $> 1$ explode exponentially unless stabilized.
+> 4. **Norm clipping preserves direction; value clipping distorts it.** Rescaling $\mathbf{g} \leftarrow \frac{\theta_{\text{clip}}}{\|\mathbf{g}\|_2} \mathbf{g}$ keeps the steepest-descent angle intact while capping step size.
+> 5. **Truncated BPTT bounds VRAM—if you call `.detach()`.** Carrying `hidden` across chunks without `.detach()` leaks the autograd graph indefinitely until CUDA OOM.
+
 > **Prerequisites:** [Module 00: Sequence Modeling Patterns](../00-sequence-modeling-many-to-one-and-seq2seq/README.md), [Track 00: Computation Graphs and Backpropagation](../../00-perceptrons-mlps-and-backpropagation/05-computation-graphs-and-chain-rule-by-hand/README.md), [Track 01: Vanishing & Exploding Gradients](../../01-optimization-regularization-and-pytorch/00-vanishing-exploding-gradients-and-gradient-clipping/README.md).  
 > **Estimated Reading Time:** 50-60 minutes  
 > **Target Audience:** Systems engineers, quantitative ML researchers, and deep learning practitioners requiring rigorous mathematical mastery of recurrent dynamics, Jacobian spectral decay, analytical BPTT, and gradient stabilization.
 
 This module is part of [Track 03: Recurrent Networks & Sequence Models](../README.md).
+
+## Roadmap
+
+Unrolling a recurrent cell over 100 steps turns a compact 3-matrix model into a 100-layer deep computation graph where gradients routinely vanish to $10^{-15}$ or explode to `NaN`.
+
+After this lecture you will be able to:
+- Write the forward state-transition equations $\mathbf{h}_t = \tanh(\mathbf{W}_{hh}\mathbf{h}_{t-1} + \mathbf{W}_{xh}\mathbf{x}_t + \mathbf{b}_h)$ and unroll them into a temporal DAG.
+- Derive the analytical BPTT adjoint recursion and explain the role of the Jacobian product $\prod_{j=k+1}^t \frac{\partial \mathbf{h}_j}{\partial \mathbf{h}_{j-1}}$.
+- Diagnose why $\tanh$ saturation and $\|\mathbf{W}_{hh}\|_2 \neq 1$ cause vanishing/exploding gradients, including transient explosion in non-normal matrices.
+- Implement L2 gradient norm clipping and Truncated BPTT with `.detach()` to stabilize training and bound memory.
+
+> [!key]
+> BPTT turns temporal depth into a multiplicative chain of transition Jacobians; without norm clipping, orthogonal initialization, or gated memory highways, vanilla RNN gradients either vanish or explode within 10–20 steps.
+
+<!-- play: nn-rnn-gate-lab -->
 
 ---
 
@@ -290,9 +315,56 @@ Three catastrophic bugs combined to cause the crash:
       raise CircuitBreakerTrip("Model output corrupted by NaNs/Infs. Halting broker.")
   ```
 
+> [!model]
+> Think of **BPTT** like passing a whispered message down a line of $T$ people where every person multiplies the volume by $w$: if $w = 0.6$, after 15 people the message is $0.6^{15} \approx 0.00047$ (inaudible); if $w = 2.0$, it becomes $2^{15} = 32,768$ (deafening).
+
+> [!pitfall]
+> **Forgetting `hidden.detach()` in Truncated BPTT or clipping gradients by element-wise value.** Omitting `.detach()` links every chunk's autograd graph back to step 0 until GPU VRAM hits CUDA OOM, while value clipping (`clamp(-1, 1)`) rotates the gradient vector away from true steepest descent.
+
 ---
 
 ## 6. Complete Vanilla RNN & Analytical BPTT from Scratch in NumPy
+
+### Try It Live (Browser Python)
+
+Run this pure-Python snippet (standard library only) to observe vanishing ($w_{hh}=0.6$) vs. exploding ($w_{hh}=2.0$) BPTT gradient norms across 10 steps, followed by L2 norm clipping:
+
+```python
+import math
+
+def bptt_grad_norms(w_hh, T=10):
+    h = 0.0
+    hs = []
+    for t in range(T):
+        x = 1e-5 if t == 0 else 0.0
+        h = math.tanh(w_hh * h + x)
+        hs.append(h)
+    dh = 1.0
+    norms = []
+    for t in reversed(range(T)):
+        dtanh = 1.0 - hs[t] ** 2
+        norms.append(abs(dh))
+        dh = dh * dtanh * w_hh
+    return list(reversed(norms))
+
+for w in (0.6, 2.0):
+    norms = bptt_grad_norms(w, T=10)
+    print(f"w_hh={w}: grad@t=0={norms[0]:.4e}, grad@t=9={norms[-1]:.4e}")
+
+g = [100.0, 1.0]
+max_norm = 1.0
+norm = math.sqrt(sum(x * x for x in g))
+scale = min(1.0, max_norm / (norm + 1e-12))
+g_clipped = [round(x * scale, 5) for x in g]
+print(f"Original norm={norm:.3f}, clipped={g_clipped}")
+```
+
+**Expected output:**
+```text
+w_hh=0.6: grad@t=0=1.0078e-02, grad@t=9=1.0000e+00
+w_hh=2.0: grad@t=0=5.1198e+02, grad@t=9=1.0000e+00
+Original norm=100.005, clipped=[0.99995, 0.01]
+```
 
 Below is a complete, self-contained Python implementation of a Vanilla RNN with **analytical BPTT backward pass written from first mathematical principles** (zero autograd!), complete with numerical finite-difference gradient checking (`gradcheck`) and gradient norm clipping.
 
@@ -689,3 +761,109 @@ Let $T$ be sequence length, $B$ batch size, and $H$ hidden size.
 1. **Spectral Radius Stabilization:** Modify the NumPy implementation to evaluate eigenvalues of $\mathbf{W}_{hh}$ at each epoch. Implement a projection step that rescales $\mathbf{W}_{hh} \leftarrow \frac{\mathbf{W}_{hh}}{\rho(\mathbf{W}_{hh})}$ if $\rho(\mathbf{W}_{hh}) > 1.05$.
 2. **Empirical Gradient Decay Measurement:** Run the NumPy RNN on sequences of length $T=50$. Log the gradient norm $\left\| \frac{\partial \mathcal{L}_T}{\partial \mathbf{h}_t} \right\|$ as a function of the backward temporal distance $\tau = T - t$. Plot the curve on a semi-log scale and verify that it decays exponentially with slope $\ln(\gamma \rho(\mathbf{W}_{hh}))$.
 3. **BPTT with Weight Decay:** Augment the analytical backward pass to include $L_2$ regularization $\frac{1}{2}\lambda \|\mathbf{W}_{hh}\|_F^2$ and verify that the gradient check still passes with relative error $< 10^{-6}$.
+
+---
+
+## Master Cheat Sheet
+
+> [!cheatsheet] Vanilla RNNs & BPTT — Master Cheat Sheet
+> ### 1. Core Recurrence & BPTT
+> - Forward: $\mathbf{a}_t = \mathbf{W}_{hh}\mathbf{h}_{t-1} + \mathbf{W}_{xh}\mathbf{x}_t + \mathbf{b}_h$, $\mathbf{h}_t = \tanh(\mathbf{a}_t)$.
+> - Backward: $\boldsymbol{\delta}_t = \left(\frac{\partial \mathcal{L}}{\partial \mathbf{h}_t} + \mathbf{W}_{hh}^T \boldsymbol{\delta}_{t+1}\right) \odot (1 - \mathbf{h}_t^2)$.
+> - Weight gradient sums over all steps: $\frac{\partial \mathcal{L}}{\partial \mathbf{W}_{hh}} = \sum_{t=1}^T \boldsymbol{\delta}_t \mathbf{h}_{t-1}^T$.
+>
+> ### 2. Stability & Memory
+> - **Vanishing:** $\|\mathbf{W}_{hh}\|_2 \cdot \max|1 - \mathbf{h}_t^2| < 1 \implies$ exponential decay.
+> - **Exploding:** $\|\mathbf{W}_{hh}\|_2 > 1$ (or non-normal transient growth) $\implies$ `NaN` divergence.
+> - **Norm Clipping:** $\mathbf{g} \leftarrow \frac{\theta}{\max(\theta, \|\mathbf{g}\|_2)} \mathbf{g}$ (preserves direction).
+> - **Memory:** Naive BPTT is $\mathcal{O}(T \cdot B \cdot H)$; Gradient Checkpointing is $\mathcal{O}(\sqrt{T} \cdot B \cdot H)$; Truncated BPTT ($k$ steps) is $\mathcal{O}(k \cdot B \cdot H)$.
+>
+> ### 3. Production Checklist
+> - [ ] `torch.nn.utils.clip_grad_norm_(params, max_norm=1.0)` applied before `optimizer.step()`.
+> - [ ] `hidden = hidden.detach()` called at every Truncated BPTT chunk boundary.
+> - [ ] $\mathbf{W}_{hh}$ initialized orthogonally (`nn.init.orthogonal_`).
+
+---
+
+## Interview questions
+
+> [!interview]
+> Why do Vanilla RNNs struggle to learn dependencies spanning more than 15–20 time steps?
+
+<details><summary>What a strong answer covers</summary>
+
+- BPTT multiplies $t - k$ transition Jacobians $\mathbf{W}_{hh}^T \text{diag}(1 - \mathbf{h}_j^2)$.
+- Because $1 - \mathbf{h}_j^2 \le 1$ (and much smaller when saturated) and $\|\mathbf{W}_{hh}\|_2$ is rarely exact unity, the product decays exponentially to zero (vanishing) or blows up (exploding), drowning out long-range credit assignment.
+
+</details>
+
+> [!interview]
+> Why should you clip gradients by global L2 norm rather than clipping each coordinate by value?
+
+<details><summary>What a strong answer covers</summary>
+
+- Value clipping clamps each coordinate independently, rotating the gradient vector away from true steepest descent (e.g., $[100, 1] \to [1, 1]$ deflects the direction by $>44^\circ$).
+- Global L2 norm clipping scales the entire vector uniformly by $\theta / \|\mathbf{g}\|_2$, preserving the exact descent direction.
+
+</details>
+
+> [!interview]
+> What happens in PyTorch if you implement Truncated BPTT without calling `hidden.detach()` between chunks?
+
+<details><summary>What a strong answer covers</summary>
+
+- Each chunk's `hidden` retains its `grad_fn` pointer into the previous chunk's computation graph.
+- Intermediate activations cannot be freed, so the graph grows unboundedly across chunks until `CUDA OutOfMemoryError`.
+
+</details>
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question RNNs & BPTT Quiz](/practice/quiz/nn03-01-rnns-and-bptt/).
+
+<details>
+<summary><strong>1. Why does a Vanilla RNN share $\mathbf{W}_{hh}$ and $\mathbf{W}_{xh}$ across all time steps?</strong></summary>
+
+Weight tying keeps parameter count independent of sequence length $T$ and gives temporal translation invariance so patterns learned at step $t_1$ generalize to $t_2$.
+</details>
+
+<details>
+<summary><strong>2. Can a Vanilla RNN still explode transiently even when its spectral radius $\rho(\mathbf{W}_{hh}) < 1$?</strong></summary>
+
+Yes, if $\mathbf{W}_{hh}$ is non-normal (non-orthogonal eigenvectors), finite powers $\mathbf{W}_{hh}^k$ can amplify signals by orders of magnitude before asymptotic decay sets in.
+</details>
+
+<details>
+<summary><strong>3. What is the maximum value of $\tanh'(z) = 1 - \tanh^2(z)$, and when does it occur?</strong></summary>
+
+$1.0$, occurring only at $z = 0$. Everywhere else it is strictly $< 1$, shrinking toward $0$ as $|z|$ grows.
+</details>
+
+<details>
+<summary><strong>4. What new failure mode does replacing $\tanh$ with naive ReLU introduce in a Vanilla RNN?</strong></summary>
+
+ReLU is unbounded above, so if $\rho(\mathbf{W}_{hh}) > 1$, forward activations $\mathbf{h}_t$ grow exponentially as $\mathcal{O}(\rho^t)$ and overflow to `NaN` during the forward pass.
+</details>
+
+<details>
+<summary><strong>5. How does gradient checkpointing reduce BPTT activation memory?</strong></summary>
+
+It caches only $\sqrt{T}$ checkpoint states during the forward pass and recomputes intermediate states per chunk during backward, cutting VRAM from $\mathcal{O}(TBH)$ to $\mathcal{O}(\sqrt{T}BH)$ at ~33% extra FLOPs.
+</details>
+
+<details>
+<summary><strong>6. What is the purpose of `hidden.detach()` at a Truncated BPTT boundary?</strong></summary>
+
+It severs the backward `grad_fn` link to previous chunks while keeping the numeric hidden state value for the forward pass, bounding BPTT depth and VRAM to $k$ steps.
+</details>
+
+---
+
+## Summary
+
+- A Vanilla RNN unrolls into a $T$-layer weight-tied network whose BPTT gradients are governed by products of transition Jacobians.
+- Spectral decay ($<1$) causes vanishing gradients that erase long-term memory, while spectral growth ($>1$) or non-normal transient amplification causes exploding gradients.
+- L2 gradient norm clipping caps step size without distorting the descent direction, and orthogonal initialization keeps $\|\mathbf{W}_{hh}\|_2 = 1$ at start.
+- Truncated BPTT with `.detach()` (or gradient checkpointing) bounds activation memory for long sequences.

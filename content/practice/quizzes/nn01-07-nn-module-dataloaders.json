@@ -1,0 +1,425 @@
+{
+  "title": "PyTorch nn.Module, Datasets, DataLoaders, and Multiprocessing",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "neural-networks/01-optimization-regularization-and-pytorch/07-nn-module-datasets-dataloaders-and-transforms/README.md",
+  "description": "nn.Module state registries, persistent vs non-persistent buffers, memmap/IterableDataset, pin_memory + non_blocking DMA, fork COW thrashing, and /dev/shm.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which internal registries of nn.Module are included in model.state_dict() by default?",
+      "options": [
+        {
+          "id": "a",
+          "text": "All Python attributes assigned to self"
+        },
+        {
+          "id": "b",
+          "text": "_parameters, _modules (recursively), and persistent _buffers"
+        },
+        {
+          "id": "c",
+          "text": "Only nn.Parameter objects; buffers are never saved"
+        },
+        {
+          "id": "d",
+          "text": "Only forward hooks"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "state_dict() serializes parameters, persistent buffers, and recursively all child modules' state_dicts."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the purpose of register_buffer('mask', tensor, persistent=False)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It optimizes the tensor with AdamW"
+        },
+        {
+          "id": "b",
+          "text": "The tensor moves with model.to(device) but is omitted from state_dict() checkpoints"
+        },
+        {
+          "id": "c",
+          "text": "It stores the tensor on disk instead of RAM"
+        },
+        {
+          "id": "d",
+          "text": "It deletes the tensor after one forward pass"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Non-persistent buffers track device/dtype transitions via .to() without bloating checkpoints with recomputable masks or tables."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What happens if you assign a raw tensor as self.scale = torch.tensor(1.0) inside nn.Module.__init__ without nn.Parameter or register_buffer?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is automatically moved to CUDA when model.cuda() is called"
+        },
+        {
+          "id": "b",
+          "text": "It stays on CPU when model.to('cuda') is called and is omitted from state_dict()"
+        },
+        {
+          "id": "c",
+          "text": "PyTorch raises a TypeError"
+        },
+        {
+          "id": "d",
+          "text": "It is treated as an nn.Parameter"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Plain tensor attributes are not registered in _parameters or _buffers, causing device mismatch errors when model inputs are on GPU."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why must Dataset.__getitem__ NEVER call .cuda() or initialize CUDA?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Forked DataLoader worker processes cannot share a CUDA context, causing crashes or deadlocks"
+        },
+        {
+          "id": "b",
+          "text": "CUDA tensors cannot be stored in Python tuples"
+        },
+        {
+          "id": "c",
+          "text": "Dataset.__getitem__ only supports strings"
+        },
+        {
+          "id": "d",
+          "text": "PyTorch automatically runs __getitem__ on GPU anyway"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Return CPU tensors from __getitem__ and transfer batches to GPU asynchronously in the main training process."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why does storing a 500 MB nested Python dictionary on a Dataset cause multi-GB RAM explosion when num_workers > 0 on Linux?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Reading Python objects increments reference counts (ob_refcnt), dirtying OS memory pages and triggering Copy-On-Write duplication per worker"
+        },
+        {
+          "id": "b",
+          "text": "Python pickles the dictionary 10 times per batch"
+        },
+        {
+          "id": "c",
+          "text": "Linux disables virtual memory for DataLoader workers"
+        },
+        {
+          "id": "d",
+          "text": "PyTorch copies the dictionary to GPU VRAM on every worker"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Python ref-counting mutates object headers on read, breaking OS Copy-On-Write sharing across forked workers; use np.memmap or Arrow instead."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How do pin_memory=True and .to(device, non_blocking=True) accelerate training?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They compress tensors by 4x on CPU"
+        },
+        {
+          "id": "b",
+          "text": "Pinned (page-locked) host RAM enables direct GPU DMA transfers overlapped asynchronously with GPU compute"
+        },
+        {
+          "id": "c",
+          "text": "They skip backpropagation for frozen layers"
+        },
+        {
+          "id": "d",
+          "text": "They run DataLoader workers directly on GPU SMs"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Page-locked memory avoids an intermediate OS pageable-to-pinned copy and allows CUDA streams to overlap host-to-device DMA with kernel execution."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What causes 'DataLoader worker is killed by signal: Bus error' in Docker containers?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Docker's default 64 MB /dev/shm (POSIX shared memory) is exhausted by worker IPC tensors"
+        },
+        {
+          "id": "b",
+          "text": "The GPU has too much VRAM"
+        },
+        {
+          "id": "c",
+          "text": "batch_size is a power of 2"
+        },
+        {
+          "id": "d",
+          "text": "persistent_workers is set to True"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "PyTorch passes batch tensors from workers to the main process via /dev/shm; increase --shm-size in Docker/Kubernetes."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What does persistent_workers=True do in torch.utils.data.DataLoader?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Saves worker states to disk"
+        },
+        {
+          "id": "b",
+          "text": "Keeps worker processes alive across epochs instead of tearing down and respawning them each epoch"
+        },
+        {
+          "id": "c",
+          "text": "Forces num_workers to equal the number of GPUs"
+        },
+        {
+          "id": "d",
+          "text": "Disables shuffling"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Respawning workers every epoch wastes seconds re-importing libraries and re-opening datasets; persistent_workers=True eliminates that overhead."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "In an IterableDataset with num_workers > 0, every worker yields the exact same data stream unless you manually shard using torch.utils.data.get_worker_info().",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Unlike map-style Datasets (where a Sampler partitions indices), IterableDataset workers each run __iter__() independently unless sharded via get_worker_info()."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is the advantage of a custom dynamic-padding collate_fn for variable-length sequences?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It pads each batch only to the longest sequence in that batch rather than a huge global max_length, saving compute"
+        },
+        {
+          "id": "b",
+          "text": "It removes the need for attention masks"
+        },
+        {
+          "id": "c",
+          "text": "It sorts all classes alphabetically"
+        },
+        {
+          "id": "d",
+          "text": "It converts tokens to float16"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Padding to batch-local max length avoids wasted FLOPs on padding tokens when most sequences are shorter than the global maximum."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What happens if a forward_hook registered on an nn.Module returns a new tensor?",
+      "options": [
+        {
+          "id": "a",
+          "text": "PyTorch ignores the return value"
+        },
+        {
+          "id": "b",
+          "text": "The returned tensor replaces the module's output in the downstream computation graph"
+        },
+        {
+          "id": "c",
+          "text": "PyTorch raises a RuntimeError"
+        },
+        {
+          "id": "d",
+          "text": "The module's weights are overwritten"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "If a forward hook returns None, the original output is kept; if it returns a tensor, downstream layers receive that modified tensor."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why should you always call handle.remove() on registered nn.Module hooks when telemetry/profiling is finished?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Hooks hold closures/references that can leak memory or slow down every future forward/backward pass"
+        },
+        {
+          "id": "b",
+          "text": "state_dict() fails to save if hooks are attached"
+        },
+        {
+          "id": "c",
+          "text": "Hooks disable AdamW"
+        },
+        {
+          "id": "d",
+          "text": "PyTorch only allows 1 hook per process"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Unremoved hooks stay in _forward_hooks / _backward_hooks indefinitely, adding callback overhead and potentially retaining tensor references."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "When using np.memmap for a 500 GB dataset, how does the OS handle memory?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It loads all 500 GB into RAM at __init__"
+        },
+        {
+          "id": "b",
+          "text": "It maps file offsets into virtual address space and pages in only the requested 4 KB slices on demand"
+        },
+        {
+          "id": "c",
+          "text": "It stores the dataset inside GPU VRAM"
+        },
+        {
+          "id": "d",
+          "text": "It compresses the file with gzip on every read"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Memory mapping lets processes read arbitrary slices of multi-hundred-GB files with near-zero startup RAM and OS page-cache sharing."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "In a DataLoader, prefetch_factor=2 with num_workers=4 means up to 8 batches can be pre-fetched in the background.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "prefetch_factor specifies the number of batches loaded in advance by each worker (4 workers * 2 batches = 8 batches)."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What happens if you modify grad_output or grad_input in-place inside a register_full_backward_hook?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It can corrupt downstream gradient accumulators or trigger autograd version-counter errors"
+        },
+        {
+          "id": "b",
+          "text": "It halves VRAM usage safely"
+        },
+        {
+          "id": "c",
+          "text": "It is required by PyTorch"
+        },
+        {
+          "id": "d",
+          "text": "It automatically clips gradients"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Backward hooks should never mutate grad tuples in-place; if modifying gradients, return a new tuple matching grad_input's structure."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why do distributed DataLoader pipelines often set drop_last=True during training?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To avoid a tiny final remainder batch that can destabilize BatchNorm or cause uneven tensor shapes across DDP ranks"
+        },
+        {
+          "id": "b",
+          "text": "Because PyTorch cannot process odd batch sizes"
+        },
+        {
+          "id": "c",
+          "text": "To skip the validation set"
+        },
+        {
+          "id": "d",
+          "text": "To double the learning rate"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A 1-sample remainder batch breaks BatchNorm variance and can cause shape/sync issues in compiled or distributed graphs."
+    }
+  ]
+}

@@ -1,10 +1,35 @@
 # Gated Recurrent Units (GRU), Bidirectional Encoders, and Deep Stacked Recurrent Networks
 
+<!-- hero: hld -->
+**Track 03: Recurrent Networks & Sequence Models · Lesson 4 of 9** · Prerequisites: [Module 01: Recurrent Neural Networks & BPTT](../01-recurrent-neural-networks-and-bptt/README.md), [Module 02: LSTM Gates & Gradient Resolution](../02-lstm-gates-cell-state-and-vanishing-gradients/README.md), [Track 01: Optimization & Regularization](../../01-optimization-regularization-and-pytorch/README.md)
+
+> [!sixty]
+> 1. **The GRU merges LSTM's cell and hidden states into one vector $\mathbf{h}_t$.** A single convex update gate $\mathbf{z}_t$ interpolates between old and candidate state: $\mathbf{h}_t = (1 - \mathbf{z}_t)\odot \mathbf{h}_{t-1} + \mathbf{z}_t \odot \tilde{\mathbf{h}}_t$.
+> 2. **GRUs cut parameter count and gate GEMMs by $25\%$ ($3\times$ vs $4\times$ RNN).** With only update ($\mathbf{z}_t$), reset ($\mathbf{r}_t$), and candidate ($\tilde{\mathbf{h}}_t$) projections, GRUs train faster and fit tighter edge memory budgets.
+> 3. **Bidirectional RNNs double context by running forward and backward streams.** Concatenating $[\overrightarrow{\mathbf{h}}_t ; \overleftarrow{\mathbf{h}}_t] \in \mathbb{R}^{2H}$ gives offline tasks full past+future context, but is unusable for live streaming without lookahead chunking.
+> 4. **Deep stacked RNNs need vertical residual connections.** Horizontal gating protects time $t$, not layer depth $l$; skip connections $\mathbf{h}_t^{(l)} = \mathbf{h}_t^{(l)} + \mathbf{h}_t^{(l-1)}$ prevent vertical vanishing gradients.
+> 5. **Standard per-step dropout destroys recurrent memory.** Variational (Gal & Ghahramani) dropout locks the exact same binary mask across all $T$ time steps in a sequence.
+
 > **Prerequisites:** [Module 01: Recurrent Neural Networks & BPTT](../01-recurrent-neural-networks-and-bptt/README.md), [Module 02: LSTM Gates & Gradient Resolution](../02-lstm-gates-cell-state-and-vanishing-gradients/README.md), [Track 01: Optimization & Regularization](../../01-optimization-regularization-and-pytorch/README.md).  
 > **Estimated Reading Time:** 50-60 minutes  
 > **Target Audience:** Systems engineers, NLP researchers, and low-latency infrastructure architects designing high-throughput sequence encoders, streaming speech/NLP pipelines, and edge-device deep recurrent networks.
 
 This module is part of [Track 03: Recurrent Networks & Sequence Models](../README.md).
+
+## Roadmap
+
+LSTMs solve horizontal vanishing gradients at the cost of four gates and two state vectors; production systems often need leaner gating, bidirectional context, and multi-layer depth without breaking streaming latency or recurrent memory.
+
+After this lecture you will be able to:
+- Derive the GRU update ($\mathbf{z}_t$) and reset ($\mathbf{r}_t$) gate equations and explain why $(1-\mathbf{z}_t)\odot \mathbf{h}_{t-1} + \mathbf{z}_t\odot \tilde{\mathbf{h}}_t$ acts as a coupled forget/input highway.
+- Contrast Cho's serial GRU against PyTorch's parallel-GEMM GRU layout and quantify the $25\%$ parameter savings over LSTM.
+- Design Bidirectional encoders ($[\overrightarrow{\mathbf{h}}_t ; \overleftarrow{\mathbf{h}}_t]$) and explain why `bidirectional=True` breaks real-time streaming inference.
+- Combine vertical residual skip connections with locked Variational Dropout to train deep stacked recurrent networks stably.
+
+> [!key]
+> The GRU achieves LSTM-class gradient persistence with $25\%$ fewer parameters by coupling forget and input into one convex update gate, while deep bidirectional stacks require vertical residuals, locked variational dropout, and strict non-streaming isolation.
+
+<!-- play: nn-rnn-gate-lab -->
 
 ---
 
@@ -274,9 +299,53 @@ When deployed to production for live telephone call transcription:
   The model buffers at most $1.0$ second of future audio, bounding maximum streaming latency to $1000\text{ms}$ while preserving local future context.
 - **Strict Architectural Linting:** Added CI/CD static analysis preventing any module containing `bidirectional=True` from being packaged into streaming inference containers.
 
+> [!model]
+> Think of the **GRU update gate $\mathbf{z}_t$** as a **dimmer cross-fader** between yesterday's state $\mathbf{h}_{t-1}$ and today's candidate $\tilde{\mathbf{h}}_t$: turning $\mathbf{z}_t \to 0$ holds the previous state indefinitely, while turning $\mathbf{z}_t \to 1$ overwrites it cleanly.
+
+> [!pitfall]
+> **Deploying `bidirectional=True` in a real-time streaming endpoint or applying fresh `nn.Dropout` at every time step.** A backward RNN cannot compute $\overleftarrow{\mathbf{h}}_1$ until the end-of-stream token $T$ arrives (destroying streaming latency), and resampling dropout masks at every step injects high-frequency noise that erodes recurrent memory.
+
 ---
 
 ## 5. Production Implementation: PyTorch Deep Residual BiGRU with Variational Dropout
+
+### Try It Live (Browser Python)
+
+Run this pure-Python snippet (standard library only) to trace 1D GRU convex interpolation and generate a locked Variational Dropout mask reused across all time steps:
+
+```python
+import math, random
+
+def sig(z):
+    return 1.0 / (1.0 + math.exp(-z))
+
+def gru_step(x, h_prev):
+    z = sig(0.8 * x + 0.4 * h_prev)          # update gate
+    r = sig(0.5 * x + 0.5 * h_prev)          # reset gate
+    h_tilde = math.tanh(1.2 * x + 0.6 * (r * h_prev))
+    h = (1.0 - z) * h_prev + z * h_tilde     # convex interpolation
+    return z, r, h
+
+h = 0.0
+for t, x in enumerate([1.0, 0.0, 0.0, 0.0]):
+    z, r, h = gru_step(x, h)
+    print(f"t={t}: z={z:.3f}, r={r:.3f}, h={h:.4f}")
+
+random.seed(42)
+p_drop = 0.2
+scale = 1.0 / (1.0 - p_drop)
+var_mask = [0.0 if random.random() < p_drop else scale for _ in range(5)]
+print(f"Locked variational mask (reused across all t): {var_mask}")
+```
+
+**Expected output:**
+```text
+t=0: z=0.690, r=0.622, h=0.5752
+t=1: z=0.557, r=0.571, h=0.3632
+t=2: z=0.536, r=0.545, h=0.2318
+t=3: z=0.523, r=0.529, h=0.1490
+Locked variational mask (reused across all t): [1.25, 0.0, 1.25, 1.25, 1.25]
+```
 
 Below is a complete, self-contained, and runnable PyTorch implementation featuring:
 1. Fused GRU Cell written from scratch with CUDA-optimized layout.
@@ -665,3 +734,108 @@ Yes, but dimensionality and semantics must be aligned:
 1. **Verify Cho vs PyTorch GRU Speed:** Implement both Cho's serial GRU and PyTorch's parallel-GEMM GRU in PyTorch. Measure forward pass speed over $1,000$ iterations with $B=64, T=100, D=256, H=512$. Verify the GEMM fusion speedup.
 2. **Variational Dropout Proof:** Train a 2-layer BiGRU on synthetic noise data. Compare validation loss curves between standard temporal dropout (`nn.Dropout` per step) and `VariationalDropout`. Observe how standard dropout degrades effective sequence memory.
 3. **Bidirectional State Extraction Unit Test:** Write an automated test that feeds palindromic sequences to `BidirectionalGRULayer` and mathematically asserts the symmetry of the forward and backward representations.
+
+---
+
+## Master Cheat Sheet
+
+> [!cheatsheet] GRU, Bidirectional RNNs & Stacked Layers — Master Cheat Sheet
+> ### 1. GRU Equations
+> - Update gate: $\mathbf{z}_t = \sigma(\mathbf{W}_{xz}\mathbf{x}_t + \mathbf{W}_{hz}\mathbf{h}_{t-1} + \mathbf{b}_z)$
+> - Reset gate: $\mathbf{r}_t = \sigma(\mathbf{W}_{xr}\mathbf{x}_t + \mathbf{W}_{hr}\mathbf{h}_{t-1} + \mathbf{b}_r)$
+> - Candidate: $\tilde{\mathbf{h}}_t = \tanh(\mathbf{W}_{xh}\mathbf{x}_t + \mathbf{r}_t \odot (\mathbf{W}_{hh}\mathbf{h}_{t-1} + \mathbf{b}_{hh}) + \mathbf{b}_{xh})$
+> - State update: $\mathbf{h}_t = (1 - \mathbf{z}_t) \odot \mathbf{h}_{t-1} + \mathbf{z}_t \odot \tilde{\mathbf{h}}_t$
+>
+> ### 2. Architectural Trade-Offs
+> - **GRU vs LSTM:** $3\times$ RNN params (25% fewer than LSTM), single state $\mathbf{h}_t$, lower VRAM, slightly weaker on strict unbounded counting tasks.
+> - **BiRNN:** Outputs $[\overrightarrow{\mathbf{h}}_t ; \overleftarrow{\mathbf{h}}_t] \in \mathbb{R}^{2H}$; bridge to decoder via $\mathbf{s}_0 = \tanh(\mathbf{W}_{bridge}[\overrightarrow{\mathbf{h}}_T ; \overleftarrow{\mathbf{h}}_1] + \mathbf{b})$.
+> - **Variational Dropout:** Sample mask once per sequence $(B, 1, H)$ and broadcast over all $T$ steps.
+>
+> ### 3. Production Checklist
+> - [ ] `bidirectional=False` (or bounded chunked lookahead) for all streaming/real-time endpoints.
+> - [ ] Inter-layer residual skip connections enabled when stacking $\ge 3$ recurrent layers.
+> - [ ] Locked variational dropout used instead of per-step `nn.Dropout`.
+
+---
+
+## Interview questions
+
+> [!interview]
+> How does a GRU differ mathematically from an LSTM, and when would you pick one over the other?
+
+<details><summary>What a strong answer covers</summary>
+
+- GRU drops the separate cell state $\mathbf{C}_t$ and couples forget/input into a single convex update gate $\mathbf{z}_t$: $\mathbf{h}_t = (1-\mathbf{z}_t)\odot\mathbf{h}_{t-1} + \mathbf{z}_t\odot\tilde{\mathbf{h}}_t$.
+- GRU has 3 gate projections (25% fewer parameters and lower VRAM than LSTM's 4), making it faster on smaller datasets or edge devices; LSTM's separate $\mathbf{C}_t$ and output gate can outperform on long-horizon counting or deeply nested syntax.
+
+</details>
+
+> [!interview]
+> Why is `bidirectional=True` catastrophic in a streaming speech or telemetry inference pipeline?
+
+<details><summary>What a strong answer covers</summary>
+
+- The backward pass $\overleftarrow{\mathbf{h}}_t$ depends on future tokens $\mathbf{x}_T, \dots, \mathbf{x}_{t+1}$ and cannot emit $\overleftarrow{\mathbf{h}}_1$ until the entire sequence ends.
+- Streaming endpoints must either use unidirectional RNNs or Chunked BiRNNs with a bounded lookahead buffer (e.g., 1.0 s).
+
+</details>
+
+> [!interview]
+> Why does naive per-step dropout fail in recurrent networks, and how does Variational Dropout fix it?
+
+<details><summary>What a strong answer covers</summary>
+
+- Sampling a fresh dropout mask at every step $t$ multiplies the hidden state by an independent random mask $T$ times, causing exponential signal attenuation and unstable gradients.
+- Variational Dropout samples one mask per sequence and reuses it identically across all $t = 1 \dots T$, preserving the recurrent pathway.
+
+</details>
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question GRU, BiRNN & Stacked Layers Quiz](/practice/quiz/nn03-03-gru-birnn-stacked/).
+
+<details>
+<summary><strong>1. What percentage of parameters does a GRU save compared to an LSTM of the same hidden size?</strong></summary>
+
+25%: a GRU has 3 gate projections ($\mathbf{z}, \mathbf{r}, \tilde{\mathbf{h}}$) compared to an LSTM's 4 ($\mathbf{f}, \mathbf{i}, \tilde{\mathbf{C}}, \mathbf{o}$).
+</details>
+
+<details>
+<summary><strong>2. In the GRU state update $\mathbf{h}_t = (1 - \mathbf{z}_t)\odot \mathbf{h}_{t-1} + \mathbf{z}_t \odot \tilde{\mathbf{h}}_t$, what happens when $\mathbf{z}_t \to 0$?</strong></summary>
+
+The network copies $\mathbf{h}_{t-1}$ directly to $\mathbf{h}_t$, ignoring the new candidate $\tilde{\mathbf{h}}_t$ and preserving long-term state and gradients.
+</details>
+
+<details>
+<summary><strong>3. What is the output feature dimension at each time step of a Bidirectional GRU with `hidden_size=H`?</strong></summary>
+
+$2H$, because it concatenates the forward hidden state $\overrightarrow{\mathbf{h}}_t \in \mathbb{R}^H$ and backward hidden state $\overleftarrow{\mathbf{h}}_t \in \mathbb{R}^H$.
+</details>
+
+<details>
+<summary><strong>4. Why does PyTorch's GRU compute $\mathbf{W}_{hh}\mathbf{h}_{t-1} + \mathbf{b}_{hh}$ before multiplying by $\mathbf{r}_t$ instead of $\mathbf{W}_{hh}(\mathbf{r}_t \odot \mathbf{h}_{t-1})$?</strong></summary>
+
+Computing $\mathbf{W}_{hh}\mathbf{h}_{t-1}$ first lets PyTorch fuse all three recurrent projections ($\mathbf{z}, \mathbf{r}, \tilde{\mathbf{h}}$) into a single $(3H \times H)$ GEMM kernel launch.
+</details>
+
+<details>
+<summary><strong>5. How should you initialize a unidirectional decoder's initial state $\mathbf{s}_0$ from a Bidirectional encoder?</strong></summary>
+
+Concatenate both terminal states $[\overrightarrow{\mathbf{h}}_T ; \overleftarrow{\mathbf{h}}_1]$ and project through a learned $\tanh(\mathbf{W}_{bridge}[\overrightarrow{\mathbf{h}}_T ; \overleftarrow{\mathbf{h}}_1] + \mathbf{b}_{bridge})$ layer.
+</details>
+
+<details>
+<summary><strong>6. What is the key rule of Variational Dropout in RNNs?</strong></summary>
+
+Sample the dropout mask once per sequence and apply that exact same locked mask at every time step $t = 1 \dots T$.
+</details>
+
+---
+
+## Summary
+
+- The GRU simplifies the LSTM into a single state $\mathbf{h}_t$ controlled by an update gate $\mathbf{z}_t$ and reset gate $\mathbf{r}_t$, saving 25% of parameters and memory traffic.
+- Bidirectional encoders concatenate forward and backward states $[\overrightarrow{\mathbf{h}}_t ; \overleftarrow{\mathbf{h}}_t]$ for offline tasks, but require unidirectional or bounded-chunk designs in streaming inference.
+- Deep stacked RNNs rely on inter-layer residual connections to prevent vertical vanishing gradients and locked Variational Dropout to regularize without erasing temporal memory.

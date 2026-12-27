@@ -1,0 +1,425 @@
+{
+  "title": "Normalization Layers: BatchNorm, LayerNorm, GroupNorm, and RMSNorm",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "neural-networks/01-optimization-regularization-and-pytorch/02-normalization-batchnorm-layernorm-and-rmsnorm/README.md",
+  "description": "Tensor reduction axes, BatchNorm train vs eval semantics, GroupNorm for small batches, Pre-LN vs Post-LN Transformers, and RMSNorm efficiency.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "For an image tensor of shape (N, C, H, W), which dimensions does BatchNorm2d reduce over to compute mu and sigma^2?",
+      "options": [
+        {
+          "id": "a",
+          "text": "(C, H, W) per sample"
+        },
+        {
+          "id": "b",
+          "text": "(N, H, W) per channel"
+        },
+        {
+          "id": "c",
+          "text": "(H, W) per sample and channel"
+        },
+        {
+          "id": "d",
+          "text": "(N, C) per spatial pixel"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "BatchNorm2d computes one mean and one variance per channel c by reducing across batch N and spatial dimensions H and W."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which dimensions does LayerNorm reduce over for a Transformer hidden state tensor of shape (B, T, D)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "(B, T) per feature"
+        },
+        {
+          "id": "b",
+          "text": "(B) per token position and feature"
+        },
+        {
+          "id": "c",
+          "text": "(D) independently for each token in each sequence"
+        },
+        {
+          "id": "d",
+          "text": "(T, D) per sequence"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "In sequence models, LayerNorm normalizes across the last dimension D independently for every (batch, token) vector."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What happens in a BatchNorm2d model during single-image inference (N = 1) if you forget to call model.eval()?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It uses running_mean and running_var anyway"
+        },
+        {
+          "id": "b",
+          "text": "It normalizes using the single test image's statistics (collapsing to beta if H=W=1), severely degrading accuracy"
+        },
+        {
+          "id": "c",
+          "text": "PyTorch raises a ValueError"
+        },
+        {
+          "id": "d",
+          "text": "Inference runs twice as fast with identical outputs"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "In training mode, BatchNorm ignores running statistics and uses batch statistics. At N=1 (especially when H=W=1), variance is 0 and normalized activations collapse."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How does RMSNorm differ mathematically from LayerNorm?",
+      "options": [
+        {
+          "id": "a",
+          "text": "RMSNorm reduces across the batch dimension N instead of D"
+        },
+        {
+          "id": "b",
+          "text": "RMSNorm omits mean centering and the shift parameter beta, scaling only by the root mean square"
+        },
+        {
+          "id": "c",
+          "text": "RMSNorm uses L1 norm instead of L2 norm"
+        },
+        {
+          "id": "d",
+          "text": "RMSNorm has no learnable parameters at all"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "RMSNorm computes x / sqrt(mean(x^2) + eps) * gamma, skipping mean subtraction and beta to save a memory-bandwidth reduction pass."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why do modern LLMs (LLaMA, Mistral, Gemma) prefer RMSNorm over LayerNorm?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It reduces HBM memory-bandwidth passes by dropping mean centering, speeding up kernels by 7-15% with equal stability"
+        },
+        {
+          "id": "b",
+          "text": "LayerNorm cannot run on GPUs in bfloat16"
+        },
+        {
+          "id": "c",
+          "text": "RMSNorm eliminates the need for residual connections"
+        },
+        {
+          "id": "d",
+          "text": "RMSNorm halves the number of attention heads"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Normalization is memory-bandwidth bound on GPUs; removing the mean-computation pass cuts HBM traffic and accelerates execution."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which normalization layer is best suited for object detection or segmentation when GPU memory limits batch size to N = 1 or 2?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Standard BatchNorm2d"
+        },
+        {
+          "id": "b",
+          "text": "GroupNorm"
+        },
+        {
+          "id": "c",
+          "text": "BatchNorm1d"
+        },
+        {
+          "id": "d",
+          "text": "Ghost BatchNorm with 1 slice"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "GroupNorm computes statistics over (C/G, H, W) per sample, making it completely independent of batch size N."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why does Pre-LN (x + SubLayer(Norm(x))) train stably without learning rate warmup compared to Post-LN (Norm(x + SubLayer(x)))?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Pre-LN keeps an unobstructed identity residual path from output to layer 0, whereas Post-LN attenuates early gradients by O(1/sqrt(L))"
+        },
+        {
+          "id": "b",
+          "text": "Pre-LN uses half as many parameters"
+        },
+        {
+          "id": "c",
+          "text": "Post-LN cannot use AdamW"
+        },
+        {
+          "id": "d",
+          "text": "Pre-LN skips backpropagation through attention"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "In Post-LN, normalizing the residual sum shrinks backpropagated gradients at early layers relative to late layers; Pre-LN leaves the residual stream un-normalized."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "In a Conv2d -> BatchNorm2d block, the Conv2d bias term is mathematically redundant because BatchNorm subtracts the channel mean.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Adding any constant bias b_c shifts both x and mu_c by b_c, so (x + b_c) - (mu_c + b_c) = x - mu_c cancels it out. Use bias=False before BatchNorm."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does Santurkar et al. (2018) show is the primary reason BatchNorm accelerates optimization?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It eliminates all saddle points"
+        },
+        {
+          "id": "b",
+          "text": "It smooths the loss landscape (reduces Hessian Lipschitzness), enabling larger stable learning rates"
+        },
+        {
+          "id": "c",
+          "text": "It converts non-convex losses into strictly convex ones"
+        },
+        {
+          "id": "d",
+          "text": "It removes the need for weight initialization"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "BatchNorm improves loss-landscape smoothness and gradient predictability rather than merely fixing internal covariate shift."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In PyTorch BatchNorm, how are running_var updates computed during training compared to batch normalization?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Both use biased variance (1/m)"
+        },
+        {
+          "id": "b",
+          "text": "Batch normalization uses biased variance (1/m), while running_var tracks Bessel-corrected unbiased variance (1/(m-1))"
+        },
+        {
+          "id": "c",
+          "text": "Both use unbiased variance (1/(m-1))"
+        },
+        {
+          "id": "d",
+          "text": "running_var is updated only during model.eval()"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "PyTorch normalizes the training mini-batch with biased variance (1/m) and updates the population estimate running_var using unbiased variance m/(m-1)."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What special cases of GroupNorm with C channels correspond to G = 1 and G = C?",
+      "options": [
+        {
+          "id": "a",
+          "text": "G = 1 is BatchNorm; G = C is RMSNorm"
+        },
+        {
+          "id": "b",
+          "text": "G = 1 is LayerNorm (over C, H, W); G = C is InstanceNorm (over H, W)"
+        },
+        {
+          "id": "c",
+          "text": "G = 1 is InstanceNorm; G = C is LayerNorm"
+        },
+        {
+          "id": "d",
+          "text": "Both G = 1 and G = C equal BatchNorm"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "With 1 group of all C channels, GroupNorm reduces (C, H, W) per sample (LayerNorm); with C groups of 1 channel, it reduces (H, W) per sample and channel (InstanceNorm)."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why does SyncBatchNorm require an extra all_reduce communication step in DistributedDataParallel (DDP)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To synchronize model weights after optimizer.step()"
+        },
+        {
+          "id": "b",
+          "text": "To aggregate first and second moments across all GPUs so batch statistics reflect the global batch rather than tiny per-GPU shards"
+        },
+        {
+          "id": "c",
+          "text": "To broadcast the learning rate schedule"
+        },
+        {
+          "id": "d",
+          "text": "To convert FP16 tensors to FP32"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "SyncBatchNorm exchanges sum(x) and sum(x^2) across all DDP ranks during forward() so every GPU normalizes with the true global mini-batch mean and variance."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is the purpose of Ghost Batch Normalization (GBN) in large-batch training (e.g., N = 8192)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To skip normalization on alternating epochs"
+        },
+        {
+          "id": "b",
+          "text": "To compute normalization stats over smaller virtual slices (e.g., 32-64) to preserve stochastic regularization"
+        },
+        {
+          "id": "c",
+          "text": "To eliminate learnable gamma and beta parameters"
+        },
+        {
+          "id": "d",
+          "text": "To normalize only the labels"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Huge batches wash out BatchNorm's beneficial noise; GBN splits the batch into smaller ghost slices so regularization matches small-batch training."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "In LayerNorm, the learnable scale gamma and shift beta have one parameter per normalized feature (shape C or D), not per batch element.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Affine parameters gamma and beta are shared across all samples in the batch and match the normalized shape."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why is BatchNorm unsuitable for autoregressive sequence generation in Transformers?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Varying sequence lengths and padding tokens distort batch statistics, and batch stats leak across sequences"
+        },
+        {
+          "id": "b",
+          "text": "BatchNorm only works on 2D images"
+        },
+        {
+          "id": "c",
+          "text": "BatchNorm cannot be differentiated by autograd"
+        },
+        {
+          "id": "d",
+          "text": "BatchNorm requires all sequences to have length 1"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Sequence lengths vary per batch and autoregressive decoding runs token-by-token at batch size 1, making batch-axis statistics unstable and leaky."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "During inference with BatchNorm in eval() mode, can BatchNorm be fused into the preceding Conv2d layer's weights and biases?",
+      "options": [
+        {
+          "id": "a",
+          "text": "No, because running_var depends on each test input"
+        },
+        {
+          "id": "b",
+          "text": "Yes, because running_mean and running_var are frozen constants, making BatchNorm an affine linear transform"
+        },
+        {
+          "id": "c",
+          "text": "Only if ReLU comes before Conv2d"
+        },
+        {
+          "id": "d",
+          "text": "Only when batch size is >= 64"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "At inference, BatchNorm's affine scaling and shift are fixed constants per channel, so they can be algebraically folded into the Conv2d weight and bias for zero-overhead inference."
+    }
+  ]
+}

@@ -1,0 +1,425 @@
+{
+  "title": "Learning Rate Schedules: Warmup, Cosine Decay, and 1Cycle",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "neural-networks/01-optimization-regularization-and-pytorch/04-learning-rate-schedules-warmup-cosine-onecycle/README.md",
+  "description": "Flat vs sharp minima, SDE kinetic temperature, step-based warmup, cosine annealing with non-zero eta_min, and 1Cycle inverse momentum.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why do flat minima generally generalize better to unseen test data than sharp minima?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Flat minima always have zero training loss"
+        },
+        {
+          "id": "b",
+          "text": "Small Hessian eigenvalues lambda_max mean small parameter/data shifts cause minimal quadratic loss increase"
+        },
+        {
+          "id": "c",
+          "text": "Sharp minima cannot be reached by AdamW"
+        },
+        {
+          "id": "d",
+          "text": "Flat minima have fewer model parameters"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "By second-order Taylor expansion, loss change scales as 0.5 * lambda_max * ||delta||^2; small lambda_max makes the minimum robust to distribution shifts."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the SDE view of SGD, what is the optimizer's effective kinetic temperature proportional to?",
+      "options": [
+        {
+          "id": "a",
+          "text": "B / eta"
+        },
+        {
+          "id": "b",
+          "text": "(eta / B) * Sigma"
+        },
+        {
+          "id": "c",
+          "text": "eta * B"
+        },
+        {
+          "id": "d",
+          "text": "1 / (eta * B)"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Higher learning rate eta or smaller batch size B increases gradient noise scale, helping escape sharp valleys early before cooling down."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why must learning rate warmup duration be specified in absolute optimization steps rather than epochs?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Large batch sizes drastically reduce steps per epoch, shrinking an epoch-based warmup to too few steps to calibrate Adam moments"
+        },
+        {
+          "id": "b",
+          "text": "PyTorch schedulers do not accept epoch counts"
+        },
+        {
+          "id": "c",
+          "text": "Epochs are undefined for image datasets"
+        },
+        {
+          "id": "d",
+          "text": "Warmup only applies to the first batch of each epoch"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "At batch size 32,768 on 1M samples, 5 epochs is only ~152 steps—far too short for Adam's second moments and attention norms to stabilize."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What happens if Cosine Annealing is configured with eta_min = 0 over 100,000 steps?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The learning rate jumps back to eta_max at step 95,000"
+        },
+        {
+          "id": "b",
+          "text": "During the final ~5% of steps, eta_t is near zero, stalling weight updates and wasting GPU compute"
+        },
+        {
+          "id": "c",
+          "text": "Weight decay doubles during the final 5,000 steps"
+        },
+        {
+          "id": "d",
+          "text": "Cosine Annealing automatically switches to StepLR"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Setting eta_min = 0.01 * eta_max to 0.05 * eta_max keeps parameters refining through the final steps instead of freezing."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is the main drawback of StepLR (discrete step decay)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It causes discontinuous shocks where momentum buffers still carry old large-LR velocities"
+        },
+        {
+          "id": "b",
+          "text": "It increases the learning rate every epoch"
+        },
+        {
+          "id": "c",
+          "text": "It requires computing the Hessian"
+        },
+        {
+          "id": "d",
+          "text": "It cannot be used with SGD"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Sudden multiplicative drops (e.g., 0.1x) create an abrupt change in kinetic energy while momentum buffers lag behind."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In Leslie Smith's 1Cycle policy, how does momentum behave during the initial LR warmup phase?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Momentum increases from 0.85 to 0.95"
+        },
+        {
+          "id": "b",
+          "text": "Momentum decreases inversely from 0.95 down to 0.85 as LR rises to eta_max"
+        },
+        {
+          "id": "c",
+          "text": "Momentum is fixed at 0.0"
+        },
+        {
+          "id": "d",
+          "text": "Momentum oscillates randomly"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Lowering momentum while LR peaks prevents overshooting; as LR anneals down in phase 2, momentum rises back up to 0.95."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In Linear Warmup over T_w steps, what is eta_t at step t = T_w / 2?",
+      "options": [
+        {
+          "id": "a",
+          "text": "eta_max"
+        },
+        {
+          "id": "b",
+          "text": "0.5 * eta_max"
+        },
+        {
+          "id": "c",
+          "text": "0.25 * eta_max"
+        },
+        {
+          "id": "d",
+          "text": "eta_min"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Linear warmup scales eta_t = eta_max * (t / T_w), so at the midpoint t = T_w / 2, eta_t = 0.5 * eta_max."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In Cosine Annealing without restarts, what is eta_t halfway through the cosine decay phase?",
+      "options": [
+        {
+          "id": "a",
+          "text": "eta_max"
+        },
+        {
+          "id": "b",
+          "text": "0.5 * (eta_max + eta_min)"
+        },
+        {
+          "id": "c",
+          "text": "sqrt(eta_max * eta_min)"
+        },
+        {
+          "id": "d",
+          "text": "eta_min"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "At progress = 0.5, cos(pi * 0.5) = 0, so eta_t = eta_min + 0.5 * (eta_max - eta_min) = 0.5 * (eta_max + eta_min)."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "In PyTorch, OneCycleLR and SequentialLR(LinearLR, CosineAnnealingLR) configured in steps require calling scheduler.step() after every optimizer step rather than once per epoch.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Calling scheduler.step() only once per epoch when T_max is in steps leaves the model stuck in warmup for hundreds of epochs."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What goes wrong if you resume training from a checkpoint without restoring scheduler.state_dict()?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The scheduler restarts from step 0 (re-running warmup or jumping back to eta_max), causing a loss spike"
+        },
+        {
+          "id": "b",
+          "text": "PyTorch deletes the model weights"
+        },
+        {
+          "id": "c",
+          "text": "The batch size halves automatically"
+        },
+        {
+          "id": "d",
+          "text": "Nothing; optimizer.state_dict() stores the scheduler step"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Scheduler step counters live in scheduler.state_dict(), not optimizer.state_dict(); omitting it resets the LR schedule on resume."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is the purpose of the LR Range Test (Smith, 2017)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To exponentially sweep LR over ~100 steps and find the steepest loss-descent region just before divergence"
+        },
+        {
+          "id": "b",
+          "text": "To measure GPU memory bandwidth"
+        },
+        {
+          "id": "c",
+          "text": "To prune 50% of weights"
+        },
+        {
+          "id": "d",
+          "text": "To compute exact validation accuracy without a validation set"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Increasing LR exponentially from 1e-7 to 10 over one short pass reveals the optimal peak LR (typically ~1/3 to 1/10 of the divergence point)."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How does ReduceLROnPlateau differ from CosineAnnealingLR?",
+      "options": [
+        {
+          "id": "a",
+          "text": "ReduceLROnPlateau is reactive—it decays LR only after a monitored metric (e.g., val_loss) stops improving for 'patience' epochs"
+        },
+        {
+          "id": "b",
+          "text": "ReduceLROnPlateau increases LR on plateaus"
+        },
+        {
+          "id": "c",
+          "text": "ReduceLROnPlateau has no hyperparameters"
+        },
+        {
+          "id": "d",
+          "text": "ReduceLROnPlateau requires knowing total_steps in advance"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Unlike deterministic step/cosine schedules, ReduceLROnPlateau triggers decay dynamically based on validation metric stagnation."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "When scaling batch size by k in SGD (Goyal et al., 2017), what is the classic Linear Scaling Rule for learning rate?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Divide eta by k"
+        },
+        {
+          "id": "b",
+          "text": "Multiply eta by k (paired with linear warmup)"
+        },
+        {
+          "id": "c",
+          "text": "Multiply eta by k^2"
+        },
+        {
+          "id": "d",
+          "text": "Keep eta unchanged"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Summing k times more samples reduces gradient variance by k, allowing SGD's LR to scale by k (while AdamW typically scales closer to sqrt(k))."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "In AdamW, weight decay must be scheduled separately from the learning rate because AdamW does not multiply weight decay by eta_t.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "AdamW's weight decay update IS -eta_t * lambda * theta_t, so it automatically scales in proportion to the learning rate schedule."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What happens in a 256-GPU Vision-Language run if batch size is 32,768 and warmup is set to 0 steps?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Training converges 2x faster"
+        },
+        {
+          "id": "b",
+          "text": "Uncalibrated Adam moments take huge initial steps, saturating attention logits and causing NaN divergence within a few steps"
+        },
+        {
+          "id": "c",
+          "text": "PyTorch automatically inserts a 1000-step warmup"
+        },
+        {
+          "id": "d",
+          "text": "Only the final layer updates"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Without warmup, step-1/step-2 adaptive updates with tiny sample counts blow up patch/attention projections into softmax saturation and NaNs."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In PyTorch, what happens if you call scheduler.step() BEFORE optimizer.step()?",
+      "options": [
+        {
+          "id": "a",
+          "text": "PyTorch warns that the first learning rate value of the schedule was skipped"
+        },
+        {
+          "id": "b",
+          "text": "The model trains backward"
+        },
+        {
+          "id": "c",
+          "text": "Gradients are zeroed before stepping"
+        },
+        {
+          "id": "d",
+          "text": "It is required for CosineAnnealingLR"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Since PyTorch 1.1, scheduler.step() must be called after optimizer.step() so the initial LR is actually used on step 1."
+    }
+  ]
+}

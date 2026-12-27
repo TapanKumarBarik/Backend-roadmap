@@ -1,10 +1,35 @@
 # Dense Word Representations: Word2Vec, GloVe, and FastText
 
+<!-- hero: hld -->
+**Track 03: Recurrent Networks & Sequence Models · Lesson 5 of 9** · Prerequisites: [Module 00: Sequence Modeling Patterns](../00-sequence-modeling-many-to-one-and-seq2seq/README.md), [Track 00: Forward Pass as Matrix Multiplication](../../00-perceptrons-mlps-and-backpropagation/03-forward-pass-as-matrix-multiplication/README.md), [Track 01: Optimizers & SGD](../../01-optimization-regularization-and-pytorch/03-optimizers-sgd-momentum-rmsprop-adam-adamw/README.md)
+
+> [!sixty]
+> 1. **One-hot vectors destroy semantic geometry.** Every pair of distinct words is orthogonal ($\mathbf{e}_i^T \mathbf{e}_j = 0$), forcing neural networks to learn unrelated weights for *"hotel"* and *"motel"*.
+> 2. **Word2Vec learns local context via Negative Sampling (SGNS).** Replacing the $|\mathcal{V}|$-way softmax denominator with $k$ binary contrastive negatives cuts per-step complexity from $\mathcal{O}(|\mathcal{V}|)$ to $\mathcal{O}(k)$.
+> 3. **GloVe unifies global co-occurrence counts with log-bilinear regression.** Factorizing $\log X_{ij}$ with a Zipf-damped weighting $f(X_{ij})$ avoids scanning sliding windows repeatedly.
+> 4. **FastText eliminates Out-of-Vocabulary (OOV) collapse via subword $n$-grams.** Representing each word as the sum of its character $n$-grams ($3 \le n \le 6$) lets models vectorize unseen typos and rare morphology.
+> 5. **`nn.Embedding` is a zero-FLOP memory gather, not a matrix multiply.** Indexing row $i$ of $\mathbf{E} \in \mathbb{R}^{|\mathcal{V}| \times D}$ executes direct CUDA offset loads in $\mathcal{O}(B \cdot T \cdot D)$ memory bandwidth.
+
 > **Prerequisites:** [Module 00: Sequence Modeling Patterns](../00-sequence-modeling-many-to-one-and-seq2seq/README.md), [Track 00: Forward Pass as Matrix Multiplication](../../00-perceptrons-mlps-and-backpropagation/03-forward-pass-as-matrix-multiplication/README.md), [Track 01: Optimizers & SGD](../../01-optimization-regularization-and-pytorch/03-optimizers-sgd-momentum-rmsprop-adam-adamw/README.md).  
 > **Estimated Reading Time:** 50-60 minutes  
 > **Target Audience:** Information retrieval engineers, NLP infrastructure architects, search/recommendation systems engineers, and ML researchers requiring deep mathematical foundations of distributed semantic spaces.
 
 This module is part of [Track 03: Recurrent Networks & Sequence Models](../README.md).
+
+## Roadmap
+
+Discrete token IDs have no notion of similarity; dense embeddings map language into continuous metric spaces where semantic and syntactic relationships become vector geometry.
+
+After this lecture you will be able to:
+- Derive the Skip-Gram with Negative Sampling (SGNS) objective and explain why $P_n(w) \propto U(w)^{3/4}$ balances frequent and rare negatives.
+- Formulate GloVe's weighted log-bilinear co-occurrence objective $\mathbf{w}_i^T \tilde{\mathbf{w}}_j + b_i + \tilde{b}_j = \log X_{ij}$.
+- Implement FastText's boundary-padded subword $n$-gram hashing to prevent OOV zero-vector failures on typos and domain jargon.
+- Explain why `nn.Embedding` is an $\mathcal{O}(1)$-FLOP indirect memory gather and how weight tying connects embeddings to output logits.
+
+> [!key]
+> Word2Vec (local predictive windows), GloVe (global co-occurrence factorization), and FastText (subword character $n$-grams) turn discrete symbols into continuous geometry—with subword representations essential to survive real-world OOV traffic.
+
+<!-- play: nn-rnn-gate-lab -->
 
 ---
 
@@ -291,9 +316,51 @@ During Black Friday:
 - **Hybrid Lexical-Dense Search (BM25 + Dense):** Enforced reciprocal rank fusion (RRF) combining dense KNN retrieval with exact lexical BM25 matching. If a dense score collapsed, BM25 preserved brand query relevance.
 - **Strict OOV Health Alerting:** Built continuous telemetry monitoring the percentage of query tokens triggering OOV fallbacks. Alert thresholds were set to trigger P1 incident pages if OOV queries exceeded $0.5\%$.
 
+> [!model]
+> Think of **dense embeddings** like plotting cities on a 2D map instead of numbering them `1..100,000`: once mapped to coordinates, proximity measures similarity (`cos(king, queen)`) and vector offsets encode analogies (`king - man + woman ≈ queen`).
+
+> [!pitfall]
+> **Serving closed-vocabulary Word2Vec or GloVe in production search/NLP without subword fallback or lexical hybrid retrieval.** A single novel brand name, typo, or SKU maps to `<UNK>` (or a zero vector), silently collapsing dense retrieval scores across entire product categories.
+
 ---
 
 ## 5. Production Implementation: Skip-Gram with Negative Sampling from Scratch
+
+### Try It Live (Browser Python)
+
+Run this pure-Python snippet (standard library only) to extract FastText boundary-padded subword $n$-grams and compute cosine similarity between dense embedding vectors:
+
+```python
+import math
+
+def subword_ngrams(word, min_n=3, max_n=6):
+    padded = f"<{word}>"
+    grams = []
+    for n in range(min_n, max_n + 1):
+        for i in range(len(padded) - n + 1):
+            grams.append(padded[i:i+n])
+    return grams
+
+grams = subword_ngrams("walking", 3, 5)
+print(f"Subwords for walking (n=3..5, count={len(grams)}): {grams[:6]} ...")
+
+def cosine(u, v):
+    dot = sum(a * b for a, b in zip(u, v))
+    nu = math.sqrt(sum(a * a for a in u))
+    nv = math.sqrt(sum(b * b for b in v))
+    return dot / (nu * nv)
+
+v_king = [0.8, 0.6, 0.1]
+v_queen = [0.78, 0.58, 0.25]
+v_apple = [-0.4, 0.1, 0.9]
+print(f"cos(king, queen)={cosine(v_king, v_queen):.4f}, cos(king, apple)={cosine(v_king, v_apple):.4f}")
+```
+
+**Expected output:**
+```text
+Subwords for walking (n=3..5, count=18): ['<wa', 'wal', 'alk', 'lki', 'kin', 'ing'] ...
+cos(king, queen)=0.9885, cos(king, apple)=-0.1709
+```
 
 Below is a complete, fully vectorised implementation of Word2Vec SGNS written from scratch in PyTorch, featuring:
 1. Unigram noise distribution generation with $3/4$ power smoothing.
@@ -631,3 +698,108 @@ CUDA threads execute an asynchronous parallel memory copy (`cudaMemcpyAsync` or 
 1. **Vector Analogy Evaluator:** Write a function that takes three word vectors $(\mathbf{a}, \mathbf{b}, \mathbf{c})$ and finds $\mathbf{d}^* = \text{argmax}_{\mathbf{w} \notin \{a,b,c\}} \cos(\mathbf{w}, \mathbf{b} - \mathbf{a} + \mathbf{c})$. Test on classical syntactic analogies (e.g., *"walk"* $\to$ *"walked"*, *"swim"* $\to$ ?).
 2. **Subword N-Gram Extractor:** Implement FastText's subword extraction algorithm in pure Python. Given an input string, pad with boundary tokens `<` and `>`, extract all substrings of length $3 \le n \le 6$, and map them to bucket indices using Python's `hash()` modulo $2,000,000$.
 3. **Zipfian Negative Sampler Benchmark:** Benchmark sampling latency between Python's `random.choices` versus PyTorch's vectorized `torch.multinomial` on a vocabulary of $|\mathcal{V}| = 100,000$. Verify that GPU tensor multinomial sampling is $> 100\times$ faster.
+
+---
+
+## Master Cheat Sheet
+
+> [!cheatsheet] Word Embeddings (Word2Vec, GloVe, FastText) — Master Cheat Sheet
+> ### 1. Three Core Paradigms
+> - **Word2Vec (SGNS):** $\log \sigma(\mathbf{v}_{w_O}^T \mathbf{v}_{w_I}) + \sum_{i=1}^k \mathbb{E}_{w_i \sim P_n}[\log \sigma(-\mathbf{v}_{w_i}^T \mathbf{v}_{w_I})]$, noise $P_n(w) \propto U(w)^{3/4}$.
+> - **GloVe:** Minimizes $\sum_{i,j} f(X_{ij})(\mathbf{w}_i^T \tilde{\mathbf{w}}_j + b_i + \tilde{b}_j - \log X_{ij})^2$ over nonzero co-occurrence pairs.
+> - **FastText:** $\mathbf{v}_w = \sum_{g \in \mathcal{G}_w} \mathbf{z}_g$ over boundary-padded character $n$-grams ($3 \le n \le 6$).
+>
+> ### 2. Systems & Geometry
+> - **Similarity:** Cosine similarity $\frac{\mathbf{u}^T \mathbf{v}}{\|\mathbf{u}\|_2 \|\mathbf{v}\|_2}$ isolates semantic direction from frequency-driven norm.
+> - **Lookup Cost:** `nn.Embedding(V, D)` is an indirect memory gather ($\mathcal{O}(B \cdot T \cdot D)$ bandwidth, 0 GEMM FLOPs).
+> - **Polysemy Limit:** Static embeddings assign one vector per word type (e.g., *"bank"*), motivating contextualized encoders.
+>
+> ### 3. Production Checklist
+> - [ ] Subword tokenization (FastText/BPE) or BM25 hybrid fallback enabled to prevent OOV collapse.
+> - [ ] OOV / `<UNK>` token rate monitored in production telemetry ($< 0.5\%$).
+> - [ ] Negative sampling executed via vectorized `torch.multinomial` on GPU, not Python loops.
+
+---
+
+## Interview questions
+
+> [!interview]
+> Why does Word2Vec use Negative Sampling (SGNS) instead of the exact Softmax over the vocabulary?
+
+<details><summary>What a strong answer covers</summary>
+
+- Full Softmax requires summing $\exp(\mathbf{v}_{w'}^T \mathbf{v}_{w_I})$ over all $|\mathcal{V}|$ words ($10^5$–$10^6$) for every single context pair.
+- SGNS replaces the $|\mathcal{V}|$-class problem with $1 + k$ binary logistic regressions ($k \approx 5\text{–}20$), cutting complexity from $\mathcal{O}(|\mathcal{V}|)$ to $\mathcal{O}(k)$ per update.
+
+</details>
+
+> [!interview]
+> Why does Word2Vec raise unigram frequencies to the $3/4$ power in its negative sampling distribution?
+
+<details><summary>What a strong answer covers</summary>
+
+- Raw unigram $U(w)$ samples stop words (*"the"*, *"a"*) overwhelmingly often and starves rare words; uniform $U(w)^0$ samples rare noise too often.
+- $U(w)^{0.75}$ boosts rare-word sampling probability while keeping common words frequent enough for stable contrastive updates.
+
+</details>
+
+> [!interview]
+> How does FastText handle Out-of-Vocabulary (OOV) words, and why do static embeddings still fail on polysemy?
+
+<details><summary>What a strong answer covers</summary>
+
+- FastText decomposes words into boundary-padded character $n$-grams ($3 \le n \le 6$) hashed into buckets, so unseen spellings or typos still sum valid subword vectors.
+- However, all static embeddings (Word2Vec, GloVe, FastText) map each word type to a single fixed vector, conflating distinct senses like *"river bank"* and *"bank account"*.
+
+</details>
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Word Embeddings Quiz](/practice/quiz/nn03-04-word-embeddings-word2vec-glove/).
+
+<details>
+<summary><strong>1. What is the cosine similarity between any two distinct one-hot vectors?</strong></summary>
+
+$0.0$, because every one-hot vector is mutually orthogonal to every other one-hot vector.
+</details>
+
+<details>
+<summary><strong>2. What computational bottleneck does Negative Sampling (SGNS) solve in Word2Vec?</strong></summary>
+
+Evaluating the normalization denominator $\sum_{w' \in \mathcal{V}} \exp(\mathbf{v}_{w'}^T \mathbf{v}_{w_I})$ over the entire vocabulary $|\mathcal{V}|$ at every training step.
+</details>
+
+<details>
+<summary><strong>3. How does GloVe differ from Word2Vec in how it uses corpus statistics?</strong></summary>
+
+Word2Vec streams local sliding windows via SGD, whereas GloVe aggregates a global word-word co-occurrence matrix $X_{ij}$ and fits weighted log-bilinear regression directly on nonzero entries.
+</details>
+
+<details>
+<summary><strong>4. Why does FastText wrap words in boundary markers `<` and `>` before extracting $n$-grams?</strong></summary>
+
+To distinguish prefixes and suffixes from identical substrings inside longer words (e.g., `<her` vs `her>` vs `there`).
+</details>
+
+<details>
+<summary><strong>5. Why is `nn.Embedding` much faster than multiplying a one-hot matrix by $\mathbf{E}$?</strong></summary>
+
+`nn.Embedding` performs direct pointer-offset memory gathers in $\mathcal{O}(B \cdot T \cdot D)$ bandwidth with zero wasted multiplications by zero.
+</details>
+
+<details>
+<summary><strong>6. What is the fundamental limitation shared by Word2Vec, GloVe, and FastText?</strong></summary>
+
+They are static (context-independent) lookup tables: a polysemous word like *"bank"* receives the exact same vector regardless of surrounding context.
+</details>
+
+---
+
+## Summary
+
+- Dense embeddings replace orthogonal one-hot vectors with continuous $\mathbb{R}^d$ spaces where semantic similarity corresponds to vector geometry.
+- Word2Vec's SGNS scales training to huge vocabularies via $k$ contrastive negatives drawn from $U(w)^{3/4}$, while GloVe directly factorizes global log co-occurrence counts.
+- FastText sums hashed character $n$-grams ($3 \le n \le 6$) to handle rare morphology and OOV typos gracefully.
+- `nn.Embedding` is a zero-FLOP indirect memory gather, and static embeddings' inability to disambiguate polysemy motivates contextualized sequence encoders.

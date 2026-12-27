@@ -1,0 +1,425 @@
+{
+  "title": "Neural Regularization: Dropout, Weight Decay, and Label Smoothing",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "neural-networks/01-optimization-regularization-and-pytorch/05-regularization-dropout-weight-decay-label-smoothing/README.md",
+  "description": "Deep double descent, L2 weight decay SVD spectral filtering, Inverted Dropout, Dropout-BatchNorm variance shift, Label Smoothing, and MC Dropout.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In the SVD interpretation of Ridge / L2 regularization, how does weight decay lambda affect singular value direction sigma_i?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It multiplies every direction equally by 1 / lambda"
+        },
+        {
+          "id": "b",
+          "text": "It applies spectral filter sigma_i^2 / (sigma_i^2 + lambda), preserving high-variance signal and suppressing low-variance noise"
+        },
+        {
+          "id": "c",
+          "text": "It zeroes out the largest singular value"
+        },
+        {
+          "id": "d",
+          "text": "It doubles all weights with small singular values"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "When sigma_i^2 >> lambda, the filter approaches 1 (preserved); when sigma_i^2 << lambda, it approaches 0 (filtered out)."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why does Inverted Dropout scale surviving activations by 1 / (1 - p) during training?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To keep the expected activation E[x_tilde] = x unchanged so inference (eval()) requires no scaling"
+        },
+        {
+          "id": "b",
+          "text": "To increase training variance at eval() time"
+        },
+        {
+          "id": "c",
+          "text": "To make gradients exactly zero for dropped units"
+        },
+        {
+          "id": "d",
+          "text": "Because PyTorch cannot multiply tensors during eval()"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Since each unit is kept with probability (1 - p), multiplying by 1/(1 - p) keeps E[x_tilde] = x and leaves test-time forward passes as a clean identity."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What happens when Dropout (with drop probability p) is placed immediately BEFORE BatchNorm?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Test accuracy improves by 5%"
+        },
+        {
+          "id": "b",
+          "text": "Training variance is inflated by 1/(1 - p) in running_var, causing eval() activations to be attenuated by sqrt(1 - p)"
+        },
+        {
+          "id": "c",
+          "text": "BatchNorm disables Dropout automatically"
+        },
+        {
+          "id": "d",
+          "text": "Gradients explode during backward()"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "At eval(), Dropout turns off (variance = sigma^2), but BatchNorm divides by sqrt(running_var) ~ sqrt(sigma^2 / (1 - p)), shrinking outputs by sqrt(1 - p)."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "If 10 stacked Dropout-BatchNorm blocks each have Dropout p = 0.5 immediately before BatchNorm, roughly what fraction of signal variance survives at eval()?",
+      "options": [
+        {
+          "id": "a",
+          "text": "100%"
+        },
+        {
+          "id": "b",
+          "text": "50%"
+        },
+        {
+          "id": "c",
+          "text": "~3.1% (sqrt(0.5)^10 ~ 0.031)"
+        },
+        {
+          "id": "d",
+          "text": "200%"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Each block attenuates amplitude by sqrt(0.5) ~ 0.707; across 10 blocks, (0.707)^10 ~ 0.031, collapsing feature magnitudes."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why do Transformers not suffer from the Dropout-BatchNorm variance shift bug?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Transformers use LayerNorm/RMSNorm, which compute statistics per token at inference without cross-batch running_var"
+        },
+        {
+          "id": "b",
+          "text": "Transformers never use Dropout"
+        },
+        {
+          "id": "c",
+          "text": "Transformers only run in training mode"
+        },
+        {
+          "id": "d",
+          "text": "Attention weights sum to 0"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "LayerNorm and RMSNorm have no running_var buffer; they normalize each test token dynamically, avoiding train/eval variance mismatch."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In Label Smoothing with K = 5 classes and smoothing epsilon = 0.1, what is the soft target probability for the true class and each wrong class?",
+      "options": [
+        {
+          "id": "a",
+          "text": "True: 0.90, Wrong: 0.025"
+        },
+        {
+          "id": "b",
+          "text": "True: 0.92, Wrong: 0.02"
+        },
+        {
+          "id": "c",
+          "text": "True: 0.80, Wrong: 0.05"
+        },
+        {
+          "id": "d",
+          "text": "True: 0.95, Wrong: 0.0125"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "q_true = (1 - 0.1) + 0.1/5 = 0.92; q_wrong = 0.1/5 = 0.02. Sum = 0.92 + 4 * 0.02 = 1.00."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What problem does training with hard one-hot targets (0 and 1) cause in softmax classifiers?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Logits are pushed toward +/- infinity, causing extreme overconfidence (e.g., 99.9%) even on misclassified OOD inputs"
+        },
+        {
+          "id": "b",
+          "text": "Cross-entropy loss becomes negative"
+        },
+        {
+          "id": "c",
+          "text": "Softmax outputs sum to more than 1"
+        },
+        {
+          "id": "d",
+          "text": "Weights collapse to zero"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Since softmax can only reach 1.0 as z_true - z_wrong -> +inf, hard targets drive logits to extremes and ruin probability calibration."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What does Deep Double Descent (Belkin et al., 2019) describe at the interpolation threshold P ~ N?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Test risk monotonically decreases forever as P grows"
+        },
+        {
+          "id": "b",
+          "text": "Test risk spikes near P ~ N (where training error hits 0 and the Hessian is near-singular), then drops again for P >> N"
+        },
+        {
+          "id": "c",
+          "text": "Training error increases when P > N"
+        },
+        {
+          "id": "d",
+          "text": "Regularization only works when P < N"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "At P ~ N there is barely one exact interpolating solution with huge norm; for P >> N, SGD's implicit bias finds smoother low-norm interpolators."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How does Monte Carlo (MC) Dropout estimate epistemic uncertainty at test time?",
+      "options": [
+        {
+          "id": "a",
+          "text": "By turning Dropout ON for T stochastic forward passes and measuring the variance across predictions"
+        },
+        {
+          "id": "b",
+          "text": "By increasing weight decay during inference"
+        },
+        {
+          "id": "c",
+          "text": "By inspecting the batch size"
+        },
+        {
+          "id": "d",
+          "text": "By setting label_smoothing = 0.5"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Multiple stochastic sub-network passes agree on in-distribution data (low variance) and disagree on out-of-distribution inputs (high variance)."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "When using MC Dropout at inference on a model containing both Dropout and BatchNorm, you should call model.train() on the entire model.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Set model.eval() globally, then selectively set only nn.Dropout modules to .train() so BatchNorm keeps using its frozen running statistics."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is the effective shrinkage factor applied to weights per step by decoupled weight decay lambda with learning rate eta?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1 + eta * lambda"
+        },
+        {
+          "id": "b",
+          "text": "1 - eta * lambda"
+        },
+        {
+          "id": "c",
+          "text": "1 / (1 - eta * lambda)"
+        },
+        {
+          "id": "d",
+          "text": "eta / lambda"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Decoupled weight decay updates theta_{t+1} = (1 - eta * lambda) * theta_t - eta * step_grad."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How can Dropout with N neurons be interpreted conceptually?",
+      "options": [
+        {
+          "id": "a",
+          "text": "As training an implicit ensemble of 2^N weight-sharing sub-networks"
+        },
+        {
+          "id": "b",
+          "text": "As L1 pruning that permanently deletes weights"
+        },
+        {
+          "id": "c",
+          "text": "As a learning rate warmup"
+        },
+        {
+          "id": "d",
+          "text": "As BatchNorm along the sequence axis"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Each Bernoulli mask samples one of 2^N thinned sub-networks that share weights, preventing brittle feature co-adaptation."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why does Label Smoothing correspond to adding epsilon * D_KL(u || p) to the cross-entropy loss?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because mixing the one-hot target with uniform distribution u = 1/K penalizes predictions p that collapse to 0 on non-target classes"
+        },
+        {
+          "id": "b",
+          "text": "Because it replaces cross-entropy with mean squared error"
+        },
+        {
+          "id": "c",
+          "text": "Because it divides logits by epsilon"
+        },
+        {
+          "id": "d",
+          "text": "Because it removes softmax from the output"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "H((1-eps)y + eps*u, p) = (1-eps)H(y,p) + eps*(H(u) + D_KL(u||p)), which acts as an entropy/KL regularizer keeping probabilities non-degenerate."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "During training, Inverted Dropout with probability p increases the variance of an activation x by a factor of 1 / (1 - p).",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "For zero-mean x, E[(m * x / (1 - p))^2] = (1 - p) * sigma^2 / (1 - p)^2 = sigma^2 / (1 - p)."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In PyTorch, how do you enable Label Smoothing directly in CrossEntropyLoss?",
+      "options": [
+        {
+          "id": "a",
+          "text": "nn.CrossEntropyLoss(smooth=True)"
+        },
+        {
+          "id": "b",
+          "text": "nn.CrossEntropyLoss(label_smoothing=0.1)"
+        },
+        {
+          "id": "c",
+          "text": "nn.CrossEntropyLoss(eps=0.1)"
+        },
+        {
+          "id": "d",
+          "text": "nn.NLLLoss(smoothing=0.1)"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "PyTorch's nn.CrossEntropyLoss accepts label_smoothing (float in [0.0, 1.0)) natively."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "When might you avoid heavy Label Smoothing (e.g., epsilon = 0.2)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "When distilling teacher logits into a student model, since smoothing erases fine-grained inter-class similarity structure ('dark knowledge')"
+        },
+        {
+          "id": "b",
+          "text": "When training an image classifier on 1,000 classes"
+        },
+        {
+          "id": "c",
+          "text": "When using AdamW"
+        },
+        {
+          "id": "d",
+          "text": "When training on GPUs"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "As Muller et al. (2019) showed, label smoothing clusters penultimate representations tightly, erasing relative class similarities needed for knowledge distillation."
+    }
+  ]
+}

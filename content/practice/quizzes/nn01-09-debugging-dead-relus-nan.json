@@ -1,0 +1,425 @@
+{
+  "title": "Debugging Neural Networks: Dead ReLUs, Exploding Gradients, and NaNs",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "neural-networks/01-optimization-regularization-and-pytorch/09-debugging-neural-networks-dead-relus-and-nan-losses/README.md",
+  "description": "Dying ReLU condition, Log-Sum-Exp softmax stability, epsilon-safe sqrt, update-to-weight ratio R_l, and anomaly detection overhead.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "When does a ReLU neuron become permanently dead?",
+      "options": [
+        {
+          "id": "a",
+          "text": "When w^T x + b <= 0 for all inputs x in the dataset, making both its output and gradient identically zero forever"
+        },
+        {
+          "id": "b",
+          "text": "Whenever a single sample produces a negative pre-activation"
+        },
+        {
+          "id": "c",
+          "text": "When batch_size exceeds 64"
+        },
+        {
+          "id": "d",
+          "text": "When AdamW weight decay is 0.0"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "If z <= 0 for every training example, f(z) = 0 and f'(z) = 0 everywhere, so dL/dw = 0 and dL/db = 0 and weights can never update again."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the 'Goldilocks Zone' for the per-layer update-to-weight ratio R_l = ||Delta W_l||_2 / ||W_l||_2?",
+      "options": [
+        {
+          "id": "a",
+          "text": "~ 1.0"
+        },
+        {
+          "id": "b",
+          "text": "~ 1e-3 (0.001, ~0.1% change per step)"
+        },
+        {
+          "id": "c",
+          "text": "~ 1e-7"
+        },
+        {
+          "id": "d",
+          "text": "~ 0.5"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "R_l ~ 1e-3 gives smooth convergence; R_l > 1e-2 causes destructive jumps and dead ReLUs, while R_l < 1e-5 indicates stagnant/frozen layers."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does an update-to-weight ratio R_l > 1e-2 (> 1% weight change per step) indicate?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Optimal convergence speed"
+        },
+        {
+          "id": "b",
+          "text": "Destructive updates that overshoot minima, destabilize norms, and push ReLUs into dead regimes"
+        },
+        {
+          "id": "c",
+          "text": "Vanishing gradients"
+        },
+        {
+          "id": "d",
+          "text": "That weight decay is too small"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Updates exceeding 1% per step are too coarse; lower the learning rate or apply proper gradient clipping."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why does torch.sqrt(torch.sum((x - y)**2, dim=-1)) produce NaN gradients when x == y?",
+      "options": [
+        {
+          "id": "a",
+          "text": "d/du(sqrt(u)) = 1 / (2 * sqrt(u)), which divides by zero (Inf) when u = 0"
+        },
+        {
+          "id": "b",
+          "text": "sqrt(0) is undefined in IEEE 754"
+        },
+        {
+          "id": "c",
+          "text": "PyTorch cannot differentiate subtraction"
+        },
+        {
+          "id": "d",
+          "text": "sum() returns an integer"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "While sqrt(0) = 0 in the forward pass, its derivative 1/(2*sqrt(0)) = Inf in the backward pass; guard with sqrt(u + 1e-7)."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why should you use F.cross_entropy(logits, targets) instead of -torch.log(torch.softmax(logits, dim=-1) + 1e-12)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "F.cross_entropy uses the Log-Sum-Exp trick (subtracting max(logits)) and avoids FP16 exp overflow and log(0) underflow"
+        },
+        {
+          "id": "b",
+          "text": "torch.softmax cannot run on GPUs"
+        },
+        {
+          "id": "c",
+          "text": "F.cross_entropy skips computing gradients"
+        },
+        {
+          "id": "d",
+          "text": "torch.log is not differentiable"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Naive softmax(z) overflows exp(z) for large logits and underflows to 0 for small logits; fused Log-Sum-Exp is exact and numerically stable."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What happens if you leave torch.autograd.set_detect_anomaly(True) enabled in a production training cluster?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It automatically fixes NaN gradients"
+        },
+        {
+          "id": "b",
+          "text": "It incurs ~300% CPU overhead capturing C++ stack traces on every forward op"
+        },
+        {
+          "id": "c",
+          "text": "It halves GPU memory usage"
+        },
+        {
+          "id": "d",
+          "text": "It disables DataLoader multiprocessing"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Anomaly detection is a local debugging tool; capturing stack traces on every op severely throttles production throughput."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "If a model's loss flatlines and activation histograms show >50% exact zeros in hidden layers, what is the likely pathology and fix?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Dying ReLUs; switch to LeakyReLU/GELU, reduce learning rate, or add warmup"
+        },
+        {
+          "id": "b",
+          "text": "Exploding gradients; increase learning rate 10x"
+        },
+        {
+          "id": "c",
+          "text": "DataLoader deadlock; set num_workers=0"
+        },
+        {
+          "id": "d",
+          "text": "Overfitting; remove all normalization"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "High exact-zero activation fractions indicate dead ReLU units; LeakyReLU/GELU keep a non-zero slope for negative pre-activations."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "Setting clip_grad_norm_(model.parameters(), max_norm=0.0001) is a recommended fix for exploding gradients caused by bad weight initialization.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Overly aggressive clipping masks structural bugs (like missing Kaiming init or excessive LR) and slows convergence to a crawl."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why can LayerNorm or RMSNorm produce NaNs in FP16 if eps is set too small (e.g., 1e-12)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1e-12 underflows to 0.0 in FP16, so constant-valued vectors cause division by sqrt(0) = 0"
+        },
+        {
+          "id": "b",
+          "text": "FP16 does not support division"
+        },
+        {
+          "id": "c",
+          "text": "LayerNorm requires eps >= 1.0"
+        },
+        {
+          "id": "d",
+          "text": "RMSNorm multiplies by eps"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "FP16 cannot represent 1e-12 (subnormal limit ~5.96e-8), so eps rounds to 0; always use eps >= 1e-5 in FP16."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is the 'overfit one tiny batch' sanity check?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Training on a single small batch (e.g., 8 samples) without regularization to verify loss drops near zero before full-scale runs"
+        },
+        {
+          "id": "b",
+          "text": "Deleting 99% of the training set permanently"
+        },
+        {
+          "id": "c",
+          "text": "Running inference with batch_size=1"
+        },
+        {
+          "id": "d",
+          "text": "Setting weight_decay=10.0"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "If a model cannot memorize 8 examples, there is a bug in the architecture, loss wiring, label alignment, or optimizer before wasting cluster budget."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the Log-Sum-Exp trick, why does subtracting m = max(z) from every logit z_i leave softmax probabilities unchanged?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because exp(z_i - m) / sum_j exp(z_j - m) = (exp(-m) * exp(z_i)) / (exp(-m) * sum_j exp(z_j)) cancels exp(-m)"
+        },
+        {
+          "id": "b",
+          "text": "Because max(z) is always 0"
+        },
+        {
+          "id": "c",
+          "text": "Because softmax only uses the minimum logit"
+        },
+        {
+          "id": "d",
+          "text": "It only works for 2 classes"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Factoring out exp(-m) keeps the largest exponent at exp(0) = 1.0, preventing overflow while remaining mathematically identical."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How can LeakyReLU(negative_slope=0.01) or GELU prevent permanent neuron death?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They maintain a non-zero derivative for negative pre-activations, allowing gradients to push weights back into active regimes"
+        },
+        {
+          "id": "b",
+          "text": "They clamp all pre-activations above 1.0"
+        },
+        {
+          "id": "c",
+          "text": "They normalize every neuron across the batch"
+        },
+        {
+          "id": "d",
+          "text": "They double the bias term automatically"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Non-zero negative-region slopes ensure dL/dw != 0 even when z < 0, keeping recovery possible."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "In PyTorch, checking torch.isfinite(loss) on every step is a cheap way to catch NaN/Inf divergence before optimizer.step() corrupts model weights.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Guarding against non-finite loss or gradients lets a trainer abort or roll back to the last good checkpoint before poisoning weights."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why might overall training loss decrease steadily while pedestrian mAP plateaus at 4% in a multi-head perception model?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A specific sub-head (e.g., small-object ReLU branch) suffered neuron death while easy background losses dominated total loss"
+        },
+        {
+          "id": "b",
+          "text": "The GPU ran out of disk space"
+        },
+        {
+          "id": "c",
+          "text": "CrossEntropyLoss cannot decrease when mAP is low"
+        },
+        {
+          "id": "d",
+          "text": "BatchNorm froze only on pedestrians"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Scalar total loss can hide localized collapse in a specific branch; per-layer dead-neuron telemetry and per-class metrics catch it immediately."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What does a global gradient norm ||g||_2 > 100 combined with oscillating loss usually indicate?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Vanishing gradients"
+        },
+        {
+          "id": "b",
+          "text": "Exploding gradients; apply global L2 gradient clipping and lower peak LR / add warmup"
+        },
+        {
+          "id": "c",
+          "text": "100% dead ReLUs"
+        },
+        {
+          "id": "d",
+          "text": "Too much weight decay"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Large global gradient norms and oscillating loss point to excessive step sizes or unclipped gradient spikes."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "If R_l < 1e-5 in early layers while R_L ~ 1e-3 in the output layer, what is the likely root cause?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Vanishing gradients in early layers (check Kaiming init, residual connections, or Pre-LN placement)"
+        },
+        {
+          "id": "b",
+          "text": "Exploding gradients in early layers"
+        },
+        {
+          "id": "c",
+          "text": "Too large a learning rate"
+        },
+        {
+          "id": "d",
+          "text": "ONNX dynamic_axes misconfiguration"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Tiny early-layer update ratios relative to the output layer are the classic signature of vanishing gradients across depth."
+    }
+  ]
+}

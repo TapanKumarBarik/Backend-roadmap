@@ -1,0 +1,213 @@
+{
+  "title": "ResNet, Residual Skip Connections, and Deep Gradient Flow",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "neural-networks/02-convolutional-neural-networks-and-vision/03-resnet-skip-connections-and-highway-gradients/README.md",
+  "description": "The degradation problem, residual mapping F(x) + x, additive backpropagation highways, BasicBlock vs Bottleneck, pre-activation ResNet-v2, and zero_init_residual.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why did a 56-layer plain CNN perform worse than a 20-layer plain CNN before ResNet?",
+      "options": [
+        { "id": "a", "text": "Overfitting on the training set" },
+        { "id": "b", "text": "The degradation problem: SGD struggles to optimize deep plain stacks to approximate identity mappings, raising training error" },
+        { "id": "c", "text": "Insufficient GPU memory" },
+        { "id": "d", "text": "Too few parameters" }
+      ],
+      "answer": ["b"],
+      "explanation": "Because the 56-layer net had higher *training* error than the 20-layer net, the cause was optimization degradation rather than overfitting."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What mapping does a residual block's convolutional branch F(x) learn?",
+      "options": [
+        { "id": "a", "text": "The full target mapping H(x)" },
+        { "id": "b", "text": "The residual perturbation F(x) = H(x) - x" },
+        { "id": "c", "text": "The inverse of the input x^-1" },
+        { "id": "d", "text": "A random orthogonal projection" }
+      ],
+      "answer": ["b"],
+      "explanation": "Since the output is F(x) + x = H(x), the stacked layers only need to learn the residual delta F(x) = H(x) - x."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In unrolled residual backpropagation, what term prevents gradients from vanishing across L blocks?",
+      "options": [
+        { "id": "a", "text": "The identity matrix I added to the sum of residual Jacobians: dL/dx_l = dL/dx_L * (I + d/dx_l sum F_i)" },
+        { "id": "b", "text": "A multiplicative factor of 0.9^L" },
+        { "id": "c", "text": "BatchNorm running variance" },
+        { "id": "d", "text": "MaxPool2d argmax indices" }
+      ],
+      "answer": ["a"],
+      "explanation": "The additive identity term I transmits upstream gradients directly to early layers without repeated matrix-product attenuation."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What are the three convolutions in a ResNet-50 Bottleneck block?",
+      "options": [
+        { "id": "a", "text": "3x3 -> 3x3 -> 3x3" },
+        { "id": "b", "text": "1x1 (channel squeeze) -> 3x3 (spatial conv) -> 1x1 (channel expand, 4x)" },
+        { "id": "c", "text": "5x5 -> 1x1 -> 5x5" },
+        { "id": "d", "text": "7x7 -> 3x3 -> 1x1" }
+      ],
+      "answer": ["b"],
+      "explanation": "Bottleneck compresses channels by 4x with a 1x1 conv, performs spatial 3x3 filtering at low width, and expands back by 4x."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is the expansion factor of a ResNet-50 Bottleneck block compared to a ResNet-18 BasicBlock?",
+      "options": [
+        { "id": "a", "text": "Bottleneck expansion = 4; BasicBlock expansion = 1" },
+        { "id": "b", "text": "Bottleneck expansion = 2; BasicBlock expansion = 4" },
+        { "id": "c", "text": "Both have expansion = 1" },
+        { "id": "d", "text": "Bottleneck expansion = 8; BasicBlock expansion = 2" }
+      ],
+      "answer": ["a"],
+      "explanation": "BasicBlock outputs base_width * 1 channels, while Bottleneck outputs base_width * 4 channels."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "When is a 1x1 projection shortcut (W_s * x) required in a residual block?",
+      "options": [
+        { "id": "a", "text": "At every single residual block" },
+        { "id": "b", "text": "Only when spatial stride > 1 or C_in != C_out so shapes match for element-wise addition" },
+        { "id": "c", "text": "Only in the first stem layer" },
+        { "id": "d", "text": "Never; zero-padding is always mandatory" }
+      ],
+      "answer": ["b"],
+      "explanation": "Identity shortcuts work with zero extra parameters whenever x and F(x) share the same shape; otherwise a 1x1 stride-s projection aligns them."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What defines Pre-Activation ResNet (ResNet-v2)?",
+      "options": [
+        { "id": "a", "text": "Placing ReLU after the residual addition" },
+        { "id": "b", "text": "Applying BN -> ReLU -> Conv inside the residual branch so the identity skip path remains completely linear and un-gated" },
+        { "id": "c", "text": "Removing BatchNorm entirely" },
+        { "id": "d", "text": "Using sigmoid instead of ReLU" }
+      ],
+      "answer": ["b"],
+      "explanation": "Moving BN and ReLU before Conv removes the post-addition ReLU from the trunk, preserving an exact identity mapping across 1000+ layers."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "Multiplying the residual shortcut by 0.9 (i.e. F(x) + 0.9 * x) improves gradient stability in a 50-layer network.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Scaling the identity path by 0.9 compounds as 0.9^50 = 0.0051, collapsing the gradient highway by 99.5%."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does zero_init_residual=True do at initialization?",
+      "options": [
+        { "id": "a", "text": "Sets all convolutional weights to zero" },
+        { "id": "b", "text": "Initializes the final BatchNorm gamma weight in each residual branch to 0 so every block starts as an identity function" },
+        { "id": "c", "text": "Zeroes out the skip connection" },
+        { "id": "d", "text": "Sets the learning rate to zero for the first epoch" }
+      ],
+      "answer": ["b"],
+      "explanation": "When the last BN gamma is 0, F(x) = 0 at step 0, making x + F(x) = x initially and improving early optimization."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How does ResNet-18 downsample spatial resolution at the start of Stages 2, 3, and 4?",
+      "options": [
+        { "id": "a", "text": "With 2x2 MaxPool layers between every stage" },
+        { "id": "b", "text": "With stride-2 convolutions in the first block of each stage (and a stride-2 1x1 shortcut)" },
+        { "id": "c", "text": "With Global Average Pooling" },
+        { "id": "d", "text": "With dilated convolutions" }
+      ],
+      "answer": ["b"],
+      "explanation": "ResNet uses a 3x3 stride-2 max pool only after the 7x7 stem; subsequent stages downsample via stride-2 convolutions."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In torchvision's ResNet-50 Bottleneck (v1.5), where is the stride-2 downsampling placed?",
+      "options": [
+        { "id": "a", "text": "On the first 1x1 convolution" },
+        { "id": "b", "text": "On the middle 3x3 convolution (preventing 75% spatial information loss from 1x1 stride-2)" },
+        { "id": "c", "text": "On the final 1x1 convolution" },
+        { "id": "d", "text": "On the BatchNorm layer" }
+      ],
+      "answer": ["b"],
+      "explanation": "Putting stride=2 on a 1x1 conv discards 3 out of every 4 pixels without reading neighbors; ResNet v1.5 puts stride=2 on the 3x3 conv."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why do ResNets behave like an implicit ensemble of shallow networks during training?",
+      "options": [
+        { "id": "a", "text": "Because skip connections create 2^L paths of varying lengths, with most gradient flowing through shorter effective paths" },
+        { "id": "b", "text": "Because ResNet trains 10 separate models in parallel" },
+        { "id": "c", "text": "Because Dropout is applied to every skip connection" },
+        { "id": "d", "text": "Because 1x1 convolutions average weights across epochs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Veit et al. showed that unrolling L residual blocks yields 2^L paths, and paths of moderate length carry most of the gradient."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is the standard stem of an ImageNet ResNet-50 before Stage 1?",
+      "options": [
+        { "id": "a", "text": "3x3 conv stride 1 only" },
+        { "id": "b", "text": "7x7 conv (64 ch, stride 2, padding 3) + BN + ReLU + 3x3 MaxPool (stride 2, padding 1)" },
+        { "id": "c", "text": "11x11 conv stride 4" },
+        { "id": "d", "text": "Global Average Pooling" }
+      ],
+      "answer": ["b"],
+      "explanation": "The stem reduces 224x224 to 56x56 (4x spatial reduction) before entering Stage 1."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "In a pre-activation residual block, the shortcut branch x is never passed through a ReLU before being added to F(x) and forwarded to the next block.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Keeping the trunk completely linear (no post-addition ReLU) is the defining invariant of ResNet-v2."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "For a Bottleneck block with C_in = 256, mid_channels = 64, and C_out = 256 (no bias), how many conv parameters are in the residual branch?",
+      "options": [
+        { "id": "a", "text": "1,179,648" },
+        { "id": "b", "text": "69,632" },
+        { "id": "c", "text": "262,144" },
+        { "id": "d", "text": "16,384" }
+      ],
+      "answer": ["b"],
+      "explanation": "1x1 (256*64 = 16,384) + 3x3 (64*64*9 = 36,864) + 1x1 (64*256 = 16,384) = 69,632 parameters."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why can ResNet-50 handle variable input image resolutions without crashing at the classification head?",
+      "options": [
+        { "id": "a", "text": "It uses AdaptiveAvgPool2d((1, 1)) before the final Linear(2048, num_classes) layer" },
+        { "id": "b", "text": "It uses a 4096-unit MLP head" },
+        { "id": "c", "text": "It resizes every tensor inside the first Bottleneck" },
+        { "id": "d", "text": "It uses dynamic stride adjustment" }
+      ],
+      "answer": ["a"],
+      "explanation": "Global Average Pooling collapses any H x W feature map into a fixed 2048-D vector."
+    }
+  ]
+}

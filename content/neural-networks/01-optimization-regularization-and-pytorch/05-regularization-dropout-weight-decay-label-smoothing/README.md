@@ -1,7 +1,32 @@
 # Module 05: Neural Regularization: Dropout, Decoupled Weight Decay, and Label Smoothing
 
+<!-- hero: hld -->
+**Track 01: Optimization, Regularization & PyTorch · Lesson 6 of 11** · Prerequisites: [Module 04: Learning Rate Schedules](../04-learning-rate-schedules-warmup-cosine-onecycle/README.md), probability (Bernoulli, KL divergence), and linear algebra (SVD)
+
+> [!sixty]
+> 1. **L2 weight decay acts as a spectral SVD filter.** Shrinking weights by $\frac{\sigma_i^2}{\sigma_i^2 + \lambda}$ preserves high-signal principal directions ($\sigma_i^2 \gg \lambda$) while suppressing low-variance noise directions.
+> 2. **Inverted Dropout keeps inference identity-free.** Scaling surviving activations by $\frac{1}{1-p}$ during training preserves expected activation magnitude, so `eval()` requires zero scaling.
+> 3. **Never place Dropout immediately before BatchNorm.** Dropout inflates training variance by $\frac{1}{1-p}$, which BatchNorm records in `running_var`; at `eval()`, BatchNorm under-scales activations by $\sqrt{1-p}$, collapsing deep signals.
+> 4. **Label Smoothing prevents logit explosion and overconfidence.** Replacing hard $\{0, 1\}$ targets with $(1 - \epsilon)y + \epsilon/K$ bounds finite optimal logits and calibrates confidence under distribution shift.
+> 5. **MC Dropout estimates epistemic uncertainty.** Running $T$ stochastic forward passes at test time with Dropout active measures model disagreement (variance) to flag out-of-distribution inputs.
+
 > **Prerequisites:** Multivariable calculus, probability theory (Bernoulli random variables, expected value, variance, Kullback-Leibler divergence), and linear algebra (SVD, matrix inversion).  
 > **Target Audience:** Senior ML engineers, safety-critical AI practitioners, and deep learning researchers designing architectures that generalize robustly, calibrate well under uncertainty, and avoid overconfident misclassifications.
+
+## Roadmap
+
+Modern overparameterized networks can memorize training sets with 99.9% confidence and still fail catastrophically on slightly shifted production inputs—unless regularization constrains capacity, breaks co-adaptation, and calibrates logits.
+
+After this lecture you will be able to:
+- Derive L2 weight decay as an SVD spectral filter $\sigma_i^2 / (\sigma_i^2 + \lambda)$ and explain deep double descent.
+- Prove why Inverted Dropout scales by $1/(1-p)$ at training time and why placing Dropout before BatchNorm collapses test-time activations.
+- Formulate Label Smoothing via KL divergence to bound softmax logits and improve model calibration.
+- Implement Monte Carlo (MC) Dropout for out-of-distribution epistemic uncertainty estimation.
+
+> [!key]
+> Combine decoupled weight decay, properly placed Dropout (never immediately before BatchNorm), and Label Smoothing to simultaneously control model norm, prevent feature co-adaptation, and keep output probabilities calibrated.
+
+<!-- play: nn-init-gradient-lab -->
 
 ---
 
@@ -98,6 +123,9 @@ Looking at the diagonal matrix entry for the $i$-th principal component:
 $$f_i = \frac{\sigma_i}{\sigma_i^2 + \lambda} = \left( \frac{\sigma_i^2}{\sigma_i^2 + \lambda} \right) \frac{1}{\sigma_i}$$
 
 The factor $\frac{\sigma_i^2}{\sigma_i^2 + \lambda} \le 1$ acts as a **spectral filter**:
+
+> [!model]
+> Think of these three regularizers like **three guardrails on a race car**: Weight Decay acts as aerodynamic drag that keeps components along low-signal directions from spinning out; Inverted Dropout randomly disconnects spare sensors during practice so no two sensors become co-dependent; and Label Smoothing keeps the speedometer from pegging at 100% certainty when visibility drops.
 - **High-energy components ($\sigma_i^2 \gg \lambda$):** $\frac{\sigma_i^2}{\sigma_i^2 + \lambda} \approx 1$. The signal along directions of high data variance is passed through unattenuated.
 - **Low-energy components ($\sigma_i^2 \ll \lambda$):** $\frac{\sigma_i^2}{\sigma_i^2 + \lambda} \to 0$. Noise and spurious correlations along low-variance directions are squashed to zero.
 
@@ -481,6 +509,9 @@ if __name__ == "__main__":
 
 ## Failure Modes, Edge Cases & Antipatterns
 
+> [!pitfall]
+> **Placing `nn.Dropout` immediately before `nn.BatchNorm` causes a $\sqrt{1 - p}$ variance shift at inference.** Training-time Dropout inflates variance by $\frac{1}{1-p}$ inside `running_var`, so when Dropout turns off in `model.eval()`, BatchNorm attenuates every block's activations by $\sqrt{1 - p}$—destroying accuracy across cascaded layers.
+
 ### 1. The Dropout-BatchNorm Variance Shift Conflict
 A disastrous architectural antipattern is placing Dropout **immediately before** Batch Normalization (Li et al., 2019):
 ```python
@@ -742,6 +773,129 @@ The normalized activations are scaled by an unintended factor of $\sqrt{1 - p}$.
 The network's learned weights, tuned to expected unit variance activations, receive near-zero inputs, causing massive accuracy degradation on test data.
 
 </details>
+
+---
+
+> [!cheatsheet] Neural Regularization — Master Cheat Sheet
+> ### 1. Core Mechanisms
+> - **Weight Decay ($\lambda$):** Shrinks parameters by $(1 - \eta \lambda)$; filters singular values by $\frac{\sigma_i^2}{\sigma_i^2 + \lambda}$.
+> - **Inverted Dropout ($p$):** Zeroes units with prob $p$ and scales survivors by $\frac{1}{1-p}$ at train time; identity at `eval()`.
+> - **Label Smoothing ($\epsilon$):** $q_k = (1 - \epsilon) y_k + \frac{\epsilon}{K}$; adds $\epsilon D_{\text{KL}}(u \| p)$ to cross-entropy, preventing infinite logits.
+>
+> ### 2. Production Regularization Checklist
+> - [ ] Never place `Dropout` immediately before `BatchNorm` (omit Dropout in BN CNNs or place after BN)
+> - [ ] Use `CrossEntropyLoss(label_smoothing=0.1)` in safety-critical or high-class-count classifiers for calibration
+> - [ ] Keep Dropout active only on target Dropout layers during MC Dropout uncertainty estimation (keep BatchNorm in `eval()`)
+> - [ ] Apply decoupled weight decay via `AdamW` excluding 1D biases and norm gains
+
+### Try It Live (Browser Python)
+
+Run this pure-Python demonstration comparing hard-label vs. label-smoothed cross-entropy gradients and verifying Inverted Dropout's expectation preservation:
+
+```python
+import math
+import random
+
+random.seed(7)
+
+def softmax(logits):
+    m = max(logits)
+    exps = [math.exp(z - m) for z in logits]
+    s = sum(exps)
+    return [e / s for e in exps]
+
+# 1. Label Smoothing gradient vs Hard One-Hot gradient
+logits = [6.0, 1.0, 0.5]  # already high confidence on class 0
+probs = softmax(logits)
+K = len(logits)
+hard_target = [1.0, 0.0, 0.0]
+eps = 0.1
+smooth_target = [(1 - eps) * y + eps / K for y in hard_target]
+
+grad_hard = [p - y for p, y in zip(probs, hard_target)]
+grad_smooth = [p - q for p, q in zip(probs, smooth_target)]
+print(f"Probs:        {[round(p, 4) for p in probs]}")
+print(f"Hard grad:    {[round(g, 4) for g in grad_hard]} (pushes class 0 logit -> +inf)")
+print(f"Smooth grad:  {[round(g, 4) for g in grad_smooth]} (stops pushing once p0 ~ {smooth_target[0]:.3f})")
+
+# 2. Inverted Dropout expectation check
+x = [2.0, -1.0, 3.5, 0.5]
+p = 0.25
+trials = 5000
+sums = [0.0] * len(x)
+for _ in range(trials):
+    for i, xi in enumerate(x):
+        if random.random() >= p:
+            sums[i] += xi / (1.0 - p)
+means = [round(s / trials, 2) for s in sums]
+print(f"Original x:   {x}")
+print(f"MC mean (p={p}): {means}")
+```
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why does placing Dropout immediately before BatchNorm hurt test-time accuracy?**  
+> During training, Inverted Dropout with drop probability $p$ scales activation variance by $\frac{1}{1-p}$, which BatchNorm accumulates into `running_var`. At inference (`model.eval()`), Dropout turns off so true variance is $1\times$, yet BatchNorm divides by $\sqrt{\frac{1}{1-p}\sigma^2}$, attenuating every block's activations by $\sqrt{1-p}$.
+
+> [!interview]
+> **How does Label Smoothing prevent overconfident predictions and logit explosion?**  
+> With hard one-hot targets ($y_k \in \{0, 1\}$), minimizing cross-entropy pushes true-class logits toward $+\infty$ and wrong-class logits toward $-\infty$. Label smoothing sets soft targets $q_k = (1 - \epsilon)y_k + \epsilon/K$, which is minimized at finite logits where $p_k = q_k$, keeping softmax probabilities calibrated.
+
+> [!interview]
+> **How does Monte Carlo (MC) Dropout measure epistemic uncertainty without training an ensemble?**  
+> By keeping Dropout layers in `train()` mode at inference (while keeping BatchNorm layers in `eval()`) and running $T$ stochastic forward passes on the same input, the variance across the $T$ predicted probability vectors estimates model uncertainty—spiking on out-of-distribution inputs.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Neural Regularization Quiz](/practice/quiz/nn01-05-dropout-weight-decay-smoothing/).
+
+<details>
+<summary><strong>1. In the SVD interpretation of Ridge / L2 weight decay, what happens to directions with small singular values $\sigma_i^2 \ll \lambda$?</strong></summary>
+
+The spectral filter $\frac{\sigma_i^2}{\sigma_i^2 + \lambda}$ shrinks toward $0$, suppressing noisy low-variance directions while preserving high-signal directions ($\sigma_i^2 \gg \lambda$).
+</details>
+
+<details>
+<summary><strong>2. Why does Inverted Dropout divide surviving activations by $(1 - p)$ during training?</strong></summary>
+
+So that $\mathbb{E}[\tilde{x}] = x$ during training, allowing `model.eval()` to pass activations through unchanged as a pure identity without any test-time multiplication.
+</details>
+
+<details>
+<summary><strong>3. What is the activation scaling factor at inference when Dropout ($p = 0.5$) is placed immediately before BatchNorm?</strong></summary>
+
+$\sqrt{1 - p} = \sqrt{0.5} \approx 0.707$ per block, which compounds exponentially across stacked blocks.
+</details>
+
+<details>
+<summary><strong>4. For $K = 10$ classes and label smoothing $\epsilon = 0.1$, what are the target values for the true class and each incorrect class?</strong></summary>
+
+True class: $(1 - 0.1) + 0.1/10 = 0.91$. Each incorrect class: $0.1/10 = 0.01$.
+</details>
+
+<details>
+<summary><strong>5. In Deep Double Descent, what happens near the interpolation threshold $P \approx N$?</strong></summary>
+
+Training error hits zero while the Hessian becomes near-singular, causing test risk to spike before falling again in the overparameterized regime ($P \gg N$).
+</details>
+
+<details>
+<summary><strong>6. True or False: When running MC Dropout at inference, you should call `model.train()` on the entire model including BatchNorm layers.</strong></summary>
+
+False: calling `model.train()` globally switches BatchNorm to batch statistics, corrupting single-sample inference; only Dropout modules should be set to `.train()`.
+</details>
+
+## Summary
+
+- **Spectral Regularization:** L2 weight decay contracts parameters by $(1 - \eta\lambda)$ and acts as an SVD filter $\sigma_i^2 / (\sigma_i^2 + \lambda)$ against noisy directions.
+- **Inverted Dropout:** Breaks neuron co-adaptation by sampling $2^N$ sub-networks during training and scaling by $\frac{1}{1-p}$ so inference needs no scaling.
+- **BatchNorm Conflict:** Never place Dropout immediately before BatchNorm—the $\frac{1}{1-p}$ training variance shift attenuates eval activations by $\sqrt{1-p}$.
+- **Calibrated Confidence:** Label smoothing prevents infinite logit saturation, and MC Dropout surfaces epistemic uncertainty on out-of-distribution inputs.
 
 ---
 

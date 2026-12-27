@@ -1,0 +1,213 @@
+{
+  "title": "Capstone: Industrial Visual Quality Inspection and Defect Localization",
+  "topic": "ml",
+  "difficulty": "advanced",
+  "module": "neural-networks/02-convolutional-neural-networks-and-vision/09-capstone-transfer-learned-defect-detector/README.md",
+  "description": "Multi-task AOI defect detection and localization, Focal + Dice losses, discriminative learning rates, threshold calibration, LoRA/EWC continual learning, and TensorRT deployment.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why do industrial Automated Optical Inspection (AOI) systems share a single pretrained backbone across both classification and pixel-localization heads?",
+      "options": [
+        { "id": "a", "text": "Backbone feature extraction dominates latency and VRAM; sharing it cuts compute nearly in half while multi-task spatial supervision regularizes features" },
+        { "id": "b", "text": "Two separate models cannot run on the same GPU" },
+        { "id": "c", "text": "Sharing a backbone eliminates the need for labels" },
+        { "id": "d", "text": "Classification heads cannot use ResNet features alone" }
+      ],
+      "answer": ["a"],
+      "explanation": "A shared backbone meets tight line-scan camera SLA budgets while forcing representations to encode both global pass/fail and local defect geometry."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In Focal Loss -alpha_t * (1 - p_t)^gamma * log(p_t), what does setting gamma = 2.0 accomplish on an inspection line with 99% defect-free parts?",
+      "options": [
+        { "id": "a", "text": "It down-weights easy defect-free background examples (where p_t -> 1) so gradients focus on rare, hard defect cases" },
+        { "id": "b", "text": "It doubles the learning rate on background frames" },
+        { "id": "c", "text": "It converts classification into regression" },
+        { "id": "d", "text": "It removes all false positives automatically" }
+      ],
+      "answer": ["a"],
+      "explanation": "For p_t = 0.99, (1 - p_t)^2 = 0.0001, suppressing easy negative gradient dominance by 10,000x."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What happens if you train a pretrained backbone and newly initialized random dual heads with a single uniform learning rate of 1e-3?",
+      "options": [
+        { "id": "a", "text": "Large initial gradients from the random heads overwrite pretrained Gabor edge and texture filters (catastrophic forgetting)" },
+        { "id": "b", "text": "Training converges twice as fast with better generalization" },
+        { "id": "c", "text": "BatchNorm automatically freezes itself" },
+        { "id": "d", "text": "The segmentation head stops updating" }
+      ],
+      "answer": ["a"],
+      "explanation": "Use LP-FT warmup or discriminative learning rates (e.g., backbone LR 100x smaller than head LR) to protect pretrained filters."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why is a default 0.50 classification threshold dangerous in manufacturing AOI where missing a defect costs $100 and a false alarm costs $2?",
+      "options": [
+        { "id": "a", "text": "With <2% defect prevalence and 50x higher false-negative cost, 0.50 causes excessive missed defects; threshold tau must be calibrated on cost/PR curves" },
+        { "id": "b", "text": "0.50 is invalid for sigmoid outputs" },
+        { "id": "c", "text": "0.50 always predicts all parts as defective" },
+        { "id": "d", "text": "0.50 disables TensorRT FP16 inference" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cost-sensitive threshold calibration shifts tau downward to hit recall SLAs and minimize total expected operational cost."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why can Soft Dice Loss behave unstably when trained with micro-batch size B = 1 or B = 2 on industrial frames?",
+      "options": [
+        { "id": "a", "text": "Most frames contain zero defects, producing zero-overlap or noisy per-sample gradients; batch-level Dice aggregation and Laplace smoothing stabilize it" },
+        { "id": "b", "text": "Soft Dice Loss requires B >= 1024" },
+        { "id": "c", "text": "PyTorch does not support Dice at B=1" },
+        { "id": "d", "text": "It causes integer overflow" }
+      ],
+      "answer": ["a"],
+      "explanation": "Computing Dice over the full batch (or larger batches with Laplace eps) smooths out empty-frame variance."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How does Low-Rank Adaptation (LoRA) prevent catastrophic forgetting when adding a new defect category to a deployed AOI model?",
+      "options": [
+        { "id": "a", "text": "It freezes base weights W_0 completely and learns only low-rank adapters delta_W = B * A (r << d) for the new task" },
+        { "id": "b", "text": "It deletes all historical weights" },
+        { "id": "c", "text": "It retrains the entire backbone from random weights" },
+        { "id": "d", "text": "It increases input resolution to 8K" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because W_0 remains untouched, historical defect accuracy is preserved with zero forgetting."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What does Elastic Weight Consolidation (EWC) use to decide which weights must not drift during continual defect updates?",
+      "options": [
+        { "id": "a", "text": "The diagonal of the empirical Fisher Information Matrix F_i, penalizing changes to weights critical for historical tasks" },
+        { "id": "b", "text": "Random dropout masks" },
+        { "id": "c", "text": "The L1 norm of input pixels" },
+        { "id": "d", "text": "The learning rate warmup schedule" }
+      ],
+      "answer": ["a"],
+      "explanation": "EWC adds a quadratic penalty (lambda/2) * sum F_i * (theta_i - theta_A,i^*)^2 to anchor high-importance parameters."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "Experience Replay stores a small curated exemplar set of historical defect images and mixes them into new training batches to prevent forgetting.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Blending e.g. 20% historical exemplars with 80% new defect data keeps old decision boundaries active."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which preprocessing mismatch will silently break an INT8/FP16 TensorRT AOI deployment even when PyTorch validation passed?",
+      "options": [
+        { "id": "a", "text": "Using BGR vs RGB channel order or skipping ImageNet mean/std normalization in the C++/TensorRT capture pipeline" },
+        { "id": "b", "text": "Using a faster SSD for logging" },
+        { "id": "c", "text": "Running inference in eval() mode" },
+        { "id": "d", "text": "Using NHWC memory layout" }
+      ],
+      "answer": ["a"],
+      "explanation": "Any channel-order, resize-interpolation, or normalization discrepancy between Python training and C++ inference causes immediate accuracy collapse."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "For a line-scan camera running at 120 FPS, what is the maximum end-to-end per-frame latency budget (capture + preprocess + inference + postprocess)?",
+      "options": [
+        { "id": "a", "text": "8.33 ms" },
+        { "id": "b", "text": "83.3 ms" },
+        { "id": "c", "text": "120 ms" },
+        { "id": "d", "text": "1.2 ms" }
+      ],
+      "answer": ["a"],
+      "explanation": "1000 ms / 120 FPS = 8.33 ms per frame."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why must INT8 post-training quantization (PTQ) calibration use representative factory images rather than random noise?",
+      "options": [
+        { "id": "a", "text": "TensorRT measures real activation dynamic ranges to set INT8 scale factors; random noise produces wrong clipping thresholds" },
+        { "id": "b", "text": "Random noise is not valid FP32" },
+        { "id": "c", "text": "INT8 only supports PNGs" },
+        { "id": "d", "text": "Calibration changes model architecture" }
+      ],
+      "answer": ["a"],
+      "explanation": "Accurate activation histograms from real production lighting prevent clipping of subtle defect activations."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "When fine-tuning the AOI backbone on small batches, how should BatchNorm2d layers be configured?",
+      "options": [
+        { "id": "a", "text": "Frozen in eval() mode (FrozenBN) with running_mean and running_var preserved" },
+        { "id": "b", "text": "Reset to zero every epoch" },
+        { "id": "c", "text": "Replaced with Dropout(0.9)" },
+        { "id": "d", "text": "Kept in train() mode with momentum=1.0" }
+      ],
+      "answer": ["a"],
+      "explanation": "FrozenBN prevents small-batch variance explosion from corrupting ImageNet normalization statistics."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In the dual-head loss L = L_cls + lambda_seg * L_seg, why is it important to balance lambda_seg?",
+      "options": [
+        { "id": "a", "text": "So neither the classification loss nor the pixel-segmentation loss dominates backbone gradient magnitudes" },
+        { "id": "b", "text": "So the model outputs 3D boxes" },
+        { "id": "c", "text": "To disable backpropagation in the classification head" },
+        { "id": "d", "text": "To force Dice Loss to equal 1.0" }
+      ],
+      "answer": ["a"],
+      "explanation": "Balanced task loss scaling ensures both global defect detection and pixel localization converge smoothly."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "If missing a defect costs 50x more than a false alarm, the calibrated decision threshold tau should typically be set lower than 0.50.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Lowering tau trades a few cheap false positives for much higher defect recall, minimizing expected total cost."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why is NHWC (channels-last) combined with FP16 AMP recommended during both training and TensorRT inference of CNN AOI models?",
+      "options": [
+        { "id": "a", "text": "It aligns channel reads with GPU Tensor Core MMA cache lines, maximizing throughput and cutting VRAM bandwidth" },
+        { "id": "b", "text": "It increases parameter count by 2x" },
+        { "id": "c", "text": "It removes the need for skip connections" },
+        { "id": "d", "text": "It converts convolutions into RNNs" }
+      ],
+      "answer": ["a"],
+      "explanation": "NHWC + FP16 unlocks coalesced Tensor Core execution, cutting latency well below line-scan SLA limits."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which combination of Track 02 techniques best prevents overfitting when an AOI dataset has only 600 labeled defect frames?",
+      "options": [
+        { "id": "a", "text": "Pretrained backbone + FrozenBN + LP-FT warmup + domain-safe geometric/photometric augmentations (Albumentations)" },
+        { "id": "b", "text": "Training VGG-16 from scratch with a 4096-unit FC head" },
+        { "id": "c", "text": "Offline static feature caching + uniform LR=1e-2" },
+        { "id": "d", "text": "Disabling validation entirely" }
+      ],
+      "answer": ["a"],
+      "explanation": "Transfer learning with FrozenBN, LP-FT, and online domain-preserving augmentation maximizes generalization on scarce industrial data."
+    }
+  ]
+}

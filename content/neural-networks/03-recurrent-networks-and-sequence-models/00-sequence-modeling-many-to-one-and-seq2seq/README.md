@@ -1,10 +1,35 @@
 # Sequence Modeling Patterns: One-to-Many, Many-to-One, Many-to-Many, and Seq2Seq
 
+<!-- hero: hld -->
+**Track 03: Recurrent Networks & Sequence Models · Lesson 1 of 9** · Prerequisites: [Track 00: Perceptrons, MLPs & Backpropagation](../../00-perceptrons-mlps-and-backpropagation/README.md), [Track 01: Optimization, Regularization & PyTorch](../../01-optimization-regularization-and-pytorch/README.md)
+
+> [!sixty]
+> 1. **Sequence models factorize joint probabilities autoregressively.** By chaining $P(\mathbf{X}) = \prod_{t=1}^T P(\mathbf{x}_t \mid \mathbf{x}_{<t})$ through a shared hidden state $\mathbf{h}_t = \psi(\mathbf{h}_{t-1}, \mathbf{x}_t)$, parameter count stays independent of sequence length $T$.
+> 2. **Every sequence task maps to one of four topologies.** One-to-many (captioning), many-to-one (sentiment/fraud), synchronized many-to-many (NER/POS), and asynchronous Seq2Seq ($T_x \neq T_y$, translation/ASR).
+> 3. **Dense tensor hardware clashes with ragged sequence lengths.** Padding to $T_{\max}$ wastes compute and corrupts BatchNorm statistics unless paired with explicit attention masks, `ignore_index`, or `PackedSequence`.
+> 4. **Dynamic length bucketing eliminates padding waste.** Sorting and grouping sequences of similar length into quantile buckets cuts wasted padding FLOPs from $>50\%$ down to $<5\%$ without changing model math.
+> 5. **Autoregressive decoders face exposure bias.** Training with Teacher Forcing feeds ground-truth $\mathbf{y}_{t-1}^*$, whereas inference feeds $\hat{\mathbf{y}}_{t-1}$; Scheduled Sampling or Beam Search bridges the train–inference gap.
+
 > **Prerequisites:** [Track 00: Perceptrons, MLPs & Backpropagation](../../00-perceptrons-mlps-and-backpropagation/README.md), [Track 01: Optimization, Regularization & PyTorch](../../01-optimization-regularization-and-pytorch/README.md).  
 > **Estimated Reading Time:** 45-55 minutes  
 > **Target Audience:** Senior ML Infrastructure Engineers, Applied Research Scientists, and Backend Architects building low-latency sequential pipelines, streaming inference servers, and distributed training systems.
 
 This module is part of [Track 03: Recurrent Networks & Sequence Models](../README.md).
+
+## Roadmap
+
+Feedforward MLPs assume fixed-size i.i.d. inputs—an assumption that breaks the moment order, variable length, and temporal causality enter production data.
+
+After this lecture you will be able to:
+- Classify any sequential ML problem into One-to-Many, Many-to-One, Synchronized Many-to-Many, or Asymmetric Seq2Seq.
+- Formulate autoregressive factorization $P(\mathbf{x}_t \mid \mathbf{x}_{<t})$ and explain why fixed-order Markov $n$-grams fail on long dependencies.
+- Implement zero-waste ragged batching using binary padding masks, `PackedSequence`, and dynamic length bucketing.
+- Prevent silent production failures from BatchNorm padding pollution, DDP token-count skew, and FP16 `-inf` softmax NaNs.
+
+> [!key]
+> Sequence modeling replaces position-specific weights with parameter-shared state recurrence, while production systems bridge variable-length reality and rectangular GPU memory through masking, packing, and length bucketing.
+
+<!-- play: nn-rnn-gate-lab -->
 
 ---
 
@@ -299,9 +324,54 @@ flowchart TD
     G --> W["Near-zero padding waste"]
 ```
 
+> [!model]
+> Think of **sequence batching** like shipping parcels of different lengths on a standardized freight pallet: naive zero-padding fills every box with foam up to the longest parcel in the truck (`T_max`), whereas **length bucketing** packs short parcels together and long parcels together so you never pay to ship empty air.
+
+> [!pitfall]
+> **Using Batch Normalization or unmasked `reduction='mean'` on padded sequences.** Padding zeros pull BatchNorm's batch-time mean toward zero and deflate variance, while `CrossEntropyLoss(reduction='mean')` without `ignore_index` or global DDP token normalization skews gradient magnitudes across workers with different valid token counts.
+
 ---
 
 ## 4. Production-Grade PyTorch Implementation
+
+### Try It Live (Browser Python)
+
+Run this pure-Python simulation (standard library only) to see how ragged sequence padding creates compute waste and how a binary mask computes exact token-normalized cross-entropy loss:
+
+```python
+import math
+
+seqs = [[4, 9, 2, 7, 1], [3, 8], [5, 6, 1]]
+pad_id = 0
+max_len = max(len(s) for s in seqs)
+padded = [s + [pad_id] * (max_len - len(s)) for s in seqs]
+mask = [[1 if tok != pad_id else 0 for tok in row] for row in padded]
+valid_tokens = sum(sum(r) for r in mask)
+total_cells = len(seqs) * max_len
+waste_pct = 100.0 * (total_cells - valid_tokens) / total_cells
+print(f"Max len: {max_len}, Valid tokens: {valid_tokens}/{total_cells} ({waste_pct:.1f}% padding waste)")
+
+logits = [[0.2, 2.1, -0.5] for _ in range(max_len)]
+def softmax(v):
+    m = max(v)
+    ex = [math.exp(x - m) for x in v]
+    s = sum(ex)
+    return [e / s for e in ex]
+
+loss_sum = 0.0
+for i, row in enumerate(padded):
+    for t, tok in enumerate(row):
+        if mask[i][t]:
+            probs = softmax(logits[t])
+            loss_sum += -math.log(probs[tok % 3])
+print(f"Masked mean token loss: {loss_sum / valid_tokens:.4f}")
+```
+
+**Expected output:**
+```text
+Max len: 5, Valid tokens: 10/15 (33.3% padding waste)
+Masked mean token loss: 1.5520
+```
 
 Below is a complete, self-contained, and runnable implementation containing:
 1. `SequenceDataset` with variable-length sequence generation.
@@ -794,3 +864,110 @@ Use `torch.finfo(dtype).min` or a bounded large negative constant tailored to th
 1. **Implement Packed Sequence From Scratch:** Write a pure NumPy function that takes a list of variable-length 1D arrays, sorts them, generates the contiguous 1D data buffer and `batch_sizes` array, and unrolls a simple matrix multiplication without ever instantiating a padded 2D array.
 2. **Dynamic Bucketing Thresholds:** Benchmark padding waste on a dataset with lengths drawn from a Pareto distribution ($\alpha = 1.5$). Compare uniform bucket boundaries vs quantile-based boundaries. Verify that quantile bucketing achieves $< 3\%$ waste across $10,000$ sequences.
 3. **Loss Masking Numerical Equivalence:** Prove mathematically and verify empirically in PyTorch that masking the loss tensor post-cross-entropy yields identical gradients to modifying the target tensor with `ignore_index`.
+
+---
+
+## Master Cheat Sheet
+
+> [!cheatsheet] Sequence Modeling & Ragged Batching — Master Cheat Sheet
+> ### 1. Four Sequence Topologies
+> - **One-to-Many:** Static vector $\mathbf{x} \to$ sequence $\mathbf{Y}$ (image captioning).
+> - **Many-to-One:** Sequence $\mathbf{X} \to$ single label $\hat{\mathbf{y}}$ via $\mathbf{h}_{T_x}$ or pooling (sentiment, fraud).
+> - **Many-to-Many (Sync):** $T_x = T_y$, aligned per-step outputs $\hat{\mathbf{y}}_t$ (NER, POS tagging).
+> - **Many-to-Many (Seq2Seq):** $T_x \neq T_y$, Encoder compresses $\mathbf{X}$ and Decoder unrolls $\mathbf{Y}$ autoregressively.
+>
+> ### 2. Batching, Masking & Export
+> - **Padding Mask:** $M_{i,t} = \mathbb{I}(t \le L_i)$; use `-1e4` (FP16) or `-1e9` (FP32/BF16) instead of `-inf` to avoid `0/0 = NaN` in all-masked rows.
+> - **Normalization:** Use **LayerNorm** (per-token across $D$), never **BatchNorm** (polluted by pad zeros).
+> - **ONNX / TensorRT:** Avoid `PackedSequence` at inference; use dense $(B, T, D)$ tensors + `torch.gather` on terminal indices.
+>
+> ### 3. Production Checklist
+> - [ ] Loss reduction normalized by global valid token count across DDP workers (`S_total / N_total`).
+> - [ ] Dynamic length bucketing enabled for long-tailed sequence length distributions.
+> - [ ] Decoder training uses Teacher Forcing with Scheduled Sampling or Beam Search evaluated for exposure bias.
+
+---
+
+## Interview questions
+
+> [!interview]
+> How do you handle variable-length sequences in PyTorch without wasting GPU compute or corrupting loss gradients?
+
+<details><summary>What a strong answer covers</summary>
+
+- Pad to batch $T_{\max}$ and apply a binary mask $M_{i,t}$ or `ignore_index` so padded positions contribute zero loss and zero gradient.
+- Pair with **dynamic length bucketing** so sequences of similar length share batches, cutting padding overhead to $<5\%$.
+- For RNN training, `pack_padded_sequence` skips padded steps entirely; for ONNX/TensorRT inference, keep dense $(B, T, D)$ tensors and index terminal states via `torch.gather`.
+
+</details>
+
+> [!interview]
+> Why does BatchNorm fail on padded sequence batches while LayerNorm works cleanly?
+
+<details><summary>What a strong answer covers</summary>
+
+- BatchNorm averages across $(B, T)$, so padding zeros pull the mean toward zero and shrink the variance proportionally to the padding ratio, breaking train/eval running stats.
+- LayerNorm normalizes independently per token across the feature dimension $D$, so padded slots never interact with valid token statistics.
+
+</details>
+
+> [!interview]
+> What is exposure bias in Seq2Seq models, and how do you mitigate it?
+
+<details><summary>What a strong answer covers</summary>
+
+- During Teacher Forcing, the decoder conditions on ground-truth $\mathbf{y}_{<t}^*$; at inference it conditions on its own predictions $\hat{\mathbf{y}}_{<t}$, causing compounding drift after any early error.
+- Mitigate with Scheduled Sampling (annealing ground-truth probability $\epsilon_i \to 0$) during training and Beam Search at inference.
+
+</details>
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Sequence Modeling & Seq2Seq Quiz](/practice/quiz/nn03-00-sequence-modeling-seq2seq/).
+
+<details>
+<summary><strong>1. Why do classical order-$k$ Markov $n$-gram models fail on long-range dependencies?</strong></summary>
+
+They truncate conditioning context to $k$ prior tokens and require $\mathcal{O}(|\mathcal{V}|^k)$ transition storage, which explodes for large vocabularies and misses dependencies spanning $> k$ tokens.
+</details>
+
+<details>
+<summary><strong>2. Which sequence topology fits Named Entity Recognition (NER) and why?</strong></summary>
+
+Synchronized Many-to-Many ($T_x = T_y$), because every input token $\mathbf{x}_t$ receives an aligned entity tag $\hat{\mathbf{y}}_t$.
+</details>
+
+<details>
+<summary><strong>3. What goes wrong when using `-float('inf')` in FP16 attention masks?</strong></summary>
+
+If an entire row is masked, Softmax computes $\exp(-\infty) / \sum \exp(-\infty) = 0 / 0 = \text{NaN}$, corrupting activations and gradients. Use `-1e4` (FP16) or `torch.finfo(dtype).min`.
+</details>
+
+<details>
+<summary><strong>4. Why does `CrossEntropyLoss(reduction='mean')` break gradient equivalence across DDP workers with ragged batches?</strong></summary>
+
+Each worker divides by its local valid token count $N_k$, giving equal `all_reduce` weight to workers with vastly different numbers of real tokens. You must sum unreduced losses and divide by global `N_total`.
+</details>
+
+<details>
+<summary><strong>5. Why is `PackedSequence` avoided in TensorRT/ONNX inference exports?</strong></summary>
+
+`pack_padded_sequence` relies on dynamic runtime 1D `lengths` indexing into jagged buffers, violating the static/bounded multidimensional tensor stride contracts required by TensorRT and ONNX.
+</details>
+
+<details>
+<summary><strong>6. What problem does dynamic length bucketing solve?</strong></summary>
+
+It groups sequences of similar lengths into the same mini-batch, minimizing the gap between $L_i$ and $T_{\max}$ and reducing wasted padding FLOPs from $>50\%$ to $<5\%$.
+</details>
+
+---
+
+## Summary
+
+- Sequence models replace fixed i.i.d. assumptions with autoregressive factorization $P(\mathbf{X}) = \prod_t P(\mathbf{x}_t \mid \mathbf{x}_{<t})$ and parameter-shared hidden states $\mathbf{h}_t$.
+- Every sequence problem maps to One-to-Many, Many-to-One, Synchronized Many-to-Many, or Asymmetric Seq2Seq.
+- Ragged sequences require explicit masking, LayerNorm (not BatchNorm), and dynamic length bucketing to avoid compute waste and statistical corruption.
+- Production DDP training must normalize cross-entropy by the global valid token count, and inference exports should use dense tensors with `torch.gather` rather than `PackedSequence`.

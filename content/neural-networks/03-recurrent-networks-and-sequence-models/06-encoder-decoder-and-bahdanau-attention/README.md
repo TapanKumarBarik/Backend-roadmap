@@ -1,10 +1,35 @@
 # Encoder-Decoder Architectures, Teacher Forcing, and Attention Mechanisms
 
+<!-- hero: hld -->
+**Track 03: Recurrent Networks & Sequence Models · Lesson 7 of 9** · Prerequisites: [Module 00: Sequence Modeling Patterns](../00-sequence-modeling-many-to-one-and-seq2seq/README.md), [Module 02: LSTM Internals](../02-lstm-gates-cell-state-and-vanishing-gradients/README.md), [Module 03: GRU & Bidirectional Encoders](../03-gru-bidirectional-rnns-and-stacked-layers/README.md)
+
+> [!sixty]
+> 1. **Fixed-context Seq2Seq compresses an entire source sentence into one vector $\mathbf{c} \in \mathbb{R}^H$.** Beyond ~20–30 tokens, BLEU scores collapse because early tokens are overwritten in the encoder's terminal state.
+> 2. **Bahdanau attention computes a dynamic, step-specific context $\mathbf{c}_i = \sum_{j=1}^{T_x} \alpha_{ij}\mathbf{h}_j$.** At each decoder step $i$, the decoder attends directly to every encoder hidden state $\mathbf{h}_j$.
+> 3. **Additive (Bahdanau) vs. Multiplicative (Luong) attention trade expressivity for speed.** Bahdanau uses $\mathbf{v}_a^T\tanh(\mathbf{W}_a\mathbf{s}_{i-1} + \mathbf{U}_a\mathbf{h}_j)$, whereas Luong uses a fast dot/bilinear product $\mathbf{s}_i^T \mathbf{W}_a \mathbf{h}_j$.
+> 4. **Always mask padding logits with `-1e9` (or `-1e4` in FP16) before Softmax.** Setting `scores = 0` gives $\exp(0)=1$, leaking probability mass onto `<PAD>` tokens.
+> 5. **Beam search + $n$-gram repetition penalties prevent degenerate loops.** Greedy decoding gets trapped in local maxima, while Teacher Forcing without Scheduled Sampling causes exposure bias.
+
 > **Prerequisites:** [Module 00: Sequence Modeling Patterns](../00-sequence-modeling-many-to-one-and-seq2seq/README.md), [Module 02: LSTM Internals](../02-lstm-gates-cell-state-and-vanishing-gradients/README.md), [Module 03: GRU & Bidirectional Encoders](../03-gru-bidirectional-rnns-and-stacked-layers/README.md).  
 > **Estimated Reading Time:** 50-60 minutes  
 > **Target Audience:** Deep learning research scientists, machine translation infrastructure engineers, and backend architects designing high-reliability sequence-to-sequence generation systems.
 
 This module is part of [Track 03: Recurrent Networks & Sequence Models](../README.md).
+
+## Roadmap
+
+Compressing an entire 80-word paragraph into a single fixed hidden vector $\mathbf{c} \in \mathbb{R}^H$ creates an information bottleneck; attention removes that bottleneck by letting the decoder query every encoder state directly.
+
+After this lecture you will be able to:
+- Explain why fixed-vector Seq2Seq fails on long sentences and how dynamic context $\mathbf{c}_i$ creates a direct gradient shortcut.
+- Compare Bahdanau (additive) and Luong (dot/general multiplicative) attention equations and computational trade-offs.
+- Enforce zero-leakage padding masks (`-1e9` / `-1e4`) prior to Softmax normalization.
+- Diagnose Teacher Forcing exposure bias, Scheduled Sampling, and Beam Search repetition penalties in production decoding.
+
+> [!key]
+> Attention transforms Seq2Seq from a lossy fixed-vector compression problem into a differentiable soft-retrieval lookup over all encoder states, cutting gradient path length between source and target tokens to $\mathcal{O}(1)$.
+
+<!-- play: nn-rnn-gate-lab -->
 
 ---
 
@@ -300,9 +325,46 @@ context = torch.bmm(alpha.transpose(1, 2), h_enc)
 - **Repetition Penalties in Beam Search:** Configured beam search decoding to penalize repeating $n$-grams (no 3-gram allowed to repeat).
 - **Automated Degeneracy Assertions:** Added post-translation validation checks: if any word accounts for $> 25\%$ of generated tokens, the generation is rejected and flagged for human review.
 
+> [!model]
+> Think of **Bahdanau attention** like an **open-book exam** versus a **closed-book summary**: fixed-vector Seq2Seq forces the encoder to memorize the whole passage on one sticky note ($\mathbf{c}$), whereas attention lets the decoder glance back at any word in the source text ($\mathbf{h}_1 \dots \mathbf{h}_{T_x}$) for every output word it writes.
+
+> [!pitfall]
+> **Zeroing attention scores (`scores[pad] = 0`) instead of masking with `-1e9` before Softmax, or decoding greedily without repetition penalties.** Because $\exp(0) = 1$, zeroed padding slots steal massive Softmax probability mass; and pure greedy decoding without $n$-gram blocking easily locks into infinite phrase loops.
+
 ---
 
 ## 4. Production-Grade PyTorch Implementation
+
+### Try It Live (Browser Python)
+
+Run this pure-Python snippet (standard library only) to compute Bahdanau additive alignment scores, apply a `-1e9` padding mask, and verify that `<PAD>` receives `0.0` attention weight:
+
+```python
+import math
+
+def softmax_masked(scores, mask):
+    masked = [s if m else -1e9 for s, m in zip(scores, mask)]
+    m = max(masked)
+    ex = [math.exp(x - m) if mk else 0.0 for x, mk in zip(masked, mask)]
+    tot = sum(ex)
+    return [e / tot for e in ex]
+
+enc_h = [[1.0, 0.2], [0.1, 0.9], [-0.5, 0.4], [99.0, 99.0]]  # 4th is <PAD>
+mask = [1, 1, 1, 0]
+s_dec = [0.8, 0.3]
+v = [1.0, 1.0]
+scores = [sum(v[k] * math.tanh(s_dec[k] + h[k]) for k in range(2)) for h in enc_h]
+alpha = softmax_masked(scores, mask)
+ctx = [sum(alpha[j] * enc_h[j][k] for j in range(4)) for k in range(2)]
+print("Attention weights:", [round(a, 4) for a in alpha])
+print("Context vector:", [round(c, 4) for c in ctx])
+```
+
+**Expected output:**
+```text
+Attention weights: [0.3636, 0.4187, 0.2177, 0.0]
+Context vector: [0.2967, 0.5366]
+```
 
 Below is a complete, self-contained, and runnable PyTorch implementation featuring:
 1. `BidirectionalGRUEncoder`: Variable-length sequence encoder with `pack_padded_sequence`.
@@ -731,3 +793,108 @@ $$\alpha_{ij} = \frac{\exp(e_{ij})}{\sum_{k=1}^{T_x} \exp(e_{ik})}$$
 1. **Attention Map Visualization:** Modify the verification code to extract the $(T_y \times T_x)$ attention matrix $\mathbf{\alpha}$ from a translation run. Write a Matplotlib function to render the alignment heatmap. Verify that monotonic sentence translations produce a clear diagonal line of high attention weights.
 2. **Implement Luong General Attention:** Replace `BahdanauAttention` with Luong General Attention ($e_{ij} = \mathbf{s}_i^T \mathbf{W}_a \mathbf{h}_j$). Measure the speedup in forward pass execution time over 1,000 steps.
 3. **Scheduled Sampling Curriculum:** Implement an inverse sigmoid decay schedule for `teacher_forcing_ratio`. Train the Seq2Seq model on an artificial reverse-sequence task and compare test-set BLEU score against a model trained with constant $1.0$ teacher forcing.
+
+---
+
+## Master Cheat Sheet
+
+> [!cheatsheet] Encoder-Decoder & Bahdanau Attention — Master Cheat Sheet
+> ### 1. Attention Equations
+> - **Bahdanau (Additive):** $e_{ij} = \mathbf{v}_a^T \tanh(\mathbf{W}_a \mathbf{s}_{i-1} + \mathbf{U}_a \mathbf{h}_j)$
+> - **Luong (Multiplicative):** $e_{ij} = \mathbf{s}_i^T \mathbf{W}_a \mathbf{h}_j$ (or $\mathbf{s}_i^T \mathbf{h}_j$ for dot)
+> - **Weights & Context:** $\alpha_{ij} = \text{Softmax}_j(e_{ij} + \text{mask}_j)$, $\mathbf{c}_i = \sum_{j=1}^{T_x} \alpha_{ij}\mathbf{h}_j$
+>
+> ### 2. Training & Decoding Dynamics
+> - **Padding Mask:** Fill masked logits with `-1e9` (FP32) or `-1e4` (FP16) so $\exp(\text{mask}) \to 0$.
+> - **Teacher Forcing:** Feeds $\mathbf{y}_{t-1}^*$ at training; pair with Scheduled Sampling to reduce exposure bias.
+> - **Beam Search:** Tracks top-$B$ hypotheses with length normalization and no-repeat $n$-gram blocking.
+>
+> ### 3. Production Checklist
+> - [ ] `encoder_outputs` pre-projected ($\mathbf{U}_a\mathbf{h}_j$) once outside the decoder loop to save $T_y\times$ compute.
+> - [ ] Attention padding mask verified (`alpha[:, pad_idx] == 0.0` exactly).
+> - [ ] Beam search configured with length penalty and $n$-gram repetition guard.
+
+---
+
+## Interview questions
+
+> [!interview]
+> What is the Seq2Seq information bottleneck, and how does Bahdanau attention eliminate it?
+
+<details><summary>What a strong answer covers</summary>
+
+- Standard Seq2Seq compresses the entire source sequence into a single fixed-size vector $\mathbf{c} = \mathbf{h}_{T_x}$, losing early-token detail on long sentences.
+- Bahdanau attention keeps all encoder states $\mathbf{h}_1 \dots \mathbf{h}_{T_x}$ and computes a custom weighted sum $\mathbf{c}_i = \sum_j \alpha_{ij}\mathbf{h}_j$ at every decoder step, giving direct $\mathcal{O}(1)$ information and gradient access.
+
+</details>
+
+> [!interview]
+> Why must masked attention scores be set to `-1e9` (or `-1e4` in FP16) rather than `0.0` before Softmax?
+
+<details><summary>What a strong answer covers</summary>
+
+- Softmax computes $\exp(e_{ij}) / \sum_k \exp(e_{ik})$.
+- Setting a padded position to `0.0` gives $\exp(0) = 1.0$, assigning significant probability mass to padding tokens; `-1e9` gives $\exp(-10^9) = 0.0$ so padding contributes zero context and zero gradient.
+
+</details>
+
+> [!interview]
+> How do Bahdanau (additive) and Luong (multiplicative) attention differ in architecture and compute cost?
+
+<details><summary>What a strong answer covers</summary>
+
+- Bahdanau uses $\mathbf{s}_{i-1}$ and an MLP alignment $\mathbf{v}_a^T\tanh(\mathbf{W}_a\mathbf{s}_{i-1} + \mathbf{U}_a\mathbf{h}_j)$; Luong uses $\mathbf{s}_i$ and a bilinear/dot product $\mathbf{s}_i^T \mathbf{W}_a \mathbf{h}_j$.
+- Luong's dot/bilinear form reduces to fast batched matrix multiplication (`torch.bmm`), making it substantially faster on GPUs.
+
+</details>
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Encoder-Decoder & Bahdanau Attention Quiz](/practice/quiz/nn03-06-encoder-decoder-bahdanau/).
+
+<details>
+<summary><strong>1. Why does vanilla Seq2Seq accuracy drop sharply on sentences longer than 20–30 tokens?</strong></summary>
+
+The encoder must compress the entire source sequence into a single fixed-dimensional vector $\mathbf{c} \in \mathbb{R}^H$, creating an information bottleneck that overwrites early tokens.
+</details>
+
+<details>
+<summary><strong>2. In Bahdanau attention, what is the role of the attention weights $\alpha_{ij}$?</strong></summary>
+
+They form a Softmax probability distribution over source positions $j=1 \dots T_x$ indicating how relevant encoder state $\mathbf{h}_j$ is when generating target token $i$.
+</details>
+
+<details>
+<summary><strong>3. What happens if you mask padding tokens by setting their attention scores to `0.0` instead of `-1e9`?</strong></summary>
+
+$\exp(0) = 1.0$, so padding tokens absorb huge Softmax probability mass and corrupt the context vector $\mathbf{c}_i$.
+</details>
+
+<details>
+<summary><strong>4. How can you optimize Bahdanau attention inside the decoder loop?</strong></summary>
+
+Precompute $\mathbf{U}_a \mathbf{h}_j$ for all encoder states once before the decoder loop begins, since $\mathbf{h}_j$ does not change across decoder steps $i$.
+</details>
+
+<details>
+<summary><strong>5. Why is Luong multiplicative attention faster than Bahdanau additive attention on GPUs?</strong></summary>
+
+Luong computes $\mathbf{s}_i^T \mathbf{W}_a \mathbf{h}_j$ via a single batched matrix multiply (`bmm`), avoiding the element-wise $\tanh$ and broadcast addition across $(T_x \times H)$.
+</details>
+
+<details>
+<summary><strong>6. What decoding failure does $n$-gram repetition blocking in Beam Search prevent?</strong></summary>
+
+It prevents the decoder from getting stuck in degenerate self-reinforcing loops (e.g., repeating the same phrase endlessly).
+</details>
+
+---
+
+## Summary
+
+- Fixed-vector Seq2Seq suffers from an information bottleneck on long inputs; Bahdanau attention resolves it by computing a dynamic context vector $\mathbf{c}_i$ over all encoder states.
+- Additive (Bahdanau) and multiplicative (Luong) attention differ in alignment scoring, with Luong's matrix-multiply formulation offering higher GPU throughput.
+- Strict `-1e9` (or `-1e4` in FP16) masking before Softmax guarantees zero attention mass and zero gradient leakage into `<PAD>` positions.
+- Combining Scheduled Sampling with Beam Search and repetition penalties bridges training-inference exposure bias and prevents degenerate loops.

@@ -1,0 +1,425 @@
+{
+  "title": "Capstone: Production Multimodal Classifier in PyTorch",
+  "topic": "ml",
+  "difficulty": "advanced",
+  "module": "neural-networks/01-optimization-regularization-and-pytorch/10-capstone-tabular-and-digit-classifier-in-pytorch/README.md",
+  "description": "Entity embedding sizing, OOV-safe indexing, persistent standardization buffers, Pre-LN residual fusion, ONNX dynamic_axes, and TorchScript trace vs script.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Using the heuristic D_k = min(50, max(4, ceil(C_k^0.5))), what embedding dimension is assigned to a categorical feature with cardinality C_k = 10,000?",
+      "options": [
+        {
+          "id": "a",
+          "text": "4"
+        },
+        {
+          "id": "b",
+          "text": "50"
+        },
+        {
+          "id": "c",
+          "text": "100"
+        },
+        {
+          "id": "d",
+          "text": "10,000"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "ceil(sqrt(10000)) = 100, which is capped at 50 to prevent excessive memory consumption on high-cardinality features."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why must a production nn.Embedding table for a vocabulary of size C_k allocate C_k + 1 rows?",
+      "options": [
+        {
+          "id": "a",
+          "text": "PyTorch uses 1-based indexing for embeddings"
+        },
+        {
+          "id": "b",
+          "text": "To reserve index C_k for Out-of-Vocabulary (OOV) categories unseen during training, preventing IndexError crashes"
+        },
+        {
+          "id": "c",
+          "text": "Because CUDA requires odd row counts"
+        },
+        {
+          "id": "d",
+          "text": "To store the bias term in the last row"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Mapping unseen production IDs (>= C_k) to reserved index C_k prevents runtime IndexError outages."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why is computing x_norm = (x - x.mean()) / (x.std() + 1e-5) inside forward() a production bug?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It leaks across test batches and produces NaN/zero-division at batch size N = 1 where std() is 0"
+        },
+        {
+          "id": "b",
+          "text": "mean() and std() are not supported on GPU"
+        },
+        {
+          "id": "c",
+          "text": "It doubles the number of trainable parameters"
+        },
+        {
+          "id": "d",
+          "text": "ONNX cannot export addition"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Continuous features must be standardized using frozen training-set mu and sigma stored in persistent nn.Module buffers."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How should frozen training-set standardization statistics (mu and sigma) be stored inside a PyTorch nn.Module?",
+      "options": [
+        {
+          "id": "a",
+          "text": "As nn.Parameter tensors"
+        },
+        {
+          "id": "b",
+          "text": "Via register_buffer(..., persistent=True) so they move with .to(device) and save in state_dict() without being optimized"
+        },
+        {
+          "id": "c",
+          "text": "As plain Python lists"
+        },
+        {
+          "id": "d",
+          "text": "Via register_buffer(..., persistent=False)"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Persistent buffers ensure mu and sigma are saved into checkpoints and automatically moved to GPU/CPU alongside weights."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What happens if you export a PyTorch model with torch.onnx.export using a dummy batch of size 1 and omit dynamic_axes?",
+      "options": [
+        {
+          "id": "a",
+          "text": "ONNX Runtime automatically supports any batch size"
+        },
+        {
+          "id": "b",
+          "text": "The ONNX graph hardcodes batch dimension 1 and rejects any inference request with batch_size > 1"
+        },
+        {
+          "id": "c",
+          "text": "The model exports in FP64"
+        },
+        {
+          "id": "d",
+          "text": "ONNX converts embeddings to one-hot vectors"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Declare dynamic_axes={'num': {0: 'batch_size'}, ...} for every variable-batch input and output tensor."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "When does torch.jit.trace silently produce an incorrect model compared to torch.jit.script?",
+      "options": [
+        {
+          "id": "a",
+          "text": "When forward() contains input-dependent Python if/else control flow, because trace only records the branch taken by the dummy input"
+        },
+        {
+          "id": "b",
+          "text": "When the model uses nn.Linear"
+        },
+        {
+          "id": "c",
+          "text": "When the model uses LayerNorm"
+        },
+        {
+          "id": "d",
+          "text": "Whenever batch_size > 1"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "torch.jit.trace records a static trace of one dummy execution; torch.jit.script compiles the Python AST so dynamic branches are preserved."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In the Pre-LayerNorm residual block h_{l+1} = h_l + Drop(Linear2(GELU(Linear1(LN(h_l))))), why does gradient flow stay healthy as depth increases?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The Jacobian contains an unimpeded identity matrix I from the unnormalized residual stream"
+        },
+        {
+          "id": "b",
+          "text": "GELU has derivative 2.0 everywhere"
+        },
+        {
+          "id": "c",
+          "text": "Dropout increases gradient norm by 10x"
+        },
+        {
+          "id": "d",
+          "text": "LayerNorm is only applied during eval()"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "dh_{l+1}/dh_l = I + dF/dh_tilde * J_LN, allowing gradients to flow straight from the output head to early modality projections."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why are entity embeddings superior to one-hot encoding for high-cardinality categorical features (e.g., 50,000 postal codes)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "One-hot vectors explode input width and cannot capture semantic similarity, whereas dense embeddings learn compact continuous representations"
+        },
+        {
+          "id": "b",
+          "text": "PyTorch cannot backpropagate through one-hot vectors"
+        },
+        {
+          "id": "c",
+          "text": "Embeddings require zero parameters"
+        },
+        {
+          "id": "d",
+          "text": "One-hot encoding only works for binary classes"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Dense embeddings project C_k categories into D_k <= 50 continuous dimensions, capturing cross-category similarities with bounded memory."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "In AdamW parameter grouping for the multimodal classifier, 2D weight matrices and embedding tables receive weight decay, while 1D biases and LayerNorm weights have weight_decay=0.0.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Excluding 1D biases and normalization affine parameters from weight decay preserves calibration while regularizing linear/embedding matrices."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why is P99 inference latency tracked alongside P50 latency when validating a production classifier SLA?",
+      "options": [
+        {
+          "id": "a",
+          "text": "P99 captures tail latency spikes from Python GC pauses, memory fragmentation, or dynamic padding that P50 averages hide"
+        },
+        {
+          "id": "b",
+          "text": "P99 is always smaller than P50"
+        },
+        {
+          "id": "c",
+          "text": "P99 measures training accuracy"
+        },
+        {
+          "id": "d",
+          "text": "ONNX Runtime only reports P99"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Production SLAs fail on tail latency; TorchScript/ONNX elimination of Python interpreter overhead dramatically tightens P99."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Before running torch.jit.trace or torch.onnx.export, what mode must the model be in?",
+      "options": [
+        {
+          "id": "a",
+          "text": "model.train()"
+        },
+        {
+          "id": "b",
+          "text": "model.eval() (and torch.inference_mode() / torch.no_grad())"
+        },
+        {
+          "id": "c",
+          "text": "torch.autograd.set_detect_anomaly(True)"
+        },
+        {
+          "id": "d",
+          "text": "model.half() without calibration"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Exporting in train() mode bakes Dropout masks or BatchNorm batch-stats behavior into the exported inference graph."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is the minimum embedding dimension assigned by D_k = min(50, max(4, ceil(C_k^0.5))) for a binary feature (C_k = 2)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1"
+        },
+        {
+          "id": "b",
+          "text": "2"
+        },
+        {
+          "id": "c",
+          "text": "4"
+        },
+        {
+          "id": "d",
+          "text": "50"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "max(4, ceil(sqrt(2))) = max(4, 2) = 4, ensuring even low-cardinality features have enough expressive geometry."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "When benchmarking GPU inference latency, you must run warmup iterations and call torch.cuda.synchronize() before stopping the timer.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "CUDA kernel launches are asynchronous on the host CPU; without synchronize(), the timer only measures Python dispatch time, not actual GPU execution."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How does the multimodal classifier fuse categorical embeddings, standardized numericals, and digit features?",
+      "options": [
+        {
+          "id": "a",
+          "text": "By concatenating [e_1, ..., e_M, x_norm, h_digit] along the feature dimension and projecting through Linear + LayerNorm"
+        },
+        {
+          "id": "b",
+          "text": "By averaging them element-wise without projection"
+        },
+        {
+          "id": "c",
+          "text": "By training three completely separate models and taking max()"
+        },
+        {
+          "id": "d",
+          "text": "By multiplying all categorical IDs by the digit vector"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Concatenation + linear projection + LayerNorm enables cross-modal interactions across all three modalities inside the residual blocks."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why is GELU often preferred over ReLU inside Transformer and residual MLP blocks?",
+      "options": [
+        {
+          "id": "a",
+          "text": "GELU is smooth everywhere and has non-zero gradients for negative inputs, avoiding hard dying-ReLU dead zones"
+        },
+        {
+          "id": "b",
+          "text": "GELU is a linear function"
+        },
+        {
+          "id": "c",
+          "text": "GELU requires zero floating-point operations"
+        },
+        {
+          "id": "d",
+          "text": "GELU replaces LayerNorm"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Smooth gating in GELU avoids hard zero-gradient walls at z = 0."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "If a model is exported to TorchScript via torch.jit.save, what is a key runtime advantage in a C++/microservice deployment?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It executes in the C++ LibTorch runtime without Python GIL contention, reducing P99 tail latency"
+        },
+        {
+          "id": "b",
+          "text": "It automatically retrains itself on every request"
+        },
+        {
+          "id": "c",
+          "text": "It converts all weights to strings"
+        },
+        {
+          "id": "d",
+          "text": "It eliminates the need for input validation"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Removing Python interpreter and GIL overhead enables predictable, low-latency multi-threaded serving."
+    }
+  ]
+}

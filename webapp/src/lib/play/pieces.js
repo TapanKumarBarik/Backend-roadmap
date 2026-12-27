@@ -286,5 +286,8 @@ export const PIECES = {
   'ml-ab-power-lab': () => import('./widgets/mlAbPowerLab.js'),
   'ml-opt-step-lab': () => import('./widgets/mlOptStepLab.js'),
   'ml-fairness-tradeoff-lab': () => import('./widgets/mlFairnessTradeoffLab.js'),
-  'ml-causal-confounder-lab': () => import('./widgets/mlCausalConfounderLab.js')
+  'ml-causal-confounder-lab': () => import('./widgets/mlCausalConfounderLab.js'),
+  'nn-init-gradient-lab': () => import('./widgets/nnInitGradientLab.js'),
+  'nn-conv-shape-lab': () => import('./widgets/nnConvShapeLab.js'),
+  'nn-rnn-gate-lab': () => import('./widgets/nnRnnGateLab.js')
 };

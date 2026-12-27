@@ -1,10 +1,34 @@
 # Stride, Padding, Dilated Convolutions, and Receptive Fields
 
-> **Prerequisites:** [Module 00: Images as Tensors, Spatial Convolutions, and Edge Kernels](../00-images-as-tensors-convolutions-and-kernels/README.md), [Vector and Matrix Linear Algebra](../../../ml/02-math-for-machine-learning/00-vectors-matrices-and-linear-transformations/README.md).  
+<!-- hero: hld -->
+**Track 02: Convolutional Neural Networks & Vision · Lesson 2 of 10** · Prerequisites: [Module 00: Images as Tensors, Spatial Convolutions, and Edge Kernels](../00-images-as-tensors-convolutions-and-kernels/README.md), [Vector and Matrix Linear Algebra](../../../ml/02-math-for-machine-learning/00-vectors-matrices-and-linear-transformations/README.md)
+
+> [!sixty]
+> 1. **One equation governs every spatial shape:** $W_{\text{out}} = \lfloor (W_{\text{in}} + 2P - d(K - 1) - 1) / S \rfloor + 1$ unifies kernel size, padding, stride, and dilation.
+> 2. **Odd kernels prevent coordinate drift.** Same-padding ($P = (K-1)/2$) is only an integer for odd $K$; even kernels require asymmetric padding that shifts object centers.
+> 3. **Effective Receptive Field (ERF) is Gaussian, not uniform.** Although the Theoretical Receptive Field (TRF) grows linearly with $RF_l = RF_{l-1} + (K_l - 1) J_{l-1}$, center pixels contribute exponentially more than border pixels.
+> 4. **Naive power-of-2 dilations cause checkerboard gridding.** Cascading $d \in \{2, 4, 8\}$ leaves blind holes; Hybrid Dilated Convolution (HDC) with coprime rates like $\{1, 2, 5\}$ restores dense coverage.
+> 5. **Pooling trades spatial resolution for local invariance.** Max pooling routes gradients strictly through the winning argmax coordinate, while average pooling distributes gradients uniformly across the window.
+
 > **Estimated Reading Time:** 40-50 minutes  
 > **Target Audience:** Vision systems engineers, robotics perception architects, and deep learning practitioners requiring exact spatial dimension arithmetic, receptive field theory, and pooling routing mechanics.
 
 This module is part of [Track 02: Convolutional Neural Networks & Vision](../README.md).
+
+## Roadmap
+
+A 1-pixel coordinate offset from asymmetric padding or a blind spot from stacked dilated convolutions can silently break robotics localization and medical segmentation. Designing spatial geometry requires exact arithmetic rather than trial-and-error tensor shapes.
+
+After this lecture you will be able to:
+- Calculate output tensor shapes for arbitrary kernel sizes, asymmetric paddings, strides, and dilations.
+- Contrast valid, same, and full padding regimes alongside zero, reflect, replicate, and circular boundary modes.
+- Compute Theoretical Receptive Field (TRF) and cumulative jump $J_l$ across deep CNN stacks and explain Gaussian ERF decay.
+- Prevent dilated gridding artifacts with coprime Hybrid Dilated Convolution (HDC) schedules and trace max/avg pooling gradient routing.
+
+> [!key]
+> Every layer's spatial output size and receptive field follow deterministic recurrences—$W_{\text{out}} = \lfloor (W_{\text{in}} + 2P - K_{\text{eff}})/S \rfloor + 1$ and $RF_l = RF_{l-1} + (K_{\text{eff},l} - 1) J_{l-1}$—that govern both compute cost and spatial localization accuracy.
+
+<!-- play: nn-conv-shape-lab -->
 
 ---
 
@@ -35,6 +59,9 @@ This module establishes the rigorous mathematical foundation for spatial transfo
 ---
 
 ## 1. Spatial Dimension Transformation Arithmetic
+
+> [!model]
+> Think of receptive field growth like **a pyramid of observers**: each layer's neuron listens to a $K \times K$ committee below it, so after $L$ layers a single neuron's theoretical view spans a wide patch—yet its attention is sharpest at the center where paths overlap most densely.
 
 When a 2D discrete convolution or pooling operation traverses an input feature map of spatial height $H_{in}$ and width $W_{in}$, the dimensions of the output feature map $H_{out} \times W_{out}$ are strictly governed by kernel support, stride, padding, and dilation.
 
@@ -717,6 +744,9 @@ This $0.476\text{ mm}$ systematic bias breached the $0.05\text{ mm}$ surgical to
 
 ## 8. Failure Modes, Edge Cases & Antipatterns
 
+> [!pitfall]
+> Stacking powers-of-two dilations (`d = 2, 4, 8`) with $3 \times 3$ kernels creates periodic blind spots ("gridding artifacts") where adjacent output pixels sample completely disjoint input lattices.
+
 ### 8.1 The "Gridding Artifact" of Stacked Dilations
 
 ```python
@@ -861,6 +891,121 @@ $$J_3 = J_2 \cdot S_3 = 4 \cdot 1 = 4$$
 - The cumulative jump is **$J = 4$** (each output feature step corresponds to a 4-pixel shift in the input image).
 
 </details>
+
+---
+
+> [!cheatsheet] Stride, Padding, Dilations & Receptive Fields — Master Cheat Sheet
+> ### 1. Spatial Dimension & Dilation Formulas
+> - **Effective Kernel:** $K_{\text{eff}} = d(K - 1) + 1$
+> - **Output Size:** $W_{\text{out}} = \left\lfloor \frac{W_{\text{in}} + P_{\text{left}} + P_{\text{right}} - K_{\text{eff}}}{S} \right\rfloor + 1$
+> - **Same Padding ($S=1$, odd $K$):** $P = (K - 1) / 2$; dilated same padding: $P = d(K - 1) / 2$.
+>
+> ### 2. Receptive Field Recurrence
+> - **Jump Update:** $J_l = J_{l-1} \cdot S_l$ (starting with $J_0 = 1$, $RF_0 = 1$)
+> - **RF Update:** $RF_l = RF_{l-1} + (K_{\text{eff}, l} - 1) \cdot J_{l-1}$
+>
+> ### 3. Spatial Geometry Checklist
+> - [ ] Use odd kernel sizes ($3 \times 3, 5 \times 5$) to avoid asymmetric padding coordinate drift
+> - [ ] Use coprime dilation schedules (e.g., `d = [1, 2, 5]`) instead of powers of 2 (`[2, 4, 8]`)
+> - [ ] Account for `ceil_mode=False` floor truncation when odd spatial sizes meet stride-2 pooling
+
+---
+
+### Try It Live (Browser Python)
+
+Run this pure-Python CNN spatial shape and Theoretical Receptive Field (TRF) calculator across a multi-layer stack:
+
+```python
+def analyze_cnn_stack(input_size, layers):
+    """layers: list of (name, kernel, stride, padding, dilation)"""
+    h = input_size
+    rf = 1
+    jump = 1
+    print(f"Input: {h}x{h} | RF={rf} | Jump={jump}")
+    for name, k, s, p, d in layers:
+        k_eff = d * (k - 1) + 1
+        h_out = (h + 2 * p - k_eff) // s + 1
+        rf = rf + (k_eff - 1) * jump
+        jump = jump * s
+        h = h_out
+        print(f"{name:<14} -> {h:>3}x{h:<3} | k_eff={k_eff:<2} | RF={rf:<3} | Jump={jump}")
+
+stack = [
+    ("Conv1 3x3 s1", 3, 1, 1, 1),
+    ("Pool1 2x2 s2", 2, 2, 0, 1),
+    ("Conv2 3x3 s1", 3, 1, 1, 1),
+    ("Pool2 2x2 s2", 2, 2, 0, 1),
+    ("Dilated d=2",  3, 1, 2, 2),
+    ("Dilated d=5",  3, 1, 5, 5),
+]
+analyze_cnn_stack(224, stack)
+```
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why is the Effective Receptive Field (ERF) much smaller than the Theoretical Receptive Field (TRF), and how does it scale?**  
+> Although every input pixel inside the TRF has at least one path to the output neuron, the number of distinct paths peaks sharply at the center and decays toward the edges, forming a 2D Gaussian distribution whose standard deviation grows as $O(\sqrt{L})$ while the TRF grows as $O(L)$.
+
+> [!interview]
+> **Why do vision architectures strongly prefer odd kernel sizes ($3 \times 3, 5 \times 5$) over even ones ($2 \times 2, 4 \times 4$)?**  
+> For stride-1 same-padding ($W_{\text{out}} = W_{\text{in}}$), symmetric padding requires $P = (K - 1)/2$, which is an integer only when $K$ is odd. Even kernels force asymmetric padding (e.g., 1 pixel left, 2 pixels right), introducing a 0.5-pixel coordinate drift that compounds across deep stacks.
+
+> [!interview]
+> **How do max pooling and average pooling differ during backpropagation?**  
+> Max pooling routes 100% of the upstream gradient $\frac{\partial \mathcal{L}}{\partial y}$ solely to the single argmax element within each window (sparse routing), whereas average pooling divides the gradient equally by $K^2$ across all elements in the window.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Stride, Padding & Receptive Field Quiz](/practice/quiz/nn02-01-stride-padding-receptive-field/).
+
+<details>
+<summary><strong>1. What is the output width of a $32 \times 32$ feature map passed through a $5 \times 5$ conv with padding $P=2$ and stride $S=2$?</strong></summary>
+
+$W_{\text{out}} = \lfloor (32 + 2(2) - 5) / 2 \rfloor + 1 = \lfloor 31 / 2 \rfloor + 1 = 15 + 1 = 16$.
+</details>
+
+<details>
+<summary><strong>2. What is the effective kernel size $K_{\text{eff}}$ of a $3 \times 3$ convolution with dilation $d = 4$?</strong></summary>
+
+$K_{\text{eff}} = d(K - 1) + 1 = 4(3 - 1) + 1 = 9$.
+</details>
+
+<details>
+<summary><strong>3. What padding $P$ preserves spatial resolution for a $3 \times 3$ dilated convolution with $d = 3$ and $S = 1$?</strong></summary>
+
+$P = \frac{K_{\text{eff}} - 1}{2} = \frac{d(K - 1)}{2} = \frac{3(2)}{2} = 3$.
+</details>
+
+<details>
+<summary><strong>4. If Layer 1 has $RF_1 = 3, J_1 = 2$ and Layer 2 is a $3 \times 3$ conv with $S=1$, what are $RF_2$ and $J_2$?</strong></summary>
+
+$RF_2 = 3 + (3 - 1) \cdot 2 = 7$, and $J_2 = 2 \cdot 1 = 2$.
+</details>
+
+<details>
+<summary><strong>5. Why does `padding_mode='reflect'` or `'replicate'` often outperform `'zeros'` in dense image-to-image tasks?</strong></summary>
+
+Zero-padding injects artificial dark borders that create spurious high-contrast edge responses and skew BatchNorm statistics near frame boundaries, whereas reflect/replicate extrapolate natural boundary intensities.
+</details>
+
+<details>
+<summary><strong>6. What happens to the gridding artifact when you replace dilation rates `[2, 4, 8]` with `[1, 2, 5]`?</strong></summary>
+
+Coprime dilation rates (Hybrid Dilated Convolution) ensure that the union of sampled positions covers every pixel densely without periodic blind holes.
+</details>
+
+## Summary
+
+- **Unified Shape Arithmetic:** $W_{\text{out}} = \lfloor (W_{\text{in}} + 2P - d(K - 1) - 1) / S \rfloor + 1$ determines every convolution and pooling output dimension.
+- **Odd Kernels & Boundary Modes:** Odd kernels enable symmetric same-padding without coordinate drift; reflect/replicate padding avoids artificial zero-border edges.
+- **TRF vs. ERF:** Theoretical receptive field grows linearly with $RF_l = RF_{l-1} + (K_{\text{eff},l} - 1) J_{l-1}$, while the Effective Receptive Field follows a narrower $O(\sqrt{L})$ Gaussian envelope.
+- **Dilations & Pooling:** Coprime dilation rates prevent gridding holes, and pooling exchanges spatial resolution for local shift invariance via sparse (max) or uniform (avg) gradient routing.
+- **Up Next:** [Classic CNNs: LeNet-5, AlexNet, VGG, and Parameter Budgets](../02-classic-cnns-lenet-alexnet-vgg/README.md) applies these building blocks to trace the parameter-budget evolution of foundational vision backbones.
 
 ---
 

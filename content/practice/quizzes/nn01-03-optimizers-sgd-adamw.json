@@ -1,0 +1,425 @@
+{
+  "title": "Deep Optimizers: SGD+Momentum, RMSprop, Adam, and AdamW",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "neural-networks/01-optimization-regularization-and-pytorch/03-optimizers-sgd-momentum-rmsprop-adam-adamw/README.md",
+  "description": "Hessian condition numbers, Heavy-Ball vs Nesterov momentum, AdaGrad vs RMSProp, Adam bias correction, decoupled AdamW, and FP16 epsilon stability.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does a large Hessian condition number kappa = lambda_max / lambda_min indicate about a loss surface?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The loss surface is perfectly spherical and isotropic"
+        },
+        {
+          "id": "b",
+          "text": "The loss surface forms an elongated ravine with steep walls and a flat floor, causing vanilla SGD to oscillate"
+        },
+        {
+          "id": "c",
+          "text": "The network has zero saddle points"
+        },
+        {
+          "id": "d",
+          "text": "All gradients are identically zero"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "When lambda_max >> lambda_min, any step size large enough to progress along lambda_min overshoots and oscillates along lambda_max."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "With optimal constant step size, how fast does vanilla gradient descent contract ||theta_t - theta*||_2 on a quadratic with condition number kappa?",
+      "options": [
+        {
+          "id": "a",
+          "text": "((kappa - 1) / (kappa + 1))^t"
+        },
+        {
+          "id": "b",
+          "text": "(1 / kappa)^t"
+        },
+        {
+          "id": "c",
+          "text": "1 / sqrt(t)"
+        },
+        {
+          "id": "d",
+          "text": "((kappa + 1) / (kappa - 1))^t"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The classical GD contraction factor is ((kappa - 1) / (kappa + 1))^t, which approaches 1^t (no progress) when kappa is 10^4 or larger."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How does Polyak Heavy-Ball Momentum help in narrow ravines?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It computes the exact inverse Hessian at every step"
+        },
+        {
+          "id": "b",
+          "text": "Its velocity buffer averages out alternating transverse oscillations while compounding consistent gradients along the valley floor"
+        },
+        {
+          "id": "c",
+          "text": "It sets all negative gradients to zero"
+        },
+        {
+          "id": "d",
+          "text": "It increases the batch size automatically"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Oscillating +/- gradients across the steep walls cancel in the exponential moving average v_t, while consistent gradients along the valley add up."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What distinguishes Nesterov Accelerated Gradient (NAG) from Polyak Heavy-Ball Momentum?",
+      "options": [
+        {
+          "id": "a",
+          "text": "NAG evaluates the gradient at the lookahead position theta_t - eta * beta * v_{t-1} rather than at theta_t"
+        },
+        {
+          "id": "b",
+          "text": "NAG uses second-moment division like RMSProp"
+        },
+        {
+          "id": "c",
+          "text": "NAG has no momentum hyperparameter"
+        },
+        {
+          "id": "d",
+          "text": "NAG only works on 1D functions"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Evaluating the gradient after applying the momentum step gives NAG foresight to slow down before overshooting curved walls."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why does AdaGrad fail when training deep neural networks over many iterations?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Its denominator sums all squared gradients monotonically, driving the effective learning rate toward zero"
+        },
+        {
+          "id": "b",
+          "text": "It cannot run on GPUs"
+        },
+        {
+          "id": "c",
+          "text": "It ignores the sign of the gradient"
+        },
+        {
+          "id": "d",
+          "text": "It requires exact second derivatives"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Because G_t = G_{t-1} + g_t^2 never decays, early large gradients permanently inflate sqrt(G_t) and freeze late-stage learning."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How does RMSProp fix AdaGrad's monotonic learning-rate collapse?",
+      "options": [
+        {
+          "id": "a",
+          "text": "By resetting G_t to zero every epoch"
+        },
+        {
+          "id": "b",
+          "text": "By replacing the cumulative sum with an exponential moving average v_t = alpha * v_{t-1} + (1 - alpha) * g_t^2"
+        },
+        {
+          "id": "c",
+          "text": "By removing the square root from the denominator"
+        },
+        {
+          "id": "d",
+          "text": "By clipping all weights to [-1, 1]"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "An EMA restricts gradient memory to a sliding window of ~1/(1 - alpha) steps so the learning rate can recover on flat plateaus."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why does Adam divide m_t by (1 - beta_1^t) and v_t by (1 - beta_2^t)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To implement cosine learning rate decay"
+        },
+        {
+          "id": "b",
+          "text": "To correct the zero-initialization bias of m_0 = 0 and v_0 = 0 during early iterations"
+        },
+        {
+          "id": "c",
+          "text": "To apply L2 weight decay"
+        },
+        {
+          "id": "d",
+          "text": "To convert gradients from FP32 to FP16"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Because m_0 = v_0 = 0, E[m_t] = (1 - beta_1^t) E[g]. Dividing by (1 - beta^t) makes the early moment estimates unbiased."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why is torch.optim.Adam with weight_decay > 0 harmful for Transformer embeddings and LayerNorm weights?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Coupled L2 decay adds lambda * theta to the gradient, so sparse parameters with tiny v_t get decayed by ~ (eta * lambda) / eps"
+        },
+        {
+          "id": "b",
+          "text": "Adam ignores weight_decay on 2D matrices"
+        },
+        {
+          "id": "c",
+          "text": "Adam applies weight_decay only on odd steps"
+        },
+        {
+          "id": "d",
+          "text": "Adam converts weight_decay into L1 sparsity"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "When L2 penalty is coupled into g_t, parameters with infrequent gradients have small v_t, causing the adaptive denominator to amplify their weight decay."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How does AdamW fix Adam's weight decay flaw?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It removes weight decay completely"
+        },
+        {
+          "id": "b",
+          "text": "It decouples weight decay from the adaptive gradient step: theta_{t+1} = (1 - eta * lambda) * theta_t - eta * m_hat / (sqrt(v_hat) + eps)"
+        },
+        {
+          "id": "c",
+          "text": "It sets beta_2 = 0"
+        },
+        {
+          "id": "d",
+          "text": "It multiplies weight decay by sqrt(v_hat)"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Decoupled weight decay shrinks every parameter by the exact uniform factor (1 - eta * lambda), independent of historical gradient magnitudes."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why should AdamW's eps be increased from 1e-8 to 1e-6 or 1e-5 in FP16/BF16 training?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1e-8 can underflow in half precision when v_t is tiny, risking division by zero and NaNs"
+        },
+        {
+          "id": "b",
+          "text": "PyTorch refuses to run FP16 with eps=1e-8"
+        },
+        {
+          "id": "c",
+          "text": "Larger eps doubles GPU tensor-core throughput"
+        },
+        {
+          "id": "d",
+          "text": "1e-6 disables momentum"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "FP16 subnormal resolution ends near 5.96e-8; increasing eps to 1e-6 prevents denominator underflow and stabilizes adaptive updates."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "In PyTorch, 1D parameters such as biases and LayerNorm/RMSNorm scale weights are typically excluded from weight decay in AdamW.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Shrinking biases and normalization gains toward zero hurts feature calibration without meaningfully reducing overfitting; parameter groups usually set weight_decay=0.0 for them."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How much extra FP32 optimizer state memory does AdamW allocate per model parameter (beyond the model weights and gradients)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0 bytes (stateless)"
+        },
+        {
+          "id": "b",
+          "text": "4 bytes per parameter"
+        },
+        {
+          "id": "c",
+          "text": "8 bytes per parameter (FP32 m_t and FP32 v_t)"
+        },
+        {
+          "id": "d",
+          "text": "32 bytes per parameter"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "AdamW maintains two FP32 state tensors (first moment m and second moment v), each requiring 4 bytes per parameter for 8 bytes total."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "If AdamW uses beta_1 = 0.9 and beta_2 = 0.999, what is the bias-correction denominator for v_1 at step t = 1?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.1"
+        },
+        {
+          "id": "b",
+          "text": "0.001"
+        },
+        {
+          "id": "c",
+          "text": "0.999"
+        },
+        {
+          "id": "d",
+          "text": "1.0"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "1 - beta_2^1 = 1 - 0.999 = 0.001, which rescales v_1 = 0.001 * g_1^2 back to g_1^2."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Where does AdaGrad's non-decaying accumulation G_t actually excel?",
+      "options": [
+        {
+          "id": "a",
+          "text": "100-layer ResNets on ImageNet"
+        },
+        {
+          "id": "b",
+          "text": "Sparse linear models (e.g., text/CTR) where rare features need large steps when they appear and frequent features need damping"
+        },
+        {
+          "id": "c",
+          "text": "Autoregressive LLM pre-training"
+        },
+        {
+          "id": "d",
+          "text": "GAN discriminator training"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "In sparse convex/linear models, frequent features accumulate large G_t and slow down, while rare features keep tiny G_t and take decisive updates."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "In AdamW, the ratio between the weight decay step and the adaptive gradient step depends on the learning rate eta_t.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Both the weight decay term (-eta_t * lambda * theta_t) and the gradient term (-eta_t * m_hat / sqrt(v_hat)) scale linearly with eta_t, so eta_t cancels in their ratio."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why do vision CNNs (like ResNet on ImageNet) still often achieve slightly better final test accuracy with SGD+Momentum than AdamW?",
+      "options": [
+        {
+          "id": "a",
+          "text": "SGD+Momentum cannot overfit"
+        },
+        {
+          "id": "b",
+          "text": "SGD+Momentum has an implicit bias toward flatter, lower-norm solutions in convolutional weight spaces when well-tuned"
+        },
+        {
+          "id": "c",
+          "text": "AdamW does not support Conv2d layers"
+        },
+        {
+          "id": "d",
+          "text": "SGD+Momentum uses larger batch sizes"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "With well-tuned schedules on CNNs, SGD+Momentum's isotropic noise tends to find flatter minima than coordinate-wise adaptive scaling."
+    }
+  ]
+}

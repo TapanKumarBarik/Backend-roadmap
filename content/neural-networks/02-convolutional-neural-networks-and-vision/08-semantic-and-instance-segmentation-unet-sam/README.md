@@ -1,10 +1,41 @@
 # Module 08: Semantic and Instance Segmentation: U-Net, Transposed Convolutions, and SAM
 
+<!-- hero: hld -->
+**Track 02: Convolutional Neural Networks & Vision · Lesson 9 of 10** · Prerequisites: [Module 07: Object Detection: Two-Stage (R-CNN) vs One-Stage (YOLO), Bounding Box Regressions, NMS, and mAP](../07-object-detection-rcnn-yolo-and-iou-map/README.md)
+
+> [!sixty]
+> 1. **Segmentation partitions every pixel $(u, v) \in \Omega$.** Semantic segmentation predicts per-pixel class IDs; instance segmentation separates overlapping objects; panoptic segmentation unifies both ("things" + "stuff").
+> 2. **U-Net skip connections fuse deep semantics with sharp edges.** Encoder bottlenecks capture "what" at low resolution, while high-resolution skip concatenations restore "where" at pixel boundaries.
+> 3. **Transposed convolutions with $K \not\equiv 0 \pmod S$ create checkerboard artifacts.** Upsampling via `Bilinear + Conv3x3` or `PixelShuffle` eliminates periodic stride-overlap modulation.
+> 4. **Dice and Focal losses conquer extreme foreground/background imbalance.** Adding Laplace smoothing ($\epsilon \ge 10^{-6}$) prevents `0/0 = NaN` on empty negative masks.
+> 5. **Segment Anything Model (SAM) enables promptable zero-shot masks.** A heavyweight ViT image encoder runs once per frame, while a lightweight prompt decoder predicts masks in milliseconds from clicks or boxes.
+
+> **Estimated Reading Time:** 40-50 minutes  
+> **Target Audience:** Medical imaging, autonomous driving, and industrial inspection engineers building pixel-accurate dense prediction models.
+
 This module is part of [Track 02: Convolutional Neural Networks & Vision](../README.md).
+
+## Roadmap
+
+Bounding boxes cannot trace a curved tumor boundary, a cracked solder trace, or a drivable road lane. Dense segmentation assigns a label to every pixel—requiring symmetric encoder-decoder skip architectures, artifact-free upsampling, imbalance-aware losses, and promptable foundation decoders like SAM.
+
+After this lecture you will be able to:
+- Distinguish semantic, instance, and panoptic segmentation outputs and evaluation metrics (mIoU, Dice).
+- Design U-Net encoder-decoder skip connections and eliminate checkerboard artifacts using `Bilinear + Conv` or `PixelShuffle`.
+- Stabilize Soft Dice + BCE/Focal composite losses with Laplace smoothing on empty-mask batches.
+- Explain SAM's decoupled architecture (ViT image encoder + prompt encoder + lightweight mask decoder) for interactive zero-shot segmentation.
+
+> [!key]
+> Pixel-accurate segmentation pairs U-Net's multi-scale skip connections and artifact-free upsampling (`Bilinear+Conv` or `PixelShuffle`) with Laplace-smoothed Dice + Focal losses—or decouples heavy image encoding from fast interactive mask decoding as in SAM.
+
+<!-- play: nn-conv-shape-lab -->
 
 ---
 
 ## 1. Theoretical Foundations & Mathematical Formulations
+
+> [!model]
+> Think of U-Net like **tracing a map through tracing paper over an atlas**: the contracting encoder zooms out to understand the whole continent ("what"), and the expanding decoder lays high-resolution tracing sheets from each encoder stage back on top so coastlines and borders stay razor-sharp ("where").
 
 Visual recognition spans a spectrum of granularities: from image-level classification ("is there a defect?") to object detection ("where are the defect bounding boxes?") to pixel-level dense prediction. Dense visual segmentation partitions an image into semantically coherent regions by assigning a label to every individual pixel $(u, v) \in \Omega$.
 
@@ -492,6 +523,9 @@ flowchart TD
 
 ## 4. Failure Modes, Edge Cases & Antipatterns
 
+> [!pitfall]
+> Using `ConvTranspose2d(kernel_size=3, stride=2)` creates permanent checkerboard artifacts, while omitting Laplace smoothing ($\epsilon \ge 10^{-6}$) in Soft Dice Loss triggers `0/0 = NaN` crashes on negative images with empty masks.
+
 ### 1. The Transposed Convolution Stride-Kernel Divisibility Trap
 - **The Anti-Pattern:** Selecting `nn.ConvTranspose2d(in_channels, out_channels, kernel_size=3, stride=2)` in segmentation decoders.
 - **Mathematical Failure:** Because the kernel width ($3$) is not an integer multiple of the stride ($2$), adjacent spatial positions alternate between receiving contributions from two filter weights versus a single filter weight. This creates deterministic periodic intensity modulation (checkerboard patterns) that persists regardless of training duration.
@@ -610,4 +644,134 @@ Shi et al. (2016) introduced Sub-Pixel Convolution (PixelShuffle) to eliminate b
    - **Computational Efficiency:** Convolutions are evaluated at resolution $H \times W$ rather than $(r H) \times (r W)$, reducing FLOPs by a factor of $r^2$ compared to performing convolutions post-upsampling.
 
 </details>
+
+---
+
+> [!cheatsheet] Semantic & Instance Segmentation: U-Net & SAM — Master Cheat Sheet
+> ### 1. Losses & Metrics
+> - **Soft Dice (with Laplace $\epsilon$):** $\text{Dice} = \frac{2\sum p_i y_i + \epsilon}{\sum p_i^2 + \sum y_i^2 + \epsilon}$, $\mathcal{L}_{\text{Dice}} = 1 - \text{Dice}$.
+> - **Pixel IoU (Jaccard):** $\text{IoU} = \frac{TP}{TP + FP + FN}$; $\text{Dice} = \frac{2\text{IoU}}{1 + \text{IoU}}$.
+>
+> ### 2. Upsampling & Foundation Models
+> - **Artifact-Free Upsampling:** `F.interpolate(..., mode='bilinear') -> Conv2d(3x3)` or `Conv2d(C -> r^2 C) -> PixelShuffle(r)`.
+> - **SAM Architecture:** Run ViT Image Encoder once per frame $\to$ run lightweight Mask Decoder in <50ms per click/box prompt.
+>
+> ### 3. Segmentation Engineering Checklist
+> - [ ] Avoid `ConvTranspose2d` when `kernel_size % stride != 0` (checkerboard trap)
+> - [ ] Always add $\epsilon \ge 10^{-6}$ to both numerator and denominator of Soft Dice Loss
+> - [ ] Combine BCE/Focal Loss (pixel-wise stability) with Soft Dice Loss (global region overlap)
+
+---
+
+### Try It Live (Browser Python)
+
+Run this pure-Python Soft Dice Loss (showing Laplace smoothing safety on empty masks), Pixel IoU, and `PixelShuffle(r=2)` verifier:
+
+```python
+def soft_dice_loss(probs, targets, eps=1e-6):
+    inter = sum(p * y for p, y in zip(probs, targets))
+    denom = sum(p * p for p in probs) + sum(y * y for y in targets)
+    return 1.0 - (2.0 * inter + eps) / (denom + eps)
+
+def pixel_iou(preds, targets):
+    tp = sum(1 for p, t in zip(preds, targets) if p == 1 and t == 1)
+    fp = sum(1 for p, t in zip(preds, targets) if p == 1 and t == 0)
+    fn = sum(1 for p, t in zip(preds, targets) if p == 0 and t == 1)
+    return tp / (tp + fp + fn) if (tp + fp + fn) > 0 else 1.0
+
+def pixel_shuffle_2x(feat_4c_hw):
+    """feat_4c_hw: shape (4, H, W) -> (1, 2H, 2W) for r=2, C_out=1"""
+    h, w = len(feat_4c_hw[0]), len(feat_4c_hw[0][0])
+    out = [[0.0] * (2 * w) for _ in range(2 * h)]
+    for y in range(2 * h):
+        for x in range(2 * w):
+            sub_c = 2 * (y % 2) + (x % 2)
+            out[y][x] = feat_4c_hw[sub_c][y // 2][x // 2]
+    return out
+
+# 1. Empty negative mask safety check
+empty_targets = [0, 0, 0, 0]
+zero_probs = [0.0, 0.0, 0.0, 0.0]
+print(f"Empty-mask Soft Dice Loss (eps=1e-6): {soft_dice_loss(zero_probs, empty_targets):.6f}")
+
+# 2. Non-empty mask IoU & Dice
+probs = [0.9, 0.8, 0.2, 0.1]
+targets = [1, 1, 0, 0]
+preds = [1 if p >= 0.5 else 0 for p in probs]
+print(f"Sample Pixel IoU={pixel_iou(preds, targets):.3f} | Soft Dice Loss={soft_dice_loss(probs, targets):.4f}")
+
+# 3. PixelShuffle r=2 check on a 1x1x4 feature map -> 2x2 output
+ps_out = pixel_shuffle_2x([[[1.0]], [[2.0]], [[3.0]], [[4.0]]])
+print("PixelShuffle(r=2) 1x1x4 -> 2x2:", ps_out)
+```
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why do `ConvTranspose2d` layers often produce checkerboard artifacts, and how do you eliminate them?**  
+> When `kernel_size` is not divisible by `stride` (e.g., `k=3, s=2`), the transposed kernel overlaps unevenly across adjacent output pixels, modulating brightness periodically. Replacing it with `Bilinear/Bicubic Upsample + 3x3 Conv` or `PixelShuffle` removes the uneven overlap completely.
+
+> [!interview]
+> **Why is Soft Dice Loss typically combined with Binary Cross-Entropy (or Focal Loss) rather than used alone?**  
+> Soft Dice optimizes global region overlap directly under severe foreground/background imbalance, but its gradients can be noisy early in training or on tiny objects; BCE/Focal provides smooth per-pixel gradients from step 1.
+
+> [!interview]
+> **How does Meta's Segment Anything Model (SAM) achieve interactive real-time segmentation with a heavy ViT-H backbone?**  
+> SAM decouples the heavyweight ViT image encoder (run once per image to produce cached spatial embeddings) from a lightweight prompt encoder and two-way transformer mask decoder that runs in milliseconds per user click or box.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Segmentation, U-Net & SAM Quiz](/practice/quiz/nn02-08-segmentation-unet-sam/).
+
+<details>
+<summary><strong>1. What distinguishes semantic segmentation from instance segmentation?</strong></summary>
+
+Semantic segmentation assigns every pixel a class label without separating overlapping objects of the same class, whereas instance segmentation produces a distinct mask for each individual object instance.
+</details>
+
+<details>
+<summary><strong>2. Why does U-Net concatenate encoder feature maps directly to decoder stages?</strong></summary>
+
+Deep bottleneck features lose fine spatial boundaries through downsampling; skip concatenations inject high-resolution edge and texture features back into the decoder.
+</details>
+
+<details>
+<summary><strong>3. Which `ConvTranspose2d` configuration triggers checkerboard artifacts?</strong></summary>
+
+Any configuration where `kernel_size % stride != 0`, such as `kernel_size=3, stride=2`.
+</details>
+
+<details>
+<summary><strong>4. What happens to Soft Dice Loss without Laplace smoothing ($\epsilon$) on a negative image with all-zero targets and near-zero predictions?</strong></summary>
+
+Both numerator and denominator approach `0`, causing `0 / 0 = NaN` and poisoning model weights during backpropagation.
+</details>
+
+<details>
+<summary><strong>5. How does `PixelShuffle(r)` upsample a feature map by factor $r$?</strong></summary>
+
+A standard conv expands channels from $C$ to $r^2 C_{\text{out}}$ at low resolution $H \times W$, then `PixelShuffle` reshapes channel elements into $r \times r$ spatial sub-pixel blocks to yield $(rH) \times (rW) \times C_{\text{out}}$.
+</details>
+
+<details>
+<summary><strong>6. In SAM, which component runs once per image versus once per interactive prompt?</strong></summary>
+
+The heavyweight ViT Image Encoder runs once per image; the Prompt Encoder and lightweight Mask Decoder run per click/box prompt.
+</details>
+
+## Summary
+
+- **Segmentation Taxonomy:** Semantic (per-pixel class), Instance (per-object mask), and Panoptic (unified stuff + things).
+- **U-Net & Artifact-Free Upsampling:** Encoder-decoder skip connections restore sharp boundaries; `Bilinear+Conv` and `PixelShuffle` eliminate `ConvTranspose2d` checkerboards.
+- **Imbalance-Safe Losses:** Laplace-smoothed Soft Dice (`eps >= 1e-6`) paired with BCE/Focal prevents `NaN` crashes and stabilizes pixel-level training.
+- **Promptable Segmentation (SAM):** Decoupled image encoding and lightweight prompt decoding enable zero-shot interactive masks at interactive latency.
+- **Up Next:** [Capstone: Industrial Visual Quality Inspection and Defect Localization](../09-capstone-transfer-learned-defect-detector/README.md) integrates backbones, augmentation, detection/localization, and deployment into an end-to-end AOI system.
+
+---
+
+[$\leftarrow$ Previous Module](../07-object-detection-rcnn-yolo-and-iou-map/README.md) | [Track Overview](../README.md) | [Next Module $\rightarrow$](../09-capstone-transfer-learned-defect-detector/README.md)
 

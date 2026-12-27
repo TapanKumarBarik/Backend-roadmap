@@ -1,10 +1,34 @@
 # Classic CNNs: LeNet-5, AlexNet, VGG, and Parameter Budgets
 
-> **Prerequisites:** [Module 00: Images as Tensors, Spatial Convolutions, and Edge Kernels](../00-images-as-tensors-convolutions-and-kernels/README.md), [Module 01: Stride, Padding, Dilated Convolutions, and Receptive Fields](../01-stride-padding-receptive-field-and-pooling/README.md).  
+<!-- hero: hld -->
+**Track 02: Convolutional Neural Networks & Vision · Lesson 3 of 10** · Prerequisites: [Module 00: Images as Tensors, Spatial Convolutions, and Edge Kernels](../00-images-as-tensors-convolutions-and-kernels/README.md), [Module 01: Stride, Padding, Dilated Convolutions, and Receptive Fields](../01-stride-padding-receptive-field-and-pooling/README.md)
+
+> [!sixty]
+> 1. **Two $3 \times 3$ convs beat one $5 \times 5$ conv on every axis.** They match its $5 \times 5$ receptive field while cutting parameters by 28% ($18C^2$ vs $25C^2$) and doubling non-linear ReLU capacity.
+> 2. **Three $3 \times 3$ convs cut $7 \times 7$ parameters by 45%.** Stacking three $3 \times 3$ layers uses $27C^2$ weights instead of $49C^2$ with three ReLU stages instead of one.
+> 3. **Dense classification heads caused the classic parameter crisis.** In VGG-16, 102.7M of its 138.4M parameters (74.2%) sat inside a single `25088 -> 4096` `Linear` layer—consuming ~89% of all model weights in the classifier.
+> 4. **Global Average Pooling (GAP) eliminated the dense bottleneck.** Averaging each $7 \times 7$ channel to $1 \times 1$ before a `512 -> 1000` head drops classifier weights from 123M to 513K and allows arbitrary input resolutions.
+> 5. **Activation memory, not weights, dominates training VRAM.** VGG-16's early $224 \times 224 \times 64$ feature maps consume far more GPU memory per batch than the deeper $512$-channel blocks.
+
 > **Estimated Reading Time:** 40-50 minutes  
 > **Target Audience:** Deep learning engineers, edge AI deployment architects, and vision researchers seeking a rigorous mathematical and systems-level understanding of classic convolutional backbones, kernel factorization, and parameter distribution pathologies.
 
 This module is part of [Track 02: Convolutional Neural Networks & Vision](../README.md).
+
+## Roadmap
+
+VGG-16 proved that deep stacks of tiny $3 \times 3$ filters outperform giant $11 \times 11$ kernels—yet it still burned 89% of its 138M parameters in three fully connected layers at the very end. Understanding why reveals the design rules behind every modern vision backbone.
+
+After this lecture you will be able to:
+- Trace the architectural progression from LeNet-5 (1998) to AlexNet (2012) and VGG-16/19 (2014).
+- Prove why $3 \times 3$ kernel factorization reduces parameters, FLOPs, and overfitting while increasing non-linearity.
+- Audit layer-by-layer parameter counts and activation VRAM budgets across convolutional stems and dense heads.
+- Replace rigid flattened `Linear` heads with Global Average Pooling (GAP) for resolution-agnostic inference.
+
+> [!key]
+> VGG's $3 \times 3$ kernel factorization established the universal spatial primitive of deep CNNs, while its 123M-parameter dense head exposed why modern backbones rely on Global Average Pooling instead of flattened fully connected layers.
+
+<!-- play: nn-conv-shape-lab -->
 
 ---
 
@@ -29,6 +53,9 @@ This module details the historical evolution, mathematical mechanics, parameter 
 ---
 
 ## 1. Architectural Evolution: LeNet to AlexNet to VGG
+
+> [!model]
+> Think of classic CNN design like **a factory assembly line**: early stages widen channels while halving spatial resolution (turning raw pixels into rich local parts), and the final head must summarize those parts—either via a heavy warehouse of dense `Linear` connections (VGG) or a lean Global Average Pooling tally.
 
 **Step 1: LeNet-5 Feature Extractor**
 
@@ -543,6 +570,9 @@ Inference latency on the Cortex-A72 CPU dropped from $1,840\text{ ms}$ to **$115
 
 ## 6. Failure Modes, Edge Cases & Antipatterns
 
+> [!pitfall]
+> Retaining flattened `7x7x512 -> 4096` dense heads in modern models locks the network to a fixed $224 \times 224$ input resolution, wastes $>85\%$ of parameter memory, and causes severe spatial overfitting on small datasets.
+
 ### 6.1 The Fallacy of Local Response Normalization (LRN)
 
 ```python
@@ -671,6 +701,125 @@ Calculate the exact number of learnable parameters (weights + biases) for Layer 
 *(Note: If Layer 2 had connected densely to all 96 input channels, the parameter count would have been double: $256 \times 96 \times 25 + 256 = 614,656$. The GPU partition halved the Layer 2 parameter count!)*
 
 </details>
+
+---
+
+> [!cheatsheet] Classic CNNs & Parameter Budgets — Master Cheat Sheet
+> ### 1. Kernel Factorization Savings ($C_{in} = C_{out} = C$)
+> - **Two $3 \times 3$ vs. one $5 \times 5$:** $18 C^2$ vs. $25 C^2$ params ($28\%$ reduction), 2 ReLUs vs. 1.
+> - **Three $3 \times 3$ vs. one $7 \times 7$:** $27 C^2$ vs. $49 C^2$ params ($44.9\%$ reduction), 3 ReLUs vs. 1.
+>
+> ### 2. VGG-16 Parameter Distribution
+> - **Conv Backbone (Blocks 1–5):** ~14.7M parameters ($10.6\%$ of total), dominates **FLOPs & activation VRAM**.
+> - **FC Classifier (`25088 -> 4096 -> 4096 -> 1000`):** ~123.6M parameters ($89.4\%$ of total), dominates **weight memory**.
+>
+> ### 3. Backbone Auditing Checklist
+> - [ ] Replace flattened `Linear` heads with `AdaptiveAvgPool2d((1, 1))` (GAP) + single linear projection
+> - [ ] Replace legacy `LocalResponseNorm` with `BatchNorm2d` or `LayerNorm`
+> - [ ] Profile both **parameter memory** (weights) and **activation memory** (early high-res feature maps)
+
+---
+
+### Try It Live (Browser Python)
+
+Run this pure-Python VGG-16 vs. GAP-VGG parameter and FLOPs auditor to see exactly where parameters and compute concentrate:
+
+```python
+def conv_stats(h, w, cin, cout, k=3):
+    params = cout * (cin * k * k + 1)
+    flops = 2 * h * w * cin * cout * k * k  # MACs * 2
+    return params, flops
+
+vgg_blocks = [
+    ("Block1 (2x64)",  224,   3,  64, 2),
+    ("Block2 (2x128)", 112,  64, 128, 2),
+    ("Block3 (3x256)",  56, 128, 256, 3),
+    ("Block4 (3x512)",  28, 256, 512, 3),
+    ("Block5 (3x512)",  14, 512, 512, 3),
+]
+
+conv_params, conv_flops = 0, 0
+for name, res, cin, cout, n_layers in vgg_blocks:
+    p1, f1 = conv_stats(res, res, cin, cout)
+    p_rest, f_rest = conv_stats(res, res, cout, cout)
+    bp = p1 + (n_layers - 1) * p_rest
+    bf = f1 + (n_layers - 1) * f_rest
+    conv_params += bp
+    conv_flops += bf
+    print(f"{name:<15} | params={bp/1e6:5.2f}M | GFLOPs={bf/1e9:5.2f}")
+
+fc_params = (7 * 7 * 512 + 1) * 4096 + (4096 + 1) * 4096 + (4096 + 1) * 1000
+gap_params = (512 + 1) * 1000
+print(f"Conv total: {conv_params/1e6:.2f}M ({100*conv_params/(conv_params+fc_params):.1f}%), GFLOPs={conv_flops/1e9:.2f}")
+print(f"VGG FC head: {fc_params/1e6:.2f}M ({100*fc_params/(conv_params+fc_params):.1f}%)")
+print(f"GAP head:    {gap_params/1e6:.3f}M (saves {(fc_params-gap_params)/1e6:.2f}M params)")
+```
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why does VGG replace a single $7 \times 7$ convolution with three stacked $3 \times 3$ convolutions?**  
+> Both achieve a $7 \times 7$ receptive field, but three $3 \times 3$ layers insert three non-linear ReLU activations instead of one and reduce parameters from $49C^2$ to $27C^2$ (a 44.9% savings).
+
+> [!interview]
+> **In VGG-16, where do most parameters live versus where do most FLOPs and activation memory live?**  
+> Roughly 89.4% of parameters (~123.6M) live in the final three fully connected layers, whereas >99% of FLOPs and peak activation memory occur in the early convolutional blocks where spatial resolution ($224 \times 224$, $112 \times 112$) is largest.
+
+> [!interview]
+> **How does Global Average Pooling (GAP) fix VGG's dense head pathology?**  
+> GAP averages each $H \times W$ channel map down to a single scalar, collapsing a $7 \times 7 \times 512$ tensor to $512$ features regardless of input image resolution, cutting classifier weights by >99% and removing spatial memorization.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Classic CNNs & Parameter Budgets Quiz](/practice/quiz/nn02-02-classic-cnns-lenet-vgg/).
+
+<details>
+<summary><strong>1. How many $3 \times 3$ stride-1 convolutions are needed to match the receptive field of a single $5 \times 5$ convolution?</strong></summary>
+
+Two $3 \times 3$ convolutions ($1 + (3-1) + (3-1) = 5$).
+</details>
+
+<details>
+<summary><strong>2. What is the parameter ratio between two $3 \times 3$ convs and one $5 \times 5$ conv (ignoring biases, $C_{in}=C_{out}=C$)?</strong></summary>
+
+$\frac{2 \times 9 C^2}{25 C^2} = \frac{18}{25} = 0.72$, a $28\%$ parameter reduction.
+</details>
+
+<details>
+<summary><strong>3. Which architectural innovations enabled AlexNet to cut ImageNet 2012 top-5 error by over 10 percentage points?</strong></summary>
+
+ReLU activations (eliminating $\tanh$ saturation), dropout in FC layers, heavy data augmentation, and dual-GPU model parallelism to fit 60M parameters into 3 GB GTX 580 cards.
+</details>
+
+<details>
+<summary><strong>4. Why did AlexNet's Local Response Normalization (LRN) disappear in modern CNNs?</strong></summary>
+
+Simonyan & Zisserman showed LRN added compute without meaningful accuracy gains on VGG, and Batch Normalization (2015) provided far stronger activation stabilization.
+</details>
+
+<details>
+<summary><strong>5. Why does a flattened `Linear(7*7*512, 4096)` layer break if you pass a $448 \times 448$ image into VGG-16?</strong></summary>
+
+Doubling input resolution doubles the final feature map to $14 \times 14 \times 512 = 100{,}352$ elements, which mismatches the fixed `25,088` input dimension of the first `Linear` layer.
+</details>
+
+<details>
+<summary><strong>6. Why did LeNet-5 use scaled $\tanh$ ($1.7159 \tanh(\frac{2}{3} a)$) instead of ReLU?</strong></summary>
+
+In 1998, smooth bounded activations were standard and the constants were chosen to keep output variance near 1 at initialization; ReLU's non-saturating positive gradient wasn't popularized for deep vision until AlexNet (2012).
+</details>
+
+## Summary
+
+- **Classic Progression:** LeNet-5 established conv-pool-FC hierarchies; AlexNet scaled them to ImageNet with ReLU, Dropout, and GPUs; VGG standardized on uniform $3 \times 3$ blocks.
+- **Kernel Factorization:** Cascading $3 \times 3$ kernels matches larger receptive fields with $28\%$–$45\%$ fewer parameters and stronger non-linear decision boundaries.
+- **The Dense Bottleneck:** Flattened `4096`-unit FC layers consume ~89% of VGG-16's parameters while convolutional layers drive almost all FLOPs and activation VRAM.
+- **Modern Fix:** Global Average Pooling (GAP) + BatchNorm/LayerNorm replaces brittle dense heads and obsolete LRN layers.
+- **Up Next:** [ResNet, Residual Skip Connections, and Deep Gradient Flow](../03-resnet-skip-connections-and-highway-gradients/README.md) solves the deep optimization degradation barrier that blocked VGG beyond ~20 layers.
 
 ---
 

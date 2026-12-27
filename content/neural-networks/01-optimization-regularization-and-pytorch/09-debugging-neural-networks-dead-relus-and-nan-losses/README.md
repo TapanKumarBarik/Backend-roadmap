@@ -1,8 +1,33 @@
 # Module 09: Debugging Neural Networks: Systematic Triage of Dead ReLUs, Exploding Gradients, and NaN Losses
 
+<!-- hero: hld -->
+**Track 01: Optimization, Regularization & PyTorch · Lesson 10 of 11** · Prerequisites: [Module 08: Production Training & Eval Loops](../08-writing-a-clean-pytorch-training-and-eval-loop/README.md)
+
+> [!sixty]
+> 1. **Dead ReLUs lock neurons at zero permanently.** Once a large LR step pushes $w^T x + b \le 0$ for all data, both forward output and backward gradient equal $0$, making recovery impossible without LeakyReLU/GELU or lower LR.
+> 2. **Naive `softmax` and `sqrt` are top `NaN` triggers.** Use fused `F.cross_entropy` (Log-Sum-Exp) instead of `-torch.log(softmax(x))`, and guard $\sqrt{u + \epsilon}$ so $\frac{d}{du}\sqrt{u}$ never divides by zero at $u = 0$.
+> 3. **Monitor the update-to-weight ratio $R_l = \|\Delta W_l\|_2 / \|W_l\|_2$.** Healthy training sits near $10^{-3}$; $> 10^{-2}$ signals destructive updates (dead ReLUs, divergence), while $< 10^{-5}$ signals frozen/vanishing layers.
+> 4. **Never leave `set_detect_anomaly(True)` enabled in production.** Anomaly detection captures C++ stack traces on every forward op, adding ~300% CPU overhead—enable it only for targeted local reproduction.
+> 5. **Extreme clipping masks real bugs.** Setting `max_norm=1e-4` hides broken initialization or learning rates rather than fixing them.
+
 > **Prerequisites:** [Module 08: Structuring Production-Clean PyTorch Training and Evaluation Loops with AMP and Fault Tolerance](../08-writing-a-clean-pytorch-training-and-eval-loop/README.md)  
 > **Estimated Reading Time:** 45-55 minutes  
 > **Target Audience:** Senior ML Engineers, Deep Learning Researchers, and Infrastructure Architects troubleshooting complex model convergence pathologies.
+
+## Roadmap
+
+Unlike backend services that throw stack traces when something breaks, buggy neural networks fail silently—flatlining with 80% dead ReLUs or turning multi-GPU checkpoints into `NaN` hours into a run.
+
+After this lecture you will be able to:
+- Triage non-finite losses (`NaN`/`Inf`), flatlined losses, and oscillating losses systematically from first principles.
+- Prove why ReLU neurons die permanently when $w^T x + b \le 0$ across the dataset and prevent it with GELU/LeakyReLU and calibrated updates.
+- Replace numerically unstable `log(softmax)` and unguarded `sqrt` calls with Log-Sum-Exp and epsilon-safe formulations.
+- Instrument training with forward/backward hooks and the update-to-weight ratio $R_l \approx 10^{-3}$ without production `detect_anomaly` overhead.
+
+> [!key]
+> Systematic neural network debugging pairs numerical hygiene (Log-Sum-Exp, $\epsilon$-guarded norms, FP16-safe LayerNorm $\epsilon$) with activation-sparsity and update-ratio ($R_l \approx 10^{-3}$) telemetry.
+
+<!-- play: nn-init-gradient-lab -->
 
 ---
 
@@ -88,6 +113,9 @@ Because $\nabla_w \mathcal{L} = \mathbf{0}$ and $\nabla_b \mathcal{L} = 0$, stan
 $$w_{t+1} = w_t - \eta \cdot \mathbf{0} = w_t, \quad b_{t+1} = b_t - \eta \cdot 0 = b_t$$
 
 The neuron can **never recover**. It is permanently dead, outputting zero for all future inputs and contributing zero gradient to upstream layers.
+
+> [!model]
+> Think of debugging a neural network like **triaging an airplane cockpit**: `NaN`/`Inf` is an engine fire (overflow/divide-by-zero in softmax, `sqrt`, or norm $\epsilon$), flatlined loss with $>50\%$ exact zeros is a stalled fuel line (dead ReLUs), and the update-to-weight ratio $R_l \approx 10^{-3}$ is your airspeed indicator keeping you between stall ($<10^{-5}$) and structural breakup ($>10^{-2}$).
 
 ### 2. Numerical Instability in Softmax and Cross-Entropy
 
@@ -365,6 +393,9 @@ if __name__ == "__main__":
 ---
 
 ## 4. Failure Modes, Edge Cases & Antipatterns
+
+> [!pitfall]
+> **Leaving `torch.autograd.set_detect_anomaly(True)` enabled in production or masking exploding gradients with tiny `max_norm=1e-4` destroys performance and hides root causes.** Use `set_detect_anomaly` strictly for local `NaN` stack-trace reproduction, and use Log-Sum-Exp (`F.cross_entropy`) plus $\epsilon$-guarded `sqrt` instead of brittle manual math.
 
 ### 1. Leaving Anomaly Detection Active in Production Training
 
@@ -655,6 +686,114 @@ with torch.no_grad():
    *Remediation:* Increase learning rate, verify learning rate warmups, or inspect upstream layers for vanishing gradients.
 
 </details>
+
+---
+
+> [!cheatsheet] Debugging Neural Networks — Master Cheat Sheet
+> ### 1. Triage Decision Table
+> - **`NaN` / `Inf` Loss:** Check `log(softmax)` -> use `F.cross_entropy`; check `sqrt(u)` -> `sqrt(u + eps)`; check FP16 norm `eps >= 1e-5`; check LR / `GradScaler`.
+> - **Flatlined Loss:** Inspect activation zero-fraction ($> 50\%$ zeros = Dying ReLU -> switch to LeakyReLU/GELU, lower LR) and check Kaiming init.
+> - **Oscillating Loss:** Measure global $\|g\|_2$ ($> 100$ = exploding -> clip + warmup/lower LR).
+>
+> ### 2. Diagnostic Telemetry Checklist
+> - [ ] Track per-layer dead-neuron fraction (`(act == 0).float().mean()`)
+> - [ ] Keep update-to-weight ratio $R_l = \|\Delta W_l\|_2 / \|W_l\|_2$ near $10^{-3}$
+> - [ ] Disable `torch.autograd.set_detect_anomaly(True)` before launching cluster jobs
+> - [ ] Verify numerical stability on a single tiny batch (overfit 1 batch test) before scaling up
+
+### Try It Live (Browser Python)
+
+Run this pure-Python diagnostic demonstrating Log-Sum-Exp overflow protection, safe `sqrt` gradients, and a Dying ReLU vs. LeakyReLU recovery test:
+
+```python
+import math
+
+# 1. Naive softmax vs Log-Sum-Exp stability on large logits
+logits = [1000.0, 1001.0, 999.0]
+try:
+    naive = [math.exp(z) for z in logits]
+    print("Naive exp:", naive)
+except OverflowError as e:
+    print("Naive softmax failed:", e)
+
+m = max(logits)
+log_sum_exp = m + math.log(sum(math.exp(z - m) for z in logits))
+log_probs = [z - log_sum_exp for z in logits]
+print("Stable log_softmax:", [round(lp, 4) for lp in log_probs])
+
+# 2. Dying ReLU vs LeakyReLU when pre-activation is pushed negative
+w, b = -2.0, -1.0
+x = 1.5
+z = w * x + b  # -4.0 (strictly negative)
+relu_grad = 1.0 if z > 0 else 0.0
+leaky_grad = 1.0 if z > 0 else 0.01
+print(f"z={z:.1f} -> ReLU dL/dw={relu_grad * x:.3f} (DEAD), LeakyReLU dL/dw={leaky_grad * x:.3f} (RECOVERABLE)")
+```
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why can a ReLU neuron die permanently during training, and how do you diagnose and fix it?**  
+> If a large gradient update pushes $w^T x + b \le 0$ for every sample in the dataset, ReLU outputs $0$ and its local derivative is $0$, making $\nabla_w \mathcal{L} = 0$ and $\nabla_b \mathcal{L} = 0$ forever. Diagnose it by logging the fraction of exact-zero activations per layer ($>50\%$ indicates collapse); fix it by lowering the learning rate, adding warmup, using Kaiming init, or switching to LeakyReLU/GELU.
+
+> [!interview]
+> **What is the update-to-weight ratio $R_l$, and what values indicate healthy vs. pathological training?**  
+> $R_l = \|\Delta W_l\|_2 / (\|W_l\|_2 + \epsilon)$ measures the relative step size per parameter matrix. Healthy training sits around $10^{-3}$ (~0.1% change per step); $R_l > 10^{-2}$ indicates destructive updates likely to cause dead ReLUs or `NaN`s, while $R_l < 10^{-5}$ indicates stagnant or vanishing layers.
+
+> [!interview]
+> **Why do `torch.sqrt(sum(diff**2))` and `-torch.log(torch.softmax(logits))` produce `NaN`s in backward passes?**  
+> The derivative of $\sqrt{u}$ is $\frac{1}{2\sqrt{u}}$, which explodes to `Inf` when $u = 0$ (e.g., identical vectors), turning subsequent operations into `NaN`; add $\epsilon$ inside `sqrt(u + eps)`. Similarly, `softmax` can overflow `exp(z)` or underflow to `0` in FP16, so `log(softmax)` produces `-Inf` or `NaN`; always use fused `F.cross_entropy`.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Debugging Neural Networks Quiz](/practice/quiz/nn01-09-debugging-dead-relus-nan/).
+
+<details>
+<summary><strong>1. Under what condition does a ReLU neuron become permanently dead?</strong></summary>
+
+When $w^T x + b \le 0$ for all inputs $x$ in the training distribution, causing both the forward output and backward derivative to be $0$ forever.
+</details>
+
+<details>
+<summary><strong>2. What is the "Goldilocks Zone" for the per-layer update-to-weight ratio $R_l$?</strong></summary>
+
+Approximately $10^{-3}$ (0.1% weight change per step). Values $> 10^{-2}$ are destructive; values $< 10^{-5}$ indicate stagnation.
+</details>
+
+<details>
+<summary><strong>3. Why should `torch.sqrt(u)` be written as `torch.sqrt(u + 1e-7)` when differentiating?</strong></summary>
+
+Because $\frac{d}{du}\sqrt{u} = \frac{1}{2\sqrt{u}}$ divides by zero and produces `Inf`/`NaN` gradients whenever $u = 0$.
+</details>
+
+<details>
+<summary><strong>4. Why does `F.cross_entropy(logits, targets)` avoid the overflow/underflow of `-torch.log(torch.softmax(logits))`?</strong></summary>
+
+It uses the Log-Sum-Exp trick (subtracting $\max(z)$ before exponentiating) and cancels `log(exp(...))` algebraically in a single fused kernel.
+</details>
+
+<details>
+<summary><strong>5. Why should `torch.autograd.set_detect_anomaly(True)` never be left on in production training?</strong></summary>
+
+It records full Python/C++ stack traces on every forward operation, adding ~300% CPU overhead and severe throughput degradation.
+</details>
+
+<details>
+<summary><strong>6. True or False: Setting `clip_grad_norm_(params, max_norm=1e-4)` is a safe way to cure exploding gradients caused by bad weight initialization.</strong></summary>
+
+False: extreme clipping masks the underlying initialization or learning-rate bug and cripples convergence instead of fixing the root cause.
+</details>
+
+## Summary
+
+- **Dying ReLU Mechanics:** Large negative updates trap ReLU units at zero gradient permanently; monitor per-layer zero-activation ratios and use LeakyReLU/GELU or lower LR.
+- **Numerical Hygiene:** Always use fused `F.cross_entropy`, $\epsilon$-guarded `sqrt(u + eps)`, and FP16-safe normalization $\epsilon \ge 10^{-5}$.
+- **Update-Ratio Telemetry:** Keep $R_l = \|\Delta W_l\|_2 / \|W_l\|_2$ near $10^{-3}$ to catch exploding ($>10^{-2}$) or frozen ($<10^{-5}$) layers early.
+- **Production Diagnostics:** Reserve `set_detect_anomaly(True)` for local reproduction and validate architectures with a fast 1-batch overfit check before cluster runs.
 
 ---
 

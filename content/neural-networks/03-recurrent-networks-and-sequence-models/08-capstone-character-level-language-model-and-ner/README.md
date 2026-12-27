@@ -1,10 +1,35 @@
 # Capstone: Character-Level Autoregressive Language Model and BiLSTM Sequence Tagger
 
+<!-- hero: hld -->
+**Track 03: Recurrent Networks & Sequence Models · Lesson 9 of 9** · Prerequisites: [Module 00](../00-sequence-modeling-many-to-one-and-seq2seq/README.md) through [Module 07](../07-self-attention-bridge-to-transformers/README.md), [Track 00](../../00-perceptrons-mlps-and-backpropagation/README.md), [Track 01](../../01-optimization-regularization-and-pytorch/README.md)
+
+> [!sixty]
+> 1. **Character-level LMs eliminate OOV collapse at the cost of longer sequences.** Operating on raw bytes/characters shrinks the embedding table to $\sim 256 \times D$, but stretches sequences $\sim 5\times$ longer than BPE subwords.
+> 2. **Temperature, Top-$k$, and Top-$p$ (Nucleus) sampling balance coherence and diversity.** Temperature $\tau < 1$ sharpens logits, while Top-$p$ dynamically truncates the low-probability tail to prevent nonsensical tokens.
+> 3. **Perplexity $\text{PPL} = \exp(\mathcal{L}_{CE})$ measures effective branching factor.** A perplexity of $3.5$ means the model is as uncertain as choosing uniformly among $3.5$ next characters.
+> 4. **Independent Softmax NER violates BIO transition grammar.** A BiLSTM without a CRF can emit illegal `O -> I-PER` sequences because it scores each token in isolation.
+> 5. **BiLSTM-CRF + Viterbi decoding enforces global sequence validity.** Adding a learned $(K \times K)$ transition matrix and dynamic-programming Viterbi decoding guarantees valid BIO spans.
+
 > **Prerequisites:** [Module 00](../00-sequence-modeling-many-to-one-and-seq2seq/README.md) through [Module 07](../07-self-attention-bridge-to-transformers/README.md), [Track 00](../../00-perceptrons-mlps-and-backpropagation/README.md), [Track 01](../../01-optimization-regularization-and-pytorch/README.md).  
 > **Estimated Reading Time:** 55-65 minutes  
 > **Target Audience:** Principal AI Systems Engineers, Senior ML Infrastructure Engineers, and Production NLP Architects synthesizing the entire sequence modeling track into end-to-end generative and discriminative production systems.
 
 This module is the capstone of [Track 03: Recurrent Networks & Sequence Models](../README.md).
+
+## Roadmap
+
+This capstone brings together every sequence modeling concept in Track 03—autoregressive generation, temperature/nucleus sampling, perplexity, bidirectional encoders, and structured Viterbi decoding—into two production-grade systems.
+
+After this lecture you will be able to:
+- Build an autoregressive character-level LSTM language model with Truncated BPTT, temperature scaling, Top-$k$, and Top-$p$ nucleus sampling.
+- Compute and interpret cross-entropy loss and Perplexity ($\exp(\mathcal{L}_{CE})$) as an effective branching factor.
+- Diagnose why independent token-level Softmax produces illegal BIO tag transitions in Named Entity Recognition (NER).
+- Implement a BiLSTM-CRF emission + transition trellis with Viterbi decoding to guarantee globally valid structured tag sequences.
+
+> [!key]
+> Generative sequence modeling controls uncertainty at decoding time via temperature and Top-$p$ nucleus sampling, while discriminative sequence tagging enforces structural grammar via a BiLSTM-CRF transition matrix and Viterbi dynamic programming.
+
+<!-- play: nn-rnn-gate-lab -->
 
 ---
 
@@ -266,9 +291,65 @@ flowchart TD
     P --> V["Viterbi enforces BIO"]
 ```
 
+> [!model]
+> Think of a **BiLSTM-CRF** like a **jazz soloist backed by a chord chart**: the BiLSTM proposes per-token emission scores for each tag independently, while the CRF transition matrix + Viterbi decoder enforces the harmonic rules (forbidding illegal `O -> I-PER` jumps) across the entire sentence.
+
+> [!pitfall]
+> **Using high temperature (`> 1.0`) without Top-$p$ nucleus truncation, or deploying greedy per-token `argmax` for BIO entity tagging.** Uncapped high-temperature sampling leaks probability into garbage tail tokens, while per-token `argmax` emits broken `O -> I-ORG` spans that crash downstream entity linkers.
+
 ---
 
 ## 4. Production-Grade PyTorch Implementation
+
+### Try It Live (Browser Python)
+
+Run this pure-Python snippet (standard library only) to test Top-$p$ (Nucleus) probability renormalization, Perplexity calculation, and 2-step Viterbi BIO transition enforcement:
+
+```python
+import math
+
+logits = [2.5, 1.8, 0.5, -1.0]
+def top_p_probs(logits, temp=0.8, p=0.9):
+    scaled = [l / temp for l in logits]
+    m = max(scaled)
+    ex = [math.exp(x - m) for x in scaled]
+    probs = [e / sum(ex) for e in ex]
+    order = sorted(range(len(probs)), key=lambda i: probs[i], reverse=True)
+    cum, kept = 0.0, {}
+    for idx in order:
+        kept[idx] = probs[idx]
+        cum += probs[idx]
+        if cum >= p:
+            break
+    tot = sum(kept.values())
+    return {k: round(v / tot, 4) for k, v in kept.items()}
+
+print("Top-p (0.9) renorm probs:", top_p_probs(logits))
+ce_loss = 1.25
+print(f"Cross-entropy={ce_loss} -> Perplexity={math.exp(ce_loss):.3f}")
+
+# 2-step Viterbi over tags [O=0, B-PER=1, I-PER=2]; forbid O -> I-PER (-100.0)
+trans = [[0.0, 0.2, -100.0], [0.2, -1.0, 1.5], [0.3, -1.0, 1.2]]
+emit = [[2.0, 0.5, 1.8], [0.1, 0.2, 2.5]]
+dp = list(emit[0])
+back = [0] * 3
+dp_next = []
+for curr in range(3):
+    cands = [(dp[prev] + trans[prev][curr] + emit[1][curr], prev) for prev in range(3)]
+    best_score, best_prev = max(cands)
+    dp_next.append(best_score)
+    back[curr] = best_prev
+best_last = max(range(3), key=lambda c: dp_next[c])
+tags = ["O", "B-PER", "I-PER"]
+print(f"Viterbi valid path: {tags[back[best_last]]} -> {tags[best_last]} (score={dp_next[best_last]:.2f})")
+```
+
+**Expected output:**
+```text
+Top-p (0.9) renorm probs: {0: 0.7058, 1: 0.2942}
+Cross-entropy=1.25 -> Perplexity=3.490
+Viterbi valid path: I-PER -> I-PER (score=5.50)
+```
 
 Below is a complete, self-contained, and fully runnable implementation featuring:
 1. `CharAutoregressiveLM`: Multi-layer LSTM language model with temperature, top-$k$, and top-$p$ generation.
@@ -697,3 +778,108 @@ Character-level models are preferred in domains with noisy inputs, spelling erro
 1. **Perplexity Benchmark:** Train `CharAutoregressiveLM` on a sample of English prose (e.g., Shakespeare or Wikipedia). Evaluate perplexity after epoch 1 versus epoch 10. Verify that test perplexity drops below $4.0$.
 2. **CRF Loss Backward Pass:** Implement the forward algorithm to compute the log partition function $\log Z(\mathbf{X}) = \log \sum_{\mathbf{y}'} \exp(\text{Score}(\mathbf{X}, \mathbf{y}'))$ in PyTorch. Train the BiLSTM-CRF using exact negative log-likelihood loss $\mathcal{L} = \log Z(\mathbf{X}) - \text{Score}(\mathbf{X}, \mathbf{y}^*)$.
 3. **Nucleus vs Temperature Ablation:** Generate 100 text samples with `temperature=1.2, top_p=1.0` (high temp, no nucleus) versus `temperature=1.2, top_p=0.85` (high temp with nucleus). Measure the percentage of out-of-vocabulary or unparseable words generated under each regime.
+
+---
+
+## Master Cheat Sheet
+
+> [!cheatsheet] Capstone: Char-LM & BiLSTM-CRF NER — Master Cheat Sheet
+> ### 1. Autoregressive Char-LM & Sampling
+> - **Perplexity:** $\text{PPL} = \exp\left(-\frac{1}{N}\sum_{t=1}^N \log P(x_t \mid x_{<t})\right) = \exp(\mathcal{L}_{CE})$.
+> - **Temperature:** $P_i = \text{Softmax}(z_i / \tau)$; $\tau \to 0$ approaches greedy `argmax`.
+> - **Top-$p$ (Nucleus):** Keep smallest sorted set of tokens with $\sum P_i \ge p$, renormalize, and sample.
+>
+> ### 2. BiLSTM-CRF & Viterbi Decoding
+> - **Path Score:** $\text{Score}(\mathbf{X}, \mathbf{y}) = \sum_{t=1}^T P_{t, y_t} + \sum_{t=1}^{T-1} A_{y_t, y_{t+1}}$.
+> - **CRF Loss:** $\mathcal{L}_{CRF} = \log Z(\mathbf{X}) - \text{Score}(\mathbf{X}, \mathbf{y}^*)$ (forward algorithm in log-space).
+> - **Viterbi:** $\mathcal{O}(T \cdot K^2)$ dynamic programming finds $\arg\max_{\mathbf{y}} \text{Score}(\mathbf{X}, \mathbf{y})$ while forbidding illegal BIO jumps.
+>
+> ### 3. Production Checklist
+> - [ ] Truncated BPTT `.detach()` and `clip_grad_norm_` active in Char-LM training.
+> - [ ] Top-$p$ nucleus sampling paired with temperature $\tau$ to prevent tail hallucinations.
+> - [ ] BIO transition constraints (`O -> I-*`, `START -> I-*` = $-10^4$) enforced in Viterbi decoder.
+
+---
+
+## Interview questions
+
+> [!interview]
+> How do Temperature, Top-$k$, and Top-$p$ (Nucleus) sampling differ, and why is Top-$p$ usually preferred over fixed Top-$k$?
+
+<details><summary>What a strong answer covers</summary>
+
+- Temperature $\tau$ rescales all logits ($z/\tau$), sharpening ($\tau < 1$) or flattening ($\tau > 1$) the distribution without truncating the tail.
+- Fixed Top-$k$ keeps a constant $k$ tokens regardless of entropy (cutting off valid choices in flat distributions or keeping garbage in peaked ones); Top-$p$ adapts the candidate set size dynamically to cumulative probability mass $p$.
+
+</details>
+
+> [!interview]
+> Why does a BiLSTM-CRF outperform an independent token-level Softmax BiLSTM on Named Entity Recognition (NER)?
+
+<details><summary>What a strong answer covers</summary>
+
+- Independent Softmax predicts each tag $y_t$ in isolation, allowing structurally invalid transitions like `O -> I-PER` or `B-LOC -> I-ORG`.
+- A linear-chain CRF adds a learned transition matrix $A_{y_t, y_{t+1}}$ and decodes globally via Viterbi, enforcing valid BIO tag grammar across the full sequence.
+
+</details>
+
+> [!interview]
+> Compare character-level, subword (BPE), and word-level tokenization for sequence models in production.
+
+<details><summary>What a strong answer covers</summary>
+
+- Word-level has huge embedding tables and fails on OOVs; character-level has tiny embeddings ($\sim 256$) and zero OOVs but creates $\sim 5\times$ longer sequences.
+- Subword (BPE/WordPiece) balances vocabulary size ($30\text{k}\text{–}100\text{k}$), sequence length, and OOV resilience, making it the standard for modern LLMs while char-level excels on raw logs, code, and DNA.
+
+</details>
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Capstone Char-LM & NER Quiz](/practice/quiz/nn03-08-capstone-char-lm-ner/).
+
+<details>
+<summary><strong>1. If an autoregressive language model achieves cross-entropy loss $\mathcal{L}_{CE} = 1.25$ nats, what is its Perplexity?</strong></summary>
+
+$\text{PPL} = \exp(1.25) \approx 3.49$, meaning the model's uncertainty is equivalent to choosing uniformly among ~3.5 next tokens.
+</details>
+
+<details>
+<summary><strong>2. What happens to sampling behavior as temperature $\tau \to 0^+$?</strong></summary>
+
+The Softmax distribution collapses onto the highest-logit token, reducing sampling to deterministic greedy `argmax`.
+</details>
+
+<details>
+<summary><strong>3. Why does Top-$p$ (Nucleus) sampling outperform fixed Top-$k$ across diverse contexts?</strong></summary>
+
+Top-$p$ dynamically expands the candidate pool when the model is uncertain (flat distribution) and shrinks it to 1–2 tokens when confident (peaked distribution).
+</details>
+
+<details>
+<summary><strong>4. Which BIO transition is structurally illegal in standard NER tagging?</strong></summary>
+
+Transitioning directly from `O` (Outside) to `I-PER` (Inside Person) without an intervening `B-PER` (Begin Person), or starting a sequence with `I-*`.
+</details>
+
+<details>
+<summary><strong>5. What is the time complexity of Viterbi decoding over a sequence of length $T$ with $K$ possible tags?</strong></summary>
+
+$\mathcal{O}(T \cdot K^2)$, because at each of the $T$ steps it evaluates transitions from all $K$ previous tags to all $K$ current tags.
+</details>
+
+<details>
+<summary><strong>6. Why are character-level models rarely used for massive general-purpose LLMs despite having zero OOV errors?</strong></summary>
+
+Representing text as characters makes sequences $\sim 5\times$ longer than BPE subwords, causing $\mathcal{O}(T^2)$ self-attention compute and memory to explode by $\sim 25\times$.
+</details>
+
+---
+
+## Summary
+
+- Character-level autoregressive LMs eliminate OOV collapse with minimal embedding memory, using temperature, Top-$k$, and Top-$p$ nucleus sampling to control generation quality.
+- Perplexity ($\exp(\mathcal{L}_{CE})$) provides an intuitive measure of next-token branching uncertainty.
+- BiLSTM-CRF sequence taggers pair bidirectional contextual emissions with a learned transition matrix and Viterbi decoding to guarantee globally valid BIO entity spans.
+- Across Track 03, sequence architectures progressed from vanilla RNNs and gated LSTMs/GRUs to parallel TCNs and self-attention—forming the complete foundation for modern Transformers.

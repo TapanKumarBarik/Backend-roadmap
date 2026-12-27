@@ -1,0 +1,211 @@
+{
+  "title": "Sequence modeling patterns, masking and Seq2Seq",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "neural-networks/03-recurrent-networks-and-sequence-models/00-sequence-modeling-many-to-one-and-seq2seq/README.md",
+  "description": "Autoregressive factorization, the four sequence topologies, padding masks, dynamic length bucketing, PackedSequence, BatchNorm vs LayerNorm, and exposure bias.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How does the exact autoregressive factorization decompose the joint probability P(x_1, x_2, ..., x_T) of a sequence?",
+      "options": [
+        { "id": "a", "text": "Product from t=1 to T of P(x_t | x_<t)" },
+        { "id": "b", "text": "Product from t=1 to T of P(x_t)" },
+        { "id": "c", "text": "Sum from t=1 to T of P(x_t | x_t-1)" },
+        { "id": "d", "text": "Product from t=1 to T of P(x_1 | x_t)" }
+      ],
+      "answer": ["a"],
+      "explanation": "By the chain rule of probability, P(X) = prod_{t=1}^T P(x_t | x_1, ..., x_{t-1}) = prod_{t=1}^T P(x_t | x_<t) with no independence assumptions."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which sequence topology maps a fixed-size image feature vector to a variable-length caption?",
+      "options": [
+        { "id": "a", "text": "Many-to-One" },
+        { "id": "b", "text": "One-to-Many" },
+        { "id": "c", "text": "Synchronized Many-to-Many" },
+        { "id": "d", "text": "Asymmetric Seq2Seq" }
+      ],
+      "answer": ["b"],
+      "explanation": "One-to-Many takes a static input tensor x (e.g., CNN image features) and unrolls a temporal output sequence (y_1, ..., y_{T_y})."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which topology describes Named Entity Recognition (NER) where every input token receives one tag?",
+      "options": [
+        { "id": "a", "text": "One-to-Many" },
+        { "id": "b", "text": "Many-to-One" },
+        { "id": "c", "text": "Synchronized Many-to-Many (T_x = T_y)" },
+        { "id": "d", "text": "Asymmetric Seq2Seq (T_x != T_y)" }
+      ],
+      "answer": ["c"],
+      "explanation": "In NER and POS tagging, each input frame x_t maps synchronously to a per-step prediction y_t, so T_x = T_y."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "A classical order-k Markov n-gram model scales its transition table as O(|V|^k), making large vocabularies and long contexts intractable.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Storing explicit conditional probabilities over k-token histories requires O(|V|^k) entries, which explodes for |V| >= 30,000 when k > 3."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why does Batch Normalization fail on padded sequence batches of shape (B, T, D)?",
+      "options": [
+        { "id": "a", "text": "It normalizes across D only, ignoring temporal correlations" },
+        { "id": "b", "text": "Padding zeros pull the batch-time mean toward zero and deflate variance" },
+        { "id": "c", "text": "BatchNorm cannot be differentiated through time" },
+        { "id": "d", "text": "BatchNorm requires T_x = T_y" }
+      ],
+      "answer": ["b"],
+      "explanation": "BatchNorm averages across (B, T), so zero-padded slots dilute the empirical mean and variance and break test-time running statistics when padding ratios differ."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why is Layer Normalization immune to padding pollution?",
+      "options": [
+        { "id": "a", "text": "It normalizes across the feature dimension D independently for each token" },
+        { "id": "b", "text": "It skips tokens whose ID equals PAD_ID automatically" },
+        { "id": "c", "text": "It uses L1 norm instead of L2 variance" },
+        { "id": "d", "text": "It computes statistics only on the first time step" }
+      ],
+      "answer": ["a"],
+      "explanation": "LayerNorm computes mean and variance strictly across D for each (i, t) token individually, so padded slots at t > L_i never pollute valid tokens."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In Distributed Data Parallel (DDP) training with ragged sequence lengths, what is the mathematically correct way to normalize cross-entropy loss across W workers?",
+      "options": [
+        { "id": "a", "text": "Use CrossEntropyLoss(reduction='mean') independently on each worker" },
+        { "id": "b", "text": "All-reduce both the local unreduced loss sum S_k and valid token count N_k, then divide S_total / N_total" },
+        { "id": "c", "text": "Divide each worker's loss by B_local * T_max" },
+        { "id": "d", "text": "Multiply each worker's loss by its padding ratio" }
+      ],
+      "answer": ["b"],
+      "explanation": "Dividing locally by N_k gives equal weight in all_reduce to workers with different token counts. Summing S_total and N_total globally preserves exact single-node gradient equivalence."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What happens in FP16 mixed-precision training if an entire row of an attention score matrix is masked with -float('inf') before Softmax?",
+      "options": [
+        { "id": "a", "text": "Softmax outputs a uniform distribution" },
+        { "id": "b", "text": "Softmax outputs all zeros cleanly" },
+        { "id": "c", "text": "Softmax evaluates 0 / 0 and produces NaN" },
+        { "id": "d", "text": "PyTorch automatically replaces -inf with -1e4" }
+      ],
+      "answer": ["c"],
+      "explanation": "exp(-inf) = 0, so a row of all -inf produces 0 / (0 + ... + 0) = NaN, which propagates through backpropagation and corrupts model weights."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which masking constant is safest for FP16 attention logits?",
+      "options": [
+        { "id": "a", "text": "-1e4 (or torch.finfo(dtype).min)" },
+        { "id": "b", "text": "-1e38" },
+        { "id": "c", "text": "0.0" },
+        { "id": "d", "text": "-1.0" }
+      ],
+      "answer": ["a"],
+      "explanation": "IEEE 754 FP16 has a maximum range of 65,504; -1e38 overflows to -inf, 0.0 and -1.0 leave large probabilities, while -1e4 stays finite and drives exp(-1e4) to 0."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "PyTorch's pack_padded_sequence exports cleanly to TensorRT and ONNX without modification.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "pack_padded_sequence creates a jagged 1D buffer indexed by a runtime lengths tensor, breaking the contiguous multidimensional tensor stride contracts required by ONNX and TensorRT."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is the recommended inference-time alternative to PackedSequence for extracting terminal RNN hidden states in TensorRT?",
+      "options": [
+        { "id": "a", "text": "Run batch size 1 only" },
+        { "id": "b", "text": "Feed dense (B, T, D) tensors and extract h_{L_i - 1} using torch.gather or torch.where" },
+        { "id": "c", "text": "Convert the RNN to BatchNorm" },
+        { "id": "d", "text": "Pad with NaN instead of 0" }
+      ],
+      "answer": ["b"],
+      "explanation": "Dense (B, T, D) tensors preserve contiguous strides for TensorRT GEMM kernels, and torch.gather extracts each sequence's true final step cleanly."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What causes Exposure Bias in Seq2Seq models?",
+      "options": [
+        { "id": "a", "text": "Training with Teacher Forcing (ground-truth prefix y*_<t) while inference conditions on predicted y_hat_<t" },
+        { "id": "b", "text": "Using too many encoder layers" },
+        { "id": "c", "text": "Padding sequences on the left instead of the right" },
+        { "id": "d", "text": "Initializing weights orthogonally" }
+      ],
+      "answer": ["a"],
+      "explanation": "Teacher Forcing never exposes the decoder to its own mistakes during training, so a single inference error pushes the hidden state off-distribution and compounds."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How does Scheduled Sampling mitigate exposure bias?",
+      "options": [
+        { "id": "a", "text": "By randomly dropping encoder tokens" },
+        { "id": "b", "text": "By annealing the probability epsilon_i of feeding ground-truth y*_t vs model prediction y_hat_t during training" },
+        { "id": "c", "text": "By replacing Softmax with ReLU" },
+        { "id": "d", "text": "By sorting batches by length" }
+      ],
+      "answer": ["b"],
+      "explanation": "Scheduled Sampling decays epsilon_i from 1.0 toward 0.0 over training steps so the decoder learns to recover from its own predicted tokens."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "A batch has 3 sequences of lengths 5, 2, and 3 padded to T_max = 5. What percentage of the dense (3 x 5) tensor is padding waste?",
+      "options": [
+        { "id": "a", "text": "20.0%" },
+        { "id": "b", "text": "33.3%" },
+        { "id": "c", "text": "50.0%" },
+        { "id": "d", "text": "66.7%" }
+      ],
+      "answer": ["b"],
+      "explanation": "Valid tokens = 5 + 2 + 3 = 10 out of 3 * 5 = 15 cells. Waste = 5 / 15 = 33.3%."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Dynamic length bucketing changes the mathematical gradient of the model compared to unbucketed masked batching.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Bucketing only groups sequences of similar length together to minimize padding zeros; masked token computations remain mathematically identical."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which sequence topology is most appropriate for Neural Machine Translation (NMT)?",
+      "options": [
+        { "id": "a", "text": "One-to-Many" },
+        { "id": "b", "text": "Many-to-One" },
+        { "id": "c", "text": "Synchronized Many-to-Many" },
+        { "id": "d", "text": "Asymmetric Many-to-Many (Seq2Seq)" }
+      ],
+      "answer": ["d"],
+      "explanation": "Source and target sentences generally have different lengths (T_x != T_y) and non-monotonic word alignments, requiring an Encoder-Decoder Seq2Seq topology."
+    }
+  ]
+}

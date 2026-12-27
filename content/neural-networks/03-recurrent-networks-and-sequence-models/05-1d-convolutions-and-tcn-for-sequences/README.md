@@ -1,10 +1,35 @@
 # 1D Convolutions and Temporal Convolutional Networks (TCNs) for Sequences
 
+<!-- hero: hld -->
+**Track 03: Recurrent Networks & Sequence Models · Lesson 6 of 9** · Prerequisites: [Module 00: Sequence Modeling Patterns](../00-sequence-modeling-many-to-one-and-seq2seq/README.md), [Module 01: Recurrent Neural Networks & BPTT](../01-recurrent-neural-networks-and-bptt/README.md), [Track 02: Spatial Convolutions & Receptive Fields](../../02-convolutional-neural-networks-and-vision/01-stride-padding-receptive-field-and-pooling/README.md)
+
+> [!sixty]
+> 1. **RNNs serialize training across $T$ steps; TCNs process all $T$ steps in parallel.** Replacing $\mathbf{h}_t = \psi(\mathbf{h}_{t-1}, \mathbf{x}_t)$ with 1D convolutions saturates GPU tensor cores in $\mathcal{O}(1)$ sequential depth.
+> 2. **Causal convolutions prevent future leakage via asymmetric left-padding.** Padding $(k - 1) \cdot d$ zeros strictly on the left and slicing off the right ensures $y_t$ depends only on $x_{\le t}$.
+> 3. **Exponential dilation ($d = 2^l$) gives exponential receptive fields.** With kernel $k=3$ and 6 residual blocks, a TCN sees $253$ steps without pooling or exploding parameter count.
+> 4. **TCN training memory scales linearly $\mathcal{O}(L \cdot T \cdot H)$, not quadratically $\mathcal{O}(T^2)$.** Unlike Transformers, TCNs never materialize a $T \times T$ attention matrix on long sequences.
+> 5. **Streaming TCN inference runs in $\mathcal{O}(1)$ per step with a FIFO ring buffer.** Caching the last $RF$ inputs lets a TCN serve real-time audio or telemetry with fixed latency.
+
 > **Prerequisites:** [Module 00: Sequence Modeling Patterns](../00-sequence-modeling-many-to-one-and-seq2seq/README.md), [Module 01: Recurrent Neural Networks & BPTT](../01-recurrent-neural-networks-and-bptt/README.md), [Track 02: Spatial Convolutions & Receptive Fields](../../02-convolutional-neural-networks-and-vision/01-stride-padding-receptive-field-and-pooling/README.md).  
 > **Estimated Reading Time:** 50-60 minutes  
 > **Target Audience:** Systems engineers, deep learning hardware architects, real-time audio/telemetry developers, and quantitative researchers seeking an exact mathematical and systems-level mastery of parallel sequence modeling via dilated causal convolutions.
 
 This module is part of [Track 03: Recurrent Networks & Sequence Models](../README.md).
+
+## Roadmap
+
+Recurrent networks leave massive GPU compute idle because $\mathbf{h}_t$ cannot start until $\mathbf{h}_{t-1}$ finishes; Temporal Convolutional Networks break this sequential bottleneck while preserving strict causality.
+
+After this lecture you will be able to:
+- Construct `CausalConv1d` using asymmetric left-padding $P = (k - 1) \cdot d$ and verify zero future-token leakage.
+- Compute the exact receptive field growth $RF = 1 + 2(k - 1)(2^L - 1)$ of stacked dilated residual blocks.
+- Compare TCN, RNN/LSTM, and Transformer trade-offs across training parallelism, $\mathcal{O}(T)$ vs $\mathcal{O}(T^2)$ memory, and streaming inference.
+- Implement Weight-Normalized residual `TemporalBlock` modules and stateful FIFO ring-buffer streaming.
+
+> [!key]
+> Dilated causal 1D convolutions with residual skip connections achieve $\mathcal{O}(1)$ training parallelism, exponential receptive fields ($2^L$), and $\mathcal{O}(T)$ memory—bridging the gap between sequential RNNs and quadratic Transformers.
+
+<!-- play: nn-rnn-gate-lab -->
 
 ---
 
@@ -262,9 +287,52 @@ self.conv = nn.Conv1d(in_channels=3, out_channels=64, kernel_size=7, padding='sa
 | **Gradient Stability** | Catastrophic Vanishing/Exploding | Gated Highway (Good) | **Residual Highway + WeightNorm (Excellent)** | Residual Highway + LayerNorm |
 | **Streaming Deployment** | Native stateful $\mathbf{h}_{t-1}$ | Native stateful $(\mathbf{h}_{t-1}, \mathbf{C}_{t-1})$ | **Stateful Ring Buffer of size $RF$** | Sliding Window KV Cache |
 
+> [!model]
+> Think of **dilated causal convolutions** like a **hierarchical telescope**: layer 0 looks at adjacent steps ($d=1$), layer 1 skips every 2 steps ($d=2$), and layer 2 skips every 4 steps ($d=4$), letting a shallow stack see hundreds of steps back in parallel without looking into the future.
+
+> [!pitfall]
+> **Using symmetric `padding='same'` instead of asymmetric left-padding in a forecasting or autoregressive TCN.** Symmetric padding leaks $x_{t+1}, \dots, x_{t+\lfloor k/2 \rfloor}$ directly into $y_t$, yielding artificially near-zero validation loss offline that collapses completely in live causal inference.
+
 ---
 
 ## 4. Production-Grade PyTorch Implementation
+
+### Try It Live (Browser Python)
+
+Run this pure-Python snippet (standard library only) to compute TCN receptive field growth and verify that mutating future inputs $x_{t+1}, x_{t+2}$ leaves causal outputs $y_{\le t}$ bit-for-bit unchanged:
+
+```python
+def receptive_field(kernel_size, num_layers, dilation_base=2):
+    rf = 1
+    for l in range(num_layers):
+        d = dilation_base ** l
+        rf += (kernel_size - 1) * d  # single causal conv per layer
+    return rf
+
+for L in (2, 4, 6):
+    print(f"k=3, L={L} -> single-conv causal RF={receptive_field(3, L)}, two-conv-block RF={1 + 2*(receptive_field(3, L)-1)}")
+
+def causal_conv1d(x, w, dilation=1):
+    k = len(w)
+    pad = (k - 1) * dilation
+    xp = [0.0] * pad + list(x)
+    return [sum(w[j] * xp[t + pad - j * dilation] for j in range(k)) for t in range(len(x))]
+
+x1 = [1.0, 2.0, 3.0, 4.0, 5.0]
+x2 = [1.0, 2.0, 3.0, 99.0, -50.0]  # mutated future t=3,4
+w = [0.5, -0.2, 0.8]
+y1 = causal_conv1d(x1, w, dilation=2)
+y2 = causal_conv1d(x2, w, dilation=2)
+print(f"y[:3] identical despite future mutation: {y1[:3] == y2[:3]} -> {[round(v, 3) for v in y1[:3]]}")
+```
+
+**Expected output:**
+```text
+k=3, L=2 -> single-conv causal RF=7, two-conv-block RF=13
+k=3, L=4 -> single-conv causal RF=31, two-conv-block RF=61
+k=3, L=6 -> single-conv causal RF=127, two-conv-block RF=253
+y[:3] identical despite future mutation: True -> [0.5, 1.0, 1.3]
+```
 
 Below is a complete, self-contained, and runnable PyTorch implementation featuring:
 1. `CausalConv1d`: Asymmetric left-padded 1D convolution with strict future-leakage prevention.
@@ -617,3 +685,108 @@ Let $T = 4096$, batch size $B = 16$, hidden dimension $H = 512$, and layers $L =
 1. **Empirical Speedup Benchmark:** Train `TemporalConvolutionalNetwork` versus PyTorch's native `nn.LSTM` on sequences of length $T = 1024$ with $B = 32$. Measure time per training epoch. Observe how TCN achieves $3-5\times$ higher training throughput due to full GPU parallelization.
 2. **Stateful Streaming Inference Engine:** Implement the circular FIFO ring buffer class for `TemporalBlock`. Verify that streaming inference produces bit-for-bit identical outputs to the offline batch forward pass while executing in constant $\mathcal{O}(1)$ time per step.
 3. **WaveNet Gated Activation Units:** Modify `TemporalBlock` to replace the ReLU activation with WaveNet's gated activation unit: $\mathbf{z} = \tanh(\mathbf{W}_{f} * \mathbf{x}) \odot \sigma(\mathbf{W}_{g} * \mathbf{x})$. Compare convergence speed on audio/speech waveform modeling.
+
+---
+
+## Master Cheat Sheet
+
+> [!cheatsheet] 1D Convolutions & TCNs — Master Cheat Sheet
+> ### 1. Causal & Dilated Mechanics
+> - **Asymmetric Left Padding:** $P = (k - 1) \cdot d$; apply `F.pad(x, (P, 0))` (or slice off `[:, :, :-P]`) so $y_t$ only sees $x_{\le t}$.
+> - **Receptive Field (2-conv residual block):** $RF = 1 + 2(k - 1)\sum_{l=0}^{L-1} d^l = 1 + 2(k - 1)(2^L - 1)$ for $d = 2^l$.
+> - **Residual Skip:** $\mathbf{y}^{(l)} = \text{Activation}(\mathbf{x}^{(l)} + \mathcal{F}(\mathbf{x}^{(l)}))$ with $1\times 1$ conv if $C_{in} \neq C_{out}$.
+>
+> ### 2. Complexity Comparison
+> - **Training Parallelism:** TCN $\mathcal{O}(1)$ sequential depth vs RNN $\mathcal{O}(T)$.
+> - **Training VRAM:** TCN $\mathcal{O}(L \cdot B \cdot T \cdot H)$ vs Transformer $\mathcal{O}(T^2)$ attention matrix.
+> - **Streaming Inference:** TCN uses a circular FIFO buffer of length $RF$ for $\mathcal{O}(L \cdot k)$ per-step cost.
+>
+> ### 3. Production Checklist
+> - [ ] Causality unit test passes: mutating $x_{t+1:T}$ produces zero diff in $y_{0:t}$.
+> - [ ] Receptive field $RF$ covers the longest required physical/semantic horizon.
+> - [ ] Weight Normalization (`weight_norm`) and $1\times 1$ channel-matching residual projections enabled.
+
+---
+
+## Interview questions
+
+> [!interview]
+> How do you enforce strict causality in a PyTorch `nn.Conv1d` layer so future tokens never leak?
+
+<details><summary>What a strong answer covers</summary>
+
+- Standard `padding=k//2` is symmetric and leaks future tokens $x_{t+1 \dots}$.
+- Pad asymmetrically on the left only by $P = (k - 1) \cdot d$ (`F.pad(x, (P, 0))` with `padding=0`), or pad symmetrically by $P$ and slice off the trailing $P$ outputs (`[:, :, :-P]`).
+
+</details>
+
+> [!interview]
+> Why can a shallow TCN capture much longer horizons than a standard CNN without pooling?
+
+<details><summary>What a strong answer covers</summary>
+
+- Exponentially increasing dilation factors $d_l = 2^l$ expand the receptive field exponentially ($RF \propto k \cdot 2^L$) rather than linearly ($RF \propto k \cdot L$).
+- Skipping pooling preserves exact temporal resolution $T$ at every layer for dense per-step forecasting.
+
+</details>
+
+> [!interview]
+> When would you choose a TCN over an LSTM or a Transformer on long sequences ($T \ge 4096$)?
+
+<details><summary>What a strong answer covers</summary>
+
+- Over LSTM: TCN parallelizes all $T$ steps in $\mathcal{O}(1)$ depth on GPUs ($3\text{–}5\times$ faster training) and avoids BPTT vanishing gradients.
+- Over Transformer: TCN avoids the $\mathcal{O}(T^2)$ attention matrix in VRAM and runs streaming inference in fixed $\mathcal{O}(L \cdot k)$ via a ring buffer rather than a growing KV cache.
+
+</details>
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question 1D Convolutions & TCN Quiz](/practice/quiz/nn03-05-1d-convolutions-and-tcn/).
+
+<details>
+<summary><strong>1. Why are Vanilla RNNs and LSTMs slower to train on GPUs than TCNs?</strong></summary>
+
+Recurrent networks have a strict sequential dependency ($\mathbf{h}_t$ waits for $\mathbf{h}_{t-1}$), requiring $T$ serial kernel launches, whereas TCNs compute all $T$ time steps simultaneously in parallel.
+</details>
+
+<details>
+<summary><strong>2. For kernel size $k=3$ and dilation $d=4$, how many zeros must be left-padded for a strictly causal 1D convolution?</strong></summary>
+
+$P = (k - 1) \cdot d = (3 - 1) \cdot 4 = 8$ zeros on the left side only.
+</details>
+
+<details>
+<summary><strong>3. What happens if you accidentally use `padding='same'` in a causal forecasting TCN?</strong></summary>
+
+Future inputs $x_{t+1 \dots}$ leak into $y_t$, causing unrealistically low training/offline validation error that fails catastrophically in live causal deployment.
+</details>
+
+<details>
+<summary><strong>4. With $k=3$, $L=4$ layers, dilation $2^l$, and 2 causal convs per residual block, what is the receptive field?</strong></summary>
+
+$RF = 1 + 2(3 - 1)(2^4 - 1) = 1 + 4 \times 15 = 61$ time steps.
+</details>
+
+<details>
+<summary><strong>5. How does TCN training memory scale with sequence length $T$ compared to a standard Transformer?</strong></summary>
+
+TCN memory scales linearly as $\mathcal{O}(L \cdot B \cdot T \cdot H)$, whereas a standard Transformer materializes an $\mathcal{O}(T^2)$ attention matrix.
+</details>
+
+<details>
+<summary><strong>6. How can a TCN perform streaming inference without recomputing the entire history at every new sample?</strong></summary>
+
+By maintaining a fixed-size circular FIFO ring buffer of length $RF$ (the receptive field), updating outputs in $\mathcal{O}(1)$ per-step latency with respect to total stream duration.
+</details>
+
+---
+
+## Summary
+
+- TCNs replace sequential recurrence with parallel 1D convolutions, unlocking full GPU utilization during training.
+- Asymmetric left-padding $P = (k - 1) \cdot d$ guarantees strict causality ($y_t$ depends only on $x_{\le t}$), verified by future-mutation unit tests.
+- Exponential dilation ($d = 2^l$) and residual blocks grow receptive fields exponentially ($2^L$) while keeping training memory linear in $T$.
+- With a circular FIFO ring buffer of size $RF$, TCNs deploy to real-time streaming endpoints with constant per-step latency.

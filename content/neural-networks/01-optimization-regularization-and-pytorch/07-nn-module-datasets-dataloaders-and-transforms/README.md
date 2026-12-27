@@ -1,8 +1,33 @@
 # Module 07: PyTorch nn.Module Architecture, Custom Datasets, High-Throughput DataLoaders, and Worker Multiprocessing
 
+<!-- hero: hld -->
+**Track 01: Optimization, Regularization & PyTorch · Lesson 8 of 11** · Prerequisites: [Module 06: PyTorch Tensors & Autograd](../06-pytorch-tensors-broadcasting-and-autograd/README.md)
+
+> [!sixty]
+> 1. **`nn.Module` tracks state via `_parameters`, `_modules`, and `_buffers`.** Plain Python attributes are ignored by `.to(device)` and `state_dict()`; use `register_buffer(..., persistent=False)` for large recomputable caches like causal masks.
+> 2. **GPUs starve when CPU data pipelines stall.** High-throughput training pairs `num_workers > 0`, `pin_memory=True` (page-locked DMA), `persistent_workers=True`, and `non_blocking=True` host-to-device transfers.
+> 3. **Never touch CUDA inside `Dataset.__getitem__`.** Initializing or calling CUDA inside forked DataLoader workers breaks IPC and causes multi-node deadlocks; always return CPU tensors.
+> 4. **Avoid massive Python dicts across `fork` (COW thrashing).** Python reference-counting mutates object headers on read, triggering OS Copy-On-Write page duplication across workers; use `np.memmap`, Arrow, or primitive arrays.
+> 5. **Size `/dev/shm` in Docker for DataLoader IPC.** PyTorch workers pass tensors via POSIX shared memory (`/dev/shm`), which defaults to 64 MB in Docker and crashes multi-worker loaders unless expanded.
+
 > **Prerequisites:** [Module 06: PyTorch Tensors, Memory Layout, Broadcasting Semantics, and Dynamic Autograd Engine](../06-pytorch-tensors-broadcasting-and-autograd/README.md)  
 > **Estimated Reading Time:** 45-55 minutes  
 > **Target Audience:** Senior Deep Learning Engineers, Backend Systems Architects, and Distributed ML Infrastructure Developers.
+
+## Roadmap
+
+On modern H100/A100 clusters, Tensor Cores finish matmuls in microseconds while poorly configured DataLoaders leave GPUs idle 60–80% of the time—or crash containers via Copy-On-Write OOMs and `/dev/shm` exhaustion.
+
+After this lecture you will be able to:
+- Explain `nn.Module`'s six internal registries (`_parameters`, `_modules`, `_buffers`, and pre/post/backward hooks) and persistent vs. non-persistent buffers.
+- Choose between map-style (`Dataset`) and streaming (`IterableDataset`) with memory-mapped (`memmap`) storage for terabyte-scale corpora.
+- Configure `DataLoader` (`num_workers`, `pin_memory`, `persistent_workers`, `prefetch_factor`, custom `collate_fn`) to saturate GPU DMA engines.
+- Prevent worker CUDA deadlocks, Python `fork` COW memory explosions, and Docker `/dev/shm` crashes.
+
+> [!key]
+> Keep `Dataset.__getitem__` strictly on CPU backed by contiguous/memmap arrays, transfer pinned batches asynchronously with `non_blocking=True`, and register ephemeral `nn.Module` tensors with `persistent=False`.
+
+<!-- play: nn-init-gradient-lab -->
 
 ---
 
@@ -75,6 +100,9 @@ flowchart TD
 ```
 
 ### Parameter vs Buffer Registration
+
+> [!model]
+> Think of a `DataLoader` pipeline like **a restaurant kitchen feeding a hyper-fast wood-fired oven (the GPU)**: `num_workers` are prep cooks chopping ingredients in parallel, `pin_memory=True` stages trays on the pass-through counter (page-locked RAM) so the expediter (`non_blocking=True` DMA) slides them straight into the oven without waiting for the cooks.
 
 A foundational architectural distinction exists between **Parameters** and **Buffers**:
 - **`nn.Parameter`:** Represents learnable weights and biases. When assigned as an attribute (`self.w = nn.Parameter(...)`), Python descriptor interceptors automatically register it into `self._parameters`. Parameters are exposed via `.parameters()`, optimized by gradient descent optimizers, and saved in `.state_dict()`.
@@ -582,6 +610,9 @@ if __name__ == "__main__":
 
 ### 1. In-Worker CUDA Calls Inside `__getitem__`
 
+> [!pitfall]
+> **Calling `.cuda()` inside `Dataset.__getitem__` or storing large nested Python dicts on `self` before `fork` breaks multi-worker DataLoaders.** CUDA contexts cannot be safely forked across worker processes (causing hangs/crashes), and Python's reference-count increments dirty OS memory pages, duplicating gigabytes of RAM across workers.
+
 ```python
 # ❌ FATAL ANTIPATTERN: Moving tensor to CUDA inside Dataset
 class BadDataset(Dataset):
@@ -835,6 +866,129 @@ Hooks are callbacks managed directly by `nn.Module.__call__` and the PyTorch C++
    - **Tensor Detachment:** If a backward hook creates new operations requiring autograd (e.g., calculating higher-order gradients), cycles in the computation graph can form, resulting in engine crashes unless intermediate operations are detached or handled within double-backprop contexts.
 
 </details>
+
+---
+
+> [!cheatsheet] nn.Module, Datasets & DataLoaders — Master Cheat Sheet
+> ### 1. `nn.Module` State Registries
+> - **`nn.Parameter`:** Learnable; in `parameters()` and `state_dict()`.
+> - **`register_buffer(name, t, persistent=True)`:** Moves with `.to(device)`, not optimized; set `persistent=False` for recomputable masks/caches.
+> - **Hooks:** `register_forward_pre_hook`, `register_forward_hook`, `register_full_backward_hook` (always remove handles when done).
+>
+> ### 2. High-Throughput DataLoader Checklist
+> - [ ] Return **CPU tensors** from `Dataset.__getitem__` (transfer on main thread via `.to(device, non_blocking=True)`)
+> - [ ] Set `pin_memory=True`, `persistent_workers=True`, and tune `num_workers` + `prefetch_factor`
+> - [ ] Back large metadata/datasets with `np.memmap`, Arrow, or primitive arrays (avoid huge Python dicts across `fork`)
+> - [ ] Mount sufficient `/dev/shm` (`--shm-size=8g` or `ipc=host`) in Docker/Kubernetes training pods
+
+### Try It Live (Browser Python)
+
+Run this pure-Python simulation of `nn.Module` parameter/buffer registration and dynamic-padding `collate_fn` batching:
+
+```python
+class MiniModule:
+    def __init__(self):
+        self._parameters = {}
+        self._buffers = {}
+        self._persistent = set()
+
+    def register_parameter(self, name, val):
+        self._parameters[name] = val
+
+    def register_buffer(self, name, val, persistent=True):
+        self._buffers[name] = val
+        if persistent:
+            self._persistent.add(name)
+
+    def state_dict(self):
+        sd = dict(self._parameters)
+        for k, v in self._buffers.items():
+            if k in self._persistent:
+                sd[k] = v
+        return sd
+
+m = MiniModule()
+m.register_parameter("weight", [0.1, -0.2])
+m.register_buffer("running_mean", [0.0, 0.0], persistent=True)
+m.register_buffer("causal_mask", [[1, 0], [1, 1]], persistent=False)
+print("state_dict keys:", list(m.state_dict().keys()))
+
+# Dynamic padding collate_fn (pad only to max length in batch, not global max)
+def dynamic_collate(batch, pad_id=0):
+    max_len = max(len(seq) for seq, _ in batch)
+    padded = [seq + [pad_id] * (max_len - len(seq)) for seq, _ in batch]
+    labels = [lbl for _, lbl in batch]
+    return padded, labels
+
+samples = [([11, 12], 1), ([21, 22, 23, 24], 0), ([31], 1)]
+x_pad, y = dynamic_collate(samples)
+print("Dynamic padded batch:", x_pad, "labels:", y)
+```
+
+---
+
+## Interview questions
+
+> [!interview]
+> **What is the difference between `nn.Parameter`, a persistent buffer, and a non-persistent buffer in `nn.Module`?**  
+> `nn.Parameter` is registered in `_parameters`, returned by `.parameters()`, updated by optimizers, and saved in `state_dict()`. A persistent buffer (`register_buffer(..., persistent=True)`) moves with `.to(device)` and is saved in `state_dict()`, but is not optimized. A non-persistent buffer (`persistent=False`) moves with `.to(device)` but is omitted from `state_dict()`, keeping checkpoints lean for recomputable masks/tables.
+
+> [!interview]
+> **Why does passing a huge Python `dict` inside a `Dataset` cause OOM crashes when `num_workers > 0` on Linux?**  
+> Linux DataLoader workers spawn via `fork()`, which uses OS Copy-On-Write (COW). Even reading a Python dict increments its objects' reference counts (`ob_refcnt`), mutating memory pages and forcing the OS to duplicate the entire dict into private RAM per worker. Storing data in `np.memmap`, Arrow, or primitive arrays avoids ref-count COW thrashing.
+
+> [!interview]
+> **How do `pin_memory=True` and `non_blocking=True` speed up GPU training?**  
+> `pin_memory=True` allocates host batch tensors in page-locked (pinned) RAM so the GPU's DMA engine can copy them directly without an intermediate OS staging copy. Pairing this with `.to(device, non_blocking=True)` lets the CPU queue the DMA transfer asynchronously while the GPU continues computing the previous batch.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question nn.Module & DataLoader Quiz](/practice/quiz/nn01-07-nn-module-dataloaders/).
+
+<details>
+<summary><strong>1. If you assign `self.cache = torch.zeros(100)` as a plain attribute inside `nn.Module.__init__`, what happens when you call `model.to("cuda")`?</strong></summary>
+
+`self.cache` stays on CPU and is omitted from `state_dict()`, because plain tensors are not registered in `_parameters` or `_buffers`.
+</details>
+
+<details>
+<summary><strong>2. When should you use `register_buffer(name, tensor, persistent=False)`?</strong></summary>
+
+For static or deterministic tensors (like causal attention masks or sinusoidal positional tables) that need to move to the model's device via `.to(device)` without bloating saved checkpoints.
+</details>
+
+<details>
+<summary><strong>3. Why should `Dataset.__getitem__` never call `.cuda()`?</strong></summary>
+
+CUDA contexts cannot be safely shared across forked worker processes, causing deadlocks or crashes; always return CPU tensors and transfer to GPU in the main training loop.
+</details>
+
+<details>
+<summary><strong>4. What causes `RuntimeError: DataLoader worker (pid ...) is killed by signal: Bus error` inside Docker?</strong></summary>
+
+Docker's default `/dev/shm` size is 64 MB, which is too small for PyTorch DataLoader workers transferring batches via POSIX shared memory. Increase `--shm-size` or mount a larger `/dev/shm`.
+</details>
+
+<details>
+<summary><strong>5. How does `persistent_workers=True` reduce epoch-boundary latency?</strong></summary>
+
+It keeps worker processes alive across epochs instead of tearing down and re-spawning them (and re-running dataset initialization) at the start of every epoch.
+</details>
+
+<details>
+<summary><strong>6. True or False: In `IterableDataset` with `num_workers > 0`, PyTorch automatically shards the stream across workers without extra user code.</strong></summary>
+
+False: without inspecting `torch.utils.data.get_worker_info()` inside `__iter__`, every worker yields the exact same duplicate stream of examples.
+</details>
+
+## Summary
+
+- **`nn.Module` Registries:** Use `nn.Parameter` for learnable weights, `register_buffer` for device-tracked state, and `persistent=False` for recomputable caches.
+- **Zero-Copy Storage:** Back large datasets with `np.memmap` or `IterableDataset` (sharded via `get_worker_info()`) rather than huge Python dicts that thrash `fork()` COW.
+- **Async Pipeline Saturation:** Combine `num_workers > 0`, `pin_memory=True`, `persistent_workers=True`, and `.to(device, non_blocking=True)` to overlap CPU preprocessing with GPU compute.
+- **Container & Hook Hygiene:** Size `/dev/shm` adequately in Docker, keep CUDA out of `__getitem__`, and detach/remove hooks cleanly.
 
 ---
 

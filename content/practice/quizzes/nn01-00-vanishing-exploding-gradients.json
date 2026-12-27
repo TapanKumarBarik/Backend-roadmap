@@ -1,0 +1,417 @@
+{
+  "title": "Vanishing & Exploding Gradients and Gradient Clipping",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "neural-networks/01-optimization-regularization-and-pytorch/00-vanishing-exploding-gradients-and-gradient-clipping/README.md",
+  "description": "Jacobian chain-rule products, operator norms, activation derivative bounds, global L2 vs value clipping, AGC, and AMP/DDP gradient accumulation.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In an L-layer network, the error vector delta_k at layer k is obtained from delta_L by multiplying L - k transition Jacobians. Which matrix norm bounds ||delta_k||_2?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The product of the induced L2 operator norms (largest singular values) of each transition Jacobian"
+        },
+        {
+          "id": "b",
+          "text": "The sum of the layer biases"
+        },
+        {
+          "id": "c",
+          "text": "The minimum eigenvalue of the input covariance matrix"
+        },
+        {
+          "id": "d",
+          "text": "The trace of the first weight matrix W_1"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "By the submultiplicative property of induced matrix norms, ||delta_k||_2 <= ||delta_L||_2 * prod ||diag(sigma'(z_l)) W_{l+1}^T||_2, where ||M||_2 is the largest singular value sigma_max(M)."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the maximum value of the logistic sigmoid derivative sigma'(z) = sigma(z)(1 - sigma(z))?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1.0"
+        },
+        {
+          "id": "b",
+          "text": "0.5"
+        },
+        {
+          "id": "c",
+          "text": "0.25"
+        },
+        {
+          "id": "d",
+          "text": "0.125"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "At z = 0, sigma(0) = 0.5, so sigma'(0) = 0.5 * (1 - 0.5) = 0.25. Chaining 20 sigmoid layers multiplies gradients by at most 0.25^20 ~ 9e-13 unless weights compensate."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "Global L2 norm gradient clipping can fix vanishing gradients by scaling up tiny gradient norms to the threshold c.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Global L2 norm clipping applies min(1, c / ||g||_2). When ||g||_2 <= c, the multiplier is identically 1.0, so it is a no-op for vanishing gradients."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why does element-wise value clipping (clip_grad_value_) distort the steepest descent direction?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It only clips biases and ignores weight matrices"
+        },
+        {
+          "id": "b",
+          "text": "It clamps large coordinates while leaving small coordinates unchanged, rotating the gradient vector"
+        },
+        {
+          "id": "c",
+          "text": "It sets all negative gradients to zero"
+        },
+        {
+          "id": "d",
+          "text": "It divides every parameter by the batch size twice"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Clamping g = [100, 0.1] to [-1, 1] produces [1, 0.1], rotating the direction by nearly 45 degrees. Global L2 clipping multiplies all coordinates by the same scalar, preserving direction."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "A 2-parameter gradient is g = [3.0, 4.0] and the global L2 norm threshold is c = 1.0. What is the clipped gradient?",
+      "options": [
+        {
+          "id": "a",
+          "text": "[1.0, 1.0]"
+        },
+        {
+          "id": "b",
+          "text": "[0.6, 0.8]"
+        },
+        {
+          "id": "c",
+          "text": "[3.0, 4.0]"
+        },
+        {
+          "id": "d",
+          "text": "[0.3, 0.4]"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "||g||_2 = sqrt(3^2 + 4^2) = 5.0. Scaling by c / ||g||_2 = 1.0 / 5.0 = 0.2 yields [0.6, 0.8], which has norm 1.0 and the exact same unit direction."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "When using FP16 Automatic Mixed Precision (GradScaler) and gradient clipping, in what order must you call unscale_, clip_grad_norm_, and step?",
+      "options": [
+        {
+          "id": "a",
+          "text": "clip_grad_norm_ -> scaler.unscale_ -> scaler.step"
+        },
+        {
+          "id": "b",
+          "text": "scaler.step -> clip_grad_norm_ -> scaler.unscale_"
+        },
+        {
+          "id": "c",
+          "text": "scaler.unscale_ -> clip_grad_norm_ -> scaler.step"
+        },
+        {
+          "id": "d",
+          "text": "scaler.update -> clip_grad_norm_ -> loss.backward"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "GradScaler multiplies gradients by a large scale factor (e.g., 65536). You must call scaler.unscale_(optimizer) first so clip_grad_norm_ sees the true gradient norm before scaler.step(optimizer)."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In gradient accumulation over K microbatches, what goes wrong if you call clip_grad_norm_(params, c) after every microbatch backward()?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The effective norm bound becomes K * c instead of c, and outlier microbatches are clipped unevenly"
+        },
+        {
+          "id": "b",
+          "text": "PyTorch raises a RuntimeError on the second microbatch"
+        },
+        {
+          "id": "c",
+          "text": "All gradients are zeroed out after microbatch 1"
+        },
+        {
+          "id": "d",
+          "text": "The learning rate is multiplied by K"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "By the triangle inequality, summing K individually clipped gradients bounds ||G_tilde||_2 <= K * c rather than c, and distorts the relative weighting of microbatches."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do residual connections x_{l+1} = x_l + F(x_l) mitigate vanishing gradients?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They force all weights W_l to be diagonal"
+        },
+        {
+          "id": "b",
+          "text": "Their Jacobian I + dF/dx_l creates an identity highway for gradients to flow backward"
+        },
+        {
+          "id": "c",
+          "text": "They double the learning rate for early layers"
+        },
+        {
+          "id": "d",
+          "text": "They replace backpropagation with forward finite differences"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Adding x_l contributes an identity matrix I to the layer Jacobian, preventing repeated multiplication by small Jacobians from collapsing early-layer gradients to zero."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0) return?",
+      "options": [
+        {
+          "id": "a",
+          "text": "None"
+        },
+        {
+          "id": "b",
+          "text": "The post-clip gradient norm (always <= 1.0)"
+        },
+        {
+          "id": "c",
+          "text": "The pre-clip total global norm of the gradients"
+        },
+        {
+          "id": "d",
+          "text": "A boolean indicating whether clipping occurred"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "clip_grad_norm_ modifies .grad tensors in place and returns the pre-clip total norm, making it ideal for telemetry logging of gradient spikes."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How does Adaptive Gradient Clipping (AGC) compute its threshold for layer l?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It uses a fixed global scalar c = 1.0 across all layers"
+        },
+        {
+          "id": "b",
+          "text": "It bounds the ratio ||G_l||_F / (||W_l||_F + eps) <= lambda per weight tensor"
+        },
+        {
+          "id": "c",
+          "text": "It clips based on the batch size divided by sequence length"
+        },
+        {
+          "id": "d",
+          "text": "It sets gradients to zero whenever loss increases"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "AGC scales each layer's gradient independently so the Frobenius norm of the gradient does not exceed lambda times the Frobenius norm of that layer's weights."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How does Spectral Normalization prevent exploding gradients during the forward pass?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It divides each weight matrix W_l by its largest singular value sigma_max(W_l) via power iteration"
+        },
+        {
+          "id": "b",
+          "text": "It clips gradients after backward() using L1 norm"
+        },
+        {
+          "id": "c",
+          "text": "It zeroes out singular values smaller than 0.1"
+        },
+        {
+          "id": "d",
+          "text": "It converts all weights to FP16"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Dividing W_l by sigma_max(W_l) enforces ||W_tilde||_2 = 1.0, bounding the Lipschitz constant of each linear layer and preventing gradient norms from growing across layers."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "For tanh(z), the derivative tanh'(z) = 1 - tanh^2(z) approaches 0 when |z| is large, causing saturation and vanishing gradients.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "When |z| >> 1, tanh(z) approaches +/-1, so 1 - tanh^2(z) -> 0 and backpropagated gradients vanish."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why does global norm clipping in PyTorch compute sqrt(sum_j ||grad_j||_2^2) across parameter tensors?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To compute the exact L2 norm of the concatenated full-model gradient vector without allocating a giant flat copy"
+        },
+        {
+          "id": "b",
+          "text": "Because PyTorch cannot compute L2 norms on GPU tensors"
+        },
+        {
+          "id": "c",
+          "text": "To approximate the L1 norm"
+        },
+        {
+          "id": "d",
+          "text": "To ensure biases are weighted more heavily than weights"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The squared L2 norm of a concatenated vector equals the sum of squared L2 norms of its sub-vectors, avoiding a memory-expensive concatenation."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "If an un-truncated outlier sequence causes FP16 attention logits to exceed 65,504, what is the immediate numerical consequence?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The learning rate automatically halves"
+        },
+        {
+          "id": "b",
+          "text": "Logits overflow to Inf, causing Softmax/loss and backward gradients to become NaN and corrupt optimizer states"
+        },
+        {
+          "id": "c",
+          "text": "PyTorch silently casts the tensor to float64"
+        },
+        {
+          "id": "d",
+          "text": "The DataLoader drops the batch before forward()"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "FP16's maximum representable finite value is ~65,504; exceeding it produces Inf, which propagates into NaN during softmax and backpropagation."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which activation function has derivative identically 1 for all positive pre-activations z > 0?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Sigmoid"
+        },
+        {
+          "id": "b",
+          "text": "Tanh"
+        },
+        {
+          "id": "c",
+          "text": "ReLU"
+        },
+        {
+          "id": "d",
+          "text": "Softplus"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "ReLU(z) = max(0, z) has slope 1 for all z > 0, avoiding the saturation decay of sigmoid and tanh in positive regimes."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "In DistributedDataParallel (DDP) training, gradient clipping should happen after all_reduce gradient synchronization across ranks.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "All ranks must clip the exact same globally averaged gradient vector; clipping before all_reduce would cause ranks to apply different scaling factors."
+    }
+  ]
+}

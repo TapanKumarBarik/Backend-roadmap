@@ -1,0 +1,425 @@
+{
+  "title": "PyTorch Tensors, Memory Layout, Broadcasting, and Autograd",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "neural-networks/01-optimization-regularization-and-pytorch/06-pytorch-tensors-broadcasting-and-autograd/README.md",
+  "description": "UntypedStorage vs Tensor metadata, stride indexing equation, view vs reshape, zero-stride broadcasting, DAG VRAM leaks, and autograd version counters.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What are the two decoupled components of a PyTorch Tensor?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A flat 1D UntypedStorage of raw bytes and a lightweight TensorImpl metadata view (shape, stride, storage_offset, dtype)"
+        },
+        {
+          "id": "b",
+          "text": "A Python list of floats and a NumPy array"
+        },
+        {
+          "id": "c",
+          "text": "An optimizer state and a DataLoader worker"
+        },
+        {
+          "id": "d",
+          "text": "A BatchNorm buffer and a weight matrix"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "PyTorch separates physical 1D byte storage from logical view metadata, allowing O(1) zero-copy transposes, slices, and broadcasts."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "For a C-contiguous tensor of shape (2, 3, 4), what is x.stride()?",
+      "options": [
+        {
+          "id": "a",
+          "text": "(1, 2, 3)"
+        },
+        {
+          "id": "b",
+          "text": "(12, 4, 1)"
+        },
+        {
+          "id": "c",
+          "text": "(24, 12, 4)"
+        },
+        {
+          "id": "d",
+          "text": "(4, 3, 2)"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "In row-major order, S_2 = 1, S_1 = 1 * 4 = 4, and S_0 = 4 * 3 = 12."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What happens when you call x.t() on a 2D tensor x of shape (2, 3) and stride (3, 1)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "PyTorch allocates a new transposed buffer and copies all 6 elements"
+        },
+        {
+          "id": "b",
+          "text": "PyTorch returns a view with shape (3, 2) and stride (1, 3) sharing the exact same data_ptr()"
+        },
+        {
+          "id": "c",
+          "text": "PyTorch raises a RuntimeError unless x is on CUDA"
+        },
+        {
+          "id": "d",
+          "text": "The tensor is converted to float64"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Transpose is an O(1) metadata operation that swaps shape and stride without touching UntypedStorage."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How do tensor.view() and tensor.reshape() differ on a non-contiguous tensor?",
+      "options": [
+        {
+          "id": "a",
+          "text": "view() copies memory; reshape() throws an error"
+        },
+        {
+          "id": "b",
+          "text": "view() raises a RuntimeError if strides are incompatible; reshape() silently allocates a .contiguous() copy if needed"
+        },
+        {
+          "id": "c",
+          "text": "They are identical aliases in PyTorch"
+        },
+        {
+          "id": "d",
+          "text": "view() only works on CPU tensors"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "view() enforces zero-copy stride compatibility, whereas reshape() guarantees the target shape even if it must allocate and copy."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is the output shape of subtracting a tensor of shape (64,) from a tensor of shape (64, 1)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "(64,)"
+        },
+        {
+          "id": "b",
+          "text": "(64, 1)"
+        },
+        {
+          "id": "c",
+          "text": "(64, 64)"
+        },
+        {
+          "id": "d",
+          "text": "PyTorch raises a shape mismatch error"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Right-aligned broadcasting treats (64,) as (1, 64) and pairs it with (64, 1), silently expanding to (64, 64) and O(B^2) memory."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How does PyTorch implement broadcasting of a size-1 dimension to size M without copying memory?",
+      "options": [
+        {
+          "id": "a",
+          "text": "By setting the stride of that dimension to 0 (S_k = 0)"
+        },
+        {
+          "id": "b",
+          "text": "By duplicating the slice M times in UntypedStorage"
+        },
+        {
+          "id": "c",
+          "text": "By running a background thread to copy elements on demand"
+        },
+        {
+          "id": "d",
+          "text": "By converting the tensor to sparse COO format"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "With S_k = 0, i_k * 0 = 0 for all indices i_k in [0, M-1], so every index reads the same storage element."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why does epoch_losses.append(loss) cause a GPU OOM crash over hundreds of iterations?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Python lists cannot hold float32 numbers"
+        },
+        {
+          "id": "b",
+          "text": "loss retains grad_fn, pinning the entire autograd DAG and intermediate activations in VRAM"
+        },
+        {
+          "id": "c",
+          "text": "append() triggers an all_reduce across GPUs"
+        },
+        {
+          "id": "d",
+          "text": "loss.backward() deletes the Python list"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Logging a raw tensor with grad_fn prevents GC from freeing the computation graph; always use loss.item() or loss.detach()."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Given big = torch.randn(10000, 1024) (~40 MB), you run row = big[0]; del big. How much storage remains allocated?",
+      "options": [
+        {
+          "id": "a",
+          "text": "4,096 bytes"
+        },
+        {
+          "id": "b",
+          "text": "0 bytes"
+        },
+        {
+          "id": "c",
+          "text": "All ~40 MB, because row is a view referencing the original UntypedStorage"
+        },
+        {
+          "id": "d",
+          "text": "20 MB"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A slice shares the parent's UntypedStorage; call big[0].clone() to allocate an isolated 4 KB storage before deleting big."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How does PyTorch's autograd engine detect illegal in-place mutations on tensors saved for backward()?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It hashes the entire tensor before and after every op"
+        },
+        {
+          "id": "b",
+          "text": "It checks a monotonic _version counter on the tensor; a mismatch at backward() raises a RuntimeError"
+        },
+        {
+          "id": "c",
+          "text": "It disables all underscore methods on GPU"
+        },
+        {
+          "id": "d",
+          "text": "It silently ignores in-place mutations"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Every in-place op increments the tensor's _version counter; if a backward node saved an older version, autograd aborts rather than computing wrong gradients."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "Under PyTorch broadcasting rules, shapes are aligned from the leftmost dimension.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Broadcasting aligns dimensions from the RIGHTMOST (trailing) dimension, prepending size-1 dimensions on the left if ranks differ."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the strided indexing equation I(i) = storage_offset + sum(i_k * S_k), what units are strides S_k measured in?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Bytes"
+        },
+        {
+          "id": "b",
+          "text": "Elements (tensor items, independent of dtype byte width)"
+        },
+        {
+          "id": "c",
+          "text": "Cache lines (128 bytes)"
+        },
+        {
+          "id": "d",
+          "text": "Memory pages (4 KB)"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "PyTorch strides S_k and storage_offset are measured in units of elements, not raw bytes."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why do non-contiguous tensors hurt GPU throughput?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Strided accesses prevent CUDA warps from coalescing 32 threads into a single 128-byte L2 cache transaction"
+        },
+        {
+          "id": "b",
+          "text": "Non-contiguous tensors cannot be differentiated"
+        },
+        {
+          "id": "c",
+          "text": "PyTorch moves non-contiguous tensors back to CPU automatically"
+        },
+        {
+          "id": "d",
+          "text": "Non-contiguous tensors double the float32 precision"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Uncoalesced global memory reads waste memory bandwidth because each warp thread triggers separate cache-line fetches."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Calling loss.backward() twice on the same graph without retain_graph=True raises a RuntimeError because intermediate buffers are freed after the first pass.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "By default, PyTorch frees saved intermediate activations as soon as backward() traverses them to keep VRAM usage low."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which tensor dimensions are broadcast-compatible with (8, 1, 6, 1)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "(7, 1, 5)"
+        },
+        {
+          "id": "b",
+          "text": "(8, 4, 1, 5)"
+        },
+        {
+          "id": "c",
+          "text": "(8, 2, 3, 1)"
+        },
+        {
+          "id": "d",
+          "text": "(4, 8, 6, 1)"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Comparing right-to-left: (1 vs 5 -> 5), (6 vs 1 -> 6), (1 vs 4 -> 4), (8 vs 8 -> 8). All four pairs are equal or 1."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In reverse-mode autograd, why is the DAG traversed in reverse topological order?",
+      "options": [
+        {
+          "id": "a",
+          "text": "So that every downstream consumer's upstream gradient dL/d(node) is fully accumulated before propagating to its inputs"
+        },
+        {
+          "id": "b",
+          "text": "Because Python sets are ordered backward"
+        },
+        {
+          "id": "c",
+          "text": "To sort parameters alphabetically"
+        },
+        {
+          "id": "d",
+          "text": "To avoid computing gradients for biases"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Reverse topological order guarantees all outgoing paths from a node have contributed their partial derivatives before that node runs _backward()."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What does loss.item() return, and why is it safe for logging?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A 0-D detached GPU tensor"
+        },
+        {
+          "id": "b",
+          "text": "A standard Python float (or int) with zero reference to the autograd DAG"
+        },
+        {
+          "id": "c",
+          "text": "A NumPy array sharing GPU memory"
+        },
+        {
+          "id": "d",
+          "text": "The gradient norm of the model"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "loss.item() copies the scalar value to a plain Python number, severing all links to grad_fn and GPU storage."
+    }
+  ]
+}

@@ -1,10 +1,41 @@
 # Module 09: Capstone: Industrial Visual Quality Inspection and Defect Localization
 
+<!-- hero: hld -->
+**Track 02: Convolutional Neural Networks & Vision · Lesson 10 of 10** · Prerequisites: [Module 08: Semantic and Instance Segmentation: U-Net, Transposed Convolutions, and SAM](../08-semantic-and-instance-segmentation-unet-sam/README.md)
+
+> [!sixty]
+> 1. **Industrial AOI demands both part-level classification and pixel-level localization.** Defective parts are rare ($<1$–$3\%$), so false negatives carry massive recall liability while false positives stall factory throughput.
+> 2. **Dual-head multi-task networks share one pretrained backbone.** Combining a global classification head (Focal Loss) with a spatial segmentation/localization head (Laplace-smoothed Dice + BCE) cuts inference latency in half.
+> 3. **Discriminative learning rates protect pretrained features.** Training new random task heads and a pretrained backbone with one uniform LR (`1e-3`) destroys Gabor edge filters; freeze or use $100\times$ lower LR on the backbone.
+> 4. **Threshold calibration must match manufacturing cost asymmetry.** Choosing the decision threshold $\tau$ from Precision-Recall / cost curves—rather than defaulting to `0.5`—aligns model alerts with recall SLA targets.
+> 5. **INT8 / FP16 TensorRT export + continual-learning guards (EWC/LoRA) sustain production.** Quantization calibration and low-rank adapters prevent latency regressions and catastrophic forgetting when new defect types appear.
+
+> **Estimated Reading Time:** 45-55 minutes  
+> **Target Audience:** Applied ML and vision systems engineers deploying end-to-end defect detection and localization pipelines in production.
+
 This module is part of [Track 02: Convolutional Neural Networks & Vision](../README.md).
+
+## Roadmap
+
+In this capstone, you assemble every concept from Track 02—pretrained backbones, `FrozenBN`, multi-scale U-Net/FPN skip decoding, Focal + Dice losses, augmentation, and calibration—into a sub-second Automated Optical Inspection (AOI) defect detector.
+
+After this lecture you will be able to:
+- Architect a dual-head defect classification and pixel-localization system sharing a single transfer-learned backbone.
+- Balance extreme class imbalance ($<1\%$ defects) using Focal Loss, Laplace-smoothed Dice Loss, and cost-weighted threshold calibration.
+- Prevent catastrophic forgetting during initial training (discriminative LRs / LP-FT) and continual defect updates (EWC / LoRA).
+- Profile end-to-end inference latency (FP16/INT8 TensorRT) against line-scan camera SLA budgets.
+
+> [!key]
+> Production AOI defect systems combine a transfer-learned backbone with dual classification/localization heads, discriminative learning rates, imbalance-aware Focal+Dice losses, and cost-calibrated decision thresholds.
+
+<!-- play: nn-conv-shape-lab -->
 
 ---
 
 ## 1. Architectural System Overview
+
+> [!model]
+> Think of an industrial AOI defect detector like **a two-stage quality inspector on a high-speed conveyor belt**: one shared eye (`pretrained backbone`) scans every frame once, feeding both an alarm bell (`classification head: pass/fail`) and a laser pointer (`segmentation head: exact scratch mask`) within a strict millisecond budget.
 
 Automated Optical Inspection (AOI) in high-throughput manufacturing lines (semiconductors, lithium-ion battery cells, automotive body panels) requires sub-second defect classification and sub-millimeter defect localization. In production manufacturing, defective parts constitute an extreme minority class (typically $< 1\%$ to $3\%$ of total production volume), while false negatives (shipping a cracked battery cell) incur multi-million dollar recall liabilities.
 
@@ -415,6 +446,9 @@ flowchart TD
 
 ## 4. Failure Modes, Edge Cases & Antipatterns
 
+> [!pitfall]
+> Optimizing a pretrained backbone and newly initialized dual heads with a uniform learning rate (`1e-3`)—or evaluating at a hardcoded `0.5` probability threshold under $1\%$ defect prevalence—wrecks pretrained filters and misses critical defects.
+
 ### 1. Training Dual Heads with Uniform Learning Rates
 - **The Anti-Pattern:** Instantiating a single optimizer with a uniform learning rate $\eta = 10^{-3}$ across both a pretrained backbone and newly initialized random task heads:
   ```python
@@ -546,4 +580,127 @@ Fine-tuning exclusively on new defect samples drives parameter weights toward th
    Historical classification weights remain mathematically unchanged, guaranteeing $0\%$ catastrophic forgetting while learning new defect signatures.
 
 </details>
+
+---
+
+> [!cheatsheet] Capstone: Industrial Defect Detector — Master Cheat Sheet
+> ### 1. Multi-Task AOI Architecture & Losses
+> - **Dual Heads:** Shared pretrained backbone (`ResNet-50`/`ConvNeXt`) $\to$ Classification Head (`Focal Loss`) + Localization Decoder (`BCE + Laplace Dice`).
+> - **Focal Loss:** $\mathcal{L}_{\text{Focal}} = -\alpha_t (1 - p_t)^\gamma \log(p_t)$ down-weights easy background frames.
+>
+> ### 2. Training & Deployment Safeguards
+> - **Discriminative LRs:** $\eta_{\text{bb}} \le 10^{-2} \eta_{\text{head}}$ (or freeze backbone first via LP-FT) + `FrozenBN` on small batches.
+> - **Continual Updates:** Protect old defect classes via EWC Fisher regularization, Exemplar Replay, or frozen-backbone LoRA adapters.
+>
+> ### 3. Production AOI Launch Checklist
+> - [ ] Calibrate probability threshold $\tau$ on validation PR curve against false-negative vs. false-positive cost
+> - [ ] Verify `FrozenBN` and exact ImageNet preprocessing in both training and TensorRT export
+> - [ ] Benchmark p99 end-to-end latency (capture + preprocess + FP16/INT8 inference + post-process) against line-scan FPS
+
+---
+
+### Try It Live (Browser Python)
+
+Run this pure-Python AOI Focal Loss and cost-optimal decision threshold calibrator for a $2\%$ defect-prevalence inspection line:
+
+```python
+import math
+
+def focal_loss(p, y, alpha=0.75, gamma=2.0):
+    p = min(max(p, 1e-7), 1.0 - 1e-7)
+    pt = p if y == 1 else (1.0 - p)
+    at = alpha if y == 1 else (1.0 - alpha)
+    return -at * ((1.0 - pt) ** gamma) * math.log(pt)
+
+# Validation scores (prob_defect, true_label) with rare defects (y=1)
+val_preds = [
+    (0.02, 0), (0.05, 0), (0.08, 0), (0.12, 0), (0.18, 0),
+    (0.25, 0), (0.31, 0), (0.42, 0), (0.28, 1), (0.46, 1), (0.89, 1)
+]
+fn_cost, fp_cost = 100.0, 2.0  # Missing a defect costs 50x more than a false alarm
+
+best_tau, best_cost = None, float("inf")
+for tau in [0.10, 0.20, 0.30, 0.40, 0.50]:
+    fn = sum(1 for p, y in val_preds if y == 1 and p < tau)
+    fp = sum(1 for p, y in val_preds if y == 0 and p >= tau)
+    tp = sum(1 for p, y in val_preds if y == 1 and p >= tau)
+    cost = fn * fn_cost + fp * fp_cost
+    recall = tp / sum(y for _, y in val_preds)
+    print(f"tau={tau:.2f} | TP={tp} FN={fn} FP={fp} | Recall={recall:.2f} | TotalCost=${cost:.0f}")
+    if cost < best_cost:
+        best_cost, best_tau = cost, tau
+
+print(f"Optimal threshold: tau={best_tau:.2f} (min cost=${best_cost:.0f})")
+print(f"Sample Focal Loss (hard defect p=0.28, y=1): {focal_loss(0.28, 1):.4f}")
+```
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why is a hardcoded `0.5` probability threshold suboptimal in industrial defect detection?**  
+> With $<1$–$3\%$ defect prevalence and asymmetric costs (e.g., \$100+ recall risk for a missed defect vs. \$2 for a human re-inspection), `0.5` yields too many false negatives. Calibrating $\tau$ on a validation Precision-Recall / expected-cost curve minimizes total operational risk.
+
+> [!interview]
+> **Why does sharing one pretrained backbone between classification and segmentation heads outperform running two separate models in AOI?**  
+> Feature extraction dominates inference FLOPs and VRAM. Sharing one backbone cuts GPU latency and memory roughly in half while multi-task spatial supervision acts as a regularizer that sharpens defect features.
+
+> [!interview]
+> **How do you add a new defect category to a deployed AOI model without suffering catastrophic forgetting on existing defects?**  
+> Keep the base backbone and historical heads frozen and attach low-rank LoRA adapters ($W = W_0 + BA$), or combine Elastic Weight Consolidation (EWC) with a small exemplar replay buffer of historical defects.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Capstone Defect Detector Quiz](/practice/quiz/nn02-09-capstone-defect-detector/).
+
+<details>
+<summary><strong>1. Why does Focal Loss multiply cross-entropy by $(1 - p_t)^\gamma$?</strong></summary>
+
+When easy background examples are classified with $p_t \to 1$, $(1 - p_t)^\gamma \to 0$ down-weights their loss so gradients focus on rare, hard-to-classify defects.
+</details>
+
+<details>
+<summary><strong>2. What happens if you train a randomly initialized dual head and pretrained backbone with a single uniform LR of `1e-3`?</strong></summary>
+
+Large initial gradients from the random heads propagate backward and overwrite pretrained edge/texture filters in the backbone (catastrophic forgetting).
+</details>
+
+<details>
+<summary><strong>3. Why is Soft Dice Loss unstable when computed on batch size $B = 1$ or $B = 2$ with rare defects?</strong></summary>
+
+Frames with zero defects produce unstable or zero-overlap gradients per step; larger batches (or batch-level Dice aggregation) plus Laplace smoothing stabilize optimization.
+</details>
+
+<details>
+<summary><strong>4. How does LoRA prevent catastrophic forgetting when adding a new defect class?</strong></summary>
+
+It freezes the original weights $W_0$ completely and trains only small low-rank matrices $BA$ ($r \ll d$), leaving historical class predictions intact.
+</details>
+
+<details>
+<summary><strong>5. What must be verified before exporting a PyTorch AOI model to FP16/INT8 TensorRT?</strong></summary>
+
+Exact preprocessing parity (normalization mean/std, resize/interpolation, `NHWC`/`NCHW` layout), `eval()` mode (`FrozenBN`), and representative INT8 calibration data matching production lighting.
+</details>
+
+<details>
+<summary><strong>6. If missing a defect costs $50\times$ more than a false alarm, how should the decision threshold $\tau$ shift relative to `0.5`?</strong></summary>
+
+$\tau$ should shift **lower** (e.g., `0.20`–`0.30`) to maximize defect recall and minimize costly false negatives.
+</details>
+
+## Summary
+
+- **End-to-End AOI Architecture:** A shared transfer-learned backbone feeds dual classification (Focal Loss) and pixel-localization (Dice + BCE) heads within strict line-scan latency budgets.
+- **Safe Adaptation:** Discriminative learning rates (or LP-FT warmup) and `FrozenBN` protect pretrained filters from random-head gradient shock.
+- **Cost-Aware Calibration:** Thresholds must be tuned on validation PR/cost curves to reflect real-world false-negative vs. false-positive asymmetry.
+- **Continual Learning & Deployment:** EWC, exemplar replay, and LoRA adapters prevent catastrophic forgetting as new defect signatures emerge, while FP16/INT8 TensorRT export meets production FPS.
+- **Track Complete:** You have finished **Track 02: Convolutional Neural Networks & Vision**. Continue to [Track 03: Recurrent Networks and Sequence Models](../../03-recurrent-networks-and-sequence-models/README.md) or return to the [Track Overview](../README.md).
+
+---
+
+[$\leftarrow$ Previous Module](../08-semantic-and-instance-segmentation-unet-sam/README.md) | [Track Overview](../README.md) | [Next Track: Sequence Models $\rightarrow$](../../03-recurrent-networks-and-sequence-models/README.md)
 

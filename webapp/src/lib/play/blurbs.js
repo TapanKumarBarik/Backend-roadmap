@@ -281,5 +281,8 @@ export const BLURBS = {
   'ml-ab-power-lab': "Adjust baseline conversion rate and minimum detectable effect to compute required sample size per arm, then toggle peeking to see false-positive inflation.",
   'ml-opt-step-lab': "Slide the condition number and step size to compare vanilla gradient descent, momentum, and Newton preconditioning on an ill-conditioned quadratic bowl.",
   'ml-fairness-tradeoff-lab': "Move group B's classification threshold against group A's fixed threshold to watch demographic parity, equal opportunity, and precision gaps trade off.",
-  'ml-causal-confounder-lab': "Toggle between naive observational difference and backdoor-adjusted ATE as confounder strength rises to see Simpson's paradox appear and vanish."
+  'ml-causal-confounder-lab': "Toggle between naive observational difference and backdoor-adjusted ATE as confounder strength rises to see Simpson's paradox appear and vanish.",
+  'nn-init-gradient-lab': "Slide network depth and switch between small, Xavier, and Kaiming initialization with ReLU or Tanh to watch activations vanish, explode, or stay near unit variance.",
+  'nn-conv-shape-lab': "Adjust input height, kernel size, stride, and padding to compute the 2D convolution output shape, parameter count, and multiply-accumulate operations.",
+  'nn-rnn-gate-lab': "Slide sequence length and recurrent weights to compare exponential vanishing or explosion in a vanilla RNN against the LSTM forget-gate highway."
 };

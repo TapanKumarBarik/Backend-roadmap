@@ -1,0 +1,211 @@
+{
+  "title": "Recurrent neural networks and BPTT",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "neural-networks/03-recurrent-networks-and-sequence-models/01-recurrent-neural-networks-and-bptt/README.md",
+  "description": "Vanilla RNN state transitions, analytical BPTT Jacobian products, vanishing and exploding gradients, non-normal matrices, norm vs value clipping, and Truncated BPTT.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In a Vanilla RNN, which matrices are shared across every time step t?",
+      "options": [
+        { "id": "a", "text": "W_hh, W_xh, and W_hy" },
+        { "id": "b", "text": "Only W_xh" },
+        { "id": "c", "text": "None; each step learns separate weights" },
+        { "id": "d", "text": "Only the hidden state h_t" }
+      ],
+      "answer": ["a"],
+      "explanation": "Weight tying reuses W_hh, W_xh, and W_hy at every step t so parameter count is independent of sequence length T."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the derivative of tanh(z) with respect to z?",
+      "options": [
+        { "id": "a", "text": "tanh(z) * (1 - tanh(z))" },
+        { "id": "b", "text": "1 - tanh^2(z)" },
+        { "id": "c", "text": "1 / (1 + z^2)" },
+        { "id": "d", "text": "1 + tanh^2(z)" }
+      ],
+      "answer": ["b"],
+      "explanation": "d/dz tanh(z) = sech^2(z) = 1 - tanh^2(z), which is 1 at z=0 and approaches 0 in saturation."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why do Vanilla RNN gradients vanish over long horizons when ||W_hh||_2 < 1?",
+      "options": [
+        { "id": "a", "text": "BPTT multiplies t - k transition Jacobians whose singular values are <= ||W_hh||_2 < 1" },
+        { "id": "b", "text": "The forward hidden state h_t becomes infinite" },
+        { "id": "c", "text": "PyTorch deletes gradients after 10 steps" },
+        { "id": "d", "text": "Softmax zeroes out early tokens" }
+      ],
+      "answer": ["a"],
+      "explanation": "The product prod_{j=k+1}^t W_hh^T diag(1 - h_j^2) decays exponentially as (gamma * ||W_hh||_2)^{t-k} -> 0."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "If the spectral radius rho(W_hh) < 1, an RNN is guaranteed never to experience transient gradient explosion over finite sequence lengths.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Non-normal matrices (non-orthogonal eigenvectors, e.g., upper-triangular Jordan blocks) can amplify signals by orders of magnitude for finite k even when rho(W_hh) < 1."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is the spectral norm ||W||_2 of a matrix W?",
+      "options": [
+        { "id": "a", "text": "The trace of W" },
+        { "id": "b", "text": "The largest singular value sigma_max(W)" },
+        { "id": "c", "text": "The determinant of W" },
+        { "id": "d", "text": "The sum of absolute entries" }
+      ],
+      "answer": ["b"],
+      "explanation": "||W||_2 = sigma_max(W) = sqrt(lambda_max(W^T W)), measuring the maximum single-step vector amplification."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Given gradient g = [100.0, 1.0], what does element-wise value clipping to [-1, 1] produce?",
+      "options": [
+        { "id": "a", "text": "[0.99995, 0.01]" },
+        { "id": "b", "text": "[1.0, 1.0], rotating the descent direction by over 44 degrees" },
+        { "id": "c", "text": "[10.0, 0.1]" },
+        { "id": "d", "text": "[0.0, 0.0]" }
+      ],
+      "answer": ["b"],
+      "explanation": "Value clipping clamps 100.0 to 1.0 while leaving 1.0 unchanged, changing the angle from 0.57 deg to 45 deg."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why is global L2 norm clipping preferred over value clipping?",
+      "options": [
+        { "id": "a", "text": "It is faster to compute" },
+        { "id": "b", "text": "It scales all components uniformly, preserving the exact steepest-descent direction" },
+        { "id": "c", "text": "It increases the learning rate automatically" },
+        { "id": "d", "text": "It eliminates the need for backpropagation" }
+      ],
+      "answer": ["b"],
+      "explanation": "Norm clipping multiplies the entire gradient vector by theta_clip / ||g||_2, capping magnitude without changing direction."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What happens in PyTorch if you pass hidden state from chunk k to chunk k+1 in Truncated BPTT without calling hidden.detach()?",
+      "options": [
+        { "id": "a", "text": "Gradients become zero" },
+        { "id": "b", "text": "The autograd graph grows unboundedly across chunks until CUDA OOM" },
+        { "id": "c", "text": "Training runs faster" },
+        { "id": "d", "text": "Weights are reset to zero" }
+      ],
+      "answer": ["b"],
+      "explanation": "Without .detach(), grad_fn pointers link every chunk back to step 0, preventing intermediate activation memory from ever being freed."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the activation memory complexity of naive full BPTT vs. gradient-checkpointed BPTT over length T, batch B, hidden dim H?",
+      "options": [
+        { "id": "a", "text": "O(TBH) vs O(sqrt(T)BH)" },
+        { "id": "b", "text": "O(BH) vs O(TBH)" },
+        { "id": "c", "text": "O(T^2 BH) vs O(TBH)" },
+        { "id": "d", "text": "Both are O(1)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Naive BPTT caches all T hidden states O(TBH), whereas checkpointing caches sqrt(T) checkpoints and recomputes chunks during backward, using O(sqrt(T)BH) VRAM."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "Replacing tanh with naive ReLU in a Vanilla RNN completely solves all stability issues without needing special initialization.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Because ReLU is unbounded above, if rho(W_hh) > 1, forward activations grow exponentially as O(rho^t) and overflow to NaN."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why does orthogonal initialization (W_hh W_hh^T = I) help Vanilla RNNs?",
+      "options": [
+        { "id": "a", "text": "All singular values and eigenvalues have magnitude 1, preventing single-step norm distortion" },
+        { "id": "b", "text": "It forces all hidden states to be positive" },
+        { "id": "c", "text": "It reduces parameter count by half" },
+        { "id": "d", "text": "It replaces BPTT with forward-only updates" }
+      ],
+      "answer": ["a"],
+      "explanation": "An orthogonal matrix is normal with ||W_hh||_2 = rho(W_hh) = 1, preserving vector norms during both forward and backward passes at initialization."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In analytical BPTT, how is the total gradient dL/dW_hh computed?",
+      "options": [
+        { "id": "a", "text": "Using only the final step T" },
+        { "id": "b", "text": "Summing delta_t outer h_{t-1}^T across all time steps t = 1..T" },
+        { "id": "c", "text": "Taking the maximum over t" },
+        { "id": "d", "text": "Multiplying delta_t across all steps" }
+      ],
+      "answer": ["b"],
+      "explanation": "Because W_hh is shared across every step, the multivariable chain rule sums its gradient contributions across all t = 1..T."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "If w_hh = 0.6 in a 1D linear-regime tanh RNN over T = 10 steps, what happens to |dL/dh_0| relative to |dL/dh_9|?",
+      "options": [
+        { "id": "a", "text": "It grows by ~500x" },
+        { "id": "b", "text": "It decays by roughly 0.6^9 (~0.01)" },
+        { "id": "c", "text": "It stays exactly 1.0" },
+        { "id": "d", "text": "It becomes negative" }
+      ],
+      "answer": ["b"],
+      "explanation": "With h near 0, 1 - h^2 ≈ 1, so backpropagating 9 steps multiplies by w_hh^9 = 0.6^9 ≈ 0.01008."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does finite-difference gradient checking verify in a from-scratch BPTT implementation?",
+      "options": [
+        { "id": "a", "text": "Training speed on GPU" },
+        { "id": "b", "text": "That analytical gradients match (L(theta+eps) - L(theta-eps)) / (2*eps) within ~1e-6" },
+        { "id": "c", "text": "That the loss reaches 0.0" },
+        { "id": "d", "text": "That W_hh is diagonal" }
+      ],
+      "answer": ["b"],
+      "explanation": "Centered finite differences approximate exact directional derivatives to O(eps^2), catching sign or indexing bugs in analytical BPTT."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "In Truncated BPTT with chunk length k, gradients can flow across at most k steps back from the current chunk's loss.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Detaching hidden at each chunk boundary caps backpropagation depth to k steps, trading long-range credit assignment for bounded memory and compute."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the practical effective memory horizon of an un-gated Vanilla tanh RNN without special stabilization?",
+      "options": [
+        { "id": "a", "text": "1,000+ steps" },
+        { "id": "b", "text": "Roughly 10 to 15 time steps" },
+        { "id": "c", "text": "Exactly 1 step" },
+        { "id": "d", "text": "Infinite steps" }
+      ],
+      "answer": ["b"],
+      "explanation": "Compounding Jacobian decay limits standard Vanilla RNNs to ~10-15 steps of reliable gradient credit assignment."
+    }
+  ]
+}

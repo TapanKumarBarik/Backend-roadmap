@@ -846,7 +846,10 @@ export const PLAYS = {
   'ml-ab-power-lab': { kind: 'Playground', title: 'A/B test power, sample size per arm, and peeking false-positive inflation' },
   'ml-opt-step-lab': { kind: 'Playground', title: 'Optimization step size and conditioning: GD vs Momentum vs Newton' },
   'ml-fairness-tradeoff-lab': { kind: 'Playground', title: 'Fairness impossibility: demographic parity vs equal opportunity vs calibration' },
-  'ml-causal-confounder-lab': { kind: 'Playground', title: 'Causal backdoor adjustment: naive correlation vs stratified ATE' }
+  'ml-causal-confounder-lab': { kind: 'Playground', title: 'Causal backdoor adjustment: naive correlation vs stratified ATE' },
+  'nn-init-gradient-lab': { kind: 'Playground', title: 'Deep network initialization: Naive vs Xavier vs Kaiming He gradient flow' },
+  'nn-conv-shape-lab': { kind: 'Playground', title: '2D convolution output shape, parameter count, and MACs calculator' },
+  'nn-rnn-gate-lab': { kind: 'Playground', title: 'Vanilla RNN vs LSTM gradient survival across sequence length' }
 };
 
 /** Whether `name` is one of the pieces (not an inherited property of the object). */

@@ -1,0 +1,213 @@
+{
+  "title": "Object Detection: R-CNN, YOLO, Bounding Box Regression, NMS, and mAP",
+  "topic": "ml",
+  "difficulty": "advanced",
+  "module": "neural-networks/02-convolutional-neural-networks-and-vision/07-object-detection-rcnn-yolo-and-iou-map/README.md",
+  "description": "Two-stage vs one-stage detectors, anchor delta regression, IoU/GIoU/DIoU/CIoU losses, RoIAlign, Greedy vs Soft-NMS, and COCO mAP50:95.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why do anchor-based object detectors regress dimensionless offsets (t_x, t_y, t_w, t_h) instead of raw pixel coordinates?",
+      "options": [
+        { "id": "a", "text": "Unbounded pixel regression causes unstable gradient magnitudes across varying image resolutions and object scales" },
+        { "id": "b", "text": "PyTorch tensors cannot store integers" },
+        { "id": "c", "text": "Raw coordinates cannot be used with ReLU" },
+        { "id": "d", "text": "Anchors eliminate the need for NMS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Normalizing center offsets by anchor size and encoding width/height in log space makes gradients scale-invariant."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How is the width regression target t_w defined relative to ground-truth width w and anchor width w_a?",
+      "options": [
+        { "id": "a", "text": "t_w = w - w_a" },
+        { "id": "b", "text": "t_w = log(w / w_a)" },
+        { "id": "c", "text": "t_w = w / (w_a^2)" },
+        { "id": "d", "text": "t_w = sqrt(w * w_a)" }
+      ],
+      "answer": ["b"],
+      "explanation": "Log-space encoding ensures predicted width w = w_a * exp(t_w) is always strictly positive and scale-invariant."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the key architectural difference between two-stage Faster R-CNN and one-stage YOLO?",
+      "options": [
+        { "id": "a", "text": "Faster R-CNN uses a Region Proposal Network (RPN) + RoIAlign + per-RoI head, whereas YOLO predicts boxes and classes in a single dense forward pass" },
+        { "id": "b", "text": "YOLO does not use convolutional layers" },
+        { "id": "c", "text": "Faster R-CNN cannot detect more than one object per image" },
+        { "id": "d", "text": "YOLO requires RPN proposals first" }
+      ],
+      "answer": ["a"],
+      "explanation": "Two-stage detectors separate region proposal from per-proposal classification/refinement; one-stage detectors predict densely in one pass."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Two axis-aligned boxes A = [0, 0, 10, 10] and B = [5, 0, 15, 10] overlap. What is their IoU?",
+      "options": [
+        { "id": "a", "text": "0.250" },
+        { "id": "b", "text": "0.333 (1/3)" },
+        { "id": "c", "text": "0.500" },
+        { "id": "d", "text": "0.667" }
+      ],
+      "answer": ["b"],
+      "explanation": "Intersection = 5 * 10 = 50; Union = 100 + 100 - 50 = 150; IoU = 50 / 150 = 1/3."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why does standard IoU Loss (1 - IoU) fail when predicted and ground-truth boxes do not overlap?",
+      "options": [
+        { "id": "a", "text": "IoU is identically 0 for all disjoint boxes, yielding zero gradient to guide the box toward the target" },
+        { "id": "b", "text": "IoU becomes negative" },
+        { "id": "c", "text": "IoU overflows FP32" },
+        { "id": "d", "text": "IoU depends on class labels" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without overlap, |A intersect B| = 0 everywhere locally, so dL/db = 0 and regression stalls."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What three geometric factors does Complete IoU (CIoU) Loss jointly optimize?",
+      "options": [
+        { "id": "a", "text": "Overlap area (IoU), normalized center-point distance, and aspect-ratio consistency" },
+        { "id": "b", "text": "Color histogram, edge density, and texture" },
+        { "id": "c", "text": "Batch size, learning rate, and momentum" },
+        { "id": "d", "text": "Class entropy, weight decay, and dropout" }
+      ],
+      "answer": ["a"],
+      "explanation": "CIoU combines 1 - IoU + rho^2(b, b_gt)/c^2 + alpha*v to provide smooth gradients even for disjoint boxes and mismatched aspect ratios."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How did RoIAlign fix RoI Pooling's localization error in two-stage detectors?",
+      "options": [
+        { "id": "a", "text": "It replaced integer floor quantization with exact floating-point bilinear interpolation inside each bin" },
+        { "id": "b", "text": "It increased the stride from 16 to 64" },
+        { "id": "c", "text": "It removed the RPN completely" },
+        { "id": "d", "text": "It used max pooling with kernel 7x7" }
+      ],
+      "answer": ["a"],
+      "explanation": "Eliminating integer rounding misalignment preserves sub-pixel spatial correspondence, boosting AP75 and mask accuracy."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why does aggressive Greedy NMS (N_t <= 0.35) hurt recall in crowded warehouse or pedestrian scenes?",
+      "options": [
+        { "id": "a", "text": "It hard-deletes valid neighboring objects whose boxes naturally overlap above 0.35 with a higher-scoring neighbor" },
+        { "id": "b", "text": "It increases false positives" },
+        { "id": "c", "text": "It slows down backbone convolutions" },
+        { "id": "d", "text": "It flips class labels" }
+      ],
+      "answer": ["a"],
+      "explanation": "Greedy NMS assumes high IoU always means duplicate detections of the same object, which fails when distinct objects are packed tightly."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How does Gaussian Soft-NMS treat an overlapping lower-scoring box instead of deleting it?",
+      "options": [
+        { "id": "a", "text": "It decays its confidence score smoothly: s_i <- s_i * exp(-IoU^2 / sigma)" },
+        { "id": "b", "text": "It doubles its bounding-box width" },
+        { "id": "c", "text": "It averages its coordinates with the top box" },
+        { "id": "d", "text": "It sets its score to 1.0" }
+      ],
+      "answer": ["a"],
+      "explanation": "Soft-NMS attenuates overlapping scores proportionally to overlap, keeping genuine adjacent objects above the final score threshold."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why do single-scale 32x-downsampled backbones miss small objects (< 16x16 pixels)?",
+      "options": [
+        { "id": "a", "text": "A 16x16 object shrinks to 0.5x0.5 pixels on a stride-32 map, erasing its spatial footprint" },
+        { "id": "b", "text": "Because ReLU zeroes out small objects" },
+        { "id": "c", "text": "Because small objects have negative IoU" },
+        { "id": "d", "text": "Because Softmax only supports objects > 64x64" }
+      ],
+      "answer": ["a"],
+      "explanation": "Feature Pyramid Networks (FPN/PANet) combine high-resolution P2/P3 maps with top-down semantics so small objects remain resolvable."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In COCO evaluation, what does mAP@[0.50:0.95] measure?",
+      "options": [
+        { "id": "a", "text": "Mean AP averaged across all classes and 10 IoU thresholds from 0.50 to 0.95 in steps of 0.05" },
+        { "id": "b", "text": "Accuracy at IoU = 0.50 only" },
+        { "id": "c", "text": "The average confidence score of true positives" },
+        { "id": "d", "text": "Recall at 95% precision" }
+      ],
+      "answer": ["a"],
+      "explanation": "Averaging across 10 thresholds (0.50, 0.55, ..., 0.95) heavily rewards tight bounding-box localization."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "If a detector predicts every object with IoU = 0.52 (AP_50 = 0.90), what is its COCO mAP@[0.50:0.95]?",
+      "options": [
+        { "id": "a", "text": "0.900 (90%)" },
+        { "id": "b", "text": "0.450 (45%)" },
+        { "id": "c", "text": "0.090 (9%)" },
+        { "id": "d", "text": "0.000 (0%)" }
+      ],
+      "answer": ["c"],
+      "explanation": "It scores 0.90 at tau=0.50 and 0.0 at all 9 thresholds >= 0.55, giving 0.90 / 10 = 0.090."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Anchor-free detectors (such as FCOS or YOLOv8) eliminate hand-tuned anchor aspect ratios by predicting distances from each feature-grid point directly to the 4 box edges.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Anchor-free heads regress (l, t, r, b) offsets directly from grid locations inside ground-truth boxes, reducing hyperparameter sensitivity."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why can Smooth L1 Loss on unnormalized pixel coordinates bias training toward large bounding boxes?",
+      "options": [
+        { "id": "a", "text": "A 10-pixel error produces the same raw gradient on a 500px car and a 20px traffic light, even though it is catastrophic for the small object" },
+        { "id": "b", "text": "Smooth L1 is undefined for positive numbers" },
+        { "id": "c", "text": "Large boxes have fewer pixels" },
+        { "id": "d", "text": "Smooth L1 ignores width" }
+      ],
+      "answer": ["a"],
+      "explanation": "IoU-based losses (GIoU/DIoU/CIoU) are inherently scale-invariant, treating relative overlap equally across object sizes."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is the role of Focal Loss or Hard Negative Mining in one-stage dense detectors?",
+      "options": [
+        { "id": "a", "text": "To prevent tens of thousands of easy background grid cells from overwhelming the loss gradient of a few foreground objects" },
+        { "id": "b", "text": "To blur background pixels" },
+        { "id": "c", "text": "To increase anchor count by 10x" },
+        { "id": "d", "text": "To disable NMS" }
+      ],
+      "answer": ["a"],
+      "explanation": "One-stage detectors evaluate ~10^4–10^5 candidate locations per image, almost all background; Focal Loss down-weights easy negatives."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Class-agnostic NMS suppresses overlapping boxes regardless of whether they belong to different object classes.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Standard per-class NMS runs independently per category so a person and a backpack can overlap; class-agnostic NMS suppresses across all classes."
+    }
+  ]
+}

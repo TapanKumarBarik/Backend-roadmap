@@ -1,6 +1,34 @@
 # Object Detection: Two-Stage (R-CNN) vs One-Stage (YOLO), Bounding Box Regressions, NMS, and mAP
 
-This module is part of [Track 02: Convolutional Neural Networks & Vision](../README.md). The track's full module list and the order to work through them live there; see [`neural-networks/README.md`](../../README.md) for the whole curriculum and its build status.
+<!-- hero: hld -->
+**Track 02: Convolutional Neural Networks & Vision · Lesson 8 of 10** · Prerequisites: [Module 06: Vision Augmentation: Albumentations, Mixup, CutMix, and RandAugment](../06-data-augmentation-mixup-cutmix-and-randaugment/README.md)
+
+> [!sixty]
+> 1. **Two-stage detectors trade latency for high-IoU precision; one-stage detectors optimize real-time FPS.** Faster R-CNN proposes regions via RPN + RoIAlign, while YOLO/FCOS predict boxes densely in a single pass.
+> 2. **Detectors regress dimensionless anchor deltas $(t_x, t_y, t_w, t_h)$, not raw pixels.** Log-space width/height scaling ($t_w = \log(w/w_a)$) stabilizes gradients across tiny and huge objects.
+> 3. **Standard IoU Loss vanishes on non-overlapping boxes ($\text{IoU}=0$).** GIoU, DIoU, and CIoU add enclosing-box, center-distance, and aspect-ratio penalties so gradients stay non-zero even when boxes don't touch.
+> 4. **Greedy NMS suppresses crowded objects.** Using a tight IoU threshold ($N_t \le 0.35$) deletes adjacent objects; Soft-NMS or DIoU-NMS preserves dense clusters.
+> 5. **COCO $\text{mAP}_{50:95}$ averages AP across 10 IoU thresholds ($\tau \in [0.50, 0.95]$).** A model with $\text{IoU} \approx 0.52$ scores high on $\text{AP}_{50}$ but collapses on $\text{mAP}_{50:95}$.
+
+> **Estimated Reading Time:** 45-55 minutes  
+> **Target Audience:** Robotics, autonomous perception, and industrial vision engineers building and evaluating real-time object detection pipelines.
+
+This module is part of [Track 02: Convolutional Neural Networks & Vision](../README.md).
+
+## Roadmap
+
+Classification asks "what is in this frame?"—object detection asks "what is where, and how many?" Answering that requires bounding-box parameterization, scale-invariant IoU losses, duplicate suppression (NMS), and strict localization metrics ($\text{mAP}_{50:95}$).
+
+After this lecture you will be able to:
+- Formulate anchor-based and anchor-free bounding-box regression targets and explain log-scale width/height encoding.
+- Compare Faster R-CNN (RPN + RoIAlign) against one-stage YOLO/FPN detectors on latency, recall, and small-object accuracy.
+- Derive IoU, GIoU, DIoU, and CIoU losses and diagnose why plain IoU stalls on disjoint boxes.
+- Implement Non-Maximum Suppression (Greedy NMS vs. Soft-NMS) and compute COCO Precision-Recall AP / mAP.
+
+> [!key]
+> High-precision object detection combines multi-scale FPN features, continuous localization losses (CIoU), bilinear RoIAlign or dense anchor-free heads, and crowd-safe NMS—evaluated across $\text{mAP}_{50:95}$.
+
+<!-- play: nn-conv-shape-lab -->
 
 ---
 
@@ -37,6 +65,9 @@ In production engineering, object detection drives autonomous vehicle perception
 ---
 
 ### Mathematical Formulations & Theoretical Foundations
+
+> [!model]
+> Think of an object detector like **an air-traffic radar with two stages of cleanup**: first, grid cells or a Region Proposal Network cast thousands of candidate boxes (`anchors` or `center points`) across multiple FPN zoom levels; second, Non-Maximum Suppression (NMS) merges duplicate hits on the same object into one crisp bounding box.
 
 #### 1. Coordinate Representations & Anchor Delta Transformations
 
@@ -619,6 +650,9 @@ if __name__ == "__main__":
 
 ### Failure Modes, Edge Cases & Antipatterns
 
+> [!pitfall]
+> Deploying greedy NMS with an aggressive IoU threshold ($N_t \le 0.35$) in crowded scenes—or using plain $\mathcal{L}_{\text{IoU}} = 1 - \text{IoU}$ on disjoint boxes—silently drops valid adjacent objects and stalls bounding-box regression gradients.
+
 | Failure Mode | Root Cause Mechanism | Observable Signature | Architectural Remedy |
 | :--- | :--- | :--- | :--- |
 | **Crowded Object Suppression** | Aggressive Greedy NMS threshold ($N_t \le 0.35$) applied to clustered physical entities (e.g., adjacent pallet boxes). | Recall drops precipitously in high-density scenes; adjacent objects missing entirely. | Deploy Soft-NMS with Gaussian decay ($\sigma = 0.5$) or distance-aware DIoU-NMS ($N_t \ge 0.60$). |
@@ -864,4 +898,141 @@ Consider a detector deployed for robotic pick-and-place:
 The COCO metric penalizes detectors with poor localization, driving the architectural development of advanced regression heads, RoIAlign, and CIoU Loss functions."
 
 </details>
+
+---
+
+> [!cheatsheet] Object Detection: R-CNN, YOLO, IoU & mAP — Master Cheat Sheet
+> ### 1. Bounding Box & IoU Loss Equations
+> - **IoU:** $\frac{|A \cap B|}{|A \cup B|} \in [0, 1]$ (zero gradient when $A \cap B = \emptyset$).
+> - **CIoU Loss:** $\mathcal{L}_{\text{CIoU}} = 1 - \text{IoU} + \frac{\rho^2(\mathbf{b}, \mathbf{b}^{gt})}{c^2} + \alpha v$ (optimizes overlap, center distance, and aspect ratio).
+>
+> ### 2. Post-Processing & Evaluation
+> - **Greedy NMS:** Sort by confidence descending; suppress boxes with $\text{IoU} > N_t$.
+> - **Soft-NMS:** Decay score $s_i \leftarrow s_i \exp(-\text{IoU}^2 / \sigma)$ instead of hard deletion.
+> - **COCO mAP:** Mean AP across all classes and 10 IoU thresholds `0.50:0.05:0.95`.
+>
+> ### 3. Detection Engineering Checklist
+> - [ ] Use Feature Pyramid Networks (FPN/PANet) so $P_2$/$P_3$ strides catch small objects ($<16 \times 16$ px)
+> - [ ] Replace RoI Pooling with `RoIAlign` (bilinear interpolation) to avoid quantization jitter
+> - [ ] Tune Soft-NMS or DIoU-NMS on crowded scenes rather than lowering greedy $N_t$
+
+---
+
+### Try It Live (Browser Python)
+
+Run this pure-Python IoU, Greedy NMS, and Soft-NMS engine on overlapping bounding-box detections:
+
+```python
+import math
+
+def box_iou(a, b):
+    x1, y1 = max(a[0], b[0]), max(a[1], b[1])
+    x2, y2 = min(a[2], b[2]), min(a[3], b[3])
+    inter = max(0.0, x2 - x1) * max(0.0, y2 - y1)
+    area_a = max(0.0, a[2] - a[0]) * max(0.0, a[3] - a[1])
+    area_b = max(0.0, b[2] - b[0]) * max(0.0, b[3] - b[1])
+    union = area_a + area_b - inter
+    return inter / union if union > 0 else 0.0
+
+def greedy_nms(boxes, scores, iou_thresh=0.5):
+    order = sorted(range(len(scores)), key=lambda i: scores[i], reverse=True)
+    keep = []
+    while order:
+        i = order.pop(0)
+        keep.append(i)
+        order = [j for j in order if box_iou(boxes[i], boxes[j]) <= iou_thresh]
+    return keep
+
+def soft_nms(boxes, scores, sigma=0.5, score_thresh=0.25):
+    dets = [[boxes[i], scores[i], i] for i in range(len(scores))]
+    kept = []
+    while dets:
+        dets.sort(key=lambda d: d[1], reverse=True)
+        best = dets.pop(0)
+        kept.append((best[2], round(best[1], 3)))
+        for d in dets:
+            iou = box_iou(best[0], d[0])
+            d[1] *= math.exp(-(iou * iou) / sigma)
+        dets = [d for d in dets if d[1] >= score_thresh]
+    return kept
+
+boxes = [
+    [10, 10, 50, 50],   # 0: high-conf box A
+    [12, 12, 52, 52],   # 1: duplicate of A
+    [30, 10, 70, 50],   # 2: adjacent crowded box B (IoU ~ 0.33 with A)
+]
+scores = [0.95, 0.88, 0.80]
+print("Greedy NMS (thresh=0.30):", greedy_nms(boxes, scores, iou_thresh=0.30))
+print("Soft-NMS (sigma=0.5)   :", soft_nms(boxes, scores, sigma=0.5))
+```
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why does plain IoU Loss ($\mathcal{L} = 1 - \text{IoU}$) fail during early bounding-box regression, and how does CIoU fix it?**  
+> Whenever predicted and ground-truth boxes do not overlap ($\text{IoU} = 0$), plain IoU gives zero gradient regardless of how far apart the boxes are. Complete IoU (CIoU) adds normalized center-point distance ($\rho^2/c^2$) and aspect-ratio consistency ($\alpha v$) terms, providing smooth non-zero gradients everywhere.
+
+> [!interview]
+> **Why did Faster R-CNN / Mask R-CNN replace RoI Pooling with RoIAlign?**  
+> RoI Pooling snaps floating-point region coordinates to integer feature-grid bins via floor division, introducing spatial misalignment that hurts small-object detection and high-IoU $\text{AP}_{75}$. RoIAlign uses bilinear interpolation at exact sub-pixel sample points with zero quantization.
+
+> [!interview]
+> **Why can a detector achieve 90% $\text{AP}_{50}$ yet score under 10% on COCO $\text{mAP}_{50:95}$?**  
+> If predicted boxes consistently achieve $\text{IoU} \approx 0.52$, they pass $\tau = 0.50$ but fail all 9 stricter thresholds ($\tau = 0.55 \dots 0.95$), scoring $0.0$ on 90% of the COCO average.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Object Detection, IoU & mAP Quiz](/practice/quiz/nn02-07-object-detection-yolo-iou-map/).
+
+<details>
+<summary><strong>1. Why do anchor-based detectors regress $t_w = \log(w / w_a)$ instead of raw pixel width $w$?</strong></summary>
+
+Log-space delta encoding makes width/height regression scale-invariant across small and large objects and guarantees positive predicted dimensions $w = w_a \exp(t_w) > 0$.
+</details>
+
+<details>
+<summary><strong>2. What is the key architectural difference between two-stage Faster R-CNN and one-stage YOLO?</strong></summary>
+
+Faster R-CNN uses a Region Proposal Network (RPN) followed by per-region RoIAlign and refinement heads, whereas YOLO predicts class probabilities and bounding boxes directly from dense grid features in a single forward pass.
+</details>
+
+<details>
+<summary><strong>3. If box A is `[0, 0, 10, 10]` and box B is `[5, 0, 15, 10]`, what is their IoU?</strong></summary>
+
+Intersection is $5 \times 10 = 50$; Union is $100 + 100 - 50 = 150$; $\text{IoU} = 50 / 150 = 1/3 \approx 0.333$.
+</details>
+
+<details>
+<summary><strong>4. How does Soft-NMS prevent deleting valid adjacent objects in crowded scenes?</strong></summary>
+
+Instead of hard-deleting overlapping boxes above $N_t$, Soft-NMS decays their confidence scores smoothly via $s_i \leftarrow s_i \exp(-\text{IoU}^2 / \sigma)$.
+</details>
+
+<details>
+<summary><strong>5. Why are Feature Pyramid Networks (FPN) essential for detecting small objects ($<16 \times 16$ px)?</strong></summary>
+
+Deep $32\times$-downsampled feature maps collapse small objects to less than half a pixel; FPN fuses high-resolution early maps ($P_2, P_3$) with top-down semantic context.
+</details>
+
+<details>
+<summary><strong>6. What 10 IoU thresholds are averaged in COCO $\text{mAP}_{50:95}$?</strong></summary>
+
+$\tau \in \{0.50, 0.55, 0.60, 0.65, 0.70, 0.75, 0.80, 0.85, 0.90, 0.95\}$.
+</details>
+
+## Summary
+
+- **Two-Stage vs. One-Stage:** R-CNN + RoIAlign maximizes localization precision; YOLO/FPN one-stage heads maximize real-time throughput.
+- **Scale-Invariant Regression & IoU Losses:** Dimensionless anchor deltas and GIoU/DIoU/CIoU provide smooth gradients even for non-overlapping boxes.
+- **Crowd-Safe NMS:** Soft-NMS and DIoU-NMS preserve adjacent objects where aggressive greedy NMS drops recall.
+- **Strict Localization Evaluation:** COCO $\text{mAP}_{50:95}$ rewards tight sub-pixel box alignment rather than loose $\text{IoU} \approx 0.5$ hits.
+- **Up Next:** [Semantic and Instance Segmentation: U-Net, Transposed Convolutions, and SAM](../08-semantic-and-instance-segmentation-unet-sam/README.md) moves from bounding boxes to pixel-accurate dense masks.
+
+---
+
+[$\leftarrow$ Previous Module](../06-data-augmentation-mixup-cutmix-and-randaugment/README.md) | [Track Overview](../README.md) | [Next Module $\rightarrow$](../08-semantic-and-instance-segmentation-unet-sam/README.md)
 

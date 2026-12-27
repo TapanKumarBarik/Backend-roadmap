@@ -1,10 +1,35 @@
 # From Recurrent Attention to Self-Attention: The Architectural Bridge to Transformers
 
+<!-- hero: hld -->
+**Track 03: Recurrent Networks & Sequence Models · Lesson 8 of 9** · Prerequisites: [Module 05: 1D Convolutions & TCN](../05-1d-convolutions-and-tcn-for-sequences/README.md), [Module 06: Encoder-Decoder & Attention Mechanisms](../06-encoder-decoder-and-bahdanau-attention/README.md), [Track 01: PyTorch Tensors & Broadcasting](../../01-optimization-regularization-and-pytorch/06-pytorch-tensors-broadcasting-and-autograd/README.md)
+
+> [!sixty]
+> 1. **Self-attention discards recurrence entirely.** Every token queries every other token in $\mathcal{O}(1)$ sequential depth and $\mathcal{O}(1)$ maximum path length, unlocking massive GPU parallelism.
+> 2. **Scaled dot-product divides by $\sqrt{d_k}$ to prevent Softmax saturation.** Without $1/\sqrt{d_k}$, dot-product variance grows as $d_k$, pushing Softmax into near-zero gradient one-hot spikes.
+> 3. **Multi-Head Attention splits $d_{model}$ into $h$ parallel subspaces ($d_k = d_{model}/h$).** Different heads attend simultaneously to syntax, coreference, and local phrasing without increasing total FLOPs.
+> 4. **Self-attention is permutation-equivariant without Positional Encoding.** Adding sinusoidal or learned positional signals breaks symmetry so *"dog bites man"* differs from *"man bites dog"*.
+> 5. **Autoregressive Transformers trade $\mathcal{O}(T^2)$ training memory for a KV-Cache at inference.** Caching past $(\mathbf{K}, \mathbf{V})$ pairs cuts per-token decoding cost from $\mathcal{O}(t^2 d)$ to $\mathcal{O}(t d)$.
+
 > **Prerequisites:** [Module 05: 1D Convolutions & TCN](../05-1d-convolutions-and-tcn-for-sequences/README.md), [Module 06: Encoder-Decoder & Attention Mechanisms](../06-encoder-decoder-and-bahdanau-attention/README.md), [Track 01: PyTorch Tensors & Broadcasting](../../01-optimization-regularization-and-pytorch/06-pytorch-tensors-broadcasting-and-autograd/README.md).  
 > **Estimated Reading Time:** 50-60 minutes  
 > **Target Audience:** Systems engineers, deep learning architects, and generative AI platform engineers transitioning from classical recurrent sequence models to modern Transformer and LLM backbones.
 
 This module is part of [Track 03: Recurrent Networks & Sequence Models](../README.md).
+
+## Roadmap
+
+In 2017, *Attention Is All You Need* asked why we keep an $\mathcal{O}(T)$ sequential RNN backbone at all when attention already connects any two tokens in $\mathcal{O}(1)$ steps.
+
+After this lecture you will be able to:
+- Derive Scaled Dot-Product Attention $\text{Softmax}(\mathbf{Q}\mathbf{K}^T / \sqrt{d_k})\mathbf{V}$ and prove why $\sqrt{d_k}$ keeps pre-Softmax variance at $1$.
+- Implement Multi-Head Attention (`(B, h, T, d_k)`) and explain why multiple subspaces outperform a single attention head.
+- Prove why self-attention without positional encoding is permutation-equivariant and construct sinusoidal positional encodings.
+- Compare RNN, TCN, and Self-Attention asymptotic complexity ($\mathcal{O}(T d^2)$ vs $\mathcal{O}(T^2 d)$) and KV-Cache inference.
+
+> [!key]
+> Self-attention replaces sequential hidden-state propagation with parallel all-to-all $\mathbf{Q}\mathbf{K}^T / \sqrt{d_k}$ routing, achieving $\mathcal{O}(1)$ path length at the cost of $\mathcal{O}(T^2)$ memory and explicit positional encoding.
+
+<!-- play: nn-rnn-gate-lab -->
 
 ---
 
@@ -321,9 +346,55 @@ Vaswani et al. formalized the systems complexity tradeoffs that explain why self
 1. **Computational Regime:** When sequence length $T$ is smaller than representation dimension $d$ ($T < d$, typical in many NLP tasks where $T = 512, d = 1024$), self-attention layer complexity $\mathcal{O}(T^2 \cdot d)$ is **faster** than recurrent layers $\mathcal{O}(T \cdot d^2)$!
 2. **Maximum Path Length:** To transmit an error signal between token $1$ and token $T$, an RNN requires $T$ sequential gradient steps. A TCN requires $\log_k T$ steps. Self-attention connects all tokens with **path length $1$**, eliminating long-range gradient attenuation.
 
+> [!model]
+> Think of **Scaled Dot-Product Self-Attention** as a **soft database lookup** where every token simultaneously broadcasts a **Query** ($\mathbf{q}_i$), advertises a **Key** ($\mathbf{k}_j$), and retrieves a weighted blend of **Values** ($\mathbf{v}_j$)—with $1/\sqrt{d_k}$ acting as a temperature stabilizer so no single key monopolizes the Softmax.
+
+> [!pitfall]
+> **Omitting $1/\sqrt{d_k}$ scaling or forgetting Positional Encodings.** Without $1/\sqrt{d_k}$, large $d_k$ inflates dot-product variance to $d_k$, saturating Softmax and killing gradients; without Positional Encodings, a Transformer treats a sentence as an unordered bag of words.
+
 ---
 
 ## 4. Production-Grade PyTorch Implementation
+
+### Try It Live (Browser Python)
+
+Run this pure-Python snippet (standard library only) to compute Sinusoidal Positional Encodings and Scaled Dot-Product Self-Attention over a 3-token sequence:
+
+```python
+import math
+
+def pos_enc(pos, d_model=4):
+    pe = []
+    for i in range(0, d_model, 2):
+        div = 10000.0 ** (i / d_model)
+        pe.append(math.sin(pos / div))
+        pe.append(math.cos(pos / div))
+    return pe
+
+print("PE(pos=1):", [round(x, 4) for x in pos_enc(1)])
+print("PE(pos=2):", [round(x, 4) for x in pos_enc(2)])
+
+Q = [[1.0, 0.0, 1.0, 0.0], [0.0, 1.0, 0.0, 1.0], [1.0, 1.0, 0.0, 0.0]]
+K = Q
+V = [[1.0, 0.0], [0.0, 1.0], [0.5, 0.5]]
+scale = math.sqrt(4)
+for i, q in enumerate(Q):
+    scores = [sum(q[d] * k[d] for d in range(4)) / scale for k in K]
+    m = max(scores)
+    ex = [math.exp(s - m) for s in scores]
+    w = [e / sum(ex) for e in ex]
+    out = [sum(w[j] * V[j][c] for j in range(3)) for c in range(2)]
+    print(f"Token {i} attn={[round(x, 3) for x in w]} -> out={[round(x, 3) for x in out]}")
+```
+
+**Expected output:**
+```text
+PE(pos=1): [0.8415, 0.5403, 0.01, 1.0]
+PE(pos=2): [0.9093, -0.4161, 0.02, 0.9998]
+Token 0 attn=[0.506, 0.186, 0.307] -> out=[0.66, 0.34]
+Token 1 attn=[0.186, 0.506, 0.307] -> out=[0.34, 0.66]
+Token 2 attn=[0.274, 0.274, 0.452] -> out=[0.5, 0.5]
+```
 
 Below is a complete, self-contained, and runnable PyTorch implementation featuring:
 1. `ScaledDotProductAttention` with dynamic masking and $\sqrt{d_k}$ scaling.
@@ -690,3 +761,107 @@ Because previous tokens do not change, their Key and Value vectors $(\mathbf{k}_
 1. **Verify Angle-Sum Invariance of PE:** Write a Python script using NumPy to compute $\mathbf{PE}_{pos}$ and $\mathbf{PE}_{pos+k}$. Use linear regression (`np.linalg.lstsq`) to find the transformation matrix $\mathbf{M}_k$ such that $\mathbf{PE}_{pos+k} \approx \mathbf{M}_k \mathbf{PE}_{pos}$. Prove that the reconstruction error is $< 10^{-7}$ across all positions.
 2. **Implement Causal Masking:** Add a causal lower-triangular mask to `MultiHeadAttention`. Pass a batch through the model and verify that the upper triangle of the attention weights matrix is identically zero.
 3. **Multi-Head vs Single-Head Rank:** Compute the singular value decomposition (SVD) of the attention map $\mathbf{A}$ produced by a single head versus the sum of 8 heads. Verify empirically that Multi-Head Attention produces higher effective matrix rank, enabling greater subspace diversity.
+
+---
+
+## Master Cheat Sheet
+
+> [!cheatsheet] Self-Attention & Bridge to Transformers — Master Cheat Sheet
+> ### 1. Core Equations
+> - **Scaled Dot-Product:** $\text{Attn}(\mathbf{Q}, \mathbf{K}, \mathbf{V}) = \text{Softmax}\left(\frac{\mathbf{Q}\mathbf{K}^T}{\sqrt{d_k}} + \mathbf{M}\right)\mathbf{V}$
+> - **Multi-Head:** $\text{MHA}(\mathbf{X}) = \text{Concat}(\text{head}_1, \dots, \text{head}_h)\mathbf{W}^O$, with $d_k = d_{model} / h$.
+> - **Sinusoidal PE:** $\text{PE}_{(pos, 2i)} = \sin(pos / 10000^{2i/d})$, $\text{PE}_{(pos, 2i+1)} = \cos(pos / 10000^{2i/d})$.
+>
+> ### 2. Complexity & Scaling
+> - **Per-Layer FLOPs:** Self-Attention $\mathcal{O}(T^2 d)$ vs RNN $\mathcal{O}(T d^2)$ (faster when $T < d$).
+> - **Sequential Depth & Path Length:** Both $\mathcal{O}(1)$ for Self-Attention vs $\mathcal{O}(T)$ for RNNs.
+> - **KV-Cache Inference:** Appends $(\mathbf{k}_{t+1}, \mathbf{v}_{t+1})$ per step, cutting decoding from $\mathcal{O}(t^2 d)$ to $\mathcal{O}(t d)$.
+>
+> ### 3. Production Checklist
+> - [ ] $1/\sqrt{d_k}$ scaling verified in all attention kernels.
+> - [ ] Positional encoding / RoPE applied before attention so permutation symmetry is broken.
+> - [ ] Causal lower-triangular mask (`-1e4` FP16 / `-1e9` FP32) enforced for autoregressive decoders.
+
+---
+
+## Interview questions
+
+> [!interview]
+> Why do we divide $\mathbf{Q}\mathbf{K}^T$ by $\sqrt{d_k}$ in Scaled Dot-Product Attention?
+
+<details><summary>What a strong answer covers</summary>
+
+- If entries of $\mathbf{q}$ and $\mathbf{k}$ have mean $0$ and variance $1$, their dot product $\sum_{i=1}^{d_k} q_i k_i$ has variance $d_k$.
+- For large $d_k$, extreme logits push Softmax into saturation where gradients vanish; dividing by $\sqrt{d_k}$ restores unit variance ($1.0$) regardless of head dimension.
+
+</details>
+
+> [!interview]
+> Why is a Transformer without Positional Encoding permutation-equivariant, and how does Sinusoidal PE solve relative offsets?
+
+<details><summary>What a strong answer covers</summary>
+
+- Every token applies identical $\mathbf{W}_Q, \mathbf{W}_K, \mathbf{W}_V$ projections and symmetric pairwise dot products, so permuting the input sequence identically permutes the output.
+- Sinusoidal PE injects unique position vectors whose $k$-step shift $\mathbf{PE}_{pos+k}$ is a linear rotation of $\mathbf{PE}_{pos}$, allowing attention to learn relative distances linearly.
+
+</details>
+
+> [!interview]
+> How does KV-Caching accelerate autoregressive Transformer decoding?
+
+<details><summary>What a strong answer covers</summary>
+
+- Without caching, generating token $t+1$ recomputes $\mathbf{K}, \mathbf{V}$ for all $t$ prior tokens ($\mathcal{O}(t^2 d)$ per step).
+- Caching $(\mathbf{K}_{1:t}, \mathbf{V}_{1:t})$ lets step $t+1$ project only the new token $(\mathbf{q}_{t+1}, \mathbf{k}_{t+1}, \mathbf{v}_{t+1})$ and attend against cached keys/values in $\mathcal{O}(t d)$.
+
+</details>
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Self-Attention Bridge Quiz](/practice/quiz/nn03-07-self-attention-bridge/).
+
+<details>
+<summary><strong>1. What is the maximum gradient path length between token 1 and token $T$ in Self-Attention vs. an RNN?</strong></summary>
+
+$\mathcal{O}(1)$ (a direct single-step edge) in Self-Attention versus $\mathcal{O}(T)$ sequential steps in an RNN.
+</details>
+
+<details>
+<summary><strong>2. When is Self-Attention computationally cheaper per layer than an RNN?</strong></summary>
+
+When sequence length $T < d$ (hidden dimension), because $\mathcal{O}(T^2 d) < \mathcal{O}(T d^2)$.
+</details>
+
+<details>
+<summary><strong>3. What happens to Softmax gradients if $d_k = 512$ and you forget the $1/\sqrt{d_k}$ scaling factor?</strong></summary>
+
+Dot-product variance grows to $512$, producing extreme logits that saturate Softmax into a near one-hot spike with near-zero gradients.
+</details>
+
+<details>
+<summary><strong>4. Why does Multi-Head Attention use $h$ heads of dimension $d_k = d_{model}/h$ instead of one head of dimension $d_{model}$?</strong></summary>
+
+Multiple heads allow the model to attend to distinct representation subspaces (syntax, coreference, local context) simultaneously at roughly the same total FLOP cost.
+</details>
+
+<details>
+<summary><strong>5. What happens if you remove Positional Encoding from a Transformer encoder?</strong></summary>
+
+The model becomes permutation-equivariant (a bag-of-words set encoder) and cannot distinguish *"dog bites man"* from *"man bites dog"*.
+</details>
+
+<details>
+<summary><strong>6. What does a KV-Cache store during autoregressive LLM inference?</strong></summary>
+
+The previously computed Key ($\mathbf{K}$) and Value ($\mathbf{V}$) tensors for all past tokens so only the newest token needs projection at step $t+1$.
+</details>
+
+---
+
+## Summary
+
+- Self-attention eliminates $\mathcal{O}(T)$ recurrent serialization, connecting all token pairs in $\mathcal{O}(1)$ sequential depth and $\mathcal{O}(1)$ path length.
+- Scaling by $1/\sqrt{d_k}$ keeps dot-product variance at $1$ to prevent Softmax gradient collapse, while Multi-Head Attention captures diverse subspaces in parallel.
+- Positional Encodings break permutation equivariance, and KV-Caching reduces autoregressive decoding cost from $\mathcal{O}(t^2 d)$ to $\mathcal{O}(t d)$ per step.

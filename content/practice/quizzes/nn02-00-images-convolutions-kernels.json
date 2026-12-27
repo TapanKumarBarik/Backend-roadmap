@@ -1,0 +1,211 @@
+{
+  "title": "Images as Tensors, Spatial Convolutions, and Edge Kernels",
+  "topic": "ml",
+  "difficulty": "beginner",
+  "module": "neural-networks/02-convolutional-neural-networks-and-vision/00-images-as-tensors-convolutions-and-kernels/README.md",
+  "description": "Tensor memory layouts (NCHW vs NHWC), cross-correlation vs mathematical convolution, translation equivariance, Sobel/Gaussian kernels, and im2col GEMM.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why does feeding a flattened 4K RGB image (3840 x 2160 x 3) directly into a 1024-unit dense layer fail in practice?",
+      "options": [
+        { "id": "a", "text": "It requires over 25 billion parameters (~102 GB in FP32) and destroys 2D spatial neighborhood topology" },
+        { "id": "b", "text": "Matrix multiplication cannot accept inputs with more than 10,000 elements" },
+        { "id": "c", "text": "Dense layers cannot use ReLU activations on RGB values" },
+        { "id": "d", "text": "Flattening forces the network to use 16-bit integers instead of floats" }
+      ],
+      "answer": ["a"],
+      "explanation": "Flattening 24.88M pixels into a 1024-unit dense layer produces 25.48B weights (~101.9 GB FP32) and treats adjacent pixels identically to distant corners."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which two inductive biases distinguish a convolutional layer from a dense MLP layer?",
+      "options": [
+        { "id": "a", "text": "Global attention and positional embeddings" },
+        { "id": "b", "text": "Local connectivity (sparse interactions) and spatial weight sharing" },
+        { "id": "c", "text": "Batch normalization and dropout" },
+        { "id": "d", "text": "Recurrent hidden states and gating" }
+      ],
+      "answer": ["b"],
+      "explanation": "CNNs connect each output neuron only to a local receptive field and share the exact same kernel weights across all spatial positions."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "For a contiguous 4D tensor in NHWC (channels-last) layout with shape (N, H, W, C), what is the stride along the width dimension s_W?",
+      "options": [
+        { "id": "a", "text": "1" },
+        { "id": "b", "text": "H * W" },
+        { "id": "c", "text": "C" },
+        { "id": "d", "text": "W * C" }
+      ],
+      "answer": ["c"],
+      "explanation": "In row-major NHWC layout, the channels C of a single pixel are contiguous (s_C = 1), so advancing one pixel in width jumps by C elements."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why do NVIDIA Tensor Cores achieve higher throughput on NHWC (channels-last) tensors than on NCHW?",
+      "options": [
+        { "id": "a", "text": "NHWC reduces the number of floating-point multiplications by half" },
+        { "id": "b", "text": "NHWC places all channels of a pixel in contiguous DRAM addresses, enabling coalesced cache-line loads for MMA tiles" },
+        { "id": "c", "text": "NCHW does not support FP16 arithmetic" },
+        { "id": "d", "text": "NHWC eliminates the need for bias addition" }
+      ],
+      "answer": ["b"],
+      "explanation": "Tensor Core MMA instructions reduce across input channels at each spatial coordinate; NHWC stores those channel values contiguously so a single 128-byte fetch serves coalesced reads."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "PyTorch's nn.Conv2d computes mathematical convolution by flipping the kernel 180 degrees before sliding it over the input.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Deep learning Conv2d layers implement discrete cross-correlation without flipping the kernel; because weights are learned, flipping adds overhead with zero benefit."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How many learnable parameters does nn.Conv2d(in_channels=3, out_channels=64, kernel_size=3, bias=True) contain?",
+      "options": [
+        { "id": "a", "text": "1,728" },
+        { "id": "b", "text": "1,792" },
+        { "id": "c", "text": "576" },
+        { "id": "d", "text": "192" }
+      ],
+      "answer": ["b"],
+      "explanation": "Each of the 64 kernels has 3 * 3 * 3 = 27 weights plus 1 bias, giving 64 * 28 = 1,792 parameters."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What property does a standard stride-1 convolutional layer satisfy when the input image is shifted by vector v?",
+      "options": [
+        { "id": "a", "text": "Translation invariance: the output tensor stays completely unchanged" },
+        { "id": "b", "text": "Translation equivariance: the output feature map shifts by the same vector v" },
+        { "id": "c", "text": "Scale invariance: the output shrinks proportionally" },
+        { "id": "d", "text": "Rotation invariance: the output rotates with the kernel" }
+      ],
+      "answer": ["b"],
+      "explanation": "Sliding a shared kernel across space is translation equivariant: Phi(T_v(I)) = T_v(Phi(I))."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "Cross-correlation is commutative: I * K always equals K * I.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Mathematical convolution is commutative, whereas cross-correlation (without kernel reflection) is not commutative."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does a Sobel horizontal edge kernel combine in its 3x3 weights?",
+      "options": [
+        { "id": "a", "text": "A 1D horizontal finite difference [-1, 0, 1] and a vertical Gaussian smoothing [1, 2, 1]" },
+        { "id": "b", "text": "A uniform 1/9 box blur in both axes" },
+        { "id": "c", "text": "A second-order Laplacian derivative only" },
+        { "id": "d", "text": "Random orthogonal projections" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sobel separates into a 1D smoothing filter [1, 2, 1]^T orthogonal to a 1D derivative [-1, 0, 1], reducing noise sensitivity."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why must Gaussian smoothing kernels be normalized so their elements sum to 1?",
+      "options": [
+        { "id": "a", "text": "To guarantee positive eigenvalues" },
+        { "id": "b", "text": "To preserve mean image brightness (DC gain = 1) without darkening or brightening" },
+        { "id": "c", "text": "To make the kernel orthogonal to Sobel filters" },
+        { "id": "d", "text": "To prevent integer overflow in FP32" }
+      ],
+      "answer": ["b"],
+      "explanation": "A smoothing kernel whose weights sum to 1 leaves constant intensity regions unchanged."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the im2col GEMM formulation for an input with C_in channels, K x K kernel, and H_out x W_out output, what is the shape of the unrolled patch matrix X_col?",
+      "options": [
+        { "id": "a", "text": "(C_out) x (C_in * K^2)" },
+        { "id": "b", "text": "(C_in * K^2) x (H_out * W_out)" },
+        { "id": "c", "text": "(H_out * W_out) x (C_out)" },
+        { "id": "d", "text": "(N * C_in) x (H_in * W_in)" }
+      ],
+      "answer": ["b"],
+      "explanation": "Each of the H_out * W_out spatial output positions becomes a column of length C_in * K^2, enabling a single matrix multiply with weights of shape C_out x (C_in * K^2)."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is the primary hardware trade-off of explicit im2col lowering?",
+      "options": [
+        { "id": "a", "text": "It reduces arithmetic accuracy on edges" },
+        { "id": "b", "text": "It duplicates input pixels by roughly K^2 in DRAM workspace to achieve peak BLAS GEMM utilization" },
+        { "id": "c", "text": "It only works when stride > 1" },
+        { "id": "d", "text": "It cannot be used with batched inputs" }
+      ],
+      "answer": ["b"],
+      "explanation": "Overlapping K x K patches are copied into contiguous columns, increasing memory footprint by ~K^2 in exchange for dense matrix-multiply speed."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "When does explicit im2col become memory-bandwidth bound rather than compute bound?",
+      "options": [
+        { "id": "a", "text": "When C_out is very small or K = 1 (1x1 pointwise convolution)" },
+        { "id": "b", "text": "When C_out = 512 and K = 3" },
+        { "id": "c", "text": "When batch size N is large and NHWC is used" },
+        { "id": "d", "text": "Only during backward pass bias gradients" }
+      ],
+      "answer": ["a"],
+      "explanation": "Operational intensity scales with C_out / sizeof(float), so small C_out stalls on DRAM traffic; for K = 1, unfolding is redundant overhead."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What happens if you slice a PyTorch NCHW tensor spatially (x[:, :, 10:50, 10:50]) and immediately call .view() on it?",
+      "options": [
+        { "id": "a", "text": "It silently transposes the channels" },
+        { "id": "b", "text": "PyTorch raises a RuntimeError because the sliced view is non-contiguous in DRAM" },
+        { "id": "c", "text": "It automatically converts the tensor to NHWC" },
+        { "id": "d", "text": "It halves the tensor's precision to FP16" }
+      ],
+      "answer": ["b"],
+      "explanation": "Slicing along inner spatial dimensions leaves gaps between rows in memory; .contiguous() or .reshape() is required before flat viewing."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Given a 4x4 single-channel image and a 3x3 kernel with padding=0 and stride=1, what is the output spatial shape?",
+      "options": [
+        { "id": "a", "text": "4 x 4" },
+        { "id": "b", "text": "3 x 3" },
+        { "id": "c", "text": "2 x 2" },
+        { "id": "d", "text": "1 x 1" }
+      ],
+      "answer": ["c"],
+      "explanation": "(4 - 3 + 0) // 1 + 1 = 2 along both height and width."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Padding channel counts to multiples of 8 or 16 in NHWC layout improves Tensor Core MMA tile alignment on modern GPUs.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Tensor Core MMA instructions operate on fixed tile widths (e.g., 8 or 16 in FP16/BF16); unaligned channel counts trigger padding or slower fallback kernels."
+    }
+  ]
+}

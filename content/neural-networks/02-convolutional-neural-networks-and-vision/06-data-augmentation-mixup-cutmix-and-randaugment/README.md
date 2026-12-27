@@ -1,6 +1,34 @@
 # Vision Augmentation: Albumentations, Mixup, CutMix, and RandAugment
 
-This module is part of [Track 02: Convolutional Neural Networks & Vision](../README.md). The track's full module list and the order to work through them live there; see [`neural-networks/README.md`](../../README.md) for the whole curriculum and its build status.
+<!-- hero: hld -->
+**Track 02: Convolutional Neural Networks & Vision · Lesson 7 of 10** · Prerequisites: [Module 05: Transfer Learning, Feature Extraction, and Backbone Fine-Tuning](../05-transfer-learning-and-fine-tuning-backbones/README.md)
+
+> [!sixty]
+> 1. **Augmentation shifts ERM into Vicinal Risk Minimization (VRM).** Instead of memorizing Dirac point masses, the model trains on continuous vicinal neighborhoods that smooth decision boundaries.
+> 2. **Mixup enforces linear behavior between classes.** Blending $\tilde{x} = \lambda x_i + (1-\lambda) x_j$ and $\tilde{y} = \lambda y_i + (1-\lambda) y_j$ ($\lambda \sim \text{Beta}(\alpha, \alpha)$) improves calibration and adversarial robustness.
+> 3. **CutMix preserves natural pixel statistics and localization.** Pasting a rectangular patch of area ratio $1-\lambda$ avoids Mixup's blurry ghosting artifacts while forcing the network to attend to non-discriminative object parts.
+> 4. **RandAugment collapses search space to two integers $(N, M)$.** Applying $N$ random transforms at magnitude $M$ achieves AutoAugment-level gains without expensive RL search.
+> 5. **Batch-level mixing belongs on GPU, never in CPU `Dataset.__getitem__`.** Vectorizing Mixup/CutMix after collation eliminates CPU IPC bottlenecks, and soft-target loss avoids hard-argmax label corruption.
+
+> **Estimated Reading Time:** 40-50 minutes  
+> **Target Audience:** Vision engineers building high-throughput training pipelines, regularized classifiers, and calibrated detection/segmentation models.
+
+This module is part of [Track 02: Convolutional Neural Networks & Vision](../README.md).
+
+## Roadmap
+
+Standard Empirical Risk Minimization (ERM) encourages deep CNNs to memorize training idiosyncrasies and produce overconfident logits on out-of-distribution inputs. Modern vision pipelines solve this with Vicinal Risk Minimization—combining geometric/photometric transforms with batch-level Mixup, CutMix, and RandAugment.
+
+After this lecture you will be able to:
+- Contrast Empirical Risk Minimization (ERM) with Vicinal Risk Minimization (VRM) mathematically.
+- Implement Mixup and CutMix with exact Beta-distributed $\lambda$ recomputation from clipped bounding-box area.
+- Configure RandAugment $(N, M)$ while pruning domain-breaking transforms (e.g., color inversion in medical or traffic-sign tasks).
+- Vectorize batch mixing on GPU and combine soft targets cleanly without over-smoothing.
+
+> [!key]
+> Mixup, CutMix, and RandAugment regularize deep vision models via Vicinal Risk Minimization—requiring soft-target cross-entropy, exact area-adjusted $\lambda$, and GPU-side batch execution strictly gated to `model.training`.
+
+<!-- play: nn-conv-shape-lab -->
 
 ---
 
@@ -38,6 +66,9 @@ In modern production systems, data augmentation is not an ad-hoc preprocessing h
 ---
 
 ### Mathematical Formulations & Theoretical Foundations
+
+> [!model]
+> Think of Mixup and CutMix like **training a sommelier with blended tastings and partial swatches**: Mixup blends two samples smoothly ($\lambda x_A + (1-\lambda) x_B$) to teach linear interpolation between classes, while CutMix stitches a crisp patch of $B$ onto $A$ so the model must recognize objects even when their most obvious part is covered.
 
 #### 1. Empirical Risk Minimization vs. Vicinal Risk Minimization
 
@@ -520,6 +551,9 @@ if __name__ == "__main__":
 
 ### Failure Modes, Edge Cases & Antipatterns
 
+> [!pitfall]
+> Casting Mixup/CutMix soft targets back to hard integers via `argmax`—or stacking aggressive Mixup ($\alpha=1.0$), CutMix ($\alpha=1.0$), and Label Smoothing ($\epsilon=0.2$) together—corrupts labels or collapses model confidence into near-uniform logits.
+
 | Failure Mode | Root Cause Mechanism | Observable Signature | Architectural Remedy |
 | :--- | :--- | :--- | :--- |
 | **Label Collapsing via Hard Argmax** | Applying CutMix but casting mixed targets back to integers via `torch.argmax(y_soft)` to fit `nn.CrossEntropyLoss`. | Severe label flipping noise; 40% patch dominant object mislabeled; model suppresses rare categories. | Utilize soft decomposition loss: $\lambda \mathcal{L}(z, y_a) + (1-\lambda) \mathcal{L}(z, y_b)$, preserving both targets. |
@@ -734,4 +768,130 @@ x_mixed[:, :, y1:y2, x1:x2] = x[rand_index, :, y1:y2, x1:x2]
   2. Alternatively, ensure the global DataLoader employs pseudo-random distributed sampling (`DistributedSampler`) with high-entropy shuffling per epoch. Because each local batch of 8 is drawn independently from a pool of 1.2M images, intra-batch CutMix within the 8 samples provides sufficient diversity without any cross-node tensor communication."
 
 </details>
+
+---
+
+> [!cheatsheet] Vision Augmentation: Mixup, CutMix & RandAugment — Master Cheat Sheet
+> ### 1. VRM Mixing Equations
+> - **Mixup:** $\tilde{x} = \lambda x_i + (1-\lambda)x_j$, $\tilde{y} = \lambda y_i + (1-\lambda)y_j$, $\lambda \sim \text{Beta}(\alpha, \alpha)$.
+> - **CutMix:** Paste box $(x_1, y_1, x_2, y_2)$ with side ratio $\sqrt{1-\lambda}$, then **recompute** $\lambda_{\text{exact}} = 1 - \frac{(x_2 - x_1)(y_2 - y_1)}{H \cdot W}$.
+>
+> ### 2. RandAugment & Loss Rules
+> - **RandAugment $(N, M)$:** Sample $N$ transforms uniformly from pruned policy set $\mathcal{S}$ at magnitude $M \in [0, 10]$ (or $[0, 30]$).
+> - **Soft-Target Loss:** $\mathcal{L}_{\text{mix}} = \lambda \mathcal{L}(z, y_a) + (1-\lambda) \mathcal{L}(z, y_b)$ (disable extra Label Smoothing when mixing is active).
+>
+> ### 3. Augmentation Pipeline Checklist
+> - [ ] Run Mixup/CutMix on GPU after DataLoader collation, strictly inside `if model.training:`
+> - [ ] Recompute $\lambda$ from the actual clipped CutMix box area rather than using raw Beta samples
+> - [ ] Prune domain-breaking RandAugment ops (e.g., `Invert`, `Solarize`, `HorizontalFlip` for directional text/signs)
+
+---
+
+### Try It Live (Browser Python)
+
+Run this pure-Python CutMix bounding-box generator and soft-target cross-entropy verifier:
+
+```python
+import math
+import random
+
+def cutmix_box(h, w, lam, rng):
+    cut_rat = math.sqrt(1.0 - lam)
+    cut_w = int(w * cut_rat)
+    cut_h = int(h * cut_rat)
+    cx = rng.randint(0, w - 1)
+    cy = rng.randint(0, h - 1)
+    x1 = max(0, cx - cut_w // 2)
+    y1 = max(0, cy - cut_h // 2)
+    x2 = min(w, cx + cut_w // 2)
+    y2 = min(h, cy + cut_h // 2)
+    lam_exact = 1.0 - ((x2 - x1) * (y2 - y1)) / (h * w)
+    return (x1, y1, x2, y2), lam_exact
+
+def soft_cross_entropy(logits, target_probs):
+    m = max(logits)
+    exps = [math.exp(z - m) for z in logits]
+    s = sum(exps)
+    log_probs = [math.log(e / s) for e in exps]
+    return -sum(p * lp for p, lp in zip(target_probs, log_probs))
+
+rng = random.Random(42)
+lam_raw = rng.betavariate(1.0, 1.0)
+box, lam_exact = cutmix_box(224, 224, lam_raw, rng)
+y_a = [1.0, 0.0, 0.0]
+y_b = [0.0, 1.0, 0.0]
+y_soft = [lam_exact * a + (1.0 - lam_exact) * b for a, b in zip(y_a, y_b)]
+loss = soft_cross_entropy([2.1, 1.4, -0.5], y_soft)
+print(f"Box={box} | lam_raw={lam_raw:.4f} | lam_exact={lam_exact:.4f} | soft_CE={loss:.4f}")
+```
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why must CutMix recompute $\lambda$ from the clipped bounding-box coordinates instead of using the raw $\text{Beta}(\alpha, \alpha)$ sample?**  
+> Because the box center $(c_x, c_y)$ is sampled uniformly across the image, boxes centered near borders get clipped to `[0, W]` and `[0, H]`, shrinking the actual pasted area. Using the unclipped $\lambda$ would mislabel the target proportions.
+
+> [!interview]
+> **Why does CutMix often outperform Mixup on localization-sensitive tasks like object detection?**  
+> Mixup alpha-blends two images globally, creating unnatural semi-transparent ghosts, whereas CutMix keeps pixels locally sharp and forces the backbone to recognize objects even when key discriminative parts (like a dog's face) are occluded.
+
+> [!interview]
+> **What happens if you combine high Mixup/CutMix ($\alpha=1.0$) with heavy Label Smoothing ($\epsilon=0.2$)?**  
+> Both push target distributions away from 0/1 extremes; stacking them drives target entropy too high, producing under-confident, poorly calibrated predictions.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Data Augmentation, Mixup & CutMix Quiz](/practice/quiz/nn02-06-augmentation-mixup-cutmix/).
+
+<details>
+<summary><strong>1. How does Vicinal Risk Minimization (VRM) differ from Empirical Risk Minimization (ERM)?</strong></summary>
+
+ERM places Dirac delta masses only at observed training points, whereas VRM samples virtual examples from continuous vicinal neighborhoods around each training point.
+</details>
+
+<details>
+<summary><strong>2. In Mixup, what distribution is the mixing coefficient $\lambda$ typically sampled from?</strong></summary>
+
+$\lambda \sim \text{Beta}(\alpha, \alpha)$; when $\alpha = 1.0$, $\text{Beta}(1, 1)$ reduces to $\text{Uniform}(0, 1)$.
+</details>
+
+<details>
+<summary><strong>3. If a $224 \times 224$ CutMix box spans $x \in [0, 112], y \in [0, 112]$, what is $\lambda_{\text{exact}}$?</strong></summary>
+
+The pasted area is $112 \times 112 = \frac{1}{4}$ of $224 \times 224$, so $\lambda_{\text{exact}} = 1 - 0.25 = 0.75$.
+</details>
+
+<details>
+<summary><strong>4. Why should Mixup and CutMix be executed on the GPU batch rather than inside `Dataset.__getitem__` on CPU?</strong></summary>
+
+Mixing pairs in `__getitem__` forces double image decoding and heavy IPC serialization across DataLoader workers, starving the GPU; GPU batch indexing (`x[rand_perm]`) is nearly free.
+</details>
+
+<details>
+<summary><strong>5. How many hyperparameters does RandAugment expose compared to AutoAugment?</strong></summary>
+
+Only two integer hyperparameters: $N$ (number of sequential transforms per image) and $M$ (shared distortion magnitude).
+</details>
+
+<details>
+<summary><strong>6. Which RandAugment operations should be removed when training on histopathology slides or traffic signs?</strong></summary>
+
+Polarity/color-inverting operations like `Invert`, `Solarize`, and aggressive `Hue`/`ColorJitter` (plus `HorizontalFlip` for directional signs/text).
+</details>
+
+## Summary
+
+- **VRM Foundation:** Data augmentation replaces brittle Dirac empirical risks with continuous vicinal distributions that smooth decision boundaries.
+- **Mixup vs. CutMix:** Mixup interpolates images and labels linearly ($\text{Beta}(\alpha, \alpha)$), while CutMix swaps sharp rectangular patches and recomputes $\lambda$ from the clipped area.
+- **RandAugment:** $(N, M)$ parameterization achieves strong policy diversity without RL search, provided domain-breaking ops are pruned.
+- **Systems Execution:** Vectorize batch mixing on GPU strictly inside `if model.training:`, use soft-target cross-entropy, and avoid stacking excessive label smoothing.
+- **Up Next:** [Object Detection: Two-Stage (R-CNN) vs One-Stage (YOLO), Bounding Box Regressions, NMS, and mAP](../07-object-detection-rcnn-yolo-and-iou-map/README.md) extends CNN backbones from whole-image classification to multi-object localization.
+
+---
+
+[$\leftarrow$ Previous Module](../05-transfer-learning-and-fine-tuning-backbones/README.md) | [Track Overview](../README.md) | [Next Module $\rightarrow$](../07-object-detection-rcnn-yolo-and-iou-map/README.md)
 

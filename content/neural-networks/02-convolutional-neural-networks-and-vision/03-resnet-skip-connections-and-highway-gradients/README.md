@@ -1,10 +1,34 @@
 # ResNet, Residual Skip Connections, and Deep Gradient Flow
 
-> **Prerequisites:** [Module 00: Images as Tensors, Spatial Convolutions, and Edge Kernels](../00-images-as-tensors-convolutions-and-kernels/README.md), [Module 01: Stride, Padding, Dilated Convolutions, and Receptive Fields](../01-stride-padding-receptive-field-and-pooling/README.md), [Module 02: Classic CNNs: LeNet, AlexNet, VGG](../02-classic-cnns-lenet-alexnet-vgg/README.md).  
+<!-- hero: hld -->
+**Track 02: Convolutional Neural Networks & Vision · Lesson 4 of 10** · Prerequisites: [Module 00: Images as Tensors, Spatial Convolutions, and Edge Kernels](../00-images-as-tensors-convolutions-and-kernels/README.md), [Module 01: Stride, Padding, Dilated Convolutions, and Receptive Fields](../01-stride-padding-receptive-field-and-pooling/README.md), [Module 02: Classic CNNs: LeNet, AlexNet, VGG](../02-classic-cnns-lenet-alexnet-vgg/README.md)
+
+> [!sixty]
+> 1. **Deep plain networks suffer from optimization degradation, not overfitting.** A 56-layer plain CNN has higher *training* error than a 20-layer one because SGD struggles to push multi-layer non-linear blocks to approximate the identity mapping.
+> 2. **Residual blocks learn perturbations $\mathcal{F}(\mathbf{x}) = \mathcal{H}(\mathbf{x}) - \mathbf{x}$.** Starting near $\mathcal{F}(\mathbf{x}) \approx \mathbf{0}$ initializes the network close to an identity function, making 152+ layer training effortless.
+> 3. **The skip connection creates an additive gradient highway.** Backpropagation yields $\frac{\partial \mathcal{L}}{\partial \mathbf{x}_l} = \frac{\partial \mathcal{L}}{\partial \mathbf{x}_L} \left( \mathbf{I} + \frac{\partial}{\partial \mathbf{x}_l} \sum \mathcal{F}_i \right)$, so gradients flow unimpeded through the $\mathbf{I}$ term without vanishing.
+> 4. **Bottleneck (`1x1 -> 3x3 -> 1x1`) cuts compute in ResNet-50+.** Projecting 256 channels down to 64 before the $3 \times 3$ conv and back up to 256 keeps deep models tractable.
+> 5. **Pre-activation (`BN -> ReLU -> Conv`) keeps the identity path pure.** Moving ReLU off the main trunk ensures nothing gates or attenuates the skip signal across 1000+ layers.
+
 > **Estimated Reading Time:** 45-55 minutes  
 > **Target Audience:** Vision systems engineers, deep learning researchers, and ML infrastructure architects seeking an exact mathematical and systems-level mastery of residual learning, gradient highway dynamics, and production backbone engineering.
 
 This module is part of [Track 02: Convolutional Neural Networks & Vision](../README.md).
+
+## Roadmap
+
+Before ResNet (2015), stacking 56 convolutional layers actually *hurt* training accuracy compared to 20 layers—even though the deeper network strictly contained the shallower one. Adding a parameter-free `+ x` skip connection rewrote the optimization landscape for every modern deep architecture, from ResNet to Transformers.
+
+After this lecture you will be able to:
+- Distinguish the deep degradation problem from overfitting and formulate residual learning $\mathcal{H}(\mathbf{x}) = \mathcal{F}(\mathbf{x}) + \mathbf{x}$.
+- Derive the additive backpropagation equation that prevents gradient vanishing across $L$ residual blocks.
+- Compare BasicBlock (`3x3 -> 3x3`) and Bottleneck (`1x1 -> 3x3 -> 1x1`) parameter and FLOP budgets.
+- Implement pre-activation ResNets (`BN -> ReLU -> Conv`) and `zero_init_residual` to maximize deep gradient flow.
+
+> [!key]
+> Residual skip connections ($\mathbf{x}_{l+1} = \mathbf{x}_l + \mathcal{F}(\mathbf{x}_l)$) turn deep backpropagation into an additive sum containing an unattenuated identity term $\mathbf{I}$, eliminating vanishing gradients across 100+ layers.
+
+<!-- play: nn-conv-shape-lab -->
 
 ---
 
@@ -31,6 +55,9 @@ This module provides the rigorous mathematical formulation of residual learning,
 ---
 
 ## 1. The Degradation Problem & The Residual Formulation
+
+> [!model]
+> Think of a residual block like **editing a draft with tracked changes**: instead of forcing every layer to rewrite the entire document from scratch ($\mathcal{H}(\mathbf{x})$), the skip connection passes the original draft straight through and asks the convolutional branch only to write a small delta ($\mathcal{F}(\mathbf{x})$).
 
 ### 1.1 Why Plain Deep Networks Fail to Optimize
 
@@ -635,6 +662,9 @@ out = out + identity
 
 ## 7. Failure Modes, Edge Cases & Antipatterns
 
+> [!pitfall]
+> Multiplying the residual shortcut by any scalar $\alpha < 1$ (e.g. `0.9 * x + F(x)`) or placing a ReLU on the trunk breaks the pure identity highway—attenuating gradients exponentially by $\alpha^L$ across $L$ blocks.
+
 ### 7.1 Obstructing the Identity Highway
 
 ```python
@@ -776,6 +806,113 @@ Because stride = 2, the shortcut must downsample spatially and project channels:
 $$\text{Total} = 280,064 + 263,168 = \mathbf{543,232\text{ parameters}}$$
 
 </details>
+
+---
+
+> [!cheatsheet] ResNet & Deep Gradient Flow — Master Cheat Sheet
+> ### 1. Residual Equations & Gradient Highway
+> - **Forward Unrolling:** $\mathbf{x}_L = \mathbf{x}_l + \sum_{i=l}^{L-1} \mathcal{F}(\mathbf{x}_i, \mathcal{W}_i)$
+> - **Backward Highway:** $\frac{\partial \mathcal{L}}{\partial \mathbf{x}_l} = \frac{\partial \mathcal{L}}{\partial \mathbf{x}_L} \left( \mathbf{I} + \frac{\partial}{\partial \mathbf{x}_l} \sum_{i=l}^{L-1} \mathcal{F}(\mathbf{x}_i, \mathcal{W}_i) \right)$
+>
+> ### 2. Block Architectures
+> - **BasicBlock (ResNet-18/34):** Two $3 \times 3$ convs (`expansion = 1`).
+> - **Bottleneck (ResNet-50/101/152):** `1x1` squeeze $\to$ `3x3` spatial $\to$ `1x1` expand (`expansion = 4`).
+> - **Pre-Activation (ResNet-v2):** `BN -> ReLU -> Conv` leaves the identity path completely un-gated.
+>
+> ### 3. Deep Residual Engineering Checklist
+> - [ ] Keep shortcut connections strictly unscaled ($\alpha = 1.0$) with no activation on the trunk
+> - [ ] Use `1x1` projection (`stride=2` + `BN`) only when spatial resolution or channel width changes
+> - [ ] Zero-initialize the last BN $\gamma$ in each residual branch (`zero_init_residual=True`) for smoother early training
+
+---
+
+### Try It Live (Browser Python)
+
+Run this pure-Python gradient-flow simulator comparing a 40-layer **plain** network against a 40-layer **residual** network:
+
+```python
+def simulate_gradient_flow(depth=40, jacobian_scale=0.85):
+    # Plain network: gradient multiplies by jacobian_scale at every layer
+    plain_grad = 1.0
+    # Residual network: gradient multiplies by (1 + residual_branch_deriv)
+    # Even if residual branch has small negative/positive scale, identity '1' dominates
+    res_grad = 1.0
+    res_branch = 0.05  # small residual perturbation
+
+    for layer in range(1, depth + 1):
+        plain_grad *= jacobian_scale
+        res_grad *= (1.0 + res_branch)
+        if layer in (1, 10, 20, 30, 40):
+            print(f"Layer {layer:2d} | Plain grad={plain_grad:.6e} | ResNet grad={res_grad:.4f}")
+
+simulate_gradient_flow(depth=40, jacobian_scale=0.85)
+```
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why did a 56-layer plain CNN have higher training error than a 20-layer plain CNN before ResNet?**  
+> It was an optimization failure (the degradation problem), not overfitting. Plain non-linear layers struggle to learn exact identity mappings ($\mathcal{H}(\mathbf{x}) = \mathbf{x}$) via SGD, whereas residual blocks reparameterize the target as $\mathcal{F}(\mathbf{x}) = \mathcal{H}(\mathbf{x}) - \mathbf{x}$ so driving weights toward zero yields the identity.
+
+> [!interview]
+> **How does the residual skip connection prevent vanishing gradients mathematically?**  
+> Unrolling $\mathbf{x}_L = \mathbf{x}_l + \sum_{i=l}^{L-1} \mathcal{F}(\mathbf{x}_i)$ gives $\frac{\partial \mathcal{L}}{\partial \mathbf{x}_l} = \frac{\partial \mathcal{L}}{\partial \mathbf{x}_L}\left(\mathbf{I} + \frac{\partial}{\partial \mathbf{x}_l}\sum \mathcal{F}_i\right)$. Because the identity matrix $\mathbf{I}$ is added rather than multiplied across layers, gradients propagate directly from the loss to any early layer.
+
+> [!interview]
+> **Why does ResNet-50 use a `1x1 -> 3x3 -> 1x1` Bottleneck block instead of `3x3 -> 3x3` BasicBlocks?**  
+> At 256+ channels, two $3 \times 3$ convs cost $2 \times 9 \times 256^2 \approx 1.18\text{M}$ params per block. Bottleneck squeezes $256 \to 64$ with a `1x1` conv, runs `3x3` at 64 channels, and expands $64 \to 256$, costing only ~70K params per block.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question ResNet & Skip Connections Quiz](/practice/quiz/nn02-03-resnet-skip-connections/).
+
+<details>
+<summary><strong>1. Why can't the 56-layer plain CNN degradation problem be explained by overfitting?</strong></summary>
+
+Overfitting lowers training error while raising validation/test error; in the degradation problem, the 56-layer plain network had *higher training error* than the 20-layer network.
+</details>
+
+<details>
+<summary><strong>2. In a ResNet-50 Bottleneck block with `expansion = 4` and base width `64`, what are the input/output channels of the `3x3` conv?</strong></summary>
+
+Both input and output channels of the middle `3x3` convolution are `64`, while the block's outer input/output channels are `256` ($64 \times 4$).
+</details>
+
+<details>
+<summary><strong>3. When is a `1x1` projection shortcut required in a residual block?</strong></summary>
+
+Whenever the residual branch changes spatial dimensions (`stride=2`) or channel count (`C_in != C_out`), so element-wise addition $\mathcal{F}(\mathbf{x}) + W_s \mathbf{x}$ has matching tensor shapes.
+</details>
+
+<details>
+<summary><strong>4. What architectural change defines Pre-Activation ResNet (ResNet-v2)?</strong></summary>
+
+Moving BatchNorm and ReLU *before* the convolutions (`BN -> ReLU -> Conv`) and removing the post-addition ReLU, keeping the identity skip path completely linear.
+</details>
+
+<details>
+<summary><strong>5. Why does `zero_init_residual=True` initialize the final BatchNorm scale $\gamma = 0$ in each residual block?</strong></summary>
+
+Setting $\gamma = 0$ makes $\mathcal{F}(\mathbf{x}) = 0$ at step 0, so every residual block starts as an exact identity mapping and avoids early gradient explosion.
+</details>
+
+<details>
+<summary><strong>6. What happens if you replace `x + F(x)` with `0.5 * x + F(x)` across 50 layers?</strong></summary>
+
+The identity signal shrinks by $0.5^{50} \approx 8.9 \times 10^{-16}$, destroying the gradient highway and reintroducing vanishing gradients.
+</details>
+
+## Summary
+
+- **Degradation vs. Overfitting:** Deep plain nets fail to optimize identity mappings even on training data; residual parameterization $\mathcal{H}(\mathbf{x}) = \mathcal{F}(\mathbf{x}) + \mathbf{x}$ makes identity trivial.
+- **Gradient Highway:** Additive skip connections keep an unattenuated $\mathbf{I}$ term in the chain rule, preventing vanishing gradients across 100+ layers.
+- **Bottleneck Efficiency:** `1x1 -> 3x3 -> 1x1` (`expansion=4`) makes 50–152 layer networks computationally practical.
+- **Pure Identity Paths:** Pre-activation (`BN -> ReLU -> Conv`) and unscaled shortcuts preserve clean forward and backward signal flow.
+- **Up Next:** [Efficient CNNs: Depthwise Separable Convolutions, MobileNet, and ConvNeXt](../04-efficient-cnns-depthwise-separable-convnext-mobilenet/README.md) breaks down how modern mobile and Vision-Transformer-inspired CNNs push FLOPs and memory bandwidth even further.
 
 ---
 

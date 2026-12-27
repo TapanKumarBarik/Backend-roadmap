@@ -1,6 +1,34 @@
 # Transfer Learning, Feature Extraction, and Backbone Fine-Tuning
 
-This module is part of [Track 02: Convolutional Neural Networks & Vision](../README.md). The track's full module list and the order to work through them live there; see [`neural-networks/README.md`](../../README.md) for the whole curriculum and its build status.
+<!-- hero: hld -->
+**Track 02: Convolutional Neural Networks & Vision · Lesson 6 of 10** · Prerequisites: [Module 04: Efficient CNNs: Depthwise Separable Convolutions, MobileNet, and ConvNeXt](../04-efficient-cnns-depthwise-separable-convnext-mobilenet/README.md)
+
+> [!sixty]
+> 1. **CNN depth forms a transferability gradient.** Early layers learn domain-agnostic Gabor edges and color blobs; deep layers encode task-specific semantics (dog breeds, wafer defects).
+> 2. **Full fine-tuning with a cold random head causes representational shock.** Large initial head gradients distort pretrained backbone weights, destroying out-of-distribution (OOD) robustness.
+> 3. **LP-FT (Linear-Probe then Fine-Tune) gets the best of both worlds.** Warming up the linear head while the backbone is frozen aligns the head before joint fine-tuning begins.
+> 4. **Unfrozen `BatchNorm2d` in `train()` mode explodes on small batches ($B \le 8$).** Corrupted batch statistics overwrite ImageNet running means and variances—use `FrozenBN` (`eval()` + `requires_grad_(False)`).
+> 5. **Layer-Wise Learning Rate Decay (LLRD) protects early filters.** Scaling learning rates by $\gamma^{L - l}$ lets the classification head adapt fast while keeping stem edge detectors stable.
+
+> **Estimated Reading Time:** 40-50 minutes  
+> **Target Audience:** Computer vision engineers adapting pretrained ImageNet/CLIP backbones to domain-specific or data-scarce production tasks.
+
+This module is part of [Track 02: Convolutional Neural Networks & Vision](../README.md).
+
+## Roadmap
+
+Training a ResNet-50 or ConvNeXt from scratch on 1,000 medical or industrial images overfits almost immediately. Transfer learning solves the data bottleneck—yet naive fine-tuning routinely collapses due to BatchNorm variance explosion and random-head gradient shock.
+
+After this lecture you will be able to:
+- Choose between frozen linear probing, partial unfreezing, and full fine-tuning based on dataset size and domain shift.
+- Prevent BatchNorm collapse on small micro-batches using `FrozenBN` (`eval()` + frozen affine parameters).
+- Implement Layer-Wise Learning Rate Decay (LLRD) and two-stage Linear-Probe-then-Fine-Tune (LP-FT) schedules.
+- Match exact pretraining normalization statistics (`mean`, `std`) and avoid offline feature-caching leakage.
+
+> [!key]
+> Safe backbone adaptation requires aligning the classification head first (LP-FT), decaying learning rates toward early layers (LLRD), and freezing `BatchNorm2d` running statistics when target batch sizes are small.
+
+<!-- play: nn-conv-shape-lab -->
 
 ---
 
@@ -34,6 +62,9 @@ Adapting a pretrained vision backbone to a specialized target distribution prese
 ---
 
 ### Visual Feature Hierarchy & Theoretical Foundations
+
+> [!model]
+> Think of a pretrained vision backbone like **a seasoned photographer learning medical radiology**: they already know how to focus, detect edges, and parse lighting (`stem` and `stage1-2`), so you only need to retrain their high-level diagnostic vocabulary (`stage4` and `head`) without scrambling their eyesight.
 
 #### 1. Representation Hierarchy in Deep Convolutions
 
@@ -541,6 +572,9 @@ if __name__ == "__main__":
 
 ### Failure Modes, Edge Cases & Antipatterns
 
+> [!pitfall]
+> Leaving `BatchNorm2d` in `.train()` mode during fine-tuning with small micro-batches ($B \le 8$) replaces ImageNet's 1.28M-image running statistics with noisy batch estimates, causing sudden validation collapse.
+
 | Failure Mode | Root Cause Mechanism | Observable Signature | Architectural Remedy |
 | :--- | :--- | :--- | :--- |
 | **BatchNorm Variance Explosion** | Unfreezing `BatchNorm2d` in `train()` mode on small target batches ($B \le 8$). | Loss diverges or reaches NaN; validation accuracy collapses abruptly after first epoch. | Enforce `FrozenBN` via `m.eval()` and `m.track_running_stats = False` across all backbone normalization layers. |
@@ -735,4 +769,119 @@ Parameters with large Fisher information $F_{ii}$ lie in steep loss valleys for 
 Because the head is pre-aligned, initial gradients remain well-conditioned, preventing representational shock and yielding models that achieve both optimal ID accuracy and robust OOD generalization."
 
 </details>
+
+---
+
+> [!cheatsheet] Transfer Learning & Backbone Fine-Tuning — Master Cheat Sheet
+> ### 1. Adaptation Regime Matrix
+> - **Small Dataset / Similar Domain:** Frozen backbone + Linear Probe (`requires_grad=False` on backbone).
+> - **Medium/Large Dataset or High Domain Shift (X-ray, SAR):** Two-stage **LP-FT** (Linear Probe warmup $\to$ Unfreeze with LLRD).
+>
+> ### 2. Mathematical & Systems Rules
+> - **LLRD Schedule:** $\eta_l = \eta_{\text{head}} \cdot \gamma^{L - l}$ (typical $\gamma \in [0.65, 0.85]$).
+> - **`FrozenBN`:** Call `m.eval()` and freeze `m.weight`/`m.bias` on `BatchNorm2d` when $B \le 8$.
+>
+> ### 3. Transfer Learning Checklist
+> - [ ] Apply exact pretraining channel normalization ($\mu=[0.485, 0.456, 0.406], \sigma=[0.229, 0.224, 0.225]$)
+> - [ ] Warm up the randomly initialized head before unfreezing backbone weights (LP-FT)
+> - [ ] Freeze `BatchNorm2d` running stats on small target batches and apply LLRD across stages
+
+---
+
+### Try It Live (Browser Python)
+
+Run this pure-Python Layer-Wise Learning Rate Decay (LLRD) scheduler and two-stage LP-FT parameter group generator:
+
+```python
+def build_llrd_schedule(stages, base_lr=1e-3, decay=0.75, phase="lp"):
+    """stages ordered from earliest (stem) to deepest (head)"""
+    num_stages = len(stages)
+    groups = []
+    for idx, name in enumerate(stages):
+        if phase == "lp" and name != "head":
+            lr = 0.0  # Frozen backbone during Linear Probe
+            status = "FROZEN"
+        else:
+            depth_from_head = (num_stages - 1) - idx
+            lr = base_lr * (decay ** depth_from_head)
+            status = "TRAIN "
+        groups.append((name, status, lr))
+    return groups
+
+stages = ["stem", "stage1", "stage2", "stage3", "stage4", "head"]
+for phase_name, p in [("Stage 1: Linear Probe (LP)", "lp"), ("Stage 2: Fine-Tune (FT) with LLRD", "ft")]:
+    print(phase_name)
+    for name, status, lr in build_llrd_schedule(stages, base_lr=1e-3, decay=0.75, phase=p):
+        print(f"  {name:<7} | {status} | lr={lr:.6f}")
+```
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why does full fine-tuning with a randomly initialized classification head often perform worse out-of-distribution (OOD) than a simple linear probe?**  
+> Unaligned random head weights produce large, noisy gradients in the first few steps ("representational shock") that distort deep pretrained backbone features to fit spurious training correlations, damaging OOD geometry. LP-FT prevents this by aligning the head first while the backbone is frozen.
+
+> [!interview]
+> **Why must `BatchNorm2d` layers often be frozen (`eval()` mode) when fine-tuning on small target batches ($B \le 8$)?**  
+> In `train()` mode, BatchNorm normalizes using noisy mini-batch mean/variance and updates `running_mean`/`running_var` via exponential moving average, overwriting stable ImageNet statistics and causing activation variance explosion.
+
+> [!interview]
+> **How does Layer-Wise Learning Rate Decay (LLRD) balance stability and plasticity during fine-tuning?**  
+> LLRD assigns $\eta_l = \eta_{\text{head}} \cdot \gamma^{L - l}$ ($\gamma < 1$), giving the task-specific head and deep stages larger updates while shielding low-level stem edge/texture filters from catastrophic forgetting.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Transfer Learning & Fine-Tuning Quiz](/practice/quiz/nn02-05-transfer-learning-backbones/).
+
+<details>
+<summary><strong>1. Which layers of a pretrained CNN learn the most domain-agnostic features?</strong></summary>
+
+Early layers (`stem` and `stage1`), which encode Gabor-like edge, orientation, and color-contrast filters useful across almost all visual domains.
+</details>
+
+<details>
+<summary><strong>2. What does calling `model.train()` on a PyTorch model accidentally do to `FrozenBN` layers if you don't override `train()`?</strong></summary>
+
+`model.train()` recursively sets every submodule—including `BatchNorm2d`—back to `training=True`, re-enabling noisy batch statistics updates.
+</details>
+
+<details>
+<summary><strong>3. With LLRD decay $\gamma = 0.75$ and `head` LR $= 10^{-3}$, what is the LR 3 stages earlier (`stage2` in a 6-stage stack)?</strong></summary>
+
+$10^{-3} \times 0.75^3 = 10^{-3} \times 0.421875 \approx 4.22 \times 10^{-4}$.
+</details>
+
+<details>
+<summary><strong>4. Why does offline feature caching (saving backbone embeddings once to disk) hurt linear probe generalization?</strong></summary>
+
+Caching static embeddings bypasses dynamic spatial and photometric data augmentation (random crops, flips, color jitter), causing rapid overfitting on small datasets.
+</details>
+
+<details>
+<summary><strong>5. What happens if you normalize target medical images to `[0, 1]` instead of ImageNet's `mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225]`?</strong></summary>
+
+First-layer convolutional weights and BatchNorm running means expect zero-centered standardized inputs; unnormalized inputs cause severe activation distribution mismatch.
+</details>
+
+<details>
+<summary><strong>6. What are the two sequential phases of LP-FT?</strong></summary>
+
+Phase 1 trains only the linear head with the backbone frozen until convergence; Phase 2 unfreezes the backbone and fine-tunes both jointly with a small learning rate (often with LLRD).
+</details>
+
+## Summary
+
+- **Feature Hierarchy:** Early CNN layers capture universal edges/textures, while deeper stages specialize to semantic classes.
+- **LP-FT Overcomes Representational Shock:** Warming up the linear head before unfreezing preserves OOD robustness while matching full fine-tuning's in-distribution accuracy.
+- **BatchNorm Safety:** Freeze `BatchNorm2d` running statistics (`eval()` + `requires_grad=False`) when fine-tuning with small micro-batches.
+- **LLRD & Normalization:** Decay learning rates exponentially toward early layers and strictly preserve pretraining input normalization statistics.
+- **Up Next:** [Vision Augmentation: Albumentations, Mixup, CutMix, and RandAugment](../06-data-augmentation-mixup-cutmix-and-randaugment/README.md) shows how to regularize data manifolds dynamically during training.
+
+---
+
+[$\leftarrow$ Previous Module](../04-efficient-cnns-depthwise-separable-convnext-mobilenet/README.md) | [Track Overview](../README.md) | [Next Module $\rightarrow$](../06-data-augmentation-mixup-cutmix-and-randaugment/README.md)
 

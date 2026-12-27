@@ -1,7 +1,32 @@
 # Module 02: Normalization Layers: BatchNorm, LayerNorm, GroupNorm, and RMSNorm
 
+<!-- hero: hld -->
+**Track 01: Optimization, Regularization & PyTorch · Lesson 3 of 11** · Prerequisites: [Module 01: Weight Initialization](../01-weight-initialization-xavier-and-kaiming/README.md), multivariable calculus (partial derivatives), and basic probability
+
+> [!sixty]
+> 1. **Normalization layers differ strictly by which axes they reduce.** BatchNorm reduces `(N, H, W)` per channel; LayerNorm reduces `(C, H, W)` (or `D`) per sample; GroupNorm reduces channel groups `(C/G, H, W)` per sample.
+> 2. **Normalization smooths the loss landscape.** Rather than merely reducing internal covariate shift, BatchNorm and LayerNorm bound the Hessian's Lipschitz constant, allowing larger learning rates without divergence.
+> 3. **BatchNorm breaks at small batch sizes and mismatched `eval()` state.** At `N = 1`, batch variance collapses or mis-scales test inputs—always call `model.eval()` at inference, or use GroupNorm/SyncBatchNorm.
+> 4. **Pre-LN enables deep Transformers without fragile warmups.** Placing LayerNorm before each sub-layer leaves an unobstructed residual identity highway from output to layer 0, whereas Post-LN attenuates early-layer gradients by $O(1/\sqrt{L})$.
+> 5. **RMSNorm drops mean centering for 7–15% faster LLM inference.** Scaling solely by root-mean-square $\sqrt{\frac{1}{D}\sum x_i^2 + \epsilon}$ eliminates one full HBM reduction pass while matching LayerNorm stability.
+
 > **Prerequisites:** Multivariable calculus (partial differentiation, chain rule for tensor reductions), linear algebra, and basic probability theory (mean, sample variance, Bessel's correction).  
 > **Target Audience:** Deep learning engineers, systems architects, and infrastructure specialists optimizing training stability, memory bandwidth, and inference latency across computer vision and foundation language models.
+
+## Roadmap
+
+Every modern deep architecture—from ResNet-50 to LLaMA-3—relies on normalization layers to keep activations well-conditioned, yet choosing the wrong reduction axis or forgetting `model.eval()` can silently tank production accuracy by 40%.
+
+After this lecture you will be able to:
+- Distinguish BatchNorm, LayerNorm, InstanceNorm, GroupNorm, and RMSNorm by their exact tensor reduction slices and parameter counts.
+- Derive the coupled BatchNorm backward pass where sample gradients depend on mini-batch mean and variance derivatives.
+- Explain why Pre-LN Transformers train stably at 100+ layers while Post-LN requires careful learning rate warmup.
+- Select RMSNorm over LayerNorm for memory-bandwidth-bound LLM inference and GroupNorm for small-batch vision workloads.
+
+> [!key]
+> Normalization layers stabilize deep optimization by smoothing loss-landscape curvature; match the reduction axis to your workload—BatchNorm for large-batch CNNs, GroupNorm for small-batch vision, and Pre-LN RMSNorm for Transformers.
+
+<!-- play: nn-init-gradient-lab -->
 
 ---
 
@@ -100,6 +125,9 @@ The fundamental architectural difference lies entirely in **which set of dimensi
    - Operates across the feature dimension $D$ like LayerNorm, but **dispenses with mean centering**.
    $$\operatorname{RMS}(x) = \sqrt{\frac{1}{D} \sum_{i=1}^D x_i^2 + \epsilon}$$
    $$\hat{x}_i = \frac{x_i}{\operatorname{RMS}(x)}, \quad y_i = \gamma_i \hat{x}_i$$
+
+> [!model]
+> Think of normalization layers like **audio volume leveling across different axes of a choir recording**: BatchNorm normalizes each microphone (channel) across all singers in the room (batch), LayerNorm normalizes each individual singer across all their microphones (features), and RMSNorm simply scales each singer by their total energy without subtracting their average pitch.
 
 ---
 
@@ -510,6 +538,9 @@ if __name__ == "__main__":
 
 ## Failure Modes, Edge Cases & Antipatterns
 
+> [!pitfall]
+> **Exporting or serving a BatchNorm model without `model.eval()` destroys single-sample inference.** When `N = 1` in training mode, `BatchNorm2d` normalizes against the single image's spatial statistics (or collapses to `0` when `H = W = 1`), wiping out learned feature magnitudes and causing severe accuracy drops in production.
+
 ### 1. The BatchNorm Batch-Size-1 Inference Pitfall
 When deploying a convolutional vision model to a microservice that processes live individual requests, the incoming batch size at inference is $N = 1$.
 
@@ -819,6 +850,135 @@ Ghost Batch Normalization decouples the **optimization batch size** from the **n
 - **Tabular Models (TabNet):** In tabular deep learning, individual features have vastly different distributions than images. GBN prevents large batches from washing out subtle feature interactions, significantly improving test-set AUC and calibration.
 
 </details>
+
+---
+
+> [!cheatsheet] Normalization Layers — Master Cheat Sheet
+> ### 1. Reduction Axes & Formulas
+> - **BatchNorm (`(N, H, W)`):** $\mu_c, \sigma_c^2$ per channel; tracks running EMA stats for `eval()`; breaks when $N$ is small.
+> - **LayerNorm (`(C, H, W)` or `D`):** $\mu_n, \sigma_n^2$ per sample; batch-size independent; standard in Transformers.
+> - **GroupNorm (`(C/G, H, W)`):** Splits $C$ into $G$ groups per sample; replaces BatchNorm in detection/small-batch vision.
+> - **RMSNorm (`D`):** $\hat{x}_i = x_i / \sqrt{\frac{1}{D}\sum x_j^2 + \epsilon}$, $y_i = \gamma_i \hat{x}_i$; no $\mu$ or $\beta$.
+>
+> ### 2. Transformer Placement
+> - **Pre-LN:** $x_{l+1} = x_l + \operatorname{SubLayer}(\operatorname{Norm}(x_l))$ — clean residual gradient highway.
+> - **Post-LN:** $x_{l+1} = \operatorname{Norm}(x_l + \operatorname{SubLayer}(x_l))$ — attenuates early gradients by $O(1/\sqrt{L})$.
+>
+> ### 3. Production Deployment Checklist
+> - [ ] Always call `model.eval()` and `torch.no_grad()` before serving or `torch.jit.trace` export
+> - [ ] Use `SyncBatchNorm` for multi-GPU vision when per-GPU batch size $< 16$, or switch to `GroupNorm`
+> - [ ] Prefer `RMSNorm` with Pre-LN placement in decoder-only LLMs to cut memory-bandwidth overhead
+
+### Try It Live (Browser Python)
+
+Run this pure-Python implementation comparing BatchNorm (per-feature across batch), LayerNorm (per-sample across features), and RMSNorm (per-sample without mean centering) on a 2D batch:
+
+```python
+import math
+
+batch = [
+    [1.0, 2.0, 3.0, 4.0],
+    [2.0, 4.0, 6.0, 8.0],
+    [10.0, 10.0, 10.0, 10.0],
+]
+eps = 1e-5
+
+def batch_norm(X):
+    n, d = len(X), len(X[0])
+    out = [[0.0] * d for _ in range(n)]
+    for j in range(d):
+        mu = sum(X[i][j] for i in range(n)) / n
+        var = sum((X[i][j] - mu) ** 2 for i in range(n)) / n
+        denom = math.sqrt(var + eps)
+        for i in range(n):
+            out[i][j] = (X[i][j] - mu) / denom
+    return out
+
+def layer_norm(X):
+    out = []
+    for row in X:
+        mu = sum(row) / len(row)
+        var = sum((v - mu) ** 2 for v in row) / len(row)
+        denom = math.sqrt(var + eps)
+        out.append([(v - mu) / denom for v in row])
+    return out
+
+def rms_norm(X):
+    out = []
+    for row in X:
+        rms = math.sqrt(sum(v * v for v in row) / len(row) + eps)
+        out.append([v / rms for v in row])
+    return out
+
+for name, fn in [("BatchNorm", batch_norm), ("LayerNorm", layer_norm), ("RMSNorm", rms_norm)]:
+    res = fn(batch)
+    print(f"{name}: row0={[round(v, 3) for v in res[0]]}, row2={[round(v, 3) for v in res[2]]}")
+```
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why do Transformers use LayerNorm or RMSNorm instead of BatchNorm?**  
+> Sequence lengths vary across batches and autoregressive decoding runs at batch size 1, making batch-level statistics noisy and causing cross-sequence information leakage. LayerNorm and RMSNorm normalize each token vector independently across its feature dimension $D$, ensuring identical behavior in training and inference.
+
+> [!interview]
+> **Why does Pre-LN train stably at 100+ layers without warmup while Post-LN diverges?**  
+> In Post-LN, every residual addition passes through a LayerNorm before reaching earlier layers, which shrinks early-layer gradients as $O(1/\sqrt{L})$ relative to output-layer gradients. In Pre-LN, the residual stream $x_L = x_0 + \sum \operatorname{SubLayer}(\operatorname{LN}(x_l))$ preserves an unattenuated identity gradient path all the way to layer 0.
+
+> [!interview]
+> **What is the difference between LayerNorm and RMSNorm, and why do modern LLMs prefer RMSNorm?**  
+> LayerNorm centers activations by subtracting the mean $\mu$ and scales by the standard deviation $\sigma$ with learnable $\gamma$ and $\beta$. RMSNorm skips mean centering and $\beta$, dividing only by $\sqrt{\frac{1}{D}\sum x_i^2 + \epsilon}$, which eliminates one HBM reduction pass and speeds up normalization kernels by 7–15% with equivalent convergence.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Normalization Layers Quiz](/practice/quiz/nn01-02-batchnorm-layernorm-rmsnorm/).
+
+<details>
+<summary><strong>1. For a 4D tensor $(N, C, H, W)$, which dimensions does `BatchNorm2d` reduce over?</strong></summary>
+
+It reduces over $(N, H, W)$, computing one mean $\mu_c$ and variance $\sigma_c^2$ per channel $c$.
+</details>
+
+<details>
+<summary><strong>2. What happens in `BatchNorm2d` during inference if `model.eval()` is forgotten and `N = 1`, `H = W = 1`?</strong></summary>
+
+The single-sample variance $\sigma^2$ is $0$, so $\hat{x} = 0$ and the layer outputs only the constant bias $\beta$, destroying predictions.
+</details>
+
+<details>
+<summary><strong>3. How does `GroupNorm` avoid BatchNorm's batch-size dependency?</strong></summary>
+
+It partitions the $C$ channels of each individual sample into $G$ groups and computes statistics over $(C/G, H, W)$ independently per sample, never aggregating across the batch $N$.
+</details>
+
+<details>
+<summary><strong>4. Why are biases in a linear/conv layer immediately preceding BatchNorm redundant?</strong></summary>
+
+Any constant shift $b_c$ added to a channel is subtracted out by $x_{n,c,h,w} - \mu_c$ in BatchNorm; the shift role is handled instead by BatchNorm's learnable $\beta_c$.
+</details>
+
+<details>
+<summary><strong>5. Which two components of LayerNorm does RMSNorm remove?</strong></summary>
+
+Mean centering ($\mu$ subtraction) and the learnable shift parameter ($\beta$).
+</details>
+
+<details>
+<summary><strong>6. True or False: In `BatchNorm2d`, training uses unbiased variance ($m - 1$) to normalize the batch and biased variance ($m$) to update `running_var`.</strong></summary>
+
+False: it is the exact opposite—training normalizes the batch using biased variance ($1/m$) and updates `running_var` using Bessel-corrected unbiased variance ($1/(m-1)$).
+</details>
+
+## Summary
+
+- **Axis Selection:** BatchNorm reduces `(N, H, W)` per channel, LayerNorm reduces `(C, H, W)` or `D` per sample, and GroupNorm reduces `(C/G, H, W)` per sample.
+- **Train vs. Eval Contract:** BatchNorm relies on running EMA statistics at inference—omitting `model.eval()` at `N = 1` corrupts or zeroes activations.
+- **Pre-LN Stability:** Normalizing inside the residual branch preserves an identity gradient highway, eliminating the $O(1/\sqrt{L})$ gradient imbalance of Post-LN.
+- **RMSNorm Efficiency:** Dropping mean centering and $\beta$ cuts memory-bandwidth overhead by 7–15% in LLMs without sacrificing training stability.
 
 ---
 
