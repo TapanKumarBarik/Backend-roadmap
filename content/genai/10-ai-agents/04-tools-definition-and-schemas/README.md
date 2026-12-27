@@ -687,14 +687,12 @@ Three situations a practitioner meets, with the check to run. None is an inciden
 
 ## Further Reading & Sources
 
-All of these were opened for this lesson on 2026-12-27.
+The first four pages were opened for this lesson on 2026-12-27. The packages and models used by the programs (`jsonschema` 4.26.0, the two Qwen2.5 Instruct models) were run, and their pages were not opened.
 
 - [Define tools (Anthropic, platform.claude.com)](https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools) - the fields of a tool definition, the name rule, the best practices for descriptions, `input_examples` and their token cost, and the `tool_choice` options.
 - [OpenAI function calling guide](https://developers.openai.com/api/docs/guides/function-calling) - the tool definition fields, strict mode and its requirements, `tool_choice` and parallel tool calls.
 - [Building effective agents (Anthropic Engineering, 19 December 2024)](https://www.anthropic.com/engineering/building-effective-agents) - the advice to invest in tool design (the agent-computer interface).
 - [JSON Schema: the type keyword](https://json-schema.org/understanding-json-schema/reference/type) - the type names and the use of a list of types.
-- [jsonschema (Python package)](https://pypi.org/project/jsonschema/) - the library compared with Program 1 (version 4.26.0 was run).
-- [Qwen/Qwen2.5-1.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct) and [Qwen/Qwen2.5-0.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct) - the models of Section 5.
 - Related lesson: [Track 06, Module 07: Structured Outputs and JSON Schema](../../06-openai-and-the-model-landscape/07-structured-outputs-and-json-schema/README.md).
 
 ---
