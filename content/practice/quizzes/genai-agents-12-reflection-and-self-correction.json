@@ -1,0 +1,533 @@
+{
+  "title": "GenAI Agents 12: Reflection",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/10-ai-agents/12-reflection-and-self-correction/README.md",
+  "description": "When a second look helps: oracle labels against intrinsic self-correction, the break-even inequality, an oracle-gated repair loop with four stopping rules, and a real 0.5B model repairing code against real tests.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In Huang et al.'s study, what separates 'oracle label' self-correction from intrinsic self-correction?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Intrinsic correction runs many more rounds than correction with oracle labels do"
+        },
+        {
+          "id": "b",
+          "text": "Oracle labels were used only for code tasks and intrinsic only for math tasks"
+        },
+        {
+          "id": "c",
+          "text": "Oracle labels use a bigger model to critique the answer; intrinsic uses the same one"
+        },
+        {
+          "id": "d",
+          "text": "Oracle labels decide when to stop; intrinsic has no outside signal"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The paper shows that earlier gains came from labels that told the loop when to stop. Without them the model alone decides whether to keep its answer."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What happened to GPT-3.5 on CommonSenseQA in the intrinsic setting after one round of self-correction (Table 3)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It rose from 75.8 to 89.7"
+        },
+        {
+          "id": "b",
+          "text": "It fell from 75.8 to 38.1"
+        },
+        {
+          "id": "c",
+          "text": "It stayed at 75.8"
+        },
+        {
+          "id": "d",
+          "text": "It rose from 38.1 to 75.8"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The 89.7 figure is the oracle-label result of Table 2. Intrinsic self-correction roughly halved the accuracy."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Reflexion's pass@1 went up on HumanEval (91.0 against 80.1) and down on MBPP (77.1 against 80.1). What did the paper give as the reason?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Its self-written tests passed wrong code: 16.3% on MBPP, 1.4% on HumanEval"
+        },
+        {
+          "id": "b",
+          "text": "The model could not read the MBPP problem statements without a few examples"
+        },
+        {
+          "id": "c",
+          "text": "Reflexion uses its memory on HumanEval but switches the memory off on MBPP"
+        },
+        {
+          "id": "d",
+          "text": "MBPP has fewer problems, so its scores are noisier than those of HumanEval are"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A test suite that passes a wrong solution fools the loop into stopping. An oracle that can be wrong is better than none and worse than a real one."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What did CRITIC's 'without tools' ablation show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Critique without tools needed ten rounds before it started to help at all"
+        },
+        {
+          "id": "b",
+          "text": "Its own critiques added almost nothing: -0.03 and +2.33 F1 on two models"
+        },
+        {
+          "id": "c",
+          "text": "Critique without tools beat every tool-based version on all of the tasks"
+        },
+        {
+          "id": "d",
+          "text": "Critique without tools improved code tasks but not question answering tasks"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The paper also reports that most benefit came in the first 2 to 3 rounds, and that without reliable feedback the returns were inferior and inefficient."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why did Self-Refine barely move math reasoning (GPT-4 92.9 to 93.1)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Self-Refine is only defined for tasks that come with a numeric reward signal"
+        },
+        {
+          "id": "b",
+          "text": "Math answers were too long to fit into the critique prompt of the method itself"
+        },
+        {
+          "id": "c",
+          "text": "It could not find its errors: ChatGPT said everything looked good in 94% of cases"
+        },
+        {
+          "id": "d",
+          "text": "The critique prompt was written for dialogue and never reached the math tasks at all"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The paper reports that with an external signal that the answer was wrong, math gains were 5 points or more. The model's own feedback was the bottleneck."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Let a be the share of right first answers, f the share of wrong answers a pass fixes and b the share of right answers it breaks. When does the pass raise accuracy?",
+      "options": [
+        {
+          "id": "a",
+          "text": "When f > b"
+        },
+        {
+          "id": "b",
+          "text": "When f > a * b / (1 - a)"
+        },
+        {
+          "id": "c",
+          "text": "When f > (1 - a) * b / a"
+        },
+        {
+          "id": "d",
+          "text": "When f + b > 1"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The change in accuracy is (1 - a) f - a b. It is positive exactly when f exceeds a b / (1 - a)."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "At 80% accuracy and a 14% break rate, what share of wrong answers must a blind critique pass fix to break even?",
+      "options": [
+        {
+          "id": "a",
+          "text": "35%"
+        },
+        {
+          "id": "b",
+          "text": "80%"
+        },
+        {
+          "id": "c",
+          "text": "14%"
+        },
+        {
+          "id": "d",
+          "text": "56%"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "0.80 / 0.20 * 0.14 = 0.56. At 95.5% accuracy and a 5% break rate the required fix rate is 106%, which is impossible."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In Program 1's simulation with the same fix and break rates, what accuracy did the blind pass and the oracle-gated pass end at when the first answers were 80% right?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Blind 0.739, gated 0.850"
+        },
+        {
+          "id": "b",
+          "text": "Blind 0.800, gated 0.800"
+        },
+        {
+          "id": "c",
+          "text": "Blind 0.850, gated 0.739"
+        },
+        {
+          "id": "d",
+          "text": "Blind 0.555, gated 0.850"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The blind pass re-opens right answers and loses ground. The gate only lets failed answers into the revision, so it cannot break a right one."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In Program 2, scenario B returns the same syntax error twice. How does the loop end?",
+      "options": [
+        {
+          "id": "a",
+          "text": "COMMITTED after 3 attempts"
+        },
+        {
+          "id": "b",
+          "text": "ABORT_MAX_ATTEMPTS after 4 attempts"
+        },
+        {
+          "id": "c",
+          "text": "ABORT_BUDGET after 3 attempts"
+        },
+        {
+          "id": "d",
+          "text": "ABORT_STAGNATION after 2 attempts"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The second failure has the same normalised signature as the first, so another try is not worth the call."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why does Program 2 keep a set of seen error signatures and not just the previous one?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because a set is always faster to search than a single variable is to compare"
+        },
+        {
+          "id": "b",
+          "text": "To catch an alternation A, B, A that a previous-only rule would call three new errors"
+        },
+        {
+          "id": "c",
+          "text": "To count how many different errors the model has made so far in total in the run"
+        },
+        {
+          "id": "d",
+          "text": "To keep the error messages in the order of the attempts for the next prompt"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "With only the previous error remembered, the third attempt in scenario C looks new. The set ends it as a repeat; in the lab the previous-only version ends on the budget instead."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In Program 2, with 300 pretend tokens per attempt and a budget of 900, how many attempts can start?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Two"
+        },
+        {
+          "id": "b",
+          "text": "Four"
+        },
+        {
+          "id": "c",
+          "text": "Three"
+        },
+        {
+          "id": "d",
+          "text": "Nine"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The budget is checked before each attempt: 3 * 300 = 900 fits, a fourth would pass the limit and scenario D ends with ABORT_BUDGET."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "With a pass probability of p = 0.72 per attempt, what is the chance that a loop of at most K = 3 attempts ends unresolved?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2.2%"
+        },
+        {
+          "id": "b",
+          "text": "7.8%"
+        },
+        {
+          "id": "c",
+          "text": "28.0%"
+        },
+        {
+          "id": "d",
+          "text": "0.72%"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "(1 - p)^K = 0.28^3 = 0.022. K = 1 gives 28.0% and K = 2 gives 7.84%. The calculation assumes independent attempts, which a model that is wrong in the same way each time does not satisfy."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What should be handed back to the model after a failed test?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A request to try again and to be more careful this time"
+        },
+        {
+          "id": "b",
+          "text": "Only the word failed, so the model does not anchor on the message"
+        },
+        {
+          "id": "c",
+          "text": "The full text of the test file, with the failing line removed from it"
+        },
+        {
+          "id": "d",
+          "text": "The oracle's message with the values computed and expected"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The quality of the message bounds what the revision can do. A bare failure is something the model can do nothing with."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which control stops a coding loop from passing by editing its own tests?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Run the tests twice for every candidate and keep the better of the two results"
+        },
+        {
+          "id": "b",
+          "text": "Make the oracle's files read-only in the sandbox and hash them before and after"
+        },
+        {
+          "id": "c",
+          "text": "Ask the model in the prompt, in plain words, not to change the tests"
+        },
+        {
+          "id": "d",
+          "text": "Limit the loop to one repair attempt for every task that it is given"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A loop with write access to its oracle can pass by deleting an assertion. The control is in the harness, not in the prompt."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "On the twelve small Python tasks, how many did Qwen2.5-0.5B-Instruct solve first time, and how did the blind critique end?",
+      "options": [
+        {
+          "id": "a",
+          "text": "4 of 12 first time, and 3 of 12 after the critique"
+        },
+        {
+          "id": "b",
+          "text": "12 of 12 first time, and 12 of 12 after the critique"
+        },
+        {
+          "id": "c",
+          "text": "4 of 12 first time, and 9 of 12 after the critique"
+        },
+        {
+          "id": "d",
+          "text": "8 of 12 first time, and 12 of 12 after the critique"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The blind critique fixed none of the eight wrong answers and broke one right one (is_anagram)."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why is the is_anagram 'flip' in the real run a format failure and not a changed mind?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The critique prompt contained the tests and the model overfitted them closely"
+        },
+        {
+          "id": "b",
+          "text": "The sandbox killed the process after its five second time limit had passed"
+        },
+        {
+          "id": "c",
+          "text": "The reply was prose asking for the function, and it was run as code"
+        },
+        {
+          "id": "d",
+          "text": "The model deliberately removed a correct line from the function it had written"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The reply was 'Sure, please provide the original function...'. It still shows the danger of an unguarded pass: a revision nothing checks can overwrite a right answer."
+    },
+    {
+      "id": "q17",
+      "type": "truefalse",
+      "text": "True or false: asking a model to double-check its answer with nothing to check against is free quality assurance.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "It costs a call and carries the risk of breaking a right answer. In Huang et al.'s intrinsic setting accuracy fell in the rows quoted in the lesson."
+    },
+    {
+      "id": "q18",
+      "type": "truefalse",
+      "text": "True or false: in an oracle-gated loop, an answer that passes the oracle is never sent to the revision step.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "That is the property a blind critique lacks. There is no path from a passing answer to a revision."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "In the unrestricted follow-up (three repairs, no stagnation rule), how many of the eight tasks that failed first time ever recovered?",
+      "options": [
+        {
+          "id": "a",
+          "text": "One, balanced, after a single repair"
+        },
+        {
+          "id": "b",
+          "text": "None of the eight tasks"
+        },
+        {
+          "id": "c",
+          "text": "Five of the eight tasks"
+        },
+        {
+          "id": "d",
+          "text": "All eight, after at most three repairs"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "balanced failed with a NameError (the model had named the function is_balanced) and passed after one repair. Six tasks printed the same error hash four times and rle ended on a bare AssertionError."
+    },
+    {
+      "id": "q20",
+      "type": "single",
+      "text": "Each of three kinds of repair feedback (bare, failing test only, test plus the value returned) was tried on the eight failing tasks. How many did each fix?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Zero tasks for all three kinds of feedback"
+        },
+        {
+          "id": "b",
+          "text": "One task each, so it could not rank them"
+        },
+        {
+          "id": "c",
+          "text": "Bare 0, test only 4 and rich 8 tasks"
+        },
+        {
+          "id": "d",
+          "text": "Bare 1, test only 3 and rich 6 tasks"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The counts were 1, 1 and 1, and not even the same task each time. Eight tasks and one greedy sample cannot separate three conditions."
+    }
+  ]
+}
