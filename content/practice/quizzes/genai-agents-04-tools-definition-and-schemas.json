@@ -1,0 +1,495 @@
+{
+  "title": "GenAI Agents 04: Tool definitions",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/10-ai-agents/04-tools-definition-and-schemas/README.md",
+  "description": "What a tool definition contains, the three layers of model advice, host validation and tool checks, a validator against jsonschema, schemas from type hints, strict mode, a linter, the token cost of tools and a measured test of descriptions on a real model.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What three things does a tool definition give the model?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A name, a function body and a list of the files that the function reads"
+        },
+        {
+          "id": "b",
+          "text": "A name, a description and a JSON Schema for the arguments"
+        },
+        {
+          "id": "c",
+          "text": "A description, a price per call and the maximum number of calls per run"
+        },
+        {
+          "id": "d",
+          "text": "A schema, a stack trace and the model's own earlier answers on the topic"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "OpenAI uses parameters and Anthropic uses input_schema for the schema, but the content is the same: name, description, argument schema."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which part of a definition mainly decides whether and which tool the model chooses?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The maximum values in the parameter schema, which the model reads first"
+        },
+        {
+          "id": "b",
+          "text": "The order in which the tools are listed in the registry"
+        },
+        {
+          "id": "c",
+          "text": "The name and the description"
+        },
+        {
+          "id": "d",
+          "text": "The additionalProperties keyword, because it limits what the model may call"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The name and the description choose the tool; the parameter section decides what goes into each argument; the constraints are mainly for the host to enforce."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "A model sends {\"duration_minutes\": \"30\"} for an integer field. Where should this be caught?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nowhere, because a schema in the prompt guarantees that the model's output will match it"
+        },
+        {
+          "id": "b",
+          "text": "Inside the model, which refuses to produce a value that does not match the schema"
+        },
+        {
+          "id": "c",
+          "text": "On the host, by validating the arguments before the tool runs and returning an error message"
+        },
+        {
+          "id": "d",
+          "text": "At the end of the run, when the answer is compared with the question again"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A schema in the prompt is advice. Models send wrong types, extra arguments and missing ones, so the host validates and returns an observation that names the argument."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why does Program 1 need a separate line to reject True for an integer field?",
+      "options": [
+        {
+          "id": "a",
+          "text": "JSON has no boolean type, so Python has to convert every True before it validates"
+        },
+        {
+          "id": "b",
+          "text": "Integers in JSON Schema must be positive, and True is not a positive value"
+        },
+        {
+          "id": "c",
+          "text": "In Python a bool is an instance of int, so isinstance alone would accept True as 1"
+        },
+        {
+          "id": "d",
+          "text": "The jsonschema package rejects booleans, so the small validator must copy that rule"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "type_ok checks integer as isinstance(value, int) and not isinstance(value, bool). Without it, True would pass as 1."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "The 'several at once' case has three problems. Why does Program 1 report all three together?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Reporting one error at a time would be slower for the host, which has to parse each message"
+        },
+        {
+          "id": "b",
+          "text": "Each round trip costs a step, so the model should be able to fix everything in one retry"
+        },
+        {
+          "id": "c",
+          "text": "The JSON Schema standard requires that a validator return exactly three errors"
+        },
+        {
+          "id": "d",
+          "text": "The model cannot read a message that names only one argument at a time"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "One error per step would waste steps and tokens; the case printed three messages, each starting with its path."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How did Program 1 compare with the jsonschema package on 12 cases?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They agreed on all 12, so the small validator can replace the library"
+        },
+        {
+          "id": "b",
+          "text": "They agreed on 6; the small validator missed every enum and every range"
+        },
+        {
+          "id": "c",
+          "text": "They agreed on 11; only the boolean differed, and jsonschema accepted it"
+        },
+        {
+          "id": "d",
+          "text": "They agreed on 11; only 30.0 for an integer differed, and jsonschema accepted it"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "JSON Schema counts 30.0 as an integer because it is a whole number; Program 1 uses isinstance and rejects it. Use the library for checking and write your own message for the model."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What can a schema generated from a Python function not express?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The names of the parameters, because Python drops them when the function is compiled to bytecode"
+        },
+        {
+          "id": "b",
+          "text": "What the tool is for, or that a number must lie between 15 and 120"
+        },
+        {
+          "id": "c",
+          "text": "Whether a parameter is a string or a number, which a hint cannot show to a tool"
+        },
+        {
+          "id": "d",
+          "text": "Which parameters are optional, because default values are not visible to the inspect module"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Type hints give types and defaults give optionality. The range 15 to 120 sat in the docstring only, so the validator would not enforce it unless minimum and maximum are added by hand."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In strict mode as described in OpenAI's function-calling guide, how is an optional field expressed?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It stays in required and its type also allows null"
+        },
+        {
+          "id": "b",
+          "text": "It is left out of required, as in any ordinary JSON Schema"
+        },
+        {
+          "id": "c",
+          "text": "It is moved to a second schema that is sent as a separate tool"
+        },
+        {
+          "id": "d",
+          "text": "It gets a default value, and the model never has to send it"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Strict mode needs additionalProperties false and every property in required. Program 3 turns priority into [\"string\",\"null\"] and adds null to its enum. The tool must treat null as absent."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What did Program 3 find in the original schema before conversion?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Four violations, one for each of the four properties that the schema lists"
+        },
+        {
+          "id": "b",
+          "text": "No violation at all, because the schema already had a required list in it"
+        },
+        {
+          "id": "c",
+          "text": "One violation only: the enum on priority had no null value in it yet"
+        },
+        {
+          "id": "d",
+          "text": "Two: additionalProperties, and two properties not in required"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The output was: additionalProperties is not false, and priority and notes are not in required. After make_strict the list was empty."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which rule of the linter in Program 4 comes from Anthropic's page rather than from the author's own checklist?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Every numeric parameter needs a minimum and a maximum"
+        },
+        {
+          "id": "b",
+          "text": "A tool that changes the world needs an idempotency key"
+        },
+        {
+          "id": "c",
+          "text": "The name must match ^[a-zA-Z0-9_-]{1,128}$"
+        },
+        {
+          "id": "d",
+          "text": "Every id must have a pattern in the schema"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The lesson says so: the name rule is Anthropic's; the other rules are a checklist drawn from the failures of the lesson."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What was wrong with the first draft of the refund tool?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Units, optional parts and retries were all left unsaid"
+        },
+        {
+          "id": "b",
+          "text": "It used a long name that the model could not match to the request of the user"
+        },
+        {
+          "id": "c",
+          "text": "Its schema was written in the wrong JSON dialect, so no validator could read it"
+        },
+        {
+          "id": "d",
+          "text": "It had too many required parameters for a small model to be able to fill in"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The linter found nine issues, among them an amount without bounds or unit in the name, and no idempotency key. Each is a guess the model has to make."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why is amount_cents with a minimum and a maximum better than amount?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Integers are always cheaper to send than numbers with decimals, in every provider"
+        },
+        {
+          "id": "b",
+          "text": "The unit is in the name and the host checks the range, so a wrong unit tends to fail loudly"
+        },
+        {
+          "id": "c",
+          "text": "Models have been trained to prefer parameter names that end in the suffix _cents"
+        },
+        {
+          "id": "d",
+          "text": "Strict mode only accepts integer parameters, so a parameter called amount could not be used"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Removing the ambiguity from the interface is better than asking in the prompt. The check still cannot know the charge, so the tool also checks the amount against the charge."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "A refund of 900,000 cents passes the schema, whose maximum is 1,000,000, on a charge of 4,900. Where must the check live?",
+      "options": [
+        {
+          "id": "a",
+          "text": "In the schema, by writing a different maximum for every charge in the system"
+        },
+        {
+          "id": "b",
+          "text": "In the model's prompt, with a warning that refunds must not exceed the charge"
+        },
+        {
+          "id": "c",
+          "text": "In the description of the tool, which the host compares with the amount"
+        },
+        {
+          "id": "d",
+          "text": "In the tool function, which looks up the charge and refuses an amount above the balance"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A schema can state only limits that are the same for every call. The check that needs data belongs in the tool, which returns an error written for the model."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "About how many tokens does one more clear tool add to a prompt in the Qwen template, from the lesson's measurement?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 89 to 97 tokens"
+        },
+        {
+          "id": "b",
+          "text": "About 9 to 12"
+        },
+        {
+          "id": "c",
+          "text": "About 400 to 450"
+        },
+        {
+          "id": "d",
+          "text": "About 1,200 to 1,500"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Between 3 and 6 clear tools the marginal cost was (681 - 413) / 3, about 89; across 24 tools it was about 97 per tool."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What does a registry of 24 clear tools cost in a ten-step run, according to the measurement?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 2,400 tokens in total, because the definitions are sent only once"
+        },
+        {
+          "id": "b",
+          "text": "About 2,400 tokens on every call, so about 24,000 over ten calls if nothing is cached"
+        },
+        {
+          "id": "c",
+          "text": "About 240 tokens on every call, because tools share one description"
+        },
+        {
+          "id": "d",
+          "text": "Nothing, because the definitions are not part of the prompt"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The tool section was 2,385 tokens; a rebuilt prompt pays it on each model call. The lesson does not quote a caching discount, because no provider page on caching was opened."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What does tool_choice 'required' do in OpenAI's guide, as the lesson describes it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The model must make one or more tool calls"
+        },
+        {
+          "id": "b",
+          "text": "The model may not call any tool in this turn"
+        },
+        {
+          "id": "c",
+          "text": "The model must call exactly the tool that is named in the setting"
+        },
+        {
+          "id": "d",
+          "text": "The model must call every tool in the list exactly once"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "auto leaves the choice to the model, required forces one or more calls, a named function forces that function, and none forbids calls. Forcing is useful for extraction and harmful in a loop."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "In the selection test, what happened to the 0.5B model when the names became f1 to f6 but the descriptions stayed clear?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It always called a tool: 12 right, 6 wrong tool"
+        },
+        {
+          "id": "b",
+          "text": "It scored 18 of 18, because the clear descriptions carried the choice"
+        },
+        {
+          "id": "c",
+          "text": "It scored 12 of 18 and answered in words in the other 6 of the queries"
+        },
+        {
+          "id": "d",
+          "text": "It failed every query, because a model cannot use a tool that is named f1 or f2"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Without a description it mostly stayed silent (5 and 4 no-call queries); with opaque names it never stayed silent and chose wrongly 6 times. The 1.5B model scored 18 in the same style."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "In the selection test, what did the 1.5B model do when the descriptions were removed but the names were clear?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It scored 6 of 18, because every tool looked the same to the model then"
+        },
+        {
+          "id": "b",
+          "text": "It scored 18 of 18, so the descriptions were therefore not needed at all"
+        },
+        {
+          "id": "c",
+          "text": "It called a tool whose name was not in the list in 3 of those queries"
+        },
+        {
+          "id": "d",
+          "text": "15 of 18; the three misses called no tool"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Names alone carried the 1.5B model most of the way; the 0.5B model dropped from 17 to 12 in the same style. These are single runs on 18 queries, not a benchmark."
+    }
+  ]
+}
