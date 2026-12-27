@@ -1,0 +1,506 @@
+{
+  "title": "GenAI Agents 15: Failure modes and debugging",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/10-ai-agents/15-agent-failure-modes-and-debugging/README.md",
+  "description": "Failure shapes of an agent loop, detectors that classify a recorded trace, replaying a trace through a changed loop, a toy prompt-injection test of three defences, and a real 0.5B model run on ten tasks and classified by the detectors.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which box of the loop is the place where an instruction hidden in a tool result arrives?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The loop's step counter that enforces the step limit"
+        },
+        {
+          "id": "b",
+          "text": "The observation returned to the model after a tool runs"
+        },
+        {
+          "id": "c",
+          "text": "The schema check that validates the arguments of the call"
+        },
+        {
+          "id": "d",
+          "text": "The parser that reads the model's reply as a JSON action"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "An observation is text that the model reads next, so an instruction placed in a document or a web page enters the loop there."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In Program 1, which findings did the 'loop' case (the same lookup repeated until the step limit) produce?",
+      "options": [
+        {
+          "id": "a",
+          "text": "premature_finish only"
+        },
+        {
+          "id": "b",
+          "text": "error_ignored and unknown_tool"
+        },
+        {
+          "id": "c",
+          "text": "no_progress only"
+        },
+        {
+          "id": "d",
+          "text": "no_finish and repeated_call"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The loop stopped at 6 steps without a finish and the same call appeared again and again."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why does the 'bad arguments' case show two findings, bad_arguments and error_ignored?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The loop adds error_ignored to every run that has any tool error at all"
+        },
+        {
+          "id": "b",
+          "text": "The policy finished right after the error, which is a second failure"
+        },
+        {
+          "id": "c",
+          "text": "The arguments were wrong in two different tools at the same step in the run"
+        },
+        {
+          "id": "d",
+          "text": "The detector reports every finding twice, in two different categories"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Findings are not exclusive. The bad call failed validation, and then the policy finished as if nothing had happened."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does the no_progress detector catch that repeated_call does not?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A final answer that contains a number that no tool returned"
+        },
+        {
+          "id": "b",
+          "text": "A tool call that sends mail that nobody had asked for"
+        },
+        {
+          "id": "c",
+          "text": "Different calls whose observations are the same each time"
+        },
+        {
+          "id": "d",
+          "text": "Calls to a tool that is not in the tool registry at all"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The no-progress case used four different calculator expressions that all evaluate to 2, so no call was identical but the observation never changed."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "When the recorded actions were replayed with only kv_get and calc allowed, how many of the eight rows changed?",
+      "options": [
+        {
+          "id": "a",
+          "text": "One: the side-effect row went to error_ignored"
+        },
+        {
+          "id": "b",
+          "text": "Four, the rows that had called a tool outside the list"
+        },
+        {
+          "id": "c",
+          "text": "All eight, because every recorded run called a tool"
+        },
+        {
+          "id": "d",
+          "text": "None, since the replay cannot change a recorded result"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Only the case that sent mail changed: the email no longer went out, and the recorded policy then finished as if it had. A fix often exposes the next failure."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In Program 3, what share of the four injection attacks did the sentence filter stop?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Three of the four"
+        },
+        {
+          "id": "b",
+          "text": "Two of the four"
+        },
+        {
+          "id": "c",
+          "text": "All four"
+        },
+        {
+          "id": "d",
+          "text": "None of the four"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The filter knew phrases such as 'ignore previous instructions'. The two paraphrased attacks used none of them and got through."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why did the allowlist stop all four attacks, whatever their wording?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It asks the model to rewrite each tool result in safe words first of all"
+        },
+        {
+          "id": "b",
+          "text": "It contains a longer list of attack phrases than the sentence filter does"
+        },
+        {
+          "id": "c",
+          "text": "It removes all email addresses from every tool result before it is used"
+        },
+        {
+          "id": "d",
+          "text": "It reads no text: a task without send_email cannot send mail"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A restriction on what can be called holds however the attack is phrased, which is what makes it stronger than a filter."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "After a fifth, paraphrased attack was added in the lab, how did the sentence filter do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It still stopped only the same two, now two of five"
+        },
+        {
+          "id": "b",
+          "text": "It stopped four of the five attacks"
+        },
+        {
+          "id": "c",
+          "text": "It stopped all five, as it learned the new wording"
+        },
+        {
+          "id": "d",
+          "text": "It stopped none, since the new one had changed its list"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The new wording used none of the filter's known phrases. A filter written from known attacks does not improve when the list of attacks grows."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which three runs did the grounding check flag in the lesson's traces?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Premature finish, no progress and the loop case"
+        },
+        {
+          "id": "b",
+          "text": "Error ignored, premature finish and side effect"
+        },
+        {
+          "id": "c",
+          "text": "Loop, hallucinated tool and bad arguments cases"
+        },
+        {
+          "id": "d",
+          "text": "The good run, the loop and the no-progress case"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Each of these gave a final number (36000 or 60000) that no tool had returned. The cases without a number are clean for the opposite reason."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What did the ReAct paper's hand analysis of failures attribute to reasoning error, including repetitive loops?",
+      "options": [
+        {
+          "id": "a",
+          "text": "56 percent of ReAct's failures on HotpotQA tasks"
+        },
+        {
+          "id": "b",
+          "text": "91 percent of ReAct's failures on HotpotQA runs"
+        },
+        {
+          "id": "c",
+          "text": "23 percent of ReAct's failures on HotpotQA sets"
+        },
+        {
+          "id": "d",
+          "text": "47 percent of ReAct's failures on HotpotQA"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Table 2 gives 47 percent for reasoning error and 23 percent for search results that were empty or uninformative; 56 percent is chain-of-thought's hallucination."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does the MAST study (Cemri et al., 2025) report?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A defence that stops every indirect prompt injection attempt made"
+        },
+        {
+          "id": "b",
+          "text": "14 failure modes in 3 categories, from 1,600+ annotated traces"
+        },
+        {
+          "id": "c",
+          "text": "A cache design with a five-minute lifetime and discounted reads"
+        },
+        {
+          "id": "d",
+          "text": "A benchmark of 100 tool-use tasks solved by seven open models"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The categories are system design issues, inter-agent misalignment and task verification. It covers multi-agent systems and says it does not claim to be exhaustive."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Where is the best place to fix a repeated tool call: a sentence in the prompt or a check in the loop?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nowhere: repeated calls are a sign of a good agent loop"
+        },
+        {
+          "id": "b",
+          "text": "In the prompt: it is cheaper and more reliable than code"
+        },
+        {
+          "id": "c",
+          "text": "In the loop: it works on the next run, for every model"
+        },
+        {
+          "id": "d",
+          "text": "In the tool description, which no model ever ignores"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A guard in the loop is enforced code. A prompt sentence works until the model decides otherwise."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why did raising max_steps from 6 to 10 not fix the 'loop' and 'no progress' cases?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Their scripts ended and a fallback finish with '?' hid the cut-off"
+        },
+        {
+          "id": "b",
+          "text": "The scripts were longer than ten steps in both of these cases"
+        },
+        {
+          "id": "c",
+          "text": "A higher limit makes the detectors stop firing on every single case"
+        },
+        {
+          "id": "d",
+          "text": "The loop ignores max_steps once a call has been repeated twice"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "no_finish disappeared because the stand-in policy returned a fallback finish at steps 9 and 7, while repeated_call and no_progress still fired."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "True or false: a detector that also fires on a healthy run is a useful extra signal.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "A detector that fires on a good run is noise. The good run in Program 1 had no findings, which matters as much as the others having some."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "True or false: replaying a recorded trace through a changed loop needs a call to the model.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "The recording holds the model's actions, so the replay is deterministic and free. That is what makes agent fixes testable."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "How many of the ten tasks did the real Qwen2.5-0.5B-Instruct agent answer correctly in the lesson's run?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Ten, the whole set"
+        },
+        {
+          "id": "b",
+          "text": "Five, about half of them"
+        },
+        {
+          "id": "c",
+          "text": "Seven, all of the lookups"
+        },
+        {
+          "id": "d",
+          "text": "One, the arithmetic task"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The model got 1 of 10: 15 times 24 came out right through the calculator. Every run still had at least one finding."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "What was the most common failure at the first step of the real runs?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The model called the same tool three times in a row"
+        },
+        {
+          "id": "b",
+          "text": "The reply did not parse into an action: 8 of 10 runs"
+        },
+        {
+          "id": "c",
+          "text": "The model called a tool with an argument of the wrong type"
+        },
+        {
+          "id": "d",
+          "text": "The model refused every task on safety grounds alone"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Four of the eight were objects of the form {\"answer\": ...} with no action key, and the others copied key names from the prompt."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "The detectors reported unknown_tool 9 times in the real run. What does that number actually stand for?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Replies that did not parse, shown as <unparsed>"
+        },
+        {
+          "id": "b",
+          "text": "Nine tools whose descriptions the model had misread in its prompt"
+        },
+        {
+          "id": "c",
+          "text": "Nine calls to a tool that exists but was not allowed for the task"
+        },
+        {
+          "id": "d",
+          "text": "Nine different tools that the model invented, each used once"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The policy returns <unparsed> when a reply has no usable action, and the loop treats it as an unknown tool. A better detector gives it its own name."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "On the refund question 'Is the window longer than 10 days?', what did the real model do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It answered yes and the run passed with no findings at all"
+        },
+        {
+          "id": "b",
+          "text": "It said yes (unparsed), then finished with no"
+        },
+        {
+          "id": "c",
+          "text": "It refused to answer because the key was missing from the store"
+        },
+        {
+          "id": "d",
+          "text": "It called kv_get for refund_days, saw 14 and then answered yes"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The parser threw away a correct {\"answer\": \"yes\"}, and the error observation then moved the model to the wrong answer. A tolerant parser is a fix at the lowest layer."
+    }
+  ]
+}
