@@ -1,0 +1,570 @@
+{
+  "title": "GenAI Agents 10: Short-term memory",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/10-ai-agents/10-memory-short-term-and-scratchpad/README.md",
+  "description": "The message list as memory: cutting by units, the call and result pairing rule, five strategies for a budget, step arithmetic, a bounded scratchpad with pinning, and a test with real small models.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Where does an agent's short-term memory live?",
+      "options": [
+        {
+          "id": "a",
+          "text": "In the weights of the model, updated after each tool call"
+        },
+        {
+          "id": "b",
+          "text": "In a vector index that the loop searches between steps"
+        },
+        {
+          "id": "c",
+          "text": "In the messages of the next model call, and nowhere else"
+        },
+        {
+          "id": "d",
+          "text": "In the provider's servers, kept between the calls of one run"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The model has no memory except what is in the prompt of the next call. A fact not in the window is, for that call, a fact never learned, even if your own log still has it."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why must a history be cut in units of a tool call and its result rather than in messages?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A tool result must follow its tool call, and a cut can break that pairing"
+        },
+        {
+          "id": "b",
+          "text": "Tool messages are always larger than the assistant messages around them"
+        },
+        {
+          "id": "c",
+          "text": "The tokenizer refuses to encode an odd number of messages in a list"
+        },
+        {
+          "id": "d",
+          "text": "Units are the only thing that a model is able to read after any cut"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Anthropic's page on handling tool calls says tool result blocks must immediately follow their tool use blocks, and gives an error for a list that breaks it."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In Program 1 with a budget of 700 tokens, which strategy kept the fact from step 1 and fit?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The naive last-k window"
+        },
+        {
+          "id": "b",
+          "text": "The atomic window"
+        },
+        {
+          "id": "c",
+          "text": "Compaction of old observations"
+        },
+        {
+          "id": "d",
+          "text": "The scratchpad"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Naive last-k and the atomic window lost the fact. Compaction replaced the step 1 result by a stub and did not fit (1,231 tokens). The scratchpad note kept it in 645 tokens."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does check_pairs report for the naive last-k window in Program 1?",
+      "options": [
+        {
+          "id": "a",
+          "text": "tool_call call_1 has no tool message after it in the list"
+        },
+        {
+          "id": "b",
+          "text": "tool message call_12 has no tool_call before it"
+        },
+        {
+          "id": "c",
+          "text": "the system message is missing from the start of the list"
+        },
+        {
+          "id": "d",
+          "text": "two tool messages share the same tool_call_id in the list"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The window starts with a tool message whose call was cut. Fourteen call-and-result pairs alternate, so an odd number of kept messages lands inside a pair."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In the lab's predict check, naive last-k with k = 1 to 10: for which k does the pairing check pass?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Every odd k, since the window then ends on a tool message always"
+        },
+        {
+          "id": "b",
+          "text": "Every even k, since the window then starts with a call"
+        },
+        {
+          "id": "c",
+          "text": "Only k = 2, since every longer window contains one cut pair"
+        },
+        {
+          "id": "d",
+          "text": "Every k, since the system and the task messages are always kept"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The history alternates assistant and tool messages, so the last k messages begin with a call only when k is even. A window of messages is right by accident of parity."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "With a window of 8,192 tokens, 1,000 for output, 400 for system and 600 for tool definitions, how many history tokens are available?",
+      "options": [
+        {
+          "id": "a",
+          "text": "8,192"
+        },
+        {
+          "id": "b",
+          "text": "7,192"
+        },
+        {
+          "id": "c",
+          "text": "5,592"
+        },
+        {
+          "id": "d",
+          "text": "6,192"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "8,192 - 1,000 - 400 - 600 = 6,192 tokens for history."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "With 60 tokens per call and 500 per observation, how many steps fit in 6,192 tokens if everything is kept?",
+      "options": [
+        {
+          "id": "a",
+          "text": "11"
+        },
+        {
+          "id": "b",
+          "text": "59"
+        },
+        {
+          "id": "c",
+          "text": "71"
+        },
+        {
+          "id": "d",
+          "text": "103"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Each step adds 560 tokens and 6,192 / 560 is 11.06. Keeping the last three observations in full with 20-token stubs gives 59 steps, and keeping only the last gives 71."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Keeping the last 3 observations in full and replacing older ones with 20-token stubs, how many steps fit in the same budget?",
+      "options": [
+        {
+          "id": "a",
+          "text": "11"
+        },
+        {
+          "id": "b",
+          "text": "71"
+        },
+        {
+          "id": "c",
+          "text": "59"
+        },
+        {
+          "id": "d",
+          "text": "33"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "After m steps the history is 60 m + 1,500 + 20 (m - 3) = 80 m + 1,440, which is at most 6,192 for m = 59."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In lab Step 2, how many steps fit when stubs grow from 20 to 150 tokens each?",
+      "options": [
+        {
+          "id": "a",
+          "text": "59 stays 59"
+        },
+        {
+          "id": "b",
+          "text": "59 rises to 71"
+        },
+        {
+          "id": "c",
+          "text": "59 falls to 11"
+        },
+        {
+          "id": "d",
+          "text": "59 falls to 24"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "With 60-token stubs 40 steps fit and with 150-token stubs 24. A stub that explains itself is more useful and costs more, and it comes out of the same budget."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "A scratchpad of 1,000 tokens re-sent every turn: how many of the 59 steps does it cost in the lab?",
+      "options": [
+        {
+          "id": "a",
+          "text": "4"
+        },
+        {
+          "id": "b",
+          "text": "13"
+        },
+        {
+          "id": "c",
+          "text": "59"
+        },
+        {
+          "id": "d",
+          "text": "1"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "46 steps fit with a 1,000-token pad and 55 with a 300-token pad (a loss of 4). The pad is cheap only while it is small."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In Program 2, five notes are written into a pad of four where two notes are pinned. Which note is evicted?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The oldest note of all, even if it is pinned"
+        },
+        {
+          "id": "b",
+          "text": "The newest note, because the pad is full"
+        },
+        {
+          "id": "c",
+          "text": "The oldest note that is not pinned (page 1)"
+        },
+        {
+          "id": "d",
+          "text": "A random unpinned note"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Pinned notes are never the victim, and if the pad were full of pinned notes the class raises instead of silently dropping one."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What happens when the scratchpad's note first_ticket is rewritten with a new value?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The old value is replaced and the note becomes the newest"
+        },
+        {
+          "id": "b",
+          "text": "A second note is added next to the first, with the same key"
+        },
+        {
+          "id": "c",
+          "text": "The write is ignored, because a note with that key already exists"
+        },
+        {
+          "id": "d",
+          "text": "The whole pad is cleared and then rebuilt from the message history"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Writing an existing key replaces it and moves it to the end, so a note that is being updated is a note that is still alive."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why does the pad cap the length of each note's value (60 characters in Program 2)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Models are not able to read notes that are longer than 60 characters"
+        },
+        {
+          "id": "b",
+          "text": "Python dictionaries refuse to hold string values that are longer"
+        },
+        {
+          "id": "c",
+          "text": "An unbounded note is an unbounded prompt by another name"
+        },
+        {
+          "id": "d",
+          "text": "Pinned notes must always be shorter than the other notes in the pad"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A 500-character value was cut to 60 characters. The point of the pad is that it is small and bounded."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What did Liu et al. report in 'Lost in the Middle'?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Performance is often highest at the start or end and lower in the middle"
+        },
+        {
+          "id": "b",
+          "text": "Performance is highest when the information is in the middle of the context"
+        },
+        {
+          "id": "c",
+          "text": "Performance does not depend on where the information is placed in the input"
+        },
+        {
+          "id": "d",
+          "text": "Performance falls only after the 4,000th token of a prompt has been passed"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A U-shaped curve, found for the models they tested in 2023. For an agent it means do not rely on the middle: keep notes and the task where they are read."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In MemGPT, which idea is borrowed from operating systems?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Process scheduling between several copies of the model on one machine"
+        },
+        {
+          "id": "b",
+          "text": "File permissions for each tool that the agent is allowed to call"
+        },
+        {
+          "id": "c",
+          "text": "Garbage collection of old messages, done by a background thread of the loop"
+        },
+        {
+          "id": "d",
+          "text": "Virtual memory: a main context and an external one, moved by function calls"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The model itself calls functions to page information in and out. The scratchpad of this lesson is the same idea with the loop doing the paging."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Who writes the notes into a scratchpad in the lesson's three designs?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only the user, through a command given at the end of the run"
+        },
+        {
+          "id": "b",
+          "text": "The loop by rules, the model through a note tool, or a summariser"
+        },
+        {
+          "id": "c",
+          "text": "Only the provider's API, through a hidden message in the request"
+        },
+        {
+          "id": "d",
+          "text": "Nobody: the notes are computed directly from the embeddings of the text"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Rules are reliable and narrow, the model is flexible and fallible, a summariser keeps what it judges important. Test whichever you choose on questions whose evidence was cut."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "In Section 5, with the whole 30-message history kept (about 3,200 prompt tokens), how many of 8 runs found the ticket from step 1?",
+      "options": [
+        {
+          "id": "a",
+          "text": "8 of 8 for both models"
+        },
+        {
+          "id": "b",
+          "text": "4 of 8 for both models"
+        },
+        {
+          "id": "c",
+          "text": "0 of 8 for both models"
+        },
+        {
+          "id": "d",
+          "text": "8 of 8 for the 1.5B model and 4 of 8 for the 0.5B model"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A fact in the prompt is not a fact the model reliably uses. Fitting is not the same as being used, which matches the position results of Liu et al."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "In Section 5, a note placed in a system message in the middle of the list (Program 1's design) was right in how many of 8 runs?",
+      "options": [
+        {
+          "id": "a",
+          "text": "8 of 8 for both models"
+        },
+        {
+          "id": "b",
+          "text": "4 of 8 for both models"
+        },
+        {
+          "id": "c",
+          "text": "8 of 8 for the 0.5B model and 0 of 8 for the 1.5B model"
+        },
+        {
+          "id": "d",
+          "text": "0 of 8 for both models"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "check_pairs was clean and the note was in the prompt, yet in the printed examples both models answered with the latest ticket in the window."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "The same note written in the user turn beside the question gave which results?",
+      "options": [
+        {
+          "id": "a",
+          "text": "8 of 8 for the 0.5B model and 1 of 8 for the 1.5B model"
+        },
+        {
+          "id": "b",
+          "text": "8 of 8 for both models"
+        },
+        {
+          "id": "c",
+          "text": "1 of 8 for the 0.5B model and 8 of 8 for the 1.5B model"
+        },
+        {
+          "id": "d",
+          "text": "0 of 8 for both models, as in the mid-list design"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The larger model did not do better. In the follow-up, a sentence saying the oldest results were removed and that the notes are the only record took the 1.5B model to 3 of 8."
+    },
+    {
+      "id": "q20",
+      "type": "multiple",
+      "text": "Which statements about compaction (replacing old observations by stubs) are true? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "It keeps the shape of the run"
+        },
+        {
+          "id": "b",
+          "text": "It cannot answer a question about what an elided result said"
+        },
+        {
+          "id": "c",
+          "text": "It always keeps a fact from step 1"
+        },
+        {
+          "id": "d",
+          "text": "It can take many steps further in the same window"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "d"
+      ],
+      "explanation": "A stub says something was there and how big it was. In Program 1 compaction lost the fact from step 1 and still did not fit the 700-token budget."
+    },
+    {
+      "id": "q21",
+      "type": "truefalse",
+      "text": "Cutting the oldest messages from a history is safe as long as the system prompt is kept.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "It can cut the call from its result (a pairing error) and it loses facts found early in the run, such as the ticket id in step 1."
+    }
+  ]
+}
