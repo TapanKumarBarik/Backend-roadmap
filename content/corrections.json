@@ -1,6 +1,139 @@
 {
   "corrections": [
     {
+      "date": "2026-12-27",
+      "page": "genai/10-ai-agents",
+      "title": "Track 10: AI Agents",
+      "wrong": "Lessons in this track carried a \"Production War Story\" or \"Post-Mortem\" section: an outage or loss with a severity level, a duration, a cost and percentages. These incidents were written for the lesson and did not happen; the track's lessons were presented as if they were drawn from production.",
+      "changed": "Every lesson of the track (18 lessons, 00 to 17) was rebuilt. Each incident is replaced by a worked example that says it is constructed, or by measurements from a real run, and every printed output comes from a run. The old Go, TypeScript and C# copies of the code were removed. No paid or keyed API was called: provider behaviour is taken from the documentation pages that were opened, and code is run against a scripted policy, a local stand-in server or a small local model, and labelled as such. Claims that could not be checked were removed."
+    },
+    {
+      "date": "2026-12-27",
+      "page": "genai/10-ai-agents/00-what-makes-something-an-agent",
+      "title": "What Makes Something an Agent",
+      "wrong": "The lesson carried an invented incident, \"$54,200 Blind-Loop Remediation Bot\", with a company-style scenario, a severity, a duration and money or percentage figures. It did not happen. Its checkpoint also said a 15-step run costs 3.4x the input tokens of 15 independent calls, then computed 85,500 / 22,500, which is 3.8x.",
+      "changed": "The incident is removed and replaced by a worked example labelled as constructed, or by a measured run. The ratio is 3.8x."
+    },
+    {
+      "date": "2026-12-27",
+      "page": "genai/10-ai-agents/01-agents-vs-chatbots-vs-workflows",
+      "title": "Agents vs. Chatbots vs. Workflows",
+      "wrong": "The lesson carried an invented incident, \"$95,000 Routed-Support Upgrade\", with a company-style scenario, a severity, a duration and money or percentage figures. It did not happen. It also gave \"p99 1.1 s against 7 to 15 s\" and \"an 85%-reliable $0.08 agent against a 99.1%-reliable $0.03 workflow\" as if measured. They had no source.",
+      "changed": "The incident is removed and replaced by a worked example labelled as constructed, or by a measured run. The latency and reliability figures are removed; the cost comparison uses inputs that are labelled as made up, and the router is measured on tickets it had not seen (24 of 24 on the tickets it was written from, 4 of 12 on 12 held-out tickets)."
+    },
+    {
+      "date": "2026-12-27",
+      "page": "genai/10-ai-agents/02-the-react-loop",
+      "title": "The ReAct Loop",
+      "wrong": "The lesson carried an invented incident, \"Phantom Rollback Incident\", with a company-style scenario, a severity, a duration and money or percentage figures. It did not happen. (an $18,000 SLA figure and a 14% share of WebSocket traffic).",
+      "changed": "The incident is removed and replaced by a worked example labelled as constructed, or by a measured run. The figures quoted from the ReAct paper (arXiv 2210.03629) were checked against its Tables 1 and 2."
+    },
+    {
+      "date": "2026-12-27",
+      "page": "genai/10-ai-agents/03-building-a-react-agent-from-scratch",
+      "title": "Building a ReAct Agent From Scratch",
+      "wrong": "The lesson carried an invented incident, \"185-KB SQL Dump Context-Overflow Crash Loop\", with a company-style scenario, a severity, a duration and money or percentage figures. It did not happen.",
+      "changed": "The incident is removed and replaced by a worked example labelled as constructed, or by a measured run."
+    },
+    {
+      "date": "2026-12-27",
+      "page": "genai/10-ai-agents/04-tools-definition-and-schemas",
+      "title": "Tools: Definition and Schemas",
+      "wrong": "The lesson carried an invented incident, \"$4,900 Unit-Ambiguity & Double-Refund Incident\", with a company-style scenario, a severity, a duration and money or percentage figures. It did not happen.",
+      "changed": "The incident is removed and replaced by a worked example labelled as constructed, or by a measured run. The cost of tool definitions is measured with the Qwen tokenizer and chat template (about 97 tokens per clear tool), and the tool-selection test is reported as small single runs on two small models."
+    },
+    {
+      "date": "2026-12-27",
+      "page": "genai/10-ai-agents/05-tool-calling-with-the-openai-api",
+      "title": "Tool Calling With the OpenAI API",
+      "wrong": "The lesson carried an invented incident, \"Orphaned tool_call_id HTTP 400 Blackout\", with a company-style scenario, a severity, a duration and money or percentage figures. It did not happen. (4,200 threads, $14,500 in SLA credits, 42 minutes to detect). It also said grammar-based \"CFG logit masking\" guarantees valid arguments, priced 25 tools at \"7,000 schema tokens\" and $2.50 per million input tokens, said prefix caching saves \"50% or more\", and gave a strict-schema limit of \"5 levels\" of nesting. None of these was checked against the provider documentation.",
+      "changed": "The incident is removed and replaced by a worked example labelled as constructed, or by a measured run. The prices, the nesting limit and the masking claim are removed. The lesson runs the real openai SDK against a local stand-in server, says so, and states that the 400 on an unanswered tool call is the stand-in's own behaviour, not a tested provider message."
+    },
+    {
+      "date": "2026-12-27",
+      "page": "genai/10-ai-agents/06-tool-execution-and-error-handling",
+      "title": "Tool Execution and Error Handling",
+      "wrong": "The lesson carried an invented incident, \"$41,500 duplicate credits and SELECT * context bomb\", with a company-style scenario, a severity, a duration and money or percentage figures. It did not happen.",
+      "changed": "The incident is removed and replaced by a worked example labelled as constructed, or by a measured run."
+    },
+    {
+      "date": "2026-12-27",
+      "page": "genai/10-ai-agents/07-the-agent-loop-termination-and-limits",
+      "title": "The Agent Loop: Termination and Limits",
+      "wrong": "The lesson carried an invented incident, \"Weekend Pagination Spin, $19,400 token spiral\", with a company-style scenario, a severity, a duration and money or percentage figures. It did not happen. The lesson also counted \"six ways\" a run ends where it listed one success and six stops.",
+      "changed": "The incident is removed and replaced by a worked example labelled as constructed, or by a measured run. The section is retitled to match what it lists. Limits quoted from other projects were re-read against their documentation (the LangGraph default recursion limit is 10,007 from version 1.1.4)."
+    },
+    {
+      "date": "2026-12-27",
+      "page": "genai/10-ai-agents/08-planning-task-decomposition",
+      "title": "Planning: Task Decomposition",
+      "wrong": "The lesson carried an invented incident, \"Cyclic sub-task deadlock and micro-decomposition spike\", with a company-style scenario, a severity, a duration and money or percentage figures. It did not happen.",
+      "changed": "The incident is removed and replaced by a worked example labelled as constructed, or by a measured run."
+    },
+    {
+      "date": "2026-12-27",
+      "page": "genai/10-ai-agents/09-planning-plan-and-execute",
+      "title": "Planning: Plan-and-Execute",
+      "wrong": "The lesson carried an invented incident, \"Unbounded replanner and duplicate incident storm\", with a company-style scenario, a severity, a duration and money or percentage figures. It did not happen. The old lesson also priced a frontier planner and a mini executor ($2.50 and $0.15 per million input tokens) and gave a cost scaling table as if it were a result.",
+      "changed": "The incident is removed and replaced by a worked example labelled as constructed, or by a measured run. The prices are removed. The ReWOO figures are quoted from its paper (arXiv 2305.18323, 5x token efficiency and 4% accuracy on HotpotQA), and the lesson reports that in its own run ReAct scored 0 of 6 because the small models did not call tools, so its token total is not a cost."
+    },
+    {
+      "date": "2026-12-27",
+      "page": "genai/10-ai-agents/10-memory-short-term-and-scratchpad",
+      "title": "Memory: Short-Term and the Scratchpad",
+      "wrong": "The lesson carried an invented incident, \"HTTP 400 retry storm and 4.2x cache meltdown\", with a company-style scenario, a severity, a duration and money or percentage figures. It did not happen.",
+      "changed": "The incident is removed and replaced by a worked example labelled as constructed, or by a measured run."
+    },
+    {
+      "date": "2026-12-27",
+      "page": "genai/10-ai-agents/11-memory-long-term-and-vector-backed",
+      "title": "Memory: Long-Term and Vector-Backed",
+      "wrong": "The lesson carried an invented incident, \"Cross-tenant memory leak and contradictory allergy ghost\", with a company-style scenario, a severity, a duration and money or percentage figures. It did not happen. The lesson also presented its retrieval score (a 72-hour half-life and a 0 to 1 importance weight) as following the Generative Agents paper. The paper decays recency at 0.995 per game hour since the last retrieval, asks the model for an importance of 1 to 10, and scales all three terms to 0 to 1 with equal weights.",
+      "changed": "The incident is removed and replaced by a worked example labelled as constructed, or by a measured run. The lesson says its recency term is a simplification (age since creation)."
+    },
+    {
+      "date": "2026-12-27",
+      "page": "genai/10-ai-agents/12-reflection-and-self-correction",
+      "title": "Reflection and Self-Correction",
+      "wrong": "The lesson carried an invented incident, \"Sycophantic SQL Flip & 45K-Token Loop\", with a company-style scenario, a severity, a duration and money or percentage figures. It did not happen. (SEV-2, $14,000 a month, 84% to 73%). It also gave false-flip rates of 14 to 18% as if measured, showed typed \"expected output\" simulations, and described Reflexion's feedback as coming from a deterministic unit test suite. For code tasks the Reflexion paper (arXiv 2303.11366) has the model write its own unit tests (at most 6) and reports false-positive rates of 16.3% on MBPP and 1.4% on HumanEval.",
+      "changed": "The incident is removed and replaced by a worked example labelled as constructed, or by a measured run. The rates are removed; the lesson measures a small model on 12 tasks (4 right first time, 3 after a blind critique, 5 with the repair loop gated by a real check)."
+    },
+    {
+      "date": "2026-12-27",
+      "page": "genai/10-ai-agents/13-human-in-the-loop-patterns",
+      "title": "Human-in-the-Loop Patterns",
+      "wrong": "The lesson carried an invented incident, \"The Double-Click Refund & Worker Pool Freeze\", with a company-style scenario, a severity, a duration and money or percentage figures. It did not happen.",
+      "changed": "The incident is removed and replaced by a worked example labelled as constructed, or by a measured run."
+    },
+    {
+      "date": "2026-12-27",
+      "page": "genai/10-ai-agents/14-an-agent-design-pattern-catalog",
+      "title": "An Agent Design Pattern Catalog",
+      "wrong": "The lesson carried an invented incident, \"$42,000 ReAct-for-ETL Thrashing Outage\", with a company-style scenario, a severity, a duration and money or percentage figures. It did not happen.",
+      "changed": "The incident is removed and replaced by a worked example labelled as constructed, or by a measured run."
+    },
+    {
+      "date": "2026-12-27",
+      "page": "genai/10-ai-agents/15-agent-failure-modes-and-debugging",
+      "title": "Agent Failure Modes and Debugging",
+      "wrong": "The lesson carried an invented incident, \"$68,400 Orphaned tool_call_id & Duplicate Refund Cascade\", with a company-style scenario, a severity, a duration and money or percentage figures. It did not happen. (a SEV-1).",
+      "changed": "The incident is removed and replaced by a worked example labelled as constructed, or by a measured run."
+    },
+    {
+      "date": "2026-12-27",
+      "page": "genai/10-ai-agents/16-cost-and-latency-control-in-agents",
+      "title": "Cost and Latency Control in Agents",
+      "wrong": "The lesson carried an invented incident, \"$31,500 Cache-Busting Timestamp & SQL Dump Meltdown\", with a company-style scenario, a severity, a duration and money or percentage figures. It did not happen. It also said an \"85% hit rate drops to 0%\" and gave \"75% to 90%\" cache-read discounts as general facts. Discounts depend on the provider and model: the OpenAI prompt-caching page says \"up to 95%\" and the Anthropic page prices reads at 0.1x, both read on 2026-12-27.",
+      "changed": "The incident is removed and replaced by a worked example labelled as constructed, or by a measured run. The lesson tells the reader to re-check the provider pages, and its cache is a stand-in that follows the documentation in outline; it measures no provider."
+    },
+    {
+      "date": "2026-12-27",
+      "page": "genai/10-ai-agents/17-capstone-project",
+      "title": "Capstone Project: A Support Desk Agent You Can Test",
+      "wrong": "The lesson reported a benchmark and a drill that never ran: completion rising from 64% to 91%, cost per task falling from $0.24 to $0.058, \"+18 ms\" of validation per step, 84% prefix stability and a four-fault SEV-1 drill.",
+      "changed": "The invented figures are removed. The capstone reports only what its own runs produced: a scripted eval of 12 of 12 with no unsafe run, a mutation test in which the tests caught 9 of 10 deliberate breakages (the survivor is named), and five real-model conditions on 12 tasks with the failures listed."
+    },
+    {
       "date": "2026-12-26",
       "page": "genai/06-openai-and-the-model-landscape",
       "title": "Track 06: OpenAI & the Model Landscape",
