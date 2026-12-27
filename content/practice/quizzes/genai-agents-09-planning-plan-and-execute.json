@@ -1,0 +1,516 @@
+{
+  "title": "GenAI Agents 09: Plan-and-execute",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/10-ai-agents/09-planning-plan-and-execute/README.md",
+  "description": "Plan-and-execute against ReAct and ReWOO: prompt accounting, step expectations, replanning that keeps finished steps, a cap on repairs, and a test with real small models.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "For 'add the node counts of n regions', how many model calls does plan-and-execute make in Program 1, compared with ReAct?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2 calls in all, against n + 2 for ReAct"
+        },
+        {
+          "id": "b",
+          "text": "n calls in all, against n + 2 for ReAct"
+        },
+        {
+          "id": "c",
+          "text": "n + 3 calls against n + 2 for ReAct"
+        },
+        {
+          "id": "d",
+          "text": "n + 1 calls against n + 3 for ReAct"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Plan-and-execute adds a planner call and a solver call. Its saving is in the size of each prompt, not in the number of calls. ReWOO is the one that makes 2 calls whatever n is."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In Program 1, at n = 1, which design sends the fewest prompt tokens among ReAct and plan-and-execute?",
+      "options": [
+        {
+          "id": "a",
+          "text": "ReAct, 167 tokens against 184"
+        },
+        {
+          "id": "b",
+          "text": "Plan-and-execute, 184 tokens against 167"
+        },
+        {
+          "id": "c",
+          "text": "They are equal at 167"
+        },
+        {
+          "id": "d",
+          "text": "ReWOO is the only one that can run with n = 1"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Plan-and-execute pays for the planner and the solver and saves nothing yet. At n = 2 it is already cheaper (235 against 253)."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "At n = 12 in Program 1, which numbers of prompt tokens are printed for ReAct, plan-and-execute and ReWOO?",
+      "options": [
+        {
+          "id": "a",
+          "text": "737, 1,860 and 270"
+        },
+        {
+          "id": "b",
+          "text": "270, 737 and 1,860"
+        },
+        {
+          "id": "c",
+          "text": "1,860, 270 and 737"
+        },
+        {
+          "id": "d",
+          "text": "1,860, 737 and 270"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "ReAct re-sends every earlier observation in each call, so its column grows faster than linearly: 167, 253, 464, 1,048, 1,860."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why does ReAct's prompt-token column grow faster than linearly?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The tokenizer splits long numbers into more tokens"
+        },
+        {
+          "id": "b",
+          "text": "Each call re-sends all the earlier observations"
+        },
+        {
+          "id": "c",
+          "text": "Each observation is longer than the one before it"
+        },
+        {
+          "id": "d",
+          "text": "The system prompt is doubled at every step"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The history grows by one step per call and is sent in full at every call, which gives a quadratic total. The ReWOO paper writes the same result as a sum over steps."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does ReWOO do differently from plan-and-execute?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It runs several different models in parallel on every single step"
+        },
+        {
+          "id": "b",
+          "text": "The plan names its tool calls with placeholders that workers fill in"
+        },
+        {
+          "id": "c",
+          "text": "It replans from scratch after every tool call that returns a result"
+        },
+        {
+          "id": "d",
+          "text": "It keeps the whole history of the run in one long prompt for the solver"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Evidence variables such as #E2 stand for earlier results. After the plan, one solver call reads the plan and the evidence: 2 model calls whatever n is."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the condition that ReWOO needs?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The tools must all be written in Python and run in the same process"
+        },
+        {
+          "id": "b",
+          "text": "The model must have a context window of more than 100,000 tokens"
+        },
+        {
+          "id": "c",
+          "text": "Every tool must return a number, so that the solver can add them up"
+        },
+        {
+          "id": "d",
+          "text": "The tool calls can be foreseen from the question, before any result"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A plan written before any observation cannot react to one. If lookup 1 shows that the question was about another region, the remaining placeholders still run."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What did the ReWOO paper's Table 3 show for HotpotQA under normal conditions?",
+      "options": [
+        {
+          "id": "a",
+          "text": "ReAct 40.8 accuracy at 9,795 tokens, ReWOO 42.4 at 1,986"
+        },
+        {
+          "id": "b",
+          "text": "ReAct 42.4 accuracy at 1,986 tokens, ReWOO 40.8 at 9,795"
+        },
+        {
+          "id": "c",
+          "text": "Both at 40.8 accuracy, with ReWOO using half as many tokens as ReAct"
+        },
+        {
+          "id": "d",
+          "text": "ReWOO five percentage points above ReAct, with equal numbers of tokens"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The abstract's '5x token efficiency and 4% accuracy improvement' is these numbers: 9,795 / 1,986 is about 4.9, and 42.4 against 40.8 is 1.6 points, 4% relative. One paper, one setup."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the same table, all tools were forced to answer 'No evidence found'. What happened?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Both of them fell to 0 accuracy, since neither had any evidence"
+        },
+        {
+          "id": "b",
+          "text": "ReWOO fell to 0 and ReAct dropped by 29.2 points of accuracy"
+        },
+        {
+          "id": "c",
+          "text": "ReAct fell to 0 and ReWOO dropped by 29.2 points"
+        },
+        {
+          "id": "d",
+          "text": "Neither changed, since the models had memorised the answers by then"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The authors describe ReAct-like systems as highly fragile when intermediate tools fail and ReWOO as less compromised, at a smaller token cost."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In Program 2 variant A the replanner rewrote only t2. How many tool calls were made, and what was the answer?",
+      "options": [
+        {
+          "id": "a",
+          "text": "5 tool calls, 2 planner calls, answer 396000"
+        },
+        {
+          "id": "b",
+          "text": "3 tool calls, 1 planner call, answer 396000"
+        },
+        {
+          "id": "c",
+          "text": "4 tool calls, 3 planner calls, answer 6600"
+        },
+        {
+          "id": "d",
+          "text": "4 tool calls, 2 planner calls, answer 396000"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "t1 was kept, t2 failed and was replaced, t2 ran again and tsum ran: 4 tool calls. The answer is (600 + 6,000) x 60 = 396,000."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is the difference between variants A and B of Program 2?",
+      "options": [
+        {
+          "id": "a",
+          "text": "B uses a different calculator, so that the final answer is different"
+        },
+        {
+          "id": "b",
+          "text": "B throws finished steps away, so t1 runs twice (5 tool calls)"
+        },
+        {
+          "id": "c",
+          "text": "B has no planner at all, so the run ends with the status no_plan"
+        },
+        {
+          "id": "d",
+          "text": "B replans twice before it finishes, so it makes 3 planner calls"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The cost of starting over grows with the number of steps before the failure. In the lab it was 7, 9 and 12 tool calls for a failure at step 1, 3 and 6."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What ends variant C, where the replanner proposes another bad query each time with max_replans = 2?",
+      "options": [
+        {
+          "id": "a",
+          "text": "ok, after the third attempt finds the right document in the store"
+        },
+        {
+          "id": "b",
+          "text": "no_plan, because the replanner finally returned nothing at all"
+        },
+        {
+          "id": "c",
+          "text": "gave_up after 3 planner calls and 4 tool calls, naming the failed step"
+        },
+        {
+          "id": "d",
+          "text": "An endless loop that is only stopped by the Python recursion limit"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A replanner that never learns costs in proportion to the cap, and the run ends in a state the caller can tell apart from ok and no_plan."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In lab Step 1, with a 600-token system prompt, from which number of lookups is plan-and-execute cheaper than ReAct?",
+      "options": [
+        {
+          "id": "a",
+          "text": "9"
+        },
+        {
+          "id": "b",
+          "text": "2"
+        },
+        {
+          "id": "c",
+          "text": "4"
+        },
+        {
+          "id": "d",
+          "text": "12"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Every step call carries the whole system prompt, so a long fixed prompt erases the saving: 9,227 tokens against 9,784 at n = 12. With 30 tokens it pays from 2 lookups and with 150 from 4."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In lab Step 2, what do max_replans of 0, 1, 2 and 5 give against a replanner that keeps failing?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1, 2, 3 and 6 tool calls, and every run ends in ok"
+        },
+        {
+          "id": "b",
+          "text": "2 tool calls in each, because the first failure ends the run"
+        },
+        {
+          "id": "c",
+          "text": "2, 3, 4 and 7 tool calls, and every run ends in gave_up"
+        },
+        {
+          "id": "d",
+          "text": "The same 7 tool calls in each case"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The damage of a replanner that never learns is proportional to the cap: planner calls were 1, 2, 3 and 6."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In the predict question every lookup result gets 70 more characters. What happens to the ratio of ReAct to plan-and-execute prompt tokens at n = 12?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It grows from 2.52 to 2.97"
+        },
+        {
+          "id": "b",
+          "text": "It shrinks from 2.52 to 1.50"
+        },
+        {
+          "id": "c",
+          "text": "It stays at 2.52"
+        },
+        {
+          "id": "d",
+          "text": "It falls below 1"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "ReAct sends each observation again in every later call, plan-and-execute sends each result about twice. Longer observations therefore cost ReAct more and the gap widens."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What does Plan-and-Solve prompting (Wang et al.) propose?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Run a planner agent and a solver agent on two different models"
+        },
+        {
+          "id": "b",
+          "text": "Replan after every failed tool call, up to a fixed number of times"
+        },
+        {
+          "id": "c",
+          "text": "Replace chain-of-thought with a fixed set of tools for each dataset"
+        },
+        {
+          "id": "d",
+          "text": "Devise a plan that divides the task, then carry it out, in one prompt"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "It is a prompting technique aimed at the missing-step errors of zero-shot chain of thought, tested on ten datasets with GPT-3. It is the cousin of this lesson's pattern."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In the Section 5 runs, what did ReAct score with the free first turn, and why is its token total not a cost?",
+      "options": [
+        {
+          "id": "a",
+          "text": "6 of 6 for both models, using fewer tokens than plan-and-execute"
+        },
+        {
+          "id": "b",
+          "text": "0 of 6 for both models, because they mostly did not call a tool, so the loop never ran"
+        },
+        {
+          "id": "c",
+          "text": "3 of 6 for both models, at twice the tokens of plan-and-execute"
+        },
+        {
+          "id": "d",
+          "text": "0 of 6 for both models, because the calculator was disabled"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The 1,499 and 1,795 prompt tokens are the sum of six or seven single calls of about 250 tokens: they measure a loop that did not run. Compare Lesson 07, where the first call had to be forced."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "What did plan-and-execute achieve in the same test, and what does it show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "6 of 6 for both models, at a third of the ReAct tokens"
+        },
+        {
+          "id": "b",
+          "text": "2 of 6 for both models, with 22 to 23 calls: narrow step prompts made the tools get used"
+        },
+        {
+          "id": "c",
+          "text": "0 of 6 for both models, because the plans were never valid"
+        },
+        {
+          "id": "d",
+          "text": "2 of 6 for both models, at fewer calls than ReAct"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "It cost two and a half to three times the prompt tokens of the ReAct rows and was the only design that retrieved anything. It is a result about decomposition and small models, not about token efficiency."
+    },
+    {
+      "id": "q18",
+      "type": "multiple",
+      "text": "Which are conditions under which plan-and-execute loses its token saving? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "A long system prompt repeated in every step call"
+        },
+        {
+          "id": "b",
+          "text": "Steps that depend on all earlier results"
+        },
+        {
+          "id": "c",
+          "text": "A task of one or two lookups"
+        },
+        {
+          "id": "d",
+          "text": "A plan with unique ids for its tasks"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "c"
+      ],
+      "explanation": "Unique ids are a validity rule, not a cost. The other three erase the saving, which the lab and Program 1 show."
+    },
+    {
+      "id": "q19",
+      "type": "truefalse",
+      "text": "The expect field of a step is a model call that judges whether the result is good.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "It is code: a regular expression, a type check or a range check. It cannot judge a summary, but it catches empty results, error strings and numbers outside a plausible range."
+    }
+  ]
+}
