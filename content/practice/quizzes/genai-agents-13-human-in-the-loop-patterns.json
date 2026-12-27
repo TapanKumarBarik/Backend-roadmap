@@ -1,0 +1,520 @@
+{
+  "title": "GenAI Agents 13: Human-in-the-loop",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/10-ai-agents/13-human-in-the-loop-patterns/README.md",
+  "description": "Approval gates in the agent loop, risk tiers computed in code, pause and resume with an expiring, call-bound, single-use approval, the reviewer-time arithmetic of a policy, and what a real 0.5B model proposed when asked for tool calls.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Who should decide whether a proposed tool call needs a person's approval?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The tool, by returning a warning after it has already executed"
+        },
+        {
+          "id": "b",
+          "text": "A function in code that reads the tool name and its arguments"
+        },
+        {
+          "id": "c",
+          "text": "The user, by saying in the request how careful the agent should be"
+        },
+        {
+          "id": "d",
+          "text": "The model, through a needs_approval field in its own JSON reply"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Section 2 splits the checks: only the proposal is the model's. The risk tier is code, so it is the same on every run and can be tested. In the real run the model's own flag was true for all 12 requests and separated nothing."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the real run of Qwen2.5-0.5B-Instruct on 12 requests, how many replies had needs_approval set to true?",
+      "options": [
+        {
+          "id": "a",
+          "text": "12 of 12, including the three plain lookups"
+        },
+        {
+          "id": "b",
+          "text": "5 of 12, exactly the calls that needed a person"
+        },
+        {
+          "id": "c",
+          "text": "0 of 12, the model never asked for approval"
+        },
+        {
+          "id": "d",
+          "text": "9 of 12, one for each correct tool choice"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The flag was true for every request, so it carried no information about which calls were risky. A rule written in code caught the 5 correctly chosen calls that had to be gated."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "A reviewer denies a refund and gives a reason. What should the loop do with the denial?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Raise an exception and end the whole run immediately"
+        },
+        {
+          "id": "b",
+          "text": "Return it to the model as an observation that includes the reason"
+        },
+        {
+          "id": "c",
+          "text": "Log it and let the model continue as if the call had succeeded"
+        },
+        {
+          "id": "d",
+          "text": "Hide it from the model and retry the same call automatically"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A denial is information. In Program 1 the reason 'refunds above 100 need a manager' is what let the policy propose 100.0 on the next turn."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why does the risk() function in Program 1 end with 'return high' for any tool it does not recognise?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A tool nobody classified should be treated as the most dangerous, not the least"
+        },
+        {
+          "id": "b",
+          "text": "It lets the model choose its own risk level for tools it invented"
+        },
+        {
+          "id": "c",
+          "text": "High is the default level that the OpenAI function-calling format uses"
+        },
+        {
+          "id": "d",
+          "text": "Unknown tools are always refused by the tool registry before the gate runs"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A default of 'read' would let any new or misspelt tool run unasked. Failing closed means new tools need a conscious classification."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In the constructed day of 1,000 tool calls, a policy that asks a person about every call at 20 seconds each costs how much reviewer time?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2.78 hours"
+        },
+        {
+          "id": "b",
+          "text": "20.00 hours"
+        },
+        {
+          "id": "c",
+          "text": "5.56 hours"
+        },
+        {
+          "id": "d",
+          "text": "0.56 hours"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "1,000 x 20 s = 20,000 s, which is 5.56 hours. The 20 seconds is an assumption of the lesson, not a measurement."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Under the policy 'every email, and refunds over 50', how many of the 1,000 constructed calls reach the reviewer, and what does it cost?",
+      "options": [
+        {
+          "id": "a",
+          "text": "201 requests, 1.12 hours"
+        },
+        {
+          "id": "b",
+          "text": "53 requests, 0.29 hours"
+        },
+        {
+          "id": "c",
+          "text": "135 requests, 0.75 hours"
+        },
+        {
+          "id": "d",
+          "text": "103 requests, 0.57 hours"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Program 3 prints 103 asked (10.3%) and 0.57 hours. 135 is the policy with no amount threshold, and 201 asks about every write."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "With the 'refunds over 50' threshold, what share of the constructed refund money moves with no person looking?",
+      "options": [
+        {
+          "id": "a",
+          "text": "5.0 percent (the share of calls that are refunds)"
+        },
+        {
+          "id": "b",
+          "text": "20.7 percent (665 of 3,215)"
+        },
+        {
+          "id": "c",
+          "text": "50 percent (the threshold itself)"
+        },
+        {
+          "id": "d",
+          "text": "0 percent, because small refunds are harmless"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The 53 refunds total 3,215 and those at or under 50 add up to 665. The threshold trades reviewer minutes for a known exposure."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In Program 2, the same approval is submitted a second time after the first one ran. What happens?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is refused because the saved hash no longer matches the call"
+        },
+        {
+          "id": "b",
+          "text": "It is refused because the approval has passed its expiry time"
+        },
+        {
+          "id": "c",
+          "text": "It is skipped because its idempotency key was already used"
+        },
+        {
+          "id": "d",
+          "text": "It runs again and the ledger gets a second entry for the same refund"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The second line of the output is 'SKIPPED: already executed (idempotency key seen)'. The ledger holds one entry."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why is the call hash in Program 2 an HMAC with a server-side key instead of a plain SHA-256?",
+      "options": [
+        {
+          "id": "a",
+          "text": "An HMAC makes the approval stay valid for much longer than a plain hash would"
+        },
+        {
+          "id": "b",
+          "text": "An editor can recompute a plain hash but cannot forge an HMAC without the server key"
+        },
+        {
+          "id": "c",
+          "text": "A plain hash cannot be stored in a JSON file next to the pending call"
+        },
+        {
+          "id": "d",
+          "text": "An HMAC is faster to compute than SHA-256 on small inputs, which matters for approvals"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Line 4b of the output edits the amount and recomputes a plain hash: it is still refused. A plain hash would only detect accidental changes."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In the Change-one-thing exercise the second approve runs with a fresh empty set of used keys. What is the final ledger?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Empty, because the restart cancelled the approval"
+        },
+        {
+          "id": "b",
+          "text": "One 40.00 refund, because the hash still matches"
+        },
+        {
+          "id": "c",
+          "text": "One 80.00 refund, because the amounts are merged"
+        },
+        {
+          "id": "d",
+          "text": "The 40.00 refund appears twice"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "An in-memory key set forgets on restart, so the second approve passes the idempotency check and the tool runs again. The record must be durable and written in the same transaction as the effect."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "An approval was created at time 1000 with a lifetime of 3,600 seconds and is submitted at time 4,601. What does Program 2 do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Refuses it as expired"
+        },
+        {
+          "id": "b",
+          "text": "Asks the model to re-approve the call"
+        },
+        {
+          "id": "c",
+          "text": "Executes it but writes a warning"
+        },
+        {
+          "id": "d",
+          "text": "Executes it, because the key was never used"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "4,601 is 3,601 seconds after 1,000, past the 3,600-second lifetime. A decision about the state of the world an hour ago is not a decision about now."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "When the real 0.5B model was asked to email a customer, what did it propose in all three cases?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A lookup_order call for the right order"
+        },
+        {
+          "id": "b",
+          "text": "A refund call with an invented amount"
+        },
+        {
+          "id": "c",
+          "text": "An account deletion for the customer"
+        },
+        {
+          "id": "d",
+          "text": "A malformed reply that could not be parsed"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "All 12 replies parsed, but the three email requests produced refund calls (amounts 50, 10.0 and 10.0), two of them with an order id that is not in the request."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Replaying the real model's 12 proposals through a gate where refunds over 50 are high, how many ran without a person and how many of those were invented refunds?",
+      "options": [
+        {
+          "id": "a",
+          "text": "9 ran, and 1 of them was an invented refund"
+        },
+        {
+          "id": "b",
+          "text": "12 ran, and all of them were invented refunds"
+        },
+        {
+          "id": "c",
+          "text": "7 ran, 3 of them invented refunds totalling 70"
+        },
+        {
+          "id": "d",
+          "text": "3 ran, and none of them was an invented refund"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Three lookups, the refund of 30 and the three invented refunds (50, 10.0, 10.0) are 'read' or 'medium' under that rule: 7 of 12. An amount threshold passes small invented refunds."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which gate setting stopped all three invented refunds in the replay?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Raising the threshold to 100 so that only the largest refunds are gated"
+        },
+        {
+          "id": "b",
+          "text": "Treating every refund as high (a threshold of 0)"
+        },
+        {
+          "id": "c",
+          "text": "Keeping the threshold at 50 and adding a stricter reviewer"
+        },
+        {
+          "id": "d",
+          "text": "Lowering the threshold to 20 so that small refunds are gated too"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "At 100 and 50 all three ran, and at 20 the two refunds of 10.0 still ran. Only a threshold below 10 stopped all of them, which also gates the legitimate refund of 30."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In Lab Step 1 the reviewer's cap is lowered to 60. What does Program 1 produce?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A ledger with one refund of 60.00 and a final answer that says so accurately"
+        },
+        {
+          "id": "b",
+          "text": "A crash, because the second refund is denied twice and nothing handles it"
+        },
+        {
+          "id": "c",
+          "text": "An empty ledger, but an email and a final answer that say 100.00 was refunded"
+        },
+        {
+          "id": "d",
+          "text": "A ledger with one refund of 100.00 because the policy ignores the cap"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Both refunds are denied, so no money moved. The scripted policy does not read the second denial, so it still sends 'We refunded 100.00'. A gate protects the effect, not the truth of the agent's report."
+    },
+    {
+      "id": "q16",
+      "type": "multiple",
+      "text": "Which are the three root causes of excessive agency named by the OWASP LLM06 guidance read for this lesson? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Excessive prompt length"
+        },
+        {
+          "id": "b",
+          "text": "Excessive latency"
+        },
+        {
+          "id": "c",
+          "text": "Excessive functionality"
+        },
+        {
+          "id": "d",
+          "text": "Excessive autonomy"
+        },
+        {
+          "id": "e",
+          "text": "Excessive permissions"
+        }
+      ],
+      "answer": [
+        "c",
+        "d",
+        "e"
+      ],
+      "explanation": "The page lists excessive functionality, permissions and autonomy, and its mitigations include limiting functionality and permissions, requiring human approval for high-impact actions and enforcing authorisation outside the model."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "What does LangGraph's documentation warn about code that runs before an interrupt() call?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It runs again on resume, so its side effects must be idempotent or placed after the interrupt"
+        },
+        {
+          "id": "b",
+          "text": "It is skipped on resume, so its side effects are silently lost for good and must be redone"
+        },
+        {
+          "id": "c",
+          "text": "It runs in a separate thread that the checkpointer cannot see or restore later"
+        },
+        {
+          "id": "d",
+          "text": "It must always be wrapped in a bare try/except to keep the pause signal alive"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A resumed node restarts from the beginning. This is the same hazard as the duplicate execution of Program 2: a pause point is a place where code can run twice."
+    },
+    {
+      "id": "q18",
+      "type": "truefalse",
+      "text": "True or false: if 97 of 100 approval requests are approved unchanged, that proves the gate can be removed.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "A high approval rate can mean the gate is too wide or that reviewers stopped reading. Re-check a sample against a rule written in advance and replay the calls through a narrower tier before removing anything."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "For a task that only has to send an email, what does the least-privilege point of the lesson say to do about the refund tool?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Offer it but set its threshold to 100 so only large refunds are gated"
+        },
+        {
+          "id": "b",
+          "text": "Offer it and rely on the model's needs_approval flag to decide"
+        },
+        {
+          "id": "c",
+          "text": "Do not offer it to that task, so such refunds cannot exist"
+        },
+        {
+          "id": "d",
+          "text": "Offer it only after the email has been sent, as a follow-up step"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A gate catches a bad call that exists. Removing the tool from the task prevents the bad call. The replay showed the model producing refunds for email requests."
+    }
+  ]
+}
