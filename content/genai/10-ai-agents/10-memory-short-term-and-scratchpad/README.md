@@ -1,936 +1,661 @@
-# Module 10: Memory: Short-Term and Scratchpad
+# Memory: Short-Term and the Scratchpad
 
-> **Prerequisites:** [Module 03: Building a ReAct Agent From Scratch](../03-building-a-react-agent-from-scratch/README.md), [Module 05: Tool Calling With the OpenAI API](../05-tool-calling-with-the-openai-api/README.md), and [Track 01, Module 11: Context Windows Explained](../../01-tokens-and-language-modeling/11-context-windows-explained/README.md).  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** AI Backend Engineers, Agent Runtime Developers, LLM Platform Architects
+> **Difficulty**: Intermediate | **Estimated Time**: 75m | **Hands-On**: Mandatory
 
 > [!TIP]
-> **The Golden Rule of Short-Term Agent Memory:** Model working memory as an **immutable-prefix, atomically grouped, token-budgeted transaction log**—never as a raw `messages.append()` list sliced by message count. Slicing inside an active `tool_call` / `tool` pair causes immediate provider HTTP `400` rejections, while rewriting early history every turn destroys KV-cache prefix reuse and multiplies inference costs.
+> **The Golden Rule of Short-Term Memory:**
+> **The message list is the memory, so cut it in units, never in lines, and write down what must survive the cut.** An agent has no memory except what is in the prompt of the next call. When the list is too long, something has to go. Cutting the oldest messages loses the facts you needed and can break the pairing between a tool call and its result, which some APIs reject outright. Cut whole call-and-result units, compress old observations on purpose, and give the agent a small bounded place to write the facts it will need later, which the loop puts back in the prompt every turn.
 
 ---
 
-## Why This Matters
+After this lesson you can treat an agent's short-term memory as an engineering object: a list of messages with a budget, five strategies for fitting it (keep all, cut the last k messages, cut whole units, replace old observations by stubs, and keep notes in a scratchpad) with a test for what each one loses, a pairing check that finds a tool message with no call before it, the arithmetic of how many steps fit in a window, a bounded scratchpad with pinned notes and eviction, and a measurement on a real small model (Qwen2.5-0.5B-Instruct and 1.5B on this machine's CPU) of which strategies still answer a question whose evidence was in step 1. No keys and no paid calls: the agent that builds the histories is scripted, and it is labelled where it matters.
 
-In a single-turn chat app, keeping the last `10` messages in memory looks harmless. In a multi-step agent loop, it is an outage generator.
+## 1. The question this lesson answers
 
-Consider a production Kubernetes triage agent executing `14` sequential diagnostic steps—listing pods, inspecting CrashLoopBackOff logs (`6,500` tokens), querying Prometheus metrics, and running `EXPLAIN` against PostgreSQL. Within one incident, working memory balloons past `32,000` tokens. When an engineer patches the overflow with a naive sliding window (`messages = [system] + messages[-6:]`), two production failures strike simultaneously:
-
-1. **Orphaned Tool-Call Schema Crashes:** Slicing by message count or token FIFO lands between an `assistant` message emitting `tool_calls` and its subsequent `tool` responses. Model APIs (OpenAI Chat Completions, Responses API, and Anthropic Messages API) immediately reject the payload with **HTTP 400 Bad Request**.
-2. **KV-Cache Thrashing & Scratchpad Bloat:** Conversely, engineers who re-summarize `[1:]` into the system prompt or leave `<scratchpad>` internal monologues inside persisted history invalidate the KV-cache prefix on every single iteration—collapsing cached-token hit rates from `85%` to `0%` and forcing full uncached quadratic prefill billing.
-
-Mastering **short-term working memory**, **ephemeral scratchpad isolation**, **atomic turn-pair eviction**, and **KV-cache prefix stability** separates brittle toy loops from predictable production agent runtimes.
+An agent that makes 14 tool calls has 30 messages. Each call re-sends all of them (Lesson 07 showed that cost grows with the square of the steps), and at some point the list does not fit, or fits but is mostly old search results. What do you keep? The question is not only "how many tokens" but "which tokens do I still need": the first search found a ticket id, the answer needs that id, and step 14 has to produce it. This lesson looks at what happens to that one fact under each way of shortening the list, and at the smallest mechanism that keeps it: a note the agent writes down. Long-term memory, which survives the run and is searched, is Lesson 11.
 
 ---
 
-## 1. Working Memory vs. Ephemeral Reasoning Scratchpads
+## 2. Visual Mental Models: The List, the Cut and the Note
 
-Production agents operate on **two distinct short-term state planes** that are routinely conflated in naive implementations:
-
-1. **Working Memory (Persisted Thread Transcript):** The ordered sequence of `system`, `user`, `assistant`, and `tool` frames transmitted across ReAct iterations and multi-turn requests. It stores authoritative commitments: user goals, invoked `tool_calls`, and tool execution observations.
-2. **Ephemeral Reasoning Scratchpad (Step-Local Working Sheet):** Intermediate Chain-of-Thought hypotheses, `<scratchpad>...</scratchpad>` tags, draft JSON parameter plans, or self-critique notes generated *during* a single reasoning step (or supplied by reasoning models via separated `reasoning` fields).
-
-Once an agent finishes a step and executes a tool or emits a final answer, keeping verbatim `<scratchpad>` prose inside future turns wastes precious context budget and anchors the model on superseded hypotheses. **Commit the decision and the authoritative tool observation to working memory; strip or externalize the ephemeral scratchpad.**
-
-**Step 1: Three-Zone Context Layout (KV-Cache Anchor to Raw Tail)**
+### What the model sees
 
 ```mermaid
 flowchart TD
-    ZoneA["Zone A: Immutable Prefix<br/>(System + Static Tools)"] --> ZoneB["Zone B: Compacted Epoch<br/>(Digest + Stale Obs)"]
-    ZoneB --> ZoneC["Zone C: Active Tail<br/>(Turns + Ephemeral Scratchpad)"]
+    M["Message list: system, task, call, result, call, result"] --> W["Window: the part of the list that fits the budget"]
+    W --> L["Language model: only this text exists for it"]
+    M -- "cut" --> X["Dropped: gone for the model, still in your log"]
 ```
 
-**Step 2: Epoch Compaction & Atomic Eviction**
+The model has no other memory. A fact that is not in the window is, for the next call, a fact that was never learned. Your own log still has it, which is why the strategies below can go back to it.
+
+### Cutting the list: lines, units, stubs
 
 ```mermaid
 flowchart TD
-    ZoneC["Zone C Overflow >= tau_compact"] --> CompactGate["Epoch Compaction & Atomic Eviction"]
-    CompactGate -->|"Preserves Zone A Byte-for-Byte"| ZoneB["Append Digest & Ref IDs to Zone B"]
+    A["Last k messages"] --> A1["Can cut between a call and its result"]
+    B["Whole units: call plus result"] --> B1["Pairs stay valid, old facts are gone"]
+    C["Stubs: keep every call, shrink old results"] --> C1["History of what was done, not what was found"]
+    D["Scratchpad: notes always present"] --> D1["Small, bounded, written by the agent or the loop"]
 ```
 
-### Quantitative Mechanics: Token Budget & Prefix Cost Math
+The first one is the common mistake. The second is the minimum. The third trades detail for the shape of the whole run. The fourth is the only one of the four that keeps a *chosen* fact for the whole run.
 
-Before appending a single tool observation to working memory, compute the deterministic **available history budget** $B_{\text{avail}}$:
-
-$$B_{\text{avail}} = C_{\max} - B_{\text{sys}} - B_{\text{tools}} - B_{\text{out}} - B_{\text{safety}}$$
-
-Where:
-- $C_{\max}$ is the model's hard context limit (e.g., `128,000` or `32,768` tokens).
-- $B_{\text{sys}}$ is the static pinned system prompt token count.
-- $B_{\text{tools}}$ is the serialized JSON schema token cost of all declared tools (often `1,500–8,000` tokens in tool-rich agents).
-- $B_{\text{out}}$ is the reserved completion budget (`max_tokens` / `max_output_tokens`, e.g., `4,096`).
-- $B_{\text{safety}}$ reserves chat-template framing overhead (`~4` tokens per message wrapper plus tokenizer estimation margin, typically `512–1,024` tokens).
-
-Trigger compaction proactively when active working memory $B_{\text{hist}}$ crosses a soft watermark $\tau_{\text{compact}} \in [0.75, 0.85]$ of $B_{\text{avail}}$:
-
-$$B_{\text{hist}} \ge \tau_{\text{compact}} \cdot B_{\text{avail}}$$
-
-Now examine **cumulative prefill growth** across an $N$-step agent run starting from a static prefix $P_0 = B_{\text{sys}} + B_{\text{tools}}$ where each step appends $\Delta_t$ tokens of `tool_calls` + `tool` observations:
-
-$$T_{\text{uncached}} = \sum_{t=1}^{N} \left( P_0 + \sum_{i=1}^{t-1} \Delta_i \right) = N \cdot P_0 + \sum_{t=1}^{N} (N - t) \Delta_t$$
-
-Without prompt caching (or when mutating early messages busts the cache prefix every step), input token volume scales **quadratically** $\mathcal{O}(N^2)$ with step count! On a `15`-step loop with $P_0 = 3,000$ and $\Delta = 1,200$ tokens per step, total billed input tokens reach `171,000` tokens for a single user request.
-
----
-
-## 2. Four Production Failure Modes & Their Exact Fixes
-
-### 2.1 The Orphaned `tool_call` / `tool` Pair Bug (HTTP 400)
-
-Provider APIs enforce strict structural pairing invariants across the `messages` array:
-
-- Every `assistant` message containing `tool_calls: [id_1, ..., id_k]` (or Anthropic `tool_use` blocks) **must** be followed contiguously by `tool` (or `tool_result`) responses covering **every** `id_j` before any subsequent `user` or `assistant` message.
-- Every `tool` message **must** reference a `tool_call_id` declared in the immediately preceding `assistant` `tool_calls` turn.
-
-A naive slicer (`messages[-8:]` or dropping the oldest message until `tokens < budget`) inevitably cuts *inside* a multi-tool batch—deleting the `assistant` parent while leaving `role="tool"` at index `1` right after `system`, or truncating the final `tool` response of an earlier turn. **Fix:** Partition history into **Atomic Turn Units** before trimming. Never slice individual messages; evict whole atomic groups `[assistant(tool_calls), tool(id_1), ..., tool(id_k)]` as an indivisible unit.
-
-### 2.2 Progressive Observation Compaction vs. Hard Truncation
-
-Hard eviction deletes stale turns completely—which causes amnesia if step 2 fetched the customer's `account_id` or database schema needed at step 11. **Progressive Observation Compaction** preserves semantic continuity in two tiers:
-
-1. **Tool Payload Compaction (Low Cost, Zero LLM Call):** Keep the `assistant(tool_calls)` and `tool(tool_call_id)` skeleton intact, but replace verbose stale tool outputs older than $K_{\text{raw}}$ recent steps with a deterministic pointer + preview (`"Compacted 9,420 chars from get_pod_logs; key errors: OOMKilled x3 [artifact_id=obs_02]"`).
-2. **Epoch Digest Compaction (Periodic Summarization):** When compacted observations still exceed $\tau_{\text{compact}} \cdot B_{\text{avail}}$, summarize the oldest $M$ atomic units into a single structured summary block while keeping the last $K_{\text{raw}}$ atomic units verbatim.
-
-### 2.3 KV-Cache Prefix Stability
-
-Automatic prompt caching (OpenAI Prompt Caching, Anthropic `cache_control` breakpoints, and vLLM Automatic Prefix Caching) matches an **exact token prefix from index `0`** (`tools -> system -> messages[0..k]`). Any byte-level mutation inside the prefix invalidates the cache for **every single token after the edit point**:
-
-- Injecting a live wall-clock timestamp (`"Current time: 2026-11-11T13:20:04Z"`) into the `system` prompt busts `100%` of the prefix cache on every call. Put volatile timestamps in the latest `user` message or a tool output instead.
-- Reordering keys inside `tools` JSON schemas or dynamically toggling tool arrays mid-loop invalidates the `tools` prefix. Keep `tools` statically ordered!
-- Re-summarizing `[1..t-3]` at **every** turn mutates message `[1]` continuously, guaranteeing a `0%` history cache hit rate. Instead, perform **epoch-aligned compaction**: append-only for `4–6` turns (scoring `80–90%` prefix hits), then run one checkpoint compaction only when $B_{\text{hist}}$ reaches $\tau_{\text{compact}} \cdot B_{\text{avail}}$.
-
----
-
-## 3. Systematic Comparison Matrix: Short-Term Memory Strategies
-
-| Strategy | Tool-Pair Integrity | KV-Cache Prefix Hit Rate | Input Token Growth | Exact ID / Error Recall | Best Production Fit |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **Unbounded Append-Only** | Safe | Highest (`85–95%`) | Quadratic $\mathcal{O}(N^2)$ until context crash | Exact | Short `<= 5`-step bounded workflows |
-| **Naive Sliding Window (`[-N:]`)** | **Broken** (orphans `tool` pairs -> HTTP `400`) | Low (prefix shifts every turn) | Bounded | Drops early constraints | **Never use in tool-calling agents** |
-| **Atomic-Unit Eviction** | Guaranteed Safe | Moderate (shifts only on eviction) | Bounded | Drops oldest turns cleanly | Stateless/simple agents without long dependencies |
-| **Per-Turn Rolling Summary** | Safe if tail preserved | **Broken** (`0%` past system prompt) | Bounded | Lossy on early numbers | Avoid unless prefix caching is unavailable |
-| **Epoch-Aligned Compaction + Raw Tail** | Guaranteed Safe | High (`75–88%` between epochs) | Sub-quadratic + capped | Preserves recent raw details + artifact refs | **Production default for multi-step agents** |
-
----
-
-## 4. Production War Story Post-Mortem: The HTTP 400 Retry Storm & 4.2x Cache Meltdown
-
-| Field | Incident Details |
-| :--- | :--- |
-| **Severity** | **SEV-1** (P0 Alert Triage Agent Down + **\$38,400** Overrun Over 36 Hours) |
-| **Detection / Resolution Time** | Triggered at 02:14 UTC during regional DB failover / Mitigated in 2 hours 10 minutes |
-| **Impact** | `100%` of deep multi-step triage workflows (`> 7` tool steps) crashed with HTTP `400`; blind retries amplified API RPS `5x`; hotfix cache-busting spiked daily inference bill `4.2x` |
-
-### What Happened
-
-An on-call SRE automation agent ingested Kubernetes pod logs and PostgreSQL wait-event tables during a database failover. To prevent context overflows, the runtime used `windowed = [system_msg] + messages[-8:]` before every completion call.
-
-At step 8, a single `assistant` turn emitted `3` parallel tool calls (`tc_4`, `tc_5`, `tc_6`), producing `4` list entries (`1` assistant + `3` tool messages). Slicing `[-8:]` cut right between `assistant(tool_calls)` and `tc_5`, leaving `role="tool", tool_call_id="tc_5"` immediately after `system_msg`. The LLM API returned **HTTP 400**. Worse, the HTTP wrapper retried *all* `4xx/5xx` errors `5` times with exponential backoff, flooding rate limits across `400` concurrent incident threads.
-
-An emergency hotfix replaced slicing with `"summarize history into system_prompt on every step"`, injecting `rolling_summary` directly into message `0`. HTTP `400`s disappeared—but the mutating prefix invalidated every prompt cache hit, dropping `cached_tokens` from `86%` to `0%` and quadrupling daily token spend.
+### The scratchpad in the loop
 
 ```mermaid
-sequenceDiagram
-    autonumber
-    participant AgentLoop as Agent Runtime
-    participant Trimmer as Naive Window / Hotfix
-    participant API as Model Provider API
-
-    AgentLoop->>Trimmer: Trim messages[-8:] (1 asst + 3 tool msgs)
-    Trimmer-->>AgentLoop: Drops assistant parent, orphans tc_5 at idx 1
-    AgentLoop->>API: POST with orphaned role=tool
-    API-->>AgentLoop: HTTP 400 Invalid tool_call_id (retried 5x!)
-    Note over Trimmer,API: Hotfix mutates system prompt summary every turn
-    Trimmer->>API: POST with rewritten index 0 prefix
-    API-->>Trimmer: HTTP 200 OK but cached_tokens=0 (4.2x cost)
+flowchart TD
+    S["Loop starts a turn"] --> P["Build prompt: system, notes, window"]
+    P --> Q["Model call"]
+    Q --> T["Tool call or final answer"]
+    T -- "note(key, value)" --> N["Scratchpad: bounded, pinned notes survive"]
+    N --> S
 ```
 
-### Root Cause Analysis
-
-- **Non-Atomic Eviction:** `messages[-8:]` ignored parent-child coupling between `assistant.tool_calls` and `tool` frames.
-- **Unclassified Client Retries:** Treating deterministic `400 Bad Request` schema bugs as transient retryable errors multiplied load `5x`.
-- **Mutable Prefix:** Placing dynamic summaries and timestamps inside `messages[0]` (`system`) wiped out KV-cache hits across every subsequent turn.
-
-### The Fix & Architectural Hardening
-
-- **Atomic Turn-Group Eviction + Pre-Flight Invariant Validator:** Partitioned history into indivisible turn groups and ran an $O(N)$ `tool_call_id` pairing assertion before every API dispatch (aborting locally instead of calling the provider if corrupted).
-- **Non-Retryable `400` Classification:** Restricted retries strictly to `408`, `429`, and `5xx` statuses.
-- **Immutable Prefix + Epoch Compaction:** Locked `tools` + `system` read-only, stripped `<scratchpad>` tags on turn commit, and switched to **epoch-aligned compaction** triggered only at `80%` of $B_{\text{avail}}$, restoring `83%` KV-cache hit rates.
+The scratchpad is not a second model. It is a small dictionary with a size cap that the loop copies into every prompt. The model writes to it by calling a tool, or the loop writes to it after certain tool results.
 
 ---
 
-## 5. Multi-Language Production Implementation: Atomic Working Memory Manager
+## 3. Worked Example: How Many Steps Fit
 
-Below is a production-hardened **Short-Term Working Memory Manager** implemented across **Go**, **TypeScript**, **Python**, and **C#**. Every implementation enforces:
-1. Exact budget math $B_{\text{avail}} = C_{\max} - B_{\text{sys}} - B_{\text{tools}} - B_{\text{out}} - B_{\text{safety}}$,
-2. Stripping `<scratchpad>...</scratchpad>` blocks prior to persistence,
-3. Grouping `assistant.tool_calls` + matching `tool` results into atomic eviction units, and
-4. Progressive observation compaction of stale tool payloads before any atomic group eviction.
+> [!NOTE]
+> **A constructed scenario, not a real incident.** The window, the sizes per step and the ticket system are assumptions chosen to make the arithmetic visible; they are not measurements of any model. The arithmetic itself is what Program 2 prints.
 
-````carousel
+Take a window of 8,192 tokens. Reserve 1,000 for the model's output, 400 for the system prompt and 600 for tool definitions, which leaves **6,192 tokens for history**. A step is a tool call of about 60 tokens plus an observation of about 500 tokens.
 
-```go
-package memory
+**Keep everything.** Each step adds 560 tokens, so 6,192 / 560 = 11.06 and **11 steps** fit. The twelfth step cannot be sent.
 
-import (
-	"fmt"
-	"regexp"
-	"strings"
-)
+**Keep the last three observations, replace older ones by a 20-token stub.** After m steps the history is m calls (60 m), three full observations (1,500) and m - 3 stubs (20 (m - 3)): 80 m + 1,440. That is at most 6,192 when m is **59**.
 
-type ToolCall struct {
-	ID   string
-	Name string
-	Args string
-}
+**Keep only the last observation.** 80 m + 480 is at most 6,192 when m is **71**.
 
-type Message struct {
-	Role       string     // "system" | "user" | "assistant" | "tool"
-	Content    string
-	ToolCalls  []ToolCall
-	ToolCallID string
-}
+Going from 11 steps to 59 is a factor of five, bought by forgetting the content of old observations. Whether that is acceptable depends entirely on whether a later step needs one of them. If step 1 found the ticket id that step 59 must report, the stub has erased it, and the only way out is to have copied the id somewhere that is not elided: a note. The second half of the lesson is that sentence made concrete and measured.
 
-type TokenBudget struct {
-	CMax    int
-	BSys    int
-	BTools  int
-	BOut    int
-	BSafety int
-}
+---
 
-func (b TokenBudget) Available() int {
-	avail := b.CMax - b.BSys - b.BTools - b.BOut - b.BSafety
-	if avail < 0 {
-		return 0
-	}
-	return avail
-}
+## 4. Runnable Python Example: Five Strategies, One Missing Fact
 
-var scratchpadRe = regexp.MustCompile(`(?s)<scratchpad>.*?</scratchpad>\s*`)
+Both programs use only the standard library, so the Run button works. The agent that built the history is **scripted**: 14 `search` calls with fixed filler results, and the fact "Ticket TK-4471 is assigned to Maren" is in the result of step 1. The question at the end is "which ticket did the first search find?". Token counts here are characters divided by four, a crude estimate; Section 5 re-counts with a real tokenizer.
 
-func StripScratchpad(text string) string {
-	return strings.TrimSpace(scratchpadRe.ReplaceAllString(text, ""))
-}
+### Program 1: the message list and five ways to shorten it
 
-func EstimateTokens(m Message) int {
-	chars := len(m.Content) + len(m.ToolCallID)
-	for _, tc := range m.ToolCalls {
-		chars += len(tc.ID) + len(tc.Name) + len(tc.Args)
-	}
-	return (chars+3)/4 + 4 // +4 message framing overhead
-}
-
-// GroupAtomicTurns ensures assistant tool_calls and their tool replies never split on eviction.
-func GroupAtomicTurns(history []Message) ([][]Message, error) {
-	var groups [][]Message
-	for i := 0; i < len(history); {
-		msg := history[i]
-		if msg.Role == "assistant" && len(msg.ToolCalls) > 0 {
-			pending := make(map[string]bool, len(msg.ToolCalls))
-			for _, tc := range msg.ToolCalls {
-				pending[tc.ID] = true
-			}
-			unit := []Message{msg}
-			j := i + 1
-			for j < len(history) && history[j].Role == "tool" {
-				unit = append(unit, history[j])
-				delete(pending, history[j].ToolCallID)
-				j++
-			}
-			if len(pending) > 0 {
-				return nil, fmt.Errorf("incomplete tool_calls group at index %d", i)
-			}
-			groups = append(groups, unit)
-			i = j
-			continue
-		}
-		if msg.Role == "tool" {
-			return nil, fmt.Errorf("orphaned tool message at index %d (tool_call_id=%s)", i, msg.ToolCallID)
-		}
-		groups = append(groups, []Message{msg})
-		i++
-	}
-	return groups, nil
-}
-
-// CompactAndFit keeps pinnedSystem immutable, compacts stale tool payloads, and evicts atomic tail-first.
-func CompactAndFit(pinnedSystem Message, rawHistory []Message, budget TokenBudget, keepRawTailGroups int) ([]Message, error) {
-	avail := budget.Available()
-	if avail <= 0 {
-		return nil, fmt.Errorf("negative or zero available history budget: %d", avail)
-	}
-	cleaned := make([]Message, len(rawHistory))
-	for i, m := range rawHistory {
-		m.Content = StripScratchpad(m.Content)
-		cleaned[i] = m
-	}
-	groups, err := GroupAtomicTurns(cleaned)
-	if err != nil {
-		return nil, err
-	}
-
-	// Step 1: Compact verbose tool outputs outside the recent raw tail
-	staleCutoff := len(groups) - keepRawTailGroups
-	for gIdx := 0; gIdx < staleCutoff; gIdx++ {
-		for mIdx := range groups[gIdx] {
-			m := &groups[gIdx][mIdx]
-			if m.Role == "tool" && len(m.Content) > 160 {
-				m.Content = m.Content[:120] + fmt.Sprintf("... [compacted %d chars]", len(m.Content))
-			}
-		}
-	}
-
-	// Step 2: Evict oldest whole atomic groups until fitting inside B_avail
-	groupCost := func(g []Message) int {
-		sum := 0
-		for _, m := range g {
-			sum += EstimateTokens(m)
-		}
-		return sum
-	}
-	total := 0
-	for _, g := range groups {
-		total += groupCost(g)
-	}
-	start := 0
-	for total > avail && start < len(groups)-1 {
-		total -= groupCost(groups[start])
-		start++
-	}
-
-	out := []Message{pinnedSystem}
-	for _, g := range groups[start:] {
-		out = append(out, g...)
-	}
-	return out, nil
-}
-```
-
-<!-- slide -->
-
-```typescript
-export interface ToolCall {
-  readonly id: string;
-  readonly name: string;
-  readonly argsJson: string;
-}
-
-export interface AgentMessage {
-  readonly role: "system" | "user" | "assistant" | "tool";
-  readonly content: string;
-  readonly toolCalls?: readonly ToolCall[];
-  readonly toolCallId?: string;
-}
-
-export interface BudgetSpec {
-  readonly cMax: number;
-  readonly bSys: number;
-  readonly bTools: number;
-  readonly bOut: number;
-  readonly bSafety: number;
-}
-
-const SCRATCHPAD_RE = /<scratchpad>[\s\S]*?<\/scratchpad>\s*/g;
-
-export function stripScratchpad(text: string): string {
-  return text.replace(SCRATCHPAD_RE, "").trim();
-}
-
-export function estimateMessageTokens(msg: AgentMessage): number {
-  let chars = msg.content.length + (msg.toolCallId?.length ?? 0);
-  for (const tc of msg.toolCalls ?? []) {
-    chars += tc.id.length + tc.name.length + tc.argsJson.length;
-  }
-  return Math.ceil(chars / 4) + 4;
-}
-
-export function groupAtomicTurns(messages: readonly AgentMessage[]): AgentMessage[][] {
-  const groups: AgentMessage[][] = [];
-  let i = 0;
-  while (i < messages.length) {
-    const msg = messages[i];
-    if (msg.role === "assistant" && msg.toolCalls && msg.toolCalls.length > 0) {
-      const pending = new Set(msg.toolCalls.map((tc) => tc.id));
-      const unit: AgentMessage[] = [msg];
-      let j = i + 1;
-      while (j < messages.length && messages[j].role === "tool") {
-        const reply = messages[j];
-        unit.push(reply);
-        if (reply.toolCallId) pending.delete(reply.toolCallId);
-        j += 1;
-      }
-      if (pending.size > 0) {
-        throw new Error(`Incomplete tool_calls at index ${i}: missing ${[...pending].join(",")}`);
-      }
-      groups.push(unit);
-      i = j;
-      continue;
-    }
-    if (msg.role === "tool") {
-      throw new Error(`Orphaned tool message at index ${i} (toolCallId=${msg.toolCallId ?? "none"})`);
-    }
-    groups.push([msg]);
-    i += 1;
-  }
-  return groups;
-}
-
-export function fitWorkingMemory(
-  pinnedSystem: AgentMessage,
-  rawHistory: readonly AgentMessage[],
-  budget: BudgetSpec,
-  keepRawTailGroups = 2,
-): AgentMessage[] {
-  const bAvail = budget.cMax - budget.bSys - budget.bTools - budget.bOut - budget.bSafety;
-  if (bAvail <= 0) {
-    throw new RangeError(`Insufficient B_avail=${bAvail} after fixed reservations`);
-  }
-
-  const sanitized = rawHistory.map((m) => ({ ...m, content: stripScratchpad(m.content) }));
-  const groups = groupAtomicTurns(sanitized);
-
-  const staleCutoff = Math.max(0, groups.length - keepRawTailGroups);
-  for (let gi = 0; gi < staleCutoff; gi += 1) {
-    groups[gi] = groups[gi].map((m) =>
-      m.role === "tool" && m.content.length > 160
-        ? { ...m, content: `${m.content.slice(0, 120)}... [compacted ${m.content.length} chars]` }
-        : m,
-    );
-  }
-
-  const groupTokens = (g: readonly AgentMessage[]) =>
-    g.reduce((acc, m) => acc + estimateMessageTokens(m), 0);
-
-  let used = groups.reduce((acc, g) => acc + groupTokens(g), 0);
-  let start = 0;
-  while (used > bAvail && start < groups.length - 1) {
-    used -= groupTokens(groups[start]);
-    start += 1;
-  }
-
-  return [pinnedSystem, ...groups.slice(start).flat()];
-}
-```
-
-<!-- slide -->
+`check_pairs` is the test that matters most. It enforces the rule that every tool message follows the assistant message that made the call and that every call has its tool message. The rule is not a style preference: the Anthropic documentation for handling tool calls states that tool result blocks must immediately follow their tool use blocks in the message history, and gives the error "tool_use ids were found without tool_result blocks immediately after" for a list that breaks it. The OpenAI-style list used in this track has the same shape (a `tool` message answers a `tool_calls` entry).
 
 ```python
-"""
-working_memory_manager.py
-Token-budgeted working memory with scratchpad stripping, progressive compaction, and atomic tool-pair eviction.
-"""
-from dataclasses import dataclass, replace
-import re
-from typing import Sequence
+# Program 1: short-term memory is the message list. Five ways to fit it into a budget, and what each one loses.
+# The history is built by a scripted agent (14 tool calls). A fact is found in step 1 and needed at the end.
+# Tokens are a crude characters/4 estimate here; Section 5 uses a real tokenizer on the same kind of history.
+import json
+def tokens(m): return max(1, len(json.dumps(m)) // 4)
+def total(ms): return sum(tokens(m) for m in ms)
 
+FILLER = "Request handled by region eu-north in 41 ms with status 200 and a payload of 1.2 KB. " * 6
+SYSTEM = {"role": "system", "content": "You are a support agent. Use the tools. Keep notes for facts you will need later."}
+TASK = {"role": "user", "content": "Investigate the open tickets and tell me at the end which ticket the first search found."}
+NEEDLE = "Ticket TK-4471 is assigned to Maren and is waiting for a reply."
 
-@dataclass(frozen=True)
-class ToolCall:
-    id: str
-    name: str
-    args_json: str
+def build_history(n=14):
+    ms = [SYSTEM, TASK]
+    for i in range(1, n + 1):
+        obs = (NEEDLE + " " if i == 1 else "") + FILLER + f"(step {i})"
+        ms.append({"role": "assistant", "content": "", "tool_calls": [{"id": f"call_{i}", "type": "function", "function": {"name": "search", "arguments": json.dumps({"query": f"open tickets page {i}"})}}]})
+        ms.append({"role": "tool", "tool_call_id": f"call_{i}", "content": obs})
+    return ms
 
+def check_pairs(ms):
+    """Every tool message must answer a tool_call of the assistant message right before it, and every tool_call must be answered."""
+    problems = []
+    for i, m in enumerate(ms):
+        if m["role"] == "tool":
+            j = i - 1
+            while j >= 0 and ms[j]["role"] == "tool": j -= 1
+            ids = {c["id"] for c in ms[j].get("tool_calls", [])} if j >= 0 and ms[j]["role"] == "assistant" else set()
+            if m["tool_call_id"] not in ids: problems.append(f"tool message {m['tool_call_id']} has no tool_call before it")
+        if m["role"] == "assistant" and m.get("tool_calls"):
+            answered = {x["tool_call_id"] for x in ms[i + 1:i + 1 + len(m["tool_calls"])] if x["role"] == "tool"}
+            for c in m["tool_calls"]:
+                if c["id"] not in answered: problems.append(f"tool_call {c['id']} has no tool message after it")
+    return problems
 
-@dataclass(frozen=True)
-class ChatMessage:
-    role: str  # "system" | "user" | "assistant" | "tool"
-    content: str
-    tool_calls: tuple[ToolCall, ...] = ()
-    tool_call_id: str | None = None
+def units(ms):                                    # an assistant tool_call and its tool messages travel together
+    out, cur = [], []
+    for m in ms[2:]:
+        if m["role"] == "assistant" and cur: out.append(cur); cur = []
+        cur.append(m)
+    return out + ([cur] if cur else [])
 
+def keep_all(ms, budget): return ms
+def naive_window(ms, budget):                     # keep the system prompt, the task and the last k messages, cutting wherever it falls
+    k = 5
+    while k > 1 and total(ms[:2] + ms[-k:]) > budget: k -= 1
+    return ms[:2] + ms[-k:]
+def atomic_window(ms, budget):                    # drop the oldest whole units until it fits
+    us = units(ms)
+    while len(us) > 1 and total(ms[:2] + [m for u in us for m in u]) > budget: us = us[1:]
+    return ms[:2] + [m for u in us for m in u]
+def compact(ms, budget):                          # keep every call, replace old observations by a stub; keep the last 2 units whole
+    us = units(ms); out = ms[:2]
+    for n, u in enumerate(us):
+        for m in u:
+            if m["role"] == "tool" and n < len(us) - 2: out.append({**m, "content": f"[elided: {tokens(m)} tokens of search results]"})
+            else: out.append(m)
+    return out
+def scratchpad(ms, budget, notes):                # notes are always present; the rest is an atomic window
+    pad = {"role": "system", "content": "Notes you wrote:\n" + "\n".join(f"- {k}: {v}" for k, v in notes.items())}
+    return atomic_window(ms, budget - tokens(pad))[:2] + [pad] + atomic_window(ms, budget - tokens(pad))[2:]
 
-@dataclass(frozen=True)
-class TokenBudget:
-    c_max: int
-    b_sys: int
-    b_tools: int
-    b_out: int
-    b_safety: int = 256
-
-    @property
-    def b_avail(self) -> int:
-        return max(0, self.c_max - self.b_sys - self.b_tools - self.b_out - self.b_safety)
-
-
-_SCRATCHPAD_RE = re.compile(r"<scratchpad>.*?</scratchpad>\s*", re.DOTALL)
-
-
-def strip_scratchpad(text: str) -> str:
-    return _SCRATCHPAD_RE.sub("", text).strip()
-
-
-def estimate_tokens(msg: ChatMessage) -> int:
-    chars = len(msg.content) + len(msg.tool_call_id or "")
-    for tc in msg.tool_calls:
-        chars += len(tc.id) + len(tc.name) + len(tc.args_json)
-    return (chars + 3) // 4 + 4
-
-
-def group_atomic_turns(messages: Sequence[ChatMessage]) -> list[list[ChatMessage]]:
-    groups: list[list[ChatMessage]] = []
-    i = 0
-    while i < len(messages):
-        msg = messages[i]
-        if msg.role == "assistant" and msg.tool_calls:
-            pending = {tc.id for tc in msg.tool_calls}
-            unit = [msg]
-            j = i + 1
-            while j < len(messages) and messages[j].role == "tool":
-                reply = messages[j]
-                unit.append(reply)
-                if reply.tool_call_id:
-                    pending.discard(reply.tool_call_id)
-                j += 1
-            if pending:
-                raise ValueError(f"Incomplete tool_calls at index {i}: missing {sorted(pending)}")
-            groups.append(unit)
-            i = j
-        elif msg.role == "tool":
-            raise ValueError(f"Orphaned tool message at index {i} (tool_call_id={msg.tool_call_id})")
-        else:
-            groups.append([msg])
-            i += 1
-    return groups
-
-
-def compact_working_memory(
-    pinned_system: ChatMessage,
-    raw_history: Sequence[ChatMessage],
-    budget: TokenBudget,
-    keep_raw_tail_groups: int = 2,
-) -> list[ChatMessage]:
-    b_avail = budget.b_avail
-    if b_avail <= 0:
-        raise ValueError("Available working memory budget B_avail must be positive")
-
-    cleaned = [replace(m, content=strip_scratchpad(m.content)) for m in raw_history]
-    groups = group_atomic_turns(cleaned)
-
-    stale_cutoff = max(0, len(groups) - keep_raw_tail_groups)
-    for gi in range(stale_cutoff):
-        groups[gi] = [
-            replace(m, content=f"{m.content[:120]}... [compacted {len(m.content)} chars]")
-            if m.role == "tool" and len(m.content) > 160
-            else m
-            for m in groups[gi]
-        ]
-
-    group_costs = [sum(estimate_tokens(m) for m in g) for g in groups]
-    used = sum(group_costs)
-    start = 0
-    while used > b_avail and start < len(groups) - 1:
-        used -= group_costs[start]
-        start += 1
-
-    return [pinned_system, *(msg for grp in groups[start:] for msg in grp)]
+if __name__ == "__main__":
+    history = build_history(); BUDGET = 700
+    print(f"full history: {len(history)} messages, about {total(history)} tokens; budget {BUDGET}; the fact is in the result of step 1\n")
+    print(f"{'strategy':<18}{'messages':>9}{'tokens':>8}{'fits':>6}{'fact in prompt':>16}  pair problems")
+    for name, fn in [("keep all", keep_all), ("naive last-k", naive_window), ("atomic window", atomic_window), ("compact old", compact),
+                     ("scratchpad", lambda ms, b: scratchpad(ms, b, {"ticket found first": "TK-4471, assigned to Maren"}))]:
+        kept = fn(history, BUDGET); text = json.dumps(kept)
+        problems = check_pairs(kept)
+        print(f"{name:<18}{len(kept):>9}{total(kept):>8}{'yes' if total(kept) <= BUDGET else 'NO':>6}{'yes' if 'TK-4471' in text else 'no':>16}  {problems[0] if problems else 'none'}")
 ```
 
-<!-- slide -->
+**Output:**
 
-```csharp
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text.RegularExpressions;
+```text
+full history: 30 messages, about 2687 tokens; budget 700; the fact is in the result of step 1
 
-namespace GenAI.Agents.Memory;
-
-public sealed record ToolCall(string Id, string Name, string ArgsJson);
-
-public sealed record AgentMessage(
-    string Role,
-    string Content,
-    IReadOnlyList<ToolCall>? ToolCalls = null,
-    string? ToolCallId = null);
-
-public sealed record TokenBudget(int CMax, int BSys, int BTools, int BOut, int BSafety = 256)
-{
-    public int Available => Math.Max(0, CMax - BSys - BTools - BOut - BSafety);
-}
-
-public static class WorkingMemoryManager
-{
-    private static readonly Regex ScratchpadRegex = new(
-        @"<scratchpad>.*?</scratchpad>\s*",
-        RegexOptions.Singleline | RegexOptions.Compiled);
-
-    public static string StripScratchpad(string content) =>
-        ScratchpadRegex.Replace(content, string.Empty).Trim();
-
-    public static int EstimateTokens(AgentMessage m)
-    {
-        int chars = m.Content.Length + (m.ToolCallId?.Length ?? 0);
-        if (m.ToolCalls is not null)
-        {
-            foreach (var tc in m.ToolCalls)
-                chars += tc.Id.Length + tc.Name.Length + tc.ArgsJson.Length;
-        }
-        return (chars + 3) / 4 + 4;
-    }
-
-    public static List<List<AgentMessage>> GroupAtomicTurns(IReadOnlyList<AgentMessage> history)
-    {
-        var groups = new List<List<AgentMessage>>();
-        int i = 0;
-        while (i < history.Count)
-        {
-            var msg = history[i];
-            if (msg.Role == "assistant" && msg.ToolCalls is { Count: > 0 })
-            {
-                var pending = msg.ToolCalls.Select(tc => tc.Id).ToHashSet(StringComparer.Ordinal);
-                var unit = new List<AgentMessage> { msg };
-                int j = i + 1;
-                while (j < history.Count && history[j].Role == "tool")
-                {
-                    var reply = history[j];
-                    unit.Add(reply);
-                    if (reply.ToolCallId is not null) pending.Remove(reply.ToolCallId);
-                    j++;
-                }
-                if (pending.Count > 0)
-                    throw new InvalidOperationException($"Incomplete tool_calls group at index {i}.");
-                groups.Add(unit);
-                i = j;
-                continue;
-            }
-            if (msg.Role == "tool")
-                throw new InvalidOperationException($"Orphaned tool message at index {i}.");
-            groups.Add(new List<AgentMessage> { msg });
-            i++;
-        }
-        return groups;
-    }
-
-    public static List<AgentMessage> CompactAndFit(
-        AgentMessage pinnedSystem,
-        IReadOnlyList<AgentMessage> rawHistory,
-        TokenBudget budget,
-        int keepRawTailGroups = 2)
-    {
-        int avail = budget.Available;
-        if (avail <= 0)
-            throw new ArgumentOutOfRangeException(nameof(budget), "Available budget must be positive.");
-
-        var cleaned = rawHistory
-            .Select(m => m with { Content = StripScratchpad(m.Content) })
-            .ToList();
-        var groups = GroupAtomicTurns(cleaned);
-
-        int staleCutoff = Math.Max(0, groups.Count - keepRawTailGroups);
-        for (int gi = 0; gi < staleCutoff; gi++)
-        {
-            for (int mi = 0; mi < groups[gi].Count; mi++)
-            {
-                var m = groups[gi][mi];
-                if (m.Role == "tool" && m.Content.Length > 160)
-                {
-                    groups[gi][mi] = m with
-                    {
-                        Content = $"{m.Content[..120]}... [compacted {m.Content.Length} chars]"
-                    };
-                }
-            }
-        }
-
-        var costs = groups.Select(g => g.Sum(EstimateTokens)).ToList();
-        int used = costs.Sum();
-        int start = 0;
-        while (used > avail && start < groups.Count - 1)
-        {
-            used -= costs[start];
-            start++;
-        }
-
-        var result = new List<AgentMessage> { pinnedSystem };
-        for (int gi = start; gi < groups.Count; gi++)
-            result.AddRange(groups[gi]);
-        return result;
-    }
-}
+strategy           messages  tokens  fits  fact in prompt  pair problems
+keep all                 30    2687    NO             yes  none
+naive last-k              7     577   yes              no  tool message call_12 has no tool_call before it
+atomic window             8     621   yes              no  none
+compact old              30    1231    NO              no  none
+scratchpad                9     645   yes             yes  none
 ```
 
-````
+Read it line by line, with a budget of 700 tokens and a fact in step 1.
+
+- **keep all** is correct and does not fit (2,687 estimated tokens).
+- **naive last-k** keeps the system prompt, the task and the last five messages. It fits, **loses the fact**, and also starts with a `tool` message whose call was cut: the pairing check reports `call_12` has no tool call before it. The history alternates a call and its result, so cutting an odd number of messages from the end lands in the middle of a pair. Whether it passes is an accident of the number.
+- **atomic window** drops whole call-and-result units from the oldest end. No pair problem, still no fact.
+- **compact old** keeps every call and replaces old results by a stub (`[elided: N tokens of search results]`, with N the size of what was removed). It keeps the story of what was searched, **loses the fact** (it was in step 1's result) and does not fit either (1,231), because 14 calls and 14 stubs are still a lot.
+- **scratchpad** puts a note (`ticket found first: TK-4471, assigned to Maren`) in a system message and fits an atomic window around it. Fits, valid pairs, **fact present**.
+
+Nothing here is clever. The fact survives because someone wrote it down before it was cut. The question the rest of the lesson answers is who writes it: the model, the loop, or you.
+
+### Program 2: the budget arithmetic and a bounded scratchpad
+
+Part (a) is the arithmetic of Section 3 as code. Part (b) is a scratchpad class with the three properties a real one needs: a cap on the number of notes, a cap on the length of each value, and pinning (a pinned note is never the one evicted).
+
+```python
+# Program 2: (a) how many steps fit in a context window, with and without compaction; (b) a bounded scratchpad with pinned notes.
+# All sizes in (a) are assumptions chosen to make the arithmetic visible, not measurements of any model.
+WINDOW, OUTPUT, SYSTEM, TOOLS = 8192, 1000, 400, 600          # tokens
+D_CALL, D_OBS, STUB = 60, 500, 20                               # per step: the call, the observation, and what an elided observation leaves behind
+available = WINDOW - OUTPUT - SYSTEM - TOOLS
+print(f"history budget = {WINDOW:,} - {OUTPUT:,} (output) - {SYSTEM} (system) - {TOOLS} (tool definitions) = {available:,} tokens")
+
+def steps_that_fit(keep_whole):
+    """Largest n such that n calls, the last `keep_whole` observations in full and the earlier ones as stubs fit in the budget."""
+    n = 0
+    while True:
+        m = n + 1
+        used = m * D_CALL + min(m, keep_whole) * D_OBS + max(0, m - keep_whole) * STUB
+        if used > available: return n
+        n = m
+print(f"keep everything:                         {steps_that_fit(10**9)} steps")
+print(f"keep the last 3 observations, stub the rest: {steps_that_fit(3)} steps")
+print(f"keep the last 1 observation, stub the rest:  {steps_that_fit(1)} steps")
+
+class Scratchpad:
+    """A small key-value store that the agent writes to and the loop re-injects every turn. Bounded in items and in value length."""
+    def __init__(self, max_items=4, max_chars=60): self.items, self.pinned, self.max_items, self.max_chars = {}, set(), max_items, max_chars
+    def note(self, key, value, pin=False):
+        value = str(value)[: self.max_chars]
+        self.items.pop(key, None); self.items[key] = value               # writing an existing key replaces it and makes it the newest
+        if pin: self.pinned.add(key)
+        while len(self.items) > self.max_items:
+            victim = next((k for k in self.items if k not in self.pinned), None)   # evict the oldest note that is not pinned
+            if victim is None: raise ValueError("scratchpad full of pinned notes")
+            del self.items[victim]
+    def render(self): return "\n".join(f"- {k}: {v}" for k, v in self.items.items()) or "(empty)"
+
+pad = Scratchpad()
+pad.note("goal", "find which ticket the first search found", pin=True)
+pad.note("first_ticket", "TK-4471, assigned to Maren", pin=True)
+pad.note("page 1", "6 tickets, none urgent"); pad.note("page 2", "3 tickets"); pad.note("page 3", "0 tickets")
+print("\nafter 5 notes into a pad of 4 (2 pinned):\n" + pad.render())
+pad.note("first_ticket", "TK-4471, now closed")
+print("\nafter rewriting first_ticket:\n" + pad.render())
+pad.note("long", "x" * 500)
+print("\na 500-character value is cut to", len(pad.items["long"]), "characters; items:", list(pad.items))
+```
+
+**Output:**
+
+```text
+history budget = 8,192 - 1,000 (output) - 400 (system) - 600 (tool definitions) = 6,192 tokens
+keep everything:                         11 steps
+keep the last 3 observations, stub the rest: 59 steps
+keep the last 1 observation, stub the rest:  71 steps
+
+after 5 notes into a pad of 4 (2 pinned):
+- goal: find which ticket the first search found
+- first_ticket: TK-4471, assigned to Maren
+- page 2: 3 tickets
+- page 3: 0 tickets
+
+after rewriting first_ticket:
+- goal: find which ticket the first search found
+- page 2: 3 tickets
+- page 3: 0 tickets
+- first_ticket: TK-4471, now closed
+
+a 500-character value is cut to 60 characters; items: ['goal', 'page 3', 'first_ticket', 'long']
+```
+
+The first three lines reproduce Section 3: 11, 59 and 71 steps. The pad, with room for four notes and two of them pinned, takes five notes and evicts the oldest unpinned one (`page 1`). Rewriting `first_ticket` replaces its value and moves it to the end, so a note that is being updated is a note that is still alive. A 500-character value is cut to 60, because an unbounded note is an unbounded prompt by another name. The failure mode that remains is a pad full of pinned notes: the class raises, rather than silently dropping something pinned.
 
 ---
 
-## 6. Practical Hands-On Verification CLI Workflows
+## 5. Practical CLI Workflows: Does a Real Small Model Still Find the Ticket?
 
-Run these deterministic Python 3.13 scripts offline—no third-party packages or API keys required.
+These ran on this machine on 2026-12-27 with Python 3.13, `torch` 2.16.0 (CPU build) and `transformers` 5.27.1. The models are `Qwen/Qwen2.5-0.5B-Instruct` and `Qwen/Qwen2.5-1.5B-Instruct`, greedy decoding, 12 new tokens at most. Save Program 1 as `memory.py`. The program below builds **8 different histories** (random ticket ids, random log lines and names, 14 steps each, the fact in step 1), applies each strategy with a budget of **800 tokens counted with the model's own tokenizer**, renders the result through the Qwen chat template with the tool definitions, and asks "Which ticket did the first search find? Reply with the ticket id only." Besides the five strategies of Program 1 (keep all, naive last-k, atomic window, compact old, scratchpad) there are two more: **scratchpad beside the question**, where the same note is written in the user turn right before the question instead of in a system message after the task, and **summary by the model**, where the same model is asked to summarise the dropped results in two short sentences. The note in both scratchpad strategies is given by the code (the loop knows the id), which is a best case: a model that must decide to write the note is a separate experiment that you can run with the same program. "Right" means the reply contains the expected id. "Pair problems" counts histories for which `check_pairs` found an orphan or a call without its result.
 
-### Workflow 1: Reproduce the Orphaned `tool_call` HTTP 400 Bug vs. Atomic Eviction
+```python
+# Real model, real tokenizer: the same five strategies as Program 1 (saved as memory.py) plus one more, a summary written by the
+# model itself, each asked "which ticket did the first search find?" over 8 different histories (different ids, filler and names).
+import json, random, re, sys, time, torch
+from transformers import AutoTokenizer, AutoModelForCausalLM
+import memory as M
 
-Simulate a multi-tool agent history, slice naively by message count (`[-2:]`, `[-4:]`, `[-5:]`), and contrast with atomic turn-group eviction using a strict provider invariant validator:
+NAME = sys.argv[1] if len(sys.argv) > 1 else "Qwen/Qwen2.5-0.5B-Instruct"
+tok = AutoTokenizer.from_pretrained(NAME); model = AutoModelForCausalLM.from_pretrained(NAME, dtype=torch.float32).eval()
+M.tokens = lambda m: len(tok(json.dumps(m))["input_ids"])           # replace the characters/4 estimate with a real count
+SCHEMA = [{"type": "function", "function": {"name": "search", "description": "Search the ticket system.", "parameters": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]}}}]
+NAMES = ["Maren", "Idris", "Chen", "Olu", "Sofia", "Tariq", "Lena", "Pavel"]
 
-```bash
-python -c '
-def naive_slice(messages, keep_last=4):
-    return [messages[0]] + messages[-keep_last:]
+def make_history(seed, n=14):
+    rng = random.Random(seed); ids = rng.sample(range(1000, 9999), n)
+    ms = [M.SYSTEM, M.TASK]
+    for i in range(1, n + 1):
+        logs = " ".join(f"{rng.choice(['eu-north', 'us-east', 'eu-west'])} {rng.choice(['GET', 'POST'])} /v{rng.randint(1, 3)}/{rng.choice(['orders', 'users', 'items'])} {rng.choice([200, 200, 404, 500])} in {rng.randint(8, 400)} ms." for _ in range(9))
+        fact = f"Ticket TK-{ids[i-1]} is assigned to {rng.choice(NAMES)} and is waiting for a reply." if i == 1 else f"Ticket TK-{ids[i-1]} is {rng.choice(['closed', 'open', 'on hold'])}."
+        ms.append({"role": "assistant", "content": "", "tool_calls": [{"id": f"call_{i}", "type": "function", "function": {"name": "search", "arguments": json.dumps({"query": f"open tickets page {i}"})}}]})
+        ms.append({"role": "tool", "tool_call_id": f"call_{i}", "content": fact + " " + logs})
+    return ms, f"TK-{ids[0]}"
 
-def group_atomic_turns(messages):
-    groups = []
-    i = 0
-    while i < len(messages):
-        msg = messages[i]
-        if msg["role"] == "assistant" and msg.get("tool_calls"):
-            expected_ids = {tc["id"] for tc in msg["tool_calls"]}
-            unit = [msg]
-            j = i + 1
-            while j < len(messages) and messages[j]["role"] == "tool":
-                unit.append(messages[j])
-                expected_ids.discard(messages[j]["tool_call_id"])
-                j += 1
-            if expected_ids:
-                raise ValueError(f"Corrupt input history: missing tool outputs {sorted(expected_ids)}")
-            groups.append(unit)
-            i = j
-        else:
-            groups.append([msg])
-            i += 1
-    return groups
+def render(ms, question):
+    out = []
+    for m in ms:
+        m = dict(m)
+        if m.get("tool_calls"): m["tool_calls"] = [{"type": "function", "function": {"name": c["function"]["name"], "arguments": json.loads(c["function"]["arguments"])}} for c in m["tool_calls"]]
+        out.append({k: v for k, v in m.items() if k != "tool_call_id"} if m["role"] != "tool" else {"role": "tool", "content": m["content"]})
+    return out + [{"role": "user", "content": question}]
 
-def validate_provider_invariants(messages):
-    pending_ids = set()
-    for idx, msg in enumerate(messages):
-        role = msg["role"]
-        if role == "tool":
-            tc_id = msg.get("tool_call_id")
-            if tc_id not in pending_ids:
-                return False, f"HTTP 400 at idx={idx}: orphaned role=tool for tool_call_id={tc_id}"
-            pending_ids.remove(tc_id)
-        else:
-            if pending_ids:
-                return False, f"HTTP 400 at idx={idx}: unclosed tool_calls {sorted(pending_ids)}"
-            if role == "assistant" and msg.get("tool_calls"):
-                pending_ids = {tc["id"] for tc in msg["tool_calls"]}
-    if pending_ids:
-        return False, f"HTTP 400 at end: missing tool responses {sorted(pending_ids)}"
-    return True, "HTTP 200 OK (all tool_call/tool pairs intact)"
+def generate(messages, max_new=12):
+    text = tok.apply_chat_template(messages, tools=SCHEMA, add_generation_prompt=True, tokenize=False)
+    ids = tok(text, return_tensors="pt")
+    with torch.no_grad(): out = model.generate(**ids, max_new_tokens=max_new, do_sample=False)
+    return tok.decode(out[0, ids["input_ids"].shape[1]:], skip_special_tokens=True).strip(), ids["input_ids"].shape[1]
 
-history = [
-    {"role": "system", "content": "You are an SRE triage agent."},
-    {"role": "user", "content": "Check checkout-api latency."},
-    {"role": "assistant", "tool_calls": [{"id": "tc_1", "name": "get_metrics"}, {"id": "tc_2", "name": "get_pods"}]},
-    {"role": "tool", "tool_call_id": "tc_1", "content": "p99=1420ms"},
-    {"role": "tool", "tool_call_id": "tc_2", "content": "3/3 ready"},
-    {"role": "assistant", "content": "Latency is elevated; checking logs."},
-    {"role": "assistant", "tool_calls": [{"id": "tc_3", "name": "tail_logs"}]},
-    {"role": "tool", "tool_call_id": "tc_3", "content": "DB pool exhausted at 02:14Z"},
-]
+def summary_strategy(ms, budget):                                   # the model summarises the units that atomic_window would drop
+    kept = M.atomic_window(ms, budget - 120); dropped = [m for m in ms[2:] if m not in kept]
+    text = "\n".join(m["content"] for m in dropped if m["role"] == "tool")
+    s, _ = generate([{"role": "user", "content": "Summarise the facts in these search results in two short sentences:\n" + text}], max_new=70)
+    return kept[:2] + [{"role": "system", "content": "Summary of earlier steps: " + s}] + kept[2:]
 
-for k in (2, 4, 5):
-    sliced = naive_slice(history, keep_last=k)
-    ok, status = validate_provider_invariants(sliced)
-    print(f"Naive slice[-{k}:] (len={len(sliced)}): ok={ok} -> {status}")
-
-groups = group_atomic_turns(history[1:])
-atomic_tail = [history[0]] + [m for g in groups[-2:] for m in g]
-ok_a, status_a = validate_provider_invariants(atomic_tail)
-print(f"Atomic tail[-2 groups:] (len={len(atomic_tail)}): ok={ok_a} -> {status_a}")
-'
+BUDGET = 800; QUESTION = "Which ticket did the first search find? Reply with the ticket id only."
+STRATS = [("keep all", M.keep_all), ("naive last-k", M.naive_window), ("atomic window", M.atomic_window), ("compact old", M.compact),
+          ("scratchpad (mid-list)", None), ("scratchpad beside question", "pad_end"), ("summary by the model", summary_strategy)]
+print("model:", NAME, "| budget for the non-keep-all strategies:", BUDGET, "tokens (real count of the messages)")
+print(f"{'strategy':<28}{'mean prompt tokens':>19}{'pair problems':>15}{'right':>7}")
+for label, fn in STRATS:
+    right = problems = 0; sizes = []; t0 = time.time(); example = ""
+    for seed in range(8):
+        ms, want = make_history(seed)
+        notes = {"first ticket": want + ", assigned to someone"}
+        question = QUESTION
+        if fn == "pad_end":                                              # same note, but written next to the question, after the window
+            kept = M.atomic_window(ms, BUDGET - 60); question = "Notes you wrote:\n- first ticket: " + notes["first ticket"] + "\n\n" + QUESTION
+        else: kept = M.scratchpad(ms, BUDGET, notes) if fn is None else fn(ms, BUDGET)
+        problems += bool(M.check_pairs(kept))
+        answer, n = generate(render(kept, question)); sizes.append(n); right += want in answer
+        if seed == 0: example = f"wanted {want}, got {answer!r}"
+    print(f"{label:<28}{sum(sizes)/len(sizes):>19,.0f}{problems:>12}/8{right:>5}/8   ({time.time()-t0:.0f} s) e.g. {example}")
 ```
 
-**Expected Output:**
+The 0.5B model:
 
 ```text
-Naive slice[-2:] (len=3): ok=True -> HTTP 200 OK (all tool_call/tool pairs intact)
-Naive slice[-4:] (len=5): ok=False -> HTTP 400 at idx=1: orphaned role=tool for tool_call_id=tc_2
-Naive slice[-5:] (len=6): ok=False -> HTTP 400 at idx=1: orphaned role=tool for tool_call_id=tc_1
-Atomic tail[-2 groups:] (len=4): ok=True -> HTTP 200 OK (all tool_call/tool pairs intact)
+model: Qwen/Qwen2.5-0.5B-Instruct | budget for the non-keep-all strategies: 800 tokens (real count of the messages)
+strategy                     mean prompt tokens  pair problems  right
+keep all                                  3,200           0/8    4/8   (81 s) e.g. wanted TK-7311, got 'TK-5617'
+naive last-k                                816           8/8    0/8   (26 s) e.g. wanted TK-7311, got 'TK-3281'
+atomic window                               630           0/8    0/8   (24 s) e.g. wanted TK-7311, got 'TK-5617'
+compact old                               1,269           0/8    0/8   (33 s) e.g. wanted TK-7311, got 'TK-3281'
+scratchpad (mid-list)                       653           0/8    0/8   (26 s) e.g. wanted TK-7311, got 'TK-5617'
+scratchpad beside question                  649           0/8    8/8   (23 s) e.g. wanted TK-7311, got 'TK-7311'
+summary by the model                        710           0/8    0/8   (160 s) e.g. wanted TK-7311, got 'TK-5617'
 ```
 
-### Workflow 2: Token Accounting ($B_{\text{avail}}$), Scratchpad Stripping, and Progressive Compaction
-
-Compute $B_{\text{avail}}$ and measure token savings when stripping `<scratchpad>` blocks and compacting stale tool payloads while leaving the newest step raw:
-
-```bash
-python -c '
-import re
-
-def estimate_tokens(text):
-    return max(1, (len(text) + 3) // 4)
-
-def strip_scratchpad(text):
-    return re.sub(r"<scratchpad>.*?</scratchpad>\s*", "", text, flags=re.DOTALL).strip()
-
-def compact_tool_payload(tool_name, raw_output, max_chars=70):
-    if len(raw_output) <= max_chars:
-        return raw_output
-    return f"{raw_output[:max_chars]}... [compacted {tool_name}: {len(raw_output)} chars]"
-
-c_max, b_sys, b_tools, b_out, b_safety = 4096, 320, 640, 800, 96
-b_avail = c_max - b_sys - b_tools - b_out - b_safety
-print(f"Budget B_avail = {c_max} - {b_sys} - {b_tools} - {b_out} - {b_safety} = {b_avail} tokens")
-
-raw_turns = [
-    {"role": "assistant", "content": "<scratchpad>Hypothesis: check pg_stat_activity first.</scratchpad>Running query.", "tool": "sql_query", "out": "row_1: idle_in_tx=94s | " * 22},
-    {"role": "assistant", "content": "<scratchpad>94s idle tx found; inspect locks.</scratchpad>Checking pg_locks.", "tool": "pg_locks", "out": "pid=8812 relation=orders granted=false | " * 18},
-    {"role": "assistant", "content": "<scratchpad>pid 8812 blocked by pid 7104.</scratchpad>Inspecting blocker.", "tool": "pg_pid", "out": "pid=7104 query=ALTER TABLE orders ADD COLUMN..."},
-]
-
-raw_tok = sum(estimate_tokens(t["content"]) + estimate_tokens(t["out"]) for t in raw_turns)
-compacted_tok = 0
-for idx, t in enumerate(raw_turns):
-    cleaned = strip_scratchpad(t["content"])
-    is_stale = idx < len(raw_turns) - 1
-    status = "STALE" if is_stale else "RECENT"
-    obs = compact_tool_payload(t["tool"], t["out"]) if is_stale else t["out"]
-    compacted_tok += estimate_tokens(cleaned) + estimate_tokens(obs)
-    print(f"Step {idx+1} ({status}): msg={cleaned!r} | obs={obs}")
-
-print(f"Raw working tokens={raw_tok} (util={raw_tok/b_avail:.1%}) -> Compacted tokens={compacted_tok} (util={compacted_tok/b_avail:.1%}, saved={1 - compacted_tok/raw_tok:.1%})")
-'
-```
-
-**Expected Output:**
+The 1.5B model:
 
 ```text
-Budget B_avail = 4096 - 320 - 640 - 800 - 96 = 2240 tokens
-Step 1 (STALE): msg='Running query.' | obs=row_1: idle_in_tx=94s | row_1: idle_in_tx=94s | row_1: idle_in_tx=94s ... [compacted sql_query: 528 chars]
-Step 2 (STALE): msg='Checking pg_locks.' | obs=pid=8812 relation=orders granted=false | pid=8812 relation=orders gran... [compacted pg_locks: 738 chars]
-Step 3 (RECENT): msg='Inspecting blocker.' | obs=pid=7104 query=ALTER TABLE orders ADD COLUMN...
-Raw working tokens=387 (util=17.3%) -> Compacted tokens=80 (util=3.6%, saved=79.3%)
+model: Qwen/Qwen2.5-1.5B-Instruct | budget for the non-keep-all strategies: 800 tokens (real count of the messages)
+strategy                     mean prompt tokens  pair problems  right
+keep all                                  3,200           0/8    4/8   (213 s) e.g. wanted TK-7311, got 'Ticket TK-7311'
+naive last-k                                816           8/8    0/8   (63 s) e.g. wanted TK-7311, got 'TK-9268'
+atomic window                               630           0/8    0/8   (77 s) e.g. wanted TK-7311, got 'The first search found Ticket TK-3281.'
+compact old                               1,269           0/8    0/8   (99 s) e.g. wanted TK-7311, got 'TK-3281'
+scratchpad (mid-list)                       653           0/8    0/8   (65 s) e.g. wanted TK-7311, got 'TK-5617'
+scratchpad beside question                  649           0/8    1/8   (76 s) e.g. wanted TK-7311, got 'TK-3281'
+summary by the model                        690           0/8    0/8   (407 s) e.g. wanted TK-7311, got 'TK-3281'
 ```
 
-### Workflow 3: KV-Cache Prefix Stability & $\mathcal{O}(N^2)$ Cost Sweep
+**Reading the results.** The first thing to read is the top row, not the scratchpad. **Keep all** (3,200 prompt tokens on average, the whole 30-message history with the fact in step 1) was right in only **4 of 8** for both models. The fact was in the prompt in all eight, and in the printed example (0.5B, first history) the answer was the most recent ticket in the list, "TK-5617"; I did not read all of the failed answers. That is the position effect of Section 6 in a small model: a fact in the first third of 3,200 tokens is not a fact the model reliably uses, and "does it fit" is not "will it be used".
 
-Compare 10-step agent prefill costs (`\$2.50` / 1M input tokens, `75%` cached-token discount) across per-step prefix mutation, epoch-aligned compaction (every 5 steps), and pure append-only:
+The cut strategies lose the fact, as Program 1 predicted: **naive last-k** (816 tokens) had a pair problem in **8 of 8** histories and was right in 0; **atomic window**, **compact old** and the **model-written summary** were right in 0 of 8 for both models. The summary is the most expensive row (160 s for the 0.5B model and 407 s for the 1.5B on this shared machine, against 20 to 100 s for the other cut strategies) and it did not carry the fact into a right answer in any of the 16 runs; the summaries were not printed, so I cannot say what they contained.
 
-```bash
-python -c '
-def simulate_kv_trajectory(steps=10, prefix_tok=2400, step_delta=450, input_price_per_1m=2.50, cached_discount=0.75, compact_every=None):
-    total_uncached_equiv = 0.0
-    total_actual_dollars = 0.0
-    total_prompt_tokens = 0
-    total_cached_tokens = 0
-    history_tok = 0
+Then the scratchpad rows, which are the surprise. The note **in a system message in the middle of the list** (the design of Program 1) was right in **0 of 8** for both models, although `check_pairs` was clean and the note was in the prompt: in the printed examples both models answered with the latest ticket in the window, "TK-5617". The same note written **in the user turn right beside the question** was right in **8 of 8** for the 0.5B model and in **1 of 8** for the 1.5B model. So the bigger model did *not* do better. In its printed example it answered with TK-3281, the first search result still visible in the window, which suggests (I did not read all eight answers) that it read "the first search" literally and trusted the history over the note. The follow-up program below changes only the wording next to the question, adding a sentence that says the oldest results were removed and that the notes are the only record of them.
 
-    for t in range(1, steps + 1):
-        if compact_every == "every_step" and t > 1:
-            cached_tok = 0
-            uncached_tok = prefix_tok + history_tok
-        elif isinstance(compact_every, int) and t > 1 and (t - 1) % compact_every == 0:
-            history_tok = int(history_tok * 0.35)
-            cached_tok = prefix_tok
-            uncached_tok = history_tok
-        else:
-            cached_tok = prefix_tok + max(0, history_tok - step_delta) if t > 1 else 0
-            uncached_tok = (prefix_tok + history_tok) - cached_tok
+```python
+# Real model, real tokenizer: the same five strategies as Program 1 (saved as memory.py) plus one more, a summary written by the
+# model itself, each asked "which ticket did the first search find?" over 8 different histories (different ids, filler and names).
+import json, random, re, sys, time, torch
+from transformers import AutoTokenizer, AutoModelForCausalLM
+import memory as M
 
-        step_prompt = prefix_tok + history_tok
-        total_prompt_tokens += step_prompt
-        total_cached_tokens += cached_tok
-        step_cost = (uncached_tok * input_price_per_1m + cached_tok * input_price_per_1m * (1.0 - cached_discount)) / 1_000_000
-        total_actual_dollars += step_cost
-        total_uncached_equiv += (step_prompt * input_price_per_1m) / 1_000_000
-        history_tok += step_delta
+NAME = sys.argv[1] if len(sys.argv) > 1 else "Qwen/Qwen2.5-0.5B-Instruct"
+tok = AutoTokenizer.from_pretrained(NAME); model = AutoModelForCausalLM.from_pretrained(NAME, dtype=torch.float32).eval()
+M.tokens = lambda m: len(tok(json.dumps(m))["input_ids"])           # replace the characters/4 estimate with a real count
+SCHEMA = [{"type": "function", "function": {"name": "search", "description": "Search the ticket system.", "parameters": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]}}}]
+NAMES = ["Maren", "Idris", "Chen", "Olu", "Sofia", "Tariq", "Lena", "Pavel"]
 
-    hit_rate = total_cached_tokens / total_prompt_tokens if total_prompt_tokens else 0.0
-    return total_prompt_tokens, hit_rate, total_actual_dollars, total_uncached_equiv
+def make_history(seed, n=14):
+    rng = random.Random(seed); ids = rng.sample(range(1000, 9999), n)
+    ms = [M.SYSTEM, M.TASK]
+    for i in range(1, n + 1):
+        logs = " ".join(f"{rng.choice(['eu-north', 'us-east', 'eu-west'])} {rng.choice(['GET', 'POST'])} /v{rng.randint(1, 3)}/{rng.choice(['orders', 'users', 'items'])} {rng.choice([200, 200, 404, 500])} in {rng.randint(8, 400)} ms." for _ in range(9))
+        fact = f"Ticket TK-{ids[i-1]} is assigned to {rng.choice(NAMES)} and is waiting for a reply." if i == 1 else f"Ticket TK-{ids[i-1]} is {rng.choice(['closed', 'open', 'on hold'])}."
+        ms.append({"role": "assistant", "content": "", "tool_calls": [{"id": f"call_{i}", "type": "function", "function": {"name": "search", "arguments": json.dumps({"query": f"open tickets page {i}"})}}]})
+        ms.append({"role": "tool", "tool_call_id": f"call_{i}", "content": fact + " " + logs})
+    return ms, f"TK-{ids[0]}"
 
-for label, mode in [
-    ("Mutate prefix every step (cache bust)", "every_step"),
-    ("Epoch compact every 5 steps (75% disc)", 5),
-    ("Pure append-only (75% disc)", None),
-]:
-    tot, hit, cost, base = simulate_kv_trajectory(compact_every=mode)
-    print(f"{label:<40} | prompt_tok={tot:>6,} | cache_hit={hit:>5.1%} | cost=${cost:.4f} vs uncached=${base:.4f}")
-'
+def render(ms, question):
+    out = []
+    for m in ms:
+        m = dict(m)
+        if m.get("tool_calls"): m["tool_calls"] = [{"type": "function", "function": {"name": c["function"]["name"], "arguments": json.loads(c["function"]["arguments"])}} for c in m["tool_calls"]]
+        out.append({k: v for k, v in m.items() if k != "tool_call_id"} if m["role"] != "tool" else {"role": "tool", "content": m["content"]})
+    return out + [{"role": "user", "content": question}]
+
+def generate(messages, max_new=12):
+    text = tok.apply_chat_template(messages, tools=SCHEMA, add_generation_prompt=True, tokenize=False)
+    ids = tok(text, return_tensors="pt")
+    with torch.no_grad(): out = model.generate(**ids, max_new_tokens=max_new, do_sample=False)
+    return tok.decode(out[0, ids["input_ids"].shape[1]:], skip_special_tokens=True).strip(), ids["input_ids"].shape[1]
+
+def summary_strategy(ms, budget):                                   # the model summarises the units that atomic_window would drop
+    kept = M.atomic_window(ms, budget - 120); dropped = [m for m in ms[2:] if m not in kept]
+    text = "\n".join(m["content"] for m in dropped if m["role"] == "tool")
+    s, _ = generate([{"role": "user", "content": "Summarise the facts in these search results in two short sentences:\n" + text}], max_new=70)
+    return kept[:2] + [{"role": "system", "content": "Summary of earlier steps: " + s}] + kept[2:]
+
+BUDGET = 800; QUESTION = "Which ticket did the first search find? Reply with the ticket id only."
+# Follow-up to q1.py: the note beside the question, in two wordings. "plain" is q1.py's; "explained" says why the history looks incomplete.
+WORDINGS = {"plain": "Notes you wrote:\n- first ticket: {fact}\n\n",
+            "explained": "The oldest search results were removed from this conversation to save space. Your notes are the only record of them.\nNotes you wrote:\n- first ticket: {fact}\n\n"}
+print("model:", NAME, "| same 8 histories, atomic window, note beside the question")
+print(f"{'wording':<12}{'mean prompt tokens':>19}{'right':>7}")
+for label, template in WORDINGS.items():
+    right = 0; sizes = []; example = ""; t0 = time.time()
+    for seed in range(8):
+        ms, want = make_history(seed)
+        kept = M.atomic_window(ms, BUDGET - 80)
+        answer, n = generate(render(kept, template.format(fact=want + ", assigned to someone") + QUESTION)); sizes.append(n); right += want in answer
+        if seed == 0: example = f"wanted {want}, got {answer!r}"
+    print(f"{label:<12}{sum(sizes)/len(sizes):>19,.0f}{right:>5}/8   ({time.time()-t0:.0f} s) e.g. {example}")
 ```
-
-**Expected Output:**
 
 ```text
-Mutate prefix every step (cache bust)    | prompt_tok=44,250 | cache_hit= 0.0% | cost=$0.1106 vs uncached=$0.1106
-Epoch compact every 5 steps (75% disc)   | prompt_tok=36,935 | cache_hit=81.6% | cost=$0.0358 vs uncached=$0.0923
-Pure append-only (75% disc)              | prompt_tok=44,250 | cache_hit=85.4% | cost=$0.0397 vs uncached=$0.1106
+model: Qwen/Qwen2.5-1.5B-Instruct | same 8 histories, atomic window, note beside the question
+wording      mean prompt tokens  right
+plain                       649    1/8   (75 s) e.g. wanted TK-7311, got 'TK-3281'
+explained                   671    3/8   (67 s) e.g. wanted TK-7311, got 'TK-3281'
 ```
 
-Observe that **epoch-aligned compaction** beats *both* per-step mutation (cutting cost by `67.6%`, from `\$0.1106` to `\$0.0358`) *and* pure append-only (`\$0.0397`) by shrinking cumulative prompt volume while preserving an `81.6%` cache hit rate.
+```text
+model: Qwen/Qwen2.5-0.5B-Instruct | same 8 histories, atomic window, note beside the question
+wording      mean prompt tokens  right
+plain                       649    8/8   (20 s) e.g. wanted TK-7311, got 'TK-7311'
+explained                   671    8/8   (24 s) e.g. wanted TK-7311, got 'TK-7311'
+```
 
-### Hands-On Exercises
+With the explanation the 1.5B model went from 1 of 8 to 3 of 8 and the 0.5B model stayed at 8 of 8. Three things follow. First, **where the note is and what it says about itself matter as much as whether it exists**: a note competes with a history that looks complete, and a model that follows the literal question will trust the history. Say in the prompt that the history is partial and the notes are the record. Second, **do not choose a memory design from one model**: the same prompt gave 8 of 8 and 1 of 8, in the opposite order to the model sizes, and the only way to know is the test of this section on the model you use, with the question whose evidence was cut. Third, **every number here is 8 histories**: read 0, 1, 3 and 8 of 8 as "fails", "mostly fails", "partly" and "works" and not as rates. The one design that gave a clean 8 of 8 on one model is a design you still have to verify on the next.
 
-1. **Extend the Validator for Missing Tail Replies:** Modify Workflow 1's `history` by deleting the final `tool` message (`tc_3`), and confirm `validate_provider_invariants` catches `"HTTP 400 at end: missing tool responses ['tc_3']"` before any API request is sent.
-2. **Artifact Pointer Offloading:** Extend Workflow 2's `compact_tool_payload` to hash the raw output with `hashlib.sha256`, store the full blob in an in-memory dictionary keyed by `artifact_id`, and return `"[compacted sql_query: 528 chars; artifact_id=...]"`, so the agent can fetch raw rows via a `read_artifact(id)` tool only when needed.
-3. **Optional Live Provider Cache Probe (Requires API Key):** Using the OpenAI or Anthropic Python SDK with a static `1,500`-token system prompt and tool array, execute 3 sequential turns with (a) an unchanging prefix and (b) a dynamic `datetime.utcnow()` timestamp injected into message `0`, and inspect `usage.prompt_tokens_details.cached_tokens` (or `cache_read_input_tokens`) to observe the drop to `0`.
+---
 
-### Independent Challenge
+## 6. Going Deeper: Why Position Matters, and What the Literature Calls This
 
-Your team operates an internal coding assistant that navigates repositories using `read_file`, `grep`, and `run_tests`. Users complain that after ~10 iterations, (a) the agent intermittently crashes with HTTP `400` from the LLM API, (b) when it doesn't crash, it forgets the original user acceptance criteria from turn `1`, and (c) monthly token bills are `3.5x` higher than projected despite OpenAI Prompt Caching being enabled. Design a short-term working memory architecture addressing all three symptoms without reducing tool functionality.
+All pages in this section were opened on 2026-12-27.
 
-<details><summary>Architectural Discussion</summary>
+**Position inside a long context.** Liu et al. (2023), *Lost in the Middle: How Language Models Use Long Contexts*, test models on multi-document question answering and key-value retrieval while moving the position of the relevant information. They report that performance is often highest when the relevant information is at the beginning or the end of the input context and degrades significantly when it is in the middle, a U-shaped curve, even for models built for long contexts. That is a result about the models they tested in 2023; check it for yours. The practical reading for an agent is not "never use long contexts" but "do not rely on the middle": put the notes and the task where they are read (near the start or the end), and do not assume that a fact in the thirtieth message of a long list is as available as one in the last.
 
-1. **Eliminating HTTP `400` Crashes:** Replace flat message slicing with **Atomic Turn-Group Eviction**, keeping `assistant(tool_calls)` coupled with all matching `tool` replies (`tool_call_id`), and insert a deterministic pre-flight pairing check before calling the provider.
-2. **Preventing Original Goal Amnesia:** Pin the `system` prompt *and* the initial `user` task specification (or a dedicated pinned `task_contract` message right after `system`) inside **Zone A (Pinned Prefix)** so eviction/compaction only touches intermediate trajectory steps (`messages[2:]`).
-3. **Restoring Prompt Caching (`3.5x` Cost Drop):** Audit `tools` ordering and `system` text to remove volatile fields (`cwd` timestamps, dynamic session IDs, shifting git branch banners), strip `<scratchpad>` blocks prior to commit, and replace per-turn summarization with **epoch-aligned observation compaction** triggered only at `80%` of $B_{\text{avail}}$.
+**Context as a managed resource.** Packer et al. (2023), *MemGPT: Towards LLMs as Operating Systems*, borrow the idea of virtual memory: a limited main context and an external context, with the model itself calling functions to move information between them. That is the scratchpad of this lesson with the paging done by the model, and the long-term store of Lesson 11 behind it. Sumers et al. (2023), *Cognitive Architectures for Language Agents* (CoALA), describe working memory as the part that persists across the model calls of a decision cycle, and give it a place next to the long-term memories; in that vocabulary, the message list and the scratchpad are working memory. Neither paper's results are re-run here; they are the names for what the programs above do.
 
+**Who writes the note.** Three designs exist. The *loop* writes it, by rules: after a tool result that matches a pattern, store the id. It is reliable and narrow. The *model* writes it by calling a `note` tool: flexible, and it forgets or writes the wrong thing like any model call. A *summariser* (a second call) rewrites the dropped part into a shorter text: it keeps what the summariser decides is important, which is not the same as what the final question needs, and it costs a model call each time. The measurement of Section 5 compares the last with the first; whichever you choose, test it on a question whose evidence was cut.
+
+**Compaction is lossy by design.** A stub says that something was there and how big it was. That is often enough ("I already searched page 3"), and never enough to answer a question about its content. If a result is likely to matter later, extract the fact before eliding it, or keep the result in a store the agent can query again (Lesson 11), which is cheaper than keeping it in the prompt.
+
+**Tool results are the bulk.** In Program 1 the tool messages are most of the tokens. Capping the size of an observation when it is produced (Lesson 06 shows a bounded output that is still valid JSON) is the first and cheapest cut, and it makes every later strategy work with smaller units.
+
+**Pairs are a protocol, not a taste.** A list that cuts between a call and its result may be rejected by the API, or accepted and misread by the model. Test it in the same place you test for the budget: after any change to how the list is shortened, run the pairing check over a sample of real histories.
+
+---
+
+## 7. Hands-On Lab: Budgets, Stubs, Notes, and the Parity Trap
+
+**Goal.** See how each strategy behaves as the budget changes, how the size of a stub moves the number of steps that fit, how a bounded pad evicts, and why the last-k strategy passes the pairing check for some values of k and fails for others.
+
+**Setup.** The standard library, and Program 1 saved as `memory.py`.
+
+```python
+# Lab for Lesson 10: three experiments on Program 1 (saved as memory.py) and the budget arithmetic of Program 2.
+import json
+import memory as M
+
+history = M.build_history()
+print(f"Step 1: the same 30-message history under different budgets (fact needed from step 1; full history about {M.total(history)} tokens)")
+print(f"  {'budget':>6}  {'naive last-k':<22}{'atomic window':<22}{'scratchpad':<22}")
+for budget in (400, 700, 1200, 2000, 3000):
+    cells = []
+    for fn in (M.naive_window, M.atomic_window, lambda ms, b: M.scratchpad(ms, b, {"first ticket": "TK-4471, assigned to Maren"})):
+        kept = fn(history, budget); ok = M.total(kept) <= budget
+        cells.append(f"{len(kept):>2} msgs fact {'yes' if 'TK-4471' in json.dumps(kept) else 'no ':<3} {'fits' if ok else 'OVER'}")
+    print(f"  {budget:>6}  " + "  ".join(f"{c:<20}" for c in cells))
+
+print("\nStep 2: what one stub costs. Compaction keeps every call and replaces old observations by a stub; how many steps fit in the window?")
+WINDOW, OUTPUT, SYSTEM, TOOLS = 8192, 1000, 400, 600
+available = WINDOW - OUTPUT - SYSTEM - TOOLS
+def steps_that_fit(keep_whole, d_obs=500, stub=20, d_call=60, overhead=0):
+    n = 0
+    while True:
+        m = n + 1
+        if overhead + m * d_call + min(m, keep_whole) * d_obs + max(0, m - keep_whole) * stub > available: return n
+        n = m
+for stub in (20, 60, 150):
+    print(f"  stub of {stub:>3} tokens per elided observation: {steps_that_fit(3, stub=stub)} steps fit (last 3 observations in full)")
+for overhead in (0, 300, 1000):
+    print(f"  scratchpad of {overhead:>4} tokens re-sent every turn: {steps_that_fit(3, overhead=overhead)} steps fit")
+
+print("\nStep 3: a scratchpad is bounded, so something is evicted. Notes written in order, pad of 3, goal pinned")
+class Pad:
+    def __init__(self, max_items): self.items, self.pinned, self.max_items = {}, set(), max_items
+    def note(self, key, value, pin=False):
+        self.items.pop(key, None); self.items[key] = value
+        if pin: self.pinned.add(key)
+        while len(self.items) > self.max_items:
+            victim = next((k for k in self.items if k not in self.pinned), None)
+            if victim is None: raise ValueError("pad full of pinned notes")
+            del self.items[victim]
+pad = Pad(3); pad.note("goal", "find the first ticket", pin=True)
+for i, (k, v) in enumerate([("page 1", "6 tickets"), ("first ticket", "TK-4471"), ("page 2", "3 tickets"), ("page 3", "0 tickets")], 1):
+    pad.note(k, v); print(f"  after note {i} ({k!r}): {list(pad.items)}")
+print("  the fact 'first ticket' was written in note 2 and is evicted by note 4; pinned, it would have stayed, at the price of a slot")
+
+print("\nPredict check: naive last-k with k = 1..10 messages kept after the task (budget ignored)")
+for k in range(1, 11):
+    kept = history[:2] + history[-k:]
+    problems = M.check_pairs(kept)
+    print(f"  k={k:>2}: {'ok' if not problems else problems[0]}")
+```
+
+**Output:**
+
+```text
+Step 1: the same 30-message history under different budgets (fact needed from step 1; full history about 2687 tokens)
+  budget  naive last-k          atomic window         scratchpad            
+     400   5 msgs fact no  fits   4 msgs fact no  fits   5 msgs fact yes fits
+     700   7 msgs fact no  fits   8 msgs fact no  fits   9 msgs fact yes fits
+    1200   7 msgs fact no  fits  14 msgs fact no  fits  13 msgs fact yes fits
+    2000   7 msgs fact no  fits  22 msgs fact no  fits  23 msgs fact yes fits
+    3000   7 msgs fact no  fits  30 msgs fact yes fits  31 msgs fact yes fits
+
+Step 2: what one stub costs. Compaction keeps every call and replaces old observations by a stub; how many steps fit in the window?
+  stub of  20 tokens per elided observation: 59 steps fit (last 3 observations in full)
+  stub of  60 tokens per elided observation: 40 steps fit (last 3 observations in full)
+  stub of 150 tokens per elided observation: 24 steps fit (last 3 observations in full)
+  scratchpad of    0 tokens re-sent every turn: 59 steps fit
+  scratchpad of  300 tokens re-sent every turn: 55 steps fit
+  scratchpad of 1000 tokens re-sent every turn: 46 steps fit
+
+Step 3: a scratchpad is bounded, so something is evicted. Notes written in order, pad of 3, goal pinned
+  after note 1 ('page 1'): ['goal', 'page 1']
+  after note 2 ('first ticket'): ['goal', 'page 1', 'first ticket']
+  after note 3 ('page 2'): ['goal', 'first ticket', 'page 2']
+  after note 4 ('page 3'): ['goal', 'page 2', 'page 3']
+  the fact 'first ticket' was written in note 2 and is evicted by note 4; pinned, it would have stayed, at the price of a slot
+
+Predict check: naive last-k with k = 1..10 messages kept after the task (budget ignored)
+  k= 1: tool message call_14 has no tool_call before it
+  k= 2: ok
+  k= 3: tool message call_13 has no tool_call before it
+  k= 4: ok
+  k= 5: tool message call_12 has no tool_call before it
+  k= 6: ok
+  k= 7: tool message call_11 has no tool_call before it
+  k= 8: ok
+  k= 9: tool message call_10 has no tool_call before it
+  k=10: ok
+```
+
+### Step 1: the budget sweep
+
+From 400 to 2,000 tokens the atomic window never has the fact and the scratchpad always does; the naive window stays at 7 messages from 700 up because it never grows back after shrinking (it starts at five and only reduces). At 3,000 tokens the atomic window fits the whole history (30 messages) and finds the fact simply because nothing was cut. **Reading.** A cut strategy is not wrong at every budget. The question is which budget you will be at when the run gets long, and the answer for an agent is always "too small for the oldest facts".
+
+### Step 2: the price of a stub and of a pad
+
+With 20-token stubs 59 steps fit, with 60-token stubs 40, with 150-token stubs 24. A scratchpad that is re-sent every turn takes from the same budget: 300 tokens costs 4 steps (55 fit instead of 59), 1,000 tokens costs 13 (46). **Reading.** A stub that says what was searched (the query and the size of what was removed) is more useful and costs more; the pad is cheap as long as it is small. Both prices come out of the same 6,192 tokens, so decide the sizes together.
+
+### Step 3: eviction
+
+In a pad with room for three notes, the goal pinned, the notes `page 1`, `first ticket`, `page 2`, `page 3` written in turn: `page 1` goes first, then `first ticket`. **Reading.** First-in-first-out eviction keeps the newest notes, which is often right and here is wrong, because the oldest note was the one that mattered. Either pin it (and pay a slot), or eviction should be by value (Lesson 11 scores notes by recency, importance and relevance).
+
+### Change one thing and predict
+
+In Program 1, `naive_window` starts at k = 5 messages kept after the task. Suppose the budget is large enough that k never shrinks and you try k = 1, 2, 3, ... 10. **Predict** for which k the pairing check passes.
+
+<details>
+<summary>Answer</summary>
+
+It passes for every even k and fails for every odd k (the last lines of the lab output). The history alternates assistant message, tool message, so the last k messages begin with a call only when k is even; when k is odd the first kept message is a tool message whose call was cut: `call_14` for k = 1, `call_13` for k = 3, and so on. A window of the last k *messages* is correct by accident of parity, and a change in how many messages one step produces (two parallel tool calls in one assistant message give three messages per step) turns a working window into a broken one. Cut by units.
+</details>
+
+### Step 4: ask your own model
+
+Take the program of Section 5, change the question to one that needs a fact from the middle of the history (step 7, say) and run it. Which strategy loses it, and does the scratchpad still help if the note is about step 1? What would you have to write down to cover both?
+
+### Stretch
+
+Add a seventh strategy to Section 5: an atomic window plus a scratchpad that the loop fills by rule (every tool result that matches `TK-\d+` adds a note), and compare it with the model-written summary on the 8 histories. No solution is given.
+
+### What you should have noticed
+
+The window is a budget, and every strategy spends it differently. A cut by messages can break the call-and-result pairing by accident. A fact survives a cut only if it is written somewhere the cut does not reach, and that place must be bounded too.
+
+---
+
+## 8. Operational Validation Checkpoints
+
+Three situations a practitioner meets, with the check to run. None is an incident report.
+
+<details>
+<summary><b>Checkpoint 1: The API rejects a request after the history was trimmed.</b></summary>
+
+**Situation.** Long conversations fail with an error about a tool result without its tool call, or about a tool call without a result. Short ones are fine.
+
+**Question.** Where is the bug, and which test finds it?
+
+**Answer.** In the trimming code, which cut between a call and its result. Run `check_pairs` over every list your trimming function returns, in a test that feeds it histories of many lengths and with parallel calls, and make the trimmer work on units. Log the pairing result in production so that a request that would be rejected is caught on your side.
+</details>
+
+<details>
+<summary><b>Checkpoint 2: The agent forgets the user's constraint after twenty steps.</b></summary>
+
+**Situation.** A constraint stated in the task ("only tickets from the last 7 days") is respected early and ignored late. The first message is still in the list.
+
+**Question.** What do you check, and what do you change?
+
+**Answer.** First check whether it is still in the prompt after trimming (print the window for the failing step). If it is, the cause may be position or distraction rather than absence, in line with the position results of Section 6: restate the task and constraints in a pinned note near the end of the prompt on every turn. If it is not, the trimmer dropped the first user message: keep the system prompt and the task as fixed parts, as Program 1 does.
+</details>
+
+<details>
+<summary><b>Checkpoint 3: The summary step makes answers worse.</b></summary>
+
+**Situation.** You added a model-written summary of dropped steps. Costs went up and answers on later questions got worse.
+
+**Question.** How do you decide whether to keep it?
+
+**Answer.** Build a test of questions whose evidence is in the part that is summarised (as in Section 5), and run it with and without the summary, counting right answers and tokens. A summary that does not keep the facts the questions need is a cost with no benefit. If it helps for some kinds of fact, extract those facts by rule instead of summarising everything.
 </details>
 
 ---
 
-## 7. Common Mistakes & Troubleshooting
+## Key takeaways
 
-- **Injecting dynamic timestamps or per-request UUIDs into the `system` prompt:** Even a 1-second timestamp bump at token `45` invalidates the entire downstream KV-cache across `tools` / `system` / `history`. Put dynamic request metadata in the newest `user` frame instead.
-- **Counting only `len(msg["content"])` while forgetting `tools` schemas and `max_tokens`:** Declaring `25` verbose MCP tools can silently consume `4,500+` tokens of $B_{\text{tools}}$, causing context overflow errors even when `messages` itself appears small. Always enforce $B_{\text{avail}} = C_{\max} - B_{\text{sys}} - B_{\text{tools}} - B_{\text{out}} - B_{\text{safety}}$.
-- **Blindly dropping `tool` messages when compacting without updating `assistant.tool_calls`:** Removing a `tool` output while leaving its `tool_call_id` inside the parent `assistant.tool_calls` array produces an invalid hanging call (`400 Bad Request`). Compact the `tool` message's *content string* rather than deleting the message object.
-- **Retrying HTTP `400` schema errors with exponential backoff:** Malformed message history is a deterministic client bug—retrying `5` times only burns rate-limit quota and turns a single bug into a cascading outage. Fail fast, log the message structure, and trip the pre-flight validator.
+- **Where does an agent's short-term memory live?** In the message list of the next call; a fact that is not in that list is not known to the model, whatever happened earlier.
+- **Why cut the list in units rather than in messages?** Because a tool result must follow its tool call: the Anthropic documentation says tool results must immediately follow their tool use blocks, and Program 1's last-k window broke that rule for every odd k.
+- **How many steps fit in a window?** It depends on what is kept: in the arithmetic of Section 3 (6,192 history tokens, 60-token calls, 500-token observations) 11 steps with everything, 59 with the last three observations and 20-token stubs, 71 with only the last.
+- **What does compaction lose?** The content of old observations; it keeps the shape of the run, and cannot answer a question about what an elided result said.
+- **What keeps a fact through the cuts?** A note in a bounded scratchpad that the loop re-sends each turn; in Program 1 only the scratchpad strategy held the fact within the 700-token budget.
+- **Who should write the notes?** Code rules are reliable and narrow, the model is flexible and fallible, and a summariser keeps what it judges important; test whichever you choose on questions whose evidence was cut.
+- **What is the cost of a scratchpad?** The tokens it takes from the budget every turn: a 1,000-token pad cost 13 of the 59 steps in the lab.
+- **Does a fact in the prompt become a fact in the answer?** Not always: with the whole history kept, both small models found the fact from step 1 in only 4 of 8 runs, and a note in the middle of the list was used in 0 of 8; written beside the question it worked 8 of 8 for one model and 1 of 8 for the other, and Liu et al. report the same kind of position effect.
 
----
+## Glossary: terms in one line
 
-## 8. Operational Validation Checkpoints & Checkpoint Quiz
-
-### Operational Validation Checkpoints
-
-<details><summary><strong>Checkpoint 1: Diagnosing an intermittent HTTP 400 on long tool chains</strong></summary>
-
-An agent works reliably for 1–6 turns, then suddenly fails on turn 9 with `Invalid parameter: messages with role 'tool' must be a response to a preceeding message with 'tool_calls'`. Inspecting logs shows the agent trimmed working memory from `18` messages to `10` messages right before turn 9. Explain the exact bug and the atomic fix.
-
-**Validation:** Slicing by raw message index (`[-9:]`) split an atomic `(assistant[tool_calls], tool[id_1], tool[id_2])` group, removing the `assistant` message while leaving a `role="tool"` message orphaned immediately after `system`. Fix by grouping every `assistant` `tool_calls` turn with all contiguous matching `tool` replies into indivisible atomic units before eviction, and run a pre-flight `pending_ids` invariant check before dispatching API calls.
-
-</details>
-
-<details><summary><strong>Checkpoint 2: Sizing $B_{\text{avail}}$ accurately for a production model</strong></summary>
-
-You deploy an agent on a `32,768`-token model with a `1,400`-token system prompt, `2,800` tokens of static tool schemas, a `4,096`-token completion cap (`max_tokens`), and a `600`-token safety/framing reserve. Compute $B_{\text{avail}}$ and the `80%` epoch compaction trigger threshold.
-
-**Validation:** $B_{\text{avail}} = 32,768 - 1,400 - 2,800 - 4,096 - 600 = 23,872$ tokens. Triggering compaction at the `0.80` soft watermark sets the compaction threshold at $0.80 \times 23,872 \approx 19,098$ working-memory tokens.
-
-</details>
-
-<details><summary><strong>Checkpoint 3: Auditing zero KV-cache hits despite Prompt Caching enabled</strong></summary>
-
-Your monitoring dashboard shows `cached_tokens = 0` on every turn of a 12-step agent loop even though the system prompt and tool schemas total `3,500` tokens. List the three most likely culprits in priority order.
-
-**Validation:** (1) A volatile value (current timestamp, trace ID, or rolling summary) is being injected inside the `system` prompt or `tools` definitions at index `0`, busting the prefix hash on every call; (2) tool definitions in the `tools` array are serialized in non-deterministic dictionary/set order across requests; or (3) a rolling history compactor rewrites message `[1]` every turn instead of appending across epochs.
-
-</details>
-
-### Checkpoint Quiz
-
-1. Why should `<scratchpad>` reasoning blocks be stripped before committing an agent turn to persisted working memory?
-2. What invariant must hold between `assistant` messages containing `tool_calls` and subsequent `tool` messages in OpenAI/Anthropic chat protocols?
-3. Write the formula for $B_{\text{avail}}$ and explain why omitting $B_{\text{tools}}$ causes silent runtime overflow.
-4. Why does mutating message `[1]` to summarize history on *every* step often cost more money than keeping 4–5 uncompacted turns before compacting?
-5. How does **Progressive Observation Compaction** avoid losing exact identifiers needed in later turns while still shrinking token usage?
-
-<details><summary>Answers</summary>
-
-1. Ephemeral `<scratchpad>` hypotheses inflate $\mathcal{O}(N^2)$ prefill tokens on every subsequent turn and anchor the model on stale trial drafts once an authoritative tool execution or final decision has occurred.
-2. Every `assistant` message with `tool_calls` must be contiguously followed by `tool` messages covering every declared `tool_call_id`, and no `tool` message may exist without its immediately preceding `assistant` `tool_calls` parent.
-3. $B_{\text{avail}} = C_{\max} - B_{\text{sys}} - B_{\text{tools}} - B_{\text{out}} - B_{\text{safety}}$. Tool JSON schemas are serialized into the prompt prefix alongside system instructions; ignoring $B_{\text{tools}}$ overestimates free history capacity by thousands of tokens.
-4. Rewriting message `[1]` every turn breaks the exact token prefix required by KV-cache / Prompt Caching right at the start of history, forfeiting `50–90%` cached-input discounts across all subsequent steps. Epoch-aligned append preserves cache hits for multiple steps before paying one compaction reset.
-5. It preserves the `tool_call` / `tool` frame skeleton and leaves recent turns raw while condensing verbose stale tool payloads into concise summaries + `artifact_id` pointers that can be re-fetched on demand.
-
-</details>
+- **short-term memory**: the messages in the prompt of the next model call.
+- **context window**: the maximum number of tokens a model can read in one call, which the prompt and the reply share.
+- **window (strategy)**: the part of the message list that is kept when the whole does not fit.
+- **unit**: an assistant tool call together with the tool messages that answer it; the smallest piece that can be cut safely.
+- **orphan tool message**: a tool message whose tool call is not in the list.
+- **compaction**: replacing old content by something shorter, such as a stub.
+- **stub**: a short placeholder left where an observation was removed.
+- **scratchpad**: a small bounded store of notes that the loop puts into every prompt.
+- **pinning**: marking a note so that eviction never removes it.
+- **eviction**: removing a note to make room for a new one.
 
 ---
 
 ## Further Reading & Sources
 
-- [OpenAI Docs: Prompt Caching Guide](https://platform.openai.com/docs/guides/prompt-caching) — official specification for automatic prefix caching, tool definition ordering, and `cached_tokens` diagnostics.
-- [Anthropic Docs: Prompt Caching](https://docs.anthropic.com/en/docs/build-with-claude/prompt-caching) — explicit `cache_control` breakpoints and the sequential `tools -> system -> messages` evaluation order.
-- [OpenAI Docs: Function Calling](https://platform.openai.com/docs/guides/function-calling) — strict `tool_calls` and `tool_call_id` message pairing rules.
-- [Track 14, Module 03: The KV Cache](../../14-inference-and-serving-vllm/03-the-kv-cache/README.md) — GPU memory layout and prefix sharing mechanics behind prompt caching.
+All of these were opened for this lesson on 2026-12-27.
+
+- [Handle tool calls (Anthropic)](https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls) - tool results must immediately follow their tool use blocks, and the error message for a list that breaks the rule.
+- [Lost in the Middle: How Language Models Use Long Contexts (Liu et al., 2023)](https://arxiv.org/abs/2307.03172) - performance by position of the relevant information.
+- [MemGPT: Towards LLMs as Operating Systems (Packer et al., 2023)](https://arxiv.org/abs/2310.08560) - main context and external context, with function calls to move data between them.
+- [Cognitive Architectures for Language Agents (Sumers et al., 2023)](https://arxiv.org/abs/2309.02427) - working memory and long-term memories for language agents.
+- [Qwen/Qwen2.5-0.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct) and [Qwen/Qwen2.5-1.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct) - the models of Section 5.
+- Related lessons: [Lesson 07: The agent loop, termination and limits](../07-the-agent-loop-termination-and-limits/README.md), [Lesson 06: Tool execution and error handling](../06-tool-execution-and-error-handling/README.md), [Context windows explained](../../01-tokens-and-language-modeling/11-context-windows-explained/README.md) and [Compaction and summarisation](../../24-context-engineering/03-compaction-and-summarisation/README.md).
+
+---
 
 ## Next
 
-[Module 11: Memory: Long-Term and Vector-Backed](../11-memory-long-term-and-vector-backed/README.md)
+Continue to **[11-memory-long-term-and-vector-backed](../11-memory-long-term-and-vector-backed/README.md)**: facts that must outlive the run, stored outside the prompt and found again by meaning, with real embeddings and an index.
