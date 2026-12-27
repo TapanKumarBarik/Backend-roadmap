@@ -1,0 +1,550 @@
+{
+  "title": "GenAI Agents 06: Tool execution, errors",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/10-ai-agents/06-tool-execution-and-error-handling/README.md",
+  "description": "The executor between a tool call and an observation: validation, authorization from the session, error envelopes, retries and idempotency keys, a circuit breaker, deadlines and output caps, and what Qwen2.5-0.5B and 1.5B did with the error messages.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In the executor pipeline, which steps run before the tool function is called?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Parse, run, classify, then validate afterwards"
+        },
+        {
+          "id": "b",
+          "text": "Run, classify, bound and wrap the output"
+        },
+        {
+          "id": "c",
+          "text": "Look up, parse, validate, authorize"
+        },
+        {
+          "id": "d",
+          "text": "Only the schema check and the allowlist"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Steps 1 to 4 (look up, parse, validate, authorize) reject a call before anything happens, so a rejected call has no side effect. Step 5 is the only place the tool runs; classify, bound and wrap come after."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is the tenant taken from the session context and not from a tool argument?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A model can write any tenant, by mistake or by manipulation"
+        },
+        {
+          "id": "b",
+          "text": "JSON arguments cannot carry string identifiers reliably in any tool"
+        },
+        {
+          "id": "c",
+          "text": "Reading a session is faster than parsing the JSON arguments of a call"
+        },
+        {
+          "id": "d",
+          "text": "The schema language forbids any property that is called tenant"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Arguments are written by a model. In Program 1 an argument named tenant is refused as not allowed, and the tenant comes from CTX, filled in by the server."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In Program 1, a refund call for an order of another tenant (ord_2002) returns NOT_FOUND. Why the same code as for an order that does not exist?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because that order never existed in the dictionary"
+        },
+        {
+          "id": "b",
+          "text": "Because NOT_FOUND is always marked retryable true"
+        },
+        {
+          "id": "c",
+          "text": "Because the validator checks tenants before the pattern"
+        },
+        {
+          "id": "d",
+          "text": "So the tool cannot be used to discover valid ids"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The order exists but belongs to another tenant. Answering the same way as for a missing order stops the model, or an attacker steering it, from probing for valid ids."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "The first version of the executor caught LookupError for 'not found'. What went wrong with the tool that raised a KeyError?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It escaped every handler and crashed the whole agent process"
+        },
+        {
+          "id": "b",
+          "text": "It is a LookupError subclass, so the bug showed as NOT_FOUND"
+        },
+        {
+          "id": "c",
+          "text": "It was silently retried three times by the executor and then worked"
+        },
+        {
+          "id": "d",
+          "text": "It was returned to the model as a valid result with ok set to true"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Catching a broad built-in class for a domain meaning turned a bug into a plausible answer and leaked 'no_such_key'. The fix was own NotFound and Rejected classes, so a KeyError reaches the branch that logs and shows only INTERNAL_ERROR."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "A tool call fails with the hint 'args.amount_cents=-500 is below the minimum 1'. Which is true?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The executor should repeat the call unchanged with backoff and jitter"
+        },
+        {
+          "id": "b",
+          "text": "Retryable by the model: same call fails, a changed call can work"
+        },
+        {
+          "id": "c",
+          "text": "It should stop the whole run at once, as an unrecoverable error"
+        },
+        {
+          "id": "d",
+          "text": "It proves that the tool function itself has a bug in its code"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Argument errors fail the same way every time, so repeating them in the executor wastes time, and the model is the one who can change the call. The envelope says retryable true and names the field and rule."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "With base 0.2 s, cap 2.0 s and full jitter, in which range is the wait before the second retry (attempt number 1)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Exactly 0.4 s"
+        },
+        {
+          "id": "b",
+          "text": "Uniform between 0.2 and 0.4 s"
+        },
+        {
+          "id": "c",
+          "text": "Uniform between 0 and 2.0 s"
+        },
+        {
+          "id": "d",
+          "text": "Uniform between 0 and 0.4 s"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The wait is uniform on [0, min(cap, base times 2 to the power a)]. For a = 1 that is [0, 0.4]. The mean total wait over two retries is 0.1 + 0.2 = 0.3 s."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "If an HTTP client, an executor and the agent loop each make up to 3 attempts, how many calls can the upstream see for one user question?",
+      "options": [
+        {
+          "id": "a",
+          "text": "27"
+        },
+        {
+          "id": "b",
+          "text": "9"
+        },
+        {
+          "id": "c",
+          "text": "81"
+        },
+        {
+          "id": "d",
+          "text": "12"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Retries multiply across layers: 3 x 3 x 3 = 27. The AWS Builders' Library article gives the same arithmetic for five layers of 3 attempts, 3 to the 5th power = 243. Decide where the retrying happens, once."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In Program 2, a ledger commits each credit of 500 and then loses the response. What is paid out after 3 blind attempts, and with an idempotency key?",
+      "options": [
+        {
+          "id": "a",
+          "text": "500 in both cases, since the server commits once"
+        },
+        {
+          "id": "b",
+          "text": "1,500 in both cases, since the key changes nothing"
+        },
+        {
+          "id": "c",
+          "text": "1,500 without a key, 500 with a key"
+        },
+        {
+          "id": "d",
+          "text": "500 without a key, 1,500 with a key"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Without a key each attempt creates a new credit. With the key run42:call_1 the second and third attempts are recognised as repeats and the saved result is returned."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In the fake-clock breaker run (3 failures, 30 s cooldown, 12 attempted calls), how many calls reached the upstream?",
+      "options": [
+        {
+          "id": "a",
+          "text": "12"
+        },
+        {
+          "id": "b",
+          "text": "3"
+        },
+        {
+          "id": "c",
+          "text": "9"
+        },
+        {
+          "id": "d",
+          "text": "6"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Calls 1 to 3 failed and opened the breaker, calls 4 to 6 were refused, call 7 was the half-open probe and failed, calls 8 to 10 were refused, call 11 was a successful probe and call 12 went through: 6 upstream calls."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In the worked example, 200 agent turns arrive during an outage, each tries 3 times with a 2.0 s timeout. How many worker-seconds does a breaker that opens after 3 failures save?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1,200"
+        },
+        {
+          "id": "b",
+          "text": "1,194"
+        },
+        {
+          "id": "c",
+          "text": "6"
+        },
+        {
+          "id": "d",
+          "text": "597"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Without a breaker: 200 x 3 x 2.0 = 1,200 worker-seconds. With it only the first 3 calls pay 2.0 s each (6 worker-seconds), so 1,194 are saved."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What did the timeout part of Program 2 show about waiting 0.1 s for a 0.3 s tool in a thread?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The thread was killed as soon as the deadline passed"
+        },
+        {
+          "id": "b",
+          "text": "The tool result came back after exactly 0.1 s"
+        },
+        {
+          "id": "c",
+          "text": "The caller stopped waiting, the tool still finished"
+        },
+        {
+          "id": "d",
+          "text": "The deadline made the slow tool run faster than 0.3 s"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Python can stop waiting for a future but cannot kill its thread. If the tool writes something at 0.3 s the write still happens, so the deadline should also be inside the client call."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "A 250-row result was 59,162 bytes. Why did the program keep fewer rows instead of cutting the string at 1,500 characters?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A cut string is not valid JSON and hides what was cut"
+        },
+        {
+          "id": "b",
+          "text": "Python strings cannot be sliced beyond 1,000 characters"
+        },
+        {
+          "id": "c",
+          "text": "Dropping rows always gives the model more tokens to read"
+        },
+        {
+          "id": "d",
+          "text": "The model only ever reads the first row of a result"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "text[:1500] left an unterminated string. The capped envelope kept 5 of 250 rows in 1,333 bytes with truncated=true and next_cursor=5, so the model knows to ask for more."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "With the Qwen2.5 tokenizer, how many tokens were the 250 rows (59,162 bytes) and the capped 1,500 characters?",
+      "options": [
+        {
+          "id": "a",
+          "text": "5,000 and 288"
+        },
+        {
+          "id": "b",
+          "text": "59,162 and 1,500"
+        },
+        {
+          "id": "c",
+          "text": "11,149 and 288"
+        },
+        {
+          "id": "d",
+          "text": "288 and 11,149"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Step 3 of Section 5 counted 11,149 Qwen tokens and 10,759 cl100k_base tokens for the full result, and 288 for the capped text."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How does the SQLite tool of Step 1 stay read-only?",
+      "options": [
+        {
+          "id": "a",
+          "text": "set_authorizer allows reads and denies every other operation"
+        },
+        {
+          "id": "b",
+          "text": "A regex on the query text rejects the words DELETE and DROP"
+        },
+        {
+          "id": "c",
+          "text": "The system prompt tells the model that it must never write"
+        },
+        {
+          "id": "d",
+          "text": "The database file is restored from a backup after every call"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "SQLite calls the authorizer for each operation it is about to do. Delete, drop, insert and the pragma ended in 'not authorized', and the two rows were still there. A second statement is refused by Python's sqlite3 module."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "With Qwen2.5-0.5B-Instruct and 8 support requests, how many had a valid first tool call, and how many were right only after an error?",
+      "options": [
+        {
+          "id": "a",
+          "text": "8 valid on the first call, 0 after an error"
+        },
+        {
+          "id": "b",
+          "text": "2 valid on the first call, 6 right after an error"
+        },
+        {
+          "id": "c",
+          "text": "0 valid on the first call, 8 after an error"
+        },
+        {
+          "id": "d",
+          "text": "2 valid on the first call, 0 right after an error"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "In all three modes of the 0.5B run, 2 of 8 were right at once and none became right after an error: after INVALID_ARGUMENTS the model wrote an apology that blamed the user and did not call the tool again."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "For 'Refund 40 dollars on ord_1001' the 0.5B model sent amount_cents 40. What happened?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The executor refused it because the integer was out of range"
+        },
+        {
+          "id": "b",
+          "text": "It passed validation and a 40 cent refund ran as a success"
+        },
+        {
+          "id": "c",
+          "text": "The tool crashed and the model was shown INTERNAL_ERROR"
+        },
+        {
+          "id": "d",
+          "text": "The model asked the user to confirm the amount in cents first"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "40 is an integer within 1 to 50,000, so the schema cannot know it should have been 4,000. Rules about meaning, such as units, need checks in the tool or a confirmation step."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "For 'a 10 dollar refund' the 1.5B model sent amount_cents 10000. What stopped it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The maximum of 50,000 in the JSON schema of the refund tool"
+        },
+        {
+          "id": "b",
+          "text": "The rule in issue_refund that a refund cannot exceed the order total"
+        },
+        {
+          "id": "c",
+          "text": "The circuit breaker opening after several repeated failures"
+        },
+        {
+          "id": "d",
+          "text": "The model noticing its own unit mistake and correcting it"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "10000 cents is within the schema's range but above the order total of 4,200 cents, so the tool raised Rejected. The model's explanation of this was partly wrong: it said $10 exceeds the order value."
+    },
+    {
+      "id": "q18",
+      "type": "multiple",
+      "text": "Which statements are supported by Section 5's model runs? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "The 1.5B model was right on the first call for 6 of 8 requests"
+        },
+        {
+          "id": "b",
+          "text": "No run of either model was right only after an error"
+        },
+        {
+          "id": "c",
+          "text": "The structured hint made the 0.5B model call the tool again"
+        },
+        {
+          "id": "d",
+          "text": "A retry_with field made the small models repair their own calls"
+        }
+      ],
+      "answer": [
+        "a",
+        "b"
+      ],
+      "explanation": "The 1.5B model made a valid first call for 6 of 8. Recovery after an error was 0 of 8 in all six runs, with generic, structured and retry_with messages."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "According to Anthropic's page on handling tool calls, how should a failed client tool call be returned?",
+      "options": [
+        {
+          "id": "a",
+          "text": "As a new system message that carries the error text"
+        },
+        {
+          "id": "b",
+          "text": "As an assistant message holding the full stack trace of the tool"
+        },
+        {
+          "id": "c",
+          "text": "It must not be returned: the loop should retry silently"
+        },
+        {
+          "id": "d",
+          "text": "As a tool_result with is_error true and the matching tool_use_id"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Each tool_use gets one tool_result with tool_use_id, even if the tool failed, and is_error true marks the failure. The page also advises instructive messages and limiting retries in your loop."
+    },
+    {
+      "id": "q20",
+      "type": "single",
+      "text": "In OpenAI's function-calling guide, how is a function call answered?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A function_call_output item with the same call_id and an output"
+        },
+        {
+          "id": "b",
+          "text": "A second function_call item that carries new arguments"
+        },
+        {
+          "id": "c",
+          "text": "A user message that repeats the original arguments of the call"
+        },
+        {
+          "id": "d",
+          "text": "A result object with an is_error flag that is set to true"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The call item has call_id, name and arguments (a JSON-encoded string), and the answer is a function_call_output with the same call_id; the guide says the output format is up to you."
+    }
+  ]
+}
