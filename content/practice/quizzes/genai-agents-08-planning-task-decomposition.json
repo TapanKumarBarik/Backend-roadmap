@@ -1,0 +1,516 @@
+{
+  "title": "GenAI Agents 08: Planning, decomposition",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/10-ai-agents/08-planning-task-decomposition/README.md",
+  "description": "Plans as data: a validator for model-written plans, waves and the critical path, how fine to split a task with a cost model, least-to-most decomposition, and what real small models do when asked for a plan.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why does the validator collect all the errors of a plan instead of raising at the first?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Raising an exception in Python is not allowed inside a loop of checks"
+        },
+        {
+          "id": "b",
+          "text": "Collecting the errors makes the plan itself run faster when it executes"
+        },
+        {
+          "id": "c",
+          "text": "A model told about every mistake at once can fix them in one round"
+        },
+        {
+          "id": "d",
+          "text": "The JSON parser only reports its errors in a batch, at the very end"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "In the lab, a plan with an unknown tool, a self-dependency and a dependency on t7 gets three sentences in one message. One error per round would need three rounds."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which plan does the check 'uses a result without waiting' reject?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A task whose goal mentions t1 but whose depends_on omits t1"
+        },
+        {
+          "id": "b",
+          "text": "A plan in which two tasks use the same tool twice in a row, one after the other"
+        },
+        {
+          "id": "c",
+          "text": "A plan whose last task is not a write_note task at the end of the graph"
+        },
+        {
+          "id": "d",
+          "text": "A plan with more than one task in its first wave of parallel work"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Run in parallel, t2 would multiply a number that does not exist yet and nothing else in the plan would look wrong. The check compares ids mentioned in goals with the depends_on list."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In Program 1, why is the cycle check run last?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Cycles are the rarest of all the mistakes that a model can make in a plan"
+        },
+        {
+          "id": "b",
+          "text": "Kahn's algorithm cannot run on a plan that has a duplicate id in any task"
+        },
+        {
+          "id": "c",
+          "text": "It is the slowest of the checks, so the others should fail quickly before it"
+        },
+        {
+          "id": "d",
+          "text": "It only makes sense on a well-formed graph, with known ids and fields"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "topo_levels needs valid ids and dependency lists. A cycle is exactly the case in which no task is ready while some remain."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the running time of the plan with durations t1 4, t2 6, t3 3, t4 1, t5 5, t6 7 when executed one at a time?",
+      "options": [
+        {
+          "id": "a",
+          "text": "18 s"
+        },
+        {
+          "id": "b",
+          "text": "26 s"
+        },
+        {
+          "id": "c",
+          "text": "15 s"
+        },
+        {
+          "id": "d",
+          "text": "12 s"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "4 + 6 + 3 + 1 + 5 + 7 = 26. The wave schedule gives 18 s and the critical path 15 s."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why is the wave-by-wave time (18 s) longer than the critical path (15 s) for that plan?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The waves add a fixed three seconds of scheduling cost to every wave they run"
+        },
+        {
+          "id": "b",
+          "text": "Each wave waits for its slowest task, so t6 starts at second 6, not 3"
+        },
+        {
+          "id": "c",
+          "text": "Tasks t1, t2 and t3 cannot run at the same time even when they share a wave"
+        },
+        {
+          "id": "d",
+          "text": "The critical path ignores t5, the last task, which takes five whole seconds"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "t6 only needs t3 (3 s), but in the wave schedule it waits for t2 (6 s) as well. The 3 s difference is the cost of the barrier between waves."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In the plan graph, which chain is the critical path?",
+      "options": [
+        {
+          "id": "a",
+          "text": "t2, t4, t5, with 6 + 1 + 5 = 12 s"
+        },
+        {
+          "id": "b",
+          "text": "t1, t4, t5, with 4 + 1 + 5 = 10 s"
+        },
+        {
+          "id": "c",
+          "text": "t1, t2, t3, with 4 + 6 + 3 = 13 s"
+        },
+        {
+          "id": "d",
+          "text": "t3, t6, t5, with 3 + 7 + 5 = 15 s"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The longest chain by duration fixes the fastest finish time with unlimited parallelism. The second longest chain is t2, t4, t5 at 12 s."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In the lab, t6 is shortened from 7 s to 2 s. What happens to the critical path?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It moves to t2, t4, t5 and the total becomes 12 s"
+        },
+        {
+          "id": "b",
+          "text": "It stays t3, t6, t5 and the total becomes 10 s, the sum of 3, 2 and 5"
+        },
+        {
+          "id": "c",
+          "text": "It stays t3, t6, t5 and the total becomes 13 s, with the wave barrier added"
+        },
+        {
+          "id": "d",
+          "text": "There is no critical path any more, since every task is now short"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Speeding up a task on the critical path helps only until another chain takes over: t2, t4, t5 takes 6 + 1 + 5 = 12 s."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which change makes the whole plan faster?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Halving t4, the task that takes 1 s and sits in the second wave"
+        },
+        {
+          "id": "b",
+          "text": "Adding more tasks to the first wave of the plan, to use idle workers"
+        },
+        {
+          "id": "c",
+          "text": "Shortening a task that is on the critical path, such as t6"
+        },
+        {
+          "id": "d",
+          "text": "Renaming the tasks of the plan so that they are in topological order"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Only tasks on the critical path make the plan faster: halving t4 changes nothing, because t4 is off the critical path."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In the cost model of Program 2 (24 units, 150-token handoff, 40 tokens per unit), what is the cheapest number of pieces in expectation?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1 piece, at 1,633 tokens"
+        },
+        {
+          "id": "b",
+          "text": "6 pieces, at 1,902 tokens"
+        },
+        {
+          "id": "c",
+          "text": "24 pieces, at 4,609 tokens"
+        },
+        {
+          "id": "d",
+          "text": "2 pieces, at 1,418 tokens"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Handoff cost grows with the number of pieces and the failure term shrinks with the size of a piece. P(no retry) peaks at 6 pieces (0.871), but the cheapest in tokens is 2."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does 'work redone per failure' show in the Program 2 table?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is the same for every number of pieces in the plan, 1,110 tokens"
+        },
+        {
+          "id": "b",
+          "text": "It falls as pieces get smaller: 1,110 tokens with one piece, 190 with 24"
+        },
+        {
+          "id": "c",
+          "text": "It rises with the number of pieces, because each piece pays the handoff cost"
+        },
+        {
+          "id": "d",
+          "text": "It equals the probability that no retry is needed, shown as a percentage"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A failed piece is run again, so smaller pieces mean less to repeat. Which column to minimise (tokens, clean-run probability or damage of a failure) depends on the job."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "The lab varies the handoff cost H. Which statement matches the output?",
+      "options": [
+        {
+          "id": "a",
+          "text": "At H = 0 the cheapest plan is one piece, and the number of pieces grows with H"
+        },
+        {
+          "id": "b",
+          "text": "The cheapest plan is always 2 pieces, whatever the handoff cost H turns out to be"
+        },
+        {
+          "id": "c",
+          "text": "At H = 0 the cheapest plan has 24 pieces, and from H = 600 it is one piece"
+        },
+        {
+          "id": "d",
+          "text": "The cheapest plan has 24 pieces for every handoff cost H above 150 tokens"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "H=0 gives k=24, H=50 gives k=3, H=150 and 300 give k=2, and H of 600 or 1200 gives k=1. If every task has to re-read its goal and inputs, the overhead beats the benefit of small pieces."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In the predict question, the failure rate is made linear (0.01 + 0.0008 u) at H = 150. Which plan is cheapest?",
+      "options": [
+        {
+          "id": "a",
+          "text": "One piece, at 1,142 tokens"
+        },
+        {
+          "id": "b",
+          "text": "Two pieces, at 1,285 tokens"
+        },
+        {
+          "id": "c",
+          "text": "Twenty-four pieces, at 4,609 tokens"
+        },
+        {
+          "id": "d",
+          "text": "Six pieces, at 1,885 tokens"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "With a slowly growing failure rate each extra piece adds 150 tokens of handoff and removes almost no failure. Splitting can still be right for latency or checkability."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What did Zhou et al. report for least-to-most prompting on the SCAN benchmark with code-davinci-002?",
+      "options": [
+        {
+          "id": "a",
+          "text": "At least 99% after training on 100,000 labelled examples of the benchmark"
+        },
+        {
+          "id": "b",
+          "text": "A 16% average gain over chain-of-thought, over all of the splits tested"
+        },
+        {
+          "id": "c",
+          "text": "At least 99% with 14 exemplars, where chain-of-thought got 16%"
+        },
+        {
+          "id": "d",
+          "text": "99% on the GSM8K benchmark with no exemplars given in the prompt at all"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "It is a result about prompting one model on one benchmark to reason through a decomposition; it does not say an external plan with tools beats a step-by-step agent."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How does Anthropic's 'Building effective agents' separate workflows from agents?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Workflows follow predefined code paths, agents direct their own tool use"
+        },
+        {
+          "id": "b",
+          "text": "Workflows use tools and agents never do, since agents only write text"
+        },
+        {
+          "id": "c",
+          "text": "Workflows run in the cloud while agents always run on the client machine"
+        },
+        {
+          "id": "d",
+          "text": "Workflows have exactly one step, while agents have at least ten of them"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The article lists prompt chaining and orchestrator-workers among the workflows, and advises finding the simplest solution that works."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What does a validator not check, in the lesson's words?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Whether the plan is valid JSON, with every bracket closed correctly"
+        },
+        {
+          "id": "b",
+          "text": "Whether a dependency names a task that exists somewhere in the same plan"
+        },
+        {
+          "id": "c",
+          "text": "Whether the plan has more tasks than the limit that was set for it"
+        },
+        {
+          "id": "d",
+          "text": "Whether every needed sub-task is present, or the plan is a good one"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "It checks form. Plan quality needs a reviewer model or a test set of goals with plans you would accept."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In the Section 5 runs, how many of the 8 greedy plans passed validate() for the 0.5B model, and what did one repair round do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "8 of 8 passed, so that no repair round was needed at all in the run"
+        },
+        {
+          "id": "b",
+          "text": "5 of 8 passed, and one repair round changed nothing"
+        },
+        {
+          "id": "c",
+          "text": "2 of 8 passed, and one repair round raised the count to 8 of 8 plans"
+        },
+        {
+          "id": "d",
+          "text": "5 of 8 passed, and one repair round raised the count to 8 of 8 plans"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "For the 0.5B model, greedy: 7 of 8 replies were JSON, 5 passed, 5 after repair. Sampled: 9 of 16 passed and 11 after repair. A repair round helps but is not a guarantee."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "The 0.5B model's plan for 'compare the Pro and Enterprise rate limits and tell me which refund policy is longer' passed the validator. What was wrong with it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It had a cycle in its dependencies that the validator could not see"
+        },
+        {
+          "id": "b",
+          "text": "It used read_file and calc for goals that need search: valid, not good"
+        },
+        {
+          "id": "c",
+          "text": "It contained more than eight tasks, which the size limit should reject"
+        },
+        {
+          "id": "d",
+          "text": "It was not valid JSON at all, but the validator still accepted the plan"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Validity is form, not quality. The validator cannot see wrong tool choices or missing sub-tasks; a test set of goals with plans you would accept can."
+    },
+    {
+      "id": "q18",
+      "type": "multiple",
+      "text": "Which of these are checks of the lesson's validate()? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Unknown tool names"
+        },
+        {
+          "id": "b",
+          "text": "Duplicate task ids"
+        },
+        {
+          "id": "c",
+          "text": "A dependency on a task that does not exist"
+        },
+        {
+          "id": "d",
+          "text": "That every task finishes within 5 seconds"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "c"
+      ],
+      "explanation": "Duration is not a field the validator sees. The three others are listed in the table of Program 1 with their messages."
+    },
+    {
+      "id": "q19",
+      "type": "truefalse",
+      "text": "A critical path can be shorter than the wave-by-wave time of the same plan.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Waves have a barrier after each level; the critical path does not. For the example plan, 15 s against 18 s."
+    }
+  ]
+}
