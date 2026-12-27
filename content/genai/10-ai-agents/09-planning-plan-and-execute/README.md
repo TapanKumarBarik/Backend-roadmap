@@ -1,672 +1,576 @@
-# Module 09: Planning: Plan-and-Execute
+# Planning: Plan-and-Execute
 
-> **Prerequisites:** [Module 02: The ReAct Loop](../02-the-react-loop/README.md), [Module 07: The Agent Loop: Termination and Limits](../07-the-agent-loop-termination-and-limits/README.md), and [Module 08: Planning: Task Decomposition](../08-planning-task-decomposition/README.md).  
-> **Estimated Reading Time:** 32 minutes  
-> **Target Audience:** AI Backend Engineers, Agent Systems Architects, FinOps & Production ML Engineers
+> **Difficulty**: Intermediate | **Estimated Time**: 75m | **Hands-On**: Mandatory
 
 > [!TIP]
-> **The Golden Rule of Plan-and-Execute:** Reserve your expensive frontier reasoning model for **initial plan creation and exception-driven conditional replanning**, delegate routine step execution to **fast, low-cost executor models or deterministic tools** operating on scoped state, and make completed steps **immutable receipts** so any mid-flight replan patches only the remaining tail without replaying prior side effects.
+> **The Golden Rule of Plan-and-Execute:**
+> **Plan once, check every step against what the plan said it would produce, and replan only the part that is left.** Writing the plan first saves tokens only when each step is kept small, and it saves them only if a step does not re-send everything the earlier steps said. A plan that is never checked is a guess, and a replanner without a limit is a loop with a bigger prompt. Give every step an expectation the code can test, keep finished work when the plan is repaired, and cap the number of repairs.
 
 ---
 
-## Why This Matters
+After this lesson you can build the three designs side by side (ReAct, plan-and-execute, and ReWOO, where the plan names its own tool calls with placeholders for results), count the tokens each one sends with the arithmetic printed, say where plan-and-execute starts to be cheaper than step-by-step and where it is not, write a plan runner that checks every step against an expectation, repairs the plan when a step fails while keeping the steps that already worked, and stops after a fixed number of repairs. The model in the first half is scripted (and labelled), the second half reports a real small model, Qwen2.5-0.5B-Instruct and 1.5B on this machine's CPU, doing the same six questions both ways. No keys and no paid calls.
 
-The classic ReAct loop ([Module 02](../02-the-react-loop/README.md)) mixes high-level strategic reasoning and routine tool invocation inside the exact same prompt history. On an `8`- to `12`-step workflow—say, investigating a customer incident across metrics, logs, billing, and Git history—ReAct sends the entire growing conversation trace to your frontier reasoning model on *every single turn*, incurring $O(k^2)$ input token growth at frontier pricing (`\$2.50–\$15.00 / 1M` tokens) and slow Time-to-First-Token (`2–4s` per step) even when steps `2..9` are routine lookups.
+## 1. The question this lesson answers
 
-**Plan-and-Execute** decouples *strategic planning* (`Planner` -> `[Step_1, ..., Step_n]`) from *tactical execution* (`Executor` running scoped steps on a mini/SLM tier), bridged by a **conditional Replanner** that only wakes up the frontier tier when runtime observations break upfront assumptions. Done right, Plan-and-Execute cuts token costs by `60%–90%` and slashes latency `2x`; done naively, an unguarded replanner loops endlessly and replays mutating writes twice.
+Lesson 08 produced a plan as data and a validator to check it. What happens when you run it? Three things need to be decided: how the steps are executed (one model call each, or none), what a step is shown (the whole history, or only what it depends on), and what happens when a step does not give what the plan expected (stop, repeat, or write a new plan for what remains). The claim in front of you in most tutorials is that plan-and-execute is cheaper and more reliable than a ReAct loop. This lesson counts the tokens, runs the failure cases, and reports a real model, so the claim becomes a set of conditions.
 
 ---
 
-## 1. The Plan-and-Execute Architecture & Conditional Replanning
+## 2. Visual Mental Models: Three Shapes of the Same Job
 
-Modern production Plan-and-Execute (evolving from **Plan-and-Solve** in Wang et al., `arXiv:2305.04091`, and structured BabyAGI / LangGraph stateful workflows) replaces an open-ended task queue with a bounded three-tier state machine:
-
-**Step 1: Frontier Planning & Step Dispatch**
+### The three designs
 
 ```mermaid
 flowchart TD
-    State["Goal -> Tier-1 Planner -> PlanState"] --> Empty{"remaining empty?"}
-    Empty -->|"Yes"| Synth["Final Synthesis from Receipts"]
-    Empty -->|"No"| Exec["Tier-2 Executor: Pop Next Step"]
+    A["ReAct: think, act, observe, repeat"] --> A1["One call per step, each call carries the whole history"]
+    B["Plan-and-execute: plan, run each step, solve"] --> B1["One planner call, one small call per step, one solver call"]
+    C["ReWOO: plan with placeholders, run, solve"] --> C1["Two model calls in total, tools run with no model in between"]
 ```
 
-**Step 2: Execution Gate & Conditional Replanner**
+All three answer the same question with the same tools. They differ in what the model is shown at each call, and so in how many tokens they send and in how they react to a surprise.
+
+### The plan-and-execute loop
 
 ```mermaid
 flowchart TD
-    Gate{"Step Outcome?"}
-    Gate -->|"Success"| Commit["Commit Receipt -> Loop"]
-    Gate -->|"Failed / Invalid"| Cap{"replans < max?"}
-    Cap -->|"No"| Fallback["Partial Synthesis"]
-    Cap -->|"Yes"| Replanner["Tier-1 Replanner:<br/>Patch Tail Only"]
+    P["Planner: goal to steps with expectations"] --> E["Execute the next step"]
+    E --> K{"Result matches the expectation?"}
+    K -- "yes" --> N{"More steps?"}
+    N -- "yes" --> E
+    N -- "no" --> S["Solver: answer from the results"]
+    K -- "no" --> L{"Replans left?"}
+    L -- "yes: replan what remains" --> P2["Replanner: keeps finished steps"]
+    P2 --> E
+    L -- "no" --> G["Give up with the evidence"]
 ```
 
-### Origins & Key Architectural Invariants
+The new parts are the diamond after each step and the replanner. The diamond is code (a regular expression, a type check, a range check), not a model. The replanner sees the goal, what is done, what failed and what the failure returned.
 
-1. **Plan-and-Solve Prompting (`arXiv:2305.04091`) vs. Open Task Queues (BabyAGI):** Wang et al. proved that explicitly prompting an LLM to *"first devise a plan, then carry out the plan step-by-step"* prevents skipped sub-goals on multi-step tasks compared to zero-shot CoT. Early BabyAGI prototypes took this further with dynamic queues, but lacked global completion checks and replan caps—causing infinite task spawning. Modern **LangGraph Plan-and-Execute** architectures solve this using an explicit typed state (`goal`, `plan[]`, `past_steps[]`, `replan_count`) and a bounded conditional edge between Executor and Replanner.
-2. **Scoped Executor Context (Breaking $O(k^2)$ Prompt Growth):** A Tier-2 Executor running `Step_4` does **not** need the raw `12 KB` JSON dump from `Step_1`. It receives strictly: `(a)` the original goal, `(b)` compact key-value summaries from `past_steps` referenced as dependencies, and `(c)` `Step_4`'s instructions and tool bindings. Input size per executor step remains roughly constant $O(1)$ rather than growing linearly $O(t)$.
-3. **Conditional Replanning Triggers (When to Replan vs. When NOT to Replan):**
-   - **DO Trigger Replanner:** (1) An upfront assumption is disproved by runtime state (e.g., plan expected a Postgres database, but `Step_2` discovered SQLite), (2) a non-transient `4xx`/`404` error makes downstream steps unreachable, or (3) a step assertion/verifier fails after Module 06 retries exhaust.
-   - **DO NOT Trigger Replanner:** Never invoke the frontier Replanner on nominal step success (doing so turns Plan-and-Execute back into slow, expensive ReAct!) and never invoke it for transient `429`/`503` transport retries handled invisibly inside the tool dispatcher ([Module 06](../06-tool-execution-and-error-handling/README.md)).
-4. **Partial-Progress State Mutation Safety:** Whenever the conditional Replanner fires at `Step_3`, `Step_1` and `Step_2` may have already executed mutating operations (`create_audit_ticket`, `reserve_inventory`). Store completed outcomes in an immutable `completed` map keyed by `step_id` (plus idempotency receipts). Instruct and enforce at the code level that the Replanner outputs **only the patched unexecuted suffix** (`remaining_plan`)—never re-queuing IDs present in `completed`.
-
-### Quantitative Economics: ReAct vs. Plan-and-Execute Crossover
-
-Let $c_{F,\text{in}}, c_{F,\text{out}}$ be frontier token rates (e.g., `\$2.50 / 1M` input, `\$10.00 / 1M` output) and $c_{E,\text{in}}, c_{E,\text{out}}$ be mini/SLM executor rates (e.g., `\$0.15 / 1M` input, `\$0.60 / 1M` output):
-
-- **ReAct Cumulative Cost ($k$ steps):** Every turn runs on the frontier tier with linearly expanding history:
-
-$$C_{\text{ReAct}}(k) \approx \sum_{t=1}^{k} \left( T_0 + (t - 1)\Delta T \right) c_{F,\text{in}} + k \cdot T_{\text{out}} c_{F,\text{out}}$$
-
-- **Plan-and-Execute Cumulative Cost ($k$ steps, $r$ conditional replans):** `1 + r` frontier planning calls plus $k$ constant-scope cheap executor calls and `1` final synthesis:
-
-$$C_{\text{P\&E}}(k, r) = (1 + r) C_{\text{Plan}}^{(F)} + k \cdot C_{\text{Exec}}^{(E)} + C_{\text{Synth}}^{(F)}$$
-
-**The Volatility Crossover Insight:** For structured `8–16`-step tasks where $r \le 1$, Plan-and-Execute typically cuts cost by `70%–90%` and halves wall-clock latency. However, in highly adversarial/exploratory environments where nearly every observation invalidates the prior plan ($r \ge k / 2$), frontier replanning overhead dominates—making pure ReAct both simpler and faster!
-
----
-
-## 2. Systematic Comparison Matrix: Execution-Planning Paradigms
-
-| Dimension | Pure ReAct Loop | Static Plan-Only (No Replan) | Unbounded Queue (Early BabyAGI) | Bounded Plan-and-Execute + Conditional Replanner |
-| :--- | :--- | :--- | :--- | :--- |
-| **Token Cost Scaling** | $O(k^2)$ on **frontier** model | $O(k)$ on cheap executor | Unbounded (`O(inf)` risk) | **$O(1 + r)$ frontier + $O(k)$ cheap executor** |
-| **Wall-Clock Latency** | High (`k` slow frontier turns) | Low (`1` plan + fast executor) | Slow & unpredictable | **Low** on happy path (`2x–3x` faster than ReAct) |
-| **Mid-Flight Adaptability** | **High** (adapts every step) | None (crashes if assumption fails) | Medium (messy drift) | **High** (patches tail on invalidation/failure) |
-| **Duplicate Side-Effect Risk** | Low (sequential awareness) | Low | High (regenerated tasks repeat actions) | **Protected** via immutable `completed{}` receipt guard |
-| **Ideal Workload Fit** | Open-ended unknown exploration (`2–5` steps) | Deterministic fixed pipelines | Experimental sandboxes only | **Structured `5–16`-step workflows** with occasional surprises |
-
----
-
-## 3. Production War Story Post-Mortem: The Unbounded Replanner & Duplicate Incident Storm
-
-| Field | Incident Details |
-| :--- | :--- |
-| **Severity** | **SEV-1** (Duplicate Alerting Storm & Incident Ticketing Flood) |
-| **Detection / Resolution Time** | Detected `4` minutes into incident triage via PagerDuty/Slack duplicate-page alarm / Mitigated in `35` minutes via kill-switch + `completed` receipt filter & `max_replans=2` |
-| **Impact** | `11` duplicate Jira Sev-2 tickets opened and `11` Slack incident channels paged for a single Kubernetes pod crash; `\$38` frontier tokens burned on `1` run |
-
-### What Happened
-
-An SRE automation agent implemented Plan-and-Execute with two subtle bugs: (a) the orchestrator unconditionally called the Replanner after *every* step rather than only on failure/assumption-break, and (b) the Replanner returned a full fresh `plan` starting from `Step_1` without checking which side-effecting steps had already completed—and had no `max_replans` ceiling.
-
-During an outage where `Step_3` (`inspect_k8s_logs`) failed on a deleted namespace `payments-v1`, the Replanner saw the missing namespace, regenerated a brand-new 4-step plan starting again with `Step_1: create_jira_incident` and `Step_2: page_slack_oncall`, and hit the exact same missing namespace at `Step_3`—looping `11` times before an engineer killed the worker.
+### What a step is shown
 
 ```mermaid
-sequenceDiagram
-    autonumber
-    participant Orch as Buggy Orchestrator
-    participant Replanner as Uncapped Replanner
-    participant Tools as Jira, Slack & K8s
-
-    Orch->>Tools: Step_1 jira + Step_2 slack + Step_3 get_logs(payments-v1)
-    Tools-->>Orch: 404 Namespace payments-v1 not found
-    loop Repeats 11x (no max_replans or completed guard)
-        Orch->>Replanner: Step_3 failed -> generate new plan
-        Replanner-->>Orch: Emits full plan starting at Step_1 create_jira!
-        Orch->>Tools: Re-runs Step_1/2 (Spam!) + Step_3 (404)
-    end
+flowchart TD
+    H["ReAct step n sees: instructions, goal, steps 1 to n-1 in full"] --> H1["Prompt grows with every step"]
+    D["Plan-and-execute step sees: instructions, its own goal, results it depends on"] --> D1["Prompt stays small unless the step needs a lot"]
 ```
 
-### Root Cause Analysis
-
-- **Unconditional Replanning & Missing Cap:** Calling the frontier Replanner indiscriminately without `max_replans` erased cost savings and enabled infinite retry loops.
-- **Full-Plan Replacement Over Mutated State:** Overwriting `plan` from scratch instead of preserving immutable `completed` receipts caused non-idempotent steps (`create_jira`, `page_slack`) to replay on every replan cycle.
-
-### The Fix & Architectural Hardening
-
-- **Conditional Trigger + `max_replans = 2`:** Invoked the Replanner *only* on non-recoverable step failure or invalidated assumptions, capped strictly at `2` replans per run.
-- **Immutable Receipt Deduplication:** Tracked completed `step_id` and deterministic `action_fingerprint` inside `PlanState.completed`; stripped or blocked any replanned step matching a previously committed side effect.
+This is where the token saving comes from, and it is also the condition for it: if every step call repeats a long fixed prompt, or depends on every earlier result, the saving shrinks. Section 4 counts it.
 
 ---
 
-## 4. Multi-Language Production Implementation: Stateful Plan-and-Execute Orchestrator
+## 3. Worked Example: Counting Calls for "Add the Node Counts of Three Regions"
 
-Below is a clean, bounded **Plan-and-Execute Orchestrator with Conditional Replanner** across **Go**, **TypeScript**, **Python**, and **C#**. Notice how every implementation routes planning/replanning to Tier-1, executes steps with scoped compact state on Tier-2, preserves immutable `completed` receipts, and halts gracefully when `maxReplans` is exhausted.
+> [!NOTE]
+> **A constructed scenario, not a real incident.** The question, the region names and the numbers are made up for the lesson. The call counts are what the programs below print.
 
-````carousel
+The task: "Add the node counts of regions r1, r2 and r3." The values are 7, 12 and 5, so the answer is 24. Count the model calls each design needs.
 
-```go
-package planexecute
+**ReAct.** Call 1 sees the question and answers with the action `lookup r1`. Call 2 sees the question and the first observation and asks for `lookup r2`. Call 3 asks for `lookup r3`. Call 4 sees all three observations and asks for `calc 7+12+5`. Call 5 sees everything and writes the answer. That is **5 calls** for n = 3 lookups (n + 2), and each call carries the previous steps in its prompt.
 
-import (
-	"context"
-	"fmt"
-)
+**Plan-and-execute.** Call 1 writes the plan (three lookups, one sum). Calls 2, 3 and 4 each get one step ("look up r1") and no history, and return one tool action. Call 5 gets "add the results" with the three results and returns the `calc` action. Call 6 gets the question and the results and writes the answer. That is **6 calls** (n + 3), one more than ReAct, but the prompts of calls 2 to 4 contain neither the earlier observations nor the earlier reasoning.
 
-type Step struct {
-	ID          string
-	Description string
-	Action      string
-	DependsOn   []string
-}
+**ReWOO.** Call 1 writes the whole plan with placeholders: `#E1 = lookup(r1)`, `#E2 = lookup(r2)`, `#E3 = lookup(r3)`, `#E4 = calc(num(#E1)+num(#E2)+num(#E3))`. Workers run those lines in order, replacing each placeholder with the real result, without calling a model. Call 2 gets the question, the plan and the evidence and writes the answer. That is **2 calls**, whatever n is.
 
-type StepOutcome struct {
-	Success               bool
-	OutputSummary         string
-	AssumptionInvalidated bool
-	ErrorReason           string
-}
+So the number of calls is not the story: plan-and-execute makes *more* calls than ReAct. The story is the size of each prompt. Program 1 counts it. The honest summary after counting is that ReAct is the cheapest design for short tasks, plan-and-execute pays off as the task grows, and ReWOO is the cheapest of all when its one condition holds: the plan can be written before seeing any result.
 
-type Planner interface {
-	CreatePlan(ctx context.Context, goal string) ([]Step, error)
-	ReplanTail(ctx context.Context, goal string, completed map[string]string, failedStep Step, errReason string) ([]Step, error)
-	Synthesize(ctx context.Context, goal string, completed map[string]string, haltNote string) (string, error)
-}
+---
 
-type Executor interface {
-	RunStep(ctx context.Context, goal string, step Step, scopedDeps map[string]string) StepOutcome
-}
+## 4. Runnable Python Example: Count the Prompts, Then Run the Replanner
 
-type Orchestrator struct {
-	Planner    Planner
-	Executor   Executor
-	MaxReplans int
-}
+Both programs use only the standard library, so the Run button works. The model is **scripted**: every model output is a fixed string that the program counts, so what is measured is the prompt arithmetic and the control flow, not any model's behaviour. Section 5 uses a real model.
 
-func (o *Orchestrator) Run(ctx context.Context, goal string) (string, int, error) {
-	plan, err := o.Planner.CreatePlan(ctx, goal)
-	if err != nil {
-		return "", 0, fmt.Errorf("initial planning failed: %w", err)
-	}
+### Program 1: what each design sends
 
-	completed := make(map[string]string)
-	replans := 0
-	haltNote := ""
-
-	for len(plan) > 0 {
-		step := plan[0]
-		plan = plan[1:]
-
-		// Never re-execute an already committed step receipt.
-		if _, done := completed[step.ID]; done {
-			continue
-		}
-
-		// Scope context strictly to declared dependency receipts (O(1) input growth).
-		scoped := make(map[string]string, len(step.DependsOn))
-		for _, depID := range step.DependsOn {
-			if val, ok := completed[depID]; ok {
-				scoped[depID] = val
-			}
-		}
-
-		outcome := o.Executor.RunStep(ctx, goal, step, scoped)
-		if outcome.Success {
-			completed[step.ID] = outcome.OutputSummary
-			continue
-		}
-
-		// Conditional replanning ONLY on failure / invalidated assumption.
-		if replans >= o.MaxReplans {
-			haltNote = fmt.Sprintf("Stopped at %s (%s); max_replans=%d reached.", step.ID, outcome.ErrorReason, o.MaxReplans)
-			break
-		}
-		replans++
-		tail, err := o.Planner.ReplanTail(ctx, goal, completed, step, outcome.ErrorReason)
-		if err != nil {
-			haltNote = fmt.Sprintf("Replanner error after %s: %v", step.ID, err)
-			break
-		}
-		plan = tail
-	}
-
-	finalAnswer, err := o.Planner.Synthesize(ctx, goal, completed, haltNote)
-	return finalAnswer, replans, err
-}
-```
-
-<!-- slide -->
-
-```typescript
-export interface PlanStep {
-  readonly id: string;
-  readonly description: string;
-  readonly action: string;
-  readonly dependsOn: readonly string[];
-}
-
-export interface StepOutcome {
-  readonly success: boolean;
-  readonly summary: string;
-  readonly errorReason?: string;
-}
-
-export interface Tier1Planner {
-  createPlan(goal: string): Promise<PlanStep[]>;
-  replanTail(
-    goal: string,
-    completed: ReadonlyMap<string, string>,
-    failedStep: PlanStep,
-    reason: string,
-  ): Promise<PlanStep[]>;
-  synthesize(goal: string, completed: ReadonlyMap<string, string>, haltNote?: string): Promise<string>;
-}
-
-export interface Tier2Executor {
-  executeStep(goal: string, step: PlanStep, scopedContext: Record<string, string>): Promise<StepOutcome>;
-}
-
-export async function runPlanAndExecute(
-  goal: string,
-  planner: Tier1Planner,
-  executor: Tier2Executor,
-  maxReplans = 2,
-): Promise<{ answer: string; replans: number; completedIds: string[] }> {
-  let remaining = await planner.createPlan(goal);
-  const completed = new Map<string, string>();
-  let replans = 0;
-  let haltNote: string | undefined;
-
-  while (remaining.length > 0) {
-    const step = remaining.shift()!;
-    if (completed.has(step.id)) continue; // Protect immutable completed receipts
-
-    const scopedContext: Record<string, string> = {};
-    for (const dep of step.dependsOn) {
-      const val = completed.get(dep);
-      if (val !== undefined) scopedContext[dep] = val;
-    }
-
-    const outcome = await executor.executeStep(goal, step, scopedContext);
-    if (outcome.success) {
-      completed.set(step.id, outcome.summary);
-      continue;
-    }
-
-    if (replans >= maxReplans) {
-      haltNote = `Halted on ${step.id}: ${outcome.errorReason ?? "step failed"} (maxReplans=${maxReplans})`;
-      break;
-    }
-    replans += 1;
-    const patchedTail = await planner.replanTail(goal, completed, step, outcome.errorReason ?? "failed");
-    remaining = patchedTail.filter((s) => !completed.has(s.id));
-  }
-
-  const answer = await planner.synthesize(goal, completed, haltNote);
-  return { answer, replans, completedIds: [...completed.keys()] };
-}
-```
-
-<!-- slide -->
+The token estimate is characters divided by four, rounded up: crude, but the same crude rule for all three designs, so the comparison between them is fair, and Section 5 recounts with a real tokenizer. The task is "add the node counts of regions r1 to r_n" for n from 1 to 12. The system prompt is 34 estimated tokens.
 
 ```python
-"""
-plan_and_execute.py
-Decouples Tier-1 Frontier Planning/Conditional Replanning from Tier-2 Scoped Execution,
-preserving immutable completed step receipts across replans and bounding max_replans.
-"""
-from dataclasses import dataclass
-from typing import Protocol
+# Program 1: what each architecture sends to the model, counted. Three strategies answer "add the node counts of n regions":
+#   react       one model call per step, each call carries the whole history
+#   plan_exec   one planner call, then one small call per step (its goal and the results it depends on), then one solver call
+#   rewoo       one planner call that writes the tool calls with #E1, #E2 placeholders, workers run them WITHOUT a model, one solver call
+# The model is scripted (every model output is a fixed string we can count), so only the prompt arithmetic is measured.
+import json, math
+def tok(text): return math.ceil(len(text) / 4)                    # crude characters/4 estimate; Section 5 re-counts with a real tokenizer
+SYS = "You are an agent. Tools: lookup(name) returns a fact, calc(expression) returns a number. Reply with one JSON action or the final answer."
+VALUES = [7, 12, 5, 9, 14, 3, 8, 11, 6, 10, 4, 13]
+def lookup(i): return f"Region r{i} has {VALUES[i-1]} nodes."
 
+def react(n):
+    task = f"Add the node counts of regions r1 to r{n}."; calls = []; hist = ""
+    for i in range(1, n + 1):
+        calls.append((SYS + task + hist, f'{{"action": "lookup", "args": {{"name": "r{i}"}}}}'))
+        hist += f'\nAction: lookup r{i}\nObservation: {lookup(i)}'
+    expr = "+".join(str(v) for v in VALUES[:n])
+    calls.append((SYS + task + hist, f'{{"action": "calc", "args": {{"expression": "{expr}"}}}}')); hist += f"\nAction: calc\nObservation: {sum(VALUES[:n])}"
+    calls.append((SYS + task + hist, f"The total is {sum(VALUES[:n])}."))
+    return calls
 
-@dataclass(frozen=True)
-class PlanStep:
-    id: str
-    description: str
-    action: str
-    depends_on: tuple[str, ...] = ()
+def plan_exec(n):
+    task = f"Add the node counts of regions r1 to r{n}."
+    plan = json.dumps([{"id": f"t{i}", "goal": f"look up r{i}"} for i in range(1, n + 1)] + [{"id": "tsum", "goal": "add the results", "depends_on": [f"t{i}" for i in range(1, n + 1)]}])
+    calls = [(SYS + task, plan)]; results = []
+    for i in range(1, n + 1):
+        calls.append((SYS + f"Step: look up r{i}", f'{{"action": "lookup", "args": {{"name": "r{i}"}}}}')); results.append(lookup(i))
+    expr = "+".join(str(v) for v in VALUES[:n])
+    calls.append((SYS + "Step: add the results.\nResults:\n" + "\n".join(results), f'{{"action": "calc", "args": {{"expression": "{expr}"}}}}'))
+    calls.append((SYS + task + "\nResults:\n" + "\n".join(results) + f"\nsum = {sum(VALUES[:n])}", f"The total is {sum(VALUES[:n])}."))
+    return calls
 
+def rewoo(n):
+    task = f"Add the node counts of regions r1 to r{n}."
+    plan = "\n".join([f"#E{i} = lookup(r{i})" for i in range(1, n + 1)] + ["#E%d = calc(" % (n + 1) + "+".join(f"num(#E{i})" for i in range(1, n + 1)) + ")"])
+    evidence = "\n".join([f"#E{i} = {lookup(i)}" for i in range(1, n + 1)] + [f"#E{n+1} = {sum(VALUES[:n])}"])
+    return [(SYS + task, plan), (SYS + task + "\nPlan:\n" + plan + "\nEvidence:\n" + evidence, f"The total is {sum(VALUES[:n])}.")]
 
-@dataclass(frozen=True)
-class StepOutcome:
-    success: bool
-    summary: str
-    error_reason: str = ""
-
-
-class Tier1Planner(Protocol):
-    def create_plan(self, goal: str) -> list[PlanStep]: ...
-    def replan_tail(
-        self, goal: str, completed: dict[str, str], failed_step: PlanStep, reason: str
-    ) -> list[PlanStep]: ...
-    def synthesize(self, goal: str, completed: dict[str, str], halt_note: str) -> str: ...
-
-
-class Tier2Executor(Protocol):
-    def execute_step(self, goal: str, step: PlanStep, scoped_inputs: dict[str, str]) -> StepOutcome: ...
-
-
-def run_plan_and_execute(
-    goal: str,
-    planner: Tier1Planner,
-    executor: Tier2Executor,
-    max_replans: int = 2,
-) -> tuple[str, int, dict[str, str]]:
-    remaining = planner.create_plan(goal)
-    completed: dict[str, str] = {}
-    replans = 0
-    halt_note = ""
-
-    while remaining:
-        step = remaining.pop(0)
-        if step.id in completed:
-            continue  # Never replay already-committed side-effecting steps
-
-        scoped_inputs = {dep: completed[dep] for dep in step.depends_on if dep in completed}
-        outcome = executor.execute_step(goal, step, scoped_inputs)
-        if outcome.success:
-            completed[step.id] = outcome.summary
-            continue
-
-        # Trigger Tier-1 Replanner ONLY on failure / invalidated assumption
-        if replans >= max_replans:
-            halt_note = f"Halted at {step.id} ({outcome.error_reason}); max_replans={max_replans} reached."
-            break
-        replans += 1
-        patched_tail = planner.replan_tail(goal, completed, step, outcome.error_reason)
-        remaining = [s for s in patched_tail if s.id not in completed]
-
-    answer = planner.synthesize(goal, completed, halt_note)
-    return answer, replans, completed
+if __name__ == "__main__":
+    print(f"{'n':>3} | {'react':^26} | {'plan_exec':^26} | {'rewoo':^26}")
+    print(f"{'':>3} | {'calls':>6}{'prompt':>10}{'output':>10} | {'calls':>6}{'prompt':>10}{'output':>10} | {'calls':>6}{'prompt':>10}{'output':>10}")
+    for n in (1, 2, 4, 8, 12):
+        cells = []
+        for f in (react, plan_exec, rewoo):
+            c = f(n); cells.append(f"{len(c):>6}{sum(tok(p) for p, _ in c):>10,}{sum(tok(o) for _, o in c):>10,}")
+        print(f"{n:>3} | " + " | ".join(cells))
 ```
 
-<!-- slide -->
-
-```csharp
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Threading;
-using System.Threading.Tasks;
-
-namespace GenAI.PlanAndExecute;
-
-public sealed record PlanStep(string Id, string Description, string Action, IReadOnlyList<string> DependsOn);
-public sealed record StepOutcome(bool Success, string Summary, string? ErrorReason = null);
-
-public interface ITier1Planner
-{
-    Task<List<PlanStep>> CreatePlanAsync(string goal, CancellationToken ct);
-    Task<List<PlanStep>> ReplanTailAsync(string goal, IReadOnlyDictionary<string, string> completed, PlanStep failed, string reason, CancellationToken ct);
-    Task<string> SynthesizeAsync(string goal, IReadOnlyDictionary<string, string> completed, string? haltNote, CancellationToken ct);
-}
-
-public interface ITier2Executor
-{
-    Task<StepOutcome> ExecuteStepAsync(string goal, PlanStep step, IReadOnlyDictionary<string, string> scopedContext, CancellationToken ct);
-}
-
-public sealed class PlanAndExecuteOrchestrator
-{
-    private readonly ITier1Planner _planner;
-    private readonly ITier2Executor _executor;
-    private readonly int _maxReplans;
-
-    public PlanAndExecuteOrchestrator(ITier1Planner planner, ITier2Executor executor, int maxReplans = 2)
-    {
-        _planner = planner;
-        _executor = executor;
-        _maxReplans = maxReplans;
-    }
-
-    public async Task<(string Answer, int Replans)> RunAsync(string goal, CancellationToken ct = default)
-    {
-        var remaining = await _planner.CreatePlanAsync(goal, ct);
-        var completed = new Dictionary<string, string>(StringComparer.Ordinal);
-        int replans = 0;
-        string? haltNote = null;
-
-        while (remaining.Count > 0)
-        {
-            var step = remaining[0];
-            remaining.RemoveAt(0);
-
-            if (completed.ContainsKey(step.Id)) continue; // Protect immutable receipts
-
-            var scoped = step.DependsOn
-                .Where(completed.ContainsKey)
-                .ToDictionary(d => d, d => completed[d], StringComparer.Ordinal);
-
-            var outcome = await _executor.ExecuteStepAsync(goal, step, scoped, ct);
-            if (outcome.Success)
-            {
-                completed[step.Id] = outcome.Summary;
-                continue;
-            }
-
-            if (replans >= _maxReplans)
-            {
-                haltNote = $"Stopped at {step.Id}: {outcome.ErrorReason} (maxReplans={_maxReplans})";
-                break;
-            }
-            replans++;
-            var patched = await _planner.ReplanTailAsync(goal, completed, step, outcome.ErrorReason ?? "failed", ct);
-            remaining = patched.Where(s => !completed.ContainsKey(s.Id)).ToList();
-        }
-
-        string answer = await _planner.SynthesizeAsync(goal, completed, haltNote, ct);
-        return (answer, replans);
-    }
-}
-```
-
-````
-
----
-
-## 5. Practical Hands-On Verification CLI Workflows
-
-Run these deterministic Python 3.13 simulations offline—no API keys or third-party dependencies required.
-
-### Workflow 1: ReAct vs. Plan-and-Execute Cost & Latency Sweep
-
-Compare cumulative USD cost and end-to-end latency across `k = 4..16` steps and `r = 0..6` replans, surfacing both the `70%–90%` savings on structured workflows and the volatility crossover when `r` climbs:
-
-```bash
-python -c '
-def compare_react_vs_plan_execute(k_steps, replans=1):
-    # Frontier pricing ($2.50 / 1M in, $10.00 / 1M out) vs Mini executor ($0.15 / 1M in, $0.60 / 1M out)
-    t0, delta_t, t_out = 1800, 950, 140
-    react_in = sum(t0 + (t - 1) * delta_t for t in range(1, k_steps + 1))
-    react_out = k_steps * t_out
-    react_cost = (react_in * 2.50 + react_out * 10.00) / 1_000_000
-    react_lat_s = k_steps * 2.4
-
-    plan_calls = 1 + replans
-    pe_f_in = plan_calls * 2600 + 2800
-    pe_f_out = plan_calls * 320 + 450
-    pe_e_in = k_steps * 1400  # scoped step context, constant per step!
-    pe_e_out = k_steps * 110
-    pe_cost = (pe_f_in * 2.50 + pe_f_out * 10.00 + pe_e_in * 0.15 + pe_e_out * 0.60) / 1_000_000
-    pe_lat_s = plan_calls * 2.8 + k_steps * 0.7 + 1.5
-    savings = ((react_cost - pe_cost) / react_cost) * 100
-    print(f"k={k_steps:<2} r={replans} | ReAct=${react_cost:.4f} ({react_lat_s:>4.1f}s) | P&E=${pe_cost:.4f} ({pe_lat_s:>4.1f}s) | savings={savings:>5.1f}%")
-
-for k, r in [(4, 0), (8, 0), (8, 1), (12, 1), (16, 1), (8, 6)]:
-    compare_react_vs_plan_execute(k, r)
-'
-```
-
-**Expected Output:**
+**Output:**
 
 ```text
-k=4  r=0 | ReAct=$0.0379 ( 9.6s) | P&E=$0.0223 ( 7.1s) | savings= 41.1%
-k=8  r=0 | ReAct=$0.1137 (19.2s) | P&E=$0.0234 ( 9.9s) | savings= 79.4%
-k=8  r=1 | ReAct=$0.1137 (19.2s) | P&E=$0.0331 (12.7s) | savings= 70.9%
-k=12 r=1 | ReAct=$0.2276 (28.8s) | P&E=$0.0342 (15.5s) | savings= 85.0%
-k=16 r=1 | ReAct=$0.3794 (38.4s) | P&E=$0.0353 (18.3s) | savings= 90.7%
-k=8  r=6 | ReAct=$0.1137 (19.2s) | P&E=$0.0816 (26.7s) | savings= 28.2%
+  n |           react            |         plan_exec          |           rewoo           
+    |  calls    prompt    output |  calls    prompt    output |  calls    prompt    output
+  1 |      3       167        27 |      4       184        53 |      2       111        14
+  2 |      4       253        39 |      5       235        75 |      2       125        20
+  4 |      6       464        62 |      7       333       119 |      2       153        33
+  8 |     10     1,048       108 |     11       533       207 |      2       208        59
+ 12 |     14     1,860       159 |     15       737       302 |      2       270        89
 ```
 
-### Workflow 2: Conditional Replanner Preserving Completed Receipts
+Read the table row by row. At n = 1, ReAct is the cheapest of the two sequential designs: 3 calls and 167 prompt tokens against 4 calls and 184 for plan-and-execute, because plan-and-execute pays for the planner call and the solver call and saves nothing yet. At n = 2 it is already 253 against 235. By n = 12, ReAct sends 1,860 prompt tokens in 14 calls and plan-and-execute 737 in 15 calls, and ReWOO 270 in 2. The ReAct column grows faster than linearly (167, 253, 464, 1,048, 1,860) because each call re-sends every earlier observation; the plan-and-execute column grows roughly linearly because each step call sees only its own goal. ReWOO's prompt tokens grow only through the plan and the evidence, once.
 
-Simulate an execution trace where `step_1_lock_incident` commits a side effect, `step_2_probe_db` discovers the environment uses `sqlite` instead of `postgres`, and the conditional Replanner patches only the tail while verifying `Step1Count == 1`:
+The output column is the other side: at n = 12 plan-and-execute writes 302 output tokens against 159 for ReAct (the plan is written in full and then each step is written again), and ReWOO writes 89. Output tokens are the slow ones to generate, and calls are not free either: plan-and-execute at n = 12 makes 15 sequential calls, each with its own latency, which is why the prompt column alone does not decide the design.
 
-```bash
-python -c '
-def run_plan_and_execute(initial_plan, max_replans=2):
-    completed = {}
-    plan = list(initial_plan)
-    replan_count = 0
-    executions = []
+### Program 2: a plan runner that checks, repairs, keeps what is done, and gives up
 
+The runner takes a planner and a replanner, both **scripted** here so that the control flow is what is tested. Each step has an `expect` regular expression that its result must match. A step's arguments may refer to an earlier result as `$t1`. On a mismatch the runner asks the replanner for a new list for what remains, unless `max_replans` is used up. The tools are real and local: a keyword `search` over three documents and a calculator that walks the syntax tree (no `eval`).
+
+The scenario: the planner's step `t2` searches for "premium tier cost", but the documents hold no price, so the search returns a document that does not contain the expected `6000 requests`. Five variants of what the replanner does:
+
+```python
+# Program 2: execute a plan, check every step, replan only what is left, keep what is done, and give up after max_replans.
+# Planner and replanner are scripted functions (so the control flow is the thing under test); tools are real and local.
+import ast, operator, re
+from dataclasses import dataclass
+
+DOCS = {"limits": "The Pro plan allows 600 requests per minute. The Enterprise plans allow 6000 requests per minute.",
+        "refunds": "A refund may be requested within 14 days of the first payment.",
+        "retention": "Request logs are kept for 90 days. Backups are kept for 35 days."}
+def search(query):                                                # returns the best document, or "no results"
+    q = set(re.findall(r"[a-z0-9]+", query.lower()))
+    best = max(DOCS.items(), key=lambda kv: len(q & set(re.findall(r"[a-z0-9]+", kv[1].lower()))))
+    return best[1] if q & set(re.findall(r"[a-z0-9]+", best[1].lower())) else "no results"
+OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv}
+def calc(expression):                                             # walks the syntax tree: + - * / on numbers only, no eval
+    def ev(n):
+        if isinstance(n, ast.Constant) and isinstance(n.value, (int, float)): return n.value
+        if isinstance(n, ast.BinOp) and type(n.op) in OPS: return OPS[type(n.op)](ev(n.left), ev(n.right))
+        raise ValueError("only + - * / on numbers")
+    return str(ev(ast.parse(expression, mode="eval").body))
+TOOLS = {"search": search, "calc": calc}
+
+@dataclass
+class Step: id: str; tool: str; args: dict; expect: str           # expect: a regex the result must match
+
+def run_plan(task, planner, replanner, max_replans=2, keep_done=True):
+    log = {"planner_calls": 1, "tool_calls": 0, "replans": 0}; done = {}; original = planner(task); plan = list(original)
     while plan:
         step = plan.pop(0)
-        sid = step["id"]
-        if sid in completed:
-            continue
-        executions.append(sid)
-        if sid == "step_2_probe_db":
-            replan_count += 1
-            print(f"[Exec] {sid} FAILED_ASSUMPTION: db_engine=sqlite (not postgres)")
-            if replan_count > max_replans:
-                return False, completed, executions, replan_count
-            kept_ids = list(completed.keys())
-            print(f"[Replanner #{replan_count}] Preserving {kept_ids}; patching remaining tail only")
-            plan = [
-                {"id": "step_2b_query_sqlite", "action": "SELECT count(*) FROM sqlite_master"},
-                {"id": "step_3_summarize", "action": "summarize_sqlite_schema"},
-            ]
-        else:
-            act = step["action"]
-            completed[sid] = f"OK:{act}"
-            print(f"[Exec] {sid} -> {completed[sid]}")
-    return True, completed, executions, replan_count
+        args = {k: (done[v[1:]] if isinstance(v, str) and v.startswith("$") else v) for k, v in step.args.items()}   # "$t1" means: the result of t1
+        log["tool_calls"] += 1
+        try: result = TOOLS[step.tool](**args)
+        except Exception as e: result = f"ERROR {e}"
+        if re.search(step.expect, result): done[step.id] = result; continue
+        if log["replans"] >= max_replans: return {"status": "gave_up", "failed": step.id, "got": result, "done": list(done), **log}
+        log["replans"] += 1; log["planner_calls"] += 1
+        plan = replanner(task, done, step, result, [step] + plan, log["replans"])
+        if plan is not None and not keep_done:                       # throw the receipts away: run the steps before the fix again
+            before = original[:[x.id for x in original].index(plan[0].id)]; done = {}; plan = before + plan
+        if plan is None: return {"status": "no_plan", "failed": step.id, "got": result, "done": list(done), **log}
+    return {"status": "ok", "answer": done.get("tsum"), "done": list(done), **log}
 
-init = [
-    {"id": "step_1_lock_incident", "action": "create_audit_ticket(idempotent=True)"},
-    {"id": "step_2_probe_db", "action": "pg_stat_activity"},
-    {"id": "step_3_query_pg", "action": "SELECT * FROM pg_locks"},
-]
-ok, done, trace, replans = run_plan_and_execute(init, max_replans=2)
-s1_cnt = trace.count("step_1_lock_incident")
-print(f"Done={ok} | Replans={replans} | ExecutionTrace={trace} | Step1Count={s1_cnt}")
-'
+def planner(task):
+    return [Step("t1", "search", {"query": "pro plan requests per minute"}, r"600 requests"),
+            Step("t2", "search", {"query": "premium tier cost"}, r"6000 requests"),       # a bad query: the documents hold no price
+            Step("tsum", "calc", {"expression": "(600+6000)*60"}, r"\d+")]
+def replanner(task, done, failed, got, remaining, n):             # keeps finished steps; rewrites the failed step, keeps the rest
+    return [Step("t2", "search", {"query": "enterprise plans requests per minute"}, r"6000 requests"), *remaining[1:]] if failed.id == "t2" else None
+def stubborn(task, done, failed, got, remaining, n):              # proposes another bad query every time
+    return [Step("t2", "search", {"query": f"premium tier cost v{n}"}, r"6000 requests"), *remaining[1:]]
+def giveup(task, done, failed, got, remaining, n): return None
+
+if __name__ == "__main__":
+    def show(label, r): print(f"{label:<44} {r['status']:<8} planner_calls={r['planner_calls']} tool_calls={r['tool_calls']} replans={r['replans']} done={r['done']}" + (f" answer={r['answer']}" if r['status'] == 'ok' else f" failed={r['failed']} got={r['got']!r}"))
+    show("A. replan, keep finished steps", run_plan("hourly total", planner, replanner))
+    show("B. replan, throw finished steps away", run_plan("hourly total", planner, replanner, keep_done=False))
+    show("C. replanner repeats a bad query (max 2)", run_plan("hourly total", planner, stubborn, max_replans=2))
+    show("D. same replanner, max_replans=0", run_plan("hourly total", planner, stubborn, max_replans=0))
+    show("E. replanner has no idea", run_plan("hourly total", planner, giveup))
 ```
 
-**Expected Output:**
+**Output:**
 
 ```text
-[Exec] step_1_lock_incident -> OK:create_audit_ticket(idempotent=True)
-[Exec] step_2_probe_db FAILED_ASSUMPTION: db_engine=sqlite (not postgres)
-[Replanner #1] Preserving ['step_1_lock_incident']; patching remaining tail only
-[Exec] step_2b_query_sqlite -> OK:SELECT count(*) FROM sqlite_master
-[Exec] step_3_summarize -> OK:summarize_sqlite_schema
-Done=True | Replans=1 | ExecutionTrace=['step_1_lock_incident', 'step_2_probe_db', 'step_2b_query_sqlite', 'step_3_summarize'] | Step1Count=1
+A. replan, keep finished steps               ok       planner_calls=2 tool_calls=4 replans=1 done=['t1', 't2', 'tsum'] answer=396000
+B. replan, throw finished steps away         ok       planner_calls=2 tool_calls=5 replans=1 done=['t1', 't2', 'tsum'] answer=396000
+C. replanner repeats a bad query (max 2)     gave_up  planner_calls=3 tool_calls=4 replans=2 done=['t1'] failed=t2 got='no results'
+D. same replanner, max_replans=0             gave_up  planner_calls=1 tool_calls=2 replans=0 done=['t1'] failed=t2 got='no results'
+E. replanner has no idea                     no_plan  planner_calls=2 tool_calls=2 replans=1 done=['t1'] failed=t2 got='no results'
 ```
 
-### Workflow 3: Enforcing the `max_replans` Circuit Guard on Unsolvable Plans
+A is the design in one line: the replan rewrote only `t2`, kept `t1` (its result is not looked up again) and kept `tsum`, so two planner calls and four tool calls got the answer 396,000 ((600 + 6,000) x 60). B throws the finished steps away: the same answer costs five tool calls, because `t1` ran twice. The difference is one call here and grows with the number of steps before the failure (the lab measures it). C is a replanner that proposes another bad query every time: with `max_replans=2` the runner makes three planner calls and four tool calls and then reports `gave_up` with the step that failed and what it got, rather than looping. D shows the limit at zero: no replanning at all, the failure is reported at once. E is a replanner that returns nothing (`no_plan`): the run ends and says why. The three endings (`ok`, `gave_up`, `no_plan`) are different outcomes and the caller needs to be able to tell them apart.
 
-Verify that when a required step remains permanently unachievable even after tail patching, `max_replans=2` halts cleanly and synthesizes partial verified progress:
+---
 
-```bash
-python -c '
-def simulate_replan_cap(max_replans=2):
-    replans = 0
-    remaining = ["step_1_fetch_ok", "step_2_impossible"]
-    completed = {"step_1_fetch_ok": "verified_metrics=42"}
-    for _ in range(1, 6):
-        if not remaining:
-            break
-        cur = remaining[0]
-        if cur == "step_2_impossible":
-            replans += 1
-            if replans > max_replans:
-                kept = list(completed.keys())
-                print(f"HALT: max_replans={max_replans} exceeded -> returning partial synthesis from {kept}")
-                return
-            print(f"Replan #{replans} issued for failed {cur}")
-            remaining = ["step_2_impossible"]
-        else:
-            remaining.pop(0)
+## 5. Practical CLI Workflows: ReAct Against Plan-and-Execute With a Real Model
 
-simulate_replan_cap(max_replans=2)
-'
+These ran on this machine on 2026-12-27 with Python 3.13, `torch` 2.16.0 (CPU build) and `transformers` 5.27.1. The models are `Qwen/Qwen2.5-0.5B-Instruct` and `Qwen/Qwen2.5-1.5B-Instruct`, greedy decoding. The program answers six questions from a four-document knowledge base (limits, refunds, retention, SLA) with two tools (`search`, `calc`), twice:
+
+- **react**: the Qwen chat template with `tools=`, one model call per step, the whole message list re-sent every call, at most 6 steps.
+- **plan_execute**: one planner call (a system prompt that states the JSON shape, two tools and a one-example plan), then one call per task that sees only that task's goal and the results of the tasks it depends on, then one solver call that sees the question and the results. If the planner's reply is not a valid plan the run stops with that written as the answer. There is **no replanner** in this program: a plan that does not validate is a failure, so the numbers below are the floor of what plan-and-execute gives.
+
+"Prompt tokens" are counted with the model's own tokenizer on the exact rendered prompts (tool schemas included), summed over all calls. An answer is "right" if it contains the expected number; that is crude (it can accept a lucky answer), so the answers are printed.
+
+```python
+# Real model, two architectures, same tools, same six questions: ReAct (one model call per step, whole history each time) against
+# plan-and-execute (one planner call, one small call per step that sees only its dependencies, one solver call).
+# Counted from the real rendered prompts with the model's own tokenizer. Answers graded by a crude substring test.
+import ast, json, operator, re, sys, time, torch
+from transformers import AutoTokenizer, AutoModelForCausalLM
+
+NAME = sys.argv[1] if len(sys.argv) > 1 else "Qwen/Qwen2.5-1.5B-Instruct"
+tok = AutoTokenizer.from_pretrained(NAME); model = AutoModelForCausalLM.from_pretrained(NAME, dtype=torch.float32).eval()
+DOCS = {"limits": "The Pro plan allows 600 requests per minute. The Enterprise plans allow 6000 requests per minute.",
+        "refunds": "A refund may be requested within 14 days of the first payment.",
+        "retention": "Request logs are kept for 90 days. Backups are kept for 35 days.",
+        "sla": "If monthly uptime is below 99.95 percent the service credit is 10 percent of the monthly fee."}
+def words(t): return set(re.findall(r"[a-z0-9]+", t.lower()))
+def search(query):
+    best = max(DOCS.values(), key=lambda d: len(words(query) & words(d)))
+    return best if words(query) & words(best) else "no results"
+OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv}
+def calc(expression):
+    def ev(n):
+        if isinstance(n, ast.Constant) and isinstance(n.value, (int, float)): return n.value
+        if isinstance(n, ast.BinOp) and type(n.op) in OPS: return OPS[type(n.op)](ev(n.left), ev(n.right))
+        raise ValueError("only + - * / on numbers")
+    try: return str(ev(ast.parse(expression, mode="eval").body))
+    except Exception as e: return f"ERROR {e}"
+TOOLS = {"search": lambda a: search(a.get("query", "")), "calc": lambda a: calc(a.get("expression", ""))}
+SCHEMAS = [{"type": "function", "function": {"name": "search", "description": "Search the support documents. Returns the best matching document.", "parameters": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]}}},
+           {"type": "function", "function": {"name": "calc", "description": "Evaluate arithmetic such as 600*60.", "parameters": {"type": "object", "properties": {"expression": {"type": "string"}}, "required": ["expression"]}}}]
+stats = {"calls": 0, "tokens": 0}
+def generate(messages, tools=SCHEMAS, max_new=200):
+    ids = tok(tok.apply_chat_template(messages, tools=tools, add_generation_prompt=True, tokenize=False), return_tensors="pt")
+    stats["calls"] += 1; stats["tokens"] += ids["input_ids"].shape[1]
+    with torch.no_grad(): out = model.generate(**ids, max_new_tokens=max_new, do_sample=False)
+    return tok.decode(out[0, ids["input_ids"].shape[1]:], skip_special_tokens=True).strip()
+def parse_call(reply):
+    m = re.search(r"<tool_call>\s*(\{.*\})\s*</tool_call>", reply, re.S)
+    try: c = json.loads(m.group(1)); return (c["name"], c.get("arguments", {})) if c["name"] in TOOLS else None
+    except Exception: return None
+
+def react(question, max_steps=6):
+    msgs = [{"role": "system", "content": "Answer the question. Use the tools to look up facts and to calculate. Reply with the final answer in one sentence when you have it."}, {"role": "user", "content": question}]
+    for _ in range(max_steps):
+        reply = generate(msgs); call = parse_call(reply)
+        if call is None: return reply
+        msgs += [{"role": "assistant", "content": "", "tool_calls": [{"type": "function", "function": {"name": call[0], "arguments": call[1]}}]}, {"role": "tool", "content": TOOLS[call[0]](call[1])}]
+    return "(no answer within the step limit)"
+
+PLAN_SYSTEM = ('You are a planner. Reply with ONLY a JSON object: {"tasks": [{"id": "t1", "goal": "...", "tool": "search", "depends_on": []}]}. Tools: search (look up a fact), calc (arithmetic on numbers already found). '
+               'At most 4 tasks. depends_on lists the ids whose results are needed. Example for "How many more requests per minute does plan A allow than plan B?": {"tasks": [{"id": "t1", "goal": "find the limit of plan A", "tool": "search", "depends_on": []}, '
+               '{"id": "t2", "goal": "find the limit of plan B", "tool": "search", "depends_on": []}, {"id": "t3", "goal": "subtract B from A", "tool": "calc", "depends_on": ["t1", "t2"]}]}')
+def valid_plan(text):
+    m = re.search(r"\{.*\}", text, re.S)
+    try: plan = json.loads(m.group(0))["tasks"]
+    except Exception: return None
+    ids = [t.get("id") for t in plan if isinstance(t, dict)]
+    ok = plan and len(ids) == len(plan) and len(set(ids)) == len(ids) and all(t.get("tool") in TOOLS and all(d in ids and d != t["id"] for d in t.get("depends_on", [])) for t in plan)
+    return plan if ok else None
+
+def plan_execute(question):
+    reply = generate([{"role": "system", "content": PLAN_SYSTEM}, {"role": "user", "content": question}], tools=None, max_new=300)
+    plan = valid_plan(reply)
+    if plan is None: return "(planner reply was not a valid plan)"
+    results = {}
+    for t in plan:                                                       # list order; this plan format has no cycles to sort
+        needed = "\n".join(f"Result of {d}: {results.get(d, '?')}" for d in t.get("depends_on", []))
+        out = generate([{"role": "system", "content": "Do this one step by calling the tool. Use only the results given."}, {"role": "user", "content": f"Step: {t['goal']}\n{needed}"}])
+        call = parse_call(out)
+        results[t["id"]] = TOOLS[call[0]](call[1]) if call else f"(no tool call: {out[:60]})"
+    evidence = "\n".join(f"{t['id']} ({t['goal']}): {results[t['id']]}" for t in plan)
+    return generate([{"role": "user", "content": f"Question: {question}\nResults of the steps:\n{evidence}\nAnswer the question in one sentence."}], tools=None, max_new=60)
+
+TASKS = [("How many requests per hour does the Pro plan allow?", "36000"), ("How many more requests per minute does Enterprise allow than Pro?", "5400"),
+         ("What is the refund window in hours?", "336"), ("How many days longer are request logs kept than backups?", "55"),
+         ("How many requests can the Pro plan make in 8 hours?", "288000"), ("Add the log retention days and the backup days.", "125")]
+print("model:", NAME)
+for label, fn in (("react", react), ("plan_execute", plan_execute)):
+    right = calls = tokens = 0; t0 = time.time(); lines = []
+    for q, want in TASKS:
+        stats.update(calls=0, tokens=0); a = fn(q); ok = want in a.replace(",", "")
+        right += ok; calls += stats["calls"]; tokens += stats["tokens"]
+        lines.append(f"  {'yes' if ok else 'NO '} {stats['calls']:>2} calls {stats['tokens']:>5} prompt tokens | {q[:52]:<52} | {a[:70]!r}")
+    print(f"{label}: right {right}/6, model calls {calls}, prompt tokens {tokens} ({time.time()-t0:.0f} s)"); print("\n".join(lines))
 ```
 
-**Expected Output:**
+The 0.5B model:
 
 ```text
-Replan #1 issued for failed step_2_impossible
-Replan #2 issued for failed step_2_impossible
-HALT: max_replans=2 exceeded -> returning partial synthesis from ['step_1_fetch_ok']
+model: Qwen/Qwen2.5-0.5B-Instruct
+react: right 0/6, model calls 6, prompt tokens 1499 (108 s)
+  NO   1 calls   250 prompt tokens | How many requests per hour does the Pro plan allow?  | "To find out how many requests per hour the Pro plan allows, I'll use t"
+  NO   1 calls   251 prompt tokens | How many more requests per minute does Enterprise al | 'To determine how many more requests per minute Enterprise allows compa'
+  NO   1 calls   247 prompt tokens | What is the refund window in hours?                  | 'To find out what the refund window is in hours, I would use the search'
+  NO   1 calls   250 prompt tokens | How many days longer are request logs kept than back | 'To determine how many days longer request logs are kept compared to ba'
+  NO   1 calls   252 prompt tokens | How many requests can the Pro plan make in 8 hours?  | 'To determine how many requests the Pro plan can handle in 8 hours, we '
+  NO   1 calls   249 prompt tokens | Add the log retention days and the backup days.      | 'To add the log retention days and the backup days, we need to perform '
+plan_execute: right 2/6, model calls 23, prompt tokens 4604 (184 s)
+  yes  4 calls   832 prompt tokens | How many requests per hour does the Pro plan allow?  | 'The Pro plan allows up to 36,000 requests per hour.'
+  yes  5 calls  1113 prompt tokens | How many more requests per minute does Enterprise al | "Enterprise offers 6000 requests per minute compared to Pro's 600 reque"
+  NO   3 calls   522 prompt tokens | What is the refund window in hours?                  | 'The refund window typically allows for requests to be made within 14 d'
+  NO   3 calls   530 prompt tokens | How many days longer are request logs kept than back | 'Request logs are typically kept for 30 days longer than backups to ens'
+  NO   4 calls   822 prompt tokens | How many requests can the Pro plan make in 8 hours?  | 'The Pro plan allows up to 48,000 requests per hour due to its higher r'
+  NO   4 calls   785 prompt tokens | Add the log retention days and the backup days.      | 'To add both log retention days and backup days for your support docume'
 ```
 
-### Hands-On Exercises
+The 1.5B model:
 
-1. **Action-Fingerprint Deduplication:** In Workflow 2, even if a buggy Replanner gives the duplicate step a *new* `id` (`"step_1b_create_ticket"` instead of `"step_1_lock_incident"`), hash `(tool_name, canonical_args)` (`Module 07`) inside `completed_fingerprints` so side-effect replay is blocked regardless of step ID renaming.
-2. **DAG-Powered Plan-and-Execute Merger:** Combine `Module 08`'s wavefront scheduler with `Module 09`'s `PlanAndExecuteOrchestrator` so independent plan steps inside `remaining` execute concurrently on Tier-2 while preserving Kahn cycle checks after every Tier-1 replan!
-3. **Optional Dual-Model API Probe (Requires `OPENAI_API_KEY`):** Wire a frontier reasoning model (`o3-mini` or `gpt-4o`) as `Tier1Planner` with `strict: true` plan JSON output and a fast model (`gpt-4o-mini`) as `Tier2Executor` on a 5-step repository audit task, logging total frontier vs. mini token spend.
+```text
+model: Qwen/Qwen2.5-1.5B-Instruct
+react: right 0/6, model calls 7, prompt tokens 1795 (213 s)
+  NO   1 calls   250 prompt tokens | How many requests per hour does the Pro plan allow?  | 'To determine how many requests per hour the Pro plan allows, I would n'
+  NO   1 calls   251 prompt tokens | How many more requests per minute does Enterprise al | 'To determine how many more requests per minute Enterprise allows compa'
+  NO   1 calls   247 prompt tokens | What is the refund window in hours?                  | 'The refund window is typically 24 hours.'
+  NO   2 calls   546 prompt tokens | How many days longer are request logs kept than back | 'Request logs are kept for 275 days longer than backups.'
+  NO   1 calls   252 prompt tokens | How many requests can the Pro plan make in 8 hours?  | 'To determine how many requests the Pro plan can make in 8 hours, we ne'
+  NO   1 calls   249 prompt tokens | Add the log retention days and the backup days.      | 'To add the log retention days and the backup days, we need to know the'
+plan_execute: right 2/6, model calls 22, prompt tokens 4533 (342 s)
+  NO   3 calls   550 prompt tokens | How many requests per hour does the Pro plan allow?  | 'The Pro plan allows 10,000 requests per hour.'
+  yes  5 calls  1120 prompt tokens | How many more requests per minute does Enterprise al | 'Enterprise allows 5400 more requests per minute than Pro.'
+  NO   4 calls   780 prompt tokens | What is the refund window in hours?                  | 'The refund window lasts for 120 hours.'
+  yes  5 calls  1077 prompt tokens | How many days longer are request logs kept than back | 'Request logs are kept for 90 days, which is 55 days longer than backup'
+  NO   1 calls   216 prompt tokens | How many requests can the Pro plan make in 8 hours?  | '(planner reply was not a valid plan)'
+  NO   4 calls   790 prompt tokens | Add the log retention days and the backup days.      | 'The total number of days for both log retention and backup is 14 days '
+```
 
-### Independent Challenge
+**Reading the results.** The table does **not** show what the lesson's first half might lead you to expect, and the reason is the finding.
 
-A financial-operations agent handles quarterly close reconciliations (`~14` sub-steps: pulling trial balances across 3 ERP shards, matching bank feeds, resolving FX anomalies, and posting journal drafts). Most runs succeed with `0–1` replans, **except** during quarter-end FX schema changes when `30%` of runs discover mismatched currency codes mid-flight. Meanwhile, an exploratory fraud-investigation agent (`3–4` hops) almost never knows its second tool until inspecting the first tool's output. Decide which architecture (**ReAct** vs. **Plan-and-Execute**) fits each workload, justify using token/latency scaling equations, and specify how the close-reconciliation agent avoids double-posting journal drafts if a replan triggers at step `11`.
+*ReAct scored 0 of 6 for both models, and its token total is not a cost.* With the free first turn, neither model made a tool call for 5 of the 6 questions (the 0.5B model for all 6): the replies were sentences such as "To determine how many requests per hour the Pro plan allows, I would need to..." (a narrated call that was never made), or an answer from the weights ("The refund window is typically 24 hours", "Request logs are kept for 275 days longer than backups"; the documents say 336 hours and 55 days). The 1.5B model made one tool call, for the logs question, and did not use it correctly. So the 1,499 and 1,795 prompt tokens of the ReAct rows are the sum of six or seven single calls of about 250 tokens: **they measure a loop that did not run**. Compare Lesson 07, where the same behaviour was found with a different question set and the first call had to be forced to get any tool use.
 
-<details><summary>Architectural Discussion</summary>
+*Plan-and-execute got 2 of 6 for both models, with 22 to 23 model calls and about 4,500 prompt tokens.* It is the design that did the work, because each step call is a narrow instruction ("Step: find the limit of plan A") and the model answers it with a tool call. That is a result about decomposition and small models, not about token efficiency: here plan-and-execute spent two and a half to three times the prompt tokens of the ReAct rows and was the only one that retrieved anything. The right answers were "up to 36,000 requests per hour" and the Enterprise-minus-Pro question (an answer that contained 5400) for the 0.5B model, and "5400 more" and "90 days, which is 55 days longer" for the 1.5B model. The wrong ones show the other limits: the 0.5B model searched correctly for the refund window ("within 14 days") and did not convert to hours (336), then answered "30 days longer" for the logs question although the documents say 90 and 35; the 1.5B model answered "10,000 requests per hour" and "120 hours", and for "8 hours" its planner reply was not a valid plan, so the run stopped at once with that message, which is the case the validator and a repair round of Lesson 08 are for (there is no replanner in this program). Six questions and a substring test are a small sample: do not read 2 of 6 against 0 of 6 as a rate, read it as "the narrow step prompt made the tool get used".
 
-1. **Workload Routing:**
-   - *Quarterly Close (`14` structured steps, $r \le 1$):* Use **Plan-and-Execute**. At `k=14`, ReAct incurs $O(k^2)$ frontier prefill growth (`~10x` more expensive), whereas Plan-and-Execute runs `1–2` frontier plans + `14` constant-scope mini executor calls (`~80%` lower cost and `2x+` faster).
-   - *Exploratory Fraud Triage (`3–4` highly volatile hops):* Use **ReAct** (`Module 02`). When every observation shifts the next query ($r \approx k$), upfront planning wastes tokens on discarded steps while ReAct reaches convergence in `3–4` adaptive turns.
-2. **Double-Posting Prevention on Step 11 Replan:** Tag mutating journal steps with `completed_receipts[step_id]` AND deterministic `Idempotency-Key` values (`f"{close_run_id}:{journal_batch_id}"`). When a mid-flight replan triggers at step `11`, the Replanner sees immutable receipts for steps `1..10`, patches only steps `11..14`, and the tool gateway rejects duplicate ledger postings even if a replan re-emits an equivalent draft call.
+What carries over to your own agent: **measure the ReAct baseline with the first call forced** (as in Lesson 07) before comparing token costs, because a baseline that does not call tools is cheap and useless; count only runs in which the tool calls happened; and expect a plan-and-execute loop to cost more calls than the loop it replaces, with the saving, if any, coming from the arithmetic of Program 1 and not from the small model.
 
+---
+
+## 6. Going Deeper: What the Papers Claim, and What Each Claim Needs
+
+All pages in this section were opened on 2026-12-27.
+
+**ReWOO.** Xu et al. (2023), *ReWOO: Decoupling Reasoning from Observations for Efficient Augmented Language Models*, argue that the interleaved ReAct pattern sends "redundant prompts": a stateless API must be given the context, the exemplars and all earlier thoughts, actions and observations again at each step. Their equation for ReAct input tokens has a term that sums over steps of (k minus j) times the size of each earlier thought, action and observation, and the authors conclude that input tokens "quadratically grow" with the number of steps; for ReWOO the same term is a plain sum over the plan and evidence of each step, so the difference is linear in the question, context and exemplars and quadratic in the step terms. That matches the shape of Program 1. Their abstract reports "5x token efficiency and 4% accuracy improvement on HotpotQA", and Table 3 gives the numbers behind it for one setup: ReAct 40.8 accuracy at 9,795 tokens on average against ReWOO 42.4 at 1,986 (the 4% is relative: 1.6 points). The same table forces every tool to answer "No evidence found": accuracy falls from 40.8 to 0 for ReAct and drops by 29.2 points for ReWOO, which the authors describe as ReWOO being "less compromised". Treat these as one paper's numbers on one benchmark with GPT-3.5 models in 2023, not as a property of the designs; this lesson's Program 1 reproduces the *shape* (quadratic against linear), not their figures.
+
+**What ReWOO gives up.** A plan written before any observation cannot react to one. If lookup 1 shows that the question was about a different region, the remaining placeholders still run. ReWOO is the right design when the sequence of tool calls can be foreseen from the question (a fixed set of lookups followed by a calculation) and a poor one when the next action depends on the last result, which is most open-ended search. A hybrid is ordinary: plan-and-execute with a replanner (Program 2) is ReWOO's structure plus a way to recover.
+
+**Plan-and-Solve prompting.** Wang et al. (2023), *Plan-and-Solve Prompting*, is a prompting technique and not an agent architecture: first devise a plan that divides the task into subtasks, then carry out the subtasks, all inside one generation. Its stated motivation is the three pitfalls of zero-shot chain of thought (calculation errors, missing-step errors and semantic misunderstanding errors), and the plan is aimed at the missing-step errors; a longer instruction set ("PS+") targets the calculation errors. They evaluate on ten datasets with GPT-3. It is the cousin of this lesson's pattern, not the same pattern, and it is a reminder that "plan first" helps even without tools, by making the model list what it needs before computing.
+
+**Orchestrator-workers.** Anthropic's *Building effective agents* describes the orchestrator-workers workflow as a central model that breaks a task down dynamically, delegates the pieces to workers and combines the results, suited to tasks where the sub-tasks cannot be predicted in advance. Plan-and-execute with a replanner is a single-threaded form of it. The same article advises finding the simplest solution that works and adding complexity only when it helps. Program 1 is the arithmetic behind "only when it helps": for a two-lookup task the plain loop is cheaper.
+
+**Where the saving is not.** Three conditions erase it. *A long system prompt repeated in every step call*: the lab shows that with a 600-token system prompt plan-and-execute becomes cheaper than ReAct only from nine lookups, and at twelve it sends 9,227 tokens against 9,784. *Steps that depend on all earlier results*: then each step call re-reads what ReAct would have shown it. *Provider-side prompt caching*, where the repeated prefix of a ReAct history is billed at a reduced rate: that changes the cost arithmetic and I have not measured it here, so check your provider's pricing page for the current rules before choosing a design on token counts alone.
+
+**Replanning is a decision.** Program 2 replans on a mismatch, and whether it should depends on the failure. A wrong tool or a bad argument can be replanned. A missing fact (the documents do not hold a price) can be replanned only into a different question or into a "cannot be answered" outcome; a replanner that keeps asking for the same missing fact is the loop of Lesson 07 with a bigger prompt, and `max_replans` is its guard. When a replan keeps the same failed step, count it as no progress and stop earlier.
+
+**Checking against expectations.** The `expect` field is the cheapest useful verifier: a regular expression, a type, a number range. It cannot judge whether a summary is good (Lesson 12 on reflection covers model-based checks), but it catches the common failures at the price of a line each: an empty result, an error string, a result for the wrong entity, a number outside a plausible range.
+
+---
+
+## 7. Hands-On Lab: Find the Crossover, Cap the Repairs, Keep the Work
+
+**Goal.** Find the number of steps at which plan-and-execute becomes cheaper than ReAct as the system prompt grows, see that `max_replans` bounds the damage of a replanner that never learns, and measure what keeping finished steps saves as the failing step moves later.
+
+**Setup.** The standard library, Program 1 saved as `arch.py` and Program 2 saved as `replan.py`.
+
+```python
+# Lab for Lesson 09: three experiments on Program 1 (saved as arch.py) and Program 2 (saved as replan.py).
+import arch, replan
+from replan import Step, run_plan, planner, replanner, stubborn
+
+print("Step 1: where plan_exec becomes cheaper than react, for system prompts of different sizes (n = number of lookups)")
+for sys_tokens in (30, 150, 600):
+    arch.SYS = "x" * (sys_tokens * 4)                                   # the fixed instructions every call carries, in estimated tokens
+    first = next((n for n in range(1, 13) if sum(arch.tok(p) for p, _ in arch.plan_exec(n)) < sum(arch.tok(p) for p, _ in arch.react(n))), None)
+    r12, p12, w12 = (sum(arch.tok(p) for p, _ in f(12)) for f in (arch.react, arch.plan_exec, arch.rewoo))
+    print(f"  system prompt {sys_tokens:>3} tokens: plan_exec cheaper from n={first}; at n=12 prompt tokens react {r12:,}, plan_exec {p12:,}, rewoo {w12:,}")
+
+print("\nStep 2: max_replans against a replanner that keeps failing")
+for m in (0, 1, 2, 5):
+    r = run_plan("hourly total", planner, stubborn, max_replans=m)
+    print(f"  max_replans={m}: status={r['status']}, planner_calls={r['planner_calls']}, tool_calls={r['tool_calls']}")
+
+print("\nStep 3: keep finished steps or start over, as the failing step moves later in a 6-step plan")
+def six(fail_at):
+    def plan(task): return [Step(f"t{i}", "search", {"query": "pro plan requests per minute" if i != fail_at else "premium tier cost"}, r"600 requests") for i in range(1, 7)]
+    def fix(task, done, failed, got, remaining, n): return [Step(failed.id, "search", {"query": "pro plan requests per minute"}, r"600 requests"), *remaining[1:]]
+    return plan, fix
+for fail_at in (1, 3, 6):
+    plan, fix = six(fail_at)
+    keep = run_plan("x", plan, fix, keep_done=True); redo = run_plan("x", plan, fix, keep_done=False)
+    print(f"  step {fail_at} fails: keep finished steps -> {keep['tool_calls']} tool calls; throw them away -> {redo['tool_calls']} tool calls")
+
+print("\nPredict check: every lookup result gets 70 more characters (n = number of lookups)")
+arch.SYS = "You are an agent. Tools: lookup(name) returns a fact, calc(expression) returns a number. Reply with one JSON action or the final answer."
+base = arch.lookup
+for label, f in (("normal results", base), ("longer results", lambda i: base(i) + " Details: " + "word " * 12)):
+    arch.lookup = f
+    for n in (4, 12):
+        r, p, w = (sum(arch.tok(x) for x, _ in g(n)) for g in (arch.react, arch.plan_exec, arch.rewoo))
+        print(f"  {label:<15} n={n:>2}: react {r:>5,}  plan_exec {p:>5,}  rewoo {w:>5,}  react/plan_exec = {r / p:.2f}")
+```
+
+**Output:**
+
+```text
+Step 1: where plan_exec becomes cheaper than react, for system prompts of different sizes (n = number of lookups)
+  system prompt  30 tokens: plan_exec cheaper from n=2; at n=12 prompt tokens react 1,804, plan_exec 677, rewoo 262
+  system prompt 150 tokens: plan_exec cheaper from n=4; at n=12 prompt tokens react 3,484, plan_exec 2,477, rewoo 502
+  system prompt 600 tokens: plan_exec cheaper from n=9; at n=12 prompt tokens react 9,784, plan_exec 9,227, rewoo 1,402
+
+Step 2: max_replans against a replanner that keeps failing
+  max_replans=0: status=gave_up, planner_calls=1, tool_calls=2
+  max_replans=1: status=gave_up, planner_calls=2, tool_calls=3
+  max_replans=2: status=gave_up, planner_calls=3, tool_calls=4
+  max_replans=5: status=gave_up, planner_calls=6, tool_calls=7
+
+Step 3: keep finished steps or start over, as the failing step moves later in a 6-step plan
+  step 1 fails: keep finished steps -> 7 tool calls; throw them away -> 7 tool calls
+  step 3 fails: keep finished steps -> 7 tool calls; throw them away -> 9 tool calls
+  step 6 fails: keep finished steps -> 7 tool calls; throw them away -> 12 tool calls
+
+Predict check: every lookup result gets 70 more characters (n = number of lookups)
+  normal results  n= 4: react   464  plan_exec   333  rewoo   153  react/plan_exec = 1.39
+  normal results  n=12: react 1,860  plan_exec   737  rewoo   270  react/plan_exec = 2.52
+  longer results  n= 4: react   709  plan_exec   473  rewoo   223  react/plan_exec = 1.50
+  longer results  n=12: react 3,435  plan_exec 1,157  rewoo   480  react/plan_exec = 2.97
+```
+
+### Step 1: where plan-and-execute starts to pay
+
+With a 30-token system prompt plan-and-execute is cheaper from 2 lookups, with 150 tokens from 4, and with 600 tokens from 9. **Reading.** Every step call of plan-and-execute carries the full system prompt, so a long fixed prompt is paid once per step instead of once per ReAct call. The design only wins if step calls are given a shorter prompt than the planner (a role line and the step, not the whole instruction set), and ReWOO, with two calls, is insensitive to it (262, 502 and 1,402 tokens at n = 12).
+
+### Step 2: the cap on repairs
+
+With a replanner that keeps proposing a bad query, `max_replans` of 0, 1, 2 and 5 gives 2, 3, 4 and 7 tool calls and 1, 2, 3 and 6 planner calls, and every run ends in `gave_up`. **Reading.** The damage of a replanner that never learns is exactly proportional to the cap, which is the point of having one. Pick the cap from how often a second plan succeeds when the first fails, which you can measure; if the third replan almost never works, set it to two.
+
+### Step 3: what keeping finished steps saves
+
+In a six-step plan where the failing step is the first, third or sixth: keeping the finished steps costs 7 tool calls each time (the six steps plus the failed attempt), and throwing them away costs 7, 9 and 12. **Reading.** The later the failure, the more work is repeated by a replanner that starts over: 5 repeated calls when step 6 fails. In real runs a repeated step also repeats its side effects (a write, a message), which is a correctness problem as well as a cost, and the reason a replanner should receive the list of finished steps rather than be asked to plan from the goal again.
+
+### Change one thing and predict
+
+In Program 1, make every lookup result 70 characters longer (about 18 more estimated tokens each). **Predict** whether the ratio of ReAct to plan-and-execute prompt tokens at n = 12 gets larger, smaller or stays the same.
+
+<details>
+<summary>Answer</summary>
+
+It gets larger: 2.52 before and 2.97 after (the last lines of the lab output). ReAct sends each observation again in every later call, about n times in total for n lookups, while plan-and-execute sends each result about twice (to the `calc` step and to the solver). Longer observations therefore cost ReAct more than plan-and-execute, and the gap widens as results get larger. At n = 4 the ratio moves from 1.39 to 1.50. The saving is real when the results are big; for tiny results most of the prompt is the fixed system prompt, which both designs repeat.
+</details>
+
+### Step 4: read your own model's plans
+
+Run the comparison of Section 5 on a question of your own, print the plan the model wrote, and read the answer next to the results of each step. Is the plan one you would have written? If the answer is wrong, which step produced the wrong result, and would an `expect` regex on that step have caught it?
+
+### Stretch
+
+Add an `expect` to Program 2 for the final step that rejects an answer outside a plausible range (for example, requests per hour between 1,000 and 10,000,000), and make the replanner receive the rejected number. Then write the test that fails if a finished step is ever run twice with `keep_done=True`. No solution is given.
+
+### What you should have noticed
+
+Plan-and-execute makes more calls than ReAct and wins only through smaller prompts. The saving needs short step prompts and results that are bigger than the system prompt. A check per step and a cap on repairs are what turn a plan into something that can fail safely, and finished steps must be kept when a plan is repaired.
+
+---
+
+## 8. Operational Validation Checkpoints
+
+Three situations a practitioner meets, with the check to run. None is an incident report.
+
+<details>
+<summary><b>Checkpoint 1: The planner is fine but the replanner keeps producing the same plan.</b></summary>
+
+**Situation.** A step fails, the run replans, the new plan has the same failing step with the same arguments, and the run repeats until the cap.
+
+**Question.** What do you add to the replanner's contract, and what do you measure?
+
+**Answer.** Give the replanner the failed step, what it returned and the list of arguments already tried, and say in the prompt that a repeated call is not allowed. In code, compare the new plan's first step with the failed one and count an identical step as no progress: stop at once instead of spending the remaining repairs. Measure, per failure type, the share of replans that fixed the run. If it is near zero for one type (a missing fact, say), end those runs with an explicit "cannot be answered from the sources" instead of replanning.
+</details>
+
+<details>
+<summary><b>Checkpoint 2: Plan-and-execute costs more than the ReAct agent it replaced.</b></summary>
+
+**Situation.** After the change the average prompt tokens per request went up, not down.
+
+**Question.** What do you check first?
+
+**Answer.** The prompt of one step call: if it still carries the full planner instructions and every earlier result, the design saves nothing (Step 1 of the lab). Then compare the distribution of the number of steps: for tasks of one or two lookups ReAct is cheaper (the first rows of Program 1), so route short tasks to the loop and long ones to the planner. Count the planner and solver calls too, since they are overhead that every request pays.
+</details>
+
+<details>
+<summary><b>Checkpoint 3: A replan reruns a step that sent a message.</b></summary>
+
+**Situation.** A step late in the plan failed; the replan ran, and a step that had already sent a notification ran again.
+
+**Question.** Which two properties of the runner would have prevented it?
+
+**Answer.** The runner must keep finished steps and pass them to the replanner as done (Program 2's `keep_done=True`; variant B of Program 2 shows what happens without it), and steps with side effects must carry an idempotency key as in Lesson 06, so that a repeated step is a no-op rather than a second message. Add a test that fails if a finished step id appears twice in the execution log of a replanned run.
 </details>
 
 ---
 
-## 6. Common Mistakes & Troubleshooting
+## Key takeaways
 
-- **Re-invoking the Tier-1 Replanner after *every* healthy step:** Unconditional replanning destroys the `70%–90%` cost and latency advantage of Plan-and-Execute—turning it into a slower, two-model version of ReAct. Trigger replanning *only* on errors or invalidated assumptions.
-- **Passing the entire raw ReAct history to Tier-2 Executor calls:** Dumping `40 KB` of raw prior tool outputs into every executor prompt re-introduces $O(k^2)$ cost bloat and confuses smaller executor models. Pass only compact summaries of declared dependencies.
-- **Letting the Replanner overwrite `completed` steps:** Replacing the entire plan array without filtering against `completed` receipts causes already-executed side effects (`send_email`, `create_ticket`, `charge_card`) to run again on replan.
-- **Omitting `max_replans`:** An unsolvable constraint (`404` missing permission or absent dataset) causes the Replanner to rewrite plans infinitely until the outer wall-clock or token cap trips. Always cap `max_replans` (`1–3`).
+- **Why does plan-and-execute make more calls than ReAct?** It adds a planner call and a solver call: n + 3 calls for n lookups against n + 2 for ReAct in Program 1; the saving is in the size of each prompt, not the number of calls.
+- **When is plan-and-execute cheaper than ReAct?** When tasks have enough steps that ReAct's repeated history outweighs the extra calls and the step prompts are short: with a 34-token system prompt it was cheaper from 2 lookups and sent 737 tokens against 1,860 at 12 lookups, and with a 600-token system prompt only from 9.
+- **What does ReWOO change?** The plan names its tool calls with placeholders for results, tools run without a model, and a solver reads the evidence, so two model calls cover any n, but it cannot react to a result and so needs a foreseeable sequence of calls.
+- **What did the ReWOO paper measure?** On HotpotQA in one setup, ReAct 40.8 accuracy at 9,795 tokens against ReWOO 42.4 at 1,986, and under forced tool failure ReAct fell to 0 while ReWOO fell by 29.2 points; these are one paper's numbers, not constants of the designs.
+- **What makes a plan checkable at run time?** A per-step expectation that code can test (a regex, a type, a range), run after every step, so a bad result is caught at the step that produced it.
+- **What must a replanner keep?** The finished steps: starting over in a six-step plan cost 5 repeated tool calls when step 6 failed, and repeats any side effects.
+- **Why cap the number of replans?** Because a replanner that does not learn costs in proportion to the cap, and a run must end in a state the caller can tell apart (`ok`, `gave_up`, `no_plan`).
+- **Does a real small model plan well?** The numbers of Section 5 are the answer for this machine and these six questions; read them before choosing a design for a model of that size.
 
----
+## Glossary: terms in one line
 
-## 7. Operational Validation Checkpoints & Checkpoint Quiz
-
-### Operational Validation Checkpoints
-
-<details><summary><strong>Checkpoint 1: Diagnosing why a Plan-and-Execute rollout cost MORE than ReAct</strong></summary>
-
-A team migrates an `8`-step customer onboarding agent from `gpt-4o` ReAct to `Plan-and-Execute`, expecting `70%` cost reduction—yet monthly spend *increases* `20%` and latency worsens. Inspecting traces shows `8` frontier Planner/Replanner calls per `8`-step run. What went wrong?
-
-**Validation:** The orchestrator invoked the Tier-1 Replanner unconditionally after **every** step (`r = 7` replans on an `8`-step workflow) instead of routing nominal `StepOutcome.success == True` results directly to the next step in `remaining`. Fixing the conditional gate so the Replanner runs *only* on failure/assumption-break drops frontier planning calls from `8` down to `1–2` and restores `70%+` savings.
-
-</details>
-
-<details><summary><strong>Checkpoint 2: Preventing duplicate mutations when Step 3 invalidates the initial plan</strong></summary>
-
-During a `5`-step IT provisioning flow, `Step_1` creates an IAM role, `Step_2` provisions a storage bucket, and `Step_3` fails because the region quota is full. The Replanner updates the plan to switch regions, and the executor re-runs `Step_1` and `Step_2`, creating orphaned duplicate IAM roles. How do you enforce safety?
-
-**Validation:** Maintain an immutable `completed` state map recording both `step_id` and canonical action fingerprints (`(tool, sorted_args)`). Instruct the Replanner to patch **only the unexecuted tail** (`remaining_plan`) and enforce deterministic deduplication in the orchestrator loop (`if step.id in completed or fingerprint in completed_fingerprints: skip`).
-
-</details>
-
-<details><summary><strong>Checkpoint 3: Deciding between ReAct and Plan-and-Execute at design review</strong></summary>
-
-An engineer proposes Plan-and-Execute for an open-ended root-cause debugger where `75%` of log inspections invalidate the hypothesis and alter the next command (`3–5` steps total). Should you approve Plan-and-Execute or recommend ReAct?
-
-**Validation:** Recommend **ReAct** (`Module 02`). Because `75%` of steps invalidate the initial plan ($r \approx k$), Plan-and-Execute pays extra frontier planning calls (`(1 + r) * C_Plan`) that get thrown away every turn while adding orchestration latency. Plan-and-Execute shines on `5–16+`-step structured tasks where initial plans mostly hold ($r \le 1$).
-
-</details>
-
-### Checkpoint Quiz
-
-1. How does Plan-and-Execute avoid the $O(k^2)$ frontier input token growth inherent to standard ReAct loops?
-2. What two events justify waking up the expensive Tier-1 Replanner mid-flight?
-3. Why does **Plan-and-Solve** (`arXiv:2305.04091`) reduce missing-step errors compared to naive zero-shot Chain-of-Thought?
-4. When does a pure ReAct loop outperform Plan-and-Execute in both cost and latency?
-5. What state invariant prevents duplicate side effects when patching a plan mid-execution?
-
-<details><summary>Answers</summary>
-
-1. It calls the frontier model once upfront to emit `[Step_1..Step_n]` (and conditionally only `0–2` times on failure), while running all `k` routine sub-steps on a cheap Tier-2 executor fed strictly with constant-size scoped dependency summaries rather than the entire raw conversation trace.
-2. (1) An unrecoverable tool/step failure after transport retries exhaust, or (2) a runtime observation that invalidates an assumption embedded in the remaining plan.
-3. Explicitly separating plan generation (*"first devise a plan"*) from step-by-step execution forces the model to enumerate all constraints upfront before filling in details, preventing mid-generation constraint omission.
-4. On short (`2–5` steps), highly volatile/exploratory workloads where nearly every observation invalidates earlier assumptions ($r \ge k / 2$), because repeated discarded replans cost more than direct ReAct adaptation.
-5. Storing immutable completed-step receipts (keyed by `step_id` and canonical action fingerprint) outside `remaining_plan` and strictly skipping or deduplicating any previously committed step after replanning.
-
-</details>
+- **plan-and-execute**: a design with a planner call that writes the steps, an executor that runs them, and a solver that writes the answer.
+- **ReWOO**: reasoning without observation: a plan that names its tool calls with evidence placeholders, run without a model in between.
+- **replanner**: the model call that writes a new list of steps for what remains after a step has failed.
+- **expectation**: a test on a step's result (regular expression, type or range) that decides whether the step succeeded.
+- **evidence variable**: a placeholder such as `#E2` that stands for the result of an earlier tool call in a ReWOO plan.
+- **solver**: the final call that reads the question and the results and writes the answer.
+- **prompt redundancy**: the repeated sending of earlier steps in every later call of a loop.
+- **max_replans**: the cap on how many times a run may repair its plan before giving up.
+- **keep_done**: the runner option that preserves the results of finished steps across a replan.
+- **gave_up**: the outcome of a run that ran out of repairs; it names the failed step and what it returned.
 
 ---
 
 ## Further Reading & Sources
 
-- [Plan-and-Solve Prompting: Improving Zero-Shot Chain-of-Thought Reasoning by Large Language Models (Wang et al., 2023)](https://arxiv.org/abs/2305.04091) — empirical foundations for separating planning from step execution.
-- [ReAct: Synergizing Reasoning and Acting in Language Models (Yao et al., 2022)](https://arxiv.org/abs/2210.03629) — interleaved step-by-step reasoning baseline for volatility comparison.
-- [LangGraph Documentation: Plan-and-Execute Agents](https://langchain-ai.github.io/langgraph/) — production stateful Planner, Executor, and Conditional Replanner graph architecture.
+All of these were opened for this lesson on 2026-12-27.
+
+- [ReWOO: Decoupling Reasoning from Observations for Efficient Augmented Language Models (Xu et al., 2023)](https://arxiv.org/abs/2305.18323) - the token equations, the HotpotQA numbers and the tool-failure table quoted in Section 6.
+- [Plan-and-Solve Prompting: Improving Zero-Shot Chain-of-Thought Reasoning by Large Language Models (Wang et al., 2023)](https://arxiv.org/abs/2305.04091) - plan then carry out the subtasks, ten datasets, GPT-3.
+- [Building effective agents (Anthropic)](https://www.anthropic.com/engineering/building-effective-agents) - orchestrator-workers and the advice to add complexity only when it helps.
+- [Qwen/Qwen2.5-0.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct) and [Qwen/Qwen2.5-1.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct) - the models of Section 5.
+- Related lessons: [Lesson 08: Planning, task decomposition](../08-planning-task-decomposition/README.md), [Lesson 07: The agent loop, termination and limits](../07-the-agent-loop-termination-and-limits/README.md) and [Lesson 06: Tool execution and error handling](../06-tool-execution-and-error-handling/README.md).
+
+---
 
 ## Next
 
-[Module 10: Memory: Short-Term and Scratchpad](../10-memory-short-term-and-scratchpad/README.md)
+Continue to **[10-memory-short-term-and-scratchpad](../10-memory-short-term-and-scratchpad/README.md)**: once an agent runs for many steps, what stays in the message list, what is dropped, and what is written down outside it.
