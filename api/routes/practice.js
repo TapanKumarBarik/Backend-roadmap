@@ -24,7 +24,7 @@ import { CARDS } from '../../webapp/src/config/practice.js';
 import { timeId } from '../lib/util.js';
 import { safeImageSrc } from '../../webapp/src/lib/blog/sanitizeDoc.js';
 import { UPLOAD_ORIGINS } from '../../webapp/src/lib/blog/uploads.js';
-import practice from '../generated/practice-content.json' with { type: 'json' };
+import practice from '../generated/practice-content.mjs'; // the same data as practice-content.json, in the form that bundles smaller (scripts/lib/practice.mjs)
 import incidentCatalogue from '../generated/incidents.json' with { type: 'json' };
 
 const router = createRouter();

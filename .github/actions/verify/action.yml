@@ -66,6 +66,12 @@ runs:
       shell: bash
       run: node scripts/dev/run-annotated.mjs "check:bundle" npm run check:bundle
 
+    # The Pages Functions, bundled as the deploy bundles them, must stay under what Cloudflare accepts (25 MiB uncompressed): a deploy that
+    # passes everything else can still be refused at the upload. See scripts/check/check-functions-size.mjs.
+    - name: Check the size of the Functions
+      shell: bash
+      run: node scripts/dev/run-annotated.mjs "check:functions" npm run check:functions
+
     # Every address the site has published (docs/url-registry.tsv) still answers, with the same canonical address and no new noindex:
     # a published address is a promise to everyone who linked to it. See docs/URL_MIGRATION_REGISTRY.md.
     - name: Check that every published address still answers

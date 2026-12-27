@@ -12,7 +12,7 @@ import { checkRateLimit } from '../lib/rateLimit.js';
 import { timeId } from '../lib/util.js';
 import { BLOG_PREFIX, CHALLENGE_PREFIX, FEED_PREFIX, ON_A_MODULE, PROBLEM_PREFIX } from '../lib/commentPaths.js';
 import { COMMENT_MAX_CHARS } from '../../webapp/src/lib/blog/limits.js';
-import practice from '../generated/practice-content.json' with { type: 'json' };
+import practice from '../generated/practice-content.mjs'; // the same data as practice-content.json, in the form that bundles smaller (scripts/lib/practice.mjs)
 import { VISIBLE } from '../lib/blogData.js';
 import { DELETED } from '../lib/deleted.js';
 

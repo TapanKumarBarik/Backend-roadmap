@@ -3,11 +3,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { CONTENT_ROOT, ROOT } from '../lib/config.mjs';
-import { generatedText, loadPractice } from '../lib/practice.mjs';
+import { generatedModuleText, generatedText, loadPractice } from '../lib/practice.mjs';
 
 const { content, problems } = loadPractice(CONTENT_ROOT);
-const file = path.join(ROOT, 'api/generated/practice-content.json');
-if (!fs.existsSync(file) || fs.readFileSync(file, 'utf8') !== generatedText(content)) problems.push('api/generated/practice-content.json is out of date: run `npm run practice:build` and commit it');
+for (const [name, text] of [['practice-content.json', generatedText(content)], ['practice-content.mjs', generatedModuleText(content)]]) {
+  const file = path.join(ROOT, 'api/generated', name);
+  if (!fs.existsSync(file) || fs.readFileSync(file, 'utf8') !== text) problems.push(`api/generated/${name} is out of date: run \`npm run practice:build\` and commit it`);
+}
 if (problems.length) {
   console.error(`check-practice: ${problems.length} problem(s):\n${problems.map((p) => `  ${p}`).join('\n')}`);
   process.exit(1);
