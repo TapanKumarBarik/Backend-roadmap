@@ -1,0 +1,495 @@
+{
+  "title": "GenAI Agents 05: Tool calls on the wire",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/10-ai-agents/05-tool-calling-with-the-openai-api/README.md",
+  "description": "A Chat Completions tool turn field by field with the openai SDK and a local stand-in server: tool_calls and string arguments, the call-id ledger, tool_choice, parallel calls, trimming by turns, malformed arguments, and a real small model behind the same wire.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In a Chat Completions response, what does finish_reason 'tool_calls' tell the host?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The model has finished the whole task and the text in content is its final answer"
+        },
+        {
+          "id": "b",
+          "text": "The model wants tools run; answer them and send the list again"
+        },
+        {
+          "id": "c",
+          "text": "The reply was cut off at the token limit and has to be asked for again by the host"
+        },
+        {
+          "id": "d",
+          "text": "The provider has refused the request because the tools in it were not valid"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "stop means an answer in words; length means the reply was cut off; tool_calls means the model wants tools run."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What type is the arguments field of a tool call, and what must the host do with it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "An object that the SDK has already checked against the schema of the tool"
+        },
+        {
+          "id": "b",
+          "text": "A list of values in the order of the parameters of the function"
+        },
+        {
+          "id": "c",
+          "text": "A string of JSON that the model generated; parse it and handle a failure"
+        },
+        {
+          "id": "d",
+          "text": "A string that the host can pass straight to the function as it is"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The reference says the model does not always generate valid JSON and that arguments should be validated before calling the function."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In the lesson, what is the SDK's api_key set to when it talks to the stand-in?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The key of the author, which the stand-in forwards to the real service"
+        },
+        {
+          "id": "b",
+          "text": "An empty value, because the SDK refuses to start when any key is set"
+        },
+        {
+          "id": "c",
+          "text": "A dummy string; nothing checks it and no real key is used"
+        },
+        {
+          "id": "d",
+          "text": "A key read from an environment variable that the stand-in creates"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The programs use base_url to point the SDK at 127.0.0.1. No request goes to OpenAI and no key is needed."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why is the assistant message stored together with its tool_calls?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The content of an assistant message is empty in every turn, so tool_calls is the only text"
+        },
+        {
+          "id": "b",
+          "text": "The tool messages answer those calls, and without them the ids have nothing to match"
+        },
+        {
+          "id": "c",
+          "text": "The API charges less when the assistant message is kept in the list as it was"
+        },
+        {
+          "id": "d",
+          "text": "The SDK raises an error when an assistant message is stored without a name field"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "During a tool call the content is null, so a host that saves only the text loses the calls, and the tool messages become orphans."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "A turn has two parallel calls. What must the host append?",
+      "options": [
+        {
+          "id": "a",
+          "text": "One tool message for each call, each with its own tool_call_id"
+        },
+        {
+          "id": "b",
+          "text": "One tool message that holds both results and the id of the first call"
+        },
+        {
+          "id": "c",
+          "text": "One tool message for the first call, since the second is repeated by the model"
+        },
+        {
+          "id": "d",
+          "text": "One user message that lists both results, followed by a new request"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Every id needs its own answer. Program 3's case 2 shows the list that results when one is left out."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What did Program 3's case 3 (history[-3:]) do to the list?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It began the list with two tool messages whose assistant message had been cut off"
+        },
+        {
+          "id": "b",
+          "text": "It removed the user message, which the API requires at the start of a list"
+        },
+        {
+          "id": "c",
+          "text": "It cut a tool message in half, so its content was no longer valid JSON"
+        },
+        {
+          "id": "d",
+          "text": "It reordered the messages so that the tool messages came before their calls"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The last three messages were the two tool messages and the final answer of turn 2. Both tool messages were orphans."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How does trim_by_turns avoid the problem?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It keeps whole turns, each one starting at a user message"
+        },
+        {
+          "id": "b",
+          "text": "It deletes every tool message before it counts the size of the history"
+        },
+        {
+          "id": "c",
+          "text": "It keeps only the system message and the last assistant message"
+        },
+        {
+          "id": "d",
+          "text": "It asks the model which of the old messages it still needs to keep"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A turn includes the assistant message with its calls and the tool messages, so a call and its answers are kept or dropped together."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Whose wording is the 400 error in Program 3's output?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The wording of the real service, as copied from its reference documentation"
+        },
+        {
+          "id": "b",
+          "text": "The wording of the openai SDK, which checks every list before it is sent out"
+        },
+        {
+          "id": "c",
+          "text": "The stand-in's own; the real service was never called"
+        },
+        {
+          "id": "d",
+          "text": "The wording of the JSON Schema standard for an id that has no pair in the list"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The lesson says the 400 and its wording are the stand-in's, and that the real service's behaviour was not tested."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In Program 4, what did the SDK send for tool_choice when the program did not set it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The string auto, because that is the default value that the SDK fills in"
+        },
+        {
+          "id": "b",
+          "text": "Nothing: the field was left out of the body"
+        },
+        {
+          "id": "c",
+          "text": "The string none, because the program had not named any particular tool"
+        },
+        {
+          "id": "d",
+          "text": "An empty object that the server then ignored, as it does with unknown fields"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The SDK sends only what you set. The reference gives auto as the default when tools are present and none when they are not."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does tool_choice 'none' do in a request that still lists tools?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The model may call a tool but the host may not run it"
+        },
+        {
+          "id": "b",
+          "text": "The tools are removed from the prompt before the model reads it"
+        },
+        {
+          "id": "c",
+          "text": "The model must call every tool once and then answer"
+        },
+        {
+          "id": "d",
+          "text": "The model must answer in words, and the tools stay in the request"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The loop's forced answer uses it: the same tools, tool_choice none, and the run ends with text."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What did parallel_tool_calls set to false change in Program 4?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The stand-in answered in words and made no call for either id"
+        },
+        {
+          "id": "b",
+          "text": "The stand-in refused the request with a 400"
+        },
+        {
+          "id": "c",
+          "text": "The stand-in ran both calls but returned only the first result"
+        },
+        {
+          "id": "d",
+          "text": "The stand-in made one call for a question with two order ids instead of two"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "With two ids and the default, two calls; with false, one. The guide describes false as limiting the model to at most one call."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What happened when the first call's arguments were cut short in Program 5?",
+      "options": [
+        {
+          "id": "a",
+          "text": "An error message became the tool message, and the retry worked"
+        },
+        {
+          "id": "b",
+          "text": "The loop raised JSONDecodeError out of run_agent and the run ended with no answer"
+        },
+        {
+          "id": "c",
+          "text": "The SDK repaired the string by itself and ran the tool with the right order id"
+        },
+        {
+          "id": "d",
+          "text": "The stand-in sent a 500 error and the SDK retried the request twice before it gave up"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The failure became a tool message with the position of the error; three requests in all."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why does the lesson set max_retries=0 on the client?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because the stand-in cannot receive more than one request at a time"
+        },
+        {
+          "id": "b",
+          "text": "Because the SDK has no retry feature and a value of zero is required"
+        },
+        {
+          "id": "c",
+          "text": "Because retries would send the dummy key to the real service"
+        },
+        {
+          "id": "d",
+          "text": "So that a 400 counts as one request, because the SDK would otherwise retry some failures by itself"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The installed SDK reports DEFAULT_MAX_RETRIES of 2. A broken list fails the same way each time, so retries only add requests."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How does the Responses API tool definition differ from the Chat Completions one?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It has no name field and identifies each tool by its position in the list of tools"
+        },
+        {
+          "id": "b",
+          "text": "It is flat: the fields sit at one level, not under function"
+        },
+        {
+          "id": "c",
+          "text": "It takes the description and the schema in a separate request sent beforehand"
+        },
+        {
+          "id": "d",
+          "text": "It nests the same fields one level deeper than Chat Completions, under a key called tool"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Program 6 converts the nested form to the flat one. A call there is a function_call item with a call_id."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In the real-model run, what did Qwen2.5-0.5B do with 'Where is order A1234?'",
+      "options": [
+        {
+          "id": "a",
+          "text": "It called get_order_status with a wrong order id and received an error message"
+        },
+        {
+          "id": "b",
+          "text": "It called refund_order, because the id in the question looked like a refund id"
+        },
+        {
+          "id": "c",
+          "text": "It made two calls at once and the loop answered only the first of the two"
+        },
+        {
+          "id": "d",
+          "text": "No tool call: it asked for an order id that was in the question"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The reply had finish_reason stop and the loop ended. The wire was fine and the answer was useless."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In the same run, what was wrong with the answer to the question about B77 and C9001?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It said both were being packed, though one result said delivered"
+        },
+        {
+          "id": "b",
+          "text": "It called the tool three times, which is one more call than the question needed"
+        },
+        {
+          "id": "c",
+          "text": "It returned the results in the wrong order, with the result for C9001 first"
+        },
+        {
+          "id": "d",
+          "text": "It answered before the tool messages had even been added to the message list"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The calls and the pairing were right; the reading of the results was not. Checking the answer against the results is the host's job."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "What does the lesson say a valid wire format does not guarantee?",
+      "options": [
+        {
+          "id": "a",
+          "text": "That the arguments will always be valid JSON and match the schema"
+        },
+        {
+          "id": "b",
+          "text": "That every tool call in a response carries an id and a type"
+        },
+        {
+          "id": "c",
+          "text": "That the model will call the tool and read its results correctly"
+        },
+        {
+          "id": "d",
+          "text": "That the response has a finish_reason that tells the host why it stopped"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The format fixes the shape of calls and answers. Choosing, and reading what came back, stay with the model."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "Which check belongs in the host before every request?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A check that the model's earlier answers in the list were polite and complete"
+        },
+        {
+          "id": "b",
+          "text": "Every call id has a tool message, and every tool message a call"
+        },
+        {
+          "id": "c",
+          "text": "A check that the list of tools is sorted by name so that a cache can match it"
+        },
+        {
+          "id": "d",
+          "text": "A check that the SDK version in use is the newest one that has been released"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "ledger_problems returns a message for each break, with the index of the message, and costs almost nothing."
+    }
+  ]
+}
