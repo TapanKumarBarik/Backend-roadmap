@@ -599,7 +599,7 @@ It prevents users who lie far outside all fitted persona ellipsoids from being f
 - **Sieve before segmenting:** Always run a robust outlier sieve (e.g., Isolation Forest or FastMCD) before fitting customer segments so extreme bots or whales do not warp centroids.
 - **Quarantine at inference:** Never force far-out-of-distribution points into a persona via blind `argmax`; gate assignments with a Mahalanobis distance threshold ($> 3.5\sigma$).
 - **Monitor drift continuously:** Track feature Population Stability Index ($\text{PSI} > 0.2$) and cohort-proportion shifts to trigger retraining before downstream marketing budgets misfire.
-- **What comes next:** You have completed Track 06! Return to the [Track 06 Overview](../README.md) or advance to [Track 07: Recommender Systems & Ranking](../../07-recommender-systems-and-ranking/README.md) to apply embeddings and clustering to retrieval.
+- **What comes next:** You have completed Track 06! Return to the [Track 06 Overview](../README.md) or advance to [Track 07: Time Series Forecasting](../../07-time-series-forecasting/README.md) to model signals that change over time.
 
 ---
 
