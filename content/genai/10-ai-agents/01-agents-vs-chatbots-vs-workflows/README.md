@@ -1,614 +1,609 @@
-# Module 01: Agents vs. Chatbots vs. Workflows
+# Agents vs. Chatbots vs. Workflows
 
-> **Prerequisites:** [Module 00: What Makes Something an Agent](../00-what-makes-something-an-agent/README.md) and [Track 07, Module 10: Prompt Chaining](../../07-prompt-engineering/10-prompt-chaining/README.md).  
-> **Estimated Reading Time:** 32 minutes  
-> **Target Audience:** AI Systems Architects, Backend Tech Leads, Production Platform Engineers
+> **Prerequisites:** [Lesson 00: What Makes Something an Agent](../00-what-makes-something-an-agent/README.md) and [Track 07, Module 10: Prompt Chaining](../../07-prompt-engineering/10-prompt-chaining/README.md).
+> **Difficulty**: Intermediate | **Estimated Time**: 60m | **Hands-On**: Mandatory
 
 > [!TIP]
-> **The Golden Rule of Agency Selection:**  
-> Never deploy an autonomous agent where a deterministic workflow suffices. If you can draw the task's execution graph at compile time, encode that graph in host code (**Prompt Chain**, **Router**, **Parallelizer**, or **Evaluator-Optimizer**); reserve dynamic agents strictly for open-ended problems whose next step cannot be known until intermediate environment observations arrive.
+> **The Golden Rule of Choosing an Architecture:**
+> **Use the least autonomy that does the job.** If you can draw the steps of a task before it runs, write them as code and let the model fill in the boxes: that is a workflow, and it is cheaper, faster and easier to test. Reach for an agent only when the next step really depends on what the previous step returned, and then give it a short list of tools, a hard limit and a named way to stop. An agent that is chosen because the word sounds modern is the most expensive way to get an answer that a router would have given.
 
 ---
 
-## Why This Matters
+After this lesson you can sort a system into chatbot, workflow or agent by asking who chooses the next step, name the five workflow patterns of Anthropic's article and say what each one costs in model calls, count what an agent is able to do compared with a workflow (including which dangerous tools it can reach), compute when an agent is cheaper per resolved request than a workflow and when it is not, and measure a routing node on a set of tickets with a real small model, which turns out to be a more sobering experiment than it sounds. Every ticket, tool, price and success rate in this lesson is **constructed** for illustration; where a number comes from a real run it says so, and where a model is replaced by a toy function it says that as well.
 
-The most expensive architectural mistake in production GenAI is **over-agency**: giving a `12`-tool autonomous agent loop a job that should have been a `3`-node deterministic workflow or a semantic router.
+## 1. The question this lesson answers
 
-When a team swaps a deterministic billing or document-processing pipeline for an unconstrained agent, three metrics degrade simultaneously:
+Lesson 00 defined an agent as a loop in which the model chooses the next step. That leaves a practical question for every system you will be asked to build: **given a task, which of the three shapes (a chatbot, a workflow, an agent) should it have, and what do you give up by choosing the more autonomous one?**
 
-1. **P99 Tail Latency Explodes:** A fixed `3`-stage workflow completes in `1.1s` p99; an open agent branching dynamically across `3–12` steps balloons p99 latency past `7s–15s`.
-2. **Effective Cost-Per-Success Multiplies:** Compounding step risk ($p_a^k$) triggers human escalations and wasted tokens. An `85%`-reliable \$0.08 agent often costs **more per successful resolution** than a `99.1%`-reliable \$0.03 workflow once failure handling is priced in.
-3. **Unintended Edge Traversal:** Giving a model open tool selection exposes dangerous transitions (e.g., reading a support ticket and invoking an admin tier override) that were physically impossible in a typed workflow DAG.
+The question matters because the three shapes are not steps of an improvement ladder. They are different trades between flexibility and control. A chatbot has memory but no tools. A workflow has several model calls and tools, but a developer-written path. An agent has a model-chosen path. Moving down that list buys the ability to handle a request nobody predicted and pays for it in cost, delay, testability and risk. The lesson gives a way of choosing that you can run on a task description, the real cost arithmetic behind the choice, and one measured warning: even the humble routing node of a workflow is a model call that has to be tested like any other.
 
 ---
 
-## 1. The Agency Spectrum: Anthropic's Architectural Taxonomy
+## 2. Visual Mental Models
 
-Drawing from Anthropic's *"Building Effective Agents"* engineering framework, backend LLM systems form a strict **Agency Spectrum** based on **who controls execution branching**:
-
-**Step 1: Compile-Time Predictability Gate**
+### The decision, as questions
 
 ```mermaid
 flowchart TD
-    Q1{"Predictable steps<br/>at compile time?"}
-    Q1 -->|"Yes: 1 pass"| T0["Tier 0-1:<br/>Chatbot / Aug LLM"]
-    Q1 -->|"Yes: Fixed DAG"| T2["Tier 2:<br/>Workflow (Step 2)"]
-    Q1 -->|"No: Dynamic obs"| T3["Tier 3:<br/>Bounded Agent"]
+    A{"Does the task need data or actions from outside the prompt?"} -- "no" --> B["Single call, or a chatbot if it needs the earlier turns"]
+    A -- "yes" --> C{"Can you draw the steps before the run?"}
+    C -- "yes" --> D["Workflow: chain, router, parallel, or critique loop"]
+    C -- "no" --> E["Agent: a loop with tools, limits and an approval step for risky tools"]
 ```
 
-**Step 2: Deterministic Workflow Topologies**
+The first question removes most tasks. Translating, summarizing and rewriting need only the text in the prompt, so they need a single call. The second question is the one that matters: if you can draw the boxes in advance, even if the boxes include a loop with a fixed bound, the design is a workflow. An agent is for the remaining tasks, where the number and kind of steps depend on what the earlier steps found, such as finding out why a job failed or working through a repository.
+
+### Who holds the pen
 
 ```mermaid
 flowchart TD
-    W0["Tier 2: Code-Controlled DAG"] --> G1["Linear / Iterative"]
-    W0 --> G2["Branching / Parallel"]
-    G1 --> W1["Prompt Chaining<br/>(Validation Gates)"]
-    W1 --> W4["Evaluator-Optimizer<br/>(Critique Loop)"]
-    G2 --> W2["Semantic Router<br/>(Intent Buckets)"]
-    W2 --> W3["Parallel Fan-Out<br/>(Chunks / Voting)"]
+    U["Chatbot: the model answers each turn from the history"] --> W["Workflow: the code decides the order, the model fills the boxes"]
+    W --> G["Agent: the model decides the order, the code limits and executes"]
 ```
 
-### Understanding Each Tier Mechanically
+Reading down the picture, control passes from the program to the model. The same ingredients appear at every level (a model, a prompt, maybe tools). What changes is the author of the control flow. That is why the testing story changes too: you test a chatbot by reading answers, you test a workflow by testing every node and every edge, and you test an agent by running it many times on many tasks and by testing that its limits hold when its choices are bad.
 
-1. **Chatbots & Augmented LLMs (Tier 0–1):** Maintain conversational memory (`messages[]`) and optionally inject RAG context or a single structured extraction step. Zero autonomous multi-step execution.
-2. **Workflows — Code-Controlled LLM DAGs (Tier 2):** The application's TypeScript, Go, Python, or C# code owns every `if/else`, retry, parallel `Promise.all`/`errgroup`, and loop exit. LLMs act strictly as bounded stateless nodes inside typed edges:
-   - **Prompt Chaining:** Sequential stages ($M_1 \to \text{Gate}_1 \to M_2 \to \text{Gate}_2$) where deterministic code validates schema/regex invariants between LLM calls.
-   - **Routing:** A fast classifier (or lightweight LLM) maps input $x$ to one of $N$ mutually exclusive specialized pipelines (`BILLING`, `TECHNICAL_BUG`, `REFUND_HITL`), preventing bloated universal prompts.
-   - **Parallelization (Sectioning & Voting):** Split independent subtasks across concurrent LLM calls (e.g., guardrail classifier running alongside main synthesis, or `3`-way majority voting on high-stakes classification).
-   - **Evaluator-Optimizer:** Bounded iterative refinement (`Generator -> Deterministic/LLM Critic -> Refine`) capped strictly at $R_{\max}$ rounds.
-3. **Autonomous Agents (Tier 3):** The LLM dynamically selects which tool to call next, adapts when searches fail, and decides when the objective is satisfied—bounded by host safety limits (`max_steps`, `token_budget`, `cycle_guard`).
+### The five workflow patterns
 
-### Quantitative Decision Model: Reliability & Effective Cost Math
+| Pattern | What the code does | Model calls it costs |
+| :--- | :--- | :--- |
+| Prompt chaining | runs steps in a fixed order with an optional check between them | one per step |
+| Routing | classifies the input, then sends it down one specialised path | one for the router plus one or more on the path |
+| Parallelization | runs independent pieces at once (sectioning), or the same piece several times and votes | many calls, but little serial delay |
+| Orchestrator-workers | a model splits the task, workers do the pieces, a final call combines them | the number depends on the input |
+| Evaluator-optimizer | one call drafts, another critiques, loop up to a bound | two per round |
 
-Compare an $m$-stage **Workflow** with per-stage success probability $p_w$ and `r` automated schema/validation retries per stage against a $k$-step **Open Agent** with per-step accuracy $p_a$:
-
-- **Workflow End-to-End Reliability (with local per-stage retries $r$):**
-
-$$P_{\text{workflow}} = \prod_{i=1}^{m} \left(1 - (1 - p_i)^{r + 1}\right)$$
-
-Because host code knows *exactly* which stage failed validation, retrying stage $i$ locally (`r = 1`) boosts a `95%` LLM step to $1 - 0.05^2 = 99.75\%$ per stage—giving $0.9975^4 = 99.00\%$ end-to-end reliability across `4` stages!
-
-- **Open Agent End-to-End Reliability (dynamic trajectory length $k$):**
-
-$$P_{\text{agent}} = p_a^k$$
-
-An open agent taking `k = 6` dynamic steps at `95%` per-step accuracy yields $0.95^6 = 73.51\%$ end-to-end reliability—failing `26.5%` of runs before human escalation!
-
-- **Effective Cost Per Successful Outcome ($C_{\text{effective}}$):** When failed runs require human triage or fallback escalation costing $C_{\text{esc}}$:
-
-$$C_{\text{effective}} = \frac{C_{\text{run}} + (1 - P_{\text{succ}}) \cdot C_{\text{esc}}}{P_{\text{succ}}}$$
-
-Plug in $C_{\text{run, WF}} = \$0.025$ (`99.00%` success), $C_{\text{run, Agent}} = \$0.080$ (`73.51%` success), and $C_{\text{esc}} = \$1.50$:
-- **Workflow Effective Cost:** $\frac{\$0.025 + 0.010 \times \$1.50}{0.990} = \$0.0404$ per resolution.
-- **Open Agent Effective Cost:** $\frac{\$0.080 + 0.2649 \times \$1.50}{0.7351} = \$0.6494$ per resolution (`16x` more expensive!).
+These are the five patterns in Anthropic's *Building effective agents*. The names and one-line descriptions come from that article, which this lesson opened on 2026-12-27. Note that orchestrator-workers is the closest workflow to an agent, since the count of workers is not known in advance. It is still a workflow because the code path (split, work, combine) is fixed by the developer.
 
 ---
 
-## 2. Systematic Comparison Matrix: Chatbots vs. Workflows vs. Agents
+## 3. Worked Example: A Support Desk Chooses
 
-| Dimension | Chatbot (Conversational) | Prompt Chain / Router Workflow | Evaluator-Optimizer Workflow | Open Autonomous Agent |
-| :--- | :--- | :--- | :--- | :--- |
-| **Control Flow Owner** | User turns | Deterministic application code | Bounded code loop ($R \le R_{\max}$) | **LLM policy at runtime** |
-| **Execution Graph** | Turn-by-turn Q&A | Static DAG known at compile time | Fixed 2-node generate/critique ring | Dynamic graph discovered via $O_t$ |
-| **Tail Latency Variance** | Very low (`1` call/turn) | Low, predictable ($O(m)$) | Medium ($1..R_{\max}$ passes) | High ($1..K_{\max}$ dynamic hops) |
-| **Auditability & Testing** | Transcript replay | Standard unit + integration tests per node | Rubric pass-rate eval | Trajectory replay + fault injection |
-| **Failure Blast Radius** | Text hallucination only | Isolated to typed DAG edge | Bounded by critic exit | Arbitrary tool combinations if unguarded |
-| **Ideal Workload** | Interactive knowledge Q&A | Classification, ETL, triage routing, structured flows | Code review, SQL query repair, prose refinement | Root-cause investigation, multi-hop coding |
+> [!NOTE]
+> **A constructed scenario, not a real incident.** The company, the queue, the tickets and every price and probability are invented. The prices and rates in Program 3 are made-up round numbers used to show a formula. They are not measurements and they are not typical of anything.
 
----
+**The desk.** A small software company receives about a hundred support requests a day. Four kinds arrive: how-to questions answered from the documentation, order-status questions answered from an order table, refund requests that need the order looked up and a refund issued, and a long tail of everything else.
 
-## 3. Production War Story Post-Mortem: The \$95,000 Routed-Support "Upgrade"
+**Design 1: a chatbot.** One model call per message, with the conversation so far in the prompt and the documentation retrieved into it. It answers how-to questions and cannot look up an order or issue a refund, because it has no tools. For the other kinds it must refuse or guess. Its strength is that it is the simplest thing to build and has the lowest latency.
 
-| Field | Incident Details |
-| :--- | :--- |
-| **Severity** | **SEV-1** (`11x` API Spend Surge, SLA Breach, Unauthorized Tier Credits) |
-| **Detection / Resolution Time** | Detected `18` hours post-release via latency & billing pager / Rolled back in `40` minutes to prior Semantic Router |
-| **Impact** | P95 latency spiked from `650 ms` to `14.2 s`; \$95,000 annualized spend run-rate overrun; `340` customers received unearned \$50 loyalty credits |
+**Design 2: a workflow.** A router (one model call that returns a label) sends each ticket to one of three pipelines: documentation search, order lookup, or the refund flow of lookup, refund, close. Program 1 draws exactly this graph. Its properties are all visible in the code: three routes, three possible tool sequences, one route that can call the dangerous tool `issue_refund`, and no route that can call `send_email`. A reviewer can read the graph and sign off on it.
 
-### What Happened
+**Design 3: an agent.** One loop with five tools. For a ticket that fits no route (a refund for an order placed under a different email, a duplicate charge that spans two orders) it can try a lookup, read what it finds, try another, and decide. That is its whole advantage. Its cost is on the page of Program 1: with five tools and eight steps there are 390,625 sequences of calls (ignoring arguments), of which 98.3% include a dangerous tool, and the only protection from them is the guards you build plus your trust in the model's choices.
 
-A SaaS customer support platform previously ran a fast **Semantic Router + Typed Workflows** architecture handling `80,000` tickets/day:
-- `45%` matched `INVOICE_COPY` -> deterministic PDF fetcher (`1` LLM call, `420 ms`).
-- `35%` matched `PASSWORD_MFA` -> verification link generator (`1` LLM call, `380 ms`).
-- `20%` went to human Tier-2 escalation.
+**The money.** Say the workflow handles 90% of tickets inside its graph and succeeds 97% of the time on those, and the agent handles any ticket and succeeds 85% of the time. If a failure or an unhandled ticket costs a person 4.00 to take over, and attempts cost 0.03 for the workflow and 0.12 for the agent (all four made up), then per request the workflow costs 0.538 and the agent 0.720. Move the coverage of the workflow down to 85% and the agent is already slightly cheaper (0.720 against 0.732). Below about 85% the agent wins. The decision flips with the share of requests that the workflow can handle, and the lesson's Program 3 shows the curve.
 
-Seeking "full autonomy", the team replaced the Router + Workflows with a single `10`-tool ReAct agent prompted with *"Resolve any customer issue using the attached tools."* Within hours, two failure modes hit production simultaneously:
-
-1. Simple invoice requests triggered `4–6` exploratory tool calls (`lookup_user -> list_invoices -> verify_status -> fetch_pdf -> confirm_email`), blowing `650 ms` SLAs to `14.2 s` p95.
-2. When malformed Stripe webhook payloads left an invoice field `null`, the agent tried to be helpful by discovering an admin tool (`issue_goodwill_credit`) left in the shared `10`-tool catalog—granting unauthorized \$50 credits across `340` edge-case tickets.
-
-```mermaid
-sequenceDiagram
-    autonumber
-    actor Customer as Support User
-    participant Agent as 10-Tool Agent
-    participant Billing as Billing & Admin Tools
-
-    Customer->>Agent: "Invoice INV-441 shows null tax line"
-    Agent->>Billing: lookup_user -> list_invoices -> get_invoice
-    Billing-->>Agent: tax_amount: null (upstream sync lag)
-    Note over Agent: LLM explores shared 10-tool catalog
-    Agent->>Billing: issue_goodwill_credit(amount=50)
-    Billing-->>Agent: Credit applied ($50 unauthorized)
-    Agent-->>Customer: "Applied $50 goodwill credit" (SEV-1)
-```
-
-### Root Cause Analysis
-
-- **Replacing Known Workflows With Open Autonomy:** `80%` of traffic followed fixed compile-time DAGs that never required dynamic tool discovery.
-- **Over-Exposed Shared Tool Surface:** Attaching admin credit mutations to general triage prompts allowed unexpected graph transitions during upstream null-data anomalies.
-
-### Architectural Hardening & Verified Fix
-
-1. **Restored Hybrid Router-First Topology:** Placed a deterministic classifier upfront so `85%` of tickets execute strict `1`-to-`2` step workflows with zero access to admin mutation tools.
-2. **Scoped Bounded Agent Escalation:** Routed only open-ended `INVESTIGATION` tickets into a read-only diagnostic agent (`max_steps = 5`) that outputs a structured summary for human approval rather than mutating billing state directly.
+**Where it goes wrong, and the fix.** The tempting mistake is to compare the *best case* of the agent with the *average case* of the workflow, or the other way round. The honest comparison is cost per resolved request, including the people who take over, on a sample of real requests that includes the strange ones. The worked example also hides a trap in the workflow: its router is a model call, and a router that mislabels a ticket sends it down the wrong pipeline without any error. The CLI section measures this on a real small model, and it is worse than most people expect.
 
 ---
 
-## 4. Multi-Language Production Implementation: Hybrid Semantic Router + Workflow vs. Bounded Agent
+## 4. Runnable Python Example: What Each Design Can Do, Costs and Is Chosen For
 
-The idiomatic production pattern is **Workflow-First, Agent-on-Exception**. Below, **Go**, **TypeScript**, **Python**, and **C#** implement a typed `SupportDispatcher` that routes deterministic intents (`BILLING_INVOICE`, `STATUS_CHECK`) through fixed compile-time workflows while escalating only `OPEN_INVESTIGATION` into a bounded agent path.
+All four programs use only the standard library, so the Run button works. Two of them use no model at all. Program 2 uses a **toy function** in place of a model, so the calls it counts are real counts of a fixed code path, and the text it produces is not the output of any model.
 
-````carousel
-
-```go
-package dispatcher
-
-import (
-	"context"
-	"errors"
-	"fmt"
-)
-
-type Intent string
-
-const (
-	IntentBillingInvoice    Intent = "BILLING_INVOICE"
-	IntentStatusCheck       Intent = "STATUS_CHECK"
-	IntentOpenInvestigation Intent = "OPEN_INVESTIGATION"
-)
-
-type Ticket struct {
-	ID      string
-	UserID  string
-	Message string
-}
-
-type DispatchResult struct {
-	Mode   string
-	Output string
-	Steps  int
-}
-
-type Classifier interface {
-	Classify(ctx context.Context, msg string) (Intent, error)
-}
-
-type AgentRunner interface {
-	Investigate(ctx context.Context, ticket Ticket, maxSteps int) (string, int, error)
-}
-
-type SupportDispatcher struct {
-	classifier  Classifier
-	fetchPDF    func(ctx context.Context, userID, ticketID string) (string, error)
-	healthCheck func(ctx context.Context) (string, error)
-	agent       AgentRunner
-}
-
-func (d *SupportDispatcher) Handle(ctx context.Context, t Ticket) (DispatchResult, error) {
-	intent, err := d.classifier.Classify(ctx, t.Message)
-	if err != nil {
-		return DispatchResult{}, fmt.Errorf("classify failed: %w", err)
-	}
-
-	switch intent {
-	case IntentBillingInvoice:
-		// Deterministic 1-stage workflow: no dynamic tool exploration allowed.
-		url, err := d.fetchPDF(ctx, t.UserID, t.ID)
-		if err != nil {
-			return DispatchResult{}, err
-		}
-		return DispatchResult{Mode: "WORKFLOW_BILLING", Output: "Invoice URL: " + url, Steps: 1}, nil
-
-	case IntentStatusCheck:
-		status, err := d.healthCheck(ctx)
-		if err != nil {
-			return DispatchResult{}, err
-		}
-		return DispatchResult{Mode: "WORKFLOW_STATUS", Output: status, Steps: 1}, nil
-
-	case IntentOpenInvestigation:
-		// Reserve bounded agent solely for open-ended diagnostic tickets.
-		summary, steps, err := d.agent.Investigate(ctx, t, 5)
-		if err != nil {
-			return DispatchResult{}, err
-		}
-		return DispatchResult{Mode: "BOUNDED_AGENT", Output: summary, Steps: steps}, nil
-
-	default:
-		return DispatchResult{}, errors.New("unsupported intent route")
-	}
-}
-```
-
-<!-- slide -->
-
-```typescript
-export type TicketIntent = "BILLING_INVOICE" | "STATUS_CHECK" | "OPEN_INVESTIGATION";
-
-export interface SupportTicket {
-  readonly id: string;
-  readonly userId: string;
-  readonly message: string;
-}
-
-export interface DispatchOutcome {
-  readonly mode: "WORKFLOW_BILLING" | "WORKFLOW_STATUS" | "BOUNDED_AGENT";
-  readonly output: string;
-  readonly llmCalls: number;
-}
-
-export interface DispatcherDeps {
-  classifyIntent(message: string): Promise<TicketIntent>;
-  fetchInvoicePdfWorkflow(userId: string, message: string): Promise<string>;
-  checkSystemStatusWorkflow(): Promise<string>;
-  runBoundedInvestigator(ticket: SupportTicket, maxSteps: number): Promise<{ summary: string; steps: number }>;
-}
-
-export async function dispatchTicket(
-  ticket: SupportTicket,
-  deps: DispatcherDeps,
-): Promise<DispatchOutcome> {
-  const intent = await deps.classifyIntent(ticket.message);
-
-  switch (intent) {
-    case "BILLING_INVOICE": {
-      const pdfUrl = await deps.fetchInvoicePdfWorkflow(ticket.userId, ticket.message);
-      return { mode: "WORKFLOW_BILLING", output: `Invoice ready: ${pdfUrl}`, llmCalls: 2 };
-    }
-    case "STATUS_CHECK": {
-      const status = await deps.checkSystemStatusWorkflow();
-      return { mode: "WORKFLOW_STATUS", output: status, llmCalls: 1 };
-    }
-    case "OPEN_INVESTIGATION": {
-      // Dynamic agency only for ambiguous multi-hop debugging
-      const res = await deps.runBoundedInvestigator(ticket, 5);
-      return { mode: "BOUNDED_AGENT", output: res.summary, llmCalls: res.steps + 1 };
-    }
-    default: {
-      const exhaustive: never = intent;
-      throw new Error(`Unhandled intent: ${String(exhaustive)}`);
-    }
-  }
-}
-```
-
-<!-- slide -->
+### Program 1: the set of things each design can do
 
 ```python
-"""
-hybrid_router_dispatcher.py
-Workflow-first ticket dispatcher: deterministic DAGs for known intents,
-bounded agent reserved strictly for open-ended diagnostic investigations.
-"""
-from dataclasses import dataclass
-from typing import Literal, Protocol
+# What can each design DO? Count the executions a design allows, and how many of them touch a dangerous tool.
+# The tool names are constructed. issue_refund stands for any tool with a side effect you would not want by accident.
+from itertools import product
 
-Intent = Literal["BILLING_INVOICE", "STATUS_CHECK", "OPEN_INVESTIGATION"]
+TOOLS = ["search_docs", "lookup_order", "issue_refund", "send_email", "close_ticket"]
+DANGEROUS = {"issue_refund", "send_email"}
 
+# A workflow is a graph the developer wrote: each node names the ONE tool it may use.
+WORKFLOW = {                       # route -> fixed list of tool calls
+    "how_to": ["search_docs"],
+    "order_status": ["lookup_order"],
+    "refund": ["lookup_order", "issue_refund", "close_ticket"],
+}
+print("workflow:", len(WORKFLOW), "routes; executions =", len(WORKFLOW))
+for route, path in WORKFLOW.items():
+    print(f"  {route:<13} -> {' > '.join(path)}")
+paths_with_danger = [r for r, p in WORKFLOW.items() if DANGEROUS & set(p)]
+print("  routes that can call a dangerous tool:", paths_with_danger)
 
-@dataclass(frozen=True)
-class SupportTicket:
-    ticket_id: str
-    user_id: str
-    message: str
+# An agent chooses among ALL tools at every step, up to max_steps (arguments ignored, which only makes the real count larger).
+print("\nagent: sequences of tool calls of exactly n steps (a lower bound on what the model may choose)")
+print(f"{'steps':>5} {'sequences':>10} {'with a dangerous call':>22} {'share':>7}")
+for n in (1, 2, 3, 4, 6, 8):
+    total = len(TOOLS) ** n
+    safe = (len(TOOLS) - len(DANGEROUS)) ** n
+    print(f"{n:>5} {total:>10,} {total - safe:>22,} {1 - safe / total:>7.1%}")
 
-
-@dataclass(frozen=True)
-class DispatchOutcome:
-    mode: str
-    output: str
-    llm_calls: int
-
-
-class TicketDeps(Protocol):
-    def classify(self, message: str) -> Intent: ...
-    def run_invoice_workflow(self, user_id: str, message: str) -> str: ...
-    def run_status_workflow(self) -> str: ...
-    def run_bounded_agent(self, ticket: SupportTicket, max_steps: int) -> tuple[str, int]: ...
-
-
-def dispatch_ticket(ticket: SupportTicket, deps: TicketDeps) -> DispatchOutcome:
-    intent = deps.classify(ticket.message)
-
-    if intent == "BILLING_INVOICE":
-        # Fixed code path: extract invoice ID -> deterministic PDF lookup
-        pdf_url = deps.run_invoice_workflow(ticket.user_id, ticket.message)
-        return DispatchOutcome(mode="WORKFLOW_BILLING", output=f"Invoice: {pdf_url}", llm_calls=2)
-
-    if intent == "STATUS_CHECK":
-        # Fixed code path: 1 classifier call + deterministic status check
-        status = deps.run_status_workflow()
-        return DispatchOutcome(mode="WORKFLOW_STATUS", output=status, llm_calls=1)
-
-    if intent == "OPEN_INVESTIGATION":
-        # Dynamic agent loop capped at max_steps=5
-        summary, steps = deps.run_bounded_agent(ticket, max_steps=5)
-        return DispatchOutcome(mode="BOUNDED_AGENT", output=summary, llm_calls=1 + steps)
-
-    raise ValueError(f"Unknown routed intent: {intent}")
+# The check a reviewer can run on each design: which dangerous tools can ever be called?
+for t in sorted(DANGEROUS):
+    via = [r for r, p in WORKFLOW.items() if t in p]
+    print(f"{t:<13} workflow: {'only via route ' + via[0] if via else 'unreachable'}   agent with all five tools: reachable at any step")
 ```
 
-<!-- slide -->
+**Output:**
 
-```csharp
-using System;
-using System.Threading.Tasks;
+```text
+workflow: 3 routes; executions = 3
+  how_to        -> search_docs
+  order_status  -> lookup_order
+  refund        -> lookup_order > issue_refund > close_ticket
+  routes that can call a dangerous tool: ['refund']
 
-namespace GenAI.Agents.Routing;
-
-public enum TicketIntent
-{
-    BillingInvoice,
-    StatusCheck,
-    OpenInvestigation
-}
-
-public sealed record SupportTicket(string TicketId, string UserId, string Message);
-
-public sealed record DispatchOutcome(string Mode, string Output, int LlmCalls);
-
-public interface ITicketRouterDeps
-{
-    Task<TicketIntent> ClassifyAsync(string message);
-    Task<string> RunInvoiceWorkflowAsync(string userId, string message);
-    Task<string> RunStatusWorkflowAsync();
-    Task<(string Summary, int Steps)> RunBoundedAgentAsync(SupportTicket ticket, int maxSteps);
-}
-
-public static class HybridSupportDispatcher
-{
-    public static async Task<DispatchOutcome> DispatchAsync(SupportTicket ticket, ITicketRouterDeps deps)
-    {
-        var intent = await deps.ClassifyAsync(ticket.Message);
-
-        return intent switch
-        {
-            TicketIntent.BillingInvoice => new DispatchOutcome(
-                Mode: "WORKFLOW_BILLING",
-                Output: await deps.RunInvoiceWorkflowAsync(ticket.UserId, ticket.Message),
-                LlmCalls: 2),
-
-            TicketIntent.StatusCheck => new DispatchOutcome(
-                Mode: "WORKFLOW_STATUS",
-                Output: await deps.RunStatusWorkflowAsync(),
-                LlmCalls: 1),
-
-            TicketIntent.OpenInvestigation => await ExecuteBoundedInvestigationAsync(ticket, deps),
-
-            _ => throw new ArgumentOutOfRangeException(nameof(intent), intent, "Unsupported route")
-        };
-    }
-
-    private static async Task<DispatchOutcome> ExecuteBoundedInvestigationAsync(
-        SupportTicket ticket,
-        ITicketRouterDeps deps)
-    {
-        var (summary, steps) = await deps.RunBoundedAgentAsync(ticket, maxSteps: 5);
-        return new DispatchOutcome("BOUNDED_AGENT", summary, 1 + steps);
-    }
-}
+agent: sequences of tool calls of exactly n steps (a lower bound on what the model may choose)
+steps  sequences  with a dangerous call   share
+    1          5                      2   40.0%
+    2         25                     16   64.0%
+    3        125                     98   78.4%
+    4        625                    544   87.0%
+    6     15,625                 14,896   95.3%
+    8    390,625                384,064   98.3%
+issue_refund  workflow: only via route refund   agent with all five tools: reachable at any step
+send_email    workflow: unreachable   agent with all five tools: reachable at any step
 ```
 
-````
+The workflow has three routes, and each route is a fixed list of tools. The check at the bottom is something a reviewer can do by reading the table: `send_email` is unreachable in this workflow, and `issue_refund` is reachable only through the route called `refund`. For the agent, the same questions have the answer "reachable at any step", because the model can choose any of the five tools at any step. The counting in the middle is the lower bound on how much freedom that is. With five tools and one step there are 5 possible calls and 2 of them are dangerous (40%). With three steps there are 125 sequences, of which 98 (78.4%) contain a dangerous call. With eight steps the share is 98.3% of 390,625. The count ignores arguments: the real space is larger because each call also has parameters. It also says nothing about how *likely* the model is to choose a dangerous sequence; a well-behaved model will mostly choose sensible ones. The point is that with the workflow the question "can it do X?" is answered by reading, and with the agent it is answered only by limits (what tools it is given, what the tool code refuses, what a person approves).
+
+### Program 2: the patterns with a toy model, counting calls and serial depth
+
+```python
+# The five workflow patterns of Anthropic's article and an agent loop, on one constructed ticket, with a TOY model.
+# toy_model is a deterministic function (keyword rules and string edits), NOT a language model. It exists to count calls and
+# show who chooses the path. Meter records every call so each pattern's cost in calls and in serial depth is visible.
+import re
+from collections import Counter
+
+class Meter:
+    def __init__(self): self.calls = 0; self.depth = 0
+    def call(self, role, text, serial=True):
+        self.calls += 1
+        if serial: self.depth += 1
+        return toy_model(role, text)
+
+def toy_model(role, text):
+    t = text.lower()
+    if role == "classify": return "refund" if "refund" in t else "order_status" if "where" in t else "how_to"
+    if role == "split": return re.split(r"\s+and\s+|\?\s*", text.strip("? "))
+    if role == "draft": return "We checked: " + text[:60]
+    if role == "judge": return "ok" if len(text) <= 60 else "too long"
+    if role == "shorten": return text[:55]
+    if role == "outline": return ["greet", "answer"]
+    if role == "vote": return "refund" if "refund" in t else "other"
+    return text
+
+TICKET = "Where is my order and can I get a refund for the late delivery?"
+
+def chain(m):                                    # prompt chaining: fixed order, code gate between calls
+    outline = m.call("outline", TICKET); assert outline
+    draft = m.call("draft", TICKET)
+    return draft if m.call("judge", draft) == "ok" else m.call("shorten", draft)
+
+def route(m):                                    # routing: one classify call, then one specialised call
+    r = m.call("classify", TICKET); return r, m.call("draft", TICKET)
+
+def parallel(m):                                 # sectioning (3 independent checks) then voting (3 samples): serial depth stays small
+    for role in ("judge", "judge", "judge"): m.call(role, TICKET, serial=False)
+    m.depth += 1
+    votes = Counter(m.call("vote", TICKET, serial=False) for _ in range(3)); m.depth += 1
+    return votes.most_common(1)[0][0]
+
+def orchestrator(m):                             # orchestrator-workers: the NUMBER of workers depends on the input, the code path does not
+    parts = m.call("split", TICKET)
+    results = [m.call("draft", p, serial=False) for p in parts]; m.depth += 1
+    return m.call("draft", " | ".join(results))
+
+def evaluator(m, max_rounds=3):                  # evaluator-optimizer: bounded critique loop
+    draft = m.call("draft", TICKET)
+    for _ in range(max_rounds):
+        if m.call("judge", draft) == "ok": break
+        draft = m.call("shorten", draft)
+    return draft
+
+def agent(m, max_steps=6):                       # agent: the policy picks the next step; here a scripted policy
+    plan = ["classify", "draft", "judge", "draft", "judge"]       # what a model MIGHT choose; it could be longer or shorter
+    for step in plan[:max_steps]: m.call(step, TICKET)
+    return "finished"
+
+DESIGNS = [("prompt chaining", chain, "code"), ("routing", route, "code"), ("parallelization", parallel, "code"),
+           ("orchestrator-workers", orchestrator, "code (count set by input)"), ("evaluator-optimizer", evaluator, "code (bounded rounds)"),
+           ("agent (scripted)", agent, "the policy, up to max_steps")]
+
+if __name__ == "__main__":
+    print(f"{'design':<22} {'model calls':>11} {'serial depth':>12}   who picks the path")
+    for name, fn, who in DESIGNS:
+        m = Meter(); fn(m)
+        print(f"{name:<22} {m.calls:>11} {m.depth:>12}   {who}")
+```
+
+**Output (a toy function in place of a model; the numbers count calls of a fixed code path):**
+
+```text
+design                 model calls serial depth   who picks the path
+prompt chaining                  4            4   code
+routing                          2            2   code
+parallelization                  6            2   code
+orchestrator-workers             4            3   code (count set by input)
+evaluator-optimizer              4            4   code (bounded rounds)
+agent (scripted)                 5            5   the policy, up to max_steps
+```
+
+The "serial depth" column is the number of calls that must happen one after another, which is what decides the delay a user sees. Prompt chaining here makes 4 calls in a row, because the judge found the draft too long and the chain shortened it (the toy model's draft is 72 characters and its judge's limit is 60). Routing makes 2. Parallelization makes 6 calls, but only 2 deep, because three checks and three votes can overlap if the code really runs them concurrently (the toy code only counts them that way). Orchestrator-workers makes 4 calls, 3 deep, and the 4 is because this particular ticket has two parts: with three parts it would make 5. The evaluator-optimizer makes 4 calls because the first draft was rejected and one round of shortening was needed, and its bound of 3 rounds caps the worst case at 1 + 3 x 2 = 7 calls. The agent row is the scripted plan of 5 steps, and its worst case is whatever `max_steps` allows. Everything above the agent row has a bound that can be read off the code; the agent's bound is the guard you set.
+
+### Program 3: when does an agent pay for itself?
+
+```python
+# Cost per RESOLVED request, for a workflow and an agent. Every input below is a MADE-UP round number chosen to show the formula.
+# workflow: handles the share `cover` of requests that fit its graph; the rest are escalated to a person.
+# agent: tries every request; a failed attempt also ends with a person.
+COST_WORKFLOW = 0.03     # made-up cost per attempt
+COST_AGENT = 0.12        # made-up cost per attempt (more calls, longer prompts)
+P_WORKFLOW = 0.97        # made-up success rate on requests inside its graph
+P_AGENT = 0.85           # made-up success rate of the agent on any request
+HUMAN = 4.00             # made-up cost when a person has to take over
+
+def per_request(cover, cost, p, handles_all):
+    inside = 1.0 if handles_all else cover
+    ok = inside * p                              # share resolved by the machine
+    # every request pays the machine attempt; the rest pay a person as well
+    return cost + (1 - ok) * HUMAN, ok
+
+print(f"{'cover':>6} | {'workflow cost':>13} {'resolved':>9} | {'agent cost':>10} {'resolved':>9} | cheaper")
+cross = None
+for cover in (1.0, 0.95, 0.9, 0.85, 0.8, 0.7, 0.6, 0.5):
+    cw, rw = per_request(cover, COST_WORKFLOW, P_WORKFLOW, False)
+    ca, ra = per_request(cover, COST_AGENT, P_AGENT, True)
+    print(f"{cover:>6.0%} | {cw:>13.3f} {rw:>9.1%} | {ca:>10.3f} {ra:>9.1%} | {'workflow' if cw < ca else 'agent'}")
+
+# break-even coverage: workflow cost = agent cost
+#   COST_W + (1 - cover*P_W) * HUMAN = COST_A + (1 - P_A) * HUMAN
+cover_star = (COST_WORKFLOW - COST_AGENT + P_AGENT * HUMAN) / (P_WORKFLOW * HUMAN)
+print(f"\nbreak-even coverage = {cover_star:.3f}: below it the agent is cheaper per request, above it the workflow is")
+for h in (0.5, 1.0, 4.0, 20.0):
+    c = (COST_WORKFLOW - COST_AGENT + P_AGENT * h) / (P_WORKFLOW * h)
+    print(f"  if a person costs {h:>5.2f} to take over: break-even coverage {c:.3f}")
+```
+
+**Output (every input is a made-up round number):**
+
+```text
+ cover | workflow cost  resolved | agent cost  resolved | cheaper
+  100% |         0.150     97.0% |      0.720     85.0% | workflow
+   95% |         0.344     92.2% |      0.720     85.0% | workflow
+   90% |         0.538     87.3% |      0.720     85.0% | workflow
+   85% |         0.732     82.5% |      0.720     85.0% | agent
+   80% |         0.926     77.6% |      0.720     85.0% | agent
+   70% |         1.314     67.9% |      0.720     85.0% | agent
+   60% |         1.702     58.2% |      0.720     85.0% | agent
+   50% |         2.090     48.5% |      0.720     85.0% | agent
+
+break-even coverage = 0.853: below it the agent is cheaper per request, above it the workflow is
+  if a person costs  0.50 to take over: break-even coverage 0.691
+  if a person costs  1.00 to take over: break-even coverage 0.784
+  if a person costs  4.00 to take over: break-even coverage 0.853
+  if a person costs 20.00 to take over: break-even coverage 0.872
+```
+
+The formula is cost per request = cost of the machine attempt + (share not resolved by the machine) x (cost of a person). For the workflow, the share resolved is the coverage times its success rate; for the agent it is its success rate on anything. With these made-up inputs, the workflow is cheaper when it covers 90% or more of requests, the two are equal at a coverage of 0.853, and the agent is cheaper below that. The last four lines show the break-even coverage as a function of what it costs a person to take over: the dearer the person, the higher the coverage the workflow needs to stay ahead (0.691 at 0.50, 0.872 at 20.00). Do not carry any figure from this table to a real decision. What carries over is the structure: the choice depends on the coverage of the graph, the reliability of each design and the cost of failure, and each of the three is measured on your own traffic.
+
+### Program 4: the choice as a function
+
+```python
+# The questions of the lesson as a function. The thresholds are MY rule of thumb, not figures from any article or paper.
+def choose(task):
+    why = []
+    if not task["needs_external_data_or_tools"]:
+        return "single call (a chatbot turn if it needs history)", ["nothing outside the prompt is needed"]
+    if task["steps_known_in_advance"]:
+        why.append("the steps can be drawn before the run")
+        if task["input_kinds"] == 1: design = "augmented call or prompt chain"; why.append("one kind of input, so no router is needed")
+        else: design = "workflow with a router"; why.append(f"{task['input_kinds']} kinds of input: classify first, then one pipeline each")
+    else:
+        why.append("the next step depends on what earlier steps return")
+        design = "agent"
+        if task["has_irreversible_tool"]: why.append("an irreversible tool is in reach: add an approval step")
+        if task["latency_budget_s"] < 5: why.append("a budget under 5 s allows only a few serial model calls: cap max_steps low")
+    return design, why
+
+TASKS = {
+ "translate a paragraph":                 dict(needs_external_data_or_tools=False, steps_known_in_advance=True, input_kinds=1, has_irreversible_tool=False, latency_budget_s=3),
+ "answer from the refund policy":         dict(needs_external_data_or_tools=True, steps_known_in_advance=True, input_kinds=1, has_irreversible_tool=False, latency_budget_s=3),
+ "sort tickets into 4 queues, then reply": dict(needs_external_data_or_tools=True, steps_known_in_advance=True, input_kinds=4, has_irreversible_tool=False, latency_budget_s=5),
+ "find why a nightly job failed":         dict(needs_external_data_or_tools=True, steps_known_in_advance=False, input_kinds=1, has_irreversible_tool=False, latency_budget_s=120),
+ "resolve a refund dispute":              dict(needs_external_data_or_tools=True, steps_known_in_advance=False, input_kinds=1, has_irreversible_tool=True, latency_budget_s=3),
+}
+for name, task in TASKS.items():
+    design, why = choose(task)
+    print(f"{name}\n   -> {design}\n      because: {'; '.join(why)}")
+```
+
+**Output:**
+
+```text
+translate a paragraph
+   -> single call (a chatbot turn if it needs history)
+      because: nothing outside the prompt is needed
+answer from the refund policy
+   -> augmented call or prompt chain
+      because: the steps can be drawn before the run; one kind of input, so no router is needed
+sort tickets into 4 queues, then reply
+   -> workflow with a router
+      because: the steps can be drawn before the run; 4 kinds of input: classify first, then one pipeline each
+find why a nightly job failed
+   -> agent
+      because: the next step depends on what earlier steps return
+resolve a refund dispute
+   -> agent
+      because: the next step depends on what earlier steps return; an irreversible tool is in reach: add an approval step; a budget under 5 s allows only a few serial model calls: cap max_steps low
+```
+
+This is the decision diagram in code, with the thresholds being my own rule of thumb and not from any article. Run it on tasks you know and read the "because" lines: they are the part worth arguing about. In the output, the refund dispute is an agent task with two warnings. An irreversible tool (a refund) calls for an approval step before it runs, and a 3-second budget rules out long chains of serial model calls, so `max_steps` has to be low or the task has to go to a person. Lesson 13 builds the approval step.
 
 ---
 
-## 5. Practical Hands-On Verification CLI Workflows
+## 5. Practical CLI Workflows: Measuring the Routing Node
 
-Run these deterministic Python 3.13 verification scripts offline—no API keys or third-party dependencies required.
+A router is a classification node, and a workflow is only as good as its nodes. This section measures the router with a real small model, on this machine, on 2026-12-27, with Python 3.13, `torch` 2.16.0 (CPU build) and `transformers` 5.27.1. The model is `Qwen/Qwen2.5-0.5B-Instruct`, 0.5 billion parameters, far weaker than a hosted model, so read the numbers as what a small model does and not as what routing costs you with a larger one. The programs need `torch` and `transformers`, so they are plain blocks.
 
-### Workflow 1: Reliability & Effective-Cost Comparison (`Workflow` vs. `Open Agent`)
+### Step 1: 36 tickets, four labels, three classifiers
 
-Verify the exact reliability gap and failure-adjusted effective cost $C_{\text{effective}}$ across per-step accuracies $p \in [0.85, 0.98]$ assuming $m = 4$ workflow stages with `r = 1` local retry (\$0.025/run) vs. a `k = 6` dynamic agent (\$0.080/run) when escalations cost \$1.50:
+The program has 24 constructed tickets with gold labels that I wrote (six each for billing, bug, account and other) and a keyword rule that I wrote **after reading those 24 tickets**, so its score on them says nothing about the rule. To get an honest comparison it also has 12 more tickets, written *after the rule was frozen*, which it has never seen. The model is asked few-shot (four examples in the prompt, greedy decoding, 4 new tokens). The program scores it twice: as free text, where any word that is not one of the four labels is wrong, and constrained, where it takes the label whose first token the model finds most likely.
 
-```bash
-python -c '
-def workflow_success(p_stage, stages=4, retries=1):
-    p_recovered = 1.0 - (1.0 - p_stage) ** (retries + 1)
-    return p_recovered ** stages
-
-def agent_success(p_step, steps=6):
-    return p_step ** steps
-
-def effective_cost(run_cost, p_succ, escalation_cost=1.50):
-    return (run_cost + (1.0 - p_succ) * escalation_cost) / p_succ
-
-print("p_step | WF(4,r=1) | Agent(k=6) | WF_eff_cost | Agent_eff_cost")
-print("-------+-----------+------------+-------------+---------------")
-for p in (0.85, 0.90, 0.95, 0.98):
-    pw = workflow_success(p, stages=4, retries=1)
-    pa = agent_success(p, steps=6)
-    cw = effective_cost(0.025, pw)
-    ca = effective_cost(0.080, pa)
-    print(f"{p:.2f}   | {pw:8.2%} | {pa:9.2%} | ${cw:10.4f} | ${ca:12.4f}")
-'
-```
-
-**Expected Output:**
-
-```text
-p_step | WF(4,r=1) | Agent(k=6) | WF_eff_cost | Agent_eff_cost
--------+-----------+------------+-------------+---------------
-0.85   |   91.30% |    37.71% | $    0.1703 | $      2.6893
-0.90   |   96.06% |    53.14% | $    0.0876 | $      1.4730
-0.95   |   99.00% |    73.51% | $    0.0403 | $      0.6494
-0.98   |   99.84% |    88.58% | $    0.0274 | $      0.2836
-```
-
-### Workflow 2: Hybrid Semantic Router vs. Pure-Agent LLM Call Savings
-
-Compare routing `4` realistic production support tickets through a Hybrid Router (deterministic workflows for predictable intents, bounded agent only for open-ended root-cause investigation) against sending all tickets to a multi-step agent:
-
-```bash
-python -c '
-tickets = [
-    ("T-101", "Send me PDF copy of invoice INV-8821", "BILLING_INVOICE"),
-    ("T-102", "Reset MFA device for user alice@corp.io", "MFA_RESET"),
-    ("T-103", "Why did our Europe webhook latency spike 4x after yesterday deploy?", "OPEN_INVESTIGATION"),
-    ("T-104", "Is EU-West payment gateway operational?", "STATUS_CHECK"),
+```python
+# A router is a classification node, so it can be measured like one. 24 constructed tickets, 4 labels, gold labels written by hand.
+# Compare a keyword rule with Qwen2.5-0.5B-Instruct (few-shot, greedy, 4 new tokens) and time every model call on this machine.
+import time, statistics, torch
+from transformers import AutoTokenizer, AutoModelForCausalLM
+LABELS = ["billing", "bug", "account", "other"]
+TICKETS = [
+ ("I was charged twice for March", "billing"), ("Please send me an invoice for last month", "billing"), ("My card was declined but money left my account", "billing"),
+ ("Can I get a refund for the annual plan?", "billing"), ("Why did the price go up this month?", "billing"), ("The invoice shows the wrong company name", "billing"),
+ ("The export button does nothing when I click it", "bug"), ("I get an error 500 when I upload a file", "bug"), ("The dashboard shows yesterday's numbers", "bug"),
+ ("The app crashes on startup since the update", "bug"), ("Search returns no results for words I know exist", "bug"), ("The CSV download is empty", "bug"),
+ ("I forgot my password", "account"), ("Please delete my account and my data", "account"), ("How do I add a colleague to my team?", "account"),
+ ("I want to change the email on my profile", "account"), ("My login link has expired", "account"), ("Can I transfer ownership of the workspace?", "account"),
+ ("Do you have a student discount programme?", "other"), ("What is your office address?", "other"), ("Are you hiring engineers?", "other"),
+ ("Can I use your logo in a blog post?", "other"), ("Is there an API for developers?", "other"), ("Which countries do you ship merchandise to?", "other"),
 ]
-
-def route_ticket(tid, text, intent):
-    if intent == "BILLING_INVOICE":
-        return ("WORKFLOW_CHAIN[parse_id -> fetch_pdf]", 1, "deterministic")
-    if intent == "MFA_RESET":
-        return ("WORKFLOW_GATE[verify_owner -> hitl_link]", 1, "deterministic")
-    if intent == "STATUS_CHECK":
-        return ("SINGLE_TOOL[health_api]", 1, "deterministic")
-    return ("BOUNDED_REACT_AGENT[max_steps=6]", 5, "dynamic_agent")
-
-total_calls = 0
-for tid, txt, intent in tickets:
-    path, llm_calls, mode = route_ticket(tid, txt, intent)
-    total_calls += llm_calls
-    print(f"{tid} | {mode:<13} | calls={llm_calls} | route={path}")
-print(f"Total LLM calls across 4 tickets (Hybrid Router): {total_calls} vs Pure-Agent baseline (~20)")
-'
+# Written AFTER the keyword rule below was frozen, so the rule has never seen them: a held-out set.
+HELD_OUT = [
+ ("My receipt has the wrong VAT number", "billing"), ("Why was I billed on the 5th instead of the 1st?", "billing"), ("Cancel my subscription and return the money", "billing"),
+ ("Clicking save reloads the page and my text is lost", "bug"), ("Notifications arrive twice for every comment", "bug"), ("The mobile layout overlaps the menu", "bug"),
+ ("Can you merge my two logins into one?", "account"), ("I cannot sign in with my work email", "account"), ("How do I turn on two-factor authentication?", "account"),
+ ("Do you have a partner programme for agencies?", "other"), ("Where can I read about your security certifications?", "other"), ("Could someone give a talk at our meetup?", "other"),
+]
+def keyword(t):
+    t = t.lower()
+    for label, words in [("billing", ["charge", "invoice", "card", "refund", "price", "paid"]), ("bug", ["error", "crash", "nothing", "empty", "no results", "shows"]),
+                         ("account", ["password", "account", "login", "profile", "colleague", "workspace"])]:
+        if any(w in t for w in words): return label
+    return "other"
+NAME = "Qwen/Qwen2.5-0.5B-Instruct"
+tok = AutoTokenizer.from_pretrained(NAME); lm = AutoModelForCausalLM.from_pretrained(NAME, dtype=torch.float32).eval()
+SYSTEM = "Classify the support ticket as one of: billing, bug, account, other. Reply with the label only."
+SHOTS = [("I was billed after I cancelled", "billing"), ("The page crashes when I press save", "bug"), ("Reset my password please", "account"), ("Do you sponsor events?", "other")]
+def model_label(ticket):
+    msgs = [{"role": "system", "content": SYSTEM}]
+    for q, a in SHOTS: msgs += [{"role": "user", "content": q}, {"role": "assistant", "content": a}]
+    msgs.append({"role": "user", "content": ticket})
+    ids = tok.apply_chat_template(msgs, add_generation_prompt=True, return_tensors="pt", return_dict=True)
+    t0 = time.time()
+    with torch.no_grad(): out = lm.generate(**ids, max_new_tokens=4, do_sample=False)
+    dt = time.time() - t0
+    word = tok.decode(out[0, ids["input_ids"].shape[1]:], skip_special_tokens=True).strip().lower().split()[0].strip(".,")
+    return word, dt, ids["input_ids"].shape[1]
+first = [tok.encode(l)[0] for l in LABELS]; assert len(set(first)) == 4          # one distinct first token per label
+def build(ticket):
+    msgs = [{"role": "system", "content": SYSTEM}]
+    for q, a in SHOTS: msgs += [{"role": "user", "content": q}, {"role": "assistant", "content": a}]
+    msgs.append({"role": "user", "content": ticket})
+    return tok.apply_chat_template(msgs, add_generation_prompt=True, return_tensors="pt", return_dict=True)
+def constrained(ticket):                              # pick the label whose first token the model finds most likely: it cannot answer "address"
+    with torch.no_grad(): logits = lm(**build(ticket)).logits[0, -1]
+    return LABELS[int(torch.argmax(logits[first]))]
+def evaluate(name, data):
+    times, free_ok, con_ok, kw_ok, bad = [], 0, 0, 0, []
+    for text, gold in data:
+        got, dt, n = model_label(text); times.append(dt)
+        con = constrained(text); kw = keyword(text)
+        free_ok += got == gold; con_ok += con == gold; kw_ok += kw == gold
+        if got not in LABELS: bad.append(got)
+    print(f"{name:<9} keyword rule {kw_ok:>2}/{len(data)} | model, free text {free_ok:>2}/{len(data)} | model, constrained to the 4 labels {con_ok:>2}/{len(data)} | not a label: {bad}")
+    return times
+t1 = evaluate("24 seen", TICKETS); t2 = evaluate("12 held-out", HELD_OUT)
+n = build(HELD_OUT[0][0])["input_ids"].shape[1]
+for text, gold in HELD_OUT:
+    kw, con = keyword(text), constrained(text)
+    if kw != gold or con != gold: print(f"held-out miss: gold={gold:<8} keyword={kw:<8} model={con:<8} | {text}")
+print(f"prompt of {n} tokens with 4 examples; one free-text call on this machine: median {statistics.median(t1 + t2):.2f} s, max {max(t1 + t2):.2f} s")
 ```
 
-**Expected Output:**
+**Output (a real run of Qwen2.5-0.5B-Instruct; one run, greedy decoding):**
 
 ```text
-T-101 | deterministic | calls=1 | route=WORKFLOW_CHAIN[parse_id -> fetch_pdf]
-T-102 | deterministic | calls=1 | route=WORKFLOW_GATE[verify_owner -> hitl_link]
-T-103 | dynamic_agent | calls=5 | route=BOUNDED_REACT_AGENT[max_steps=6]
-T-104 | deterministic | calls=1 | route=SINGLE_TOOL[health_api]
-Total LLM calls across 4 tickets (Hybrid Router): 8 vs Pure-Agent baseline (~20)
+24 seen   keyword rule 24/24 | model, free text 14/24 | model, constrained to the 4 labels 16/24 | not a label: ['billings', 'address', 'yes']
+12 held-out keyword rule  4/12 | model, free text  8/12 | model, constrained to the 4 labels  8/12 | not a label: []
+held-out miss: gold=billing  keyword=other    model=bug      | My receipt has the wrong VAT number
+held-out miss: gold=billing  keyword=other    model=billing  | Why was I billed on the 5th instead of the 1st?
+held-out miss: gold=billing  keyword=other    model=billing  | Cancel my subscription and return the money
+held-out miss: gold=bug      keyword=other    model=bug      | Clicking save reloads the page and my text is lost
+held-out miss: gold=bug      keyword=other    model=bug      | Notifications arrive twice for every comment
+held-out miss: gold=bug      keyword=other    model=bug      | The mobile layout overlaps the menu
+held-out miss: gold=account  keyword=account  model=other    | Can you merge my two logins into one?
+held-out miss: gold=account  keyword=other    model=account  | I cannot sign in with my work email
+held-out miss: gold=account  keyword=other    model=account  | How do I turn on two-factor authentication?
+held-out miss: gold=other    keyword=other    model=account  | Where can I read about your security certifications?
+held-out miss: gold=other    keyword=other    model=account  | Could someone give a talk at our meetup?
+prompt of 109 tokens with 4 examples; one free-text call on this machine: median 0.53 s, max 1.01 s
 ```
 
-### Workflow 3: Deterministic SLA Tail-Latency ($p_{50}, p_{95}, p_{99}$) Benchmark
+Start with the keyword rule. On the 24 tickets it was tuned on it scores 24 of 24. On the 12 it has not seen it scores 4 of 12, and the misses show why: "My receipt has the wrong VAT number", "Cancel my subscription and return the money" and "Notifications arrive twice for every comment" contain none of the words the rule looks for, so the rule falls through to `other`. A rule that looks perfect on the data it was written against is a rule that has memorized that data, which is true of keyword rules and of prompts alike.
 
-Simulate `1,000` requests using fixed seed `42` to measure how dynamic branching stretches $p_{95}$ and $p_{99}$ tail latency in an Open Agent vs. a `3`-stage Workflow:
+The model scores 14 of 24 as free text on the first set, and the three answers that are not labels are visible in the first line: `billings`, `address` and `yes`. A router that returns a word outside its label set breaks the next line of code. Constrained to the four labels it gets 16 of 24, a net gain of two, because choosing among the labels instead of letting the model write anything rescues some of the three non-label answers. On the held-out set both versions score 8 of 12, and 8 of 12 is 67%. The errors are not random: it sent "Where can I read about your security certifications?" and "Could someone give a talk at our meetup?" to `account`, and "My receipt has the wrong VAT number" to `bug`. Note also the size of the sample: 12 tickets is far too few to rank the model against the rule with any confidence, and 36 in total is a size at which one ticket moves a score by 3 to 4 points. The result is a warning, not a ranking.
 
-```bash
-python -c '
-import random
+Two lessons follow for workflow design. First, every node of a workflow that is a model call needs a test set and a score, just like the agent does, and the score has to be on data the node's author has not tuned against. Second, constrain what you can: a router that must return one of four labels should be decoded as a choice among four labels (or use the provider's structured-output feature, Track 06 Lesson 07), so that the failure of returning `address` cannot happen.
 
-rng = random.Random(42)
+### Step 2: from calls to seconds
 
-def percentile(vals, pct):
-    s = sorted(vals)
-    idx = min(len(s) - 1, int(round(pct * (len(s) - 1))))
-    return s[idx]
+The same run timed every free-text call: the median was 0.53 s and the maximum 1.01 s on this machine, which was shared with other work, so the figures are noisy. Program 2 gave the serial depth of each design. Multiplying the two gives a first estimate of the delay a user waits, which is where "agents are slow" comes from.
 
-wf_latencies, ag_latencies = [], []
-ag_failures = 0
-
-for _ in range(1000):
-    wf_ms = sum(rng.gauss(320, 35) for _ in range(3)) + 90
-    wf_latencies.append(wf_ms)
-
-    steps = rng.choices([3, 4, 5, 7, 10, 12], weights=[35, 30, 18, 10, 4, 3])[0]
-    if steps >= 12:
-        ag_failures += 1
-    ag_ms = sum(rng.gauss(480, 90) + rng.uniform(40, 160) for _ in range(steps))
-    ag_latencies.append(ag_ms)
-
-print(f"3-Stage Workflow -> p50={percentile(wf_latencies, 0.50):.0f}ms | p95={percentile(wf_latencies, 0.95):.0f}ms | p99={percentile(wf_latencies, 0.99):.0f}ms")
-print(f"Open Agent       -> p50={percentile(ag_latencies, 0.50):.0f}ms | p95={percentile(ag_latencies, 0.95):.0f}ms | p99={percentile(ag_latencies, 0.99):.0f}ms | budget_aborts={ag_failures}/1000")
-'
+```python
+# Serial depth x the measured time of one call. 0.53 s is the median of one Qwen2.5-0.5B call in the router run above (this machine, shared with other work).
+from p2 import DESIGNS, Meter
+PER_CALL = 0.53
+print(f"{'design':<22} {'serial depth':>12} {'seconds if every call takes 0.53 s':>36}")
+for name, fn, _ in DESIGNS:
+    m = Meter(); fn(m)
+    print(f"{name:<22} {m.depth:>12} {m.depth * PER_CALL:>36.2f}")
+print("\nparallel calls are counted once in the depth: they overlap if your code really runs them concurrently")
 ```
 
-**Expected Output:**
+**Output (depth from the toy run times the measured median; an estimate, not a measurement of any design):**
 
 ```text
-3-Stage Workflow -> p50=1052ms | p95=1154ms | p99=1191ms
-Open Agent       -> p50=2304ms | p95=5868ms | p99=7112ms | budget_aborts=31/1000
+design                 serial depth   seconds if every call takes 0.53 s
+prompt chaining                   4                                 2.12
+routing                           2                                 1.06
+parallelization                   2                                 1.06
+orchestrator-workers              3                                 1.59
+evaluator-optimizer               4                                 2.12
+agent (scripted)                  5                                 2.65
+
+parallel calls are counted once in the depth: they overlap if your code really runs them concurrently
 ```
 
-### Hands-On Exercises
+The routing workflow needs about 1.1 s of model time on this small model, the chain and the critique loop need 2.1 s, and the 5-step scripted agent needs 2.65 s. These estimates ignore tool time and assume every call takes the median, and a model that writes a long answer takes longer than one that writes a label of four tokens. What the table gives you is the shape: delay is serial depth times per-call time, parallel calls cost no extra depth, and the depth of an agent is whatever its policy chooses, up to the limit. If your latency budget is 3 seconds, the table says the budget buys about 5 calls of this size if they are serial and as many as you like if they overlap.
 
-1. **Workflow Retry Analysis:** Extend Workflow 1 to compare `retries=0` vs. `retries=2` on the `4`-stage workflow at $p = 0.90$, and print the point where workflow reliability surpasses `99.5%`.
-2. **Evaluator-Optimizer Ceiling:** Write a small Python function simulating an `Evaluator-Optimizer` SQL-generation loop with `max_rounds=3`, assuming `70%` pass rate per generation attempt, and compute the exact probability of passing within `3` rounds ($1 - 0.3^3$).
-3. **Optional Live API Classifier Probe (Requires API Key):** Build a minimal `Router` prompt returning strictly `{"intent": "BILLING_INVOICE" | "STATUS_CHECK" | "OPEN_INVESTIGATION"}` using Structured Outputs and verify latency across `5` test tickets.
+---
 
-### Independent Challenge
+## 6. Going Deeper: What the Article Says, and What Others Mean by "Agent"
 
-Your company processes `20,000` inbound B2B vendor contracts per month. Each contract must go through: (1) OCR/text extraction, (2) extracting `vendor_name`, `renewal_date`, `auto_renew_bool`, and `liability_cap` into strict JSON, (3) checking whether `liability_cap > 2x_annual_fee` in Python, and (4) if flagged, generating a `3`-bullet legal review brief. A vendor pitches replacing this pipeline with a `"multi-step autonomous contract agent"` for higher intelligence. Defend the exact architecture you would deploy—choosing explicitly among Chatbot, Workflow patterns (Prompt Chaining, Routing, Parallelization, Evaluator-Optimizer), and Open Agent.
+**The source.** Anthropic's *Building effective agents* (19 December 2024; opened for this lesson on 2026-12-27) makes the split used throughout this track. Workflows are "systems where LLMs and tools are orchestrated through predefined code paths", agents are systems where "LLMs dynamically direct their own processes and tool usage". Its advice is conservative on purpose: find "the simplest solution possible, and only increasing complexity when needed", and note that "optimizing single LLM calls with retrieval and in-context examples is usually enough" for many applications. It lists the cost of autonomy as "higher costs, and the potential for compounding errors", and says agents suit "open-ended problems where it's difficult or impossible to predict the required number of steps". That is the decision diagram of Section 2 in the authors' words.
 
-<details><summary>Architectural Discussion</summary>
+**The patterns, in more detail.** The article describes prompt chaining as splitting a task into sequential steps with optional programmatic checks between them, which trades latency for accuracy. Routing classifies an input and directs it to a specialised follow-up task or model. Parallelization has two variants: sectioning (independent subtasks run at once) and voting (the same task run several times for diverse outputs), with results aggregated in code. Orchestrator-workers has a central model break a task down dynamically and delegate to worker models whose results it combines, which is the pattern closest to an agent, since the subtasks are not fixed in advance. Evaluator-optimizer pairs one model that generates with another that evaluates and gives feedback, in a loop. Program 2 is a skeleton of each, with toy functions in place of the models.
 
-This is a **100% deterministic compile-time DAG**—using an Open Agent here adds zero capability while introducing compounding failure risk ($p^k$) and `3x–5x` token overhead. The optimal design is a **Prompt Chaining + Conditional Code Gate Workflow**: Step 1 runs deterministic layout extraction; Step 2 runs an LLM extraction call with `strict: true` JSON Schema (plus `1` targeted retry if validation fails); Step 3 executes `liability_cap > 2 * annual_fee` purely in deterministic Python/Go arithmetic (never ask an LLM to compare numbers when code can!); and Step 4 invokes a summary prompt only on flagged contracts, optionally passing through a `1`-round **Evaluator-Optimizer** check to confirm citations match exact contract clauses.
+**Chatbot is a different axis.** The word "chatbot" describes the interface (a turn-taking conversation with memory), while workflow and agent describe the control flow. A support chatbot can be a single call, a workflow with a router behind it, or an agent with tools, and users cannot tell from the chat window. The distinction that matters to an engineer is what happens between the user's message and the reply: how many model calls, who chose them, what they can touch.
 
+**Other uses of the word.** Product pages use "agent" for anything from a chat window with one tool to a long-running process that operates a computer. Providers' own guides describe the tool-calling loop in similar terms to Lesson 00: OpenAI's function calling guide (opened 2026-12-27) tells you to send tool definitions, receive tool calls, run your code, send the results back and repeat, and it advises setting "a deadline and a maximum number of calls for the whole task". Whether a given product is an agent in this track's sense is answered by Checkpoint 1 of Lesson 00: is there a loop whose exit depends on what the model returned?
+
+**What the evidence says about tools versus no tools.** The ReAct paper (arXiv 2210.03629) is the evidence that giving a model actions and observations helps on some tasks and not on others. With PaLM-540B on HotpotQA, ReAct scored 27.4 exact match against 29.4 for chain-of-thought and 28.7 for standard prompting, so acting did not beat reasoning alone; on FEVER it scored 60.9 against 56.3 for chain-of-thought. The paper's best result on HotpotQA came from combining the two (ReAct then chain-of-thought with self-consistency, 35.1). These are one model and one set of prompts from 2022, and they cannot tell you how a model of today does on your task. What they support is the habit of the lesson: choose by measurement on your own task, since "the agent is better" is true for some tasks and false for others.
+
+**The hybrid is the common case.** A real system is often a workflow whose one hard node is an agent, such as a router that sends 90% of tickets down fixed pipelines and the other 10% to a bounded agent with human approval, which is the design that the break-even curve of Program 3 favours when coverage is high. The reverse also happens: an agent that calls a workflow as one of its tools, for example a refund flow with fixed checks. Neither is a compromise. They are the design the arithmetic points to.
+
+**What this lesson does not cover.** It does not teach the loop itself (Lessons 02 and 03), schemas (04) or the termination rules (07). It does not show any measurement of a real agent on a real task, which needs a model strong enough to be a policy. Lesson 03 runs the 0.5B model as a policy and reports what happens.
+
+---
+
+## 7. Hands-On Lab: Draw the Graph, Count the Paths
+
+**Goal.** By the end you will have changed the workflow graph and watched what that does to what it can reach, moved the break-even point, and measured a node of your own.
+
+**Setup.** Steps 1 to 3 use only the standard library. Step 4 reuses `c1.py` and needs `torch` and `transformers`.
+
+### Step 1: add a route, change the reachable set
+
+In Program 1 add a route `"cancel": ["lookup_order", "send_email", "close_ticket"]` to `WORKFLOW`. Predict the last two lines of output before you run it, and then say which one a reviewer would now need to look at.
+
+### Step 2: move the break-even
+
+In Program 3 set `P_AGENT = 0.95` and keep everything else. Predict whether the break-even coverage rises or falls and whether the workflow still wins at 90% coverage. Then set `COST_AGENT = 0.40` as well.
+
+### Step 3: price a failure that is not a person
+
+In Program 3 replace `HUMAN = 4.00` with `HUMAN = 40.00` to model a failure that is expensive (a wrong refund). What happens to the coverage at which the two designs are equal, and what does that say about the value of a better router?
+
+### Step 4: measure your own router
+
+Replace the 12 held-out tickets in `c1.py` with 12 of your own (real or realistic), freeze your keyword rule first, and run it. Record the two scores and read each wrong answer.
+
+### Change one thing and predict
+
+In Program 3 the break-even coverage was 0.853. **Predict** what happens to the break-even coverage if the workflow's success rate on tickets inside its graph drops from 0.97 to 0.90.
+
+<details>
+<summary>Answer</summary>
+
+The formula is cover = (COST_W - COST_A + P_A x HUMAN) / (P_W x HUMAN). With P_W = 0.90 it is (0.03 - 0.12 + 3.40) / 3.60 = 3.31 / 3.60 = 0.919. The workflow now needs to cover 92% of requests to stay ahead, against 85%, because every ticket that it handles but fails is paid for with a person. So an unreliable node in a workflow moves the break-even toward the agent, which is the arithmetic reason to measure each node (Section 5) before deciding that a fixed graph is the cheaper design.
+</details>
+
+### Stretch
+
+Extend `choose` in Program 4 with a fourth question, "is a wrong answer expensive?", and decide where it changes the recommendation (hint: it does not change workflow versus agent, it changes whether a person approves). Then run it on five tasks from your own work. No solution is given.
+
+### What you should have noticed
+
+A workflow can be reviewed by reading it, and an agent has to be limited by construction: that was visible as three routes against hundreds of thousands of call sequences. The cheaper design depends on how much of the traffic the graph covers, how reliable each design is and what a failure costs, and none of the three can be known without measuring. And the router, the smallest model call in the whole design, scored 8 of 12 on tickets nobody had tuned for. A workflow is only as good as its worst model node.
+
+---
+
+## 8. Operational Validation Checkpoints
+
+Three situations a practitioner meets, with the check to run. None is an incident report.
+
+<details>
+<summary><b>Checkpoint 1: The team wants to replace a pipeline with an agent.</b></summary>
+
+**Situation.** An invoice-processing pipeline of five fixed steps works, but a product manager would like it to be "agentic".
+
+**Question.** What do you ask and what do you run?
+
+**Answer.** Ask what the agent would do that the pipeline cannot: a list of real cases that the pipeline mishandles. Run both on a sample of last month's invoices, including the odd ones, and compare cost per correctly processed invoice, with the cost of the person who handles failures included (Program 3), the delay (Program 2 and Step 2) and the set of tools the agent would hold (Program 1). If the pipeline's coverage is high and its nodes are reliable, the numbers will say keep it. If the agent wins, it may still be best as a fallback for the pipeline's rejects only.
+</details>
+
+<details>
+<summary><b>Checkpoint 2: The router sends a ticket to the wrong pipeline and nothing fails.</b></summary>
+
+**Situation.** Customers report receiving documentation answers to refund requests. No error appears in the logs.
+
+**Question.** What do you check?
+
+**Answer.** Log the label returned by the router with every request, and take a sample of tickets with their labels and read them against what a person would label them (Step 1). Then compute the router's score on a labelled set that you keep fixed, and run that set whenever the prompt, the model or the label list changes. Check that the output is one of the allowed labels and fall back to a person or a safe default route when it is not. The failure was silent because a wrong label is still a valid value: only a test set measures it.
+</details>
+
+<details>
+<summary><b>Checkpoint 3: What can this agent actually do?</b></summary>
+
+**Situation.** A review asks which actions a proposed agent can perform, and the answer given is "it will only do sensible things".
+
+**Question.** How do you answer the review?
+
+**Answer.** Replace the sentence with a list. Write the registry of tools, mark each with whether it changes anything and whether it can be undone, and state for each dangerous one what stops a bad call: the tool refuses invalid arguments, a person approves it, or it is not in the registry at all. Program 1's last lines are the form of the answer: for each dangerous tool, "unreachable" or "reachable, with this control". Then test the controls with a scripted policy that tries each dangerous call, and check that the tool code or the approval step refuses it.
 </details>
 
 ---
 
-## 6. Common Mistakes & Troubleshooting
+## Key takeaways
 
-- **Giving an LLM arithmetic or conditional routing that host code already knows:** Checking `if total > 500:` inside a prompt wastes an entire model turn and introduces probabilistic bugs. Put deterministic checks in code gates between workflow steps.
-- **Designing "One Monolithic Agent" for all user intents:** Putting billing, password resets, status checks, and deep root-cause debugging in one agent prompt bloats tool schemas and lowers classification accuracy. Route deterministic intents upfront and keep agents narrow.
-- **Unbounded `Evaluator-Optimizer` loops:** Running `"improve until critic says 10/10"` without a strict `max_rounds` cap (`2–3`) creates endless stylistic ping-pong when the critic keeps nitpicking wording.
-- **Ignoring failure escalation costs in ROI math:** Measuring only token cost per run (\$0.08 vs \$0.025) hides the real economic gap—when $p^k$ drops to `73%`, human escalation on the remaining `27%` dominates total cost per resolution.
+- **How do you tell a workflow from an agent?** By who chooses the next step: in a workflow the developer's code fixes the paths, in an agent the model chooses them at run time, up to a limit.
+- **Is a chatbot a third kind?** No: chatbot names a conversational interface, and behind it can be a single call, a workflow or an agent.
+- **What are the five workflow patterns?** Prompt chaining, routing, parallelization (sectioning and voting), orchestrator-workers and evaluator-optimizer, from Anthropic's article.
+- **What can an agent reach that a workflow cannot?** Any tool at any step: in Program 1 a workflow had 3 routes and made `send_email` unreachable, while an agent with five tools had 390,625 call sequences at eight steps, 98.3% of them with a dangerous call.
+- **When is the agent cheaper per resolved request?** When the workflow's graph covers too little of the traffic: with the lesson's made-up inputs, below a coverage of 0.853, and the point moves with the success rates and the cost of a failure.
+- **Why is a workflow's router a risk?** It is a model call whose wrong label is still a valid value; on 12 unseen tickets Qwen2.5-0.5B scored 8 of 12 and a keyword rule scored 4 of 12, and the rule scored 24 of 24 on the tickets it was written from.
+- **How do you make a classification node safer?** Constrain the output to the label set, test it on data it was not tuned on, and log the label with every request.
+- **What does serial depth tell you?** The delay: depth times the time of one call, so parallel calls add no depth, a bounded loop has a bounded worst case, and an agent's worst case is its step limit.
 
----
+## Glossary: terms in one line
 
-## 7. Operational Validation Checkpoints & Checkpoint Quiz
-
-### Operational Validation Checkpoints
-
-<details><summary><strong>Checkpoint 1: Selecting the right pattern for invoice ingestion</strong></summary>
-
-A startup needs to classify inbound customer emails into `REFUND`, `BUG_REPORT`, or `SALES_LEAD`, extract an order ID for `REFUND` emails, and look up order status in Postgres. Should they implement a dynamic `10`-step agent or a **Router + Prompt Chain Workflow**?
-
-**Validation:** **Router + Prompt Chain Workflow.** The execution graph is completely known at compile time (`classify -> branch by intent -> extract order_id JSON -> SQL query`). Code-controlled routing delivers ~`1s` p99 latency, local schema retries, and zero risk of the model invoking unrelated admin tools.
-
-</details>
-
-<details><summary><strong>Checkpoint 2: Explaining why p99 tail latency balloons in agents</strong></summary>
-
-Two services use the exact same frontier LLM model (`480 ms` average per call). The `3`-stage Workflow records `p99 = 1,191 ms`, while the Open Agent records `p99 = 7,112 ms`. Why is the agent's p99 `6x` slower despite identical per-call latency?
-
-**Validation:** Workflows execute a fixed number of stages ($m = 3$), so tail latency reflects only per-call variance. Open Agents exhibit **multiplicative step-count variance**: `5–10%` of ambiguous inputs trigger `7–12` sequential exploratory steps, pushing $p_{95}/p_{99}$ latency into multi-second stalls even when average ($p_{50}$) runs look tolerable.
-
-</details>
-
-<details><summary><strong>Checkpoint 3: Justifying a true Bounded Agent over a workflow</strong></summary>
-
-An SRE assistant investigates live microservice outage alerts where root cause could reside in Kubernetes pod OOMs, downstream Redis timeouts, expired TLS certificates, or bad database migrations—and each next diagnostic query depends on the previous command's output. Why does a static workflow fail here?
-
-**Validation:** Because the diagnostic branch path cannot be enumerated cleanly at compile time—there are hundreds of conditional paths conditioned on intermediate command results (`stderr`, metrics, trace IDs). A **Bounded Autonomous Agent** (e.g., read-only tools + `max_steps = 8` + cycle detection) excels precisely where dynamic observation-driven exploration is unavoidable.
-
-</details>
-
-### Checkpoint Quiz
-
-1. According to Anthropic's *"Building Effective Agents"* taxonomy, what is the fundamental architectural difference between a **Workflow** and an **Agent**?
-2. Name the five core Workflow patterns inside Tier 2 (Code-Controlled LLM DAGs).
-3. If a `4`-stage workflow has per-stage reliability $p = 0.90$ and `r = 1` local retry per stage, what is its end-to-end reliability compared to a `6`-step autonomous agent at $p = 0.90$?
-4. Write the formula for failure-adjusted effective cost per resolution $C_{\text{effective}}$ when failed runs incur human escalation cost $C_{\text{esc}}$.
-5. Why should deterministic arithmetic or rule gates (`amount > limit`) sit in host code between LLM nodes rather than inside an agent's reasoning step?
-
-<details><summary>Answers</summary>
-
-1. In a **Workflow**, LLMs and tools are orchestrated along **predefined code paths** owned by the developer; in an **Agent**, the **LLM dynamically directs its own control flow, branching, and tool usage**.
-2. **Prompt Chaining**, **Routing**, **Parallelization** (sectioning & voting), **Orchestrator-Workers**, and **Evaluator-Optimizer**.
-3. Workflow with `1` retry/stage: $(1 - 0.10^2)^4 = 0.99^4 = 96.06\%$. Open Agent (`6` steps): $0.90^6 = 53.14\%$.
-4. $C_{\text{effective}} = \frac{C_{\text{run}} + (1 - P_{\text{succ}}) \cdot C_{\text{esc}}}{P_{\text{succ}}}$.
-5. Deterministic host conditionals execute in microseconds with `100%` mathematical accuracy at zero token cost, eliminating probabilistic logic bugs and unnecessary step compounding ($p^k$).
-
-</details>
+- **chatbot**: an interface in which a model answers each turn from the conversation so far; it says nothing about the control flow behind it.
+- **workflow**: a system in which code fixes the order of model calls and tool calls.
+- **prompt chaining**: a workflow of fixed sequential calls, optionally with a code check between them.
+- **routing**: a workflow node that classifies an input and sends it down one of several paths.
+- **parallelization**: running independent calls at once (sectioning) or the same call repeatedly and voting.
+- **orchestrator-workers**: a model splits a task, workers handle the pieces and the results are combined; the number of workers depends on the input.
+- **evaluator-optimizer**: one call drafts and another critiques, in a loop with a bounded number of rounds.
+- **serial depth**: the number of model calls that must run one after another, which sets the delay.
+- **coverage**: the share of requests that fit the paths a workflow was written for.
+- **held-out set**: examples written or collected after a rule or prompt was frozen, used to measure it honestly.
 
 ---
 
 ## Further Reading & Sources
 
-- [Anthropic Engineering: Building Effective Agents](https://www.anthropic.com/engineering/building-effective-agents) — canonical patterns for Prompt Chaining, Routing, Parallelization, Orchestrator-Workers, Evaluator-Optimizer, and Autonomous Agents.
-- [OpenAI Function Calling Guide](https://platform.openai.com/docs/guides/function-calling) — structured invocation primitives inside workflows and agents.
-- [Track 07, Module 10: Prompt Chaining](../../07-prompt-engineering/10-prompt-chaining/README.md) — sequential code-gated prompt stages.
-- [Module 00: What Makes Something an Agent](../00-what-makes-something-an-agent/README.md) — control-theory foundations and quadratic token scaling.
+All of these were opened for this lesson on 2026-12-27.
+
+- [Building effective agents (Anthropic Engineering, 19 December 2024)](https://www.anthropic.com/engineering/building-effective-agents) - the definitions of workflow and agent, the five workflow patterns, the advice to start simple and the notes on cost, compounding errors and stopping conditions.
+- [ReAct: Synergizing Reasoning and Acting in Language Models (Yao et al., 2022)](https://arxiv.org/abs/2210.03629) - Table 1 (HotpotQA and FEVER results for PaLM-540B).
+- [OpenAI function calling guide](https://developers.openai.com/api/docs/guides/function-calling) - the tool-calling flow and the advice to limit the number of calls per task.
+- [Qwen/Qwen2.5-0.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct) - the model of the routing experiment.
+- Related lesson: [Track 07, Module 10: Prompt Chaining](../../07-prompt-engineering/10-prompt-chaining/README.md).
+
+---
 
 ## Next
 
-[Module 02: The ReAct Loop](../02-the-react-loop/README.md)
+Continue to **[02-the-react-loop](../02-the-react-loop/README.md)** to read the paper that most agent loops come from and to run its thought, action and observation cycle step by step.
