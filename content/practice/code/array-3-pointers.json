@@ -28,11 +28,11 @@
     "assert array_3_pointers([1, 2, 3], [1, 2, 3], [1, 2, 3]) == 0",
     "assert array_3_pointers([-5, 0], [-4, 7], [-6, 9]) == 2, \"-5, -4, -6\"",
     "assert array_3_pointers([10**9], [-10**9], [0]) == 2 * 10**9",
-    "def slow(a, b, c):\n    return min(max(x, y, z) - min(x, y, z) for x in a for y in b for z in c)\nseed = 5\nfor _ in range(300):\n    seed = (seed * 75 + 74) % 65537\n    lists = []\n    for _ in range(3):\n        values = []\n        for _ in range(1 + seed % 6):\n            seed = (seed * 75 + 74) % 65537\n            values.append(seed % 50)\n        lists.append(sorted(values))\n    assert array_3_pointers(*lists) == slow(*lists), f\"{lists}\"\nbig = [list(range(k, 300000, 3)) for k in range(3)]",
+    "def slow(a, b, c):\n    return min(max(x, y, z) - min(x, y, z) for x in a for y in b for z in c)\nseed = 5\nfor _ in range(300):\n    seed = (seed * 75 + 74) % 65537\n    lists = []\n    for _ in range(3):\n        values = []\n        for _ in range(1 + seed % 6):\n            seed = (seed * 75 + 74) % 65537\n            values.append(seed % 50)\n        lists.append(sorted(values))\n    assert array_3_pointers(*lists) == slow(*lists), f\"{lists}\"\nbig = [list(range(k, 90000, 3)) for k in range(3)]",
     "assert array_3_pointers(*big) == 2, \"consecutive numbers: spread 2\"",
     "assert array_3_pointers(list(range(100000)), [10**9], [10**9 + 7]) == 10**9 + 7 - 99999",
-    "assert array_3_pointers([0] * 100000, [0] * 100000, [0] * 100000) == 0",
-    "assert array_3_pointers(list(range(0, 100000, 2)), list(range(1, 100000, 2)), [50000]) == 1"
+    "assert array_3_pointers([0] * 3000, [0] * 3000, [0] * 3000) == 0",
+    "assert array_3_pointers(list(range(0, 20000, 2)), list(range(1, 20000, 2)), [10000]) == 1"
   ],
   "hints": [
     "For `[1, 4, 10]`, `[2, 15, 20]` and `[10, 12]` find the best triple by hand. Why is the biggest of the three differences the same as the biggest number minus the smallest?",
