@@ -1,0 +1,495 @@
+{
+  "title": "GenAI Agents 02: The ReAct loop",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/10-ai-agents/02-the-react-loop/README.md",
+  "description": "The Thought, Action, Observation trajectory, who writes each line, the stop string, the three actions of the paper, the failures a loop must handle, where the tokens go, and what a real 0.5B model did in the loop.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In a ReAct trajectory, which line does the host write rather than the model?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Thought, since the host knows what the goal requires"
+        },
+        {
+          "id": "b",
+          "text": "Action, since the host decides which tool to use"
+        },
+        {
+          "id": "c",
+          "text": "Question, since the host changes it at each step"
+        },
+        {
+          "id": "d",
+          "text": "Observation, the real result of running the action"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The model writes the Thought and the Action. The Observation is the output of the tool that the host executed."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "According to the paper, what does a Thought change?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The environment, through an action that the host hides from the user"
+        },
+        {
+          "id": "b",
+          "text": "The tool list, by adding the tools that the model has asked for in the thought"
+        },
+        {
+          "id": "c",
+          "text": "Only the context; it has no effect on the environment and returns no observation"
+        },
+        {
+          "id": "d",
+          "text": "The model weights, which are updated by the host after each thought"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The paper says a thought \"does not affect the external environment, thus leading to no observation feedback\" and only updates the context."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the reason for a stop string such as a newline followed by Observation: ?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It makes the model generate faster by shortening the output"
+        },
+        {
+          "id": "b",
+          "text": "It lets the model run several tools in parallel in one completion"
+        },
+        {
+          "id": "c",
+          "text": "It removes the need to parse the action with a regular expression"
+        },
+        {
+          "id": "d",
+          "text": "The model would otherwise go on and write an Observation of its own"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Without it, a completion continues past the action and invents what the tool would have said. Qwen2.5-0.5B did exactly this in Step 1."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In Step 1, the 0.5B model with no stop string wrote an Observation naming John Tessara and then finished with London. What does the host see if it keeps that text?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A parse error, since the invented text breaks the format of the trajectory"
+        },
+        {
+          "id": "b",
+          "text": "A run that looks completed, with a fluent answer that no tool produced"
+        },
+        {
+          "id": "c",
+          "text": "A correct answer, because the model followed the example in the prompt"
+        },
+        {
+          "id": "d",
+          "text": "A repeat error, because the model writes the same action twice in a row"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The invented observation and finish action are well formed, so a naive host reports success. That is why the stop is a correctness feature."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does search[entity] return in the paper's HotpotQA action space?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The first five sentences of the page, or the closest page names if there is none"
+        },
+        {
+          "id": "b",
+          "text": "The full text of every page that mentions the entity, ranked by relevance"
+        },
+        {
+          "id": "c",
+          "text": "A list of the five pages that link to the page of the entity"
+        },
+        {
+          "id": "d",
+          "text": "The next sentence of the open page that contains the entity"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The paper's search returns the first 5 sentences of the entity's page or suggests top-5 similar entities. The last option describes lookup."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does lookup[string] do in that action space?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Returns the next sentence of the open page that contains the string"
+        },
+        {
+          "id": "b",
+          "text": "Returns the first five sentences of the page whose title is the string"
+        },
+        {
+          "id": "c",
+          "text": "Finishes the task and returns the string as the answer"
+        },
+        {
+          "id": "d",
+          "text": "Searches all pages for the string and returns the best-matching title"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "It simulates Ctrl+F on the page that is open. In Program 1 it returns 'No page is open: use search first.' when no page has been searched."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In Program 2, the policy that writes its own Observation was run with the stop on and off. What were the results?",
+      "options": [
+        {
+          "id": "a",
+          "text": "With the stop: ABORT_PARSE at step 1; without it: Karvel in 3 steps, as expected"
+        },
+        {
+          "id": "b",
+          "text": "With the stop: Karvel in 3 steps; without it: Nowhere in 1 step, COMPLETED"
+        },
+        {
+          "id": "c",
+          "text": "With the stop: Nowhere in 1 step; without it: Karvel in 3 steps, as the page says"
+        },
+        {
+          "id": "d",
+          "text": "Both runs ended in Karvel in 3 steps, since the answer is in the wiki anyway"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "With the stop the invented text is discarded and the real page is used. Without it the naive host runs the last action in the completion, finish[Nowhere]."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why does recover=2 not help the policy that always writes an action without brackets?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The policy never changes its format, so every error message is ignored and it ends in ABORT_PARSE"
+        },
+        {
+          "id": "b",
+          "text": "recover only applies to unknown tool names and never to missing brackets in an action"
+        },
+        {
+          "id": "c",
+          "text": "The error message is not appended to the prompt at all when recover is set to a number"
+        },
+        {
+          "id": "d",
+          "text": "recover ends the run at once if the same error occurs twice in a row"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The run ended with ABORT_PARSE at step 3. A policy that fixes its format after reading the message finishes in 4 steps."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the advantage of answering a malformed action with an error observation, instead of aborting?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It lowers the token cost of the run, since error messages are shorter than pages"
+        },
+        {
+          "id": "b",
+          "text": "A model can read the message and correct itself, while an abort loses the run"
+        },
+        {
+          "id": "c",
+          "text": "It guarantees that the next action will have the right format"
+        },
+        {
+          "id": "d",
+          "text": "It makes the repeat guard unnecessary for the rest of the run"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Program 2: with recover the self-correcting policy finished. It does not guarantee a fix and the repeat guard is still needed."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "For a run with k tool steps, how many model calls are made, and how many times is the observation of step i read?",
+      "options": [
+        {
+          "id": "a",
+          "text": "k calls; each observation is read exactly once"
+        },
+        {
+          "id": "b",
+          "text": "k + 1 calls; each observation is read k times"
+        },
+        {
+          "id": "c",
+          "text": "k + 1 calls; the observation of step i is read by k + 1 - i of them"
+        },
+        {
+          "id": "d",
+          "text": "2k calls, one to propose and one to read each tool result"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The last call writes finish. Call j re-reads every earlier step, so the observation of step i is read by calls i to k, which is k + 1 - i calls."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In Program 3 the observations are 400 tokens and the run has 8 steps. What share of the 18,540 input tokens are observations?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 22%, which is 4,140 of 18,540"
+        },
+        {
+          "id": "b",
+          "text": "About 50%, which is 9,270 of 18,540"
+        },
+        {
+          "id": "c",
+          "text": "About 90%, which is 16,700 of 18,540"
+        },
+        {
+          "id": "d",
+          "text": "About 78%, which is 14,400 of 18,540"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "O x k(k+1)/2 = 400 x 36 = 14,400 tokens are observations. The remaining 4,140 are the prefix, thoughts and actions."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Cutting every observation to at most 150 tokens in an 8-step run with 400-token observations changes the input from 18,540 to what?",
+      "options": [
+        {
+          "id": "a",
+          "text": "13,040 tokens, a saving of 30%"
+        },
+        {
+          "id": "b",
+          "text": "9,540 tokens, a saving of 49%"
+        },
+        {
+          "id": "c",
+          "text": "4,140 tokens, a saving of 78%"
+        },
+        {
+          "id": "d",
+          "text": "9,540 tokens, a saving of 29%"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "With O = 150 the total is 9 x 300 + 190 x 36 = 9,540. The cost of the cut is whatever the dropped part of the page contained."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "With the Qwen tokenizer, what share of the 203 tokens of the final prompt of the scripted run is observation?",
+      "options": [
+        {
+          "id": "a",
+          "text": "13%, which is 26 tokens"
+        },
+        {
+          "id": "b",
+          "text": "25%, which is 51 tokens"
+        },
+        {
+          "id": "c",
+          "text": "7%, which is 15 tokens"
+        },
+        {
+          "id": "d",
+          "text": "55%, which is 111 tokens"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Question 15, thoughts 51, actions 26 and observations 111 tokens. The other options are the shares of the action, the thoughts and the question."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "On HotpotQA with PaLM-540B (Table 1), how did ReAct compare with chain-of-thought and Act?",
+      "options": [
+        {
+          "id": "a",
+          "text": "29.4 exact match: above chain-of-thought (27.4) and above Act (25.7)"
+        },
+        {
+          "id": "b",
+          "text": "27.4 exact match: above Act (25.7), below chain-of-thought (29.4)"
+        },
+        {
+          "id": "c",
+          "text": "27.4 exact match: above both chain-of-thought (25.7) and Act (29.4)"
+        },
+        {
+          "id": "d",
+          "text": "25.7 exact match: below chain-of-thought (27.4) and below Act (29.4)"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "On FEVER ReAct scored 60.9 against 56.3 for chain-of-thought and 58.9 for Act. On HotpotQA it lagged chain-of-thought."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In the paper's failure analysis of HotpotQA (Table 2), what is the largest category of ReAct failures, and of chain-of-thought failures?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Reasoning error (47%) for ReAct; hallucination (56%) for chain-of-thought"
+        },
+        {
+          "id": "b",
+          "text": "Hallucination (56%) for ReAct; reasoning error (47%) for chain-of-thought"
+        },
+        {
+          "id": "c",
+          "text": "Search result error (23%) for ReAct; label ambiguity (28%) for chain-of-thought"
+        },
+        {
+          "id": "d",
+          "text": "Label ambiguity (29%) for both of the two methods"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "ReAct had 0% hallucination among its labelled failures. Its reasoning errors include failing to recover from repetitive steps."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What did the paper find about prompting ReAct with the smaller PaLM models (8B and 62B)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Best of the four methods, as it does at 540B, with no fine-tuning at all"
+        },
+        {
+          "id": "b",
+          "text": "The same as chain-of-thought, whatever the size of the model that was used"
+        },
+        {
+          "id": "c",
+          "text": "Worst of the four methods; fine-tuning on 3,000 trajectories made it the best"
+        },
+        {
+          "id": "d",
+          "text": "It could not be tested, because small models are not able to produce actions"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The paper attributes this to the difficulty of learning both reasoning and acting from in-context examples. A fine-tuned ReAct 8B model outperformed all prompted 62B methods."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "In the real loop of Step 2, how many of the 6 questions did Qwen2.5-0.5B answer right, and what did the host do about the failures?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1 of 6; failures went back as observations, and three runs ended in ABORT_REPEAT"
+        },
+        {
+          "id": "b",
+          "text": "6 of 6; the host only had to cut each completion at the Observation stop string"
+        },
+        {
+          "id": "c",
+          "text": "3 of 6; the host then retried the three failed runs with a much larger model"
+        },
+        {
+          "id": "d",
+          "text": "0 of 6; the host aborted every one of the runs at its first parse error"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The loop worked as designed: it executed actions, fed failures back and ended runs that repeated themselves. The weakness was the policy."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "The one right answer in Step 2 (30,000) is not good evidence that the loop works. Why not?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The grader accepts any answer that contains a number, correct or not, which is too lenient"
+        },
+        {
+          "id": "b",
+          "text": "The answer was copied from the worked example that is given in the system prompt"
+        },
+        {
+          "id": "c",
+          "text": "The page with the founder's birthplace was never opened, so nothing in the trajectory supports it"
+        },
+        {
+          "id": "d",
+          "text": "The model answered after one step only, so that no tool had been called at all"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The run searched Karvel without reading Ines Valdor's page. Grading the trajectory as well as the answer is the check of Checkpoint 3."
+    }
+  ]
+}
