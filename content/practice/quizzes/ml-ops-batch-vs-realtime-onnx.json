@@ -1,0 +1,211 @@
+{
+  "title": "Batch vs. Real-Time Inference: ONNX, TensorRT, and Triton",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/10-mlops-serving-drift-and-experimentation/05-batch-vs-real-time-inference-and-onnx-triton/README.md",
+  "description": "Offline batch vs streaming vs online serving, dynamic batching latency-throughput optimization, uniform affine INT8 quantization, kernel fusion, and multi-LoRA serving.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why does deploying uncompiled PyTorch inside vanilla Python Flask/FastAPI collapse at 5,000+ QPS?",
+      "options": [
+        { "id": "a", "text": "Python's GIL serializes execution, unbatched B=1 matmuls leave GPU Tensor Cores ~95% idle, and memory churn spikes tail latency" },
+        { "id": "b", "text": "FastAPI cannot parse floats" },
+        { "id": "c", "text": "PyTorch does not support HTTP" },
+        { "id": "d", "text": "Linux limits TCP sockets to 100" }
+      ],
+      "answer": ["a"],
+      "explanation": "GIL contention and unbatched kernel launches destroy throughput and blow up P99 latency under high concurrency."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which inference paradigm is best suited for scoring 100M+ records overnight with no user-facing blocking?",
+      "options": [
+        { "id": "a", "text": "Offline Batch Scoring (Apache Spark / Ray Core)" },
+        { "id": "b", "text": "Synchronous gRPC Triton serving" },
+        { "id": "c", "text": "WebSocket streaming" },
+        { "id": "d", "text": "Browser WebAssembly" }
+      ],
+      "answer": ["a"],
+      "explanation": "Offline batch maximizes throughput (10^5-10^7 records/sec) over Parquet/Iceberg when hours of latency are acceptable."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In the dynamic batching compute model T_compute(B) = alpha + beta * B, what is the asymptotic throughput ceiling as batch size B -> infinity?",
+      "options": [
+        { "id": "a", "text": "1 / alpha" },
+        { "id": "b", "text": "1 / beta" },
+        { "id": "c", "text": "alpha + beta" },
+        { "id": "d", "text": "Zero" }
+      ],
+      "answer": ["b"],
+      "explanation": "Throughput T(B) = B / (alpha + beta * B) = 1 / (alpha/B + beta), which approaches 1/beta as B -> infinity."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What constraint governs optimal batch size B in Triton Dynamic Batching?",
+      "options": [
+        { "id": "a", "text": "Maximize throughput T(B) subject to total latency L(B) = T_wait(B) + T_compute(B) <= SLA_P99" },
+        { "id": "b", "text": "Always set B = 1" },
+        { "id": "c", "text": "Set B = 10,000 regardless of latency" },
+        { "id": "d", "text": "Minimize throughput to save electricity" }
+      ],
+      "answer": ["a"],
+      "explanation": "Dynamic batching balances queuing delay and compute time to maximize QPS without violating the P99 latency SLA."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "For uniform affine INT8 quantization with scale S = (X_max - X_min) / 255, the reconstruction error |x - x_hat| is bounded by S / 2.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Rounding to the nearest integer quantization bin introduces at most half a quantization step (S/2) of error."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why does Kernel Fusion (e.g., fusing Gemm + BiasAdd + GELU in TensorRT or torch.compile) yield 2x-4x speedups on GPUs?",
+      "options": [
+        { "id": "a", "text": "It reduces the number of parameters in the model" },
+        { "id": "b", "text": "It keeps intermediate tensors in on-chip SRAM/registers instead of writing and reading them across slow global HBM between kernels" },
+        { "id": "c", "text": "It converts GPU workloads to CPU" },
+        { "id": "d", "text": "It skips activation functions" }
+      ],
+      "answer": ["b"],
+      "explanation": "Deep learning inference is often HBM memory-bandwidth bound; fusing kernels eliminates redundant global memory round-trips and launch overhead."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why is gRPC (HTTP/2 + Protobuf) preferred over REST/JSON for internal API Gateway -> Triton calls?",
+      "options": [
+        { "id": "a", "text": "Binary Protobuf payloads avoid JSON serialization overhead, and HTTP/2 multiplexes hundreds of concurrent requests over one TCP connection with HPACK compression" },
+        { "id": "b", "text": "REST cannot send POST requests" },
+        { "id": "c", "text": "gRPC does not use TCP" },
+        { "id": "d", "text": "gRPC automatically quantizes models to INT4" }
+      ],
+      "answer": ["a"],
+      "explanation": "gRPC eliminates head-of-line connection contention and JSON parsing overhead for internal service-to-service ML traffic."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What happens when a dynamic batching queue has no max_queue_size limit during a sudden 10,000 QPS traffic spike?",
+      "options": [
+        { "id": "a", "text": "Bufferbloat exhausts memory (OOM) and queued requests wait seconds past the SLA; fix with bounded queues + HTTP 503/429 load shedding" },
+        { "id": "b", "text": "The GPU automatically doubles its VRAM" },
+        { "id": "c", "text": "Latency drops to 0ms" },
+        { "id": "d", "text": "The model retrains itself" }
+      ],
+      "answer": ["a"],
+      "explanation": "Unbounded queues cause bufferbloat and OOMs; hard queue limits with fast 503/429 shedding protect service stability."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why can standard INT8 post-training quantization degrade Transformer perplexity by >20%?",
+      "options": [
+        { "id": "a", "text": "Transformer attention layers have high-magnitude activation outliers that stretch scale S and crush normal weights; SmoothQuant or AWQ mitigates this" },
+        { "id": "b", "text": "INT8 does not support negative numbers" },
+        { "id": "c", "text": "Transformers cannot run on GPUs" },
+        { "id": "d", "text": "Batch size must be 1 for INT8" }
+      ],
+      "answer": ["a"],
+      "explanation": "Outlier-aware quantization (SmoothQuant, AWQ) scales weights to absorb activation spikes without clipping."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How do you prevent 'Tail Latency Explosion via Variable Batch Padding' when batching text sequences?",
+      "options": [
+        { "id": "a", "text": "Pad every sequence to 32,768 tokens" },
+        { "id": "b", "text": "Use sequence bucketing / length-sorted dynamic batching or memory-efficient kernels like FlashAttention" },
+        { "id": "c", "text": "Truncate all sequences to 1 token" },
+        { "id": "d", "text": "Disable batching completely" }
+      ],
+      "answer": ["b"],
+      "explanation": "Bucketing similar-length sequences prevents short queries from wasting 90% of compute on zero-padding tokens."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How do you prevent a 15-second cold-start latency spike when launching a new Triton/TensorRT container?",
+      "options": [
+        { "id": "a", "text": "Configure Kubernetes readiness probes (/v2/health/ready) to run synthetic dummy inference warmup passes before accepting live traffic" },
+        { "id": "b", "text": "Disable readiness probes" },
+        { "id": "c", "text": "Use Python Flask instead of Triton" },
+        { "id": "d", "text": "Delete the CUDA cache on every request" }
+      ],
+      "answer": ["a"],
+      "explanation": "Warmup passes compile CUDA kernels and initialize GPU context before the pod enters the Kubernetes Service endpoints."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Multi-LoRA serving (vLLM / Triton Multi-LoRA) allows serving 50 fine-tuned LLM variants on a single GPU by keeping one shared base model in VRAM and applying lightweight 20-50MB LoRA adapters per request.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Sharing the base backbone avoids duplicating 16GB+ of weights 50 times in VRAM."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In the $2.8M Black Friday post-mortem, what emergency action restored payment processing latency to 6ms?",
+      "options": [
+        { "id": "a", "text": "Upgrading Python to 3.12" },
+        { "id": "b", "text": "Activating an emergency feature flag routing 100% of fraud traffic to a static rule-based heuristic fallback" },
+        { "id": "c", "text": "Switching from gRPC to XML" },
+        { "id": "d", "text": "Turning off HTTPS" }
+      ],
+      "answer": ["b"],
+      "explanation": "Circuit-breaker heuristic fallbacks protect availability when ML inference pods saturate under unexpected load."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "When serving 50 distinct non-LoRA model architectures on one GPU, how does Triton avoid VRAM OOM?",
+      "options": [
+        { "id": "a", "text": "LRU model eviction cache pinning hot models in VRAM and streaming evicted weights from host RAM via non-blocking cudaMemcpyAsync" },
+        { "id": "b", "text": "Compressing models into ZIP archives in VRAM" },
+        { "id": "c", "text": "Dropping every other layer" },
+        { "id": "d", "text": "Running all 50 models in SQLite" }
+      ],
+      "answer": ["a"],
+      "explanation": "PCIe 5.0 streams a 2GB model in ~35ms asynchronously while active models continue serving."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which engine/protocol combination characterizes Streaming Inference?",
+      "options": [
+        { "id": "a", "text": "Apache Flink / Kafka Streams with 100ms-5s async event-driven latency and offset checkpointing" },
+        { "id": "b", "text": "Manual CSV upload once a month" },
+        { "id": "c", "text": "Sub-2ms synchronous REST polling" },
+        { "id": "d", "text": "Jupyter notebook cells" }
+      ],
+      "answer": ["a"],
+      "explanation": "Streaming inference scores continuous Kafka/Redpanda/Pulsar event streams over temporal sliding windows."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "In ONNX Runtime and Triton, inference execution runs in C++ worker threads outside Python's Global Interpreter Lock (GIL).",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Moving execution out of the Python GIL unlocks true multi-core CPU and GPU concurrency."
+    }
+  ]
+}

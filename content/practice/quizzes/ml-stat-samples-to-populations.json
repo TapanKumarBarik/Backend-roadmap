@@ -1,0 +1,211 @@
+{
+  "title": "From Samples to Populations: Bias, Noise, and Representativeness",
+  "topic": "ml",
+  "difficulty": "beginner",
+  "module": "ml/11-probability-and-statistics-for-ml/00-from-samples-to-populations/README.md",
+  "description": "Sampling error vs. bias, 1/sqrt(n) scaling, coverage/non-response/survivorship/selective-label bias, post-stratification, and finite population correction.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How does sampling noise (standard error) change when you multiply a simple random sample's size by 9?",
+      "options": [
+        { "id": "a", "text": "It is divided by 9" },
+        { "id": "b", "text": "It is divided by 3" },
+        { "id": "c", "text": "It is multiplied by 3" },
+        { "id": "d", "text": "It stays unchanged" }
+      ],
+      "answer": ["b"],
+      "explanation": "Standard error scales with 1/sqrt(n). Multiplying n by 9 reduces SE by sqrt(9) = 3."
+    },
+    {
+      "id": "q2",
+      "type": "truefalse",
+      "text": "Collecting 10 million rows from a biased sampling frame eliminates selection bias.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "More rows shrink random sampling error (noise) at 1/sqrt(n), but systematic bias does not shrink with sample size."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the standard error of a sample proportion p_hat in a simple random sample of size n?",
+      "options": [
+        { "id": "a", "text": "sqrt(p(1-p) / n)" },
+        { "id": "b", "text": "p(1-p) / n" },
+        { "id": "c", "text": "sqrt(n / (p(1-p)))" },
+        { "id": "d", "text": "1 / n" }
+      ],
+      "answer": ["a"],
+      "explanation": "For a Bernoulli variable with mean p and variance p(1-p), SE(p_hat) = sqrt(p(1-p)/n)."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which failure mode caused the 1936 Literary Digest poll to predict a Landon landslide despite 2.38 million responses?",
+      "options": [
+        { "id": "a", "text": "Too small a sample size" },
+        { "id": "b", "text": "Coverage bias (car/telephone lists) combined with non-response bias (24% return rate)" },
+        { "id": "c", "text": "Finite population correction error" },
+        { "id": "d", "text": "Rounding error in electoral vote tallies" }
+      ],
+      "answer": ["b"],
+      "explanation": "As Peverill Squire (1988) showed, both the sampling frame and differential non-response pushed the poll strongly toward Landon."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is the worst-case sample size needed for a 95% margin of error of +/- 0.05 on a proportion?",
+      "options": [
+        { "id": "a", "text": "96" },
+        { "id": "b", "text": "385" },
+        { "id": "c", "text": "1,068" },
+        { "id": "d", "text": "2,401" }
+      ],
+      "answer": ["b"],
+      "explanation": "At worst-case p = 0.5, n = (1.96^2 * 0.25) / 0.05^2 = 0.9604 / 0.0025 = 384.16, rounded up to 385."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Evaluating a loan-default model exclusively on loans that were approved is an example of:",
+      "options": [
+        { "id": "a", "text": "Selective labels bias" },
+        { "id": "b", "text": "Finite population correction" },
+        { "id": "c", "text": "Post-stratification" },
+        { "id": "d", "text": "Simple random sampling" }
+      ],
+      "answer": ["a"],
+      "explanation": "Rejected applicants never generate repayment outcomes, so ground truth is selectively observed only for accepted cases."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How do you obtain unbiased ground-truth evaluation data for a gating model suffering from selective labels?",
+      "options": [
+        { "id": "a", "text": "Double the training epochs" },
+        { "id": "b", "text": "Keep a small random exploration slice whose outcome is always recorded regardless of model score" },
+        { "id": "c", "text": "Drop all features correlated with income" },
+        { "id": "d", "text": "Use a 99% confidence interval" }
+      ],
+      "answer": ["b"],
+      "explanation": "A small random exploration cohort provides unbiased outcome labels across the full applicant distribution."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Analyzing only customers who stayed active for 12 months to understand why users churn is:",
+      "options": [
+        { "id": "a", "text": "Survivorship bias" },
+        { "id": "b", "text": "Measurement drift" },
+        { "id": "c", "text": "Stratified sampling" },
+        { "id": "d", "text": "Sampling noise" }
+      ],
+      "answer": ["a"],
+      "explanation": "Conditioning on survival excludes the churned population you are trying to study."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In post-stratification, what is the weight assigned to an observed group g?",
+      "options": [
+        { "id": "a", "text": "P_sample(g) / P_population(g)" },
+        { "id": "b", "text": "P_population(g) / P_sample(g)" },
+        { "id": "c", "text": "1 / sqrt(n_g)" },
+        { "id": "d", "text": "n_g / N" }
+      ],
+      "answer": ["b"],
+      "explanation": "Weighting by P_population(g) / P_sample(g) restores the true population mix across observed strata."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "Post-stratification can repair a bias even when an entire population subgroup has zero observations in the sample.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "If P_sample(g) = 0, the weight P_pop(g)/P_sample(g) is undefined; post-stratification cannot reconstruct an unreached group."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "When does the finite population correction factor sqrt((N - n) / (N - 1)) noticeably shrink the standard error?",
+      "options": [
+        { "id": "a", "text": "When n is less than 1% of N" },
+        { "id": "b", "text": "When the sample n is a substantial fraction of a finite population N (typically n > 0.1 N)" },
+        { "id": "c", "text": "Only when sampling with replacement" },
+        { "id": "d", "text": "Only when p = 0.5" }
+      ],
+      "answer": ["b"],
+      "explanation": "Without-replacement sampling from a finite population reduces variance by (N-n)/(N-1), which matters once n exceeds ~10% of N."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "To halve the standard error of a sample mean, by what factor must you increase the sample size n?",
+      "options": [
+        { "id": "a", "text": "2x" },
+        { "id": "b", "text": "4x" },
+        { "id": "c", "text": "8x" },
+        { "id": "d", "text": "16x" }
+      ],
+      "answer": ["b"],
+      "explanation": "Because SE = s / sqrt(n), halving SE requires quadrupling n (sqrt(4) = 2)."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Opt-in product reviews and bug reports are most directly vulnerable to:",
+      "options": [
+        { "id": "a", "text": "Self-selection bias" },
+        { "id": "b", "text": "Finite population bias" },
+        { "id": "c", "text": "Inverse propensity bias" },
+        { "id": "d", "text": "Simpson's paradox" }
+      ],
+      "answer": ["a"],
+      "explanation": "Users with extreme experiences (very angry or very delighted) self-select into leaving reviews or filing reports."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "If a biased sample grows larger, its confidence interval becomes narrower around the wrong value.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Standard error formulas only measure random noise and shrink as 1/sqrt(n), creating false precision around a biased estimate."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is the 'sampling frame' in a data collection pipeline?",
+      "options": [
+        { "id": "a", "text": "The true unknown population parameter" },
+        { "id": "b", "text": "The list or database of units from which the sample can actually be drawn" },
+        { "id": "c", "text": "The time window of a cross-validation split" },
+        { "id": "d", "text": "The standard deviation of the sample" }
+      ],
+      "answer": ["b"],
+      "explanation": "The sampling frame is the accessible list (e.g., logged users, phone directory) from which units are sampled."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "A survey sent to 5,000 customers receives 400 replies (8%). Which assumption is required even after post-stratification by plan and region?",
+      "options": [
+        { "id": "a", "text": "That n > 10,000" },
+        { "id": "b", "text": "That within each plan/region stratum, respondents are representative of non-respondents" },
+        { "id": "c", "text": "That the population is infinite" },
+        { "id": "d", "text": "That response rate is above 50%" }
+      ],
+      "answer": ["b"],
+      "explanation": "Post-stratification assumes missing-at-random within each stratum (ignorable non-response conditional on strata)."
+    }
+  ]
+}

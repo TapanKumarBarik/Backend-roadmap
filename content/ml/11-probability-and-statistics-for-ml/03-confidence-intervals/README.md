@@ -1,11 +1,36 @@
 # Module 03: Confidence Intervals: What "95%" Does and Does Not Mean
 
+<!-- hero: hld -->
+**Track 11: Probability & Statistics for ML · Lesson 4 of 9** · Prerequisites: [Module 01: The Law of Large Numbers and the Central Limit Theorem](../01-the-law-of-large-numbers-and-the-central-limit-theorem/README.md) and [Module 02: Estimation: Bias, Variance and Maximum Likelihood](../02-estimation-bias-variance-and-maximum-likelihood/README.md)
+
+> [!sixty]
+> 1. **"95% confidence" is a property of the procedure, not this single interval.** Once computed, a fixed interval either contains $\theta$ or it does not; 95% of repeated experiments will trap $\theta$.
+> 2. **Use $t$-multipliers for small-sample means.** Replacing $1.96$ with $t_{n-1,\,0.975}$ accounts for estimating $\sigma$ with $s$, preventing under-coverage when $n$ is small.
+> 3. **Never use the Wald interval for extreme proportions.** $\hat{p} \pm 1.96\,SE$ collapses near $p \to 0$ or $1$ and under-covers badly; use the **Wilson score interval** instead.
+> 4. **Overlapping intervals do NOT mean "no difference."** Two 95% CIs can overlap while the CI of their difference excludes zero; always compute the interval of $\hat{\theta}_1 - \hat{\theta}_2$.
+> 5. **Clustered rows inflate false precision.** Multiple events per user are correlated; treating events as independent shrinks CI width and drops real coverage far below 95%.
+
 > **Prerequisites:** [Module 01: The Law of Large Numbers and the Central Limit Theorem](../01-the-law-of-large-numbers-and-the-central-limit-theorem/README.md) (the standard error) and [Module 02: Estimation: Bias, Variance and Maximum Likelihood](../02-estimation-bias-variance-and-maximum-likelihood/README.md) (an estimate is one draw from a recipe's spread of answers).  
 > **Estimated Reading Time:** 50 minutes  
 > **Target Audience:** Learners who report a number with a "plus or minus" (a conversion rate, a model's accuracy, an A/B uplift, a poll) and want to know what the "plus or minus" promises, when the usual formulas fail, and why two overlapping intervals do not settle whether a difference is real
 
 > [!TIP]
 > **The Golden Rule of Confidence Intervals:** **A 95% interval is the output of a procedure that captures the true value in 95% of repeated samples. It is not a 95% probability that *this* interval captured it, and its width is not a guarantee of how precisely you know the answer.** Build it as estimate plus or minus a multiplier times the standard error, check that the formula you used is valid for your data (small counts and clustered rows break the textbook ones), and compare two groups with the interval of their *difference*, never by whether their two intervals overlap.
+
+## Roadmap
+
+An estimate without an uncertainty interval hides how noisy it is, yet standard confidence intervals are routinely misread and miscomputed in production dashboards. Using the wrong formula on rare events, small samples, or user-clustered logs produces intervals that claim 95% coverage while actually covering 65%.
+
+After this lecture you will be able to:
+- State the exact frequentist meaning of a 95% confidence interval and refute common misinterpretations.
+- Choose between $z$-intervals, $t$-intervals, and Wilson score intervals for means and proportions.
+- Explain why comparing two overlapping 95% CIs is invalid and compute the interval for the difference instead.
+- Diagnose and correct under-coverage caused by clustered observations.
+
+> [!key]
+> A 95% confidence interval guarantees 95% long-run coverage only when its distributional and independence assumptions hold; use $t$-intervals for small-$n$ means, Wilson intervals for proportions, and difference intervals when comparing two groups.
+
+<!-- play: ml-ab-power-lab -->
 
 ---
 
@@ -23,6 +48,9 @@ Four things you will meet again and again come from this one idea:
 ---
 
 ## 1. Architectural Mental Model: A Procedure Repeated Many Times
+
+> [!model]
+> Think of a confidence interval as **tossing a ring at a fixed peg**: the peg ($\theta$) never moves, and each sample throws a new ring ($\hat{\theta} \pm m \cdot SE$). "95% confidence" means 95 out of 100 throws land around the peg—not that the peg has a 95% chance of jumping inside the ring already on the ground.
 
 The true value $\theta$ (the true mean, the true rate) is a fixed, unknown number. You draw a sample, compute an estimate and its standard error, and build an interval around the estimate. A different sample gives a different estimate, so a different interval, in a different place and with a different width. The **95%** describes the procedure: if you could repeat the whole thing many times, about 95 of every 100 intervals would contain $\theta$. It says nothing about which 95.
 
@@ -122,6 +150,9 @@ The product $p(1-p)$ is largest at $p = 0.5$, where it is $0.25$ and the formula
 | A statistic with no tidy formula (a median, a ratio, an AUC) | The bootstrap (Module 07) | Needs enough data to resample |
 
 ### Two Intervals Side by Side
+
+> [!pitfall]
+> **The Overlapping Error-Bar Trap:** Seeing two 95% confidence intervals overlap (e.g., `[0.42, 0.54]` and `[0.50, 0.62]`) and concluding "there is no statistically significant difference." Because $SE(\hat{\theta}_1 - \hat{\theta}_2) = \sqrt{SE_1^2 + SE_2^2} < SE_1 + SE_2$, two 95% CIs can overlap substantially even when $p < 0.01$. Always build the CI of the difference.
 
 | What you see | What it tells you |
 | :--- | :--- |
@@ -1136,6 +1167,135 @@ Not necessarily. Overlapping intervals are compatible with a significant differe
 </details>
 
 ---
+
+> [!cheatsheet] Confidence Intervals — Master Cheat Sheet
+> ### 1. Formulas & Multipliers
+> - **Large-$n$ Mean:** $\bar{x} \pm z_{0.975} \frac{s}{\sqrt{n}}$ ($z_{0.975} \approx 1.96$).
+> - **Small-$n$ Mean:** $\bar{x} \pm t_{n-1,\,0.975} \frac{s}{\sqrt{n}}$ (wider tails account for estimating $\sigma$).
+> - **Wilson Score Interval (Proportions):** $\frac{\hat{p} + \frac{z^2}{2n} \pm z\sqrt{\frac{\hat{p}(1-\hat{p})}{n} + \frac{z^2}{4n^2}}}{1 + \frac{z^2}{n}}$ (stays inside $[0, 1]$ and holds $\approx 95\%$ coverage even at small $n$ or extreme $p$).
+>
+> ### 2. Comparing Two Groups
+> - **Difference SE:** $SE(\hat{\theta}_1 - \hat{\theta}_2) = \sqrt{SE_1^2 + SE_2^2}$ (independent groups).
+> - **Rule:** Never eyeball overlap between individual 95% CIs; test whether $0$ lies inside $(\hat{\theta}_1 - \hat{\theta}_2) \pm z \cdot SE_{\text{diff}}$.
+>
+> ### 3. Reporting Checklist
+> - [ ] Use Wilson (not Wald) for conversion rates, error rates, or rare events
+> - [ ] Verify independence at the user/cluster level before computing $SE$
+> - [ ] Report the interval of the *difference* when comparing A vs. B
+
+---
+
+### Try It Live (Browser Python)
+
+Run this pure-Python script comparing Wald vs. Wilson 95% confidence interval coverage on a rare conversion rate ($p = 0.02, n = 50$), and demonstrating two overlapping individual CIs whose difference CI excludes zero:
+
+```python
+import math
+import random
+
+random.seed(42)
+
+def wald_ci(k, n, z=1.96):
+    p = k / n
+    se = math.sqrt(p * (1 - p) / n)
+    return p - z * se, p + z * se
+
+def wilson_ci(k, n, z=1.96):
+    p = k / n
+    denom = 1 + z**2 / n
+    center = (p + z**2 / (2 * n)) / denom
+    half = (z / denom) * math.sqrt(p * (1 - p) / n + z**2 / (4 * n**2))
+    return center - half, center + half
+
+# 1. Coverage for p=0.02, n=50 across 5,000 simulated experiments
+p_true, n, trials = 0.02, 50, 5000
+wald_cov = wilson_cov = 0
+for _ in range(trials):
+    k = sum(1 for _ in range(n) if random.random() < p_true)
+    lo_w, hi_w = wald_ci(k, n)
+    lo_s, hi_s = wilson_ci(k, n)
+    wald_cov += int(lo_w <= p_true <= hi_w)
+    wilson_cov += int(lo_s <= p_true <= hi_s)
+
+print(f"p={p_true}, n={n} | Wald 95% coverage={wald_cov/trials:.3f} | Wilson 95% coverage={wilson_cov/trials:.3f}")
+
+# 2. Overlapping individual CIs vs. CI of the difference
+m1, se1 = 10.0, 1.0
+m2, se2 = 13.0, 1.0
+ci1 = (m1 - 1.96 * se1, m1 + 1.96 * se1)
+ci2 = (m2 - 1.96 * se2, m2 + 1.96 * se2)
+diff = m2 - m1
+se_diff = math.sqrt(se1**2 + se2**2)
+ci_diff = (diff - 1.96 * se_diff, diff + 1.96 * se_diff)
+
+print(f"CI 1: ({ci1[0]:.2f}, {ci1[1]:.2f}) | CI 2: ({ci2[0]:.2f}, {ci2[1]:.2f}) -> Overlap? {ci1[1] > ci2[0]}")
+print(f"CI of difference (m2 - m1): ({ci_diff[0]:.2f}, {ci_diff[1]:.2f}) -> Excludes 0? {ci_diff[0] > 0}")
+```
+
+---
+
+## Interview questions
+
+> [!interview]
+> **What is wrong with saying "there is a 95% probability that the true parameter lies inside this specific confidence interval"?**  
+> In frequentist statistics, the true parameter $\theta$ is fixed (not random), and the observed interval $[L, U]$ is now fixed as well—so $\theta$ is either inside it (probability 1) or outside it (probability 0). "95% confidence" refers to the *long-run frequency*: if you repeated the sampling and interval construction indefinitely, 95% of those intervals would contain $\theta$. (A Bayesian credible interval is what makes a probability statement about $\theta$ given the data.)
+
+> [!interview]
+> **Why does the textbook Wald interval $\hat{p} \pm 1.96\sqrt{\hat{p}(1-\hat{p})/n}$ fail for rare events, and what should you use instead?**  
+> When $p$ is near $0$ or $1$ (or $k = 0$), $\hat{p}(1-\hat{p})$ collapses toward zero, shrinking the interval to zero width (or producing impossible bounds outside $[0, 1]$) and causing actual coverage to drop far below 95%. Use the **Wilson score interval**, which keeps bounds inside $[0, 1]$ and maintains near-nominal coverage even for small counts.
+
+> [!interview]
+> **Two model accuracy 95% CIs overlap (`[0.81, 0.87]` vs `[0.85, 0.91]`). Does that mean the difference is not statistically significant?**  
+> No. Comparing individual 95% CIs for overlap is overly conservative (roughly equivalent to testing at $\alpha \approx 0.005$ when SEs are equal) because $SE_{\text{diff}} = \sqrt{SE_1^2 + SE_2^2} < SE_1 + SE_2$. Always compute the confidence interval of the difference $\hat{\theta}_2 - \hat{\theta}_1$ directly.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Confidence Intervals Quiz](/practice/quiz/ml-stat-confidence-intervals/).
+
+<details>
+<summary><strong>1. In a 95% confidence interval, what does the "95%" actually describe?</strong></summary>
+
+The long-run coverage rate of the *procedure* across repeated random samples: 95% of intervals built this way will contain the fixed true parameter.
+</details>
+
+<details>
+<summary><strong>2. Why is the $t$-multiplier larger than $1.96$ for a small-sample mean?</strong></summary>
+
+Because $\sigma$ is unknown and estimated by the sample standard deviation $s$, adding extra uncertainty in the tails that widens the interval when $n$ is small.
+</details>
+
+<details>
+<summary><strong>3. What happens to the Wald interval $\hat{p} \pm 1.96\,SE$ if you observe $k = 0$ conversions in $n = 100$ trials?</strong></summary>
+
+$\hat{p} = 0$, so $SE = 0$ and the Wald interval collapses to $[0, 0]$, falsely claiming zero uncertainty. The Wilson interval gives a non-zero upper bound.
+</details>
+
+<details>
+<summary><strong>4. If two independent groups have standard errors $SE_1 = 3$ and $SE_2 = 4$, what is the standard error of their difference?</strong></summary>
+
+$SE_{\text{diff}} = \sqrt{3^2 + 4^2} = \sqrt{9 + 16} = 5$ (smaller than $3 + 4 = 7$).
+</details>
+
+<details>
+<summary><strong>5. What happens to confidence interval coverage when you treat 20 correlated events per user as independent draws?</strong></summary>
+
+The naive standard error is too small, so the interval is too narrow and its actual coverage drops well below the advertised 95%.
+</details>
+
+<details>
+<summary><strong>6. To halve the width of a confidence interval, by what factor must you increase the sample size?</strong></summary>
+
+By a factor of $4$, since interval width is proportional to $1/\sqrt{n}$.
+</details>
+
+## Summary
+
+- **Frequentist Meaning:** "95% confidence" describes the long-run capture rate of the procedure, not the probability that one realized interval contains $\theta$.
+- **Match Formula to Data:** Use $t$-intervals for small-$n$ means and Wilson score intervals (never Wald) for proportions near 0 or 1.
+- **Compare Differences Directly:** Overlapping 95% CIs do not imply non-significance; compute the CI of $\hat{\theta}_1 - \hat{\theta}_2$.
+- **Respect Independence:** Cluster at the randomization/user unit before computing standard errors.
 
 ## Further Reading and Sources
 

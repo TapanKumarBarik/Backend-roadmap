@@ -1,5 +1,30 @@
 # Batch vs. Real-Time Inference: ONNX, TensorRT, and Triton
 
+<!-- hero: hld -->
+**Track 10: MLOps, Serving, Drift & Experimentation · Lesson 6 of 10** · Prerequisites: [Module 04: Testing ML Systems: Data Invariance & Behavioral Tests](../04-testing-ml-systems-data-invariance-and-behavioral-tests/README.md)
+
+> [!sixty]
+> 1. **Match serving architecture to the latency budget.** Use Spark/Ray for offline batch (hours), Flink/Kafka for streaming (100ms–5s), and Triton/ONNX/TensorRT over gRPC for synchronous online serving (<20ms).
+> 2. **Vanilla Flask/FastAPI + PyTorch collapses under load.** Python's GIL serializes execution and unbatched matmuls leave GPU Tensor Cores ~95% idle, spiking P99 latency past 4,000ms.
+> 3. **Dynamic batching optimizes throughput under a P99 SLA.** Latency $L(B) = \min((B-1)/\lambda, \Delta t_{max}) + \alpha + \beta B$ trades queuing delay for $1/(\alpha/B + \beta)$ throughput up to $\text{SLA}_{P99}$.
+> 4. **Kernel fusion & INT8 quantization slash memory-bandwidth bottlenecks.** Fusing `Gemm + BiasAdd + GELU` eliminates round-trips to GPU HBM, while affine INT8 quantization ($|x - \hat{x}| \le S/2$) cuts memory 4x.
+> 5. **Guard queues, pad smartly, and pre-warm GPUs.** Bound `max_queue_size` with 503 load shedding, bucket variable-length sequences, and run dummy warmup passes in `/v2/health/ready`.
+
+## Roadmap
+
+On Black Friday 2024, a payment processor's FastAPI + PyTorch fraud service hit 99.8% CPU, stalled on Python's GIL, spiked P99 latency from 18ms to 4,250ms, and lost \$2.8M across 340,000 timed-out transactions in 92 minutes.
+
+After this lecture you will be able to:
+- Choose between offline batch, streaming inference, and low-latency online serving based on latency, throughput, and failure recovery SLAs.
+- Model dynamic batching latency $L(B)$ and throughput $\mathcal{T}(B) = B / (\alpha + \beta B)$ to size batch windows within $\text{SLA}_{P99}$.
+- Apply uniform affine INT8 quantization ($S, Z$) and explain how kernel fusion eliminates GPU HBM memory-bandwidth round-trips.
+- Prevent GIL contention, bufferbloat, quantization outlier collapse, padding tail latency, and multi-model VRAM OOMs (Multi-LoRA / LRU paging).
+
+> [!key]
+> High-throughput online ML serving decouples Python web logic from compiled C++/CUDA runtimes (ONNX, TensorRT, Triton) using gRPC, bounded dynamic batching, and kernel fusion.
+
+<!-- play: ml-drift-psi-lab -->
+
 This module is part of [Track 10: MLOps, Serving, Drift & Experimentation](../README.md).
 
 ---
@@ -78,6 +103,9 @@ flowchart TD
     A --> B["Event-driven latency: 100ms to 2s"]
     B --> C["Temporal sliding windows"]
 ```
+
+> [!model]
+> Think of Triton Dynamic Batching like **an airport shuttle bus**: instead of driving a 40-seat bus across the tarmac for every single passenger (unbatched $B=1$, huge $\alpha$ overhead), the driver waits up to $\Delta t_{max}$ milliseconds to group arriving passengers into one trip—maximizing throughput without missing anyone's flight ($\text{SLA}_{P99}$).
 
 ### Architectural Trade-Off Analysis
 
@@ -454,6 +482,9 @@ if __name__ == "__main__":
 
 ## Failure Modes, Edge Cases & Antipatterns
 
+> [!pitfall]
+> **Bufferbloat & Unwarmed CUDA Kernels:** Never run a dynamic batcher with an unbounded queue or expose a fresh Triton/TensorRT pod to live traffic without warmup. Unbounded queues cause OOMs and multi-second SLA timeouts under spikes, while cold pods trigger 15-second JIT CUDA compilation stalls on the first 100 requests.
+
 | Antipattern / Failure Mode | Root Cause Mechanism | Production Impact | Architectural Remediation |
 | :--- | :--- | :--- | :--- |
 | **GIL-Bound Serving Concurrency** | Deploying PyTorch models inside vanilla Python Flask/FastAPI with multiple synchronous threads. | Python GIL serializes execution; CPU usage caps at 100% of a single core while latency spikes to $> 3,000\text{ms}$. | Use Triton Inference Server or compile PyTorch graphs via TorchScript/ONNX, executing runtime inference in pure C++ worker threads. |
@@ -649,3 +680,120 @@ Serving 50 distinct full-parameter deep models simultaneously on a single GPU wi
    - Upon request arrival for an evicted model, stream weights over the PCIe bus (PCIe 5.0 delivers up to 64GB/s, loading a 2GB model in ~35ms) using non-blocking CUDA streams (`cudaMemcpyAsync`) while serving other active requests concurrently.
 
 </details>
+
+---
+
+> [!cheatsheet] Batch vs. Real-Time Inference (ONNX, TensorRT & Triton) — Master Cheat Sheet
+> ### 1. Dynamic Batching & Quantization Equations
+> - **Compute & Total Latency:** $T_{compute}(B) = \alpha + \beta B$; $L(B) = \min\big(\frac{B-1}{\lambda}, \Delta t_{max}\big) + \alpha + \beta B$.
+> - **Throughput Ceiling:** $\mathcal{T}(B) = \frac{B}{\alpha + \beta B} \to \frac{1}{\beta}$ as $B \to \infty$.
+> - **Affine INT8 Quantization:** $S = \frac{X_{max} - X_{min}}{255}$, $Z = \text{round}(-X_{min}/S)$, error $|x - \hat{x}| \le \frac{S}{2}$.
+>
+> ### 2. Serving Optimization Stack
+> - **Protocol:** gRPC (HTTP/2 multiplexing + Protobuf) internally; REST/JSON only at external edge.
+> - **GPU Acceleration:** Kernel fusion (`Gemm + Bias + GELU` in SRAM), SmoothQuant/AWQ for Transformer outliers, Multi-LoRA or async PCIe LRU paging for multi-tenant GPUs.
+>
+> ### 3. Production Serving Checklist
+> - [ ] Compile models to ONNX Runtime or TensorRT outside the Python GIL
+> - [ ] Tune `max_batch_size` and $\Delta t_{max}$ against $\text{SLA}_{P99}$ and arrival rate $\lambda$
+> - [ ] Enforce `max_queue_size` with HTTP 503/429 load shedding + circuit-breaker heuristic fallback
+> - [ ] Pre-warm CUDA engines in `/v2/health/ready` and bucket variable-length sequences
+
+---
+
+### Try It Live (Browser Python)
+
+Simulate **Dynamic Batching Latency vs. Throughput** and **INT8 Uniform Affine Quantization Error** ($|x - \hat{x}| \le S/2$) in pure Python:
+
+```python
+# 1. Dynamic Batching SLA optimizer: L(B) = min((B-1)/lam, dt_max) + alpha + beta*B
+alpha_ms, beta_ms = 2.5, 0.35   # kernel launch overhead + per-sample compute
+lam_qps = 800.0                 # 800 req/s -> 0.8 req/ms
+dt_max_ms = 5.0
+sla_p99_ms = 18.0
+
+print("Batch | Wait(ms) | Total_L(ms) | Throughput(QPS) | Meets_SLA")
+for B in (1, 4, 8, 16, 32, 64):
+    wait = min((B - 1) / (lam_qps / 1000.0), dt_max_ms)
+    total_l = wait + alpha_ms + beta_ms * B
+    qps = B / ((alpha_ms + beta_ms * B) / 1000.0)
+    print(f"{B:5d} | {wait:8.2f} | {total_l:11.2f} | {qps:15.1f} | {total_l <= sla_p99_ms}")
+
+# 2. INT8 Affine Quantization: X in [-1.5, 2.5]
+weights = [-1.5, -0.42, 0.0, 0.73, 1.88, 2.5]
+x_min, x_max = min(weights), max(weights)
+scale = (x_max - x_min) / 255.0
+zero_pt = round(-x_min / scale)
+deq = [scale * (max(0, min(255, round(x / scale) + zero_pt)) - zero_pt) for x in weights]
+max_err = max(abs(x - xh) for x, xh in zip(weights, deq))
+print(f"\nINT8 Scale={scale:.5f}, Z={zero_pt}, Max Error={max_err:.5f} <= S/2={scale/2:.5f}")
+```
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why does a FastAPI + PyTorch CPU microservice fail at 5,000+ QPS, and how do Triton + ONNX/TensorRT solve it?**  
+> Python's GIL serializes multi-threaded inference on a single core, while unbatched $B=1$ forward passes pay full kernel-launch overhead $\alpha$ and leave GPU Tensor Cores ~95% idle. Triton executes compiled ONNX/TensorRT graphs in C++ worker threads outside the GIL and groups concurrent requests via bounded dynamic batching, multiplying throughput while keeping P99 latency under SLA.
+
+> [!interview]
+> **What is Kernel Fusion, and why does it speed up Transformer inference by $2\times$–$4\times$?**  
+> Modern GPUs are often HBM memory-bandwidth bound rather than FLOP bound. Unfused `Gemm -> BiasAdd -> GELU` writes and reads intermediate activation tensors across slow global HBM three times. Kernel fusion compiles them into a single CUDA kernel that keeps intermediate values in on-chip SRAM/registers, eliminating redundant HBM round-trips and kernel launch overhead.
+
+> [!interview]
+> **How do you serve 50 fine-tuned LLM variants on a single GPU without triggering CUDA OOM?**  
+> Use **Multi-LoRA serving** (e.g., vLLM/Triton Multi-LoRA): keep one shared FP16/INT8 base model in VRAM (~16GB) and hold all 50 lightweight LoRA adapter pairs ($20\text{–}50\text{MB}$ each) in RAM/VRAM, routing each request via `X-Model-ID` header. For distinct model architectures, use an LRU GPU cache with non-blocking `cudaMemcpyAsync` host-to-device paging over PCIe.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Batch vs. Real-Time Inference Quiz](/practice/quiz/ml-ops-batch-vs-realtime-onnx/).
+
+<details>
+<summary><strong>1. In dynamic batching, what happens to throughput $\mathcal{T}(B) = B / (\alpha + \beta B)$ and latency $L(B)$ as batch size $B$ grows?</strong></summary>
+
+Throughput asymptotically approaches the hardware ceiling $1/\beta$ by amortizing kernel overhead $\alpha$, while end-to-end latency $L(B)$ grows linearly with $B$ plus queuing wait $\min((B-1)/\lambda, \Delta t_{max})$.
+</details>
+
+<details>
+<summary><strong>2. Why is gRPC preferred over REST/JSON for internal API Gateway $\to$ Triton inference calls?</strong></summary>
+
+gRPC uses compact binary Protobuf serialization (avoiding JSON float-to-string overhead) and HTTP/2 connection multiplexing with HPACK header compression over a single long-lived TCP connection.
+</details>
+
+<details>
+<summary><strong>3. What is the worst-case quantization error bound for uniform affine INT8 quantization with scale $S$?</strong></summary>
+
+$|x - \hat{x}| \le \frac{S}{2}$, where $S = \frac{X_{max} - X_{min}}{255}$.
+</details>
+
+<details>
+<summary><strong>4. Why can naive INT8 post-training quantization destroy Transformer accuracy, and how do you fix it?</strong></summary>
+
+Transformer attention layers exhibit extreme activation outliers that stretch $X_{max} - X_{min}$, inflating $S$ and clipping normal weights. Outlier-aware methods like **SmoothQuant** or **AWQ** migrate scaling difficulty from activations to weights.
+</details>
+
+<details>
+<summary><strong>5. What caused the \$2.8M Black Friday payment outage in the post-mortem?</strong></summary>
+
+5,200 QPS hit FastAPI pods running unbatched PyTorch on CPUs; GIL contention saturated CPU at 99.8%, cluster node quotas blocked HPA scaling, queues hit 15,000 requests, and P99 latency reached 4,250ms (exceeding the 2,000ms issuer timeout).
+</details>
+
+<details>
+<summary><strong>6. How do you prevent a 15-second cold-start latency spike when a new Triton/TensorRT pod joins a Kubernetes Service?</strong></summary>
+
+Configure the Kubernetes readiness probe (`/v2/health/ready`) to execute synthetic dummy inference warmup passes so CUDA kernels compile and initialize GPU context before live traffic is routed to the pod.
+</details>
+
+## Summary
+
+- **Right-Sized Serving:** Match offline Spark/Ray batch, Flink streaming, or gRPC Triton/ONNX online serving to your latency SLA and QPS profile.
+- **Bounded Dynamic Batching:** Maximize $\mathcal{T}(B) = B/(\alpha+\beta B)$ subject to $L(B) \le \text{SLA}_{P99}$, and shed load with HTTP 503/429 when `max_queue_size` is reached.
+- **Hardware & Memory Efficiency:** Use kernel fusion, outlier-aware INT8 quantization (SmoothQuant/AWQ), sequence-length bucketing, and Multi-LoRA/LRU paging.
+- **Up Next:** [Deployment Patterns: Canary, Shadow, and Blue-Green](../06-deployment-patterns-canary-shadow-and-blue-green/README.md) covers how to roll out compiled inference services safely with zero-downtime traffic shifting.
+
+---
+
+[$\leftarrow$ Previous Module](../04-testing-ml-systems-data-invariance-and-behavioral-tests/README.md) | [Track Overview](../README.md) | [Next Module $\rightarrow$](../06-deployment-patterns-canary-shadow-and-blue-green/README.md)

@@ -1,5 +1,30 @@
 # Experiment Tracking and Model Registries with MLflow
 
+<!-- hero: hld -->
+**Track 10: MLOps, Serving, Drift & Experimentation · Lesson 2 of 10** · Prerequisites: [Module 00: ML Systems Architecture](../00-ml-systems-architecture-code-data-model-triad/README.md)
+
+> [!sixty]
+> 1. **Decouple metadata from binary artifacts.** MLflow routes high-frequency scalar runs/params/metrics to an ACID RDBMS (PostgreSQL) and heavy model weights to cloud object storage (S3/GCS).
+> 2. **Never use SQLite in multi-worker training.** Parallel backpropagation workers hit global file write-locks (`OperationalError: database is locked`); always use PostgreSQL/MySQL with pooling.
+> 3. **Model selection is multi-objective Pareto optimization.** A candidate with higher AUC can still be rejected if it violates P99 latency ($\tau_{latency}$) or VRAM ($\tau_{RAM}$) SLAs.
+> 4. **Enforce `ModelSignature` and hash-locked dependencies.** Logging weights without input/output schemas or pinned lockfiles causes silent serving 500s and dependency-drift bugs.
+> 5. **Avoid raw `pickle` / `torch.save(model)`.** Raw pickle ties artifacts to brittle module paths and enables arbitrary code execution; use MLflow flavors (`pyfunc`, ONNX, `state_dict`) with artifact proxy mode.
+
+## Roadmap
+
+Training a great model in a notebook means nothing if six months later nobody can tell which Git commit, dataset snapshot, or library version produced `model_final_v2_really_final.pkl`—or if a regulatory audit fines your team \$800,000 for missing lineage.
+
+After this lecture you will be able to:
+- Architect an enterprise MLflow Tracking Server with PostgreSQL backend storage, cloud blob artifact storage, and artifact proxy mode.
+- Formulate multi-objective Pareto model selection across AUC, P99 latency, and peak memory constraints.
+- Enforce immutable `ModelSignature` contracts, hash-locked environments, and automated Model Registry promotion/archival gates.
+- Eliminate raw `pickle` security/portability hazards and SQLite concurrency deadlocks.
+
+> [!key]
+> An MLflow Model Registry turns ad-hoc model files into governed, reproducible, schema-validated production assets backed by ACID metadata, immutable object storage, and automated Pareto promotion gates.
+
+<!-- play: ml-drift-psi-lab -->
+
 This module is part of [Track 10: MLOps, Serving, Drift & Experimentation](../README.md).
 
 ---
@@ -70,6 +95,9 @@ flowchart TD
     B --- C["datasets/: input_schema.json"]
     B --- D["sample.parquet"]
 ```
+
+> [!model]
+> Think of the MLflow Tracking Server like **a bank's vault and ledger system**: PostgreSQL is the fast, ACID-compliant ledger recording every transaction (params, metrics, Git SHA), while S3/GCS is the heavy-duty vault storing immutable gold bars (model weights, plots, datasets) behind a proxy teller.
 
 ### 1. The Backend Store (Relational Metadata)
 The Backend Store persists fine-grained tabular metadata generated during training runs:
@@ -566,6 +594,9 @@ if __name__ == "__main__":
 
 ## Failure Modes, Edge Cases & Antipatterns
 
+> [!pitfall]
+> **Raw `pickle` & Floating `requirements.txt`:** Serializing full Python objects with `torch.save(model)` or `pickle.dump` embeds fragile module paths and `__reduce__` security exploits, while unpinned `scikit-learn>=1.3` breaks reproducibility when minor versions shift tree-splitting defaults. Always log `state_dict`/ONNX + `ModelSignature` + hash-locked dependencies.
+
 | Antipattern / Failure Mode | Mechanism of Failure | Systemic Consequences | Mitigation Protocol |
 | :--- | :--- | :--- | :--- |
 | **SQLite Concurrency Deadlock** | Deploying default `mlflow.db` (SQLite) on a shared NFS mount or multi-worker cluster. | SQLite locks the entire database file during writes. Parallel training workers crash with `OperationalError: database is locked`. | Always back the MLflow Tracking Server with an enterprise RDBMS (Amazon RDS PostgreSQL, Cloud SQL) with connection pooling (PgBouncer). |
@@ -744,3 +775,120 @@ To satisfy stringent regulatory standards (e.g., EU AI Act, US Federal Reserve S
    - Global feature importance scores (SHAP / Integrated Gradients) baseline tensor against which live inference drift can be evaluated.
 
 </details>
+
+---
+
+> [!cheatsheet] MLflow Tracking & Model Registry — Master Cheat Sheet
+> ### 1. Storage & Security Architecture
+> - **Backend Store:** ACID RDBMS (PostgreSQL + PgBouncer) for runs, params, metrics, tags. Never SQLite in parallel training.
+> - **Artifact Store:** S3/GCS/Azure Blob via `--artifacts-destination` **Artifact Proxy Mode** so workers never hold raw bucket IAM keys.
+>
+> ### 2. Multi-Objective Pareto Selection
+> - **Objective Vector:** $\mathbf{J}(m_k) = [-f_{acc}(m_k), f_{lat}(m_k), f_{mem}(m_k)]^T$.
+> - **Constrained Winner:** $m^* = \arg\max_{m \in \mathcal{P}} f_{acc}(m)$ subject to $f_{lat}(m) \le \tau_{latency}$ and $f_{mem}(m) \le \tau_{RAM}$.
+>
+> ### 3. Registry Governance Checklist
+> - [ ] Log `ModelSignature` (`infer_signature(X_val, y_val)`) on every registered model
+> - [ ] Lock dependencies with cryptographic hashes (`pip-compile --generate-hashes` / Poetry lockfile)
+> - [ ] Record Git SHA, clean working tree flag, Lakehouse snapshot ID, and deterministic random seeds
+> - [ ] Enforce single-active-champion promotion + 14-day TTL auto-archival for stale `Staging` versions
+
+---
+
+### Try It Live (Browser Python)
+
+Run this pure-Python **Pareto Frontier & SLA Constraint Filter** to select the winning model candidate from MLflow experiment runs:
+
+```python
+# Candidate runs: (run_id, auc, p99_latency_ms, vram_mb)
+runs = [
+    ("run_a1", 0.912, 12.0, 420),
+    ("run_b2", 0.945, 22.0, 780),
+    ("run_c3", 0.930, 38.0, 950),  # dominated by run_b2 on all 3 axes
+    ("run_d4", 0.958, 55.0, 1400), # Pareto-optimal, but violates latency SLA
+    ("run_e5", 0.938, 18.0, 650),
+]
+
+def dominates(a, b):
+    # Minimize (-auc, latency, vram)
+    ja = (-a[1], a[2], a[3])
+    jb = (-b[1], b[2], b[3])
+    return all(x <= y for x, y in zip(ja, jb)) and any(x < y for x, y in zip(ja, jb))
+
+pareto = [r for r in runs if not any(dominates(other, r) for other in runs if other[0] != r[0])]
+print("Pareto Frontier:", [r[0] for r in pareto])
+
+LAT_SLA_MS, VRAM_SLA_MB = 25.0, 1024.0
+eligible = [r for r in pareto if r[2] <= LAT_SLA_MS and r[3] <= VRAM_SLA_MB]
+winner = max(eligible, key=lambda r: r[1])
+print(f"Promoted Champion: {winner[0]} (AUC={winner[1]}, P99={winner[2]}ms, VRAM={winner[3]}MB)")
+```
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why does MLflow separate the Backend Store from the Artifact Store, and what happens if you use SQLite in distributed training?**  
+> The Backend Store handles high-frequency, small relational queries (runs, parameters, step metrics, tags) requiring ACID transactions, while the Artifact Store handles multi-gigabyte binary weights and plots on cheap object storage (S3/GCS). Using SQLite in distributed or multi-worker training causes `OperationalError: database is locked` crashes because SQLite acquires a file-level write lock.
+
+> [!interview]
+> **How do you select a single Production Champion when one model has higher AUC and another has lower P99 latency?**  
+> Formulate selection as Multi-Objective Pareto Optimization over $\mathbf{J}(m) = [-f_{acc}(m), f_{lat}(m), f_{mem}(m)]^T$. Discard all Pareto-dominated candidates, filter the Pareto Frontier $\mathcal{P}$ by hard serving SLAs ($f_{lat} \le \tau_{latency}, f_{mem} \le \tau_{RAM}$), and promote the remaining candidate with the highest accuracy.
+
+> [!interview]
+> **Why is `torch.save(model, path)` dangerous in production, and how does MLflow's `pyfunc` + `ModelSignature` solve it?**  
+> `torch.save(model)` uses Python `pickle`, which hardcodes module paths (breaking on code refactors), binds to CUDA device topologies, and exposes `__reduce__` arbitrary code execution vulnerabilities. MLflow logs `state_dict` or ONNX weights alongside an `MLmodel` manifest, pinned `conda.yaml`/`requirements.txt`, and a strict `ModelSignature` schema exposed uniformly via `mlflow.pyfunc.load_model()`.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Experiment Tracking & Model Registry Quiz](/practice/quiz/ml-ops-experiment-tracking-mlflow/).
+
+<details>
+<summary><strong>1. Which two storage tiers make up an enterprise MLflow Tracking Server?</strong></summary>
+
+An ACID relational **Backend Store** (PostgreSQL/MySQL) for runs, parameters, metrics, and tags, paired with an **Artifact Store** (S3, GCS, or Azure Blob) for heavy model weights, plots, and dataset samples.
+</details>
+
+<details>
+<summary><strong>2. What does it mean when model $m_A$ Pareto-dominates model $m_B$?</strong></summary>
+
+$m_A$ is at least as good as $m_B$ on every objective (accuracy, latency, memory) and strictly better on at least one objective.
+</details>
+
+<details>
+<summary><strong>3. How does MLflow Artifact Proxy Mode (`--artifacts-destination`) protect cloud storage credentials?</strong></summary>
+
+Training clients upload artifacts through the authenticated MLflow REST API instead of writing directly to S3/GCS, so worker nodes never need direct IAM bucket keys.
+</details>
+
+<details>
+<summary><strong>4. Why did the fintech bank in the post-mortem fail to reproduce `CreditRiskEngine-v3.4` even after re-running training on historical dates?</strong></summary>
+
+The Git tag pointed to a moving `main` branch, random seeds were unlogged, and unpinned `scikit-learn` had upgraded from `1.3` to `1.5`, shifting split behavior and producing weights with $\ell_2$ distance $> 0.42$.
+</details>
+
+<details>
+<summary><strong>5. What is the purpose of logging a `ModelSignature` with every MLflow model artifact?</strong></summary>
+
+It enforces an explicit input/output column name, data type, and tensor shape contract so malformed serving payloads are rejected cleanly rather than causing silent corruption or unhandled 500 errors.
+</details>
+
+<details>
+<summary><strong>6. How can teams prevent "Model Hoarding" in an enterprise Model Registry?</strong></summary>
+
+Enforce single-active-champion promotion (auto-archiving the superseded `Production` version), 14-day TTL auto-archival for idle `Staging` versions, S3/GCS Glacier lifecycle tiering, and per-team model quotas.
+</details>
+
+## Summary
+
+- **Decoupled Tracking Architecture:** Pair a PostgreSQL Backend Store with S3/GCS Artifact Storage behind Artifact Proxy Mode to scale concurrent training without SQLite locks or leaked IAM keys.
+- **Pareto Model Selection:** Filter dominated runs first, enforce hard latency and VRAM SLAs, and promote the highest-accuracy model on the feasible Pareto frontier.
+- **Immutable Governance:** Every registered model needs a Git SHA, Lakehouse data snapshot ID, hash-locked dependencies, deterministic seeds, and an enforced `ModelSignature`.
+- **Up Next:** [Data and Artifact Versioning: DVC and Lakehouse](../02-data-and-artifact-versioning-dvc-and-lakehouse/README.md) extends lineage from model weights to multi-terabyte datasets and ACID table time-travel.
+
+---
+
+[$\leftarrow$ Previous Module](../00-ml-systems-architecture-code-data-model-triad/README.md) | [Track Overview](../README.md) | [Next Module $\rightarrow$](../02-data-and-artifact-versioning-dvc-and-lakehouse/README.md)

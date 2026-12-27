@@ -1,5 +1,30 @@
 # Monitoring Data Drift, Concept Drift, PSI, and Label Delay
 
+<!-- hero: hld -->
+**Track 10: MLOps, Serving, Drift & Experimentation · Lesson 8 of 10** · Prerequisites: [Module 06: Safe ML Rollouts: Canary, Shadow & Blue-Green](../06-deployment-patterns-canary-shadow-and-blue-green/README.md)
+
+> [!sixty]
+> 1. **Production breaks the i.i.d. assumption silently.** Drifting models keep returning `HTTP 200 OK` in milliseconds while accuracy collapses.
+> 2. **Factorize drift via $P(X, Y) = P(X)P(Y|X)$.** Covariate shift mutates $P(X)$ (detectable immediately without labels); Concept drift mutates $P(Y|X)$ (often masked for months by label arrival delay).
+> 3. **Use PSI, KS-test, and Wasserstein-1 with operational guardrails.** $\text{PSI} < 0.10$ is stable, $0.10\text{–}0.20$ is warning, $>0.20$ triggers action—always apply $\epsilon$-smoothing ($10^{-4}$) to avoid $\ln(0)$ crashes and enforce $N \ge 1,000$ to stop micro-window alert fatigue.
+> 4. **Don't run 768 univariate tests on embeddings.** Project embeddings via PCA/UMAP, compute Multivariate Frechet Distance ($d^2$), or train a Domain Discriminator classifier ($\text{AUC} > 0.75$ flags shift).
+> 5. **Monitor label-free surrogates when labels lag.** Track prediction probability entropy $H(\hat{\mathbf{y}})$ and Autoencoder reconstruction error $\mathcal{L}_{recon}(x)$ alongside seasonality-matched baselines.
+
+## Roadmap
+
+In 2023, an AI lending platform approved \$110M in loans that defaulted at 28.4% (vs. modeled 4.2%) for \$8.5M in losses—all while its monitoring dashboard stayed "99.8% Green" because input FICO/income PSI was 0.042 and 90-day charge-off labels hid severe macroeconomic concept drift.
+
+After this lecture you will be able to:
+- Distinguish Covariate Shift ($P(X)$), Concept Drift ($P(Y \mid X)$), and Prior Probability Shift ($P(Y)$) and select label-free vs. label-dependent detectors.
+- Compute Population Stability Index (PSI), Two-Sample Kolmogorov-Smirnov ($D_{m,n}$), and 1-Wasserstein Distance ($\mathcal{W}_1$) with $\epsilon$-smoothing and FDR/sample-size guards.
+- Monitor high-dimensional embeddings using PCA projections, Frechet Distance, and Domain Discriminator AUC.
+- Build early-warning sentinels (prediction entropy, Autoencoder reconstruction error, surrogate proxies) to defeat label arrival delay.
+
+> [!key]
+> Monitoring only input PSI leaves you blind to Concept Drift during label delays; pair $\epsilon$-smoothed covariate detectors with prediction entropy, reconstruction error, and cohort-maturity tracking.
+
+<!-- play: ml-drift-psi-lab -->
+
 This module is part of [Track 10: MLOps, Serving, Drift & Experimentation](../README.md).
 
 ---
@@ -62,6 +87,9 @@ flowchart TD
     B --> C["Proportion of target classes changes"]
     C --> D["Example: pandemic disease spike"]
 ```
+
+> [!model]
+> Think of Covariate Shift vs. Concept Drift like **driving a car in two different failures**: Covariate Shift ($P(X)$) is suddenly driving onto gravel instead of asphalt—your dashboard sensors notice immediately without waiting for a crash. Concept Drift ($P(Y \mid X)$) is black ice on familiar asphalt—every input sensor looks identical until the brakes stop working.
 
 ### 1. Covariate Shift (Data Drift)
 - **Mathematical Definition**: $P_{\text{prod}}(X) \neq P_{\text{train}}(X)$, while $P(Y \mid X)$ remains invariant.
@@ -461,6 +489,9 @@ if __name__ == "__main__":
 
 ## Failure Modes, Edge Cases & Antipatterns
 
+> [!pitfall]
+> **Zero-Bin $\ln(0)$ Crashes & Micro-Window Alert Fatigue:** Never compute PSI without additive $\epsilon$-smoothing ($10^{-4}$), or production bins with zero samples will crash your monitor with `math domain error`. Likewise, never run KS-tests on tiny rolling windows ($N < 100$) or compare Monday morning traffic to weekend baselines.
+
 | Antipattern / Failure Mode | Root Cause Mechanism | Catastrophic System Impact | Architectural Remediation |
 | :--- | :--- | :--- | :--- |
 | **Micro-Window False Alarm Cascades** | Running statistical hypothesis tests (KS-test, Chi-square) on tiny rolling micro-windows ($N < 100$). | High statistical variance produces false-positive drift alarms every 10 minutes, causing alert fatigue and thrashing retraining DAGs. | Enforce minimum sample thresholds ($N \ge 1,000$) or apply Bonferroni / Benjamini-Hochberg FDR corrections across multiple tested features. |
@@ -654,3 +685,142 @@ $$\mathcal{L}_{\text{recon}}(x) = \|x_{\text{prod}} - g(x_{\text{prod}})\|_2^2$$
    - If incoming production features deviate from the manifold, reconstruction error spikes immediately, providing a real-time, label-free warning of out-of-distribution drift.
 
 </details>
+
+---
+
+> [!cheatsheet] Monitoring Data Drift, Concept Drift & PSI/KS — Master Cheat Sheet
+> ### 1. Drift Metrics & Thresholds
+> - **PSI:** $\sum_{i=1}^B (Q_i - P_i)\ln(Q_i / P_i)$ with $\epsilon$-smoothing ($\max(\cdot, 10^{-4})$); $<0.10$ stable, $0.10\text{–}0.20$ warn, $>0.20$ severe.
+> - **Two-Sample KS:** $D_{m,n} = \sup_x |F_P(x) - F_Q(x)|$; reject $H_0$ at $\alpha=0.01$ if $D_{m,n} > 1.63\sqrt{(m+n)/(mn)}$.
+> - **1-Wasserstein ($\mathcal{W}_1$):** $\int_{-\infty}^\infty |F_P(x) - F_Q(x)|\,dx$ (in physical feature units).
+>
+> ### 2. High-Dim & Label-Delayed Sentinels
+> - **Embeddings:** PCA (top 5–10 PCs), Frechet Distance $d^2$, or Domain Discriminator ($\text{AUC} > 0.75 \implies$ drift).
+> - **Label Delay:** Prediction Shannon Entropy $H(\hat{\mathbf{y}}) = -\sum \hat{y}_k \ln \hat{y}_k$ and Autoencoder $\mathcal{L}_{recon}(x) = \|x - g(x)\|_2^2$.
+>
+> ### 3. Production Monitoring Checklist
+> - [ ] Construct decile reference bins ($P_i = 0.10$) and apply $\epsilon$-smoothing before computing PSI
+> - [ ] Enforce $N \ge 1,000$ sample windows + Benjamini-Hochberg FDR correction across features
+> - [ ] Match baselines to seasonal cycles (e.g., Monday 09:00 UTC vs. historical Monday 09:00 UTC)
+> - [ ] Group rare categories into `__OTHER__` and pair input PSI with entropy/surrogate concept monitors
+
+---
+
+### Try It Live (Browser Python)
+
+Compute **$\epsilon$-smoothed Population Stability Index (PSI)**, **Two-Sample KS Statistic ($D_{m,n}$)**, and **Prediction Entropy Drift** in pure Python:
+
+```python
+import math
+
+def compute_psi(ref_props, prod_props, eps=1e-4):
+    total = 0.0
+    for p, q in zip(ref_props, prod_props):
+        p_s = max(p, eps)
+        q_s = max(q, eps)
+        total += (q_s - p_s) * math.log(q_s / p_s)
+    return total
+
+# Decile reference distribution (10 bins of 0.10 each) vs shifted production bins
+ref_bins = [0.10] * 10
+prod_stable = [0.11, 0.09, 0.10, 0.10, 0.11, 0.09, 0.10, 0.10, 0.10, 0.10]
+prod_shifted = [0.00, 0.02, 0.04, 0.08, 0.10, 0.12, 0.14, 0.16, 0.17, 0.17]
+
+print(f"PSI (stable):  {compute_psi(ref_bins, prod_stable):.4f} (<0.10)")
+print(f"PSI (shifted): {compute_psi(ref_bins, prod_shifted):.4f} (>0.20 Severe)")
+
+# Two-sample KS statistic D_{m,n}
+def ks_statistic(xs, ys):
+    xs_s, ys_s = sorted(xs), sorted(ys)
+    m, n = len(xs_s), len(ys_s)
+    pts = sorted(set(xs_s + ys_s))
+    i = j = 0
+    max_d = 0.0
+    for v in pts:
+        while i < m and xs_s[i] <= v:
+            i += 1
+        while j < n and ys_s[j] <= v:
+            j += 1
+        max_d = max(max_d, abs(i / m - j / n))
+    crit_01 = 1.63 * math.sqrt((m + n) / (m * n))
+    return max_d, crit_01
+
+d_stat, crit = ks_statistic([1.0, 2.0, 3.0, 4.0, 5.0] * 4, [2.5, 3.5, 4.5, 5.5, 6.5] * 4)
+print(f"KS D={d_stat:.4f} vs alpha=0.01 crit={crit:.4f} -> Drift={d_stat > crit}")
+
+# Binary prediction entropy H(y_hat)
+def pred_entropy(p):
+    p = min(max(p, 1e-9), 1 - 1e-9)
+    return -(p * math.log(p) + (1 - p) * math.log(1 - p))
+
+print(f"Confident p=0.95 entropy={pred_entropy(0.95):.3f} | Uncertain p=0.52 entropy={pred_entropy(0.52):.3f}")
+```
+
+---
+
+## Interview questions
+
+> [!interview]
+> **What is the difference between Covariate Shift and Concept Drift, and why did input PSI miss the \$8.5M lending collapse?**  
+> Covariate shift changes $P(X)$ while $P(Y \mid X)$ stays constant, so input PSI/KS detects it immediately without labels. Concept drift changes $P(Y \mid X)$ while $P(X)$ can stay unchanged. In the lending post-mortem, borrowers still had the same incomes and FICO scores ($\text{PSI}=0.042$), but rapid 500 bps rate hikes inverted default risk $P(Y \mid X)$, which was hidden for months by 90–180 day charge-off label delays.
+
+> [!interview]
+> **How do you monitor drift on 768-dimensional text or image embeddings without running 768 separate KS tests?**  
+> Running 768 univariate tests ignores spatial covariance and creates severe multiple-testing false positives. Instead: (1) fit PCA/UMAP on the reference embeddings and track PSI/Wasserstein on the top 5–10 components; (2) compute multivariate Frechet Distance $d^2$ between $\mathcal{N}(\mu_{ref}, \Sigma_{ref})$ and $\mathcal{N}(\mu_{prod}, \Sigma_{prod})$; or (3) train a Domain Discriminator classifier where $\text{AUC} > 0.75$ signals significant shift.
+
+> [!interview]
+> **When ground-truth labels are delayed by 6 months, what label-free early-warning sentinels can you deploy?**  
+> Track rolling **Prediction Probability Entropy** $H(\hat{\mathbf{y}}) = -\sum \hat{y}_k \ln \hat{y}_k$ (rising entropy means the model is falling into uncertain sparse regions), **Autoencoder Reconstruction Error** $\mathcal{L}_{recon}(x) = \|x - g(x)\|_2^2$ trained on golden inputs, and fast-maturing **surrogate proxy labels** (e.g., 15-day late payments instead of 180-day charge-offs).
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Monitoring Drift & PSI/KS Quiz](/practice/quiz/ml-ops-monitoring-drift-psi-ks/).
+
+<details>
+<summary><strong>1. What are the standard industry operational thresholds for Population Stability Index (PSI)?</strong></summary>
+
+$\text{PSI} < 0.10$ is stable (no action); $0.10 \le \text{PSI} \le 0.20$ is moderate drift (warning); $\text{PSI} > 0.20$ is severe drift (trigger retraining or fallback).
+</details>
+
+<details>
+<summary><strong>2. Why must $\epsilon$-smoothing ($10^{-4}$) always be applied when computing PSI?</strong></summary>
+
+If any production bin has zero observations ($Q_i = 0$), $\ln(Q_i / P_i) = \ln(0) = -\infty$, crashing the monitoring pipeline with a math domain error.
+</details>
+
+<details>
+<summary><strong>3. What advantage does 1-Wasserstein Distance ($\mathcal{W}_1$) have over PSI and the KS-test?</strong></summary>
+
+$\mathcal{W}_1$ avoids arbitrary binning sensitivity and carries the exact physical units of the feature (dollars, milliseconds, etc.), making drift magnitude directly interpretable.
+</details>
+
+<details>
+<summary><strong>4. Why does running KS-tests on rolling windows of $N < 100$ samples cause alert fatigue?</strong></summary>
+
+Small sample variance triggers frequent false-positive drift alarms and runaway retraining; enforce $N \ge 1,000$ and apply Benjamini-Hochberg FDR correction across multiple features.
+</details>
+
+<details>
+<summary><strong>5. How should you monitor a high-cardinality categorical feature like `zip_code` (50,000 categories)?</strong></summary>
+
+Group low-frequency categories into an `__OTHER__` bin before Chi-square/PSI, or embed the categorical tokens into dense vectors and monitor embedding drift via Wasserstein or Frechet distance.
+</details>
+
+<details>
+<summary><strong>6. In a Domain Discriminator two-sample drift test, what AUC values indicate "no drift" vs. "significant covariate shift"?</strong></summary>
+
+$\text{AUC} \approx 0.50$ means reference and production samples are indistinguishable (no drift), whereas $\text{AUC} > 0.75$ indicates significant multi-dimensional covariate shift.
+</details>
+
+## Summary
+
+- **Drift Taxonomy:** Covariate shift mutates $P(X)$, Concept drift mutates $P(Y \mid X)$, and Prior shift mutates $P(Y)$—each requires distinct detection strategies.
+- **Numerically Safe Detectors:** Use decile-binned PSI with $\epsilon$-smoothing, KS-tests with $N \ge 1,000$ and FDR correction, seasonality-matched baselines, and physical-unit Wasserstein-1 distance.
+- **High-Dim & Label-Delayed Defense:** Combine PCA/Frechet/Domain Discriminator tests for embeddings with prediction entropy and autoencoder reconstruction error when labels lag.
+- **Up Next:** [Online Experimentation: A/B Testing and Guardrails](../08-online-experimentation-ab-testing-and-guardrails/README.md) shows how to measure causal business impact online without peeking bias or Sample Ratio Mismatch.
+
+---
+
+[$\leftarrow$ Previous Module](../06-deployment-patterns-canary-shadow-and-blue-green/README.md) | [Track Overview](../README.md) | [Next Module $\rightarrow$](../08-online-experimentation-ab-testing-and-guardrails/README.md)

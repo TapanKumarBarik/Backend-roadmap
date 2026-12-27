@@ -1,11 +1,36 @@
 # Module 01: The Law of Large Numbers and the Central Limit Theorem: Why Averages Work, and When They Do Not
 
+<!-- hero: hld -->
+**Track 11: Probability & Statistics for ML · Lesson 2 of 9** · Prerequisites: [Module 00: From Samples to Populations](../00-from-samples-to-populations/README.md)
+
+> [!sixty]
+> 1. **LLN gives the destination; CLT gives the wobble.** The Law of Large Numbers says $\bar{X}_n \to \mu$ given a finite mean; the Central Limit Theorem says $\sqrt{n}(\bar{X}_n - \mu) \to \mathcal{N}(0, \sigma^2)$ given finite variance.
+> 2. **Skewness delays the bell curve.** The "$n \ge 30$" rule of thumb breaks on skewed metrics like revenue per user; skewness decays at $1/\sqrt{n}$, so heavy-tailed data can need thousands of rows.
+> 3. **Heavy tails can break both theorems.** If variance is infinite (e.g., Pareto $\alpha \le 2$), CLT fails; if the mean does not exist (e.g., Cauchy), even LLN fails and averaging does nothing.
+> 4. **Dependence shrinks effective sample size.** Correlated observations (multiple events per user, time series) have $n_{\text{eff}} \ll n$, making naive $\sigma/\sqrt{n}$ error bars dangerously narrow.
+> 5. **Medians and user-level aggregation rescue failures.** Aggregating to the independent unit (user) fixes correlation, and medians/trimmed means converge even on Cauchy-like tails.
+
 > **Prerequisites:** [Module 00: From Samples to Populations](../00-from-samples-to-populations/README.md).  
 > **Estimated Reading Time:** 40 minutes  
 > **Target Audience:** Learners who report averages (a conversion rate, a mean error, revenue per user) and need to know why an average can be trusted, how far, and when it cannot
 
 > [!TIP]
 > **The Golden Rule of Averages:** **An average settles down only when the draws are independent and the tails are not too heavy, and it settles at a speed: the error shrinks like one over the square root of n, not like one over n.** Before you trust a mean and the "plus or minus 1.96 standard errors" around it, ask three questions: are the draws independent, is there a finite mean and variance, and how skewed is the data compared with how much of it you have?
+
+## Roadmap
+
+Every "$\pm 1.96\,SE$" error bar in ML evaluation and A/B testing rests on the Law of Large Numbers and the Central Limit Theorem. Yet real production metrics—latency, revenue per user, session counts—routinely violate the textbook assumptions of independence, finite variance, or low skewness.
+
+After this lecture you will be able to:
+- Separate what the Law of Large Numbers guarantees from what the Central Limit Theorem adds.
+- Quantify how skewness slows CLT convergence and why "$n \ge 30$" fails for right-skewed business metrics.
+- Identify heavy-tailed distributions (Cauchy, Pareto) where the sample mean fails to converge or loses normal limits.
+- Compute effective sample size under cluster correlation and choose robust alternatives (medians, user-level aggregation).
+
+> [!key]
+> A sample mean converges to the population mean with $\mathcal{N}(0, \sigma^2/n)$ fluctuations only when draws are independent and have finite variance; skewness slows normal convergence, and correlation inflates true variance beyond $\sigma^2/n$.
+
+<!-- play: ml-ab-power-lab -->
 
 ---
 
@@ -18,6 +43,9 @@ Two theorems do the work. The **law of large numbers** says where an average end
 ---
 
 ## 1. Architectural Mental Model: Where an Average Settles, and How It Wobbles
+
+> [!model]
+> Think of the LLN and CLT as **two gears in a clock**: the LLN is the hour hand that points the sample average steadily toward the true mean $\mu$, while the CLT is the balance wheel that shapes the random jitter around $\mu$ into a bell curve of width $\sigma/\sqrt{n}$. Remove independence or finite variance, and one or both gears slip.
 
 Take a random sample of $n$ values and compute their mean $\bar{X}_n$. Repeat with a new sample and you get a slightly different mean. The mean of a sample is itself a random quantity with a **centre** and a **spread**, and the two theorems describe each.
 
@@ -95,6 +123,9 @@ For a **proportion** the data are zeros and ones, so $\hat{p} \approx N\bigl(p,\
 | Cauchy | **No** | No | **Never settles**: the average of $n$ draws has the same distribution as one draw |
 
 ### What to Do When the Conditions Fail
+
+> [!pitfall]
+> **The "$n \ge 30$" Myth on Skewed Revenue:** Applying $\bar{x} \pm 1.96\,s/\sqrt{n}$ to $n = 50$ lognormal purchase amounts (where a few whales drive most revenue) yields coverage well below 95%—the lower tail is too short and the upper tail misses extreme buyers. Always check skewness or bootstrap when tails are asymmetric.
 
 | Problem | Sign | What to do |
 | :--- | :--- | :--- |
@@ -830,6 +861,124 @@ It helps when the models' errors are partly independent, because they cancel in 
 </details>
 
 ---
+
+> [!cheatsheet] LLN & Central Limit Theorem — Master Cheat Sheet
+> ### 1. Core Theorems & Conditions
+> - **Law of Large Numbers (LLN):** $\bar{X}_n \xrightarrow{p} \mu$ (requires independent draws and finite $\mathbb{E}[|X|] < \infty$).
+> - **Central Limit Theorem (CLT):** $\frac{\bar{X}_n - \mu}{\sigma/\sqrt{n}} \xrightarrow{d} \mathcal{N}(0, 1)$ (requires independent draws and finite variance $\sigma^2 < \infty$).
+> - **Skewness Decay:** Skewness of $\bar{X}_n$ is $\gamma_1 / \sqrt{n}$, where $\gamma_1$ is the population skewness.
+>
+> ### 2. Failure Modes & Fixes
+> - **Cluster Correlation:** Intra-class correlation $\rho$ reduces $n$ to $n_{\text{eff}} \approx \frac{n}{1 + (m - 1)\rho}$ for clusters of size $m$.
+> - **Heavy Tails (Cauchy / Pareto $\alpha \le 2$):** Sample mean does not settle or lacks normal limits; use median, trimmed mean, or log-transform.
+>
+> ### 3. Pre-Averaging Checklist
+> - [ ] Verify the unit of independence (user vs. pageview/event)
+> - [ ] Inspect skewness and extreme-value sensitivity (mean vs. median)
+> - [ ] Test coverage via simulation or bootstrap before trusting $\pm 1.96\,SE$ on skewed data
+
+---
+
+### Try It Live (Browser Python)
+
+Run this pure-Python simulation demonstrating CLT convergence for an Exponential(1) distribution vs. non-convergence of the sample mean (and stability of the median) for a Cauchy distribution:
+
+```python
+import math
+import random
+import statistics
+
+random.seed(7)
+
+def exp_draw():
+    return -math.log(1.0 - random.random())
+
+def cauchy_draw():
+    return math.tan(math.pi * (random.random() - 0.5))
+
+for n in (10, 100, 1000):
+    exp_means = [sum(exp_draw() for _ in range(n)) / n for _ in range(500)]
+    exp_sd = statistics.stdev(exp_means)
+    # Check 95% z-interval coverage around true mean = 1.0
+    covered = sum(
+        1 for _ in range(500)
+        if abs((sum(exp_draw() for _ in range(n)) / n) - 1.0) <= 1.96 * (1.0 / math.sqrt(n))
+    ) / 500
+    print(f"Exp(1) n={n:4d} | empirical SE={exp_sd:.4f} (theory={1/math.sqrt(n):.4f}) | 95% cov={covered:.3f}")
+
+print("---")
+for n in (10, 100, 1000):
+    c_means = sorted(sum(cauchy_draw() for _ in range(n)) / n for _ in range(400))
+    c_meds = sorted(statistics.median(cauchy_draw() for _ in range(n)) for _ in range(400))
+    iqr_mean = c_means[300] - c_means[100]
+    iqr_med = c_meds[300] - c_meds[100]
+    print(f"Cauchy n={n:4d} | IQR(mean)={iqr_mean:.3f} | IQR(median)={iqr_med:.3f}")
+```
+
+---
+
+## Interview questions
+
+> [!interview]
+> **What is the difference between the Law of Large Numbers and the Central Limit Theorem?**  
+> LLN states that as $n \to \infty$, the sample mean $\bar{X}_n$ converges to the true population mean $\mu$ (requiring finite mean). CLT goes further: provided variance $\sigma^2$ is finite, the standardized error $\sqrt{n}(\bar{X}_n - \mu)/\sigma$ converges in distribution to $\mathcal{N}(0, 1)$, giving both the bell shape and the $1/\sqrt{n}$ rate needed for confidence intervals.
+
+> [!interview]
+> **Why does the "$n \ge 30$" rule fail on revenue-per-user or latency metrics, and how do you handle it?**  
+> Revenue and latency are strongly right-skewed ($\gamma_1 \gg 0$). Because the skewness of $\bar{X}_n$ shrinks only as $\gamma_1/\sqrt{n}$, $n=30$ still leaves a lopsided sampling distribution where symmetric $\pm 1.96\,SE$ intervals under-cover. Fix it by using larger $n$, bootstrapping, or reporting medians/trimmed means.
+
+> [!interview]
+> **If you have 1,000,000 click events from 5,000 users, why is $\sigma/\sqrt{1{,}000{,}000}$ wrong?**  
+> Events from the same user are positively correlated, so they are not 1,000,000 independent draws. The effective sample size is governed by the number of users (5,000) and intra-user correlation $\rho$, making the true standard error much larger. Aggregate to one metric per user (or use cluster-robust standard errors).
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question LLN & Central Limit Theorem Quiz](/practice/quiz/ml-stat-lln-and-clt/).
+
+<details>
+<summary><strong>1. Which condition is required for the Central Limit Theorem to hold that is NOT required for the Weak Law of Large Numbers?</strong></summary>
+
+Finite variance ($\sigma^2 < \infty$). LLN only requires a finite mean ($\mathbb{E}[|X|] < \infty$).
+</details>
+
+<details>
+<summary><strong>2. Why does averaging 1,000 independent Cauchy draws fail to reduce error compared to 1 draw?</strong></summary>
+
+The Cauchy distribution has no finite mean or variance; the average of $n$ i.i.d. Cauchy variables has the exact same distribution as a single draw.
+</details>
+
+<details>
+<summary><strong>3. How does the skewness of a sample mean $\bar{X}_n$ scale with sample size $n$?</strong></summary>
+
+It scales as $\gamma_1 / \sqrt{n}$, where $\gamma_1$ is the skewness of the underlying distribution.
+</details>
+
+<details>
+<summary><strong>4. If 100 clusters each contain $m = 10$ observations with intra-class correlation $\rho = 0.5$, what is the approximate effective sample size?</strong></summary>
+
+$n_{\text{eff}} \approx \frac{1000}{1 + (10 - 1)(0.5)} = \frac{1000}{5.5} \approx 182$ instead of $1{,}000$.
+</details>
+
+<details>
+<summary><strong>5. In Francis Galton's 1907 ox-weighing competition, why did the crowd's aggregate estimate land within 1% of the true weight?</strong></summary>
+
+Individual guesses had independent random errors that cancelled when averaged/aggregated, whereas a shared bias (e.g., copying one bad estimate) would not have cancelled.
+</details>
+
+<details>
+<summary><strong>6. For a heavy-tailed metric where the mean is unstable, which location estimator remains well-behaved?</strong></summary>
+
+The sample median (or a trimmed mean), which converges even for distributions like the Cauchy that lack a mean.
+</details>
+
+## Summary
+
+- **LLN vs. CLT:** LLN guarantees convergence of $\bar{X}_n$ to $\mu$ (finite mean); CLT guarantees $\mathcal{N}(\mu, \sigma^2/n)$ fluctuations (finite variance).
+- **Skewness Slows Normalcy:** "$n \ge 30$" is only safe for mildly skewed data; heavy right skew requires larger $n$ or bootstrap intervals.
+- **Tails and Independence Matter:** Infinite-variance/mean distributions break CLT/LLN, and correlated rows inflate variance via $n_{\text{eff}} < n$.
+- **Practical Remedies:** Aggregate to the independent unit (e.g., user) and use medians or bootstrap when tails are extreme.
 
 ## Further Reading and Sources
 

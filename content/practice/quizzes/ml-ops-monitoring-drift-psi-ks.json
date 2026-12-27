@@ -1,0 +1,211 @@
+{
+  "title": "Monitoring Data Drift, Concept Drift, PSI, and Label Delay",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/10-mlops-serving-drift-and-experimentation/07-monitoring-data-drift-concept-drift-and-psi-ks/README.md",
+  "description": "Covariate vs Concept vs Prior shift, PSI with epsilon-smoothing, Two-Sample KS-test, 1-Wasserstein distance, Frechet/PCA embedding drift, and label-delayed sentinels.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which probability distribution changes in Covariate Shift (Data Drift)?",
+      "options": [
+        { "id": "a", "text": "P(X) shifts while P(Y|X) remains invariant" },
+        { "id": "b", "text": "P(Y|X) shifts while P(X) remains constant" },
+        { "id": "c", "text": "Only P(Y) shifts" },
+        { "id": "d", "text": "Neither P(X) nor P(Y|X) changes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Covariate shift is an unsupervised shift in input feature distributions P(X), detectable immediately on inference logs."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What defines Concept Drift in production ML?",
+      "options": [
+        { "id": "a", "text": "P_prod(Y|X) != P_train(Y|X): the underlying relationship between features and target changes even if P(X) looks identical" },
+        { "id": "b", "text": "A feature column is renamed in SQL" },
+        { "id": "c", "text": "Inference latency increases by 5ms" },
+        { "id": "d", "text": "Training batch size doubles" }
+      ],
+      "answer": ["a"],
+      "explanation": "Concept drift occurs when the physical/economic world changes so the same input vector X maps to a different target distribution Y."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What are the industry-standard Population Stability Index (PSI) thresholds?",
+      "options": [
+        { "id": "a", "text": "<0.10 Stable, 0.10-0.20 Moderate Warning, >0.20 Severe Action Required" },
+        { "id": "b", "text": "<1.0 Stable, 1.0-5.0 Warning, >10.0 Severe" },
+        { "id": "c", "text": "<0.001 Stable, >0.01 Severe" },
+        { "id": "d", "text": "PSI is always negative" }
+      ],
+      "answer": ["a"],
+      "explanation": "PSI < 0.10 indicates negligible drift, 0.10-0.20 warrants investigation, and > 0.20 triggers retraining or fallback."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why must additive epsilon-smoothing (e.g., max(P_i, 1e-4)) be applied when computing PSI?",
+      "options": [
+        { "id": "a", "text": "To prevent ln(0 / P_i) = -infinity math domain crashes when a production bin has zero observations" },
+        { "id": "b", "text": "To make PSI negative" },
+        { "id": "c", "text": "To convert categorical features into integers" },
+        { "id": "d", "text": "To speed up Parquet compression" }
+      ],
+      "answer": ["a"],
+      "explanation": "Zero-bin division singularities crash monitoring workers unless probabilities are smoothed above zero."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "Each bin term (Q_i - P_i) * ln(Q_i / P_i) in PSI is always non-negative because (Q_i - P_i) and ln(Q_i / P_i) always share the same sign.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "When Q_i > P_i both factors are positive; when Q_i < P_i both are negative, so their product is >= 0."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does the Two-Sample Kolmogorov-Smirnov (KS) statistic D_{m,n} measure?",
+      "options": [
+        { "id": "a", "text": "The supremum (maximum) absolute vertical distance sup_x |F_P(x) - F_Q(x)| between two empirical CDFs" },
+        { "id": "b", "text": "The difference in sample means divided by variance" },
+        { "id": "c", "text": "The cosine similarity of two vectors" },
+        { "id": "d", "text": "The area under the ROC curve" }
+      ],
+      "answer": ["a"],
+      "explanation": "KS is a non-parametric test comparing two 1D continuous empirical CDFs via their maximum vertical gap."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is a key interpretability advantage of 1-Wasserstein Distance (Earth Mover's Distance) over PSI and KS?",
+      "options": [
+        { "id": "a", "text": "W_1 = integral |F_P(x) - F_Q(x)| dx carries the exact physical units of the underlying feature (dollars, ms, etc.) and avoids arbitrary bin edges" },
+        { "id": "b", "text": "W_1 only outputs 0 or 1" },
+        { "id": "c", "text": "W_1 requires ground-truth labels" },
+        { "id": "d", "text": "W_1 ignores tail shifts" }
+      ],
+      "answer": ["a"],
+      "explanation": "1-Wasserstein measures the work to morph distribution P into Q in the feature's native units."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the $8.5M Subprime Lending post-mortem, why did UnderwriteNet-v3 dashboards stay '99.8% Green' while defaults surged from 4.2% to 28.4%?",
+      "options": [
+        { "id": "a", "text": "The team monitored only input PSI (0.042 < 0.10), missing macroeconomic Concept Drift P(Y|X) masked by 90-180 day charge-off label delays" },
+        { "id": "b", "text": "The Kubernetes pods crashed" },
+        { "id": "c", "text": "All FICO scores dropped to zero" },
+        { "id": "d", "text": "The model was quantized to INT8" }
+      ],
+      "answer": ["a"],
+      "explanation": "Input-only monitoring cannot see Concept Drift when borrowers' FICO/income stay constant while interest-rate shocks alter default behavior."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What happens when statistical drift tests (KS, Chi-square) are run on tiny rolling micro-windows (N < 100)?",
+      "options": [
+        { "id": "a", "text": "High sample variance causes frequent false-positive drift alarms and alert fatigue; enforce N >= 1,000 and FDR correction" },
+        { "id": "b", "text": "Tests become 100% immune to noise" },
+        { "id": "c", "text": "Concept drift is solved automatically" },
+        { "id": "d", "text": "PSI becomes zero" }
+      ],
+      "answer": ["a"],
+      "explanation": "Minimum sample windows (N >= 1,000) and Benjamini-Hochberg FDR control prevent false-alarm cascades."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How do you prevent 'Seasonal Cyclical Blindness' in drift monitoring?",
+      "options": [
+        { "id": "a", "text": "Compare Monday 09:00 UTC traffic against historical Monday 09:00 UTC baselines rather than weekend baselines" },
+        { "id": "b", "text": "Disable monitoring on weekends" },
+        { "id": "c", "text": "Set PSI threshold to 10.0" },
+        { "id": "d", "text": "Shuffle timestamps randomly" }
+      ],
+      "answer": ["a"],
+      "explanation": "Seasonality-aware baselines separate predictable weekly/diurnal cycles from genuine distribution drift."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why is running 768 separate univariate KS/PSI tests on a 768-D embedding vector an antipattern?",
+      "options": [
+        { "id": "a", "text": "It ignores spatial covariance, incurs high compute cost, and triggers the multiple-testing problem; use PCA, Frechet Distance, or a Domain Discriminator" },
+        { "id": "b", "text": "KS tests cannot run on float32 arrays" },
+        { "id": "c", "text": "Embeddings have no mean" },
+        { "id": "d", "text": "PCA always returns 0" }
+      ],
+      "answer": ["a"],
+      "explanation": "Multivariate detectors (Frechet Distance, Domain Discriminator AUC, or top-k PCA projections) capture correlated embedding shifts cleanly."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "In a Domain Discriminator two-sample test, an AUC around 0.50 indicates no drift between reference and production embeddings, while AUC > 0.75 signals significant covariate shift.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "If a classifier cannot distinguish reference from production vectors better than random guessing (AUC ~ 0.50), the distributions match."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How can you get an early, label-free drift warning when ground-truth labels lag by 6 months?",
+      "options": [
+        { "id": "a", "text": "Monitor rolling Prediction Probability Entropy H(y_hat) and Autoencoder Reconstruction Error ||x - g(x)||_2^2" },
+        { "id": "b", "text": "Wait 6 months without logging anything" },
+        { "id": "c", "text": "Randomly flip 50% of predictions" },
+        { "id": "d", "text": "Monitor CPU fan speed only" }
+      ],
+      "answer": ["a"],
+      "explanation": "Rising prediction entropy signals growing model uncertainty, and reconstruction error flags out-of-manifold inputs immediately."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why are decile reference bins (10% of reference samples per bin, P_i = 0.10) recommended for continuous PSI?",
+      "options": [
+        { "id": "a", "text": "They guarantee non-empty reference bins, high numerical stability, and balanced sensitivity across body and tails" },
+        { "id": "b", "text": "They force PSI to always equal 0.10" },
+        { "id": "c", "text": "They eliminate the need for epsilon-smoothing" },
+        { "id": "d", "text": "They only work on categorical strings" }
+      ],
+      "answer": ["a"],
+      "explanation": "Equal-frequency quantile binning avoids sparse/empty reference bins on skewed features."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How should 'High-Cardinality Categorical Collapse' (e.g., 50,000 zip codes) be handled in drift monitoring?",
+      "options": [
+        { "id": "a", "text": "Group rare categories into an __OTHER__ bin, or embed tokens into continuous vectors and monitor with Wasserstein/Frechet distance" },
+        { "id": "b", "text": "Drop the feature from the model at serving time" },
+        { "id": "c", "text": "Run 50,000 separate KS tests" },
+        { "id": "d", "text": "Convert zip codes to booleans" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tail-bucketing into __OTHER__ or dense embedding monitoring preserves statistical power and avoids OOMs."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Prior Probability Shift (Label Shift) occurs when P(Y) changes while P(X|Y) remains invariant, such as a pandemic surging baseline infection prevalence.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "When base rates P(Y) shift while class-conditional feature distributions P(X|Y) stay constant, calibration and prior adjustments are needed."
+    }
+  ]
+}

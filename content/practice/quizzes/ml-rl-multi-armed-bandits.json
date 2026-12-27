@@ -1,0 +1,211 @@
+{
+  "title": "Multi-Armed Bandits: Epsilon-Greedy, UCB, and Thompson Sampling",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/09-reinforcement-learning-and-bandits/01-multi-armed-bandits-epsilon-ucb-thompson-sampling/README.md",
+  "description": "Cumulative regret decomposition, Lai-Robbins logarithmic lower bound, Hoeffding-based UCB1, Beta-Bernoulli Thompson Sampling, non-stationary discounting, and EXP3.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How is cumulative regret R_T decomposed in terms of suboptimal arm pulls N_a(T) and suboptimality gaps Delta_a = mu* - mu_a?",
+      "options": [
+        { "id": "a", "text": "E[R_T] = sum_a E[N_a(T)] * Delta_a" },
+        { "id": "b", "text": "E[R_T] = max_a E[N_a(T)] / Delta_a" },
+        { "id": "c", "text": "E[R_T] = sum_a Delta_a^2 / T" },
+        { "id": "d", "text": "E[R_T] = T * min_a Delta_a" }
+      ],
+      "answer": ["a"],
+      "explanation": "By linearity of expectation, expected cumulative regret equals the sum over all arms of expected pull counts times each arm's gap Delta_a."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the asymptotic regret lower bound proved by Lai and Robbins (1985) for any consistent stochastic bandit policy?",
+      "options": [
+        { "id": "a", "text": "Omega(1)" },
+        { "id": "b", "text": "Omega(log T)" },
+        { "id": "c", "text": "Omega(sqrt(T))" },
+        { "id": "d", "text": "Omega(T)" }
+      ],
+      "answer": ["b"],
+      "explanation": "Any consistent policy must pull each suboptimal arm at least Omega(ln T / KL(D_a || D_{a*})) times, yielding Omega(log T) cumulative regret."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What asymptotic cumulative regret does fixed epsilon-greedy (constant epsilon > 0) incur over horizon T?",
+      "options": [
+        { "id": "a", "text": "O(log T)" },
+        { "id": "b", "text": "O(sqrt(T))" },
+        { "id": "c", "text": "O(T) linear regret" },
+        { "id": "d", "text": "O(1) constant regret" }
+      ],
+      "answer": ["c"],
+      "explanation": "Constant epsilon-greedy explores uniformly with probability epsilon forever, pulling suboptimal arms ~(epsilon/K)*T times and incurring linear O(T) regret."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In UCB1, what is the arm selection index at round t?",
+      "options": [
+        { "id": "a", "text": "mu_hat_a(t) + sqrt(2 * ln(t) / N_a(t))" },
+        { "id": "b", "text": "mu_hat_a(t) - sqrt(2 * ln(t) / N_a(t))" },
+        { "id": "c", "text": "mu_hat_a(t) + N_a(t) / t" },
+        { "id": "d", "text": "mu_hat_a(t) * ln(t)" }
+      ],
+      "answer": ["a"],
+      "explanation": "UCB1 adds a Hoeffding upper confidence bonus sqrt(2 ln t / N_a(t)) to the empirical mean mu_hat_a(t)."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which concentration inequality underpins the deterministic O(log T) regret guarantee of UCB1 for bounded rewards in [0, 1]?",
+      "options": [
+        { "id": "a", "text": "Markov's Inequality" },
+        { "id": "b", "text": "Hoeffding's Inequality" },
+        { "id": "c", "text": "Cauchy-Schwarz Inequality" },
+        { "id": "d", "text": "Jensen's Inequality" }
+      ],
+      "answer": ["b"],
+      "explanation": "Hoeffding's Inequality bounds the tail probability P(|mu_hat - mu| >= u) <= 2 exp(-2 N u^2) for bounded [0, 1] random variables."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "In low-CTR environments (e.g., 99 arms with mu = 0.001 and 1 arm with mu = 0.05), UCB1 typically incurs higher cold-start regret than Beta-Bernoulli Thompson Sampling.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Hoeffding bounds assume worst-case variance 0.25 on [0, 1], whereas Beta-Bernoulli Thompson Sampling's posterior variance scales with p*(1-p) and prunes poor arms much faster."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In Beta-Bernoulli Thompson Sampling, how are (alpha_a, beta_a) updated after pulling arm a and observing binary reward R_t in {0, 1}?",
+      "options": [
+        { "id": "a", "text": "alpha_a <- alpha_a + R_t; beta_a <- beta_a + (1 - R_t)" },
+        { "id": "b", "text": "alpha_a <- alpha_a * R_t; beta_a <- beta_a + R_t" },
+        { "id": "c", "text": "alpha_a <- alpha_a + 1; beta_a <- beta_a + 1" },
+        { "id": "d", "text": "alpha_a <- alpha_a - R_t; beta_a <- beta_a + R_t" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because Beta is the conjugate prior to Bernoulli, alpha increments on successes (R_t = 1) and beta increments on failures (R_t = 0)."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why do stationary UCB1 and un-discounted Thompson Sampling fail when reward distributions shift over time?",
+      "options": [
+        { "id": "a", "text": "They run out of memory after 1,000 steps" },
+        { "id": "b", "text": "Monotonically growing N_a(t) shrinks exploration bonuses and posterior variance toward zero, blinding the policy to drift" },
+        { "id": "c", "text": "They always choose arm 0 after t > 100" },
+        { "id": "d", "text": "The Beta distribution becomes negative" }
+      ],
+      "answer": ["b"],
+      "explanation": "When N_a(t) grows unboundedly, sqrt(2 ln t / N_a) -> 0 and old historical samples drown out recent reward changes."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In Discounted UCB or Discounted Thompson Sampling with discount factor gamma in (0, 1), what is the asymptotic upper bound on effective sample size?",
+      "options": [
+        { "id": "a", "text": "1 / gamma" },
+        { "id": "b", "text": "1 / (1 - gamma)" },
+        { "id": "c", "text": "ln(1 / gamma)" },
+        { "id": "d", "text": "gamma / (1 + gamma)" }
+      ],
+      "answer": ["b"],
+      "explanation": "The geometric series sum_{s=0}^{infinity} gamma^s equals 1 / (1 - gamma), capping effective sample memory and keeping exploration alive."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What happens in live UCB1 when a brand-new arm is added dynamically with N_a = 0?",
+      "options": [
+        { "id": "a", "text": "It is never pulled" },
+        { "id": "b", "text": "Its UCB score evaluates to +Inf, potentially sending an unthrottled burst of traffic to the new arm" },
+        { "id": "c", "text": "Its empirical mean is set to -1" },
+        { "id": "d", "text": "UCB1 resets all other arms to zero" }
+      ],
+      "answer": ["b"],
+      "explanation": "Unpulled arms have N_a = 0, giving an infinite exploration bonus unless guarded by smooth priors or warmup rate limits."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "Thompson Sampling selects each arm a with probability equal to the posterior probability that arm a is the optimal arm.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "By drawing theta_a from each arm's posterior and picking argmax_a theta_a, Thompson Sampling performs exact Bayesian probability matching."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which algorithm achieves sub-linear O(sqrt(K T log K)) regret even when rewards are chosen by an adaptive or omniscient adversary?",
+      "options": [
+        { "id": "a", "text": "Greedy" },
+        { "id": "b", "text": "UCB1" },
+        { "id": "c", "text": "EXP3" },
+        { "id": "d", "text": "Constant epsilon-greedy" }
+      ],
+      "answer": ["c"],
+      "explanation": "EXP3 uses importance-weighted reward estimates and exponential weight updates to guarantee O(sqrt(K T log K)) regret against adversarial reward sequences."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How can a burst of automated click fraud permanently damage a stationary bandit?",
+      "options": [
+        { "id": "a", "text": "It inflates both empirical mean mu_hat_a and sample count N_a, locking the bandit onto the fraudulent arm after bots stop" },
+        { "id": "b", "text": "It decreases t in ln(t)" },
+        { "id": "c", "text": "It converts Bernoulli rewards to negative infinity" },
+        { "id": "d", "text": "It forces Thompson Sampling to reset alpha = 1" }
+      ],
+      "answer": ["a"],
+      "explanation": "Fraudulent clicks inflate mu_hat_a and N_a simultaneously; once fraud stops, the huge N_a prevents stationary UCB/TS from re-exploring other arms."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In EXP3, why is the observed reward R_t divided by the selection probability p_a(t) to form R_hat_t(a)?",
+      "options": [
+        { "id": "a", "text": "To bound rewards below 1" },
+        { "id": "b", "text": "To create an unbiased Importance-Weighted (IPS) reward estimate across all arms" },
+        { "id": "c", "text": "To compute the Beta posterior mean" },
+        { "id": "d", "text": "To eliminate the learning rate gamma" }
+      ],
+      "answer": ["b"],
+      "explanation": "E[I(A_t = a) * R_t / p_a(t)] = p_a(t) * (R_t(a) / p_a(t)) = R_t(a), making the importance-weighted estimate unbiased."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Asymmetric reward delays (e.g., immediate clicks vs. 7-day conversions) can cause fast-converting arms to permanently starve slower, higher-value arms.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Unattributed conversions initially look like 0-reward failures, depressing slow-converting arms unless compensated with delayed feedback buffers or imputation."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "If you use Discounted Thompson Sampling with gamma = 0.99, approximately how many equivalent recent pulls does the effective memory window retain?",
+      "options": [
+        { "id": "a", "text": "10 pulls" },
+        { "id": "b", "text": "100 pulls" },
+        { "id": "c", "text": "1,000 pulls" },
+        { "id": "d", "text": "10,000 pulls" }
+      ],
+      "answer": ["b"],
+      "explanation": "Effective sample size is 1 / (1 - gamma) = 1 / (1 - 0.99) = 100 equivalent pulls."
+    }
+  ]
+}

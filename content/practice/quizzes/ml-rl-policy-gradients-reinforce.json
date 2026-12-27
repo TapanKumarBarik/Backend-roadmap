@@ -1,0 +1,211 @@
+{
+  "title": "Policy Gradients, REINFORCE, and Baseline Variance Reduction",
+  "topic": "ml",
+  "difficulty": "advanced",
+  "module": "ml/09-reinforcement-learning-and-bandits/06-policy-gradients-reinforce-and-variance-reduction/README.md",
+  "description": "Policy Gradient Theorem, Log-Derivative score function trick, reward-to-go causality, baseline invariance proof, entropy regularization, and continuous Gaussian policy stability.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why can Policy Gradient methods naturally handle continuous action spaces (e.g., motor torques) unlike standard tabular Q-Learning or DQN?",
+      "options": [
+        { "id": "a", "text": "They parameterize and differentiate pi_theta(a | s) directly without computing argmax_a Q(s, a)" },
+        { "id": "b", "text": "They discretize all actions into 2 buckets" },
+        { "id": "c", "text": "They require knowing the transition kernel P(s' | s, a)" },
+        { "id": "d", "text": "They eliminate the discount factor gamma" }
+      ],
+      "answer": ["a"],
+      "explanation": "Policy gradients directly optimize parameters theta of a continuous distribution (such as Gaussian N(mu_theta(s), sigma_theta(s))) without needing discrete argmax."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which mathematical identity allows the Policy Gradient Theorem to differentiate J(theta) without differentiating P(s' | s, a)?",
+      "options": [
+        { "id": "a", "text": "The Log-Derivative (Score Function) Trick: grad_theta P = P * grad_theta ln(P)" },
+        { "id": "b", "text": "The Sherman-Morrison Matrix Identity" },
+        { "id": "c", "text": "Hoeffding's Inequality" },
+        { "id": "d", "text": "Banach's Fixed-Point Theorem" }
+      ],
+      "answer": ["a"],
+      "explanation": "Taking ln P(tau; theta) turns products of policy and transition probabilities into sums, where grad_theta ln P(s_{t+1}|s_t, a_t) = 0."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In REINFORCE, what is the score function multiplied by the return G_t?",
+      "options": [
+        { "id": "a", "text": "grad_theta ln pi_theta(a_t | s_t)" },
+        { "id": "b", "text": "grad_theta V(s_t)" },
+        { "id": "c", "text": "pi_theta(a_t | s_t)^2" },
+        { "id": "d", "text": "1 / pi_theta(a_t | s_t)" }
+      ],
+      "answer": ["a"],
+      "explanation": "The REINFORCE gradient estimator is E[ sum_t grad_theta ln pi_theta(a_t | s_t) * G_t ]."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why does replacing total trajectory return R(tau) with reward-to-go G_t = sum_{k=t}^{T-1} gamma^{k-t} r_{k+1} reduce gradient variance without adding bias?",
+      "options": [
+        { "id": "a", "text": "By causality, action a_t cannot influence rewards collected before time t, so past rewards contribute only zero-mean noise" },
+        { "id": "b", "text": "Past rewards are always negative" },
+        { "id": "c", "text": "Reward-to-go sets all gradients to zero" },
+        { "id": "d", "text": "It replaces pi_theta with Q-Learning" }
+      ],
+      "answer": ["a"],
+      "explanation": "For k < t, E[grad_theta ln pi_theta(a_t | s_t) * r_{k+1}] = 0, so dropping pre-t rewards removes pure variance."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why does subtracting a state-dependent baseline b(s_t) from G_t leave the expected policy gradient strictly unbiased?",
+      "options": [
+        { "id": "a", "text": "Because E_{a ~ pi}[grad_theta ln pi_theta(a | s) * b(s)] = b(s) * grad_theta sum_a pi_theta(a | s) = b(s) * grad_theta(1) = 0" },
+        { "id": "b", "text": "Because b(s) is always equal to 0" },
+        { "id": "c", "text": "Because grad_theta b(s) cancels G_t" },
+        { "id": "d", "text": "Because probabilities sum to gamma" }
+      ],
+      "answer": ["a"],
+      "explanation": "Since b(s) does not depend on action a, it factors out of the expectation over a ~ pi_theta, and the expected score function is identically 0."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "A baseline b(s, a) that depends on the sampled action a_t is still guaranteed to be an unbiased baseline in REINFORCE.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "An action-dependent baseline cannot be factored out of the expectation over a ~ pi_theta, breaking the zero-expectation proof and introducing bias."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What happens in REINFORCE without a baseline when all trajectory returns are large positive numbers (e.g., +100 to +120)?",
+      "options": [
+        { "id": "a", "text": "Every sampled action receives a large positive push, creating huge gradient variance that destabilizes updates" },
+        { "id": "b", "text": "All gradients become zero" },
+        { "id": "c", "text": "The policy converges in 1 step" },
+        { "id": "d", "text": "Entropy increases to infinity" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without centering around a baseline V(s), even mediocre actions get strongly reinforced, causing noisy, high-variance updates."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why must the learned baseline V_phi(S_t) be detached (e.g., returns - values.detach()) when computing the policy gradient loss?",
+      "options": [
+        { "id": "a", "text": "To prevent policy gradient terms from backpropagating into and corrupting the value network V_phi" },
+        { "id": "b", "text": "To make V_phi equal to zero" },
+        { "id": "c", "text": "To convert REINFORCE into DQN" },
+        { "id": "d", "text": "To avoid computing log probabilities" }
+      ],
+      "answer": ["a"],
+      "explanation": "V_phi should be trained solely on value regression MSE/Huber loss against G_t, not distorted by the policy objective."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What failure mode does adding an entropy regularization term -beta * H(pi_theta) to the policy loss prevent?",
+      "options": [
+        { "id": "a", "text": "Premature policy entropy collapse into a near-deterministic suboptimal action" },
+        { "id": "b", "text": "Matrix inversion overflow" },
+        { "id": "c", "text": "Replay buffer O(N) shifts" },
+        { "id": "d", "text": "Discount factor divergence" }
+      ],
+      "answer": ["a"],
+      "explanation": "Entropy regularization penalizes overly peaked distributions, preserving exploration until reward signals stabilize."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In continuous-action Gaussian policies, why should log_std be clamped (e.g., to [-20.0, 2.0])?",
+      "options": [
+        { "id": "a", "text": "To prevent standard deviation sigma -> 0, which causes brittle zero-variance actions and numerical instability" },
+        { "id": "b", "text": "To force actions to be discrete integers" },
+        { "id": "c", "text": "To make the reward function linear" },
+        { "id": "d", "text": "To disable exploration from step 0" }
+      ],
+      "answer": ["a"],
+      "explanation": "Unclamped log_std can collapse toward -infinity (sigma -> 0), producing NaNs in Gaussian log-probs and halting exploration."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "REINFORCE with a learned value baseline V_phi(S_t) can update policy weights online at every single step without waiting for an episode to terminate.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "REINFORCE uses full Monte Carlo returns G_t, so it must wait until episode completion; Actor-Critic methods overcome this via TD bootstrapping."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What issue occurs when averaging policy losses across episodes of vastly different lengths (e.g., T = 10 vs. T = 1,000) without length normalization?",
+      "options": [
+        { "id": "a", "text": "Long trajectories dominate gradient magnitudes, biasing the policy toward artificially lengthening episodes" },
+        { "id": "b", "text": "Short trajectories have infinite gradients" },
+        { "id": "c", "text": "The baseline becomes action-dependent" },
+        { "id": "d", "text": "Discount factor gamma resets to 0" }
+      ],
+      "answer": ["a"],
+      "explanation": "Summing gradients over T steps scales gradient norm with T unless normalized by trajectory length or discounted."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is the purpose of standardizing advantages A_tilde = (A - mean(A)) / (std(A) + 1e-8) across a batch?",
+      "options": [
+        { "id": "a", "text": "It stabilizes gradient step sizes across varying reward scales without altering the relative preference among actions" },
+        { "id": "b", "text": "It sets all rewards to 1.0" },
+        { "id": "c", "text": "It removes the need for a neural network" },
+        { "id": "d", "text": "It turns on-policy learning into off-policy learning" }
+      ],
+      "answer": ["a"],
+      "explanation": "Batch standardization keeps learning rates well-calibrated even if environment reward magnitudes vary across tasks or training stages."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which statement correctly compares value-based DQN and policy-gradient REINFORCE?",
+      "options": [
+        { "id": "a", "text": "DQN learns Q-values and derives a deterministic argmax policy; REINFORCE directly optimizes a stochastic policy pi_theta" },
+        { "id": "b", "text": "REINFORCE requires a Replay Buffer; DQN cannot use a Replay Buffer" },
+        { "id": "c", "text": "DQN works natively on continuous actions; REINFORCE only works on discrete actions" },
+        { "id": "d", "text": "REINFORCE has lower variance than TD(0)" }
+      ],
+      "answer": ["a"],
+      "explanation": "DQN is value-based and discrete-action; REINFORCE is policy-based, handles continuous/stochastic policies, and is on-policy Monte Carlo."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Because REINFORCE samples trajectories from the current policy pi_theta, it is an on-policy algorithm.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Standard REINFORCE requires trajectories generated by the current policy pi_theta and cannot reuse stale off-policy replay data without importance sampling."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the gradient of ln pi_theta(a | s) with respect to softmax logits z_k for a discrete policy?",
+      "options": [
+        { "id": "a", "text": "I(k == a) - pi_theta(k | s)" },
+        { "id": "b", "text": "pi_theta(k | s) * z_k" },
+        { "id": "c", "text": "1 / z_k" },
+        { "id": "d", "text": "z_a - z_k" }
+      ],
+      "answer": ["a"],
+      "explanation": "Differentiating ln(exp(z_a) / sum_j exp(z_j)) with respect to logit z_k yields I(k == a) - pi_theta(k | s)."
+    }
+  ]
+}

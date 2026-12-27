@@ -1,11 +1,35 @@
 # Module 08: Capstone: Production Contextual Bandit Routing Engine
 
-> **Prerequisites:** Modules 00 through 07, High-Throughput Distributed Systems, Low-Latency Networking, Counterfactual Statistics (IPS & Doubly Robust Estimation).  
+<!-- hero: hld -->
+**Track 09: Reinforcement Learning & Bandits · Lesson 9 of 9** · Prerequisites: Modules 00–07, Distributed Systems, Counterfactual Evaluation (IPS & Doubly Robust)
+
+> [!sixty]
+> 1. **Edge scoring must be lock-free and $\mathcal{O}(K \cdot d)$.** Serving $K$ channels under a 10ms P99 SLA requires thread-local parameter caches and atomic pointer swaps—never database round-trips or mutexes.
+> 2. **Optimize net economic margin, not raw CTR.** Formulating reward as $R(a) = Y - c_a$ (conversion value minus dispatch cost) prevents expensive channels like SMS from burning margin for tiny CTR lifts.
+> 3. **Delayed feedback creates false negatives.** Without a Delayed Feedback Expectation Buffer or survival weighting, slow-converting channels look like failures and get starved prematurely.
+> 4. **Hard safety guardrails and circuit breakers sit outside the bandit.** Frequency caps (fatigue limits) and provider outage masks must filter candidates before LinUCB scores them.
+> 5. **Doubly Robust OPE gates every production rollout.** Logging propensities $p_0(a \mid x)$ lets you validate new policies offline before risking live user traffic.
+
 > **Estimated Reading Time:** 45-55 minutes  
 > **Target Audience:** Principal Systems Architects, Staff Recommender Engineers, Ad-Tech RTB Infrastructure Leads, Quantitative Decision Systems Engineers.
 
 > [!TIP]
 > **The Real-Time Production SLA Invariant:** In a real-time bidding (RTB) or notification dispatch pipeline operating under a strict 10ms P99 SLA, you cannot afford asynchronous distributed locks or database round-trips in the scoring path. The decision engine must evaluate $K$ candidate channels/creatives in $\mathcal{O}(K \cdot d)$ time using pre-computed, thread-local parameter caches. Furthermore, the feedback loop cannot assume immediate reward attribution: attribution delays (e.g., a push notification opened 4 hours later) create false negative signals that prematurely kill high-value campaigns unless counteracted by a **Delayed Feedback Expectation Buffer**.
+
+## Roadmap
+
+Algorithmic brilliance fails in production if scoring threads block on locks, rewards ignore channel costs, or attribution delays starve high-value campaigns. This capstone integrates Track 09 into a sub-10ms contextual bandit routing architecture.
+
+After this lecture you will be able to:
+- Architect a three-tier asynchronous routing engine with lock-free $\mathcal{O}(K \cdot d)$ edge scoring and atomic weight swaps.
+- Formulate cost-aware net-margin rewards $R(a) = \text{Revenue} - \text{Cost}(a)$ with safety guardrails and circuit breakers.
+- Handle hours-long attribution lag using a Delayed Feedback Expectation Buffer.
+- Gate policy updates offline using Doubly Robust (DR) counterfactual evaluation on logged propensities.
+
+> [!key]
+> Production decision engines pair $\mathcal{O}(d^2)$ Sherman-Morrison learners with lock-free $\mathcal{O}(K \cdot d)$ edge scoring, cost-aware net-margin rewards, delayed-feedback buffering, and hard safety circuit breakers.
+
+<!-- play: ml-bandit-lab -->
 
 ---
 
@@ -37,6 +61,9 @@ This capstone module synthesizes the theoretical concepts developed across Track
 ---
 
 ## 1. End-to-End System Architecture
+
+> [!model]
+> Think of a production routing engine like **an air-traffic control tower with a separate flight-school simulator**: the tower (edge scorer) makes sub-10ms clearance decisions using a locked, read-only rulebook and hard safety boundaries, while the simulator (async trainer) ingests delayed landing reports and swaps in updated rulebooks atomically.
 
 The routing engine is architected into three decoupled asynchronous tiers to guarantee sub-10ms inference latencies while continuously learning from streaming user interaction feedback:
 
@@ -505,6 +532,9 @@ if __name__ == "__main__":
 
 ## 4. Failure Modes, Edge Cases & Antipatterns
 
+> [!pitfall]
+> **Acquiring mutex locks on $A_a^{-1}$ in the scoring path or treating un-attributed impressions as instant zero rewards.** Lock contention blows P99 latency SLAs under traffic spikes, while premature negative updates kill high-value channels with multi-hour conversion delays.
+
 | Antipattern / Failure Mode | Root Cause Mechanism | Runtime Symptoms | Production Mitigation |
 | :--- | :--- | :--- | :--- |
 | **Immediate Feedback Assumption** | Treating un-attributed impressions as instant negative rewards within minutes of dispatch. | High-value, delayed-conversion channels falsely penalized; traffic diverted to instant, low-value clickbait. | Implement a **Delayed Feedback Expectation Buffer** with maximum survival window $\tau_{\max}$. |
@@ -691,19 +721,125 @@ As proven in Module 02 Drill 2, multiplying by $\frac{1}{p_0(a_i \mid x_i)}$ str
 
 ---
 
-## 7. Capstone Summary & Complete Track Overview
+> [!cheatsheet] Production Contextual Bandit Routing Engine — Master Cheat Sheet
+> ### 1. Three-Tier Routing Architecture
+> - **Tier 1 (Edge Scorer):** Lock-free $\mathcal{O}(K \cdot d)$ scoring on thread-local read-only snapshots; atomic pointer swap on update.
+> - **Tier 2 (Safety & Guardrails):** Frequency caps (user fatigue), budget limits, and provider circuit breakers mask invalid arms *before* scoring.
+> - **Tier 3 (Async Learner):** Consumes joined `(x_t, a_t, p_0, r_t)` events, runs $\mathcal{O}(d^2)$ Sherman-Morrison updates, and publishes snapshots.
+>
+> ### 2. Economic & Statistical Invariants
+> - **Net-Margin Reward:** $R(a) = \text{ConversionValue} - \text{DispatchCost}(a)$ (never optimize raw CTR alone).
+> - **Delayed Attribution:** Hold pending impressions in a Delayed Feedback Buffer until conversion or $\tau_{\max}$ expiration.
+> - **Offline Gate:** Validate candidate policies with Doubly Robust OPE using logged propensities $p_0(a \mid x)$.
+>
+> ### 3. Production Launch Checklist
+> - [ ] Log action propensities $p_0(a_t \mid x_t)$ and request IDs for every dispatched decision
+> - [ ] Enforce upstream fatigue caps and real-time provider outage masking
+> - [ ] Benchmark edge scoring P99 latency under peak concurrency with zero lock contention
 
-Across Track 09, we developed the theoretical foundations, algorithmic mechanics, and production architectures of modern reinforcement learning and bandit systems:
+---
 
-1. **Module 00: Markov Decision Processes:** Formal 5-tuple, Markov property, Bellman Expectation/Optimality equations, and the Banach Fixed-Point Contraction Mapping proof.
-2. **Module 01: Multi-Armed Bandits:** Lai-Robbins $\Omega(\log T)$ lower bound, UCB1 Hoeffding bounds, Bayesian Thompson Sampling, and non-stationary adaptations.
-3. **Module 02: Contextual Bandits:** LinUCB disjoint and hybrid models, confidence ellipsoids, and online $\mathcal{O}(d^2)$ Sherman-Morrison rank-1 updates.
-4. **Module 03: Dynamic Programming:** Policy Evaluation, Policy Improvement Theorem, Value Iteration, and Asynchronous Prioritized Sweeping.
-5. **Module 04: Model-Free Control:** Monte Carlo vs. TD(0), On-Policy SARSA vs. Off-Policy Q-Learning, and the Cliff Walking safety dilemma.
-6. **Module 05: Deep Q-Networks (DQN):** The Deadly Triad, circular Experience Replay buffers, decoupled Target Networks, and Double Dueling DQN.
-7. **Module 06: Policy Gradients & REINFORCE:** The Policy Gradient Theorem, score function derivations, and baseline variance reduction.
-8. **Module 07: Actor-Critic & PPO:** Advantage Actor-Critic (A2C), Generalized Advantage Estimation (GAE), and first-order PPO clipped surrogate trust regions.
-9. **Module 08: Capstone Routing Engine:** Sub-10ms Contextual Bandit routing engine with delayed reward attribution and Doubly Robust counterfactual evaluation.
+### Try It Live (Browser Python)
 
-This module is part of [Track 09: Reinforcement Learning & Bandits](../README.md).  
-[$\leftarrow$ Previous Module: Actor-Critic Methods, GAE, and PPO Foundations](../07-actor-critic-and-ppo-basics/README.md)
+Simulate a cost-aware, circuit-breaker-guarded 3-channel routing engine (Email, Push, SMS) in pure Python:
+
+```python
+import random
+
+channels = {
+    "email": {"cost": 0.001, "healthy": True, "true_conv": 0.04},
+    "push":  {"cost": 0.005, "healthy": True, "true_conv": 0.07},
+    "sms":   {"cost": 0.030, "healthy": False, "true_conv": 0.12},  # outage masked!
+}
+
+rng = random.Random(42)
+# Beta(alpha, beta) for conversion rate estimation per channel
+posteriors = {c: [1.0, 1.0] for c in channels}
+conv_value = 1.0
+total_margin = 0.0
+
+for t in range(300):
+    eligible = [c for c, cfg in channels.items() if cfg["healthy"]]
+    # Cost-aware Thompson Sampling: expected net margin = E[conv] * value - cost
+    chosen = max(
+        eligible,
+        key=lambda c: rng.betavariate(*posteriors[c]) * conv_value - channels[c]["cost"],
+    )
+    converted = 1.0 if rng.random() < channels[chosen]["true_conv"] else 0.0
+    posteriors[chosen][0] += converted
+    posteriors[chosen][1] += (1.0 - converted)
+    total_margin += converted * conv_value - channels[chosen]["cost"]
+
+print(f"Total Net Margin (300 dispatches, SMS masked): ${total_margin:.2f}")
+for c, (a, b) in posteriors.items():
+    print(f"  {c:>5} | pulls: {int(a + b - 2):>3} | est_conv: {a / (a + b):.3f}")
+```
+
+---
+
+## Interview questions
+
+> [!interview]
+> **How do you serve LinUCB under a strict 10ms P99 latency SLA when thousands of concurrent threads score requests?**  
+> Decouple scoring from learning: edge worker threads read from immutable, thread-local parameter snapshots (`theta_hat`, `A_inv`) with zero locks or DB calls, while an asynchronous trainer applies Sherman-Morrison updates and publishes new snapshots via atomic pointer swaps.
+
+> [!interview]
+> **Why does optimizing raw click/open probability instead of net economic margin fail in multi-channel notification routing?**  
+> Channels have asymmetric costs (e.g., \$0.03 for SMS vs. \$0.001 for Email). Optimizing raw CTR floods expensive channels for tiny conversion lifts, destroying net profit; formulating reward as $R(a) = \text{ConversionValue} - \text{Cost}(a)$ aligns the bandit with unit economics.
+
+> [!interview]
+> **How do you prevent attribution delays (e.g., 4-hour email opens) from killing high-value channels in an online bandit?**  
+> Buffer un-attributed impressions in a Delayed Feedback Expectation Buffer until a conversion arrives or the attribution window $\tau_{\max}$ expires (or apply importance/survival-weighted updates), rather than immediately logging $R_t = 0$.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Capstone Routing Engine Quiz](/practice/quiz/ml-rl-capstone-bandit-routing/).
+
+<details>
+<summary><strong>1. Why must edge scoring threads never acquire shared mutex locks on $A_a^{-1}$ during online inference?</strong></summary>
+
+Lock contention causes thread context-switching and tail-latency spikes under traffic surges, breaching sub-10ms P99 SLAs; thread-local snapshots with atomic pointer swaps keep reads lock-free.
+</details>
+
+<details>
+<summary><strong>2. How should rewards be formulated when routing across channels with different dispatch costs (Email, Push, SMS)?</strong></summary>
+
+As net economic margin: $R(a) = \text{ConversionValue} - \text{DispatchCost}(a)$.
+</details>
+
+<details>
+<summary><strong>3. What happens if an un-attributed notification impression is immediately fed back as $R_t = 0$ after 1 minute?</strong></summary>
+
+Channels with slower attribution windows (like Email) accumulate false negatives and are prematurely starved in favor of instant-feedback channels.
+</details>
+
+<details>
+<summary><strong>4. Where do user fatigue caps and provider outage circuit breakers sit in the routing pipeline?</strong></summary>
+
+As hard upstream safety filters/masks *before* bandit scoring, immediately removing ineligible or unhealthy channels from the candidate set.
+</details>
+
+<details>
+<summary><strong>5. Why must every production decision log its selection propensity $p_0(a_t \mid x_t)$?</strong></summary>
+
+Logged propensities enable unbiased offline Counterfactual / Doubly Robust (DR) evaluation of candidate policy updates before risking live traffic.
+</details>
+
+<details>
+<summary><strong>6. What is the per-request scoring complexity of evaluating $K$ candidate channels with $d$-dimensional contexts?</strong></summary>
+
+$\mathcal{O}(K \cdot d)$ for linear dot products (or $\mathcal{O}(K \cdot d^2)$ if computing full quadratic confidence terms online without pre-cached projections).
+</details>
+
+## Summary
+
+- **Lock-Free Edge Serving:** Separate $\mathcal{O}(K \cdot d)$ thread-local scoring from $\mathcal{O}(d^2)$ asynchronous Sherman-Morrison updates via atomic snapshot swaps.
+- **Unit-Economics Alignment:** Optimize net margin $R(a) = \text{Value} - \text{Cost}(a)$ rather than raw CTR, and guard users with upstream fatigue caps and outage circuit breakers.
+- **Delayed Feedback & OPE:** Use a Delayed Feedback Expectation Buffer for slow conversions and log propensities $p_0(a \mid x)$ for Doubly Robust offline validation.
+- **Track 09 Complete:** You now have the full stack—from MDP contractions and bandits to DP, TD, DQN, Policy Gradients, PPO, and production routing systems.
+
+---
+
+[$\leftarrow$ Previous Module: Actor-Critic Methods, GAE, and PPO Foundations](../07-actor-critic-and-ppo-basics/README.md) | [Track Overview](../README.md)

@@ -1,11 +1,36 @@
 # Module 02: Estimation: Bias, Variance and Maximum Likelihood: Turning a Sample into a Good Guess
 
+<!-- hero: hld -->
+**Track 11: Probability & Statistics for ML · Lesson 3 of 9** · Prerequisites: [Module 00: From Samples to Populations](../00-from-samples-to-populations/README.md) and [Module 01: The Law of Large Numbers and the Central Limit Theorem](../01-the-law-of-large-numbers-and-the-central-limit-theorem/README.md)
+
+> [!sixty]
+> 1. **An estimator is judged over repeated samples, not one draw.** Its quality decomposes cleanly into $\text{MSE}(\hat{\theta}) = \text{Bias}(\hat{\theta})^2 + \text{Var}(\hat{\theta})$.
+> 2. **Bessel's $n-1$ fixes variance bias, not standard deviation.** Dividing $\sum (x_i - \bar{x})^2$ by $n-1$ makes $s^2$ unbiased for $\sigma^2$, though $\sqrt{s^2}$ remains slightly biased low for $\sigma$.
+> 3. **Biased estimators can beat unbiased ones.** Shrinkage (Ridge, James-Stein) trades a small intentional bias for a large drop in variance, lowering total MSE.
+> 4. **MLE unifies ML loss functions.** Maximizing log-likelihood under Gaussian noise gives MSE loss; under Bernoulli labels it gives binary cross-entropy.
+> 5. **Sample extrema are severely biased.** The sample maximum underestimates a population ceiling (the German Tank Problem), requiring $m + m/k - 1$ for an unbiased fix.
+
 > **Prerequisites:** [Module 00: From Samples to Populations](../00-from-samples-to-populations/README.md) and [Module 01: The Law of Large Numbers and the Central Limit Theorem](../01-the-law-of-large-numbers-and-the-central-limit-theorem/README.md).  
 > **Estimated Reading Time:** 45 minutes  
 > **Target Audience:** Learners who compute numbers from samples (a mean, a rate, a variance, a model's weights) and want to know what makes such a number a good estimate, where the $n-1$ comes from, and where the loss functions of machine learning come from
 
 > [!TIP]
 > **The Golden Rule of Estimation:** **An estimator is a recipe, and a recipe is judged by how it behaves over many samples, not by the one answer you got.** Its bias is how far its average answer is from the truth, its variance is how much the answers scatter, and its mean squared error is the two together: $\text{MSE} = \text{bias}^2 + \text{variance}$. The best recipe is not always the unbiased one, and maximum likelihood is a principled way to build recipes that get better with data, not a promise about small samples.
+
+## Roadmap
+
+Every trained model weight, sample variance, and conversion rate is an *estimator*—a deterministic recipe applied to random data. Understanding how estimators trade off bias and variance explains both why `np.var` and `pandas.Series.var` disagree and where machine learning's core loss functions come from.
+
+After this lecture you will be able to:
+- Decompose Mean Squared Error into $\text{Bias}^2 + \text{Variance}$ and explain why unbiasedness is not always optimal.
+- Derive why sample variance divides by $n - 1$ (Bessel's correction) and why MLE variance divides by $n$.
+- Connect Maximum Likelihood Estimation (MLE) directly to squared error (Gaussian) and cross-entropy (Bernoulli).
+- Correct extreme-value bias using the German Tank Problem estimator $m + m/k - 1$.
+
+> [!key]
+> Estimator performance is governed by $\text{MSE} = \text{Bias}^2 + \text{Variance}$; Maximum Likelihood yields consistent, asymptotically efficient estimators whose negative log-likelihoods form standard ML loss functions.
+
+<!-- play: ml-ab-power-lab -->
 
 ---
 
@@ -24,6 +49,9 @@ There is also a practical trap: the **largest value in a sample is a poor estima
 ---
 
 ## 1. Architectural Mental Model: A Recipe and the Spread of Its Answers
+
+> [!model]
+> Think of an estimator as **a dart-throwing machine aimed at a bullseye ($\theta$)**: *bias* is how far the center of the dart cluster is from the bullseye, *variance* is how wide the cluster spreads, and *MSE* measures the average squared distance of every dart from the center. Sometimes tightening the spring (adding slight bias) pulls every dart much closer overall.
 
 A population has a fixed, unknown value $\theta$ (a **parameter**: the true mean, the true rate, the true number of tanks). You draw a sample and apply a **recipe**, an **estimator** $\hat{\theta}$, which turns the sample into one number, the **estimate**. A different sample gives a different estimate, so the estimator has a whole distribution of answers, its **sampling distribution**. Everything in this module is a statement about that distribution.
 
@@ -159,6 +187,9 @@ So "which loss should I use?" is the question "what noise model do I believe?"
 | **High bias** (centred elsewhere) | A precise wrong answer: a huge sample from a skewed list (Module 00); more data does not help | The worst of both: a small, biased sample |
 
 ### What to Do About a Biased Estimator
+
+> [!pitfall]
+> **Conflating Unbiasedness with Minimum Error:** Insisting on zero bias can inflate variance dramatically—for example, $s^2$ with $n-1$ is unbiased for $\sigma^2$, yet dividing by $n+1$ actually achieves lower MSE for a Normal distribution's variance. Similarly, unregularized OLS is unbiased, whereas Ridge regression accepts slight bias to slash prediction MSE.
 
 | Situation | Sign | What to do |
 | :--- | :--- | :--- |
@@ -996,6 +1027,128 @@ It is the maximum-likelihood estimate of the weights for a model in which each l
 </details>
 
 ---
+
+> [!cheatsheet] Estimation, Bias-Variance & MLE — Master Cheat Sheet
+> ### 1. Core Decomposition & Corrections
+> - **MSE Decomposition:** $\text{MSE}(\hat{\theta}) = (\mathbb{E}[\hat{\theta}] - \theta)^2 + \text{Var}(\hat{\theta}) = \text{Bias}^2 + \text{Variance}$.
+> - **Sample Variance:** $s^2 = \frac{1}{n-1}\sum_{i=1}^n (x_i - \bar{x})^2$ is unbiased (`ddof=1` in NumPy, default in pandas).
+> - **German Tank Estimator:** $\hat{N} = m + \frac{m}{k} - 1$ (MVUE for discrete uniform $\{1,\dots,N\}$, error $O(N/k)$).
+>
+> ### 2. Maximum Likelihood & ML Losses
+> - **MLE Objective:** $\hat{\theta}_{\text{MLE}} = \arg\max_\theta \sum_{i=1}^n \log p(x_i \mid \theta)$.
+> - **Gaussian Noise $\to$ MSE Loss**; **Bernoulli Labels $\to$ Binary Cross-Entropy**.
+>
+> ### 3. Estimator Selection Checklist
+> - [ ] Check whether `ddof=1` vs `ddof=0` matters for your sample size $n$
+> - [ ] Compare bias vs. variance (MSE) rather than worshipping unbiasedness alone
+> - [ ] Never use the raw sample max as an estimate of a population upper bound
+
+---
+
+### Try It Live (Browser Python)
+
+Run this pure-Python simulation comparing the naive sample maximum against the unbiased German Tank estimator $\hat{N} = m + m/k - 1$, and checking `ddof=0` vs `ddof=1` variance bias:
+
+```python
+import random
+import statistics
+
+random.seed(123)
+
+# 1. German Tank Problem: True N = 1000, observe k = 15 serial numbers
+N_true, k, trials = 1000, 15, 2000
+max_ests, tank_ests = [], []
+
+for _ in range(trials):
+    sample = random.sample(range(1, N_true + 1), k)
+    m = max(sample)
+    max_ests.append(m)
+    tank_ests.append(m + m / k - 1)
+
+def mse(ests, truth):
+    return sum((e - truth) ** 2 for e in ests) / len(ests)
+
+print(f"True N = {N_true}, k = {k}")
+print(f"Naive max   | mean={statistics.mean(max_ests):.1f} | bias={statistics.mean(max_ests)-N_true:+.1f} | RMSE={mse(max_ests, N_true)**0.5:.1f}")
+print(f"Tank MVUE   | mean={statistics.mean(tank_ests):.1f} | bias={statistics.mean(tank_ests)-N_true:+.1f} | RMSE={mse(tank_ests, N_true)**0.5:.1f}")
+
+# 2. Bessel's correction: Normal(0, 1), true variance = 1.0, n = 5
+n = 5
+var_n, var_n1 = [], []
+for _ in range(5000):
+    xs = [random.gauss(0, 1) for _ in range(n)]
+    mu_hat = sum(xs) / n
+    ss = sum((x - mu_hat) ** 2 for x in xs)
+    var_n.append(ss / n)
+    var_n1.append(ss / (n - 1))
+
+print(f"Variance (n=5, truth=1.0) | MLE (/n) mean={statistics.mean(var_n):.4f} | Unbiased (/(n-1)) mean={statistics.mean(var_n1):.4f}")
+```
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why does sample variance divide by $n - 1$ instead of $n$, and why does MLE divide by $n$?**  
+> Because $\bar{x}$ is estimated from the same sample, the residuals $x_i - \bar{x}$ are slightly smaller on average than deviations from the true mean $\mu$, shrinking $\mathbb{E}[\sum (x_i - \bar{x})^2]$ to $(n-1)\sigma^2$. Dividing by $n-1$ removes this bias. MLE maximizes the joint likelihood over $\mu$ and $\sigma^2$, which analytically sets $\hat{\sigma}^2_{\text{MLE}} = \frac{1}{n}\sum(x_i - \bar{x})^2$—consistent as $n\to\infty$, but biased low in small samples.
+
+> [!interview]
+> **Give an example where a biased estimator has lower Mean Squared Error than an unbiased estimator.**  
+> Ridge regression (or James-Stein shrinkage) introduces a small bias toward zero in the coefficients, which dramatically reduces estimator variance when features are collinear or $p$ is large relative to $n$. Because $\text{MSE} = \text{Bias}^2 + \text{Variance}$, the variance reduction outweighs the squared bias.
+
+> [!interview]
+> **How are Maximum Likelihood Estimation and standard ML loss functions related?**  
+> Minimizing negative log-likelihood $-\sum \log p(y_i \mid x_i, \theta)$ is equivalent to maximizing likelihood. Assuming Gaussian target noise yields Mean Squared Error (L2 loss), assuming Laplace noise yields Mean Absolute Error (L1 loss), and assuming Bernoulli/Categorical outputs yields Binary/Categorical Cross-Entropy.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Estimation, Bias-Variance & MLE Quiz](/practice/quiz/ml-stat-estimation-mle-bias-variance/).
+
+<details>
+<summary><strong>1. If an estimator has bias $+2$ and variance $5$, what is its Mean Squared Error (MSE)?</strong></summary>
+
+$\text{MSE} = \text{Bias}^2 + \text{Variance} = 2^2 + 5 = 9$.
+</details>
+
+<details>
+<summary><strong>2. Is the sample standard deviation $s = \sqrt{s^2}$ an unbiased estimator of $\sigma$?</strong></summary>
+
+No. By Jensen's inequality (since $\sqrt{\cdot}$ is strictly concave), $\mathbb{E}[\sqrt{s^2}] < \sqrt{\mathbb{E}[s^2]} = \sigma$, so $s$ is slightly biased low even though $s^2$ is unbiased for $\sigma^2$.
+</details>
+
+<details>
+<summary><strong>3. In the German Tank Problem, you observe $k = 5$ serial numbers with maximum $m = 200$. What is the unbiased estimate $\hat{N}$?</strong></summary>
+
+$\hat{N} = m + \frac{m}{k} - 1 = 200 + \frac{200}{5} - 1 = 239$.
+</details>
+
+<details>
+<summary><strong>4. Why does `np.var(x)` differ from `pd.Series(x).var()` by default?</strong></summary>
+
+NumPy defaults to `ddof=0` (the MLE, dividing by $n$), whereas pandas defaults to `ddof=1` (Bessel's unbiased estimator, dividing by $n-1$).
+</details>
+
+<details>
+<summary><strong>5. What does it mean for an estimator to be consistent, and can a biased estimator be consistent?</strong></summary>
+
+Consistency means $\hat{\theta}_n \xrightarrow{p} \theta$ as $n \to \infty$. Yes—for example, the MLE variance $\frac{1}{n}\sum (x_i - \bar{x})^2$ has bias $-\sigma^2/n \to 0$, so it is biased in finite samples but consistent.
+</details>
+
+<details>
+<summary><strong>6. Which probability distribution's MLE yields L2 (squared error) regression loss?</strong></summary>
+
+A Normal (Gaussian) conditional distribution $y_i \mid x_i \sim \mathcal{N}(\hat{y}_i, \sigma^2)$ with constant variance $\sigma^2$.
+</details>
+
+## Summary
+
+- **Bias-Variance Tradeoff:** $\text{MSE} = \text{Bias}^2 + \text{Variance}$; accepting slight bias (like Ridge shrinkage) often cuts total error.
+- **Degrees of Freedom:** $n - 1$ corrects the variance bias caused by estimating $\bar{x}$ from the same data; MLE uses $n$ and is consistent.
+- **MLE Unifies Loss Functions:** Negative log-likelihood directly derives MSE (Gaussian) and cross-entropy (Bernoulli/Categorical).
+- **Beware Extreme-Value Bias:** The sample maximum systematically underestimates population ceilings; use $m + m/k - 1$ for uniform serial numbers.
 
 ## Further Reading and Sources
 

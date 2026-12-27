@@ -1,0 +1,211 @@
+{
+  "title": "Dynamic Programming: Value and Policy Iteration",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/09-reinforcement-learning-and-bandits/03-dynamic-programming-value-and-policy-iteration/README.md",
+  "description": "Bellman Principle of Optimality, Iterative Policy Evaluation contraction bounds, Policy Improvement Theorem, Value Iteration, Gauss-Seidel sweeps, and Prioritized Sweeping.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What fundamental assumption is required to apply Dynamic Programming (Policy Iteration or Value Iteration) to an MDP?",
+      "options": [
+        { "id": "a", "text": "Full knowledge of the transition probability kernel P(s' | s, a) and reward function R" },
+        { "id": "b", "text": "Rewards must be strictly positive" },
+        { "id": "c", "text": "The policy must be stochastic" },
+        { "id": "d", "text": "The discount factor must be gamma = 1.0" }
+      ],
+      "answer": ["a"],
+      "explanation": "Dynamic Programming is a model-based planning method that computes exact expectations over known P(s' | s, a) and R."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "If consecutive Iterative Policy Evaluation sweeps satisfy ||V_{k+1} - V_k||_infinity <= theta, what is the upper bound on ||V_{k+1} - V^pi||_infinity?",
+      "options": [
+        { "id": "a", "text": "theta" },
+        { "id": "b", "text": "(gamma * theta) / (1 - gamma)" },
+        { "id": "c", "text": "theta / gamma" },
+        { "id": "d", "text": "(1 - gamma) * theta" }
+      ],
+      "answer": ["b"],
+      "explanation": "Summing the geometric contraction series sum_{m=1}^infinity gamma^m theta yields (gamma * theta) / (1 - gamma)."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does the Policy Improvement Theorem guarantee when pi'(s) = argmax_a Q^pi(s, a)?",
+      "options": [
+        { "id": "a", "text": "V^{pi'}(s) >= V^pi(s) for every state s" },
+        { "id": "b", "text": "pi' always terminates in 1 sweep" },
+        { "id": "c", "text": "Q^{pi'}(s, a) decreases monotonically" },
+        { "id": "d", "text": "V^{pi'} equals 0 at all non-terminal states" }
+      ],
+      "answer": ["a"],
+      "explanation": "Acting greedily with respect to V^pi guarantees monotonic improvement V^{pi'}(s) >= V^pi(s) across all states."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the worst-case upper bound on the number of outer Policy Iteration steps in a finite MDP with |S| states and |A| actions?",
+      "options": [
+        { "id": "a", "text": "|S| * |A|" },
+        { "id": "b", "text": "|A|^{|S|}" },
+        { "id": "c", "text": "log(|S|)" },
+        { "id": "d", "text": "|S|^2" }
+      ],
+      "answer": ["b"],
+      "explanation": "Because there are |A|^{|S|} deterministic policies and Policy Iteration strictly improves until optimality without cycling, it terminates in at most |A|^{|S|} steps."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "Policy Iteration typically converges in far fewer outer policy-update steps than Value Iteration, though each outer step is more expensive.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Policy Iteration performs full policy evaluation per outer step (often converging in 5-15 outer steps), while Value Iteration performs one max backup per sweep."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How does Value Iteration differ from Policy Iteration?",
+      "options": [
+        { "id": "a", "text": "Value Iteration fuses a single evaluation step and greedy max improvement into one Bellman optimality backup" },
+        { "id": "b", "text": "Value Iteration does not require gamma < 1" },
+        { "id": "c", "text": "Value Iteration samples trajectories without knowing P" },
+        { "id": "d", "text": "Value Iteration uses Monte Carlo rollouts" }
+      ],
+      "answer": ["a"],
+      "explanation": "Value Iteration applies V_{k+1}(s) = max_a sum_{s'} P(s'|s,a)[r + gamma V_k(s')] directly, equivalent to truncated Policy Iteration with m = 1."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the per-sweep time complexity of standard Value Iteration over a dense MDP?",
+      "options": [
+        { "id": "a", "text": "O(|S|)" },
+        { "id": "b", "text": "O(|S|^2 * |A|)" },
+        { "id": "c", "text": "O(|S|^3)" },
+        { "id": "d", "text": "O(|A|^2)" }
+      ],
+      "answer": ["b"],
+      "explanation": "Each sweep loops over |S| states, |A| actions, and |S| next states, costing O(|S|^2 |A|) per iteration."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why does In-Place (Gauss-Seidel) Value Iteration often converge faster and use less memory than double-buffered synchronous Value Iteration?",
+      "options": [
+        { "id": "a", "text": "It uses a single |S|-length array (halving memory traffic) and immediately propagates updated values within the same sweep" },
+        { "id": "b", "text": "It skips terminal states completely" },
+        { "id": "c", "text": "It sets gamma = 0" },
+        { "id": "d", "text": "It avoids evaluating actions" }
+      ],
+      "answer": ["a"],
+      "explanation": "In-place updates retain better CPU cache residency and let downstream states benefit from newly updated neighbor values during the same pass."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How does Prioritized Sweeping accelerate Dynamic Programming when a local obstacle changes in a huge grid?",
+      "options": [
+        { "id": "a", "text": "It uses a max-heap ordered by Bellman error residuals to update only states along the affected wavefront" },
+        { "id": "b", "text": "It runs exact matrix inversion on the entire grid" },
+        { "id": "c", "text": "It randomly drops 90% of the states" },
+        { "id": "d", "text": "It switches to fixed epsilon-greedy" }
+      ],
+      "answer": ["a"],
+      "explanation": "Prioritized Sweeping pops the state with the largest Bellman residual |T*V(s) - V(s)| from a max-heap and pushes its predecessors if their residuals exceed threshold."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What happens if inner Policy Evaluation in Policy Iteration is terminated too loosely (theta > epsilon*(1 - gamma) / (2*gamma))?",
+      "options": [
+        { "id": "a", "text": "Policy Iteration may oscillate indefinitely between policies with near-identical values" },
+        { "id": "b", "text": "Value Iteration converges in 1 step" },
+        { "id": "c", "text": "The transition matrix becomes singular" },
+        { "id": "d", "text": "Discount factor gamma becomes negative" }
+      ],
+      "answer": ["a"],
+      "explanation": "Inaccurate inner value estimates can flip greedy argmax ties back and forth across outer steps, preventing convergence."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "Running exact matrix inversion (I - gamma P^pi)^{-1} r^pi inside Policy Iteration is recommended when |S| > 100,000.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "O(|S|^3) compute and O(|S|^2) memory cause OOM crashes and minutes/hours of latency above ~20,000-50,000 states; iterative evaluation or Modified PI is required."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is Modified Policy Iteration?",
+      "options": [
+        { "id": "a", "text": "Policy Iteration that runs m truncated iterative evaluation sweeps per outer step instead of solving to full convergence" },
+        { "id": "b", "text": "Policy Iteration with random actions" },
+        { "id": "c", "text": "Value Iteration without a max operator" },
+        { "id": "d", "text": "A model-free Q-learning variant" }
+      ],
+      "answer": ["a"],
+      "explanation": "Modified Policy Iteration interpolates between Value Iteration (m=1) and full Policy Iteration (m=infinity) by running m evaluation backups per improvement step."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In symmetric mazes where two actions have identical Q-values up to floating-point rounding (1e-16), what bug can occur without tie-breaking?",
+      "options": [
+        { "id": "a", "text": "Agents can oscillate endlessly back and forth between symmetric states" },
+        { "id": "b", "text": "Rewards become infinite" },
+        { "id": "c", "text": "Gamma drops to zero" },
+        { "id": "d", "text": "The max-heap becomes empty" }
+      ],
+      "answer": ["a"],
+      "explanation": "Deterministic lexicographical tie-breaking or tiny directional priors prevent cyclic oscillation on floating-point ties."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which Dynamic Programming property states that an optimal policy has optimal sub-policies from every reachable successor state?",
+      "options": [
+        { "id": "a", "text": "Lai-Robbins Lower Bound" },
+        { "id": "b", "text": "Bellman's Principle of Optimality" },
+        { "id": "c", "text": "Sherman-Morrison Identity" },
+        { "id": "d", "text": "Hoeffding's Inequality" }
+      ],
+      "answer": ["b"],
+      "explanation": "Bellman's Principle of Optimality states that whatever the initial state and decision, remaining decisions must constitute an optimal policy with regard to the resulting state."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "In Prioritized Sweeping, when state s is updated, only the predecessor states that can transition into s need their priorities re-evaluated.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Only states s_prev with P(s | s_prev, a) > 0 depend on V(s), so backward propagation via predecessor lists avoids touching the rest of the state space."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What causes double-buffered synchronous Value Iteration to stall on |S| > 10^6 states?",
+      "options": [
+        { "id": "a", "text": "Reading V_old while writing V_new doubles memory bandwidth and thrashes CPU L3 caches" },
+        { "id": "b", "text": "It uses a max-heap" },
+        { "id": "c", "text": "It cannot handle deterministic transitions" },
+        { "id": "d", "text": "It requires neural networks" }
+      ],
+      "answer": ["a"],
+      "explanation": "Two large state arrays exceed L3 cache capacity, causing constant main-memory cache misses on every sweep."
+    }
+  ]
+}

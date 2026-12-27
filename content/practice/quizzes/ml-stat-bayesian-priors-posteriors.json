@@ -1,0 +1,211 @@
+{
+  "title": "Bayesian Inference: Priors, Posteriors, and Credible Intervals",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/11-probability-and-statistics-for-ml/06-bayesian-inference-priors-and-posteriors/README.md",
+  "description": "Bayes' rule for parameters, Beta-Binomial & Normal-Normal conjugate updates, credible vs. confidence intervals, Expected Loss, and MAP = regularized MLE.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In Bayes' theorem p(theta | D) = p(D | theta) * p(theta) / p(D), what is p(D | theta) called?",
+      "options": [
+        { "id": "a", "text": "The prior" },
+        { "id": "b", "text": "The likelihood" },
+        { "id": "c", "text": "The posterior" },
+        { "id": "d", "text": "The marginal evidence" }
+      ],
+      "answer": ["b"],
+      "explanation": "p(D | theta) is the likelihood of observing data D as a function of parameter theta."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Starting from a Beta(2, 8) prior, you observe k = 5 successes in n = 20 Binomial trials. What is the exact posterior distribution?",
+      "options": [
+        { "id": "a", "text": "Beta(7, 23)" },
+        { "id": "b", "text": "Beta(5, 15)" },
+        { "id": "c", "text": "Beta(7, 28)" },
+        { "id": "d", "text": "Beta(2, 23)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Beta(alpha + k, beta + n - k) = Beta(2 + 5, 8 + 20 - 5) = Beta(7, 23)."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the posterior mean of Beta(7, 23)?",
+      "options": [
+        { "id": "a", "text": "7 / 23" },
+        { "id": "b", "text": "7 / 30 (~0.233)" },
+        { "id": "c", "text": "23 / 30" },
+        { "id": "d", "text": "5 / 20" }
+      ],
+      "answer": ["b"],
+      "explanation": "The mean of Beta(alpha, beta) is alpha / (alpha + beta) = 7 / (7 + 23) = 7/30."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "A 95% Bayesian credible interval [L, U] means there is a 95% posterior probability that the parameter theta lies inside [L, U] given the data and prior.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Unlike frequentist CIs, Bayesian inference treats theta as random given D, so P(L <= theta <= U | D) = 0.95."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which prior distribution over regression weights corresponds to L2 (Ridge) regularization under MAP estimation?",
+      "options": [
+        { "id": "a", "text": "Uniform prior" },
+        { "id": "b", "text": "Zero-mean Gaussian prior N(0, tau^2)" },
+        { "id": "c", "text": "Zero-mean Laplace prior" },
+        { "id": "d", "text": "Beta(1, 1) prior" }
+      ],
+      "answer": ["b"],
+      "explanation": "Taking -log p(theta) of a Gaussian prior produces a quadratic ||theta||_2^2 penalty (L2/Ridge)."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which prior distribution over regression weights corresponds to L1 (Lasso) regularization under MAP estimation?",
+      "options": [
+        { "id": "a", "text": "Zero-mean Laplace prior" },
+        { "id": "b", "text": "Zero-mean Gaussian prior" },
+        { "id": "c", "text": "Cauchy prior" },
+        { "id": "d", "text": "Dirichlet prior" }
+      ],
+      "answer": ["a"],
+      "explanation": "-log p(theta) for Laplace(0, b) is proportional to |theta|_1, yielding L1/Lasso sparsity."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What makes a prior 'conjugate' to a likelihood?",
+      "options": [
+        { "id": "a", "text": "The prior and likelihood have equal means" },
+        { "id": "b", "text": "The resulting posterior belongs to the exact same probability distribution family as the prior" },
+        { "id": "c", "text": "The marginal likelihood p(D) equals 1" },
+        { "id": "d", "text": "The prior has zero variance" }
+      ],
+      "answer": ["b"],
+      "explanation": "Conjugacy (e.g., Beta-Binomial, Normal-Normal) yields closed-form posterior updates without numerical integration."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In a Normal-Normal conjugate model with known data variance sigma^2, how does the posterior precision (1/tau_n^2) update after n observations?",
+      "options": [
+        { "id": "a", "text": "1/tau_0^2 + n/sigma^2" },
+        { "id": "b", "text": "tau_0^2 + sigma^2/n" },
+        { "id": "c", "text": "1/tau_0^2 - n/sigma^2" },
+        { "id": "d", "text": "tau_0^2 * sigma^2" }
+      ],
+      "answer": ["a"],
+      "explanation": "In Normal-Normal updating, precisions add: posterior precision = prior precision + data precision."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why does a Beta(2, 38) prior help a cold-start ad ranking system when a new ad gets 2 clicks in 2 impressions?",
+      "options": [
+        { "id": "a", "text": "It sets the ad's CTR to 100%" },
+        { "id": "b", "text": "It shrinks the estimate to (2+2)/(2+38+2) = 9.5% while preserving wide uncertainty for Thompson Sampling" },
+        { "id": "c", "text": "It permanently blocks new ads" },
+        { "id": "d", "text": "It ignores all future clicks" }
+      ],
+      "answer": ["b"],
+      "explanation": "The prior acts as 40 pseudo-impressions at 5% CTR, preventing 100% MLE overfitting on 2 samples."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In Bayesian A/B testing, what does Expected Loss E[max(p_C - p_T, 0) | D] represent?",
+      "options": [
+        { "id": "a", "text": "The Type I error rate" },
+        { "id": "b", "text": "The expected conversion-rate penalty incurred if you ship Treatment T when Control C is actually better" },
+        { "id": "c", "text": "The sample size required" },
+        { "id": "d", "text": "The p-value" }
+      ],
+      "answer": ["b"],
+      "explanation": "Expected loss weights the magnitude of potential downside (p_C - p_T when p_C > p_T) by its posterior probability."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "As the sample size n grows very large, a weakly informative prior is overwhelmed by the likelihood and the posterior concentrates around the MLE.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "By the Bernstein-von Mises theorem, data likelihood dominates any non-dogmatic prior as n -> infinity."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What happens if you use an overly strong prior like Beta(500, 9500) on a small 200-user experiment?",
+      "options": [
+        { "id": "a", "text": "The 200 users dominate the posterior" },
+        { "id": "b", "text": "The 10,000 pseudo-observations in the prior overwhelm the 200 real users, masking real treatment effects" },
+        { "id": "c", "text": "The credible interval becomes infinitely wide" },
+        { "id": "d", "text": "The posterior becomes improper" }
+      ],
+      "answer": ["b"],
+      "explanation": "Prior strength alpha+beta = 10,000 outweighs n = 200 by 50:1, suppressing real data signal."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How does Thompson Sampling use Bayesian posteriors in multi-armed bandits?",
+      "options": [
+        { "id": "a", "text": "It always picks the arm with the highest MLE" },
+        { "id": "b", "text": "It draws one random sample from each arm's current posterior and serves the arm with the highest sampled value" },
+        { "id": "c", "text": "It picks arms uniformly at random forever" },
+        { "id": "d", "text": "It runs a Bonferroni test every hour" }
+      ],
+      "answer": ["b"],
+      "explanation": "Sampling from the posterior automatically explores uncertain arms (wide posteriors) and exploits high-mean arms."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is the main computational bottleneck of Bayes' theorem in non-conjugate, high-dimensional models?",
+      "options": [
+        { "id": "a", "text": "Computing the prior mean" },
+        { "id": "b", "text": "Evaluating the high-dimensional marginal likelihood integral p(D) = integral p(D|theta)p(theta) d_theta" },
+        { "id": "c", "text": "Multiplying two numbers" },
+        { "id": "d", "text": "Sorting the data" }
+      ],
+      "answer": ["b"],
+      "explanation": "When no conjugate form exists, p(D) is intractable, requiring MCMC or Variational Inference."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "MAP (Maximum A Posteriori) estimation returns the entire posterior distribution, not just a point estimate.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "MAP returns a single point estimate—the mode of the posterior—discarding posterior spread/uncertainty."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In sequential Bayesian updating, how do you incorporate a second batch of data D_2 after already computing p(theta | D_1)?",
+      "options": [
+        { "id": "a", "text": "Discard D_1 and start over" },
+        { "id": "b", "text": "Use yesterday's posterior p(theta | D_1) as today's prior and multiply by p(D_2 | theta)" },
+        { "id": "c", "text": "Divide by D_1" },
+        { "id": "d", "text": "Take the geometric mean of p(theta) and p(D_2)" }
+      ],
+      "answer": ["b"],
+      "explanation": "Bayesian updating is naturally sequential: yesterday's posterior becomes today's prior."
+    }
+  ]
+}

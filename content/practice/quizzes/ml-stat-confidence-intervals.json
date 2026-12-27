@@ -1,0 +1,211 @@
+{
+  "title": "Confidence Intervals: Coverage, Wilson Score, and Comparisons",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/11-probability-and-statistics-for-ml/03-confidence-intervals/README.md",
+  "description": "Frequentist coverage interpretation, z vs. t multipliers, Wilson score vs. Wald intervals, overlapping CI fallacy, and cluster correlation effects.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the exact frequentist meaning of a 95% confidence interval [L, U]?",
+      "options": [
+        { "id": "a", "text": "There is a 95% probability that the true parameter lies in this specific interval [L, U]" },
+        { "id": "b", "text": "95% of the raw data points fall between L and U" },
+        { "id": "c", "text": "If the sampling and interval procedure were repeated many times, 95% of the resulting intervals would contain the fixed true parameter" },
+        { "id": "d", "text": "There is a 5% chance the sample mean is wrong" }
+      ],
+      "answer": ["c"],
+      "explanation": "In frequentist statistics, the parameter is fixed and the interval is random across samples; 95% is the long-run coverage rate of the procedure."
+    },
+    {
+      "id": "q2",
+      "type": "truefalse",
+      "text": "If two 95% confidence intervals for Group A and Group B overlap slightly, the difference between A and B cannot be statistically significant at alpha = 0.05.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Because SE(A - B) = sqrt(SE_A^2 + SE_B^2) < SE_A + SE_B, two 95% CIs can overlap even when the CI of (A - B) excludes 0."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why should you use the Wilson score interval instead of the Wald interval (p_hat +/- 1.96 SE) for a rare conversion rate?",
+      "options": [
+        { "id": "a", "text": "Wald is always narrower than Wilson" },
+        { "id": "b", "text": "Wald can produce bounds outside [0, 1], collapses to zero width when k=0, and severely under-covers near 0 or 1" },
+        { "id": "c", "text": "Wilson does not require knowing n" },
+        { "id": "d", "text": "Wald only works for continuous means" }
+      ],
+      "answer": ["b"],
+      "explanation": "The Wilson score interval stays strictly within [0, 1] and maintains near-95% coverage even for small counts or extreme p."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "When estimating a population mean from a small sample (e.g., n = 12) with unknown variance sigma^2, which multiplier replaces 1.96?",
+      "options": [
+        { "id": "a", "text": "1.645" },
+        { "id": "b", "text": "The Student-t critical value t_{n-1, 0.975} (which is larger than 1.96)" },
+        { "id": "c", "text": "A smaller multiplier than 1.96" },
+        { "id": "d", "text": "The chi-square value" }
+      ],
+      "answer": ["b"],
+      "explanation": "Estimating sigma with s adds tail uncertainty; the t-distribution with n - 1 degrees of freedom widens the multiplier appropriately."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Two independent groups have standard errors SE_1 = 6 and SE_2 = 8. What is the standard error of their difference?",
+      "options": [
+        { "id": "a", "text": "14" },
+        { "id": "b", "text": "10" },
+        { "id": "c", "text": "7" },
+        { "id": "d", "text": "48" }
+      ],
+      "answer": ["b"],
+      "explanation": "SE_diff = sqrt(6^2 + 8^2) = sqrt(36 + 64) = 10."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What happens to the actual coverage of a '95% CI' if you treat 20 correlated events per user as independent rows?",
+      "options": [
+        { "id": "a", "text": "Coverage rises to 99.9%" },
+        { "id": "b", "text": "Coverage drops well below 95% (e.g., ~65%) because the naive SE is far too narrow" },
+        { "id": "c", "text": "Coverage stays exactly 95%" },
+        { "id": "d", "text": "The interval becomes infinitely wide" }
+      ],
+      "answer": ["b"],
+      "explanation": "Ignoring within-user correlation underestimates the true variance, producing overly narrow intervals that miss the truth far too often."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "If you observe k = 0 successes in n = 50 trials, what does the Wald 95% interval report?",
+      "options": [
+        { "id": "a", "text": "[0.00, 0.07]" },
+        { "id": "b", "text": "[0.00, 0.00], falsely claiming zero uncertainty" },
+        { "id": "c", "text": "[0.00, 0.50]" },
+        { "id": "d", "text": "It is undefined due to division by zero" }
+      ],
+      "answer": ["b"],
+      "explanation": "With p_hat = 0, SE = sqrt(0*1/50) = 0, collapsing the Wald interval to [0, 0]."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "By what factor must you increase sample size n to cut the margin of error of a confidence interval in half?",
+      "options": [
+        { "id": "a", "text": "2x" },
+        { "id": "b", "text": "4x" },
+        { "id": "c", "text": "8x" },
+        { "id": "d", "text": "1.96x" }
+      ],
+      "answer": ["b"],
+      "explanation": "Margin of error is proportional to 1/sqrt(n), so halving it requires 4x as many independent observations."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Changing confidence level from 95% (z = 1.96) to 99% (z = 2.576) with the same data makes the interval:",
+      "options": [
+        { "id": "a", "text": "Narrower" },
+        { "id": "b", "text": "Wider" },
+        { "id": "c", "text": "Unchanged in width" },
+        { "id": "d", "text": "Centered at zero" }
+      ],
+      "answer": ["b"],
+      "explanation": "Higher confidence requires capturing the truth in a larger fraction of repeated samples, which widens the interval."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "A 95% confidence interval tells you that 95% of individual observations in the population lie inside [L, U].",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "A CI estimates a population *parameter* (like the mean), not the spread of individual data points (which is +/- 1.96*s, not s/sqrt(n))."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which interval explicitly tests whether two variants A and B differ at the 5% level?",
+      "options": [
+        { "id": "a", "text": "Checking if A's 95% CI contains B's point estimate" },
+        { "id": "b", "text": "Checking whether 0 lies outside the 95% CI of the difference (theta_B - theta_A)" },
+        { "id": "c", "text": "Checking if the two individual 95% CIs are disjoint" },
+        { "id": "d", "text": "Averaging the two widths" }
+      ],
+      "answer": ["b"],
+      "explanation": "A two-sided level-alpha test rejects H0: theta_B - theta_A = 0 if and only if 0 falls outside the (1-alpha) CI of the difference."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In the Wilson score interval, where is the interval centered?",
+      "options": [
+        { "id": "a", "text": "At p_hat" },
+        { "id": "b", "text": "At a weighted average of p_hat and 0.5: (p_hat + z^2/(2n)) / (1 + z^2/n)" },
+        { "id": "c", "text": "At 0.5 always" },
+        { "id": "d", "text": "At p_hat - 1/n" }
+      ],
+      "answer": ["b"],
+      "explanation": "Wilson shrinks p_hat slightly toward 0.5 (roughly adding z^2/2 pseudo-successes and z^2/2 pseudo-failures)."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is the 'confidence interval' that actually makes a direct probability statement P(L <= theta <= U | data) = 0.95?",
+      "options": [
+        { "id": "a", "text": "Wald interval" },
+        { "id": "b", "text": "Bayesian credible interval" },
+        { "id": "c", "text": "Student-t interval" },
+        { "id": "d", "text": "Bonferroni interval" }
+      ],
+      "answer": ["b"],
+      "explanation": "A Bayesian credible interval treats theta as a random variable given data and prior, supporting direct posterior probability statements."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "As degrees of freedom (n - 1) grow very large, what does the Student-t distribution converge to?",
+      "options": [
+        { "id": "a", "text": "Uniform(0, 1)" },
+        { "id": "b", "text": "Standard Normal N(0, 1)" },
+        { "id": "c", "text": "Cauchy(0, 1)" },
+        { "id": "d", "text": "Exponential(1)" }
+      ],
+      "answer": ["b"],
+      "explanation": "As n -> infinity, s -> sigma consistently and t_{n-1} converges to N(0, 1)."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "If two independent 95% confidence intervals do not overlap at all, their difference is guaranteed to be statistically significant at alpha = 0.05.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Non-overlapping 95% CIs imply |diff| > 1.96*(SE1 + SE2) > 1.96*sqrt(SE1^2 + SE2^2), which is even stricter than p < 0.05."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Before computing a standard error on clickstream logs, what is the first structural check you should perform?",
+      "options": [
+        { "id": "a", "text": "Verify the unit of independence (e.g., aggregate events to user_id)" },
+        { "id": "b", "text": "Multiply all values by 1.96" },
+        { "id": "c", "text": "Replace the mean with the mode" },
+        { "id": "d", "text": "Switch to a 50% confidence level" }
+      ],
+      "answer": ["a"],
+      "explanation": "Correlated events within a user must be aggregated to the independent unit (or cluster-adjusted) before computing SE."
+    }
+  ]
+}

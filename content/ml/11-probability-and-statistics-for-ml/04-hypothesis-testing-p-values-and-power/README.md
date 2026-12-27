@@ -1,11 +1,36 @@
 # Module 04: Hypothesis Testing, P-Values and Power: What a Significant Result Does and Does Not Tell You
 
+<!-- hero: hld -->
+**Track 11: Probability & Statistics for ML · Lesson 5 of 9** · Prerequisites: [Module 02: Estimation: Bias, Variance and Maximum Likelihood](../02-estimation-bias-variance-and-maximum-likelihood/README.md) and [Module 03: Confidence Intervals](../03-confidence-intervals/README.md)
+
+> [!sixty]
+> 1. **A $p$-value is $P(\text{data as extreme} \mid H_0)$, not $P(H_0 \mid \text{data})$.** It measures compatibility with the null hypothesis, not the probability that an effect is real or important.
+> 2. **Statistical power ($1 - \beta$) must be planned up front.** Underpowered tests miss real effects and suffer from the *significance filter* (Type M error)—the few wins that pass $p < 0.05$ wildly overestimate the true effect.
+> 3. **Effect size, variance, $\alpha$, and $n$ are coupled.** Halving the minimum detectable effect requires $4\times$ the sample size.
+> 4. **Multiple testing inflates false positives exponentially.** Running $m = 20$ independent null tests at $\alpha = 0.05$ gives $1 - 0.95^{20} = 64.2\%$ chance of at least one false win.
+> 5. **Peeking is multiple testing over time.** Stopping an A/B test the moment $p < 0.05$ inflates the false-positive rate from 5% to $\sim 14\%$–$19\%$ unless sequential methods are used.
+
 > **Prerequisites:** [Module 02: Estimation: Bias, Variance and Maximum Likelihood](../02-estimation-bias-variance-and-maximum-likelihood/README.md) (an estimate is one draw from a recipe's spread of answers) and [Module 03: Confidence Intervals](../03-confidence-intervals/README.md) (the standard error, and what a procedure's "95%" means).  
 > **Estimated Reading Time:** 55 minutes  
 > **Target Audience:** Learners who run or read A/B tests, "significant" model improvements and p-values, and want to know what a p-value answers, why a test can miss a real effect, and how looking at the data more than once, or testing many things, manufactures false wins
 
 > [!TIP]
 > **The Golden Rule of Hypothesis Testing:** **A p-value answers one narrow question: if there were truly no effect (and the model's assumptions held), how often would chance alone produce a result at least this extreme? It is not the probability that there is no effect, and it says nothing about how big the effect is.** Whether a test can find a real effect is its *power*, and it has to be planned before the data are collected: a test with low power misses most real effects, and the ones it does find are overstated. Fix the sample size and the number of looks in advance, and count every test you run.
+
+## Roadmap
+
+"Statistically significant ($p < 0.05$)" is the most abused phrase in applied ML and experimentation. Teams routinely misread $p$-values as null probabilities, ship underpowered studies whose few "wins" are inflated noise, and manufacture false positives by peeking daily or testing dozens of metrics.
+
+After this lecture you will be able to:
+- Define $H_0$, test statistics, $p$-values, Type I ($\alpha$) and Type II ($\beta$) errors, and statistical power ($1 - \beta$).
+- Explain the duality between two-sided hypothesis tests and $(1 - \alpha)$ confidence intervals.
+- Quantify the significance filter (Type M error) in underpowered experiments.
+- Control false positives under multiple comparisons (Bonferroni, Benjamini-Hochberg FDR) and avoid optional stopping.
+
+> [!key]
+> A $p$-value measures how surprising the data are assuming $H_0$ is true; trustworthy decisions require pre-specified power, effect-size intervals, and explicit correction for multiple tests or repeated looks.
+
+<!-- play: ml-ab-power-lab -->
 
 ---
 
@@ -23,6 +48,9 @@ Four things you will meet again and again come from this one idea:
 ---
 
 ## 1. Architectural Mental Model: A Question Asked of the Data, with Chance as the Reference
+
+> [!model]
+> Think of a hypothesis test as **a smoke alarm calibrated to a silent room ($H_0$)**: the $p$-value tells you how unlikely the current smoke reading is *if there is no fire*, not the probability that your house is safe. If you install 20 alarms or check the sensor every minute, you will hear false alarms.
 
 A test starts from a **null hypothesis** $H_0$: a specific, boring claim such as "the two variants convert at the same rate" or "the model's improvement is zero". You compute a **test statistic** that measures how far the data are from $H_0$, and then ask how often chance alone, in a world where $H_0$ is true, would produce a statistic that far away or farther. That fraction is the **p-value**. If it is small, the data are hard to reconcile with $H_0$, and you reject it. If it is not small, you have learned only that the data are *compatible* with $H_0$, which is not the same as showing that $H_0$ is true.
 
@@ -119,6 +147,9 @@ Looking at the same experiment repeatedly is the same problem in time: each look
 ## 2. Systematic Reference and Comparison Grids
 
 ### What a p-Value Is and Is Not
+
+> [!pitfall]
+> **Equating "$p > 0.05$" with "No Effect":** Failing to reject $H_0$ in an underpowered test (e.g., 30% power) does not prove the treatment does nothing—it only means the experiment lacked the sample size to separate signal from noise. Always check the confidence interval to see whether a practically meaningful effect is still plausible.
 
 | Sentence | Verdict |
 | :--- | :--- |
@@ -1226,6 +1257,136 @@ How big is the difference, and what is its interval? A tiny $p$ means the differ
 </details>
 
 ---
+
+> [!cheatsheet] Hypothesis Testing, P-Values & Power — Master Cheat Sheet
+> ### 1. Core Quantities & Errors
+> - **Type I Error ($\alpha$):** Rejecting $H_0$ when $H_0$ is true (false positive).
+> - **Type II Error ($\beta$):** Failing to reject $H_0$ when $H_1$ is true (false negative); **Power** $= 1 - \beta$.
+> - **Test–CI Duality:** A two-sided test at level $\alpha$ rejects $H_0: \theta = \theta_0$ iff $\theta_0$ lies outside the $(1-\alpha)$ CI.
+>
+> ### 2. Multiplicity & Peeking
+> - **Family-Wise Error Rate (FWER):** $1 - (1 - \alpha)^m$ for $m$ independent null tests.
+> - **Bonferroni:** Test each hypothesis at $\alpha / m$ (controls FWER).
+> - **Benjamini-Hochberg (FDR):** Sort $p_{(1)} \le \dots \le p_{(m)}$, reject up to largest $k$ with $p_{(k)} \le \frac{k}{m}q$.
+>
+> ### 3. Experiment Discipline Checklist
+> - [ ] Declare primary metric, $\alpha$, target power, and sample size $n$ before launch
+> - [ ] Never stop or extend a fixed-horizon test based on intermediate $p$-values
+> - [ ] Report effect size + 95% CI alongside any $p$-value
+
+---
+
+### Try It Live (Browser Python)
+
+Run this pure-Python simulation demonstrating (1) the significance filter (Type M exaggeration) in a low-power study and (2) false-positive inflation from 20 tests and from peeking 5 times:
+
+```python
+import math
+import random
+import statistics
+
+random.seed(99)
+
+def z_pvalue(z):
+    # Two-sided normal p-value using math.erfc
+    return math.erfc(abs(z) / math.sqrt(2.0))
+
+# 1. Significance filter in an underpowered study (true delta=0.2, SE=0.2 -> power ~ 17%)
+true_delta, se = 0.2, 0.2
+sig_estimates = []
+for _ in range(5000):
+    est = random.gauss(true_delta, se)
+    if z_pvalue(est / se) < 0.05:
+        sig_estimates.append(est)
+
+print(f"Power: {len(sig_estimates)/5000:.3f} | True delta: {true_delta} | Mean of 'significant' wins: {statistics.mean(sig_estimates):.3f}")
+
+# 2. Multiple testing: 20 independent null tests at alpha=0.05
+fp_multi = sum(
+    1 for _ in range(3000)
+    if any(z_pvalue(random.gauss(0, 1)) < 0.05 for _ in range(20))
+) / 3000
+print(f"FWER across 20 null tests: simulated={fp_multi:.3f} | theory={1 - 0.95**20:.3f}")
+
+# 3. Peeking 5 times at equal increments under H0 (cumulative sum of N(0, 1) steps)
+peeks = 5
+step_n = 20
+fp_peek = 0
+for _ in range(3000):
+    s = 0.0
+    for k in range(1, peeks + 1):
+        s += sum(random.gauss(0, 1) for _ in range(step_n))
+        z = s / math.sqrt(k * step_n)
+        if abs(z) > 1.96:
+            fp_peek += 1
+            break
+print(f"Peeking {peeks} times under H0: false-positive rate={fp_peek/3000:.3f} (vs 0.050 fixed)")
+```
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Explain what a $p$-value is—and what it is NOT—to a non-technical stakeholder.**  
+> A $p$-value is the probability of observing a result at least as extreme as yours *assuming there is truly no effect* ($H_0$). It is **not** the probability that $H_0$ is true, **not** the probability that the result was a fluke, and **not** a measure of how large or valuable the effect is. Always pair it with the estimated effect size and its confidence interval.
+
+> [!interview]
+> **Why do underpowered studies exaggerate the size of effects they discover?**  
+> This is the *significance filter* (Gelman & Carlin's Type M error). When standard error $SE$ is large relative to the true effect $\delta$, an estimate can only clear $| \hat{\delta} / SE | > 1.96$ when random noise happens to push $\hat{\delta}$ far above $\delta$. Consequently, conditional on $p < 0.05$, the reported effect size is systematically inflated.
+
+> [!interview]
+> **You ran an A/B test on 20 secondary metrics and found one with $p = 0.03$. Should you ship?**  
+> Probably not as a confirmed win. Under $H_0$, testing 20 independent metrics gives $1 - 0.95^{20} \approx 64\%$ chance of at least one $p < 0.05$. Unless that metric was the pre-registered primary endpoint, treat it as exploratory: apply Bonferroni ($\alpha/20 = 0.0025$) or Benjamini-Hochberg FDR, and replicate it in a dedicated follow-up test.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Hypothesis Testing, P-Values & Power Quiz](/practice/quiz/ml-stat-hypothesis-testing-power/).
+
+<details>
+<summary><strong>1. If $p = 0.03$, does that mean there is a 3% chance the null hypothesis is true?</strong></summary>
+
+No. $p = 0.03$ is $P(\text{data as extreme} \mid H_0)$, not $P(H_0 \mid \text{data})$. Finding $P(H_0 \mid \text{data})$ requires a prior probability via Bayes' theorem.
+</details>
+
+<details>
+<summary><strong>2. What is statistical power, and what four quantities determine it?</strong></summary>
+
+Power is $1 - \beta$, the probability of rejecting $H_0$ when a specific alternative effect is true. It is determined by the true effect size, sample size $n$, outcome variance $\sigma^2$, and significance level $\alpha$.
+</details>
+
+<details>
+<summary><strong>3. If you want to detect an effect half as large with the same power and $\alpha$, how must sample size $n$ change?</strong></summary>
+
+Sample size must increase by a factor of $4$, because $n \propto 1/\delta^2$.
+</details>
+
+<details>
+<summary><strong>4. Under a true null hypothesis $H_0$ with a continuous test statistic, what is the distribution of $p$-values?</strong></summary>
+
+Uniform on $[0, 1]$—every value between $0$ and $1$ is equally likely, so $P(p \le 0.05 \mid H_0) = 0.05$.
+</details>
+
+<details>
+<summary><strong>5. How does the Benjamini-Hochberg (FDR) procedure differ from Bonferroni correction?</strong></summary>
+
+Bonferroni controls the Family-Wise Error Rate (probability of *any* false positive) using $\alpha/m$, which is very conservative. Benjamini-Hochberg controls the False Discovery Rate (expected proportion of false positives among rejections) and retains much higher power.
+</details>
+
+<details>
+<summary><strong>6. Why does checking an A/B test every morning and stopping when $p < 0.05$ break the 5% false-positive guarantee?</strong></summary>
+
+Each intermediate look is another chance for random noise to cross $\pm 1.96\,SE$. Over 5–10 looks, the cumulative Type I error rises from 5% to roughly 14%–19%.
+</details>
+
+## Summary
+
+- **$p$-Value Discipline:** A $p$-value assumes $H_0$ is true; it never measures effect importance or the probability that $H_0$ holds.
+- **Power Prevents Exaggeration:** Low-power tests both miss real effects and inflate the few significant wins they find.
+- **Multiplicity Adds Up:** Uncorrected multiple tests ($1 - (1-\alpha)^m$) and optional stopping manufacture false positives; use Bonferroni/FDR or sequential testing.
+- **CI + Effect Size:** Always report the confidence interval alongside $p$ so decisions reflect practical magnitude as well as statistical evidence.
 
 ## Further Reading and Sources
 

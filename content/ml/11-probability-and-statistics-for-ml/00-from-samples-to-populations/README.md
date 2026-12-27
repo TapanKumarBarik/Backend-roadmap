@@ -1,11 +1,36 @@
 # Module 00: From Samples to Populations: What a Sample Can and Cannot Tell You
 
+<!-- hero: hld -->
+**Track 11: Probability & Statistics for ML · Lesson 1 of 9** · Prerequisites: [Module 06: Probability Distributions and Bayes' Theorem](../../02-math-for-machine-learning/06-probability-distributions-and-bayes-theorem/README.md) and [Module 02: Train, Validation and Test Splits, and Data Leakage](../../01-ml-foundations-and-evaluation/02-train-validation-test-splits-and-data-leakage/README.md)
+
+> [!sixty]
+> 1. **Selection beats sample size.** A biased sample of 10 million rows gives a precise answer to the wrong question; bias never shrinks as $n$ grows.
+> 2. **Noise shrinks at $1/\sqrt{n}$.** The standard error $SE(\hat{p}) = \sqrt{p(1-p)/n}$ halves only when you quadruple the sample size.
+> 3. **Four failure points break representativeness.** Coverage gaps, self-selection, non-response, and survivorship/selective labels each push estimates systematically off truth.
+> 4. **Post-stratification only fixes what you reached.** Reweighting repairs imbalances among observed groups, but cannot reconstruct a group with zero representation.
+> 5. **Random exploration defeats selective labels.** Keeping a small random holdout whose outcome is always observed is the only unbiased way to evaluate gating models.
+
 > **Prerequisites:** [Module 06: Probability Distributions and Bayes' Theorem](../../02-math-for-machine-learning/06-probability-distributions-and-bayes-theorem/README.md) and [Module 02: Train, Validation and Test Splits, and Data Leakage](../../01-ml-foundations-and-evaluation/02-train-validation-test-splits-and-data-leakage/README.md).  
 > **Estimated Reading Time:** 40 minutes  
 > **Target Audience:** Learners who will report numbers from data (a conversion rate, an accuracy, an average) and need to know when the number can be trusted, and how far
 
 > [!TIP]
 > **The Golden Rule of Sampling:** **How the sample was chosen matters more than how big it is.** More data shrinks the noise in an estimate, but it never removes a bias: a biased sample of ten million gives a precise answer to the wrong question. Before you ask "how many rows?", ask "who could be in this data, and who answered?".
+
+## Roadmap
+
+Every metric you report in ML or product analytics—a conversion rate, a test-set accuracy, an average order value—is an inference from a subset of rows to a broader population. Without separating sampling noise from structural bias, large datasets create false confidence.
+
+After this lecture you will be able to:
+- Distinguish sampling error (noise) from selection, coverage, non-response, and survivorship bias.
+- Compute standard errors and worst-case sample sizes for proportions and means.
+- Diagnose why large biased polls (such as the 1936 *Literary Digest* poll) fail while smaller random samples succeed.
+- Apply post-stratification weights and random exploration holdouts to mitigate recoverable bias.
+
+> [!key]
+> Sample size controls variance ($O(1/\sqrt{n})$), whereas sampling design controls bias; no amount of additional data from a biased collection mechanism can remove systematic error.
+
+<!-- play: ml-ab-power-lab -->
 
 ---
 
@@ -20,6 +45,9 @@ This module separates the two, gives you the formula for the noise, and uses a f
 ---
 
 ## 1. Architectural Mental Model: Population, Frame, Sample, Estimate
+
+> [!model]
+> Think of sampling as **casting a net into a lake**: the *population* is every fish in the lake, the *sampling frame* is the depth where your net can reach, and *non-response* is the fish that slip through the mesh. Making the net bigger (more rows) only reduces luck-of-the-draw noise; it never catches fish swimming outside the net's reach.
 
 **Step 1: Reaching the Data**
 
@@ -77,6 +105,9 @@ A rough **95% range** for the truth is the estimate plus or minus $1.96\,SE$. It
 | Fixed by | A larger sample | A better frame, a random draw, following up non-responders, or a design that records who was missed |
 
 ### Ways a Sample Goes Wrong
+
+> [!pitfall]
+> **Big-Data Hubris:** Treating a 10-million-row log table as "the population" and reporting a razor-thin standard error ($\pm 0.01\%$) when the logging script silently dropped mobile Safari or ad-blocker traffic. The narrower interval only makes the biased number look more authoritative.
 
 | Kind | What happens | Example in data science | What to do |
 | :--- | :--- | :--- | :--- |
@@ -784,6 +815,132 @@ The noise is small, but the test set may not represent the future: customers, pr
 </details>
 
 ---
+
+> [!cheatsheet] From Samples to Populations — Master Cheat Sheet
+> ### 1. Noise vs. Bias
+> - **Sampling Error (Noise):** Random fluctuation across draws; shrinks at $O(1/\sqrt{n})$ via $SE(\hat{p}) = \sqrt{p(1-p)/n}$ or $SE(\bar{x}) = s/\sqrt{n}$.
+> - **Bias:** Systematic offset between the sampled frame/respondents and the target population; does **not** shrink with $n$.
+> - **Finite Population Correction:** Multiply $SE$ by $\sqrt{(N-n)/(N-1)}$ when $n > 0.1 N$.
+>
+> ### 2. Recovering from Bias
+> - **Post-Stratification Weight:** $w_g = P_{\text{pop}}(g) / P_{\text{sample}}(g)$ (requires $P_{\text{sample}}(g) > 0$ and ignorable non-response within group $g$).
+> - **Selective Labels:** Maintain a small random exploration cohort whose ground-truth outcome is always observed.
+>
+> ### 3. Pre-Analysis Audit Checklist
+> - [ ] Define the target population explicitly before querying any table
+> - [ ] Audit coverage gaps between the sampling frame and target population
+> - [ ] Check response rates across key segments (tenure, platform, region)
+> - [ ] Verify whether outcomes are missing-not-at-random (selective labels)
+
+---
+
+### Try It Live (Browser Python)
+
+Run this pure-Python simulation comparing a biased large sample against a smaller simple random sample and post-stratification reweighting:
+
+```python
+import math
+import random
+
+random.seed(42)
+
+# Population: 30% Group A (62% positive), 70% Group B (25% positive)
+# True population rate = 0.30 * 0.62 + 0.70 * 0.25 = 0.361
+true_rate = 0.30 * 0.62 + 0.70 * 0.25
+
+def draw_unit(group):
+    p = 0.62 if group == "A" else 0.25
+    return 1 if random.random() < p else 0
+
+# 1. Large biased sample (10,000 rows, 80% from Group A due to frame bias)
+n_biased = 10_000
+biased_a = [draw_unit("A") for _ in range(int(0.8 * n_biased))]
+biased_b = [draw_unit("B") for _ in range(int(0.2 * n_biased))]
+p_biased = (sum(biased_a) + sum(biased_b)) / n_biased
+se_biased = math.sqrt(p_biased * (1 - p_biased) / n_biased)
+
+# 2. Small random sample (500 rows, 30% A / 70% B)
+n_rand = 500
+rand_a = [draw_unit("A") for _ in range(int(0.3 * n_rand))]
+rand_b = [draw_unit("B") for _ in range(int(0.7 * n_rand))]
+p_rand = (sum(rand_a) + sum(rand_b)) / n_rand
+se_rand = math.sqrt(p_rand * (1 - p_rand) / n_rand)
+
+# 3. Post-stratified estimate on the biased sample using true group shares
+p_hat_a = sum(biased_a) / len(biased_a)
+p_hat_b = sum(biased_b) / len(biased_b)
+p_weighted = 0.30 * p_hat_a + 0.70 * p_hat_b
+
+print(f"True population rate:       {true_rate:.4f}")
+print(f"Biased large sample (n=10k): {p_biased:.4f} +/- {1.96*se_biased:.4f} (off by {p_biased - true_rate:+.4f})")
+print(f"Random small sample (n=500): {p_rand:.4f} +/- {1.96*se_rand:.4f} (off by {p_rand - true_rate:+.4f})")
+print(f"Post-stratified biased:     {p_weighted:.4f} (off by {p_weighted - true_rate:+.4f})")
+```
+
+---
+
+## Interview questions
+
+> [!interview]
+> **A dashboard reports a 4.1% conversion rate across 2 million sessions with a tiny error bar ($\pm 0.03\%$). Why might this number still be untrustworthy?**  
+> Sampling error shrinks with $1/\sqrt{n}$, so 2 million rows produce a tiny standard error, but the error bar only measures random draw variation. If the tracking script missed ad-blocker users, mobile webview traffic, or bounced sessions before firing, the 4.1% suffers from coverage/measurement bias that no increase in $n$ can fix.
+
+> [!interview]
+> **When can post-stratification weights rescue a biased survey, and when do they fail?**  
+> Post-stratification reweights observed groups by $w_g = P_{\text{pop}}(g)/P_{\text{sample}}(g)$. It repairs known demographic/segment imbalance *if* every segment has non-zero representation and respondents within each group are representative of non-respondents. It fails completely if a segment has zero observations or if non-response depends on the outcome itself within a stratum.
+
+> [!interview]
+> **How do you evaluate a credit-approval or fraud model when outcomes are only observed for approved/investigated cases?**  
+> This is the selective-labels problem. Evaluating only on accepted cases yields biased metrics with range restriction. The principled fix is to route a small, fixed random exploration slice (e.g., 1–2%) through without model gating so ground-truth labels are observed unbiasedly, using inverse propensity weighting if sampling probabilities vary.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question From Samples to Populations Quiz](/practice/quiz/ml-stat-samples-to-populations/).
+
+<details>
+<summary><strong>1. If you multiply a simple random sample's size by 16, by what factor does its standard error shrink?</strong></summary>
+
+It shrinks by a factor of $\sqrt{16} = 4$, because $SE \propto 1/\sqrt{n}$.
+</details>
+
+<details>
+<summary><strong>2. What is the worst-case sample size needed for a 95% margin of error of $\pm 0.02$ on a proportion?</strong></summary>
+
+Using $p = 0.5$, $n \approx \frac{1.96^2 \times 0.25}{0.02^2} = \frac{0.9604}{0.0004} = 2{,}401$ independent observations.
+</details>
+
+<details>
+<summary><strong>3. Why did the 1936 *Literary Digest* poll fail despite receiving 2.38 million responses?</strong></summary>
+
+Its sampling frame (magazine subscribers, car owners, telephone directories) skewed wealthier than the electorate, and its 24% response rate introduced severe non-response bias—both pushing toward Landon.
+</details>
+
+<details>
+<summary><strong>4. Why does analyzing only churned or only retained customers distort churn-driver analysis?</strong></summary>
+
+Studying only retained customers is survivorship bias: you exclude the exact outcome group needed for comparison, mistaking traits common to survivors for universal truths.
+</details>
+
+<details>
+<summary><strong>5. Can post-stratification fix a sample that completely missed rural users ($n_{\text{rural}} = 0$)?</strong></summary>
+
+No. Post-stratification multiplies group estimates by $P_{\text{pop}}(g)/P_{\text{sample}}(g)$, which is undefined when $P_{\text{sample}}(g) = 0$; it cannot invent data for an unobserved stratum.
+</details>
+
+<details>
+<summary><strong>6. What is the finite population correction factor, and when does it matter?</strong></summary>
+
+$\sqrt{(N-n)/(N-1)}$. It reduces the standard error when the sample $n$ is a substantial fraction of a finite population $N$ (typically $n > 0.1N$).
+</details>
+
+## Summary
+
+- **Sampling Design Over Size:** Bias is a systematic gap from frame coverage, self-selection, non-response, or selective labels; more rows from the same flawed process never reduce it.
+- **Noise Scales at $1/\sqrt{n}$:** Standard error drops with the square root of sample size, requiring $4\times$ the data to halve uncertainty.
+- **Post-Stratification Limits:** Reweighting corrects observed group imbalances only when every group is sampled and within-group non-response is ignorable.
+- **Selective Labels Need Exploration:** Evaluating gating models requires a small random exploration cohort with unconditionally observed outcomes.
 
 ## Further Reading and Sources
 

@@ -1,0 +1,211 @@
+{
+  "title": "Capstone: Production MLOps Deployment and Drift Monitoring",
+  "topic": "ml",
+  "difficulty": "advanced",
+  "module": "ml/10-mlops-serving-drift-and-experimentation/09-capstone-production-ml-pipeline-and-drift-monitor/README.md",
+  "description": "End-to-end MLOps platform: async ONNX serving + shadow mirroring, Little's Law telemetry ring buffers, MTTR/availability, Bonferroni joint drift gates, and Triton vs vLLM.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why does the Capstone architecture separate synchronous ONNX serving from asynchronous telemetry logging and drift detection?",
+      "options": [
+        { "id": "a", "text": "To keep user-facing inference latency <10ms without blocking on disk/S3 I/O or O(N log N) KS-test CPU spikes" },
+        { "id": "b", "text": "Because ONNX cannot run on Linux" },
+        { "id": "c", "text": "To disable drift monitoring" },
+        { "id": "d", "text": "Because FastAPI cannot return JSON" }
+      ],
+      "answer": ["a"],
+      "explanation": "Isolating the critical inference path from background I/O and statistical computation protects P99 latency SLAs."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "By Little's Law (B_queue >= lambda_peak * T_flush), what minimum queue capacity is needed for 10,000 QPS peak traffic with a 5-second lakehouse flush interval?",
+      "options": [
+        { "id": "a", "text": "2,000 records" },
+        { "id": "b", "text": "50,000 records" },
+        { "id": "c", "text": "500,000 records" },
+        { "id": "d", "text": "100 records" }
+      ],
+      "answer": ["b"],
+      "explanation": "10,000 requests/sec * 5.0 seconds = 50,000 pending telemetry records (~12.8 MB at 256 bytes/record)."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How does cutting MTTR from 4 hours (manual) to 500 milliseconds (automated circuit breaker) affect system availability A = MTBF / (MTBF + MTTR)?",
+      "options": [
+        { "id": "a", "text": "Availability drops to 50%" },
+        { "id": "b", "text": "Availability rises to ~99.99998% (over five-nines for a 720h MTBF)" },
+        { "id": "c", "text": "MTTR has no impact on availability" },
+        { "id": "d", "text": "Availability becomes negative" }
+      ],
+      "answer": ["b"],
+      "explanation": "Sub-second automated rollback reduces recovery downtime by 28,800x compared to a 4-hour manual incident."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "If you test d = 20 features independently at alpha = 0.01 without Bonferroni correction, what is the system-wide false alarm probability alpha_system?",
+      "options": [
+        { "id": "a", "text": "1.0%" },
+        { "id": "b", "text": "1 - (0.99)^20 ~ 18.2%" },
+        { "id": "c", "text": "0.05%" },
+        { "id": "d", "text": "50.0%" }
+      ],
+      "answer": ["b"],
+      "explanation": "Testing 20 features without multiple-testing correction inflates false-alarm rate to ~18.2%."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "In the Capstone Joint Multi-Feature Drift Decision Function, a retraining trigger fires only when BOTH p_KS(x_j) < alpha / d AND PSI(x_j) >= 0.20 hold.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Combining Bonferroni-corrected statistical significance with a practical PSI threshold prevents noisy false triggers."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In the October 2024 autonomous delivery rover post-mortem, why did the drift dashboard stay '100% Stable' while perception confidence fell 31%?",
+      "options": [
+        { "id": "a", "text": "The local telemetry queue (max_size=5000) overflowed at 12,000 events/sec and silently swallowed QueueFull exceptions, dropping 99.4% of logs" },
+        { "id": "b", "text": "The rovers had no cameras" },
+        { "id": "c", "text": "PSI was 0.00 on all pixels" },
+        { "id": "d", "text": "Kubernetes deleted the dashboard" }
+      ],
+      "answer": ["a"],
+      "explanation": "Silent 'except QueueFull: pass' without drop-counter Prometheus metrics blinded the drift sentinel."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How should a bounded telemetry ring buffer behave when full during a 50,000 QPS spike?",
+      "options": [
+        { "id": "a", "text": "Grow unboundedly until the pod OOM-kills" },
+        { "id": "b", "text": "Use non-blocking put_nowait(), drop excess telemetry, and increment a Prometheus drop-counter alert rather than blocking inference" },
+        { "id": "c", "text": "Block all user HTTP requests until S3 catches up" },
+        { "id": "d", "text": "Restart the server on every full queue" }
+      ],
+      "answer": ["b"],
+      "explanation": "Dropping excess telemetry with explicit observability protects serving availability and memory."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the Two-Tier Drift Diagnostic Engine, what happens if Pandera integrity checks fail (e.g., non-zero nulls or negative prices) alongside PSI > 0.20?",
+      "options": [
+        { "id": "a", "text": "Trigger automated Continuous Training immediately" },
+        { "id": "b", "text": "HARD STOP retraining—classify as an upstream pipeline bug, page Data Engineering, and route to heuristic fallback" },
+        { "id": "c", "text": "Replace negative prices with +999999" },
+        { "id": "d", "text": "Ignore the contract failure" }
+      ],
+      "answer": ["b"],
+      "explanation": "Retraining on corrupted upstream data bakes pipeline bugs into production model weights."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is 'Telemetry I/O Thread Starvation' in an async FastAPI serving pod?",
+      "options": [
+        { "id": "a", "text": "Executing blocking disk/S3 writes directly inside the async event loop, spiking inference P99 latency from 8ms to 1,200ms" },
+        { "id": "b", "text": "Running too many GPU Tensor Cores" },
+        { "id": "c", "text": "Using Protocol Buffers instead of JSON" },
+        { "id": "d", "text": "Setting T_flush to 5 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "Offload disk/S3 writes to background threadpool executors (asyncio.to_thread) or standalone daemon workers."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is 'Phantom Canary Cutover,' and how is it prevented?",
+      "options": [
+        { "id": "a", "text": "Circuit breaker logs a rollback while Envoy sidecars fail to reload routing tables; prevent via bidirectional webhooks asserting Envoy config hash updates" },
+        { "id": "b", "text": "Deploying two Champions simultaneously" },
+        { "id": "c", "text": "Running Shadow mode at 0% traffic" },
+        { "id": "d", "text": "Using SQLite for MLflow" }
+      ],
+      "answer": ["a"],
+      "explanation": "Bidirectional acknowledgment ensures the data plane actually reverted before resolving the incident."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How do you prevent 'Schema Evolution Poisoning in Telemetry' from breaking Parquet lakehouse ingestion?",
+      "options": [
+        { "id": "a", "text": "Enforce strict schema versioning on telemetry events using Protocol Buffers or JSON Schema contracts" },
+        { "id": "b", "text": "Log unstructured print() strings" },
+        { "id": "c", "text": "Disable Parquet compression" },
+        { "id": "d", "text": "Delete old telemetry every hour" }
+      ],
+      "answer": ["a"],
+      "explanation": "Versioned telemetry schemas prevent unexpected feature columns from causing PyArrow merge exceptions."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Running heavy O(N log N) KS-test drift calculations inside the serving process causes 'Drift Computation Lockup' that starves inference threads; isolate the Drift Sentinel in a separate Kubernetes deployment.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Decoupling the drift sentinel to read asynchronously from the Parquet lakehouse protects serving SLAs."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which serving engine uses Continuous (Iteration-Level) Batching and PagedAttention to eliminate ~96% of KV-cache memory fragmentation for autoregressive LLMs?",
+      "options": [
+        { "id": "a", "text": "vLLM / TensorRT-LLM" },
+        { "id": "b", "text": "SQLite" },
+        { "id": "c", "text": "Apache Airflow" },
+        { "id": "d", "text": "Flask" }
+      ],
+      "answer": ["a"],
+      "explanation": "vLLM/TensorRT-LLM optimize stateful autoregressive token generation, whereas standard Triton dynamic batching targets vision/tabular/embedding models."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How can an enterprise fleet unify governance for both traditional deep models and LLMs?",
+      "options": [
+        { "id": "a", "text": "Deploy vLLM as an internal backend routed through NVIDIA Triton (Triton-vLLM backend) for unified metrics and ingress security" },
+        { "id": "b", "text": "Run LLMs inside Jupyter notebooks" },
+        { "id": "c", "text": "Convert all LLMs to 2-layer MLPs" },
+        { "id": "d", "text": "Disable batching for all models" }
+      ],
+      "answer": ["a"],
+      "explanation": "The Triton-vLLM backend gives one unified serving control plane across heterogeneous model families."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In the Capstone platform, what happens to the Challenger's predictions during asynchronous Shadow Mirroring?",
+      "options": [
+        { "id": "a", "text": "They are never returned to the user (0% exposure) and are flushed asynchronously to the telemetry ring buffer for parity/drift analysis" },
+        { "id": "b", "text": "They overwrite the Champion's HTTP response" },
+        { "id": "c", "text": "They are emailed to the user" },
+        { "id": "d", "text": "They are discarded before logging" }
+      ],
+      "answer": ["a"],
+      "explanation": "Shadow mirroring captures live production behavior and output parity with zero user blast radius."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Automated Continuous Training should only be triggered when 100% of data integrity contracts pass AND statistical drift thresholds are breached.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Contract-first triage guarantees we never retrain on malformed upstream data."
+    }
+  ]
+}

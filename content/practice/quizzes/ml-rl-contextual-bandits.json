@@ -1,0 +1,211 @@
+{
+  "title": "Contextual Bandits for Recommendations and Ads",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/09-reinforcement-learning-and-bandits/02-contextual-bandits-for-recommendations-and-ads/README.md",
+  "description": "Disjoint and Hybrid LinUCB, confidence ellipsoids, O(d^2) Sherman-Morrison rank-1 updates, Linear Thompson Sampling, and counterfactual IPS/Doubly Robust evaluation.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In the linear payoff model of LinUCB, what is the expected reward of arm a given context vector x_t in R^d?",
+      "options": [
+        { "id": "a", "text": "x_t^T theta_a*" },
+        { "id": "b", "text": "||x_t||_2^2 + mu_a" },
+        { "id": "c", "text": "sqrt(x_t^T x_t)" },
+        { "id": "d", "text": "exp(x_t^T theta_a*)" }
+      ],
+      "answer": ["a"],
+      "explanation": "LinUCB models the expected payoff of arm a as a linear function E[R_{t,a} | x_t] = x_t^T theta_a*."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the LinUCB scoring formula x_t^T theta_hat_a + alpha * sqrt(x_t^T A_a^{-1} x_t), what does the second term represent?",
+      "options": [
+        { "id": "a", "text": "L2 regularization penalty" },
+        { "id": "b", "text": "Directional upper confidence bound (uncertainty ellipsoid radius) along context x_t" },
+        { "id": "c", "text": "Inverse propensity weight" },
+        { "id": "d", "text": "Temporal discount factor" }
+      ],
+      "answer": ["b"],
+      "explanation": "x_t^T A_a^{-1} x_t is the posterior/ridge prediction variance along direction x_t, so alpha * sqrt(...) acts as the exploration bonus."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the per-update computational complexity of maintaining A_a^{-1} via the Sherman-Morrison rank-1 update compared to naive matrix inversion?",
+      "options": [
+        { "id": "a", "text": "O(d^2) vs. O(d^3)" },
+        { "id": "b", "text": "O(d) vs. O(d^2)" },
+        { "id": "c", "text": "O(d^3) vs. O(d^4)" },
+        { "id": "d", "text": "O(1) vs. O(d)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sherman-Morrison updates A_a^{-1} using matrix-vector outer products in O(d^2), avoiding O(d^3) full matrix inversion."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which mathematical formula computes the Sherman-Morrison rank-1 inverse update for A_new = A + x x^T?",
+      "options": [
+        { "id": "a", "text": "A^{-1} + (A^{-1} x)(A^{-1} x)^T / (1 + x^T A^{-1} x)" },
+        { "id": "b", "text": "A^{-1} - (A^{-1} x)(A^{-1} x)^T / (1 + x^T A^{-1} x)" },
+        { "id": "c", "text": "A^{-1} - (x x^T) / (1 - x^T x)" },
+        { "id": "d", "text": "(A^{-1} x)^T / (x^T x)" }
+      ],
+      "answer": ["b"],
+      "explanation": "Sherman-Morrison states (A + x x^T)^{-1} = A^{-1} - (A^{-1} x)(A^{-1} x)^T / (1 + x^T A^{-1} x)."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "Repeated Sherman-Morrison rank-1 subtractions over millions of updates can cause floating-point rounding drift that breaks positive definiteness of A_a^{-1}.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Accumulated rounding errors can make x^T A_a^{-1} x slightly negative, causing NaNs in sqrt() unless clamped at 0 and periodically re-inverted."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why does Disjoint LinUCB struggle with cold-start items compared to Hybrid LinUCB?",
+      "options": [
+        { "id": "a", "text": "Disjoint LinUCB maintains completely separate parameters theta_a per arm with zero parameter sharing across items" },
+        { "id": "b", "text": "Disjoint LinUCB cannot use ridge regularization" },
+        { "id": "c", "text": "Hybrid LinUCB has O(1) update cost" },
+        { "id": "d", "text": "Disjoint LinUCB requires knowing rewards of unchosen arms" }
+      ],
+      "answer": ["a"],
+      "explanation": "Hybrid LinUCB introduces a shared parameter vector beta* across all arms on user-item cross-features z_{t,a}, enabling transfer to new items."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What happens when high-cardinality sparse one-hot features (e.g., d > 10,000) are fed directly into LinUCB?",
+      "options": [
+        { "id": "a", "text": "Confidence ellipsoids remain wide across unvisited dimensions, trapping the bandit in excessive exploration and blowing up latency" },
+        { "id": "b", "text": "Regret drops to zero immediately" },
+        { "id": "c", "text": "Sherman-Morrison becomes O(d)" },
+        { "id": "d", "text": "A_a becomes a diagonal matrix automatically" }
+      ],
+      "answer": ["a"],
+      "explanation": "High d inflates both O(d^2) memory/compute and the confidence radius, so dense compact embeddings (d <= 128) are preferred."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why is standard supervised cross-validation biased when evaluating a new contextual bandit policy on historical production logs?",
+      "options": [
+        { "id": "a", "text": "Historical logs only reveal rewards for the actions chosen by the past logging policy pi_0 (bandit feedback)" },
+        { "id": "b", "text": "Historical logs never contain context vectors" },
+        { "id": "c", "text": "Cross-validation cannot compute accuracy" },
+        { "id": "d", "text": "Supervised models ignore reward values" }
+      ],
+      "answer": ["a"],
+      "explanation": "Unchosen actions have unobserved counterfactual rewards, so evaluating only on logged actions biases metrics toward the logging policy pi_0."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In Inverse Propensity Scoring (IPS), what is the weight applied to a logged sample (x_i, a_i, r_i) when evaluating policy pi?",
+      "options": [
+        { "id": "a", "text": "I(pi(x_i) = a_i) * p_0(a_i | x_i)" },
+        { "id": "b", "text": "I(pi(x_i) = a_i) / p_0(a_i | x_i)" },
+        { "id": "c", "text": "1 - p_0(a_i | x_i)" },
+        { "id": "d", "text": "p_0(a_i | x_i)^2" }
+      ],
+      "answer": ["b"],
+      "explanation": "IPS weights matching logged actions by 1 / p_0(a_i | x_i) to re-balance the logging policy's selection bias."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is the key advantage of the Doubly Robust (DR) estimator over pure IPS?",
+      "options": [
+        { "id": "a", "text": "It requires no logged propensities p_0" },
+        { "id": "b", "text": "It combines a direct reward model r_hat with an IPS residual correction, slashing variance while staying unbiased if either model or propensities are accurate" },
+        { "id": "c", "text": "It runs without any historical logs" },
+        { "id": "d", "text": "It eliminates the need for context vectors" }
+      ],
+      "answer": ["b"],
+      "explanation": "DR uses r_hat(x, pi(x)) + [I(pi(x)=a)/p_0(a|x)] * (r - r_hat(x, a)), reducing variance when r_hat is good and remaining unbiased when p_0 is exact."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "Linear Thompson Sampling (LinTS) naturally diversifies traffic across concurrent worker threads better than deterministic LinUCB.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "LinUCB is deterministic given (A_a^{-1}, theta_hat_a), so parallel workers route identical contexts to one arm; LinTS samples theta_tilde independently per query."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What happens in Replay counterfactual evaluation (Li et al., 2011) when the logging policy pi_0 selects actions uniformly at random?",
+      "options": [
+        { "id": "a", "text": "Events where the candidate policy matches the logged action form an unbiased estimate of online performance" },
+        { "id": "b", "text": "All events are discarded" },
+        { "id": "c", "text": "The estimate is biased toward arm 0" },
+        { "id": "d", "text": "It requires matrix inversion of size N x N" }
+      ],
+      "answer": ["a"],
+      "explanation": "When pi_0 is uniform random, conditioning on pi(x_t) = a_t yields an unbiased, model-free offline simulation of the candidate policy."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In LinUCB, how is matrix A_a initialized before any observations are recorded?",
+      "options": [
+        { "id": "a", "text": "All zeros matrix 0_d" },
+        { "id": "b", "text": "Identity matrix I_d (or lambda * I_d) for ridge regularization" },
+        { "id": "c", "text": "Random Gaussian matrix" },
+        { "id": "d", "text": "Negative identity -I_d" }
+      ],
+      "answer": ["b"],
+      "explanation": "Initializing A_a = lambda * I_d (typically I_d) ensures A_a is strictly positive definite and invertible from step 0."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why can delayed conversion attribution (e.g., purchases occurring days after a click) distort contextual bandits?",
+      "options": [
+        { "id": "a", "text": "Unattributed impressions initially appear as zero-reward failures, favoring immediate clickbait over high-conversion items" },
+        { "id": "b", "text": "Delayed rewards make A_a singular" },
+        { "id": "c", "text": "They reduce d to 1" },
+        { "id": "d", "text": "They eliminate exploration" }
+      ],
+      "answer": ["a"],
+      "explanation": "Fast-feedback clickbait gets immediate positive updates while slow-converting items accumulate false negatives during the attribution window."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Once A_a^{-1} and theta_hat_a are maintained online, scoring a single arm for context x_t takes O(d^2) time.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Computing x_t^T A_a^{-1} x_t requires a matrix-vector product O(d^2) plus a dot product O(d), whereas updating A_a^{-1} via Sherman-Morrison is also O(d^2)."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the role of the hyperparameter alpha in LinUCB?",
+      "options": [
+        { "id": "a", "text": "It controls the exploration-exploitation trade-off by scaling the confidence ellipsoid width" },
+        { "id": "b", "text": "It sets the feature dimension d" },
+        { "id": "c", "text": "It acts as the MDP discount factor gamma" },
+        { "id": "d", "text": "It clips rewards to [0, 1]" }
+      ],
+      "answer": ["a"],
+      "explanation": "Larger alpha increases the weight on sqrt(x_t^T A_a^{-1} x_t), driving more exploration in uncertain context directions."
+    }
+  ]
+}

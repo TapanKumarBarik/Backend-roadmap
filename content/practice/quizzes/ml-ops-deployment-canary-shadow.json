@@ -1,0 +1,211 @@
+{
+  "title": "Safe ML Rollouts: Canary, Shadow, and Blue-Green Deployments",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/10-mlops-serving-drift-and-experimentation/06-deployment-patterns-canary-shadow-and-blue-green/README.md",
+  "description": "Blue-Green vs Shadow vs Canary vs Multi-Armed Bandit rollouts, Istio/Envoy mirroring, Thompson Sampling, Wald SPRT automated rollback, and consistent hashing sticky sessions.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why is an HTTP 200 OK health check insufficient before promoting an ML model to 100% production traffic?",
+      "options": [
+        { "id": "a", "text": "HTTP 200 only proves container/web-server liveness; the model can still output collapsed predictions (0.0) or crash on live CUDA kernels" },
+        { "id": "b", "text": "HTTP 200 means the GPU is out of memory" },
+        { "id": "c", "text": "Kubernetes deletes pods that return HTTP 200" },
+        { "id": "d", "text": "HTTP 200 disables Envoy routing" }
+      ],
+      "answer": ["a"],
+      "explanation": "Functional infrastructure health does not guarantee behavioral correctness or GPU forward-pass compatibility."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which rollout pattern mirrors 100% of live production requests asynchronously to a Challenger with 0% user exposure?",
+      "options": [
+        { "id": "a", "text": "Big-Bang Deployment" },
+        { "id": "b", "text": "Shadow (Dark) Deployment" },
+        { "id": "c", "text": "Blue/Green Cutover" },
+        { "id": "d", "text": "Round-Robin DNS" }
+      ],
+      "answer": ["b"],
+      "explanation": "Shadow deployment tests real traffic load, P99 latency, and output parity asynchronously while returning only the Champion's response to users."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What critical rule must a Shadow deployment enforce to prevent 'Side-Effect Leakage'?",
+      "options": [
+        { "id": "a", "text": "Shadow pods must be purely functional and read-only (no DB writes, no credit card charges, no emails)" },
+        { "id": "b", "text": "Shadow pods must share the Champion's writeable Redis cluster" },
+        { "id": "c", "text": "Shadow pods must return responses directly to end users" },
+        { "id": "d", "text": "Shadow pods must disable logging" }
+      ],
+      "answer": ["a"],
+      "explanation": "Non-idempotent operations in a shadow pod would execute duplicate charges or corrupt state for mirrored users."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What happens in 'Shadow Traffic Saturation' if 100% of live requests are mirrored to a Challenger sharing the Champion's Redis feature store?",
+      "options": [
+        { "id": "a", "text": "Doubled query load saturates Redis connection pools and crashes the production Champion" },
+        { "id": "b", "text": "Redis becomes twice as fast" },
+        { "id": "c", "text": "Latency drops by 50%" },
+        { "id": "d", "text": "The Challenger trains faster" }
+      ],
+      "answer": ["a"],
+      "explanation": "Provision isolated shadow caches or downsample shadow mirroring to 10-20% of traffic."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "In Wald's Sequential Probability Ratio Test (SPRT), if the cumulative log-likelihood ratio Lambda_n >= A = ln((1 - beta) / alpha), the canary error rate is statistically catastrophic and triggers an immediate rollback.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "SPRT evaluates evidence sequentially after each request, halting and rolling back as soon as Lambda_n crosses the upper threshold A."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In Beta-Bernoulli Thompson Sampling bandit routing, how is a request routed across K candidate models?",
+      "options": [
+        { "id": "a", "text": "Sample theta_hat_k ~ Beta(alpha_k, beta_k) for each model and route to argmax_k theta_hat_k, updating alpha or beta from the outcome" },
+        { "id": "b", "text": "Always route 100% to model 1" },
+        { "id": "c", "text": "Pick the model with the largest Docker image" },
+        { "id": "d", "text": "Rotate models every 1 second" }
+      ],
+      "answer": ["a"],
+      "explanation": "Posterior sampling balances exploration of uncertain models with exploitation of high-converting champions."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In the $1.85M Black Friday Blue/Green post-mortem, what caused the 44-minute total outage?",
+      "options": [
+        { "id": "a", "text": "Green pods had CUDA 12.4 kernels incompatible with host Driver 525/CUDA 12.0, /healthz didn't run a GPU forward pass, and Blue had already been terminated" },
+        { "id": "b", "text": "A developer accidentally deleted the Git repo" },
+        { "id": "c", "text": "The SSL certificate expired" },
+        { "id": "d", "text": "PostgreSQL ran out of disk space" }
+      ],
+      "answer": ["a"],
+      "explanation": "Always run real GPU forward passes in readiness probes and keep Blue warm until post-cutover soak completes."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How does deterministic consistent hashing h = Murmur3(U || E) mod 10000 solve the Sticky Session Problem?",
+      "options": [
+        { "id": "a", "text": "The same user U always maps to the same variant in experiment E, and ramping W_canary expands the canary cohort monotonically" },
+        { "id": "b", "text": "It encrypts user passwords" },
+        { "id": "c", "text": "It compresses HTTP headers" },
+        { "id": "d", "text": "It balances GPU temperature" }
+      ],
+      "answer": ["a"],
+      "explanation": "Consistent hashing prevents cross-variant leakage across page refreshes and preserves cohort continuity during traffic ramps."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is 'Canary Under-Powering'?",
+      "options": [
+        { "id": "a", "text": "Sending 0.1% traffic on a <10 QPS service for 30 minutes (N ~ 180) and declaring it safe despite lacking statistical power to detect a 2% error rate" },
+        { "id": "b", "text": "Running canary pods on too few CPU cores" },
+        { "id": "c", "text": "Setting canary traffic to 50%" },
+        { "id": "d", "text": "Using gRPC instead of REST" }
+      ],
+      "answer": ["a"],
+      "explanation": "Canary promotion gates must enforce a minimum observed sample size N_min derived from statistical power calculations."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why is gating a canary solely on HTTP 500 error rates dangerous for ML systems?",
+      "options": [
+        { "id": "a", "text": "A broken model outputting constant 0.0 with HTTP 200 OK will pass error checks and ramp to 100% while destroying revenue" },
+        { "id": "b", "text": "HTTP 500 errors cannot be logged in Istio" },
+        { "id": "c", "text": "HTTP 500 only occurs in batch jobs" },
+        { "id": "d", "text": "Canary proxies ignore HTTP status codes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Canary circuit breakers must monitor prediction distribution shift (PSI > 0.15) and business KPIs alongside 5xx rates and P99 latency."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How do you enable internal QA dogfooding on a live production Canary cluster without changing public traffic weights?",
+      "options": [
+        { "id": "a", "text": "Add an Istio VirtualService header-match rule (e.g., x-model-variant: challenger-v2) above the weighted split rule" },
+        { "id": "b", "text": "Temporarily set public canary weight to 100%" },
+        { "id": "c", "text": "Restart the Kubernetes cluster" },
+        { "id": "d", "text": "Disable Envoy sidecars" }
+      ],
+      "answer": ["a"],
+      "explanation": "Header-based routing lets QA suites hit the Challenger deterministically on live infrastructure with zero impact on public users."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Blue/Green deployment requires roughly 2x over-provisioned infrastructure and exposes 100% of users simultaneously at the moment of cutover.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Blue/Green shines for instant <500ms cutover/rollback (e.g., CUDA/framework upgrades) but carries 2x infra cost and 100% behavioral blast radius."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What causes 'Sticky Session Imbalance' in canary routing?",
+      "options": [
+        { "id": "a", "text": "A single high-frequency corporate bot accounts for 40% of requests and hashes into the canary bucket, skewing load and metrics" },
+        { "id": "b", "text": "Users clearing browser cookies" },
+        { "id": "c", "text": "Using SHA-256 instead of MD5" },
+        { "id": "d", "text": "Running pods in two availability zones" }
+      ],
+      "answer": ["a"],
+      "explanation": "Filter known automated high-volume bot IDs from canary evaluation cohorts or combine user ID with request entropy."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In Istio service mesh rollouts, where is traffic mirroring or weighted splitting executed?",
+      "options": [
+        { "id": "a", "text": "At the Envoy sidecar/gateway networking layer via VirtualService rules, requiring zero changes to ML application code" },
+        { "id": "b", "text": "Inside PyTorch's loss function" },
+        { "id": "c", "text": "Inside PostgreSQL triggers" },
+        { "id": "d", "text": "In the client's web browser" }
+      ],
+      "answer": ["a"],
+      "explanation": "Service mesh proxies decouple traffic management from model serving code."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In Wald's SPRT, what happens when Lambda_n <= B = ln(beta / (1 - alpha))?",
+      "options": [
+        { "id": "a", "text": "Accept H_0: the canary is certified healthy and can proceed to the next traffic ramp step" },
+        { "id": "b", "text": "Trigger immediate rollback" },
+        { "id": "c", "text": "Delete the Champion pods" },
+        { "id": "d", "text": "Reset the experiment" }
+      ],
+      "answer": ["a"],
+      "explanation": "Crossing the lower boundary B certifies that the error rate is within acceptable bounds H_0."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "When ramping a consistent-hashing canary from 5% (W=500) to 10% (W=1000), users who were in the 5% cohort remain in the Challenger cohort.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Because h < 500 implies h < 1000, the cohort expands monotonically without flipping existing canary users."
+    }
+  ]
+}

@@ -1,0 +1,211 @@
+{
+  "title": "Online Experimentation: A/B Testing and Safety Guardrails",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/10-mlops-serving-drift-and-experimentation/08-online-experimentation-ab-testing-and-guardrails/README.md",
+  "description": "Randomization units, power analysis and sample size derivation, SUTVA marketplace interference, continuous peeking alpha inflation, Bonferroni vs Benjamini-Hochberg, SRM checks, and Envoy circuit breakers.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why can a recommendation model with +8% offline NDCG@10 still cause a -3% revenue drop in live production?",
+      "options": [
+        { "id": "a", "text": "Offline logs are static proxies that miss algorithmic cannibalization, inventory concentration, and user fatigue" },
+        { "id": "b", "text": "NDCG@10 is always negative in production" },
+        { "id": "c", "text": "Online A/B tests cannot measure revenue" },
+        { "id": "d", "text": "GPUs compute different floating-point numbers online" }
+      ],
+      "answer": ["a"],
+      "explanation": "Online A/B testing measures causal counterfactual business outcomes rather than static historical log correlation."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In power analysis for a continuous metric (alpha=0.05, power=0.80), how does required sample size n per variant scale with Minimum Detectable Effect (MDE) delta?",
+      "options": [
+        { "id": "a", "text": "n is proportional to 1 / delta" },
+        { "id": "b", "text": "n is proportional to 1 / delta^2 (halving MDE requires 4x samples)" },
+        { "id": "c", "text": "n is independent of delta" },
+        { "id": "d", "text": "n is proportional to delta^2" }
+      ],
+      "answer": ["b"],
+      "explanation": "n = 2 * (z_{alpha/2} + z_beta)^2 * sigma^2 / delta^2 (~ 15.7 * sigma^2 / delta^2)."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is a SUTVA violation (Network Interference) in a two-sided marketplace like ride-hailing or food delivery?",
+      "options": [
+        { "id": "a", "text": "Treatment users consume shared finite supply (drivers), starving control users and artificially deflating control conversion" },
+        { "id": "b", "text": "A user refreshes the page twice" },
+        { "id": "c", "text": "The database runs out of disk space" },
+        { "id": "d", "text": "The model uses too many features" }
+      ],
+      "answer": ["a"],
+      "explanation": "Resource competition couples Treatment and Control outcomes, biasing naive user-randomized treatment estimates."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which randomization unit resolves severe SUTVA marketplace interference?",
+      "options": [
+        { "id": "a", "text": "Per-HTTP-request randomization" },
+        { "id": "b", "text": "Geo-Cluster (market-level) randomization or Switchback time-block testing with buffer periods" },
+        { "id": "c", "text": "Randomizing by browser font" },
+        { "id": "d", "text": "Disabling randomization" }
+      ],
+      "answer": ["b"],
+      "explanation": "Cluster or switchback randomization isolates shared physical supply pools between Control and Treatment."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "Continuously peeking at classical fixed-horizon p-values every day and stopping as soon as p < 0.05 inflates the true false positive rate from 5% to over 35%.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Repeated inspections over stochastic trajectories capture random noise; use Sequential Testing (SPRT) or Alpha Spending (O'Brien-Fleming) for valid early stopping."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In the $14.2M ARR streaming platform post-mortem, why did RecEngine-v6 cause a 4.1% retention collapse after winning a 7-day test?",
+      "options": [
+        { "id": "a", "text": "Daily peeking caught a transient random spike (p=0.038) on Day 7 of a planned 28-day test, hiding a true -0.8% negative effect" },
+        { "id": "b", "text": "The CDN went offline" },
+        { "id": "c", "text": "The team used Benjamini-Hochberg correction" },
+        { "id": "d", "text": "The model was trained on too much data" }
+      ],
+      "answer": ["a"],
+      "explanation": "Stopping 21 days early on a classical p-value turned Brownian variance into a $14.2M false-positive rollout."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "If an experimentation dashboard tests M = 20 independent metrics simultaneously at alpha = 0.05 without correction, what is the probability of at least one false positive?",
+      "options": [
+        { "id": "a", "text": "5.0%" },
+        { "id": "b", "text": "1 - (0.95)^20 ~ 64.15%" },
+        { "id": "c", "text": "0.25%" },
+        { "id": "d", "text": "100%" }
+      ],
+      "answer": ["b"],
+      "explanation": "Multiple testing dramatically inflates Family-Wise Error Rate unless Bonferroni or Benjamini-Hochberg is applied."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "When should an MLOps platform use Benjamini-Hochberg (FDR) instead of Bonferroni (FWER)?",
+      "options": [
+        { "id": "a", "text": "When evaluating dozens of secondary business, engagement, and slice telemetry metrics where controlling the proportion of false discoveries preserves statistical power" },
+        { "id": "b", "text": "Only for life-or-death medical trials" },
+        { "id": "c", "text": "Never; Bonferroni is always better" },
+        { "id": "d", "text": "Only when M = 1" }
+      ],
+      "answer": ["a"],
+      "explanation": "Bonferroni (alpha/M) is overly conservative for M=50 dashboard metrics, whereas BH FDR balances discovery velocity with false-positive control."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is Sample Ratio Mismatch (SRM), and how is it detected automatically?",
+      "options": [
+        { "id": "a", "text": "An unexpected traffic split imbalance (e.g., 48k vs 52k on a 50/50 test) detected via daily Pearson Chi-Square test (halt if p_SRM < 0.001)" },
+        { "id": "b", "text": "When Treatment has higher conversion than Control" },
+        { "id": "c", "text": "When a model uses INT8 quantization" },
+        { "id": "d", "text": "When latency exceeds 10ms" }
+      ],
+      "answer": ["a"],
+      "explanation": "SRM indicates selection bias (ad-blockers, crashes, proxy bugs) that invalidates all downstream A/B conclusions."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How do you prevent 'Session-Level Randomization Flickering' in user-facing ML experiments?",
+      "options": [
+        { "id": "a", "text": "Use deterministic user-level cryptographic consistent hashing: hash(user_id || salt) mod 10000" },
+        { "id": "b", "text": "Randomize on every HTTP GET request" },
+        { "id": "c", "text": "Alternate variants every 5 seconds" },
+        { "id": "d", "text": "Use a random number generator without a seed" }
+      ],
+      "answer": ["a"],
+      "explanation": "User-level hashing guarantees consistent recommendations and pricing across page refreshes and sessions."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is 'Cannibalization Blindness' in online ML experimentation?",
+      "options": [
+        { "id": "a", "text": "Optimizing CTR on cheap accessories (+12% CTR) while quietly eroding overall cart gross margin" },
+        { "id": "b", "text": "Running two A/B tests in different countries" },
+        { "id": "c", "text": "Deleting old experiment logs" },
+        { "id": "d", "text": "Using a 14-day experiment window" }
+      ],
+      "answer": ["a"],
+      "explanation": "Always constrain primary engagement metrics with invariant business guardrails (Gross Profit, Unhandled Returns)."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "To let Novelty and Primacy Effects decay and cover full weekly cycles, online experiments should run for at least 2 full business cycles (e.g., 14 days).",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Short tests often capture temporary curiosity spikes that decay to zero after two weeks."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In the 3-tier Envoy Experimentation Circuit Breaker, what happens when Tier 2 (Hard Trip) fires?",
+      "options": [
+        { "id": "a", "text": "It atomically sets treatment_weight = 0.0 in <10ms, routing 100% of traffic back to Champion and emitting a PagerDuty diagnostic snapshot" },
+        { "id": "b", "text": "It waits 24 hours before acting" },
+        { "id": "c", "text": "It increases treatment traffic to 50%" },
+        { "id": "d", "text": "It deletes the Champion model" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sub-10ms atomic neutralization protects users and downstream microservices when error rates, latency, or business guardrails breach."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which sequential boundary method allows valid early stopping while preserving overall Type I error alpha <= 0.05?",
+      "options": [
+        { "id": "a", "text": "Wald's SPRT or Alpha Spending Functions (O'Brien-Fleming / Pocock)" },
+        { "id": "b", "text": "Checking unadjusted Student's t-test every hour" },
+        { "id": "c", "text": "Picking the best day out of 14" },
+        { "id": "d", "text": "Ignoring p-values completely" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sequential methods spend the alpha budget across interim looks so cumulative false-positive risk never exceeds 5%."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In the Benjamini-Hochberg procedure at target FDR Q, which null hypotheses H_(1)...H_(k) are rejected?",
+      "options": [
+        { "id": "a", "text": "Up to the largest index k where sorted p_(k) <= (k / M) * Q" },
+        { "id": "b", "text": "Only p_(1) <= Q" },
+        { "id": "c", "text": "All hypotheses with p > 0.50" },
+        { "id": "d", "text": "Only the median p-value" }
+      ],
+      "answer": ["a"],
+      "explanation": "BH compares sorted p-values against the linear step-up threshold (k/M)*Q."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Device or cookie ID randomization is useful for unauthenticated top-of-funnel web traffic, though it carries a risk of cross-device user contamination.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "When user_id is unavailable pre-login, device/cookie hashing enables randomization at the cost of cross-device leakage."
+    }
+  ]
+}

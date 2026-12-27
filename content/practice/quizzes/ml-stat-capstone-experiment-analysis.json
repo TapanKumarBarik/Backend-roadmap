@@ -1,0 +1,211 @@
+{
+  "title": "Capstone: End-to-End Experiment Analysis",
+  "topic": "ml",
+  "difficulty": "advanced",
+  "module": "ml/11-probability-and-statistics-for-ml/08-capstone-analyse-an-experiment-end-to-end/README.md",
+  "description": "6-gate experiment review pipeline: SRM integrity, CUPED + bootstrap verification, BH-FDR guardrails, whale Winsorization, Simpson's Paradox, and MPE + Expected Loss.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In the 6-gate end-to-end experiment review pipeline, which gate must pass before interpreting any treatment lift?",
+      "options": [
+        { "id": "a", "text": "Bayesian Expected Loss" },
+        { "id": "b", "text": "Gate 1: Data & Randomization Integrity (SRM chi-square check and pre-experiment balance)" },
+        { "id": "c", "text": "Segment subgroup breakdown" },
+        { "id": "d", "text": "Outlier Winsorization" }
+      ],
+      "answer": ["b"],
+      "explanation": "If SRM or pre-period balance fails, the randomization itself is compromised and downstream lifts are invalid."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "An experiment shows +$0.42 ARPU (p = 0.041), but capping spend at the 99.5th percentile drops the lift to +$0.04 (p = 0.72). What caused the initial signal?",
+      "options": [
+        { "id": "a", "text": "Simpson's Paradox" },
+        { "id": "b", "text": "Whale outlier distortion from a handful of extreme orders" },
+        { "id": "c", "text": "Bonferroni correction" },
+        { "id": "d", "text": "Finite population correction" }
+      ],
+      "answer": ["b"],
+      "explanation": "A few extreme outlier ('whale') orders can dominate an un-capped mean and trigger a fragile p < 0.05."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In an A/B test, Treatment beats Control in Mobile (2.2% vs 2.0%) AND in Desktop (10.5% vs 10.0%), yet loses overall (3.86% vs 6.0%). What is this?",
+      "options": [
+        { "id": "a", "text": "Type M error" },
+        { "id": "b", "text": "Simpson's Paradox (caused by unequal segment traffic proportions)" },
+        { "id": "c", "text": "CUPED over-adjustment" },
+        { "id": "d", "text": "Wilson score collapse" }
+      ],
+      "answer": ["b"],
+      "explanation": "Simpson's Paradox reverses the aggregate trend when Treatment receives a disproportionately large share of the lower-converting segment."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "If an A/B test on 10 million users yields p = 0.0001 for a +0.01% conversion lift, you should automatically ship the change.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Statistical significance on huge n does not imply practical significance; compare the 95% CI against the Minimum Practical Effect (MPE) and costs."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why do we apply Benjamini-Hochberg FDR across guardrail metrics (latency, refunds, errors, unsubscribes)?",
+      "options": [
+        { "id": "a", "text": "To make p-values smaller" },
+        { "id": "b", "text": "To control false-positive guardrail alarms across multiple simultaneous safety checks without losing all sensitivity" },
+        { "id": "c", "text": "To replace SRM" },
+        { "id": "d", "text": "To remove outliers" }
+      ],
+      "answer": ["b"],
+      "explanation": "Monitoring many guardrails increases multiplicity; BH-FDR controls expected false discoveries while retaining power to catch real regressions."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does an AA-period balance check verify in Gate 1?",
+      "options": [
+        { "id": "a", "text": "That Control and Treatment had no systematic difference in key metrics *before* the experiment started" },
+        { "id": "b", "text": "That the treatment won by 2x" },
+        { "id": "c", "text": "That bootstrap replicates equal 2,000" },
+        { "id": "d", "text": "That p < 0.05" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pre-experiment AA balance confirms that randomization produced comparable groups prior to treatment exposure."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "When is Winsorizing a revenue metric at the 99.5th percentile most helpful?",
+      "options": [
+        { "id": "a", "text": "When revenue is binary (0 or 1)" },
+        { "id": "b", "text": "When a few extreme outlier purchases inflate variance and distort the mean" },
+        { "id": "c", "text": "When SRM fails" },
+        { "id": "d", "text": "When n < 10" }
+      ],
+      "answer": ["b"],
+      "explanation": "Winsorizing caps extreme right-tail values (typically using a pooled threshold) to reduce variance and sensitivity to single whales."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Should Winsorization thresholds (e.g., 99.5th percentile) be computed separately per arm or on the pooled distribution?",
+      "options": [
+        { "id": "a", "text": "Separately per arm" },
+        { "id": "b", "text": "On the pooled sample (or pre-period) so both arms are capped symmetrically without introducing bias" },
+        { "id": "c", "text": "Only on Control" },
+        { "id": "d", "text": "Only on Treatment" }
+      ],
+      "answer": ["b"],
+      "explanation": "Using different caps per arm can bias the comparison; a pooled threshold treats both groups symmetrically."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What should you do if the primary metric's 95% CI is [+$0.05, +$0.80], the MPE is +$0.25, and all guardrails pass?",
+      "options": [
+        { "id": "a", "text": "Ship immediately to 100%" },
+        { "id": "b", "text": "Recognize the result is statistically > 0 but inconclusive vs. MPE (+$0.25 is inside the CI); iterate or run longer if justified" },
+        { "id": "c", "text": "Declare a guardrail regression" },
+        { "id": "d", "text": "Drop CUPED" }
+      ],
+      "answer": ["b"],
+      "explanation": "When the CI straddles the Minimum Practical Effect, the true lift could be below the launch ROI threshold."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is a 'novelty effect' in an online ML or UI experiment?",
+      "options": [
+        { "id": "a", "text": "Users engage temporarily because the UI is new, inflating early lifts that decay over 2-4 weeks" },
+        { "id": "b", "text": "A bug in Python's random module" },
+        { "id": "c", "text": "An SRM failure" },
+        { "id": "d", "text": "A type of conjugate prior" }
+      ],
+      "answer": ["a"],
+      "explanation": "Curiosity-driven early engagement fades as users habituate; always check lift stability over time (e.g., Week 1 vs. Week 2)."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "A treatment that lifts primary clicks by +3% while causing a statistically significant +1.9% 7-day refund rate should still be shipped without changes.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Guardrail regressions (refunds, crashes, latency) protect long-term user trust and unit economics and block shipping."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In Gate 5, why do we pair the frequentist 95% CI with Bayesian Expected Loss?",
+      "options": [
+        { "id": "a", "text": "To double-count the p-value" },
+        { "id": "b", "text": "The CI bounds the plausible effect size, while Expected Loss quantifies the business downside risk if we ship the wrong variant" },
+        { "id": "c", "text": "To bypass SRM checks" },
+        { "id": "d", "text": "To avoid computing standard errors" }
+      ],
+      "answer": ["b"],
+      "explanation": "Combining frequentist precision with Bayesian decision-theoretic downside risk gives stakeholders a complete risk-reward picture."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why do we cross-check a CUPED t-interval against a user-level bootstrap CI on revenue metrics?",
+      "options": [
+        { "id": "a", "text": "To verify that right-skewness did not distort the symmetric normal/t approximation" },
+        { "id": "b", "text": "Because bootstrap fixes SRM" },
+        { "id": "c", "text": "Because CUPED is biased without bootstrap" },
+        { "id": "d", "text": "To reduce sample size" }
+      ],
+      "answer": ["a"],
+      "explanation": "Revenue is often heavily skewed; comparing against a non-parametric bootstrap confirms the normal CI is trustworthy."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "If Simpson's Paradox appears in a 50/50 randomized A/B test across Device segments, what does the large segment imbalance usually indicate?",
+      "options": [
+        { "id": "a", "text": "Normal sampling variance" },
+        { "id": "b", "text": "A broken randomization or device-specific logging/routing bug (SRM within segments)" },
+        { "id": "c", "text": "High statistical power" },
+        { "id": "d", "text": "CUPED worked too well" }
+      ],
+      "answer": ["b"],
+      "explanation": "True 50/50 randomization keeps segment proportions balanced; a large segment shift signals a routing or logging bug."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "If you have 3 events per user on average, analyzing the experiment at the event level instead of the user level inflates false positives.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Event-level analysis ignores within-user correlation, shrinking SEs and inflating Type I error."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which summary best describes a production-ready experiment decision?",
+      "options": [
+        { "id": "a", "text": "p = 0.03, ship it!" },
+        { "id": "b", "text": "SRM passed (p=0.42), CUPED ATE +$1.80 [+$0.95, +$2.65] (bootstrap verified, clears MPE $0.50), all BH-FDR guardrails passed, Expected Loss < $0.001 -> Ship" },
+        { "id": "c", "text": "Treatment won on Day 2 before traffic stabilized" },
+        { "id": "d", "text": "We removed the bottom 20% of Control users" }
+      ],
+      "answer": ["b"],
+      "explanation": "A complete readout documents integrity (SRM), variance-reduced effect + CI vs. MPE, bootstrap robustness, FDR guardrails, and risk."
+    }
+  ]
+}

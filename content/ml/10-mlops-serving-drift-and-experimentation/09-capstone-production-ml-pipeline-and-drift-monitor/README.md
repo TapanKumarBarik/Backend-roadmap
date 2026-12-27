@@ -1,5 +1,30 @@
 # Capstone: Production MLOps Deployment and Automated Drift Monitoring Platform
 
+<!-- hero: hld -->
+**Track 10: MLOps, Serving, Drift & Experimentation · Lesson 10 of 10** · Prerequisites: [Module 08: Online Experimentation: A/B Testing & Safety Guardrails](../08-online-experimentation-ab-testing-and-guardrails/README.md)
+
+> [!sixty]
+> 1. **Decouple synchronous inference from async telemetry.** FastAPI + ONNX Runtime serves Champion responses in <10ms while Shadow mirroring and Parquet lakehouse logging run off the critical path.
+> 2. **Size telemetry buffers with Little's Law.** $B_{\text{queue}} \ge \lambda_{\text{peak}} \cdot T_{\text{flush}}$ ($50,000$ records / $12.8\text{MB}$ at $10\text{k}$ QPS, $5\text{s}$ flush)—always use bounded queues with `put_nowait()` and drop-counter alerts, never silent `except QueueFull: pass`.
+> 3. **Automated circuit breakers slash MTTR for five-nines availability.** Dropping $\text{MTTR}$ from $4\text{h}$ to $500\text{ms}$ raises availability $A = \text{MTBF}/(\text{MTBF}+\text{MTTR})$ to $99.99998\%$.
+> 4. **Gate multi-feature drift with Bonferroni + PSI.** Testing $d=20$ features at $\alpha=0.01$ inflates system false alarms to $18.2\%$; require both $p_{\text{KS}} < \alpha/d$ and $\text{PSI}(x_j) \ge 0.20$.
+> 5. **Distinguish upstream bugs from organic drift before retraining.** If Pandera integrity contracts fail (nulls, negative prices), **hard-stop retraining** and page Data Engineering; only trigger CT when contracts pass and statistical shift holds.
+
+## Roadmap
+
+In October 2024, an autonomous delivery fleet's perception accuracy dropped 31% after a camera firmware update ($\text{PSI} = 0.54$), yet its monitoring dashboard stayed "100% Stable" for 16 hours because an unmonitored 5,000-item telemetry queue silently swallowed 99.4% of logs via `except QueueFull: pass`.
+
+After this lecture you will be able to:
+- Architect an end-to-end MLOps platform uniting Pandera schema validation, ONNX Runtime serving, asynchronous shadow mirroring, ring-buffer telemetry, and Parquet lakehouse storage.
+- Apply Little's Law ($L = \lambda W$) to size telemetry buffers, enforce backpressure shedding, and prevent event-loop I/O starvation.
+- Formulate a Bonferroni-corrected joint drift trigger ($\alpha/d$ + $\text{PSI} \ge 0.20$) and a two-tier diagnostic gate separating upstream data bugs from organic drift.
+- Choose between Triton Inference Server (request-level dynamic batching) and vLLM/TensorRT-LLM (continuous iteration-level batching + PagedAttention) for enterprise fleets.
+
+> [!key]
+> A self-healing production ML platform isolates <10ms ONNX/Triton inference from async ring-buffered telemetry, verifies data integrity contracts before retraining, and enforces bidirectional circuit-breaker rollbacks.
+
+<!-- play: ml-drift-psi-lab -->
+
 This module is part of [Track 10: MLOps, Serving, Drift & Experimentation](../README.md).
 
 ---
@@ -102,6 +127,9 @@ flowchart TD
 ---
 
 ## Mathematical Formulations: Queue Dynamics, Reliability, and Drift Thresholds
+
+> [!model]
+> Think of the Capstone MLOps Platform like **a modern hospital ICU**: the patient's life-support ventilator (Champion ONNX inference) runs on a dedicated, uninterrupted circuit; bedside telemetry streams into a buffered black-box recorder (ring buffer $\to$ Parquet lakehouse) without slowing the ventilator; and an external monitor (Drift Sentinel) checks both sensor wiring (Pandera contracts) and vital signs (Bonferroni KS + PSI) before triggering an automated emergency switch.
 
 ### 1. Telemetry Queue Dynamics via Little's Law
 
@@ -648,6 +676,9 @@ if __name__ == "__main__":
 
 ## Failure Modes, Edge Cases & Antipatterns
 
+> [!pitfall]
+> **Silent `QueueFull` Drops & Blocking Disk I/O:** Never swallow `QueueFull` with `pass` without incrementing a Prometheus drop counter, and never run synchronous file/S3 writes or $O(N\log N)$ KS-tests inside the FastAPI inference event loop. Decouple telemetry I/O to background threads/daemons and verify Envoy config hashes via bidirectional webhooks on rollback.
+
 | Antipattern / Failure Mode | Root Cause Mechanism | Catastrophic System Impact | Architectural Remediation |
 | :--- | :--- | :--- | :--- |
 | **Telemetry Buffer Overflow Blindness** | In-memory telemetry queue lacks a backpressure drop policy; during a 50,000 QPS spike, queue consumes 10GB of RAM. | Node experiences an Out-of-Memory (OOM) kill; serving pod terminates abruptly, creating customer-facing outages. | Implement a bounded ring-buffer queue (`maxsize=10000`). If queue is full, drop non-critical telemetry (`put_nowait()`) with error metrics rather than blocking inference. |
@@ -863,3 +894,128 @@ While both systems execute high-performance inference, they are optimized for fu
 - *Enterprise Pattern*: Deploy vLLM as an internal backend engine routed through Triton via the Triton-vLLM backend, unifying governance, metrics exposition, and ingress security across the enterprise fleet.
 
 </details>
+
+---
+
+> [!cheatsheet] Capstone Production MLOps Platform — Master Cheat Sheet
+> ### 1. Queueing, Availability & Joint Drift Equations
+> - **Little's Law Buffer:** $B_{\text{queue}} \ge \lambda_{\text{peak}} \cdot T_{\text{flush}}$; $M_{\text{queue}} = B_{\text{queue}} \cdot S_{\text{record}}$.
+> - **Availability:** $A = \frac{\text{MTBF}}{\text{MTBF} + \text{MTTR}}$ ($\text{MTTR}: 4\text{h} \to 500\text{ms} \implies 99.99998\%$).
+> - **Bonferroni Joint Drift:** Trigger iff $\exists j: p_{\text{KS}}(x_j) < \frac{\alpha}{d} \land \text{PSI}(x_j) \ge 0.20$.
+>
+> ### 2. Two-Tier Drift Triage & Serving Engines
+> - **Integrity Breach (Nulls, Bounds, Unknown Tokens):** **HARD STOP** retraining $\to$ page Data Eng + heuristic fallback.
+> - **Valid Contracts + Drift:** Approve CT retraining webhook + Champion/Challenger gate.
+> - **Triton vs. vLLM:** Triton for static/dynamic-batching vision/tabular/embeddings; vLLM/TensorRT-LLM for continuous batching + PagedAttention LLMs.
+>
+> ### 3. End-to-End Platform Checklist
+> - [ ] Offload disk/S3 telemetry writes via `asyncio.to_thread` or daemon workers; emit drop counters on `QueueFull`
+> - [ ] Isolate the Drift Sentinel in a separate K8s deployment reading Parquet lakehouse partitions
+> - [ ] Enforce Protobuf/JSON Schema versioning on telemetry events to prevent ingestion blackouts
+> - [ ] Verify Envoy proxy config hashes with bidirectional webhooks after every circuit-breaker rollback
+
+---
+
+### Try It Live (Browser Python)
+
+Run this pure-Python **Little's Law Buffer Sizer, Availability Calculator, and Two-Tier Drift Triage Engine**:
+
+```python
+import math
+
+# 1. Little's Law telemetry buffer sizing
+lam_peak_qps, t_flush_s, record_bytes = 10_000, 5.0, 256
+b_queue = int(lam_peak_qps * t_flush_s)
+m_mb = (b_queue * record_bytes) / (1024 * 1024)
+print(f"Min Buffer: {b_queue:,} records ({m_mb:.2f} MB)")
+
+# 2. Availability: manual 4h MTTR vs automated 500ms circuit breaker
+mtbf_h = 720.0
+a_manual = mtbf_h / (mtbf_h + 4.0)
+a_auto = mtbf_h / (mtbf_h + (0.5 / 3600.0))
+print(f"Availability: Manual={a_manual*100:.4f}% | Automated={a_auto*100:.5f}%")
+
+# 3. Two-Tier Drift Triage (Bonferroni alpha/d + Pandera integrity check)
+alpha, d = 0.01, 20
+bonf_alpha = alpha / d  # 0.0005
+
+def triage(contract_ok, p_ks, psi):
+    if not contract_ok:
+        return "HARD_STOP: Upstream Data Bug -> Page Data Eng (Do NOT Retrain)"
+    if p_ks < bonf_alpha and psi >= 0.20:
+        return "TRIGGER_CT: Organic Covariate Shift -> Launch Retraining + Tournament"
+    return "HEALTHY: Continue Monitoring"
+
+print("Case A (nulls=True):", triage(False, 0.0001, 0.54))
+print("Case B (valid, shifted):", triage(True, 0.0002, 0.28))
+print("Case C (valid, mild):", triage(True, 0.0020, 0.12))
+```
+
+---
+
+## Interview questions
+
+> [!interview]
+> **How do you size an asynchronous telemetry ring buffer for a 10,000 QPS serving tier, and what happens when S3 slows down?**  
+> By Little's Law ($L = \lambda W$), with $\lambda_{\text{peak}} = 10,000$ QPS and flush interval $T_{\text{flush}} = 5\text{s}$, you need at least $B_{\text{queue}} = 50,000$ slots ($\approx 12.8\text{MB}$ at 256 bytes/record). If S3 stalls, $W$ grows and the bounded queue fills; use non-blocking `put_nowait()` to drop excess telemetry, increment a Prometheus `telemetry_dropped_total` alert counter, and never block inference or OOM the pod.
+
+> [!interview]
+> **How does your drift sentinel decide between triggering automated retraining vs. blocking retraining and paging Data Engineering?**  
+> Run a two-tier diagnostic: first evaluate Pandera data integrity contracts (null rates, domain bounds like `price >= 0`, registered categorical tokens). If any contract fails, classify it as an **upstream pipeline bug**, hard-stop retraining so corrupted data isn't baked into weights, and page Data Engineering. Only when 100% of integrity contracts pass AND Bonferroni-corrected drift breaches ($p_{\text{KS}} < \alpha/d \land \text{PSI} \ge 0.20$) do you trigger Continuous Training.
+
+> [!interview]
+> **When should you deploy NVIDIA Triton Inference Server vs. vLLM / TensorRT-LLM?**  
+> Triton excels at stateless vision, tabular, embedding, and multi-model ensembles using request-level dynamic batching. vLLM / TensorRT-LLM is purpose-built for stateful autoregressive LLMs using **continuous (iteration-level) batching** and **PagedAttention** to cut KV-cache fragmentation by ~96%. In enterprise fleets, you can unify both by running vLLM as a Triton backend.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Capstone Production MLOps Quiz](/practice/quiz/ml-ops-capstone-pipeline-drift/).
+
+<details>
+<summary><strong>1. Using Little's Law ($B_{\text{queue}} \ge \lambda_{\text{peak}} \cdot T_{\text{flush}}$), what buffer capacity is needed for 10,000 QPS with a 5-second flush interval?</strong></summary>
+
+$10,000 \times 5 = 50,000$ records ($\approx 12.8\text{ MB}$ at 256 bytes per record).
+</details>
+
+<details>
+<summary><strong>2. Why did the autonomous rover fleet's monitoring dashboard show "100% Stable" for 16 hours during a 31% perception drop?</strong></summary>
+
+The edge telemetry queue (`max_size: 5000`) overflowed at 12,000 events/sec and swallowed `QueueFull` exceptions silently (`except QueueFull: pass`) without Prometheus drop metrics, starving the drift sentinel of 99.4% of live data.
+</details>
+
+<details>
+<summary><strong>3. If you test $d = 20$ features independently at $\alpha = 0.01$, what is the system-wide false positive probability $\alpha_{\text{system}}$ without Bonferroni correction?</strong></summary>
+
+$1 - (1 - 0.01)^{20} \approx 18.2\%$.
+</details>
+
+<details>
+<summary><strong>4. What is "Phantom Canary Cutover," and how do you prevent it?</strong></summary>
+
+The circuit breaker logs a rollback while Envoy sidecars fail to reload routing tables, leaving users on the toxic Challenger. Prevent it with bidirectional acknowledgment webhooks verifying that Envoy proxy config hashes updated.
+</details>
+
+<details>
+<summary><strong>5. Why must background drift KS-tests and disk/S3 writes never run inside the FastAPI inference event loop?</strong></summary>
+
+Blocking disk/S3 I/O and $O(N\log N)$ sorting starve the single-threaded async event loop and spike inference P99 latency from <10ms to >1,200ms; isolate them to `asyncio.to_thread` and a separate Kubernetes Drift Sentinel deployment.
+</details>
+
+<details>
+<summary><strong>6. What two architectural innovations make vLLM / TensorRT-LLM superior to standard Triton dynamic batching for autoregressive LLMs?</strong></summary>
+
+**Continuous (iteration-level) batching** (adding/evicting sequences at every token step) and **PagedAttention** (virtual-memory paging of KV-cache to eliminate ~96% fragmentation).
+</details>
+
+## Summary
+
+- **Latency-Isolated Serving:** Keep inference <10ms on ONNX/Triton, run Shadow mirroring asynchronously, and size ring-buffered telemetry via Little's Law with explicit `QueueFull` drop alerts.
+- **Five-Nines Self-Healing:** Automated circuit breakers with bidirectional Envoy hash verification cut MTTR from hours to ~500ms, raising availability to ~99.99998%.
+- **Contract-First Drift Triage:** Separate upstream pipeline bugs (Pandera failures $\to$ hard-stop CT) from organic covariate shifts (valid contracts + Bonferroni $p_{\text{KS}} < \alpha/d \land \text{PSI} \ge 0.20 \to$ trigger CT).
+- **Up Next:** [Track 11: Probability & Statistics for ML — From Samples to Populations](../../11-probability-and-statistics-for-ml/00-from-samples-to-populations/README.md) deepens the statistical foundations behind experimentation, drift tests, and uncertainty quantification.
+
+---
+
+[$\leftarrow$ Previous Module](../08-online-experimentation-ab-testing-and-guardrails/README.md) | [Track Overview](../README.md) | [Next Track: Probability & Statistics $\rightarrow$](../../11-probability-and-statistics-for-ml/00-from-samples-to-populations/README.md)

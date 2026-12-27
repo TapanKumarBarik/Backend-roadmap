@@ -840,7 +840,10 @@ export const PLAYS = {
   'ml-feature-leakage-lab': { kind: 'Playground', title: 'Feature pipeline leakage: full-dataset fit vs inside-fold fit' },
   'ml-kmeans-lab': { kind: 'Step through', title: 'K-Means clustering: Lloyd iterations, centroids and WCSS' },
   'ml-ts-split-lab': { kind: 'Playground', title: 'Time-series validation: expanding window vs random split and horizon error' },
-  'ml-recsys-ndcg-lab': { kind: 'Playground', title: 'Ranking metrics live: reorder candidates and watch NDCG and MRR move' }
+  'ml-recsys-ndcg-lab': { kind: 'Playground', title: 'Ranking metrics live: reorder candidates and watch NDCG and MRR move' },
+  'ml-bandit-lab': { kind: 'Playground', title: 'Multi-armed bandits: epsilon-greedy vs UCB1 vs Thompson sampling' },
+  'ml-drift-psi-lab': { kind: 'Playground', title: 'Feature drift monitor: shift production data and watch PSI thresholds' },
+  'ml-ab-power-lab': { kind: 'Playground', title: 'A/B test power, sample size per arm, and peeking false-positive inflation' }
 };
 
 /** Whether `name` is one of the pieces (not an inherited property of the object). */

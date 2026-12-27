@@ -1,11 +1,35 @@
 # Module 03: Dynamic Programming: Value and Policy Iteration
 
-> **Prerequisites:** Module 00 (MDP Foundations, Bellman Equations, Contraction Mapping), Linear Algebra (spectral radius, matrix norms), Real Analysis (monotonic sequences, fixed-point theorems).  
+<!-- hero: hld -->
+**Track 09: Reinforcement Learning & Bandits · Lesson 4 of 9** · Prerequisites: [Module 00: Markov Decision Processes](../00-mdps-states-actions-rewards-and-policies/README.md), Linear Algebra (matrix norms, spectral radius)
+
+> [!sixty]
+> 1. **Dynamic Programming solves known MDPs via Bellman backups.** When $\mathcal{P}$ and $\mathcal{R}$ are known, DP decomposes global sequential optimization into recursive local subproblems.
+> 2. **Policy Iteration alternates exact evaluation and greedy improvement.** By the Policy Improvement Theorem, each greedy step guarantees $V^{\pi'}(s) \ge V^\pi(s)$ and terminates in finitely many ($\le |\mathcal{A}|^{|\mathcal{S}|}$) outer steps.
+> 3. **Value Iteration fuses evaluation and improvement into one max backup.** It avoids expensive $O(|\mathcal{S}|^3)$ linear solves per step and converges geometrically at rate $\gamma$.
+> 4. **In-place Gauss-Seidel updates slash memory traffic.** Updating $V(s)$ in a single buffer halves memory footprint and propagates new values immediately within each sweep.
+> 5. **Prioritized Sweeping scales planning to sparse wavefronts.** Tracking Bellman residuals in a max-heap focuses compute on states whose downstream values actually changed.
+
 > **Estimated Reading Time:** 40-50 minutes  
 > **Target Audience:** Autonomous Systems Engineers, Operations Research Specialists, Quantitative Logistics Architects, Robotics Systems Leads.
 
 > [!TIP]
 > **The Dynamic Programming Duality:** Policy Iteration converges in strictly fewer outer policy update iterations than Value Iteration (often in 5-15 policy steps vs. hundreds of value sweeps) because each policy step executes a full global value backup. However, each Policy Evaluation phase requires solving a large linear system $O(|\mathcal{S}|^3)$ or running an inner iterative loop. When state spaces explode beyond $10^5$ states, synchronous matrix sweeps trigger memory cache misses and timeouts; production planners must switch to **Asynchronous Dynamic Programming with Prioritized Sweeping**, tracking Bellman error residuals in a heap to update only states whose downstream dependencies have actually shifted.
+
+## Roadmap
+
+When you know the environment's transition model $\mathcal{P}(s' \mid s, a)$, you can plan optimal control policies before taking a single real-world action. Yet naive synchronous sweeps stall on large state spaces and thrash CPU caches.
+
+After this lecture you will be able to:
+- Implement iterative Policy Evaluation with the contraction stopping bound $\frac{\gamma \theta}{1 - \gamma}$.
+- Prove monotonic improvement in Policy Iteration via the Policy Improvement Theorem.
+- Contrast synchronous Value Iteration, Modified Policy Iteration, and in-place Gauss-Seidel sweeps.
+- Scale planning to large, locally perturbed MDPs using Prioritized Sweeping with a max-heap.
+
+> [!key]
+> Policy Iteration minimizes outer iterations while Value Iteration minimizes per-step cost; for large sparse MDPs, in-place Gauss-Seidel and Prioritized Sweeping deliver orders-of-magnitude faster convergence.
+
+<!-- play: ml-bandit-lab -->
 
 ---
 
@@ -42,6 +66,9 @@ Understanding the exact mathematical proofs of the Policy Improvement Theorem, t
 ---
 
 ## 1. Architectural & Theoretical Foundations
+
+> [!model]
+> Think of Dynamic Programming like **computing shortest-path driving times backward from a destination**: once you know the exact time to the destination from the final intersections, you propagate those times backward one hop at a time—either updating every intersection in lockstep (Value Iteration) or updating only the intersections whose downstream road just changed (Prioritized Sweeping).
 
 ### 1.1 The Dynamic Programming Paradigm in Reinforcement Learning
 
@@ -479,6 +506,9 @@ if __name__ == "__main__":
 
 ## 5. Failure Modes, Edge Cases & Antipatterns
 
+> [!pitfall]
+> **Running global double-buffered synchronous sweeps or exact $O(|\mathcal{S}|^3)$ matrix inversions when $|\mathcal{S}| > 10^5$.** Synchronous double-buffering thrashes CPU L3 caches, and local obstacle changes waste compute re-evaluating unaffected states instead of using Prioritized Sweeping.
+
 | Antipattern / Failure Mode | Root Cause Mechanism | Runtime Symptoms | Production Mitigation |
 | :--- | :--- | :--- | :--- |
 | **Double-Buffered Synchronous Memory Stall** | Maintaining separate $V_{\text{new}}$ and $V_{\text{old}}$ buffers for $|\mathcal{S}| > 10^6$; evicting cache lines on every sweep. | CPU instruction retirement drops; high memory bus wait cycles; planning latency escalates. | Convert to in-place Gauss-Seidel updates ($1 \times |\mathcal{S}|$ buffer) to retain cache residency. |
@@ -655,15 +685,131 @@ MPI replaces exact policy evaluation with a fixed number $m$ of iterative evalua
 
 ---
 
-## 8. Summary & Next Steps
+> [!cheatsheet] Dynamic Programming: Value & Policy Iteration — Master Cheat Sheet
+> ### 1. Core DP Algorithms
+> - **Iterative Policy Evaluation:** $V_{k+1}(s) = \sum_a \pi(a \mid s) \sum_{s'} \mathcal{P}(s' \mid s, a) [r + \gamma V_k(s')]$.
+> - **Stopping Bound:** If $\|V_{k+1} - V_k\|_\infty < \theta$, then $\|V_{k+1} - V^\pi\|_\infty \le \frac{\gamma \theta}{1 - \gamma}$.
+> - **Policy Iteration:** Alternate Policy Evaluation ($V^\pi$) and Greedy Improvement ($\pi'(s) = \operatorname{argmax}_a Q^\pi(s, a)$); converges in $\le |\mathcal{A}|^{|\mathcal{S}|}$ steps.
+> - **Value Iteration:** $V_{k+1}(s) = \max_a \sum_{s'} \mathcal{P}(s' \mid s, a) [r + \gamma V_k(s')]$; $O(|\mathcal{S}|^2 |\mathcal{A}|)$ per sweep.
+>
+> ### 2. High-Performance Variants
+> - **Gauss-Seidel (In-Place) DP:** Single array $V(s)$ updated in-place; cuts memory in half and speeds wavefront propagation.
+> - **Modified Policy Iteration:** Truncate inner evaluation to $m$ sweeps instead of full convergence.
+> - **Prioritized Sweeping:** Maintain a max-heap of Bellman residuals $| \mathcal{T}^* V(s) - V(s) |$ and update predecessors of shifted states.
+>
+> ### 3. Production Planning Checklist
+> - [ ] Use Gauss-Seidel or Prioritized Sweeping when $|\mathcal{S}| > 10^4$
+> - [ ] Never run $O(|\mathcal{S}|^3)$ matrix inversion when $|\mathcal{S}| > 20{,}000$
+> - [ ] Enforce deterministic lexicographical tie-breaking on equal Q-values to prevent symmetric oscillation
 
-In this module, we explored exact Dynamic Programming solutions for known MDPs:
-- **Policy Evaluation** and the contraction stopping condition $\|V_k - V^\pi\|_\infty \le \frac{\gamma \theta}{1 - \gamma}$.
-- The **Policy Improvement Theorem** proving that greedy updates guarantee monotonic value growth $V^{\pi'}(s) \ge V^\pi(s)$.
-- **Policy Iteration** and its finite convergence guarantee in $\le |\mathcal{A}|^{|\mathcal{S}|}$ steps.
-- **Value Iteration** and the computational advantages of **In-Place (Gauss-Seidel)** sweeps.
-- **Prioritized Sweeping**, tracking Bellman error residuals in a max-heap to propagate value changes along active wavefronts.
-- A real-world production incident detailing an AGV warehouse shutdown caused by synchronous Value Iteration cache thrashing.
+---
 
-This module is part of [Track 09: Reinforcement Learning & Bandits](../README.md).  
-[$\leftarrow$ Previous Module: Contextual Bandits](../02-contextual-bandits-for-recommendations-and-ads/README.md) | [Next Module: Model-Free Control: Monte Carlo, SARSA, and Q-Learning $\rightarrow$](../04-monte-carlo-and-temporal-difference-sarsa-qlearning/README.md)
+### Try It Live (Browser Python)
+
+Compare Synchronous Value Iteration vs. In-Place Gauss-Seidel Value Iteration on a 6-state corridor MDP in pure Python:
+
+```python
+gamma = 0.9
+n_states = 6  # state 5 is terminal goal (+10)
+
+def bellman_backup(s, V):
+    if s == 5:
+        return 0.0
+    left = -0.2 + gamma * V[max(0, s - 1)]
+    right_ns = min(5, s + 1)
+    right_r = 10.0 if right_ns == 5 else -0.2
+    right = right_r + gamma * V[right_ns]
+    return max(left, right)
+
+def run_vi(in_place=False):
+    V = [0.0] * n_states
+    for sweep in range(1, 50):
+        delta = 0.0
+        target = V if in_place else V[:]
+        # Reverse order accelerates Gauss-Seidel wavefront propagation
+        order = range(n_states - 1, -1, -1) if in_place else range(n_states)
+        for s in order:
+            v_new = bellman_backup(s, target if not in_place else V)
+            delta = max(delta, abs(v_new - V[s]))
+            target[s] = v_new
+        if not in_place:
+            V = target
+        if delta < 1e-6:
+            return sweep, V
+    return 50, V
+
+s_sync, V_sync = run_vi(in_place=False)
+s_gs, V_gs = run_vi(in_place=True)
+print(f"Synchronous VI sweeps:  {s_sync} | V: {[round(v, 3) for v in V_sync]}")
+print(f"Gauss-Seidel VI sweeps: {s_gs} | V: {[round(v, 3) for v in V_gs]}")
+```
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why does Policy Iteration typically take far fewer outer iterations than Value Iteration, yet sometimes cost more wall-clock time on large MDPs?**  
+> Policy Iteration evaluates each policy completely before improving it, converging in very few outer steps (often 5–15). However, each Policy Evaluation phase costs $O(|\mathcal{S}|^3)$ via exact matrix inversion or many inner sweeps, whereas Value Iteration executes a single $O(|\mathcal{S}|^2 |\mathcal{A}|)$ backup per step. Modified Policy Iteration bridges both by running only $m$ inner sweeps.
+
+> [!interview]
+> **What does the Policy Improvement Theorem guarantee when you act greedily with respect to $V^\pi$?**  
+> If $\pi'(s) = \operatorname{argmax}_a Q^\pi(s, a)$ satisfies $Q^\pi(s, \pi'(s)) \ge V^\pi(s)$ for all $s$, then $V^{\pi'}(s) \ge V^\pi(s)$ everywhere. If strict inequality holds for at least one state, $\pi'$ is strictly better than $\pi$; if $V^{\pi'} = V^\pi$, both policies are already optimal ($V^*$).
+
+> [!interview]
+> **When a single obstacle changes in a 1-million-state warehouse grid, why should you use Prioritized Sweeping instead of synchronous Value Iteration?**  
+> Synchronous Value Iteration wastes a full $O(|\mathcal{S}|^2 |\mathcal{A}|)$ sweep over 99.9% of states whose values did not change. Prioritized Sweeping seeds a max-heap with states adjacent to the changed obstacle and propagates Bellman backups only along the active residual wavefront.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Dynamic Programming Quiz](/practice/quiz/ml-rl-dynamic-programming/).
+
+<details>
+<summary><strong>1. What is the maximum number of outer iterations Policy Iteration can take in a finite MDP?</strong></summary>
+
+At most $|\mathcal{A}|^{|\mathcal{S}|}$ (the finite number of deterministic policies), because each strict improvement eliminates at least one suboptimal policy and cannot cycle.
+</details>
+
+<details>
+<summary><strong>2. If consecutive Policy Evaluation sweeps differ by $\|V_{k+1} - V_k\|_\infty \le \theta$, what is the worst-case error $\|V_{k+1} - V^\pi\|_\infty$?</strong></summary>
+
+$\frac{\gamma \theta}{1 - \gamma}$, derived from the geometric contraction series $\sum_{m=1}^\infty \gamma^m \theta$.
+</details>
+
+<details>
+<summary><strong>3. How does In-Place (Gauss-Seidel) Value Iteration differ from Synchronous Value Iteration?</strong></summary>
+
+Gauss-Seidel overwrites $V(s)$ in a single array in-place, halving memory usage and allowing subsequent states in the same sweep to use updated values immediately.
+</details>
+
+<details>
+<summary><strong>4. What data structure drives Prioritized Sweeping?</strong></summary>
+
+A max-heap (priority queue) ordered by each state's Bellman residual $|\mathcal{T}^* V(s) - V(s)|$.
+</details>
+
+<details>
+<summary><strong>5. What happens if inner Policy Evaluation in Policy Iteration is stopped too loosely ($\theta > \frac{\epsilon(1-\gamma)}{2\gamma}$)?</strong></summary>
+
+Inaccurate value estimates can cause the greedy policy improvement step to oscillate indefinitely between two policies without converging.
+</details>
+
+<details>
+<summary><strong>6. What is Modified Policy Iteration?</strong></summary>
+
+A hybrid algorithm that performs $m$ truncated Policy Evaluation sweeps (instead of solving to full convergence) between each greedy Policy Improvement step.
+</details>
+
+## Summary
+
+- **Policy Evaluation & Improvement:** Iterative Policy Evaluation converges at rate $\gamma$ with error bound $\frac{\gamma\theta}{1-\gamma}$; greedy improvement guarantees monotonic value growth $V^{\pi'} \ge V^\pi$.
+- **PI vs. VI Trade-off:** Policy Iteration takes fewer outer steps but heavier evaluation phases; Value Iteration fuses both into a single $O(|\mathcal{S}|^2 |\mathcal{A}|)$ max backup.
+- **Cache & Wavefront Efficiency:** In-place Gauss-Seidel cuts memory in half, and Prioritized Sweeping restricts updates to states with high Bellman residuals.
+- **Scale Guardrail:** Avoid $O(|\mathcal{S}|^3)$ linear solves above $20{,}000$ states and enforce deterministic tie-breaking on symmetric Q-values.
+- **Up Next:** [Model-Free Control: Monte Carlo, SARSA, and Q-Learning](../04-monte-carlo-and-temporal-difference-sarsa-qlearning/README.md) drops the known-model assumption and learns directly from sampled experience.
+
+---
+
+[$\leftarrow$ Previous Module: Contextual Bandits](../02-contextual-bandits-for-recommendations-and-ads/README.md) | [Track Overview](../README.md) | [Next Module: Model-Free Control: Monte Carlo, SARSA, and Q-Learning $\rightarrow$](../04-monte-carlo-and-temporal-difference-sarsa-qlearning/README.md)

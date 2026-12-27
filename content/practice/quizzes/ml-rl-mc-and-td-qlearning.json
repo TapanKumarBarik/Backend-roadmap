@@ -1,0 +1,211 @@
+{
+  "title": "Model-Free Control: Monte Carlo, SARSA, and Q-Learning",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/09-reinforcement-learning-and-bandits/04-monte-carlo-and-temporal-difference-sarsa-qlearning/README.md",
+  "description": "Sampling vs. bootstrapping, Monte Carlo vs. TD(0) bias-variance trade-off, On-Policy SARSA vs. Off-Policy Q-Learning, Cliff Walking safety, Robbins-Monro conditions, and Double Q-Learning.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What defines a Model-Free Reinforcement Learning algorithm?",
+      "options": [
+        { "id": "a", "text": "It learns value functions or policies directly from sampled transitions without knowing P(s' | s, a) or R" },
+        { "id": "b", "text": "It uses zero parameters" },
+        { "id": "c", "text": "It requires exact matrix inversion of P" },
+        { "id": "d", "text": "It only works on 1-state bandits" }
+      ],
+      "answer": ["a"],
+      "explanation": "Model-free methods bypass explicit transition/reward models and learn purely from interaction tuples (S_t, A_t, R_{t+1}, S_{t+1})."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How does Monte Carlo (MC) value estimation differ from 1-step Temporal Difference TD(0) estimation?",
+      "options": [
+        { "id": "a", "text": "MC waits for the full episodic return G_t (unbiased, high variance), whereas TD(0) bootstraps from R_{t+1} + gamma V(S_{t+1}) (biased, low variance)" },
+        { "id": "b", "text": "MC bootstraps at every step, whereas TD(0) waits until episode end" },
+        { "id": "c", "text": "MC works on non-terminating continuing tasks, whereas TD(0) does not" },
+        { "id": "d", "text": "TD(0) has higher variance than MC" }
+      ],
+      "answer": ["a"],
+      "explanation": "MC samples full trajectories (zero bias, high variance, episodic only); TD(0) bootstraps one step ahead (low variance, online, works in continuing tasks)."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the TD target used in On-Policy SARSA?",
+      "options": [
+        { "id": "a", "text": "R_{t+1} + gamma * max_{a'} Q(S_{t+1}, a')" },
+        { "id": "b", "text": "R_{t+1} + gamma * Q(S_{t+1}, A_{t+1}) where A_{t+1} is sampled from the current behavior policy" },
+        { "id": "c", "text": "G_t - Q(S_t, A_t)" },
+        { "id": "d", "text": "R_{t+1} + gamma * V(S_t)" }
+      ],
+      "answer": ["b"],
+      "explanation": "SARSA (State-Action-Reward-State-Action) updates toward the actual next action A_{t+1} chosen by the exploratory policy."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the TD target used in Off-Policy Q-Learning?",
+      "options": [
+        { "id": "a", "text": "R_{t+1} + gamma * Q(S_{t+1}, A_{t+1})" },
+        { "id": "b", "text": "R_{t+1} + gamma * max_{a'} Q(S_{t+1}, a')" },
+        { "id": "c", "text": "R_{t+1} + gamma * min_{a'} Q(S_{t+1}, a')" },
+        { "id": "d", "text": "G_t" }
+      ],
+      "answer": ["b"],
+      "explanation": "Q-Learning updates toward the greedy maximum max_{a'} Q(S_{t+1}, a') regardless of which exploratory action the agent actually takes next."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In the Cliff Walking environment with constant epsilon = 0.1 exploration during training, why does SARSA achieve higher online return than Q-Learning?",
+      "options": [
+        { "id": "a", "text": "SARSA learns a safer inland path because it accounts for its own epsilon-greedy exploration risk near the cliff" },
+        { "id": "b", "text": "Q-Learning cannot reach the goal" },
+        { "id": "c", "text": "SARSA ignores negative rewards" },
+        { "id": "d", "text": "Q-Learning has zero exploration" }
+      ],
+      "answer": ["a"],
+      "explanation": "Q-Learning hugs the cliff edge assuming greedy future actions, so epsilon-random steps repeatedly drop it off the -100 cliff; SARSA routes safely away from the edge."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "Q-Learning is classified as an off-policy algorithm because it learns the value of the greedy target policy while following an exploratory behavior policy.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "The target policy (greedy argmax) differs from the behavior policy (e.g., epsilon-greedy) generating transitions."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which two Robbins-Monro conditions on learning rate alpha_t are required for tabular stochastic approximation convergence?",
+      "options": [
+        { "id": "a", "text": "sum alpha_t = infinity and sum alpha_t^2 < infinity" },
+        { "id": "b", "text": "sum alpha_t < infinity and sum alpha_t^2 = infinity" },
+        { "id": "c", "text": "alpha_t = 1.0 for all t" },
+        { "id": "d", "text": "alpha_t > 1.0 for all t" }
+      ],
+      "answer": ["a"],
+      "explanation": "Infinite sum ensures updates can reach any fixed point from any initialization; finite sum of squares ensures noise variance vanishes asymptotically."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What does GLIE (Greedy in the Limit with Infinite Exploration) guarantee?",
+      "options": [
+        { "id": "a", "text": "All state-action pairs are visited infinitely often and epsilon_t -> 0, ensuring convergence to optimal policy pi*" },
+        { "id": "b", "text": "Learning stops after 100 episodes" },
+        { "id": "c", "text": "Discount factor gamma increases to 1.0" },
+        { "id": "d", "text": "Monte Carlo has zero variance" }
+      ],
+      "answer": ["a"],
+      "explanation": "GLIE balances lifelong coverage with asymptotic greediness (e.g., epsilon_k = 1/k), allowing both SARSA and Q-Learning to converge to pi*."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why does standard Q-Learning suffer from positive maximization bias in stochastic reward environments?",
+      "options": [
+        { "id": "a", "text": "Because E[max_a Q(s', a)] >= max_a E[Q(s', a)] when using the same noisy Q-table for selection and evaluation" },
+        { "id": "b", "text": "Because rewards are always positive" },
+        { "id": "c", "text": "Because alpha is too small" },
+        { "id": "d", "text": "Because SARSA uses max_a" }
+      ],
+      "answer": ["a"],
+      "explanation": "By Jensen's inequality, taking the max over noisy estimates systematically overestimates true expected values."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How does Double Q-Learning eliminate maximization bias?",
+      "options": [
+        { "id": "a", "text": "It maintains two tables Q_A and Q_B, selecting argmax with one table and evaluating its value with the other" },
+        { "id": "b", "text": "It doubles the learning rate alpha" },
+        { "id": "c", "text": "It removes the discount factor gamma" },
+        { "id": "d", "text": "It runs Monte Carlo twice" }
+      ],
+      "answer": ["a"],
+      "explanation": "Decoupling action selection (Q_A) from value evaluation (Q_B) ensures zero-mean noise in Q_A does not bias Q_B's evaluation."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "Monte Carlo policy evaluation can be applied directly to non-terminating (infinite-horizon continuing) tasks without episode truncation.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Monte Carlo requires completed episodes to compute empirical returns G_t, whereas TD(0) updates online at every step."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In TD(0), what is the quantity delta_t = R_{t+1} + gamma * V(S_{t+1}) - V(S_t) called?",
+      "options": [
+        { "id": "a", "text": "The Temporal Difference (TD) error" },
+        { "id": "b", "text": "The Lai-Robbins regret" },
+        { "id": "c", "text": "The Sherman-Morrison residual" },
+        { "id": "d", "text": "The entropy bonus" }
+      ],
+      "answer": ["a"],
+      "explanation": "The TD error delta_t measures the discrepancy between the 1-step bootstrapped target and the current value estimate."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "When deploying an RL agent on physical hardware (e.g., drones or industrial robots) where exploratory collisions are costly, which approach is safer during online training?",
+      "options": [
+        { "id": "a", "text": "On-policy SARSA (or safe RL barriers) rather than unguarded off-policy Q-Learning" },
+        { "id": "b", "text": "Constant epsilon = 0.5 with Q-Learning" },
+        { "id": "c", "text": "Setting gamma = 1.0" },
+        { "id": "d", "text": "Removing negative collision rewards" }
+      ],
+      "answer": ["a"],
+      "explanation": "SARSA incorporates exploratory action risk into its value estimates, avoiding paths that skim physical hazard boundaries."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What happens in a 100-step sparse-reward grid when using 1-step TD(0) with zero intermediate rewards?",
+      "options": [
+        { "id": "a", "text": "TD error is 0 everywhere until the goal is reached, propagating value backward only one step per episode" },
+        { "id": "b", "text": "Value propagates across all 100 states in 1 step" },
+        { "id": "c", "text": "TD(0) becomes unbiased" },
+        { "id": "d", "text": "Q-values immediately diverge" }
+      ],
+      "answer": ["a"],
+      "explanation": "1-step TD propagates reward backward by one state per visit; n-step TD, eligibility traces TD(lambda), or potential-based shaping speed up credit assignment."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Setting a large constant learning rate alpha = 0.5 in a high-variance stochastic environment violates the Robbins-Monro square-summability condition and can cause Q-values to oscillate.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Constant alpha keeps sum alpha^2 = infinity, so stochastic reward noise prevents tabular estimates from settling to the exact fixed point."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "If you decay epsilon to 0 too aggressively before the optimal path is discovered, what failure mode occurs?",
+      "options": [
+        { "id": "a", "text": "Exploration starvation: the policy freezes prematurely on a suboptimal path" },
+        { "id": "b", "text": "Maximization bias doubles" },
+        { "id": "c", "text": "The Bellman operator becomes a contraction" },
+        { "id": "d", "text": "SARSA converts into Monte Carlo" }
+      ],
+      "answer": ["a"],
+      "explanation": "Prematurely setting epsilon = 0 traps the agent in whichever mediocre local trajectory it happened to find first."
+    }
+  ]
+}

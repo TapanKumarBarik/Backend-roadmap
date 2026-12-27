@@ -1,0 +1,211 @@
+{
+  "title": "Actor-Critic Methods, GAE, and Proximal Policy Optimization (PPO)",
+  "topic": "ml",
+  "difficulty": "advanced",
+  "module": "ml/09-reinforcement-learning-and-bandits/07-actor-critic-and-ppo-basics/README.md",
+  "description": "Advantage Actor-Critic (A2C), Generalized Advantage Estimation (GAE) bias-variance interpolation, PPO clipped surrogate trust region, advantage normalization, and RLHF KL penalties.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How does Advantage Actor-Critic (A2C) overcome the episodic limitation of REINFORCE?",
+      "options": [
+        { "id": "a", "text": "It uses a learned Critic V_phi(s) to compute bootstrapped TD errors delta_t = r_t + gamma V_phi(s_{t+1}) - V_phi(s_t) online" },
+        { "id": "b", "text": "It removes the policy network entirely" },
+        { "id": "c", "text": "It stores 10 million transitions in a replay buffer" },
+        { "id": "d", "text": "It sets gamma = 1.0" }
+      ],
+      "answer": ["a"],
+      "explanation": "Bootstrapping with a Critic V_phi allows step-by-step online updates and lower-variance advantage estimates."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In Generalized Advantage Estimation (GAE), what does the parameter lambda in [0, 1] control?",
+      "options": [
+        { "id": "a", "text": "The exponential trade-off between 1-step TD bias (lambda=0) and full Monte Carlo variance (lambda=1)" },
+        { "id": "b", "text": "The PPO clipping radius epsilon" },
+        { "id": "c", "text": "The replay buffer capacity" },
+        { "id": "d", "text": "The learning rate decay" }
+      ],
+      "answer": ["a"],
+      "explanation": "A_hat_t^{GAE} = sum_{l=0}^infinity (gamma * lambda)^l * delta_{t+l} smoothly interpolates from TD(0) at lambda=0 to MC at lambda=1."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the time complexity of computing GAE advantages across a trajectory of length T using the backward recursion A_t = delta_t + gamma * lambda * (1 - d_t) * A_{t+1}?",
+      "options": [
+        { "id": "a", "text": "O(T)" },
+        { "id": "b", "text": "O(T^2)" },
+        { "id": "c", "text": "O(T log T)" },
+        { "id": "d", "text": "O(1)" }
+      ],
+      "answer": ["a"],
+      "explanation": "A single reverse loop from t = T-1 down to 0 computes all GAE advantages in linear O(T) time."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why can unconstrained policy gradient updates cause catastrophic performance collapse in deep neural networks?",
+      "options": [
+        { "id": "a", "text": "A small step in Euclidean parameter space Delta theta can produce a massive, non-linear jump in policy probability space Delta pi" },
+        { "id": "b", "text": "Neural networks cannot compute logarithms" },
+        { "id": "c", "text": "Discount factors become negative" },
+        { "id": "d", "text": "TD errors are always zero" }
+      ],
+      "answer": ["a"],
+      "explanation": "Bad batches can push policy probabilities sharply away from the data-generating policy, ruining future trajectories and trapping the agent."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How does PPO enforce a trust region without TRPO's expensive second-order Hessian-vector products?",
+      "options": [
+        { "id": "a", "text": "By optimizing the first-order clipped surrogate objective min(r_t(theta) A_t, clip(r_t(theta), 1 - eps, 1 + eps) A_t)" },
+        { "id": "b", "text": "By inverting the |S| x |S| transition matrix" },
+        { "id": "c", "text": "By freezing the actor weights permanently" },
+        { "id": "d", "text": "By using tabular Q-learning" }
+      ],
+      "answer": ["a"],
+      "explanation": "PPO's clipped surrogate penalizes/removes incentive for the probability ratio r_t(theta) to move outside [1 - eps, 1 + eps] using only first-order gradients."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "In PPO, the probability ratio r_t(theta) = pi_theta(a_t | s_t) / pi_{theta_old}(a_t | s_t) equals 1.0 at the start of the first gradient update on a fresh rollout.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Before any gradient step on the collected rollout, theta = theta_old, so r_t(theta) = 1.0."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "When advantage A_hat_t > 0 in PPO's clipped objective, what happens if r_t(theta) exceeds 1 + epsilon?",
+      "options": [
+        { "id": "a", "text": "The surrogate objective is capped at (1 + eps) * A_hat_t, zeroing out the gradient incentive to push pi_theta higher" },
+        { "id": "b", "text": "The objective increases linearly to infinity" },
+        { "id": "c", "text": "The advantage flips sign to negative" },
+        { "id": "d", "text": "The critic network is reset" }
+      ],
+      "answer": ["a"],
+      "explanation": "Capping r_t at 1 + eps prevents over-reinforcing an action from a single lucky batch."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In LLM RLHF fine-tuning with PPO, why is a KL-divergence penalty -beta * KL(pi_theta || pi_ref) added to the reward?",
+      "options": [
+        { "id": "a", "text": "To prevent the policy from drifting away from natural language fluency and collapsing into reward-hacking gibberish" },
+        { "id": "b", "text": "To eliminate the critic network" },
+        { "id": "c", "text": "To increase batch size" },
+        { "id": "d", "text": "To make r_t(theta) equal to 0" }
+      ],
+      "answer": ["a"],
+      "explanation": "Anchoring to the reference model pi_ref prevents alignment collapse where the LLM exploits reward model quirks."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What common GAE implementation bug causes advantages to explode and critic learning to fail?",
+      "options": [
+        { "id": "a", "text": "An off-by-one temporal alignment error or missing (1 - done) mask in delta_t = r_t + gamma * V(s_{t+1}) * (1 - done) - V(s_t)" },
+        { "id": "b", "text": "Using float32 tensors" },
+        { "id": "c", "text": "Setting lambda = 0.95" },
+        { "id": "d", "text": "Normalizing advantages over the batch" }
+      ],
+      "answer": ["a"],
+      "explanation": "Misaligning V(s_t) vs V(s_{t+1}) or forgetting (1 - done) leaks terminal bootstrap values across episode boundaries."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why should PPO epochs K per rollout be capped (e.g., K in [4, 10]) with an approx_kl early-stopping check?",
+      "options": [
+        { "id": "a", "text": "Running too many epochs causes r_t(theta) to drift far beyond [1 - eps, 1 + eps], accumulating off-policy bias and instability" },
+        { "id": "b", "text": "PPO cannot run more than 1 epoch mathematically" },
+        { "id": "c", "text": "GAE only supports K = 1" },
+        { "id": "d", "text": "More epochs reduce memory usage" }
+      ],
+      "answer": ["a"],
+      "explanation": "Monitoring approx_kl and stopping early (e.g., KL > 0.02) keeps policy updates safely within the trust region."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "Standardizing advantages (A - mean) / (std + 1e-8) should be performed across the entire rollout batch before splitting into mini-batches.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Batch-wide normalization preserves consistent advantage scaling across mini-batches and protects against large reward magnitudes."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In the joint PPO loss L = -L^{CLIP} + c_1 * L^{VF} - c_2 * H(pi_theta), what happens if critic coefficient c_1 is set too high on a shared backbone?",
+      "options": [
+        { "id": "a", "text": "Value regression gradients dominate shared feature layers, starving the actor policy head" },
+        { "id": "b", "text": "Entropy explodes to infinity" },
+        { "id": "c", "text": "GAE becomes O(T^2)" },
+        { "id": "d", "text": "Discount factor gamma increases" }
+      ],
+      "answer": ["a"],
+      "explanation": "Using separate actor/critic networks or tuning c_1 in [0.25, 0.5] prevents critic loss from overpowering policy representations."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How are TD(lambda) target returns for the Critic computed from GAE advantages?",
+      "options": [
+        { "id": "a", "text": "R_t^{target} = A_hat_t^{GAE} + V_phi(s_t)" },
+        { "id": "b", "text": "R_t^{target} = A_hat_t^{GAE} - V_phi(s_t)" },
+        { "id": "c", "text": "R_t^{target} = r_t / gamma" },
+        { "id": "d", "text": "R_t^{target} = A_hat_t^{GAE} * pi_theta(a_t | s_t)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Since A_hat_t^{GAE} = R_t^{target} - V_phi(s_t), adding V_phi(s_t) back recovers the exact lambda-return target for critic regression."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which expression computes the log-probability ratio safely in numerical code?",
+      "options": [
+        { "id": "a", "text": "exp(log_prob_new - log_prob_old)" },
+        { "id": "b", "text": "log_prob_new / log_prob_old" },
+        { "id": "c", "text": "prob_new - prob_old" },
+        { "id": "d", "text": "ln(prob_new + prob_old)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Subtracting log-probabilities before exponentiating avoids underflow/division-by-zero when action probabilities are very small."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "When A_hat_t < 0 in PPO, the clipped objective still penalizes increasing the probability ratio r_t(theta) above 1 + epsilon.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Because min(r*A, clip(r)*A) picks the more negative value when A < 0, moving r > 1 + eps is penalized (not capped), while moving r < 1 - eps is capped."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why is PPO widely preferred over DQN for complex robotics and LLM alignment?",
+      "options": [
+        { "id": "a", "text": "PPO handles continuous/high-dimensional action spaces, scales cleanly to parallel actors, and maintains trust-region stability" },
+        { "id": "b", "text": "PPO requires zero hyperparameters" },
+        { "id": "c", "text": "PPO never needs a critic" },
+        { "id": "d", "text": "PPO is purely tabular" }
+      ],
+      "answer": ["a"],
+      "explanation": "PPO combines first-order simplicity, continuous/discrete flexibility, GAE variance control, and robust trust-region clipping."
+    }
+  ]
+}

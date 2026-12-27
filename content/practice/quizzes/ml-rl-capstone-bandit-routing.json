@@ -1,0 +1,211 @@
+{
+  "title": "Capstone: Production Contextual Bandit Routing Engine",
+  "topic": "ml",
+  "difficulty": "advanced",
+  "module": "ml/09-reinforcement-learning-and-bandits/08-capstone-contextual-bandit-routing-engine/README.md",
+  "description": "Sub-10ms lock-free edge scoring, atomic weight swaps, cost-aware net-margin rewards, Delayed Feedback Expectation Buffers, safety circuit breakers, and Doubly Robust OPE.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How does a production contextual bandit routing engine meet a strict 10ms P99 latency SLA during high-concurrency traffic?",
+      "options": [
+        { "id": "a", "text": "Edge workers score K candidates in O(K*d) using lock-free thread-local parameter snapshots updated via atomic pointer swaps" },
+        { "id": "b", "text": "Edge workers acquire a global database lock and invert A_a on every request" },
+        { "id": "c", "text": "Edge workers run 50 PPO epochs per request" },
+        { "id": "d", "text": "Edge workers wait 4 hours for conversion attribution before responding" }
+      ],
+      "answer": ["a"],
+      "explanation": "Decoupling lock-free read-only edge scoring from asynchronous Sherman-Morrison model updates eliminates lock contention and DB round-trips."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why should a multi-channel notification bandit optimize Net Economic Margin R(a) = ConversionValue - DispatchCost(a) instead of raw conversion probability?",
+      "options": [
+        { "id": "a", "text": "Raw conversion maximization floods expensive channels like SMS for tiny CTR lifts, destroying unit economics" },
+        { "id": "b", "text": "Dispatch costs make A_a singular" },
+        { "id": "c", "text": "Email has zero attribution delay" },
+        { "id": "d", "text": "Bandits cannot optimize probabilities" }
+      ],
+      "answer": ["a"],
+      "explanation": "Accounting for asymmetric channel costs (e.g., $0.03 SMS vs. $0.001 Email) ensures the bandit only selects expensive channels when incremental margin justifies the cost."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What failure mode occurs if a routing engine treats un-attributed push/email dispatches as R_t = 0 within minutes of sending?",
+      "options": [
+        { "id": "a", "text": "Delayed-conversion channels accumulate false negatives and are prematurely starved in favor of instant-feedback channels" },
+        { "id": "b", "text": "Propensities become greater than 1" },
+        { "id": "c", "text": "Sherman-Morrison becomes O(d^3)" },
+        { "id": "d", "text": "User fatigue drops to zero" }
+      ],
+      "answer": ["a"],
+      "explanation": "Multi-hour attribution delays require a Delayed Feedback Expectation Buffer so pending impressions are not penalized as failures before window tau_max expires."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Where should user fatigue caps (e.g., max 2 pushes per 24h) and provider outage circuit breakers be enforced?",
+      "options": [
+        { "id": "a", "text": "As hard upstream safety filters/action masks before bandit scoring" },
+        { "id": "b", "text": "Only in offline weekly reports" },
+        { "id": "c", "text": "By setting alpha = 0 in LinUCB" },
+        { "id": "d", "text": "Inside the Delayed Feedback Buffer" }
+      ],
+      "answer": ["a"],
+      "explanation": "Hard business invariants and outage masks must filter ineligible arms prior to scoring so the bandit never routes to broken or over-saturated channels."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "Logging the action selection propensity p_0(a_t | x_t) on every production decision is required for unbiased Doubly Robust (DR) offline evaluation.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Without logged propensities p_0(a | x), counterfactual IPS and Doubly Robust estimators cannot correct for logging-policy selection bias."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What happens if an SMS gateway suffers an upstream outage and the routing engine lacks a real-time circuit breaker?",
+      "options": [
+        { "id": "a", "text": "The bandit continues routing traffic to the dead SMS channel until enough negative rewards slowly decay its score" },
+        { "id": "b", "text": "LinUCB immediately masks SMS in 1ms automatically" },
+        { "id": "c", "text": "Doubly Robust OPE fixes the SMS gateway" },
+        { "id": "d", "text": "Sherman-Morrison skips the update" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without dynamic action masking from health checks, slow statistical decay wastes hours of traffic on a 100%-failing provider."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In the three-tier routing architecture, which tier executes the O(d^2) Sherman-Morrison covariance updates?",
+      "options": [
+        { "id": "a", "text": "The asynchronous background learner tier, decoupled from the synchronous edge scoring path" },
+        { "id": "b", "text": "The browser client" },
+        { "id": "c", "text": "The edge API request thread under a mutex" },
+        { "id": "d", "text": "The DNS load balancer" }
+      ],
+      "answer": ["a"],
+      "explanation": "Running O(d^2) updates asynchronously in a streaming learner tier keeps the edge scoring path fast and lock-free."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the role of an atomic pointer swap in the edge scoring tier?",
+      "options": [
+        { "id": "a", "text": "It publishes updated read-only model snapshots to worker threads without locks or partial-read race conditions" },
+        { "id": "b", "text": "It inverts A_a in O(1) time" },
+        { "id": "c", "text": "It resets user fatigue counters" },
+        { "id": "d", "text": "It computes GAE advantages" }
+      ],
+      "answer": ["a"],
+      "explanation": "Workers read a consistent immutable snapshot while the background thread prepares the next snapshot and swaps the reference atomically."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How does a Delayed Feedback Expectation Buffer handle an impression whose conversion window tau_max has not yet expired?",
+      "options": [
+        { "id": "a", "text": "It holds the event in a pending buffer (or applies survival-weighted expectation) until conversion arrives or tau_max elapses" },
+        { "id": "b", "text": "It immediately logs R = -100" },
+        { "id": "c", "text": "It deletes the user context" },
+        { "id": "d", "text": "It forces epsilon = 1.0" }
+      ],
+      "answer": ["a"],
+      "explanation": "Waiting for conversion or tau_max expiration (with optional hazard/survival imputation) prevents false-negative bias."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Before promoting a newly trained routing policy to 100% production traffic, how should it be validated?",
+      "options": [
+        { "id": "a", "text": "Offline via Doubly Robust (DR) counterfactual evaluation on logged propensities, followed by a controlled canary/shadow test" },
+        { "id": "b", "text": "By checking training MSE only" },
+        { "id": "c", "text": "By deploying directly to 100% without propensities" },
+        { "id": "d", "text": "By setting alpha = 100" }
+      ],
+      "answer": ["a"],
+      "explanation": "DR evaluation provides a low-variance, unbiased offline gate before live canary exposure."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "Acquiring a shared mutex lock around A_a^{-1} inside edge scoring threads can cause severe P99 latency spikes under high concurrency.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Lock contention serializes concurrent scoring requests and causes thread context-switching storms under peak load."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What happens if the routing engine ignores user contact frequency (fatigue blindness)?",
+      "options": [
+        { "id": "a", "text": "Repeated high-frequency notifications trigger mass unsubscriptions and app uninstalls" },
+        { "id": "b", "text": "Matrix A_a becomes orthogonal" },
+        { "id": "c", "text": "Attribution delay drops to zero" },
+        { "id": "d", "text": "Net margin increases indefinitely" }
+      ],
+      "answer": ["a"],
+      "explanation": "Short-term conversion optimization without 24h/7d contact caps destroys long-term user retention."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which safeguard prevents numerical eigenvalue collapse when running Sherman-Morrison updates continuously over weeks?",
+      "options": [
+        { "id": "a", "text": "Clamping x^T A_a^{-1} x >= 0 and periodically recomputing A_a^{-1} = (A_accum + lambda I)^{-1} in the background learner" },
+        { "id": "b", "text": "Disabling ridge regularization lambda" },
+        { "id": "c", "text": "Setting all contexts x_t to zero" },
+        { "id": "d", "text": "Removing propensity logging" }
+      ],
+      "answer": ["a"],
+      "explanation": "Periodic exact re-inversion in the async learner resets accumulated floating-point drift without impacting edge scoring latency."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "When is full multi-step RL (e.g., DQN or PPO) needed instead of a Contextual Bandit in a production routing system?",
+      "options": [
+        { "id": "a", "text": "When today's action significantly alters the user's future state transitions over a long horizon (e.g., multi-turn dialogue or sequential curriculum)" },
+        { "id": "b", "text": "Whenever d > 10" },
+        { "id": "c", "text": "Whenever P99 latency must be under 10ms" },
+        { "id": "d", "text": "Never, bandits always dominate full RL" }
+      ],
+      "answer": ["a"],
+      "explanation": "Contextual bandits assume actions don't shift future user state distributions significantly; strong state-transition coupling calls for full MDP/RL methods."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "If all candidate channels are masked out by fatigue caps or circuit breakers, a production routing engine should fall back to a deterministic safe default (e.g., silent drop or low-cost digest).",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Graceful fallback handling ensures empty eligible action sets never throw unhandled exceptions in the edge API."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which combination of components best summarizes Track 09's production contextual bandit routing stack?",
+      "options": [
+        { "id": "a", "text": "Lock-free O(K*d) edge scoring, upstream fatigue/circuit-breaker masks, async O(d^2) Sherman-Morrison updates, Delayed Feedback Buffer, and DR OPE" },
+        { "id": "b", "text": "Synchronous O(d^3) matrix inversion, raw CTR rewards, and zero propensity logging" },
+        { "id": "c", "text": "Fixed epsilon-greedy with gamma = 1.0 and mutex locks" },
+        { "id": "d", "text": "Offline-only Monte Carlo with no safety filters" }
+      ],
+      "answer": ["a"],
+      "explanation": "This architecture combines statistical efficiency, unit-economic alignment, delayed-feedback handling, and sub-10ms reliability."
+    }
+  ]
+}

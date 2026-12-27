@@ -1,0 +1,211 @@
+{
+  "title": "Estimation: Bias, Variance, and Maximum Likelihood",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/11-probability-and-statistics-for-ml/02-estimation-bias-variance-and-maximum-likelihood/README.md",
+  "description": "MSE = Bias^2 + Variance, Bessel's n-1 correction, shrinkage tradeoffs, German Tank Problem MVUE, and MLE connections to MSE and cross-entropy.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How does the Mean Squared Error (MSE) of an estimator theta_hat decompose?",
+      "options": [
+        { "id": "a", "text": "Bias + Variance" },
+        { "id": "b", "text": "Bias^2 + Variance" },
+        { "id": "c", "text": "Bias^2 - Variance" },
+        { "id": "d", "text": "sqrt(Bias^2 + Variance)" }
+      ],
+      "answer": ["b"],
+      "explanation": "E[(theta_hat - theta)^2] = (E[theta_hat] - theta)^2 + Var(theta_hat) = Bias^2 + Variance."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why does the unbiased sample variance s^2 divide the sum of squared deviations by (n - 1) instead of n?",
+      "options": [
+        { "id": "a", "text": "To make s^2 smaller" },
+        { "id": "b", "text": "Because estimating x_bar from the same sample absorbs 1 degree of freedom, making E[sum(x_i - x_bar)^2] = (n - 1) * sigma^2" },
+        { "id": "c", "text": "Because MLE requires n - 1" },
+        { "id": "d", "text": "To guarantee s = sqrt(s^2) is unbiased for sigma" }
+      ],
+      "answer": ["b"],
+      "explanation": "Deviations from the sample mean x_bar are slightly smaller on average than deviations from the true mean mu, by factor (n-1)/n."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "Because s^2 (with n - 1) is unbiased for sigma^2, its square root s is also unbiased for sigma.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "By Jensen's inequality for the concave function sqrt(x), E[sqrt(s^2)] < sqrt(E[s^2]) = sigma, so s is slightly biased low."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "An estimator has Bias = -3 and Variance = 16. What is its MSE?",
+      "options": [
+        { "id": "a", "text": "7" },
+        { "id": "b", "text": "13" },
+        { "id": "c", "text": "25" },
+        { "id": "d", "text": "5" }
+      ],
+      "answer": ["c"],
+      "explanation": "MSE = (-3)^2 + 16 = 9 + 16 = 25."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why can a biased estimator like Ridge regression outperform an unbiased estimator like OLS on test MSE?",
+      "options": [
+        { "id": "a", "text": "Ridge has zero variance" },
+        { "id": "b", "text": "Ridge trades a small increase in bias^2 for a much larger reduction in variance" },
+        { "id": "c", "text": "OLS is inconsistent" },
+        { "id": "d", "text": "Ridge maximizes training likelihood" }
+      ],
+      "answer": ["b"],
+      "explanation": "When features are collinear or p is large, shrinking weights cuts variance sharply, lowering Bias^2 + Variance."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In the German Tank Problem (uniform serial numbers 1..N), you observe k = 4 tanks with maximum serial number m = 100. What is the unbiased MVUE estimate of N?",
+      "options": [
+        { "id": "a", "text": "100" },
+        { "id": "b", "text": "124" },
+        { "id": "c", "text": "125" },
+        { "id": "d", "text": "140" }
+      ],
+      "answer": ["b"],
+      "explanation": "N_hat = m + m/k - 1 = 100 + 100/4 - 1 = 124."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How fast does the error of the German Tank estimator m + m/k - 1 shrink with sample size k?",
+      "options": [
+        { "id": "a", "text": "O(1 / sqrt(k))" },
+        { "id": "b", "text": "O(N / k), faster than 1 / sqrt(k)" },
+        { "id": "c", "text": "O(1 / log(k))" },
+        { "id": "d", "text": "It does not shrink" }
+      ],
+      "answer": ["b"],
+      "explanation": "Extreme-order estimators for uniform bounds converge at rate O(1/k), faster than sample means at O(1/sqrt(k))."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which ML loss function is mathematically equivalent to Maximum Likelihood Estimation under i.i.d. Gaussian target noise?",
+      "options": [
+        { "id": "a", "text": "Binary Cross-Entropy" },
+        { "id": "b", "text": "Mean Squared Error (L2 loss)" },
+        { "id": "c", "text": "Hinge Loss" },
+        { "id": "d", "text": "Mean Absolute Error (L1 loss)" }
+      ],
+      "answer": ["b"],
+      "explanation": "The negative log-likelihood of N(y_hat, sigma^2) is proportional to sum((y_i - y_hat_i)^2)."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which ML loss function corresponds to Maximum Likelihood Estimation for Bernoulli binary classification?",
+      "options": [
+        { "id": "a", "text": "Mean Squared Error" },
+        { "id": "b", "text": "Binary Cross-Entropy (Log Loss)" },
+        { "id": "c", "text": "Huber Loss" },
+        { "id": "d", "text": "Cosine Similarity" }
+      ],
+      "answer": ["b"],
+      "explanation": "The negative log-likelihood of Bernoulli(p_i) is -[y_i log(p_i) + (1 - y_i) log(1 - p_i)]."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is the default variance denominator in NumPy's np.var(x) vs. pandas' Series(x).var()?",
+      "options": [
+        { "id": "a", "text": "Both use n - 1" },
+        { "id": "b", "text": "NumPy defaults to n (ddof=0, MLE); pandas defaults to n - 1 (ddof=1, unbiased)" },
+        { "id": "c", "text": "NumPy defaults to n - 1; pandas defaults to n" },
+        { "id": "d", "text": "Both use n + 1" }
+      ],
+      "answer": ["b"],
+      "explanation": "NumPy uses ddof=0 by default while pandas uses ddof=1."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "A biased estimator can still be consistent as long as both its bias and variance approach zero as n -> infinity.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "For example, the MLE variance (1/n) sum(x_i - x_bar)^2 has bias -sigma^2/n -> 0 and is consistent."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "For an Exponential(rate = lambda) distribution, the MLE is lambda_hat = n / sum(x_i) = 1 / x_bar. How does it behave in small samples?",
+      "options": [
+        { "id": "a", "text": "It is strictly unbiased" },
+        { "id": "b", "text": "It is biased high by a factor of n / (n - 1)" },
+        { "id": "c", "text": "It is biased low by 50%" },
+        { "id": "d", "text": "It equals 0" }
+      ],
+      "answer": ["b"],
+      "explanation": "By Jensen's inequality (1/x is convex), E[1/X_bar] = (n/(n-1)) * lambda > lambda."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why do we maximize log-likelihood rather than raw likelihood in practice?",
+      "options": [
+        { "id": "a", "text": "Logarithms turn products of probabilities into sums, preventing floating-point underflow and simplifying derivatives" },
+        { "id": "b", "text": "Logarithms change the location of the maximum" },
+        { "id": "c", "text": "Raw likelihood is always negative" },
+        { "id": "d", "text": "Log-likelihood removes all estimator bias" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because log is strictly increasing, argmax L(theta) = argmax log L(theta), and sums avoid underflow."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "If you use the sample maximum max(x_1, ..., x_n) to estimate the peak capacity or worst-case bound of a population, what happens?",
+      "options": [
+        { "id": "a", "text": "It overestimates the true maximum" },
+        { "id": "b", "text": "It systematically underestimates the true maximum" },
+        { "id": "c", "text": "It is unbiased" },
+        { "id": "d", "text": "It equals the median" }
+      ],
+      "answer": ["b"],
+      "explanation": "A sample cannot exceed the population maximum and almost always falls below it."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What does 'asymptotic efficiency' of MLE mean?",
+      "options": [
+        { "id": "a", "text": "MLE runs in O(1) time" },
+        { "id": "b", "text": "As n -> infinity, MLE achieves the lowest possible variance (the Cramer-Rao lower bound) among consistent estimators" },
+        { "id": "c", "text": "MLE has zero bias at n = 2" },
+        { "id": "d", "text": "MLE never overfits" }
+      ],
+      "answer": ["b"],
+      "explanation": "Under regularity conditions, MLE is consistent, asymptotically normal, and attains the Cramer-Rao lower bound."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "In a Normal distribution, dividing the sum of squared deviations by (n + 1) yields a lower MSE for estimating sigma^2 than dividing by (n - 1).",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Dividing by (n + 1) introduces slight downward bias (-2*sigma^2/(n+1)) but reduces variance enough to achieve the minimum MSE."
+    }
+  ]
+}

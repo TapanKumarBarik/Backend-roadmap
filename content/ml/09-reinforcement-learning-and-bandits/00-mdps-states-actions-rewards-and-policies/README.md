@@ -1,11 +1,35 @@
 # Module 00: Markov Decision Processes: States, Actions, Rewards, and Policies
 
-> **Prerequisites:** Linear Algebra (eigenvalues, vector norms, matrix inverses), Multivariable Calculus, Real Analysis basics (complete metric spaces, Cauchy sequences), Probability Theory (conditional expectations, Markov chains).  
+<!-- hero: hld -->
+**Track 09: Reinforcement Learning & Bandits · Lesson 1 of 9** · Prerequisites: Linear Algebra, Multivariable Calculus, Probability Theory (conditional expectation, Markov chains)
+
+> [!sixty]
+> 1. **The MDP 5-tuple formalizes sequential control.** $\mathcal{M} = (\mathcal{S}, \mathcal{A}, \mathcal{P}, \mathcal{R}, \gamma)$ models environments where today's action shifts tomorrow's state distribution.
+> 2. **The Markov property is an engineering contract, not magic.** If your state $S_t$ omits velocity, queue depth, or thermal momentum, the system degrades into a POMDP and Bellman updates oscillate.
+> 3. **Discounting ($\gamma < 1$) guarantees finite returns.** Setting $\gamma = 1.0$ in continuing tasks turns infinite-horizon sums unbounded, saturating Q-tables to `+Inf`/`NaN`.
+> 4. **Bellman operators are $\gamma$-contractions in $L_\infty$.** By the Banach Fixed-Point Theorem, repeated Bellman backups converge geometrically to a unique $V^\pi$ or $V^*$.
+> 5. **Potential-based shaping preserves optimality.** Adding $F(s, s') = \gamma \Phi(s') - \Phi(s)$ accelerates sparse-reward learning without altering $\pi^*$.
+
 > **Estimated Reading Time:** 40-50 minutes  
 > **Target Audience:** Staff ML Engineers, Quantitative Research Engineers, Autonomous Systems Architects, Decision Infrastructure Leads.
 
 > [!TIP]
 > **The Fundamental Axiom of Sequential Decision Making:** The Markov property is not an inherent law of physics; it is an architectural contract enforced between your state representation $\mathcal{S}$ and your transition dynamics $\mathcal{P}$. If your feature vector omits historical latency, queue drift, or thermal momentum, the underlying environment collapses into a Partially Observable Markov Decision Process (POMDP). Applying standard Bellman updates to a non-Markovian state induces non-stationary transition kernels, destructive policy oscillations, and catastrophic value divergence.
+
+## Roadmap
+
+Supervised learning assumes i.i.d. data where predictions never alter the future. Real-world controllers—from datacenter cooling to order routing—act in closed loops where every decision reshapes future states and rewards.
+
+After this lecture you will be able to:
+- Formalize sequential decision problems as an MDP 5-tuple $(\mathcal{S}, \mathcal{A}, \mathcal{P}, \mathcal{R}, \gamma)$ and spot Markov violations.
+- Derive the Bellman Expectation and Bellman Optimality equations for $V^\pi$, $Q^\pi$, $V^*$, and $Q^*$.
+- Prove why $\gamma \in [0, 1)$ makes the Bellman operator a $\gamma$-contraction under the $L_\infty$ norm.
+- Apply potential-based reward shaping $F(s, s') = \gamma \Phi(s') - \Phi(s)$ without corrupting the optimal policy.
+
+> [!key]
+> A state representation is Markovian only when it is a sufficient statistic for future transitions; combined with $\gamma < 1$, this turns sequential control into a well-posed contraction fixed-point problem.
+
+<!-- play: ml-bandit-lab -->
 
 ---
 
@@ -39,6 +63,9 @@ Understanding the rigorous mathematics of the MDP 5-tuple, state/action value fu
 ---
 
 ## 1. Architectural & Theoretical Foundations
+
+> [!model]
+> Think of an MDP like **a board game where the current board state tells you everything needed to play**: you do not need to remember the entire move history if the pieces on the board (and any momentum/velocity you explicitly track on the side) already determine all legal moves and future odds.
 
 ### 1.1 The Formal MDP 5-Tuple
 
@@ -559,6 +586,9 @@ if __name__ == "__main__":
 
 ## 5. Failure Modes, Edge Cases & Antipatterns
 
+> [!pitfall]
+> **Deploying $\gamma = 1.0$ in non-terminating continuous control loops.** Without a terminal absorbing state or $\gamma < 1$, the Bellman operator ceases to be a contraction; cyclic rewards accumulate unboundedly until FP32/FP64 values overflow to `+Inf` and `NaN`, triggering unsafe fallback actions.
+
 | Antipattern / Failure Mode | Root Cause Mechanism | Runtime Symptoms | Production Mitigation |
 | :--- | :--- | :--- | :--- |
 | **Undiscounted Non-Terminating Loop ($\gamma = 1.0$)** | Bellman operator ceases to be a contraction mapping; geometric series $\sum_{k=0}^\infty R_{t+k+1}$ diverges to $\pm \infty$. | Q-values and Value functions saturate to IEEE-754 `+Inf` or `NaN`; floating-point overflow kills controllers. | Enforce strict input assertion $\gamma \in (0, 1.0)$. In undiscounted environments, re-formulate as Average-Reward MDP with differential return. |
@@ -781,14 +811,129 @@ Any shaping reward not reducible to potential differences $\gamma \Phi(s') - \Ph
 
 ---
 
-## 8. Summary & Next Steps
+> [!cheatsheet] MDPs, Value Functions & Bellman Equations — Master Cheat Sheet
+> ### 1. Core Definitions
+> - **MDP 5-Tuple:** $\mathcal{M} = (\mathcal{S}, \mathcal{A}, \mathcal{P}, \mathcal{R}, \gamma)$ with $\gamma \in [0, 1)$.
+> - **Discounted Return:** $G_t = \sum_{k=0}^\infty \gamma^k R_{t+k+1} = R_{t+1} + \gamma G_{t+1}$.
+> - **Bellman Expectation ($V^\pi$):** $V^\pi(s) = \sum_a \pi(a \mid s) \sum_{s'} \mathcal{P}(s' \mid s, a)\big[\mathcal{R}(s,a,s') + \gamma V^\pi(s')\big]$.
+> - **Bellman Optimality ($V^*$):** $V^*(s) = \max_a \sum_{s'} \mathcal{P}(s' \mid s, a)\big[\mathcal{R}(s,a,s') + \gamma V^*(s')\big]$.
+>
+> ### 2. Contraction & Shaping Rules
+> - **Banach Contraction:** $\|\mathcal{T}^* U - \mathcal{T}^* V\|_\infty \le \gamma \|U - V\|_\infty$; unique fixed point guaranteed for $\gamma < 1$.
+> - **Potential-Based Shaping:** $F(s, a, s') = \gamma \Phi(s') - \Phi(s)$ is the unique shaping form that leaves $\pi^*$ invariant.
+> - **Analytical vs. Iterative:** Exact inversion $\mathbf{v}^\pi = (\mathbf{I} - \gamma \mathbf{P}^\pi)^{-1}\mathbf{r}^\pi$ costs $O(|\mathcal{S}|^3)$; Value Iteration costs $O(|\mathcal{S}|^2 |\mathcal{A}|)$ per sweep.
+>
+> ### 3. Production Design Checklist
+> - [ ] Verify Markov sufficiency (augment state with velocity/history/queue depth if needed)
+> - [ ] Assert $\gamma < 1.0$ for continuing tasks and pin $V(s_{\text{term}}) = 0$ for episodic tasks
+> - [ ] Double-buffer synchronous DP sweeps ($V_{\text{new}}$ reads only from $V_{\text{old}}$)
 
-In this foundational module, we established the formal mathematical mechanics of sequential decision making:
-- The **MDP 5-Tuple** $(\mathcal{S}, \mathcal{A}, \mathcal{P}, \mathcal{R}, \gamma)$ and the physical meaning of the Markov Property.
-- The mathematical derivation of the **Bellman Expectation and Optimality Equations**.
-- The rigorous proof of the **Banach Fixed-Point Contraction Mapping** guaranteeing unique convergence of Value Iteration for $\gamma < 1$.
-- A fully vectorized, pure NumPy production implementation solving stochastic GridWorld environments analytically and iteratively.
-- Real-world production failure analysis of infinite discount factors ($\gamma = 1.0$) causing catastrophic datacenter thermal shutdowns.
+---
 
-This module is part of [Track 09: Reinforcement Learning & Bandits](../README.md).  
-[Next Module: Multi-Armed Bandits: Epsilon-Greedy, UCB, and Thompson Sampling $\rightarrow$](../01-multi-armed-bandits-epsilon-ucb-thompson-sampling/README.md)
+### Try It Live (Browser Python)
+
+Run a pure-Python Value Iteration solver on a 4-state deterministic chain MDP with $\gamma = 0.9$ and verify contraction convergence:
+
+```python
+gamma = 0.9
+# States 0, 1, 2 -> State 3 (absorbing goal with +10 reward on entry)
+states = [0, 1, 2, 3]
+actions = ["left", "right"]
+
+def step(s, a):
+    if s == 3:
+        return 3, 0.0
+    ns = min(3, s + 1) if a == "right" else max(0, s - 1)
+    r = 10.0 if (s == 2 and ns == 3) else -0.1
+    return ns, r
+
+V = [0.0] * 4
+for it in range(1, 25):
+    V_new = [0.0] * 4
+    delta = 0.0
+    for s in states:
+        q_vals = []
+        for a in actions:
+            ns, r = step(s, a)
+            q_vals.append(r + gamma * V[ns])
+        V_new[s] = max(q_vals)
+        delta = max(delta, abs(V_new[s] - V[s]))
+    V = V_new
+    if delta < 1e-6:
+        print(f"Converged in {it} sweeps (delta={delta:.2e})")
+        break
+
+policy = [max(actions, key=lambda a: step(s, a)[1] + gamma * V[step(s, a)[0]]) for s in range(3)]
+print("Optimal V*:", [round(v, 4) for v in V])
+print("Optimal policy (states 0..2):", policy)
+```
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why does setting $\gamma = 1.0$ break infinite-horizon MDPs, and how do you handle truly undiscounted continuing tasks?**  
+> With $\gamma = 1.0$, the Bellman operator is no longer a strict contraction ($\| \mathcal{T} U - \mathcal{T} V \|_\infty \le \|U - V\|_\infty$), so cyclic positive or negative rewards sum to $\pm \infty$ and numerical solvers diverge. For truly undiscounted continuing control, you reformulate the objective as an **Average-Reward MDP** optimizing differential returns relative to the average reward rate $\rho^\pi$.
+
+> [!interview]
+> **When does raw sensor telemetry violate the Markov property, and how do you restore it in production?**  
+> Whenever hidden dynamics (such as velocity, thermal inertia, or queue backlog) affect future transitions but are missing from $S_t$, $\mathbb{P}(S_{t+1} \mid S_t, A_t) \ne \mathbb{P}(S_{t+1} \mid H_t, A_t)$. You restore Markov sufficiency via **state augmentation** (appending finite differences or $k$-frame stacks) or **recurrent belief filtering** (LSTM/GRU latent state over observations).
+
+> [!interview]
+> **What is the only form of reward shaping guaranteed not to change the optimal policy $\pi^*$?**  
+> **Potential-based reward shaping**, $F(s, a, s') = \gamma \Phi(s') - \Phi(s)$ for a bounded potential $\Phi(s)$. The shaping terms telescope along trajectories, shifting $Q^*(s, a)$ by $-\Phi(s)$ (independent of $a$), so $\operatorname{argmax}_a Q^*(s, a)$ remains identical.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question MDPs & Policies Quiz](/practice/quiz/ml-rl-mdps-and-policies/).
+
+<details>
+<summary><strong>1. What are the 5 components of an MDP tuple $\mathcal{M}$?</strong></summary>
+
+State space $\mathcal{S}$, action space $\mathcal{A}$, transition kernel $\mathcal{P}(s' \mid s, a)$, reward function $\mathcal{R}(s, a, s')$, and discount factor $\gamma \in [0, 1)$.
+</details>
+
+<details>
+<summary><strong>2. Under what norm is the Bellman optimality operator $\mathcal{T}^*$ a $\gamma$-contraction?</strong></summary>
+
+The $L_\infty$ (supremum / max-abs) norm: $\|\mathcal{T}^* U - \mathcal{T}^* V\|_\infty \le \gamma \|U - V\|_\infty$.
+</details>
+
+<details>
+<summary><strong>3. What is the time complexity of solving $V^\pi = (I - \gamma P^\pi)^{-1} r^\pi$ via exact matrix inversion?</strong></summary>
+
+$O(|\mathcal{S}|^3)$ time and $O(|\mathcal{S}|^2)$ memory, which becomes intractable around $|\mathcal{S}| \ge 50{,}000$.
+</details>
+
+<details>
+<summary><strong>4. Why must terminal states have $V(s_{\text{term}}) \equiv 0$?</strong></summary>
+
+No future rewards can accrue after termination; failing to pin $V(s_{\text{term}}) = 0$ leaks phantom future value across episode boundaries and distorts optimal actions.
+</details>
+
+<details>
+<summary><strong>5. How does potential-based reward shaping $F(s, s') = \gamma \Phi(s') - \Phi(s)$ affect $Q^*(s, a)$?</strong></summary>
+
+It shifts $Q^*(s, a)$ to $Q^*(s, a) - \Phi(s)$ for every action $a$ at state $s$, preserving the optimal action ranking.
+</details>
+
+<details>
+<summary><strong>6. Why are stochastic policies $\pi(a \mid s)$ often preferred over deterministic policies during optimization?</strong></summary>
+
+Stochastic policies remain differentiable with respect to parameters $\theta$ for policy gradients, prevent deterministic aliasing loops under partial observability, and naturally support exploration.
+</details>
+
+## Summary
+
+- **MDP Contract:** Sequential decision making is governed by $(\mathcal{S}, \mathcal{A}, \mathcal{P}, \mathcal{R}, \gamma)$, and the Markov property requires $S_t$ to be a sufficient statistic of history $H_t$.
+- **Bellman Contraction:** For $\gamma < 1$, Bellman expectation and optimality operators are $\gamma$-contractions in $L_\infty$, guaranteeing unique fixed points $V^\pi$ and $V^*$.
+- **Shaping & Terminal Hygiene:** Pin $V(s_{\text{term}}) = 0$ and restrict auxiliary rewards to potential differences $\gamma \Phi(s') - \Phi(s)$ to keep $\pi^*$ invariant.
+- **Scale Threshold:** Exact inversion costs $O(|\mathcal{S}|^3)$; switch to iterative Bellman backups ($O(|\mathcal{S}|^2 |\mathcal{A}|)$ per sweep) once $|\mathcal{S}|$ grows into the tens of thousands.
+- **Up Next:** [Multi-Armed Bandits: Epsilon-Greedy, UCB, and Thompson Sampling](../01-multi-armed-bandits-epsilon-ucb-thompson-sampling/README.md) examines single-state exploration-exploitation under unknown reward distributions.
+
+---
+
+[Track Overview](../README.md) | [Next Module: Multi-Armed Bandits: Epsilon-Greedy, UCB, and Thompson Sampling $\rightarrow$](../01-multi-armed-bandits-epsilon-ucb-thompson-sampling/README.md)

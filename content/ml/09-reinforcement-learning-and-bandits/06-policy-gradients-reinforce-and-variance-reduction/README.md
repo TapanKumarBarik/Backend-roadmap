@@ -1,11 +1,35 @@
 # Module 06: Policy Gradients, REINFORCE, and Baseline Variance Reduction
 
-> **Prerequisites:** Multivariable Calculus (gradient operators, Jacobians, chain rule), Probability Theory (conditional expectations, score functions, log-derivative trick), Module 00 & Module 04.  
+<!-- hero: hld -->
+**Track 09: Reinforcement Learning & Bandits · Lesson 7 of 9** · Prerequisites: [Module 04: Model-Free Control](../04-monte-carlo-and-temporal-difference-sarsa-qlearning/README.md), [Module 05: Deep Q-Networks](../05-deep-q-networks-dqn-replay-buffer-target-nets/README.md), Multivariable Calculus (score functions)
+
+> [!sixty]
+> 1. **Policy Gradients optimize $\pi_\theta(a \mid s)$ directly.** Unlike Q-Learning, they naturally handle continuous action spaces and learn stochastic policies without $\operatorname{argmax}_a$.
+> 2. **The Log-Derivative Trick bypasses unknown dynamics $\mathcal{P}$.** $\nabla_\theta J(\theta) = \mathbb{E}_{\tau \sim \pi_\theta}\big[\sum_t \nabla_\theta \ln \pi_\theta(a_t \mid s_t) G_t\big]$ requires zero gradient through the environment transition kernel.
+> 3. **Raw Monte Carlo returns $G_t$ cause extreme gradient variance.** When all returns are positive, every sampled action gets reinforced, destabilizing optimization.
+> 4. **State-dependent baselines $b(S_t)$ slash variance with zero bias.** Because $\mathbb{E}_{a \sim \pi_\theta}[\nabla_\theta \ln \pi_\theta(a \mid s) b(s)] = 0$, subtracting $V_\phi(S_t)$ preserves the exact expected gradient.
+> 5. **Entropy regularization prevents premature policy collapse.** Adding $-\beta \mathcal{H}(\pi_\theta)$ keeps exploration alive and stops policies from locking onto deterministic suboptimal actions.
+
 > **Estimated Reading Time:** 45-55 minutes  
 > **Target Audience:** Robotics Control Engineers, Deep RL Research Engineers, Quantitative Execution Specialists, AI Alignment Engineers.
 
 > [!TIP]
 > **The Score Function / Likelihood Ratio Invariance:** The policy gradient $\nabla_\theta \ln \pi_\theta(a \mid s)$ (the score function) points in the direction of parameter space that increases the probability of taking action $a$ in state $s$. Multiplying this score function by an un-centered Monte Carlo return $G_t$ creates catastrophic gradient variance because even uniformly mediocre trajectories with positive returns get reinforced. Subtracting a learned state-dependent baseline $V_\phi(s)$ is mathematically proven to leave the gradient expectation strictly unbiased ($\mathbb{E}[\nabla_\theta \ln \pi_\theta(a \mid s) b(s)] = 0$) while slashing empirical gradient variance by over $90\%$, transforming an explosive training loop into a smooth, stable optimizer.
+
+## Roadmap
+
+Value-based methods like DQN struggle with continuous actions and cannot learn inherently stochastic policies. Policy Gradient methods differentiate the policy directly—but raw REINFORCE suffers from massive variance unless tamed with baselines and entropy regularization.
+
+After this lecture you will be able to:
+- Derive the Policy Gradient Theorem using the Log-Derivative (Score Function) trick without differentiating $\mathcal{P}(s' \mid s, a)$.
+- Prove why subtracting a state-dependent baseline $b(S_t)$ leaves the expected policy gradient strictly unbiased.
+- Implement REINFORCE with a learned baseline $V_\phi(S_t)$ and detached advantage estimates.
+- Prevent premature policy entropy collapse and Gaussian variance vanishing in continuous control.
+
+> [!key]
+> Subtracting a state-dependent baseline $V_\phi(S_t)$ from $G_t$ is mathematically zero-bias ($\mathbb{E}[\nabla \ln \pi \cdot b(s)] = 0$) while cutting gradient variance by over an order of magnitude.
+
+<!-- play: ml-bandit-lab -->
 
 ---
 
@@ -40,6 +64,9 @@ Understanding the formal derivation of the **Policy Gradient Theorem**, the **Li
 ---
 
 ## 1. Architectural & Theoretical Foundations
+
+> [!model]
+> Think of REINFORCE with a baseline like **grading a basketball player against their own average**: if you reward every made shot regardless of difficulty, noisy streaks warp their form—but rewarding them only for beating the expected score $V(s)$ from that spot on the court keeps the feedback sharp and unbiased.
 
 ### 1.1 Objective Formulation
 
@@ -462,6 +489,9 @@ if __name__ == "__main__":
 
 ## 5. Failure Modes, Edge Cases & Antipatterns
 
+> [!pitfall]
+> **Updating REINFORCE with un-centered returns $G_t$ or forgetting `values.detach()` when computing $A_t = G_t - V_\phi(S_t)$.** Un-centered positive returns inflate gradient variance until weights explode, while failing to detach $V_\phi$ leaks policy gradients into the baseline network.
+
 | Antipattern / Failure Mode | Root Cause Mechanism | Runtime Symptoms | Production Mitigation |
 | :--- | :--- | :--- | :--- |
 | **Un-Centered Return Gradient Explosion** | Using raw cumulative return $G_t$ without baseline subtraction when all returns are large positive scalars. | High variance gradient estimates; parameters oscillate violently; joint actuator motor burnout. | Subtract learned baseline $V(S_t)$ and normalize batch advantage $\tilde{A} = (A - \mu) / \sigma$. |
@@ -644,14 +674,133 @@ Because policy gradient methods optimize $\pi_\theta(a \mid s)$ directly over th
 
 ---
 
-## 8. Summary & Next Steps
+> [!cheatsheet] Policy Gradients & REINFORCE — Master Cheat Sheet
+> ### 1. Core Equations
+> - **Log-Derivative Trick:** $\nabla_\theta P(\tau; \theta) = P(\tau; \theta) \sum_{t=0}^{T-1} \nabla_\theta \ln \pi_\theta(a_t \mid s_t)$ (transition dynamics $\mathcal{P}$ cancel out).
+> - **REINFORCE Gradient:** $\nabla_\theta J(\theta) = \mathbb{E}_{\tau \sim \pi_\theta} \left[ \sum_{t=0}^{T-1} \nabla_\theta \ln \pi_\theta(a_t \mid s_t) \big(G_t - b(s_t)\big) \right]$.
+> - **Baseline Invariance:** $\mathbb{E}_{a \sim \pi_\theta}[\nabla_\theta \ln \pi_\theta(a \mid s) b(s)] = b(s) \nabla_\theta \sum_a \pi_\theta(a \mid s) = b(s)\nabla_\theta(1) = 0$.
+>
+> ### 2. Variance & Stability Controls
+> - **Causality (Reward-to-Go):** Multiply $\nabla_\theta \ln \pi_\theta(a_t \mid s_t)$ only by future return $G_t = \sum_{k=t}^{T-1} \gamma^{k-t} r_{k+1}$, never past rewards.
+> - **Advantage Standardization:** $\tilde{A}_t = \frac{A_t - \mu_A}{\sigma_A + 10^{-8}}$ across the batch.
+> - **Entropy Bonus:** $\mathcal{L}_{\text{total}} = \mathcal{L}_{\text{policy}} - \beta \mathcal{H}(\pi_\theta)$ prevents premature deterministic collapse.
+>
+> ### 3. Implementation Checklist
+> - [ ] Detach baseline values (`returns - values.detach()`) before computing policy loss
+> - [ ] Clamp Gaussian `log_std` (e.g., $[-20, 2]$) to avoid degenerate zero-variance policies
+> - [ ] Normalize trajectory losses when episode lengths vary widely
 
-In this module, we developed the theoretical foundation of policy-based reinforcement learning:
-- Direct stochastic policy parameterization $\pi_\theta(a \mid s)$ and the **Trajectory Objective** $J(\theta)$.
-- The **Log-Derivative (Score Function) Trick** and the formal proof of the **Policy Gradient Theorem**.
-- The **REINFORCE algorithm** and the mathematical proof of **Baseline Invariance** $\mathbb{E}[\nabla \ln \pi \cdot b(s)] = 0$.
-- Implementation of a complete, runnable **REINFORCE with Baseline** agent in PyTorch.
-- A real-world production incident detailing a \$320,000 robotic hardware failure caused by raw policy gradient variance explosion.
+---
 
-This module is part of [Track 09: Reinforcement Learning & Bandits](../README.md).  
-[$\leftarrow$ Previous Module: Deep Q-Networks (DQN)](../05-deep-q-networks-dqn-replay-buffer-target-nets/README.md) | [Next Module: Actor-Critic Methods, GAE, and PPO Foundations $\rightarrow$](../07-actor-critic-and-ppo-basics/README.md)
+### Try It Live (Browser Python)
+
+Verify baseline variance reduction on a 2-action bandit in pure Python using the exact REINFORCE score-function update:
+
+```python
+import math
+import random
+
+def softmax(logits):
+    m = max(logits)
+    exps = [math.exp(z - m) for z in logits]
+    s = sum(exps)
+    return [e / s for e in exps]
+
+def run_reinforce(use_baseline, steps=300, lr=0.1, seed=42):
+    rng = random.Random(seed)
+    # Positive rewards (10.0 vs 12.0) create high variance without a baseline
+    means = [10.0, 12.0]
+    logits = [0.0, 0.0]
+    baseline = 0.0
+    grad_norms = []
+
+    for t in range(1, steps + 1):
+        probs = softmax(logits)
+        a = 0 if rng.random() < probs[0] else 1
+        r = means[a] + rng.gauss(0.0, 1.0)
+        adv = (r - baseline) if use_baseline else r
+        if use_baseline:
+            baseline += 0.1 * (r - baseline)
+
+        # grad of log pi(a) w.r.t. logits[k] is I(k==a) - probs[k]
+        grads = [((1.0 if k == a else 0.0) - probs[k]) * adv for k in range(2)]
+        grad_norms.append(math.sqrt(sum(g * g for g in grads)))
+        logits = [logits[k] + lr * grads[k] for k in range(2)]
+
+    return softmax(logits)[1], sum(grad_norms) / len(grad_norms)
+
+p_raw, g_raw = run_reinforce(use_baseline=False)
+p_base, g_base = run_reinforce(use_baseline=True)
+print(f"No Baseline   | P(best arm): {p_raw:.3f} | Mean |grad|: {g_raw:.3f}")
+print(f"With Baseline | P(best arm): {p_base:.3f} | Mean |grad|: {g_base:.3f}")
+```
+
+---
+
+## Interview questions
+
+> [!interview]
+> **How does the Policy Gradient Theorem compute $\nabla_\theta J(\theta)$ without knowing or differentiating the environment transition probabilities $\mathcal{P}(s' \mid s, a)$?**  
+> Applying the log-derivative trick $\nabla_\theta P(\tau; \theta) = P(\tau; \theta) \nabla_\theta \ln P(\tau; \theta)$ turns $\ln P(\tau; \theta)$ into a sum of $\ln \rho_0(s_0)$, $\ln \pi_\theta(a_t \mid s_t)$, and $\ln \mathcal{P}(s_{t+1} \mid s_t, a_t)$. Since $\rho_0$ and $\mathcal{P}$ do not depend on $\theta$, their gradients vanish identically to zero.
+
+> [!interview]
+> **Prove why subtracting any state-dependent baseline $b(s)$ from $G_t$ does not bias the expected policy gradient.**  
+> $\mathbb{E}_{a \sim \pi_\theta}[\nabla_\theta \ln \pi_\theta(a \mid s) b(s)] = b(s) \sum_a \pi_\theta(a \mid s) \frac{\nabla_\theta \pi_\theta(a \mid s)}{\pi_\theta(a \mid s)} = b(s) \nabla_\theta \sum_a \pi_\theta(a \mid s) = b(s) \nabla_\theta (1) = 0$. Because the expectation is zero, $b(s)$ only alters gradient variance, not its mean.
+
+> [!interview]
+> **Why must you detach the baseline $V_\phi(S_t)$ when computing the REINFORCE policy loss, and what happens if you forget?**  
+> In $A_t = G_t - V_\phi(S_t)$, $V_\phi(S_t)$ is trained separately to minimize $(G_t - V_\phi(S_t))^2$. If $V_\phi$ is not detached in the policy loss $-\ln \pi_\theta(a_t \mid s_t) A_t$, policy gradients backpropagate into the value network, corrupting $V_\phi$'s state-value predictions.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Policy Gradients & REINFORCE Quiz](/practice/quiz/ml-rl-policy-gradients-reinforce/).
+
+<details>
+<summary><strong>1. What mathematical identity enables the Policy Gradient Theorem to differentiate expected returns over sampled trajectories?</strong></summary>
+
+The Log-Derivative (Score Function) Trick: $\nabla_\theta f(\theta) = f(\theta) \nabla_\theta \ln f(\theta)$.
+</details>
+
+<details>
+<summary><strong>2. Why does replacing total episode return $\sum_{t=0}^{T-1} r_{t+1}$ with reward-to-go $G_t = \sum_{k=t}^{T-1} \gamma^{k-t} r_{k+1}$ reduce variance?</strong></summary>
+
+By causality, action $a_t$ cannot affect rewards received before time $t$, so excluding past rewards removes pure zero-mean noise from the gradient estimate.
+</details>
+
+<details>
+<summary><strong>3. Under what condition does a baseline $b$ leave the expected policy gradient strictly unbiased?</strong></summary>
+
+Whenever $b(S_t)$ depends only on the state $S_t$ (or constant), and **not** on the sampled action $A_t$.
+</details>
+
+<details>
+<summary><strong>4. Why does adding an entropy bonus $-\beta \mathcal{H}(\pi_\theta)$ stabilize policy gradient training?</strong></summary>
+
+It penalizes overconfident, near-deterministic action distributions, maintaining exploration and preventing premature collapse onto suboptimal actions.
+</details>
+
+<details>
+<summary><strong>5. What happens in continuous-control policy gradients if $\ln \sigma$ is left unclamped and drifts toward $-\infty$?</strong></summary>
+
+Standard deviation $\sigma \to 0$ collapses the Gaussian policy into a brittle deterministic spike, halting exploration and causing numerical instability in log-probabilities.
+</details>
+
+<details>
+<summary><strong>6. What is the key limitation of REINFORCE with a learned baseline that Actor-Critic methods overcome?</strong></summary>
+
+REINFORCE still relies on full-episode Monte Carlo returns $G_t$, so it cannot update online step-by-step or operate on non-terminating continuing tasks.
+</details>
+
+## Summary
+
+- **Direct Policy Optimization:** Policy gradients differentiate $\pi_\theta(a \mid s)$ directly, enabling continuous actions and stochastic policies without $\operatorname{argmax}_a$.
+- **Dynamics-Free Differentiation:** The log-derivative trick eliminates $\nabla_\theta \mathcal{P}(s' \mid s, a)$ completely, yielding $\mathbb{E}[\nabla_\theta \ln \pi_\theta(a_t \mid s_t)(G_t - b(s_t))]$.
+- **Unbiased Variance Reduction:** Subtracting a detached state-value baseline $V_\phi(S_t)$ cuts gradient variance dramatically while keeping $\mathbb{E}[\nabla_\theta \ln \pi_\theta \cdot b(s)] = 0$.
+- **Stability Hygiene:** Standardize advantages, add entropy regularization $-\beta\mathcal{H}(\pi_\theta)$, and clamp continuous `log_std`.
+- **Up Next:** [Actor-Critic Methods, GAE, and Proximal Policy Optimization (PPO)](../07-actor-critic-and-ppo-basics/README.md) replaces episodic Monte Carlo returns with bootstrapped TD critics and clipped trust regions.
+
+---
+
+[$\leftarrow$ Previous Module: Deep Q-Networks (DQN)](../05-deep-q-networks-dqn-replay-buffer-target-nets/README.md) | [Track Overview](../README.md) | [Next Module: Actor-Critic Methods, GAE, and PPO Foundations $\rightarrow$](../07-actor-critic-and-ppo-basics/README.md)

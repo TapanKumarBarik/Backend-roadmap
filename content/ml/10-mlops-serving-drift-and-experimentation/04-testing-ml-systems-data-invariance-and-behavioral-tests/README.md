@@ -1,5 +1,30 @@
 # Testing ML Systems: Data Invariance and Behavioral Tests
 
+<!-- hero: hld -->
+**Track 10: MLOps, Serving, Drift & Experimentation · Lesson 5 of 10** · Prerequisites: [Module 03: Reproducible Training & Automated Retraining Pipelines](../03-reproducible-training-and-automated-retraining-pipelines/README.md)
+
+> [!sixty]
+> 1. **100% code coverage is not ML correctness.** A model can compile cleanly with zero exceptions while silently discriminating against protected cohorts or violating basic domain monotonicity.
+> 2. **Follow the 4-layer ML Testing Pyramid.** Combine fast code unit tests (<30s), pipeline integration tests, Pandera/Great Expectations data contracts, and CheckList behavioral tests.
+> 3. **CheckList splits behavior into INV, DIR, and MFT.** Invariance tests ($|f(x)-f(x')|\le\epsilon$) guard non-causal perturbations; Directional tests ($\Delta f_j \ge -\gamma$) verify monotonicity; MFTs verify crisp edge-case logic.
+> 4. **Never use exact `==` on floating-point predictions.** Hardware instruction differences (CPU vs. GPU/AVX) introduce $10^{-7}$ IEEE 754 rounding jitter; always assert bounded proximity (`abs_tol=1e-5`).
+> 5. **Seal behavioral & counterfactual suites from training data.** Testing on memorized training rows or tautological heuristic labels creates a 100% pass-rate illusion while hiding real bias.
+
+## Roadmap
+
+In 2025, an automated resume screener with a 0.92 F1 score on historical holdout data was promoted straight to production—only for an audit to reveal it penalized identical resumes with female pronouns by 24.3 percentile points, wiping \$1.2B off the company's market cap.
+
+After this lecture you will be able to:
+- Design a 4-layer ML Testing Pyramid spanning unit math checks, pipeline integration, Pandera/Great Expectations data contracts, and CheckList behavioral suites.
+- Formalize Invariance failure rates ($\mathcal{R}_{INV} \le \tau_{INV}$), Directional monotonicity finite differences, and Counterfactual Fairness disparity ($\Delta_{CF} < \epsilon$).
+- Eliminate tautological testing, floating-point `==` flakiness, aggregate metric masking, and training-set leakage in CI test suites.
+- Build automated LLM guardrail and faithfulness regression gates (injection suites + G-Eval/LLM-as-a-Judge).
+
+> [!key]
+> Aggregate holdout metrics (AUC, F1) conceal systematic bias and edge-case failures; production ML gates must enforce data schema contracts alongside INV, DIR, MFT, and counterfactual behavioral invariants.
+
+<!-- play: ml-drift-psi-lab -->
+
 This module is part of [Track 10: MLOps, Serving, Drift & Experimentation](../README.md).
 
 ---
@@ -57,6 +82,9 @@ flowchart TD
     A --> B["Directional tests (DIR): monotonicity constraints"]
     B --> C["Minimum functionality tests (MFT): edge cases"]
 ```
+
+> [!model]
+> Think of the ML Testing Pyramid like **aircraft airworthiness certification**: Layer 1 checks every rivet (unit math), Layer 2 checks that the wings bolt onto the fuselage (pipeline integration), Layer 3 inspects fuel purity before pumping (data contracts), and Layer 4 flies the plane through crosswind and stall maneuvers (CheckList INV/DIR/MFT behavioral tests).
 
 ### 1. Layer 1: Code Unit Tests
 - Verifies that bespoke mathematical functions (e.g., custom distance metrics, log-transformations, sigmoid clipping) compute correct outputs on known deterministic vectors.
@@ -417,6 +445,9 @@ if __name__ == "__main__":
 
 ## Failure Modes, Edge Cases & Antipatterns
 
+> [!pitfall]
+> **Tautological Tests & Exact Float Assertions:** Never validate a model against a heuristic whose rules generated the training labels, and never use `assert y_pred == expected` across CPU/GPU runners. Always test against independent human-curated golden suites using bounded tolerances (`math.isclose(..., abs_tol=1e-5)`).
+
 | Antipattern / Failure Mode | Root Cause Mechanism | Production Impact | Architectural Remediation |
 | :--- | :--- | :--- | :--- |
 | **Tautological / Circular Testing** | Testing the model's predictions against another heuristic model whose rules were used to label the training data. | 100% test pass rate achieved while real-world errors and systematic blind spots remain entirely undetected. | Behavioral tests must test domain constraints independently of labeling logic; use external human-curated golden invariance suites. |
@@ -602,3 +633,126 @@ Testing LLM serving systems requires combining deterministic invariant tests wit
    - If the candidate checkpoint's Faithfulness score drops by $> 2\%$ compared to the production baseline, the automated release gate blocks deployment.
 
 </details>
+
+---
+
+> [!cheatsheet] Testing ML Systems (Data, Invariance & Behavioral) — Master Cheat Sheet
+> ### 1. Behavioral Test Equations
+> - **Invariance (INV):** $|f([x_c, x_{nc} + \delta]) - f([x_c, x_{nc}])| \le \epsilon$; gate requires $\mathcal{R}_{INV} \le \tau_{INV}$.
+> - **Directional (DIR):** $\Delta f_j(x) = f(x + \Delta \mathbf{e}_j) - f(x) \ge -\gamma$ for monotonically non-decreasing features.
+> - **Counterfactual Disparity:** $\Delta_{CF} = \frac{1}{N}\sum_{i=1}^N |f(\mathbf{x}_i^{(A)}) - f(\mathbf{x}_i^{(A')})| < \epsilon$.
+>
+> ### 2. The 4-Layer ML Testing Pyramid
+> - **Layer 1 (Unit):** Pure feature math, custom losses, tensor shapes (<30s CPU).
+> - **Layer 2 (Integration):** Synthetic end-to-end DAG + serialization round-trip.
+> - **Layer 3 (Data Contracts):** Pandera / Great Expectations nullness, ranges, categorical sets.
+> - **Layer 4 (Behavioral):** CheckList INV, DIR, MFT, and slice fairness gates.
+>
+> ### 3. CI/CD Testing Checklist
+> - [ ] Validate raw & transformed batches with Pandera/GE *before* training or serving
+> - [ ] Enforce isolated, sealed golden INV/DIR/MFT suites never seen during training
+> - [ ] Replace exact `==` float checks with `abs_tol=1e-5` proximity assertions
+> - [ ] Gate deployment on per-slice fairness and counterfactual disparity ($\Delta_{CF} < \epsilon$)
+
+---
+
+### Try It Live (Browser Python)
+
+Run this pure-Python **CheckList Invariance (INV), Directional Monotonicity (DIR), and Counterfactual Disparity ($\Delta_{CF}$) Gate**:
+
+```python
+import math
+
+def score_applicant(income_k, tenure_yrs, gender_token):
+    # A slightly leaky model where gender_token shifts score by 0.04
+    base = 1.0 / (1.0 + math.exp(-(0.03 * income_k + 0.12 * tenure_yrs - 2.5)))
+    bias = 0.04 if gender_token == "he" else 0.0
+    return min(max(base + bias, 0.0), 1.0)
+
+applicants = [(60, 3, "she"), (95, 5, "she"), (120, 8, "she"), (45, 2, "he")]
+
+# 1. INV & Counterfactual Disparity: swap pronoun only
+eps = 0.005
+cf_diffs = [abs(score_applicant(inc, ten, "he") - score_applicant(inc, ten, "she")) for inc, ten, _ in applicants]
+inv_fail_rate = sum(d > eps for d in cf_diffs) / len(cf_diffs)
+delta_cf = sum(cf_diffs) / len(cf_diffs)
+
+# 2. DIR Monotonicity: +$20k income must not decrease score (gamma=1e-6)
+dir_fails = sum(
+    (score_applicant(inc + 20, ten, g) - score_applicant(inc, ten, g)) < -1e-6
+    for inc, ten, g in applicants
+)
+
+print(f"INV fail rate={inv_fail_rate:.2f}, Delta_CF={delta_cf:.4f} (limit={eps})")
+print(f"DIR monotonicity violations={dir_fails}")
+print("CI Release Gate:", "PASS" if inv_fail_rate <= 0.01 and dir_fails == 0 else "BLOCKED (Bias Detected)")
+```
+
+---
+
+## Interview questions
+
+> [!interview]
+> **How does CheckList behavioral testing complement aggregate holdout metrics like F1 or AUC?**  
+> Aggregate metrics average over the majority distribution and hide targeted regressions or bias. CheckList decouples evaluation into Invariance tests (non-causal perturbations shouldn't change predictions), Directional Expectation tests (monotonicity on causal features), and Minimum Functionality Tests (crisp edge cases), exposing failures like a 24% gender pronoun penalty even at 0.92 F1.
+
+> [!interview]
+> **What is Counterfactual Fairness ($\Delta_{CF}$), and how do you automate it in CI/CD?**  
+> A model is counterfactually fair if swapping a protected attribute $A \to A'$ while holding non-descendant causal factors fixed leaves the prediction unchanged. In CI, we evaluate paired counterfactual twins across a sealed golden audit set, compute $\Delta_{CF} = \frac{1}{N}\sum |f(\mathbf{x}_i^{(A)}) - f(\mathbf{x}_i^{(A')})|$, and block deployment if $\Delta_{CF} \ge \epsilon$ or $\max_i |f(\mathbf{x}_i^{(A)}) - f(\mathbf{x}_i^{(A')})| \ge 0.02$.
+
+> [!interview]
+> **How do you test an LLM serving system against prompt injection and hallucination regressions before release?**  
+> Combine three automated checks: (1) an adversarial jailbreak invariance suite of ~1,000 injection/base64 bypass prompts asserting 100% standardized refusals through guardrail classifiers; (2) deterministic closed-context Minimum Functionality Tests for entity extraction; and (3) an LLM-as-a-Judge (e.g., `temperature=0` G-Eval) scoring Faithfulness, Relevance, and Negative Constraints against a 500-question benchmark, blocking release if Faithfulness drops $>2\%$.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Testing ML Systems Quiz](/practice/quiz/ml-ops-testing-ml-systems/).
+
+<details>
+<summary><strong>1. What are the four layers of the ML Testing Pyramid from bottom to top?</strong></summary>
+
+1. Deterministic Code Unit Tests, 2. Pipeline Integration Tests, 3. Data Validation Contracts (Pandera/Great Expectations), and 4. Model Behavioral & Slice Tests (CheckList INV/DIR/MFT).
+</details>
+
+<details>
+<summary><strong>2. In CheckList, what is the difference between an Invariance (INV) test and a Directional (DIR) test?</strong></summary>
+
+An **INV** test applies a non-causal perturbation and asserts the prediction stays within tolerance ($|f(x) - f(x')| \le \epsilon$). A **DIR** test perturbs a causal feature (like increasing income) and asserts the prediction moves monotonically in the expected direction ($\Delta f_j(x) \ge -\gamma$).
+</details>
+
+<details>
+<summary><strong>3. Why is asserting exact floating-point equality (`assert y_pred == expected`) an antipattern in ML CI?</strong></summary>
+
+IEEE 754 rounding differences across CPU, GPU, and AVX instruction sets introduce $\sim 10^{-7}$ variations, causing flaky CI failures; always use bounded tolerance checks like `math.isclose(..., abs_tol=1e-5)`.
+</details>
+
+<details>
+<summary><strong>4. What caused the \$1.2B market-cap talent-acquisition scandal in the post-mortem?</strong></summary>
+
+`CandidateRank-v4.1` had a 0.92 F1 score on historical hiring data (which encoded historical bias) and was promoted without CheckList counterfactual pronoun invariance tests—penalizing identical female resumes by 24.3 percentile points.
+</details>
+
+<details>
+<summary><strong>5. What is "Tautological / Circular Testing" in ML?</strong></summary>
+
+Testing a trained model's predictions against the exact same heuristic rules that were used to generate its training labels—producing a 100% pass rate while missing real-world errors.
+</details>
+
+<details>
+<summary><strong>6. Why must behavioral test splits be cryptographically isolated from training and hyperparameter tuning?</strong></summary>
+
+If behavioral test examples leak into training data, the model can memorize those specific strings/rows and pass invariance checks via overfitting while remaining biased on unseen live traffic.
+</details>
+
+## Summary
+
+- **Beyond Code Coverage:** 100% Python branch coverage cannot catch schema corruption, bias, or monotonicity violations—you need all four layers of the ML Testing Pyramid.
+- **Behavioral Contracts:** Enforce CheckList INV ($\mathcal{R}_{INV} \le \tau_{INV}$), DIR monotonicity, MFT edge cases, and Counterfactual Fairness ($\Delta_{CF} < \epsilon$) on sealed golden suites.
+- **CI Hygiene:** Validate data schemas before GPU training, use tolerance assertions instead of `==`, and gate LLM releases on adversarial injection + Faithfulness regression oracles.
+- **Up Next:** [Batch vs. Real-Time Inference: ONNX, TensorRT, and Triton](../05-batch-vs-real-time-inference-and-onnx-triton/README.md) shifts from testing to high-throughput, sub-10ms production serving.
+
+---
+
+[$\leftarrow$ Previous Module](../03-reproducible-training-and-automated-retraining-pipelines/README.md) | [Track Overview](../README.md) | [Next Module $\rightarrow$](../05-batch-vs-real-time-inference-and-onnx-triton/README.md)

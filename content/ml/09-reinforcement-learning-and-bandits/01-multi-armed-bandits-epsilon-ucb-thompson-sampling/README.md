@@ -1,11 +1,35 @@
 # Module 01: Multi-Armed Bandits: Epsilon-Greedy, UCB, and Thompson Sampling
 
-> **Prerequisites:** Probability Theory (conjugate distributions, Beta distribution, Hoeffding's Inequality, law of total expectation), Basic Optimization, Asymptotic Analysis ($\mathcal{O}$, $\Omega$, $\Theta$).  
+<!-- hero: hld -->
+**Track 09: Reinforcement Learning & Bandits · Lesson 2 of 9** · Prerequisites: [Module 00: Markov Decision Processes](../00-mdps-states-actions-rewards-and-policies/README.md), Probability Theory (Beta distribution, Hoeffding's Inequality, KL divergence)
+
+> [!sixty]
+> 1. **Regret is the true bandit metric.** Cumulative regret $R_T = \sum_{a} \mathbb{E}[N_a(T)] \Delta_a$ measures opportunity cost lost to suboptimal arms, with the Lai-Robbins lower bound at $\Omega(\log T)$.
+> 2. **Fixed $\epsilon$-greedy bleeds linear regret.** Exploring with constant $\epsilon > 0$ pulls suboptimal arms $\epsilon T / K$ times, guaranteeing $\mathcal{O}(T)$ linear regret forever.
+> 3. **UCB1 achieves $\mathcal{O}(\log T)$ regret deterministically.** Adding a Hoeffding confidence bonus $\sqrt{\frac{2 \ln t}{N_a(t)}}$ forces optimism in the face of uncertainty.
+> 4. **Thompson Sampling matches posterior uncertainty naturally.** Sampling $\theta_a \sim \text{Beta}(\alpha_a, \beta_a)$ adapts to low-variance Bernoulli rewards far faster than distribution-free Hoeffding bounds.
+> 5. **Stationary bandits break under drift and fraud.** Without discounting ($\gamma < 1$) or sliding windows, $N_a(t) \to \infty$ collapses exploration bounds and locks onto stale or poisoned arms.
+
 > **Estimated Reading Time:** 40-50 minutes  
 > **Target Audience:** Staff ML Engineers, Quantitative Decision Scientists, Ad-Tech/Search Ranking Engineers, Platform Architects.
 
 > [!TIP]
 > **The Golden Law of Regret Minimization:** In stationary environments, no policy can beat the Lai-Robbins logarithmic regret lower bound $\Omega(\sum \frac{\Delta_a}{\text{KL}} \ln T)$. $\epsilon$-greedy with fixed $\epsilon$ yields linear regret $\mathcal{O}(T)$, burning revenue indefinitely. UCB1 achieves logarithmic regret $\mathcal{O}(\log T)$ deterministically via Hoeffding bounds, while Thompson Sampling achieves optimal empirical regret via Bayesian posterior probability matching. But in production, if reward distributions are non-stationary, static UCB confidence intervals collapse permanently, causing catastrophic algorithmic paralysis.
+
+## Roadmap
+
+Static A/B tests waste traffic on losing variants until a fixed sample size completes. Multi-armed bandits shift traffic dynamically in real time—yet naive exploration schedules or stationary assumptions can bleed millions in production.
+
+After this lecture you will be able to:
+- Quantify exploration-exploitation efficiency via cumulative regret $R_T$ and the Lai-Robbins $\Omega(\log T)$ lower bound.
+- Contrast fixed $\epsilon$-greedy ($\mathcal{O}(T)$), decaying $\epsilon_t$-greedy, UCB1 ($\mathcal{O}(\log T)$), and Beta-Bernoulli Thompson Sampling.
+- Explain why Hoeffding-based UCB1 over-explores low-CTR arms compared to Bayesian Thompson Sampling.
+- Adapt bandits for non-stationary drift and click fraud using Discounted Thompson Sampling and EXP3.
+
+> [!key]
+> Optimal bandit policies balance exploitation and uncertainty by shrinking exploration bonuses logarithmically—but production systems must bound effective sample memory ($\gamma < 1$) so confidence intervals never freeze under drift.
+
+<!-- play: ml-bandit-lab -->
 
 ---
 
@@ -43,6 +67,9 @@ Mastering the mathematical proofs, confidence bounds, Bayesian updates, and non-
 ---
 
 ## 1. Architectural & Theoretical Foundations
+
+> [!model]
+> Think of a Multi-Armed Bandit like **testing $K$ slot machines with unknown payout odds on a fixed budget**: every pull on a bad machine costs you immediate coins (regret), so you want to pull uncertain machines just enough to rule them out, then concentrate on the winner—unless the casino quietly swaps out the machines mid-night.
 
 ### 1.1 The Multi-Armed Bandit Framework
 
@@ -594,6 +621,9 @@ if __name__ == "__main__":
 
 ## 5. Failure Modes, Edge Cases & Antipatterns
 
+> [!pitfall]
+> **Deploying stationary UCB1 or un-discounted Thompson Sampling in drifting or adversarial traffic.** Because $N_a(t)$ grows monotonically, $\sqrt{2\ln t / N_a(t)} \to 0$ permanently freezes exploration after a burst of bot clicks or seasonal shift, locking traffic onto a dead arm.
+
 | Antipattern / Failure Mode | Root Cause Mechanism | Runtime Symptoms | Production Mitigation |
 | :--- | :--- | :--- | :--- |
 | **Static Exploitation Collapse (Fixed $\epsilon$)** | Fixed exploration probability $\epsilon$ maintains constant sub-optimal traffic regardless of sample count. | Permanent linear regret $\mathcal{O}(T)$; revenue continuously bleeds 5-10% vs optimal baseline. | Implement Thompson Sampling or strictly scheduled harmonic decay $\epsilon_t = \min(1, c K / t)$. |
@@ -773,15 +803,131 @@ EXP3 guarantees an expected regret of $\mathbb{E}[R_T] \le 2 \sqrt{e - 1} \sqrt{
 
 ---
 
-## 8. Summary & Next Steps
+> [!cheatsheet] Multi-Armed Bandits — Master Cheat Sheet
+> ### 1. Regret & Bounds
+> - **Cumulative Regret:** $R_T = \sum_{a=1}^K \mathbb{E}[N_a(T)] \Delta_a$, where $\Delta_a = \mu^* - \mu_a$.
+> - **Lai-Robbins Lower Bound:** $\liminf_{T \to \infty} \frac{\mathbb{E}[R_T]}{\ln T} \ge \sum_{a: \mu_a < \mu^*} \frac{\Delta_a}{\operatorname{KL}(\mathcal{D}_a \,\|\, \mathcal{D}_{a^*})} = \Omega(\log T)$.
+> - **Fixed $\epsilon$-Greedy:** $\mathcal{O}(T)$ linear regret; unacceptable for long-running traffic.
+>
+> ### 2. Algorithms & Update Rules
+> - **UCB1:** $A_t = \operatorname{argmax}_a \left[ \hat{\mu}_a(t) + \sqrt{\frac{2 \ln t}{N_a(t)}} \right]$; achieves $\mathcal{O}(\log T)$ regret deterministically.
+> - **Beta-Bernoulli Thompson Sampling:** Sample $\theta_a \sim \text{Beta}(\alpha_a, \beta_a)$; update $\alpha_a \leftarrow \alpha_a + R_t$, $\beta_a \leftarrow \beta_a + (1 - R_t)$.
+> - **Non-Stationary Discounting:** $\alpha_a \leftarrow \gamma \alpha_a + R_t$, $\beta_a \leftarrow \gamma \beta_a + (1 - R_t)$ caps effective memory at $\frac{1}{1 - \gamma}$.
+>
+> ### 3. Production Checklist
+> - [ ] Replace fixed $\epsilon$-greedy with Thompson Sampling or UCB1
+> - [ ] Use Discounted TS or Sliding-Window UCB ($\gamma \in [0.99, 0.999]$) for drifting CTRs
+> - [ ] Rate-limit cold-start arm bursts and filter bot/click-fraud spikes before updating posteriors
 
-In this module, we dissected the multi-armed bandit framework:
-- The fundamental **Exploration-Exploitation trade-off** and the **Lai-Robbins Lower Bound** $\Omega(\log T)$.
-- Why fixed $\epsilon$-greedy incurs unacceptable **Linear Regret** $\mathcal{O}(T)$.
-- The mathematical derivation and proof of **UCB1** via Hoeffding's Inequality achieving $\mathcal{O}(\log T)$ regret.
-- **Thompson Sampling** and Bayesian Beta-Bernoulli conjugate probability matching.
-- **Non-stationary adaptations** (Discounted Thompson Sampling) to prevent catastrophic confidence collapse.
-- A production post-mortem detailing a \$1.6M ad-tech fraud incident caused by stationary confidence bound lock-in.
+---
 
-This module is part of [Track 09: Reinforcement Learning & Bandits](../README.md).  
-[$\leftarrow$ Previous Module: Markov Decision Processes](../00-mdps-states-actions-rewards-and-policies/README.md) | [Next Module: Contextual Bandits for Recommendations and Ads $\rightarrow$](../02-contextual-bandits-for-recommendations-and-ads/README.md)
+### Try It Live (Browser Python)
+
+Compare fixed $\epsilon$-greedy ($\epsilon = 0.1$) vs. UCB1 on a 3-arm Bernoulli bandit in pure Python:
+
+```python
+import math
+import random
+
+def run_bandit(algo, T=2000, seed=7):
+    rng = random.Random(seed)
+    probs = [0.20, 0.35, 0.55]
+    best_p = max(probs)
+    counts = [0, 0, 0]
+    sums = [0.0, 0.0, 0.0]
+    regret = 0.0
+
+    for t in range(1, T + 1):
+        if algo == "eps":
+            if rng.random() < 0.1 or any(c == 0 for c in counts):
+                arm = rng.randrange(3)
+            else:
+                arm = max(range(3), key=lambda a: sums[a] / counts[a])
+        else:  # ucb1
+            if t <= 3:
+                arm = t - 1
+            else:
+                arm = max(
+                    range(3),
+                    key=lambda a: (sums[a] / counts[a]) + math.sqrt(2.0 * math.log(t) / counts[a]),
+                )
+        reward = 1.0 if rng.random() < probs[arm] else 0.0
+        counts[arm] += 1
+        sums[arm] += reward
+        regret += best_p - probs[arm]
+    return regret, counts
+
+for name in ("eps", "ucb1"):
+    reg, cnt = run_bandit(name)
+    print(f"{name:>4} | Cumulative Regret (T=2000): {reg:6.2f} | Pulls: {cnt}")
+```
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why does fixed $\epsilon$-greedy incur linear regret $\mathcal{O}(T)$ while UCB1 achieves $\mathcal{O}(\log T)$?**  
+> Fixed $\epsilon$-greedy allocates $\frac{\epsilon}{K} T$ uniform random pulls to suboptimal arms forever, so regret grows linearly as $\Omega(\epsilon T)$. UCB1 shrinks each arm's exploration bonus as $\sqrt{\frac{2 \ln t}{N_a(t)}}$, pulling suboptimal arm $a$ only $\mathcal{O}(\frac{\ln T}{\Delta_a^2})$ times and achieving logarithmic regret.
+
+> [!interview]
+> **Why does Thompson Sampling outperform UCB1 in low-CTR (e.g., $\mu = 0.001$ vs $0.05$) ad-tech environments?**  
+> UCB1 relies on Hoeffding's Inequality, which assumes worst-case variance $\sigma_{\max}^2 = 0.25$ on $[0, 1]$ regardless of the empirical mean, creating huge confidence radii on rare-click arms. Beta-Bernoulli Thompson Sampling's posterior variance scales as $\approx \frac{\hat{p}}{\alpha + \beta}$, shrinking orders of magnitude faster when $\hat{p} \ll 1$.
+
+> [!interview]
+> **How do you prevent a bandit from permanently locking onto an arm after a temporary bot-click spike?**  
+> Use a non-stationary forgetting mechanism—such as Discounted Thompson Sampling ($\gamma \in [0.99, 0.999]$) or Sliding-Window UCB—so effective sample size is capped at $\frac{1}{1-\gamma}$ and stale fraud counts decay exponentially, paired with anomaly/bot filtering upstream of posterior updates.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Multi-Armed Bandits Quiz](/practice/quiz/ml-rl-multi-armed-bandits/).
+
+<details>
+<summary><strong>1. What is the asymptotic regret lower bound established by Lai and Robbins (1985) for consistent policies?</strong></summary>
+
+$\Omega(\log T)$, specifically $\liminf_{T \to \infty} \frac{\mathbb{E}[R_T]}{\ln T} \ge \sum_{a: \mu_a < \mu^*} \frac{\Delta_a}{\operatorname{KL}(\mathcal{D}_a \,\|\, \mathcal{D}_{a^*})}$.
+</details>
+
+<details>
+<summary><strong>2. In UCB1, what does the term $\sqrt{\frac{2 \ln t}{N_a(t)}}$ represent?</strong></summary>
+
+The Hoeffding-derived upper confidence radius: it grows slowly with $\ln t$ when an arm is neglected and shrinks as $1/\sqrt{N_a(t)}$ as more samples are collected.
+</details>
+
+<details>
+<summary><strong>3. What is the Beta-Bernoulli conjugate posterior update after observing reward $R_t \in \{0, 1\}$ on arm $a$?</strong></summary>
+
+$\alpha_a \leftarrow \alpha_a + R_t$ and $\beta_a \leftarrow \beta_a + (1 - R_t)$.
+</details>
+
+<details>
+<summary><strong>4. In Discounted UCB or Discounted Thompson Sampling with factor $\gamma \in (0, 1)$, what is the maximum effective sample size $N_{\max}$?</strong></summary>
+
+$N_{\max} = \lim_{t \to \infty} \sum_{s=1}^t \gamma^{t-s} = \frac{1}{1 - \gamma}$.
+</details>
+
+<details>
+<summary><strong>5. When should you use EXP3 instead of UCB1 or Thompson Sampling?</strong></summary>
+
+When reward sequences are adversarial or non-stochastic (e.g., strategic competitors or targeted manipulation), where EXP3 guarantees $\mathcal{O}(\sqrt{K T \log K})$ regret against the best fixed arm in hindsight.
+</details>
+
+<details>
+<summary><strong>6. Why can adding a brand-new arm with $N_a = 0$ into a live UCB1 system cause a sudden traffic spike?</strong></summary>
+
+With $N_a = 0$, the UCB1 bonus $\sqrt{2\ln t / N_a}$ evaluates to $+\infty$, forcing the policy to route all immediate traffic to the unvetted arm unless smoothed with priors or rate limits.
+</details>
+
+## Summary
+
+- **Regret Decomposition:** Minimizing cumulative regret $R_T = \sum_a \mathbb{E}[N_a(T)]\Delta_a$ requires bounding suboptimal arm pulls at $\mathcal{O}(\log T)$ (Lai-Robbins).
+- **UCB1 vs. Thompson Sampling:** UCB1 achieves $\mathcal{O}(\log T)$ regret via deterministic Hoeffding bounds; Thompson Sampling matches or beats it empirically by adapting posterior variance to the empirical mean.
+- **Non-Stationary Hygiene:** Cap effective memory at $\frac{1}{1-\gamma}$ via Discounted TS or Sliding-Window UCB so confidence intervals never freeze during drift or fraud bursts.
+- **Adversarial Guardrail:** Switch to importance-weighted EXP3 when rewards are generated by strategic adversaries rather than stationary distributions.
+- **Up Next:** [Contextual Bandits for Recommendations and Ads](../02-contextual-bandits-for-recommendations-and-ads/README.md) conditions arm selection on user and request context vectors $x_t \in \mathbb{R}^d$.
+
+---
+
+[$\leftarrow$ Previous Module: Markov Decision Processes](../00-mdps-states-actions-rewards-and-policies/README.md) | [Track Overview](../README.md) | [Next Module: Contextual Bandits for Recommendations and Ads $\rightarrow$](../02-contextual-bandits-for-recommendations-and-ads/README.md)

@@ -1,11 +1,35 @@
 # Module 02: Contextual Bandits for Recommendations and Ads
 
-> **Prerequisites:** Multivariable Linear Algebra (matrix inversion, positive definite matrices, Sherman-Morrison formula), Ridge Regression, Bayesian linear models, Probability Theory.  
+<!-- hero: hld -->
+**Track 09: Reinforcement Learning & Bandits · Lesson 3 of 9** · Prerequisites: [Module 01: Multi-Armed Bandits](../01-multi-armed-bandits-epsilon-ucb-thompson-sampling/README.md), Linear Algebra (Sherman-Morrison formula, ridge regression)
+
+> [!sixty]
+> 1. **Context turns global averages into personalized decisions.** LinUCB models $\mathbb{E}[R_{t,a} \mid x_t] = x_t^T \theta_a^*$ so niche items win for the right user segment.
+> 2. **Confidence ellipsoids replace scalar intervals.** The UCB bonus $\alpha \sqrt{x_t^T A_a^{-1} x_t}$ measures directional uncertainty along the current feature vector $x_t$.
+> 3. **Sherman-Morrison avoids the $O(d^3)$ inversion wall.** Maintaining $A_a^{-1}$ incrementally via rank-1 updates drops per-update cost from $\mathcal{O}(d^3)$ to $\mathcal{O}(d^2)$.
+> 4. **High-dimensional sparse features blow up exploration.** When $d$ grows into thousands, confidence ellipsoids stay wide and trap the bandit in random exploration unless $d$ is compressed.
+> 5. **Offline evaluation requires counterfactual correction.** Replay and Doubly Robust (DR) estimators neutralize logging-policy bias via Inverse Propensity Scoring.
+
 > **Estimated Reading Time:** 40-50 minutes  
 > **Target Audience:** Staff Recommender Systems Engineers, Ad-Tech RTB Architects, Machine Learning Platform Leads, Quantitative Ranking Engineers.
 
 > [!TIP]
 > **The Real-Time Matrix Inversion Trap:** In Contextual Bandits (LinUCB), computing ridge regression parameter estimates naively via standard matrix inversion $(A_a)^{-1} = (D_a^T D_a + I_d)^{-1}$ incurs $\mathcal{O}(d^3)$ computational complexity at every single scoring call. If your feature dimension $d = 1,000$ and you evaluate $K = 50$ candidate items, a naive loop requires 50 billion FLOPs per inference request, completely obliterating your 10ms P99 latency budget. Production engines must maintain the inverse matrix $A_a^{-1}$ online using the **Sherman-Morrison rank-1 update**, reducing parameter updates from $\mathcal{O}(d^3)$ to $\mathcal{O}(d^2)$ and serving inference in $\mathcal{O}(d)$ vector dot products.
+
+## Roadmap
+
+Context-free bandits treat every user identically, missing high-value personalization signals like location, device, and intent. Contextual bandits bridge supervised feature models and sequential exploration—if you avoid the matrix-inversion latency trap and biased offline logs.
+
+After this lecture you will be able to:
+- Formulate Disjoint and Hybrid LinUCB with ridge regression and confidence ellipsoids $\alpha \sqrt{x^T A^{-1} x}$.
+- Implement $\mathcal{O}(d^2)$ Sherman-Morrison rank-1 updates for $A_a^{-1}$ to meet sub-10ms serving SLAs.
+- Evaluate candidate policies offline without logging bias using Replay and Doubly Robust (DR) estimators.
+- Prevent variance explosion and numerical eigenvalue collapse in high-dimensional production traffic.
+
+> [!key]
+> Maintain $A_a^{-1}$ incrementally via Sherman-Morrison rank-1 updates and keep context dimension $d$ compact so personalized exploration stays both statistically sharp and sub-10ms fast.
+
+<!-- play: ml-bandit-lab -->
 
 ---
 
@@ -62,6 +86,9 @@ Mastering the mathematical machinery of LinUCB (both disjoint and hybrid models)
 ---
 
 ## 1. Architectural & Theoretical Foundations
+
+> [!model]
+> Think of a Contextual Bandit like **a personalized concierge with a compact cheat-sheet**: instead of recommending the same "most popular" restaurant to every guest, the concierge reads the guest's context vector (budget, weather, time of day) and weighs both expected enjoyment $x^T \hat{\theta}_a$ and how unfamiliar that guest profile is $\sqrt{x^T A_a^{-1} x}$.
 
 ### 1.1 The Contextual Bandit Protocol
 
@@ -562,6 +589,9 @@ if __name__ == "__main__":
 
 ## 5. Failure Modes, Edge Cases & Antipatterns
 
+> [!pitfall]
+> **Calling `np.linalg.inv(A_a)` in the online scoring path or feeding thousands of sparse one-hot features into LinUCB.** Naive inversion costs $\mathcal{O}(d^3)$ per request and blows p99 SLAs, while $d \gg 1{,}000$ inflates $\sqrt{x^T A_a^{-1} x}$ so the bandit never stops exploring noise.
+
 | Antipattern / Failure Mode | Root Cause Mechanism | Runtime Symptoms | Production Mitigation |
 | :--- | :--- | :--- | :--- |
 | **Naive Matrix Inversion in Path ($O(d^3)$)** | Invoking `np.linalg.inv()` or `np.linalg.solve()` at every single query/update step. | P99 latency escalates from 2ms to 500ms+ as $d$ exceeds 500; thread pool starvation and gateway timeouts. | Maintain $A_a^{-1}$ online via the Sherman-Morrison rank-1 update ($O(d^2)$); cache dot products. |
@@ -754,14 +784,139 @@ $$A_t = \operatorname{argmax}_{a \in \mathcal{A}} x_t^T \tilde{\theta}_a$$
 
 ---
 
-## 8. Summary & Next Steps
+> [!cheatsheet] Contextual Bandits (LinUCB & OPE) — Master Cheat Sheet
+> ### 1. LinUCB Scoring & Updates
+> - **UCB Score:** $p_{t,a} = x_t^T \hat{\theta}_a + \alpha \sqrt{x_t^T A_a^{-1} x_t}$, with $\hat{\theta}_a = A_a^{-1} b_a$.
+> - **Sherman-Morrison Update ($\mathcal{O}(d^2)$):**
+>   $$A_a^{-1} \leftarrow A_a^{-1} - \frac{(A_a^{-1} x_t)(A_a^{-1} x_t)^T}{1 + x_t^T A_a^{-1} x_t}$$
+> - **Linear Thompson Sampling (LinTS):** Sample $\tilde{\theta}_a \sim \mathcal{N}(\hat{\theta}_a, v^2 A_a^{-1})$ for natural multi-worker diversification.
+>
+> ### 2. Off-Policy Evaluation (OPE)
+> - **Inverse Propensity Scoring (IPS):** $\hat{V}_{\text{IPS}}(\pi) = \frac{1}{N} \sum_{i=1}^N \frac{\mathbb{I}(\pi(x_i) = a_i)}{p_0(a_i \mid x_i)} r_i$ (unbiased, high variance).
+> - **Doubly Robust (DR):** $\hat{V}_{\text{DR}}(\pi) = \frac{1}{N} \sum_{i=1}^N \left[ \hat{r}(x_i, \pi(x_i)) + \frac{\mathbb{I}(\pi(x_i) = a_i)}{p_0(a_i \mid x_i)} (r_i - \hat{r}(x_i, a_i)) \right]$.
+>
+> ### 3. Production Checklist
+> - [ ] Maintain $A_a^{-1}$ via Sherman-Morrison ($\mathcal{O}(d^2)$) and periodically re-invert to prevent drift
+> - [ ] Clamp $x^T A_a^{-1} x \ge 0$ before `sqrt` to guard against floating-point rounding
+> - [ ] Compress sparse IDs to dense embeddings ($d \le 128$) and log propensities $p_0(a \mid x)$ on every impression
 
-In this module, we advanced from non-contextual bandits to state-aware decision engines:
-- The **Contextual Bandit formulation** and the linear payoff assumption $\mathbb{E}[R \mid x] = x^T \theta^*$.
-- Mathematical derivation of **LinUCB confidence ellipsoids** via self-normalized concentration bounds.
-- The **Sherman-Morrison rank-1 update**, reducing parameter update complexity from $\mathcal{O}(d^3)$ to $\mathcal{O}(d^2)$.
-- **Counterfactual Off-Policy Evaluation** using Replay and the Doubly Robust (DR) estimator.
-- A production post-mortem analyzing an $\$480\text{k}$ news portal outage caused by synchronous $O(d^3)$ matrix inversion in the inference path.
+---
 
-This module is part of [Track 09: Reinforcement Learning & Bandits](../README.md).  
-[$\leftarrow$ Previous Module: Multi-Armed Bandits](../01-multi-armed-bandits-epsilon-ucb-thompson-sampling/README.md) | [Next Module: Dynamic Programming: Value and Policy Iteration $\rightarrow$](../03-dynamic-programming-value-and-policy-iteration/README.md)
+### Try It Live (Browser Python)
+
+Run a pure-Python 2-arm LinUCB simulation using Sherman-Morrison rank-1 updates (no `numpy` required):
+
+```python
+import math
+import random
+
+def dot(u, v):
+    return sum(a * b for a, b in zip(u, v))
+
+def matvec(M, v):
+    return [dot(row, v) for row in M]
+
+def sherman_morrison(A_inv, x):
+    Ax = matvec(A_inv, x)
+    denom = 1.0 + dot(x, Ax)
+    d = len(x)
+    return [
+        [A_inv[i][j] - (Ax[i] * Ax[j]) / denom for j in range(d)]
+        for i in range(d)
+    ]
+
+rng = random.Random(42)
+d, alpha = 2, 0.8
+true_theta = [[0.8, 0.1], [0.1, 0.9]]
+A_inv = [[[1.0 if i == j else 0.0 for j in range(d)] for i in range(d)] for _ in range(2)]
+b = [[0.0] * d for _ in range(2)]
+regret = 0.0
+
+for _ in range(400):
+    x = [1.0, 0.0] if rng.random() < 0.5 else [0.0, 1.0]
+    scores = []
+    for a in range(2):
+        theta_hat = matvec(A_inv[a], b[a])
+        var = max(0.0, dot(x, matvec(A_inv[a], x)))
+        scores.append(dot(x, theta_hat) + alpha * math.sqrt(var))
+    chosen = 0 if scores[0] >= scores[1] else 1
+    expected = [dot(x, true_theta[0]), dot(x, true_theta[1])]
+    regret += max(expected) - expected[chosen]
+    r = expected[chosen] + rng.gauss(0.0, 0.1)
+    A_inv[chosen] = sherman_morrison(A_inv[chosen], x)
+    b[chosen] = [b[chosen][i] + r * x[i] for i in range(d)]
+
+print(f"LinUCB 2-arm cumulative regret over 400 rounds: {regret:.2f}")
+print("Learned theta_0:", [round(v, 3) for v in matvec(A_inv[0], b[0])])
+print("Learned theta_1:", [round(v, 3) for v in matvec(A_inv[1], b[1])])
+```
+
+---
+
+## Interview questions
+
+> [!interview]
+> **How does the Sherman-Morrison formula eliminate the $\mathcal{O}(d^3)$ matrix inversion bottleneck in LinUCB?**  
+> Each observation updates $A_a \leftarrow A_a + x_t x_t^T$, which is a rank-1 modification. Sherman-Morrison computes $(A_a + x_t x_t^T)^{-1}$ directly from $A_a^{-1}$ in $\mathcal{O}(d^2)$ time using matrix-vector products, avoiding $\mathcal{O}(d^3)$ Gaussian elimination on every request.
+
+> [!interview]
+> **Why is standard supervised cross-validation invalid on historical bandit logs, and how does Doubly Robust (DR) estimation fix it?**  
+> Historical logs only record rewards for actions chosen by the logging policy $\pi_0$, introducing selection bias. DR combines a reward model $\hat{r}(x, a)$ with an Inverse Propensity Scoring (IPS) residual correction $\frac{\mathbb{I}(\pi(x)=a)}{p_0(a \mid x)}(r - \hat{r}(x, a))$, remaining unbiased if either $\hat{r}$ or $p_0$ is accurate while cutting IPS variance.
+
+> [!interview]
+> **Why does Linear Thompson Sampling (LinTS) handle high-concurrency serving better than deterministic LinUCB?**  
+> Deterministic LinUCB routes 100 concurrent workers with identical contexts to the exact same arm before parameter updates sync, causing traffic spikes. LinTS samples $\tilde{\theta}_a \sim \mathcal{N}(\hat{\theta}_a, v^2 A_a^{-1})$ independently per query, naturally diversifying traffic across promising arms.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Contextual Bandits Quiz](/practice/quiz/ml-rl-contextual-bandits/).
+
+<details>
+<summary><strong>1. What is the per-update time complexity of LinUCB using Sherman-Morrison vs. naive matrix inversion?</strong></summary>
+
+$\mathcal{O}(d^2)$ with Sherman-Morrison rank-1 updates vs. $\mathcal{O}(d^3)$ with naive `inv(A_a)`.
+</details>
+
+<details>
+<summary><strong>2. In the LinUCB score $x_t^T \hat{\theta}_a + \alpha \sqrt{x_t^T A_a^{-1} x_t}$, what does $x_t^T A_a^{-1} x_t$ measure?</strong></summary>
+
+The directional prediction variance (uncertainty) of arm $a$'s reward estimate along the current context vector $x_t$.
+</details>
+
+<details>
+<summary><strong>3. What numerical failure can occur after millions of Sherman-Morrison rank-1 subtractions?</strong></summary>
+
+Floating-point rounding drift can break positive definiteness of $A_a^{-1}$, making $x_t^T A_a^{-1} x_t < 0$ and producing `NaN` inside `sqrt()`. Clamping at `0.0` and periodic exact re-inversion prevent this.
+</details>
+
+<details>
+<summary><strong>4. Why does Hybrid LinUCB outperform Disjoint LinUCB when new items enter the catalog frequently?</strong></summary>
+
+Hybrid LinUCB includes a shared parameter vector $\beta^*$ across all arms (via item/user cross-features $z_{t,a}$), enabling zero-shot generalization to cold-start items.
+</details>
+
+<details>
+<summary><strong>5. What is the primary weakness of pure Inverse Propensity Scoring (IPS) when logging propensities $p_0(a \mid x)$ are very small?</strong></summary>
+
+Dividing by tiny propensities $p_0 \ll 1$ causes extreme estimator variance; Doubly Robust (DR) estimation or propensity clipping mitigates this.
+</details>
+
+<details>
+<summary><strong>6. Why should context dimension $d$ be kept compact (e.g., $d \le 128$) in LinUCB?</strong></summary>
+
+Both the $\mathcal{O}(d^2)$ update cost and the confidence ellipsoid width grow with $d$; sparse high-dimensional one-hot vectors cause excessive exploration and latency bloat.
+</details>
+
+## Summary
+
+- **Contextual Personalization:** LinUCB models $\mathbb{E}[R \mid x, a] = x^T \theta_a^*$ and explores via directional confidence ellipsoids $\alpha \sqrt{x^T A_a^{-1} x}$.
+- **Sub-10ms Serving:** Sherman-Morrison rank-1 updates maintain $A_a^{-1}$ in $\mathcal{O}(d^2)$ instead of $\mathcal{O}(d^3)$; clamp variance $\ge 0$ and periodically re-invert to prevent drift.
+- **Cold-Start & Concurrency:** Hybrid LinUCB shares $\beta^*$ across arms for cold-start items, while LinTS naturally diversifies parallel worker traffic.
+- **Counterfactual Validation:** Always log propensities $p_0(a \mid x)$ and evaluate offline with Replay or Doubly Robust estimators before online rollout.
+- **Up Next:** [Dynamic Programming: Value and Policy Iteration](../03-dynamic-programming-value-and-policy-iteration/README.md) extends sequential optimization to full multi-step MDPs with known transition models.
+
+---
+
+[$\leftarrow$ Previous Module: Multi-Armed Bandits](../01-multi-armed-bandits-epsilon-ucb-thompson-sampling/README.md) | [Track Overview](../README.md) | [Next Module: Dynamic Programming: Value and Policy Iteration $\rightarrow$](../03-dynamic-programming-value-and-policy-iteration/README.md)

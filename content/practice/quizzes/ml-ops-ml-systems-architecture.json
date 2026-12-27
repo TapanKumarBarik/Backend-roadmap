@@ -1,0 +1,211 @@
+{
+  "title": "ML Systems Architecture: The Code, Data, and Model Triad",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/10-mlops-serving-drift-and-experimentation/00-ml-systems-architecture-code-data-model-triad/README.md",
+  "description": "Code-Data-Model triad, Sculley's 95/5 hidden technical debt ratio, CACE principle, MLOps maturity levels 0-2, hidden feedback loops, and automated promotion gates.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In Sculley et al.'s 'Hidden Technical Debt in Machine Learning Systems', roughly what fraction of a production ML codebase is actual ML algorithmic code?",
+      "options": [
+        { "id": "a", "text": "About 50%" },
+        { "id": "b", "text": "5% or less" },
+        { "id": "c", "text": "Around 75%" },
+        { "id": "d", "text": "About 25%" }
+      ],
+      "answer": ["b"],
+      "explanation": "ML algorithmic code (loss, optimizer, model definition) accounts for 5% or less; ~95% is data verification, feature extraction, config, orchestration, serving, and monitoring."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the ML System State Equation Y_hat_t = f(X_t; theta_t, C_t, D_t, H_t), what distinguishes ML systems from deterministic software?",
+      "options": [
+        { "id": "a", "text": "ML systems have dY_hat/dC = 0" },
+        { "id": "b", "text": "In deterministic software dY_hat/dD = 0, whereas ML output variance is dominated by data distributions D_t and shifts" },
+        { "id": "c", "text": "ML systems do not depend on hyperparameters H_t" },
+        { "id": "d", "text": "Deterministic software cannot be containerized" }
+      ],
+      "answer": ["b"],
+      "explanation": "Deterministic software behavior depends purely on code C, whereas ML predictions emerge non-linearly from code C_t, dynamic data D_t, weights theta_t, and hyperparameters H_t."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does the CACE Principle stand for in ML systems architecture?",
+      "options": [
+        { "id": "a", "text": "Code Always Controls Execution" },
+        { "id": "b", "text": "Changing Anything Changes Everything" },
+        { "id": "c", "text": "Continuous Automation Creates Efficiency" },
+        { "id": "d", "text": "Calibrate All Classifiers Equally" }
+      ],
+      "answer": ["b"],
+      "explanation": "Because dense weights couple all input features simultaneously (z_k = sum W_kj x_j + b_k), changing a single feature's scaling, imputation, or schema shifts theta* across all dimensions."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which MLOps maturity level introduces automated Continuous Training (CT) pipelines triggered by schedules or drift without full CI/CD of pipeline code?",
+      "options": [
+        { "id": "a", "text": "Level 0" },
+        { "id": "b", "text": "Level 1" },
+        { "id": "c", "text": "Level 2" },
+        { "id": "d", "text": "Level 3" }
+      ],
+      "answer": ["b"],
+      "explanation": "Level 0 is manual notebook-to-PKL handoff; Level 1 automates Continuous Training (CT); Level 2 adds full CI/CD of pipelines and Continuous Monitoring (CM)."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "In the technical debt model K(t) = K_0 * exp(integral(rho_drift + rho_conf + rho_glue) ds), unmanaged drift, configuration churn, and glue code cause technical debt to compound exponentially over time.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "The exponential integral means even small persistent rates of drift, config churn, and glue code compound rapidly into severe operational drag."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is a 'hidden feedback loop' in a production ML system?",
+      "options": [
+        { "id": "a", "text": "A syntax error in a Python for-loop during training" },
+        { "id": "b", "text": "A model's own predictions Y_hat_t influence future training features or labels X_{t+k}, creating self-reinforcing bias" },
+        { "id": "c", "text": "A Kubernetes liveness probe timing out" },
+        { "id": "d", "text": "Gradient explosion during backpropagation" }
+      ],
+      "answer": ["b"],
+      "explanation": "When a model only observes outcomes on items it chose to serve (e.g., ad clicks or recommendations), future training data reflects its own prior bias."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How do you break a hidden prediction feedback loop in production?",
+      "options": [
+        { "id": "a", "text": "Increase batch size during training" },
+        { "id": "b", "text": "Reserve a 1-5% randomized exploration holdout (or heuristic/bandit policy) to collect unbiased ground truth" },
+        { "id": "c", "text": "Remove all historical features from the Feature Store" },
+        { "id": "d", "text": "Disable online monitoring" }
+      ],
+      "answer": ["b"],
+      "explanation": "A small randomized exploration holdout collects counterfactual labels independent of the production model's policy."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do Apache Arrow and ONNX reduce 'Glue Code' complexity across MLOps tools?",
+      "options": [
+        { "id": "a", "text": "They replace Python with Bash scripts" },
+        { "id": "b", "text": "They standardize columnar in-memory data interchange (Arrow) and portable model graphs (ONNX), avoiding O(N^2) custom wrappers" },
+        { "id": "c", "text": "They eliminate the need for a Model Registry" },
+        { "id": "d", "text": "They automatically label raw training data" }
+      ],
+      "answer": ["b"],
+      "explanation": "Standard interchange formats collapse N-to-N custom serialization bridges into a single shared representation."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In the $4.2M quantitative trading post-mortem, why did CI unit tests pass before the faulty model deployed?",
+      "options": [
+        { "id": "a", "text": "CI tests were skipped by a force push" },
+        { "id": "b", "text": "Unit test fixtures explicitly mocked USE_RISK_LIMIT=True, hiding the silent 'False' fallback when the production container lacked the env var" },
+        { "id": "c", "text": "The model weights were corrupted by a disk failure" },
+        { "id": "d", "text": "The database was running SQLite" }
+      ],
+      "answer": ["b"],
+      "explanation": "Mocking the env var in CI masked the dangerous fallback default in production, and unconstrained leverage inflated backtest Sharpe ratio to beat the Champion."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why can a model with strong aggregate NDCG@10 still fail business stakeholders on new users?",
+      "options": [
+        { "id": "a", "text": "Aggregate metrics are dominated by high-volume established users (e.g., 95%), masking cold-start slice degradation" },
+        { "id": "b", "text": "NDCG@10 cannot be computed on binary labels" },
+        { "id": "c", "text": "New users always have lower latency" },
+        { "id": "d", "text": "The model weights are stored in float32 instead of float64" }
+      ],
+      "answer": ["a"],
+      "explanation": "Global averages hide cohort failures; deployment gates must enforce per-slice thresholds (e.g., Cold-Start NDCG >= 0.65) alongside global metrics."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is the role of Shadow (Dark) Deployment in an automated Model Registry promotion gate?",
+      "options": [
+        { "id": "a", "text": "Exposing 50% of users to the candidate model immediately" },
+        { "id": "b", "text": "Mirroring 100% of live production traffic to the challenger with 0% user exposure to verify latency, memory, and output parity" },
+        { "id": "c", "text": "Deleting the previous Champion model from storage" },
+        { "id": "d", "text": "Training the model on synthetic data only" }
+      ],
+      "answer": ["b"],
+      "explanation": "Shadow deployment tests real production traffic patterns, P99 latency, and memory stability before any user sees a single challenger prediction."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "In a classical modular software system, changing one internal module's input scaling does not alter unrelated modules, whereas in a dense neural network every weight interacts via CACE.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Dense layers sum over all features simultaneously, so altering one feature shifts the Hessian and optimal weights across all dimensions."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is a 'Pipeline Jungle' antipattern?",
+      "options": [
+        { "id": "a", "text": "A well-documented Kubeflow DAG with typed contracts" },
+        { "id": "b", "text": "Ad-hoc scrapers, Python scripts, and bash cron jobs chained without formalized DAG orchestration or schema contracts" },
+        { "id": "c", "text": "A multi-region Kubernetes cluster" },
+        { "id": "d", "text": "An ensemble of Random Forests" }
+      ],
+      "answer": ["b"],
+      "explanation": "Pipeline jungles break reproducibility and cause cascading silent failures whenever intermediate table schemas shift."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How should ML configurations (hyperparameters, thresholds, feature flags) be managed to avoid Configuration Debt?",
+      "options": [
+        { "id": "a", "text": "As ad-hoc CLI flags typed manually before each run" },
+        { "id": "b", "text": "As first-class, typed, schema-validated code (e.g., Pydantic/Hydra) with cryptographic hash tracking" },
+        { "id": "c", "text": "As undocumented environment variables with silent False defaults" },
+        { "id": "d", "text": "Inside binary pickle files only" }
+      ],
+      "answer": ["b"],
+      "explanation": "Typed, schema-validated configs tracked by hash prevent silent staging/production overrides and unlogged debugging flags."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In the automated promotion gate state machine, what happens if PSI > 0.2 or 5xx errors spike during Canary cutover?",
+      "options": [
+        { "id": "a", "text": "Traffic is increased to 100% to gather more data" },
+        { "id": "b", "text": "The statistical circuit breaker trips and automatically rolls traffic back to the Champion" },
+        { "id": "c", "text": "The pipeline deletes the training dataset" },
+        { "id": "d", "text": "The model is retrained inline on the serving pod" }
+      ],
+      "answer": ["b"],
+      "explanation": "Progressive canary rollouts pair with automated circuit breakers to revert traffic within sub-second SLAs when drift or errors spike."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "MLOps Level 2 requires Continuous Monitoring (CM) and CI/CD of the training pipeline itself, not just manual deployment of a trained model binary.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Level 2 automates the entire lifecycle: CI/CD of pipeline code, Continuous Training (CT), and Continuous Monitoring (CM)."
+    }
+  ]
+}

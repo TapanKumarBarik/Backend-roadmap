@@ -1,0 +1,211 @@
+{
+  "title": "The Maths of A/B Tests: Sample Size, SRM, CUPED, and Sequential Testing",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/11-probability-and-statistics-for-ml/05-the-maths-of-a-b-tests/README.md",
+  "description": "MDE sample size derivation, Sample Ratio Mismatch (SRM) chi-square check, CUPED variance reduction, Delta Method for ratio metrics, and O'Brien-Fleming/mSPRT.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Using the standard sample size formula n = 2*sigma^2*(z_{1-alpha/2} + z_{1-beta})^2 / delta^2, what happens to required n if you cut the Minimum Detectable Effect (delta) in half?",
+      "options": [
+        { "id": "a", "text": "n doubles (2x)" },
+        { "id": "b", "text": "n quadruples (4x)" },
+        { "id": "c", "text": "n halves (0.5x)" },
+        { "id": "d", "text": "n increases by 1.96x" }
+      ],
+      "answer": ["b"],
+      "explanation": "Because delta appears squared in the denominator, halving delta multiplies required sample size by 4."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "For alpha = 0.05 (two-sided) and 80% power, what is the classic rule-of-thumb sample size per variant?",
+      "options": [
+        { "id": "a", "text": "n ~ 4 * sigma^2 / delta^2" },
+        { "id": "b", "text": "n ~ 16 * sigma^2 / delta^2" },
+        { "id": "c", "text": "n ~ 2 * sigma / delta" },
+        { "id": "d", "text": "n ~ 100 / delta" }
+      ],
+      "answer": ["b"],
+      "explanation": "Since 2 * (1.96 + 0.8416)^2 = 2 * 7.849 ~ 15.7 ~ 16, n ~ 16 * sigma^2 / delta^2 per variant."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In a 50/50 A/B test, you observe 100,800 Control users and 99,200 Treatment users. What is the SRM chi-square statistic?",
+      "options": [
+        { "id": "a", "text": "0.80" },
+        { "id": "b", "text": "12.80 (p < 0.001, indicating severe SRM)" },
+        { "id": "c", "text": "1.96" },
+        { "id": "d", "text": "3.84" }
+      ],
+      "answer": ["b"],
+      "explanation": "chi2 = (100800 - 99200)^2 / 200000 = 1600^2 / 200000 = 12.80, which has p ~ 0.00035 < 0.001."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "If an A/B test fails the Sample Ratio Mismatch (SRM) check with p < 0.0001, you should still trust the conversion rate lift if the sample size is over 1 million.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "SRM indicates a systemic bug (e.g., dropped treatment logs, timeout crashes, or broken randomization) that introduces severe selection bias."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In CUPED, how is the adjusted outcome Y_i' constructed from pre-experiment covariate X_i?",
+      "options": [
+        { "id": "a", "text": "Y_i' = Y_i / X_i" },
+        { "id": "b", "text": "Y_i' = Y_i - theta * (X_i - X_bar)" },
+        { "id": "c", "text": "Y_i' = Y_i + theta * X_i^2" },
+        { "id": "d", "text": "Y_i' = X_i - Y_i" }
+      ],
+      "answer": ["b"],
+      "explanation": "Subtracting theta*(X_i - X_bar) with theta = Cov(Y, X)/Var(X) keeps the ATE unbiased while cutting variance."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "If a pre-experiment covariate X has correlation rho = 0.8 with the experiment outcome Y, by what factor does CUPED reduce variance?",
+      "options": [
+        { "id": "a", "text": "By 20%" },
+        { "id": "b", "text": "By 64% (rho^2 = 0.64, leaving 36% of variance)" },
+        { "id": "c", "text": "By 80%" },
+        { "id": "d", "text": "By 36%" }
+      ],
+      "answer": ["b"],
+      "explanation": "Var(Y_CUPED) = Var(Y) * (1 - rho^2) = Var(Y) * (1 - 0.64) = 0.36 * Var(Y), a 64% variance reduction."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "A CUPED covariate X may safely be measured after the user has been exposed to the treatment.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Using a post-treatment variable affected by the variant removes part of the treatment effect and introduces bias."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why does Click-Through Rate (clicks / views) in a user-randomized A/B test require the Delta Method instead of the standard binomial SE?",
+      "options": [
+        { "id": "a", "text": "Because clicks and views from the same user are correlated, and the denominator (views) is itself random" },
+        { "id": "b", "text": "Because CTR can exceed 100%" },
+        { "id": "c", "text": "Because binomial SE only works for 50/50 splits" },
+        { "id": "d", "text": "Because clicks are continuous" }
+      ],
+      "answer": ["a"],
+      "explanation": "The Delta Method aggregates clicks C_i and views V_i per user and accounts for Var(C), Var(V), and Cov(C, V)."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In the Delta Method for ratio R_hat = C_bar / V_bar, what role does the -2 * R_hat * Cov(C, V) term play?",
+      "options": [
+        { "id": "a", "text": "It is always zero" },
+        { "id": "b", "text": "It accounts for positive or negative correlation between numerator and denominator within users" },
+        { "id": "c", "text": "It adjusts for SRM" },
+        { "id": "d", "text": "It replaces sample size n" }
+      ],
+      "answer": ["b"],
+      "explanation": "When high-view users also have more clicks (Cov(C,V) > 0), ignoring covariance overstates the variance of the ratio."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How does O'Brien-Fleming group sequential testing allow interim looks without inflating Type I error?",
+      "options": [
+        { "id": "a", "text": "It uses |Z| > 1.96 at every look" },
+        { "id": "b", "text": "It spends almost no alpha at early looks (requiring very high |Z|, e.g. > 4.3), keeping the final boundary near 1.96" },
+        { "id": "c", "text": "It doubles the sample size after each look" },
+        { "id": "d", "text": "It ignores early users" }
+      ],
+      "answer": ["b"],
+      "explanation": "Conservative early boundaries spend negligible alpha early while preserving near-full power at the final planned look."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is the key advantage of Always-Valid p-values (mSPRT) over fixed-horizon tests?",
+      "options": [
+        { "id": "a", "text": "They require smaller sample sizes to detect any effect" },
+        { "id": "b", "text": "They allow continuous peeking at any time without inflating false positives" },
+        { "id": "c", "text": "They eliminate SRM" },
+        { "id": "d", "text": "They do not require randomization" }
+      ],
+      "answer": ["b"],
+      "explanation": "Confidence sequences / mSPRT maintain Type I error guarantees uniformly over all stopping times."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "If baseline conversion is 5% (p = 0.05) and you want to detect a 1 percentage-point lift (delta = 0.01) at 80% power and alpha = 0.05, roughly how many users per variant are needed?",
+      "options": [
+        { "id": "a", "text": "~750" },
+        { "id": "b", "text": "~7,500" },
+        { "id": "c", "text": "~75,000" },
+        { "id": "d", "text": "~300" }
+      ],
+      "answer": ["b"],
+      "explanation": "n ~ 16 * 0.05 * 0.95 / 0.01^2 = 0.76 / 0.0001 = 7,600 (~7,457 exact)."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why can a latency regression in Treatment (e.g., 1% of sessions timing out before logging exposure) cause a false positive conversion lift?",
+      "options": [
+        { "id": "a", "text": "It increases power" },
+        { "id": "b", "text": "Low-intent/slow-device sessions drop out of Treatment logs, leaving higher-converting users and causing SRM" },
+        { "id": "c", "text": "It reduces CUPED correlation" },
+        { "id": "d", "text": "It makes the variance zero" }
+      ],
+      "answer": ["b"],
+      "explanation": "Asymmetric logging loss creates survivorship/selection bias in Treatment, which immediately shows up as an SRM failure."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "CUPED changes the expected value of the treatment effect estimate (ATE) when randomization holds.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Because E[X_T] = E[X_C] under randomization, E[Y_T' - Y_C'] = E[Y_T - Y_C], so CUPED is strictly unbiased."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is the optimal CUPED coefficient theta* that minimizes Var(Y - theta * X)?",
+      "options": [
+        { "id": "a", "text": "Var(X) / Cov(Y, X)" },
+        { "id": "b", "text": "Cov(Y, X) / Var(X)" },
+        { "id": "c", "text": "Mean(Y) / Mean(X)" },
+        { "id": "d", "text": "1 - rho^2" }
+      ],
+      "answer": ["b"],
+      "explanation": "Differentiating Var(Y) - 2*theta*Cov(Y,X) + theta^2*Var(X) with respect to theta gives theta* = Cov(Y, X) / Var(X)."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which randomization unit should you choose when testing a checkout UI change to avoid inconsistent user experiences?",
+      "options": [
+        { "id": "a", "text": "pageview_id" },
+        { "id": "b", "text": "user_id (or account_id)" },
+        { "id": "c", "text": "server_thread_id" },
+        { "id": "d", "text": "random float per request" }
+      ],
+      "answer": ["b"],
+      "explanation": "Randomizing by user_id ensures a consistent experience across visits and matches the unit of analysis."
+    }
+  ]
+}

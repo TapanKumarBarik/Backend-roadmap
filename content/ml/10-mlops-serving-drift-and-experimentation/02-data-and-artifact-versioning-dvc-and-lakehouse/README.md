@@ -1,5 +1,30 @@
 # Data and Artifact Versioning: DVC and Lakehouse
 
+<!-- hero: hld -->
+**Track 10: MLOps, Serving, Drift & Experimentation · Lesson 3 of 10** · Prerequisites: [Module 01: Experiment Tracking & Model Registry with MLflow](../01-experiment-tracking-and-model-registry-with-mlflow/README.md)
+
+> [!sixty]
+> 1. **Git fails on big binary data.** Binary datasets cause $O(N)$ packfile thrashing, bloat clone history, and cannot be 3-way merged; Git LFS still lacks DAG lineage and ties you to a centralized LFS server.
+> 2. **DVC decouples metadata from payloads via CAS.** DVC hashes files into a Content-Addressable Store (`.dvc/cache/` + S3/GCS) and commits only tiny `.dvc` pointer files to Git, switching 500GB datasets in <2s via reflinks/hardlinks.
+> 3. **Merkle hashes give mathematical immutability.** With 128-bit MD5 across $10^9$ dataset chunks, Birthday Paradox collision probability is $\approx 1.47 \times 10^{-21}$.
+> 4. **Lakehouses add ACID transactions and time-travel over Parquet.** Delta Lake and Apache Iceberg track active files via monotonic snapshot logs $S_t = (S_{t-1} \setminus \mathcal{R}_t) \cup \mathcal{A}_t$, enabling zero-copy time-travel queries.
+> 5. **Never overwrite S3 objects in-place.** Enforce `Deny: s3:PutObject` on existing keys, block schema-breaking merges, run background MoR compactions, and prune only unreferenced blobs outside $\mathcal{S}_{active}$.
+
+## Roadmap
+
+Pinning a Git commit hash means nothing if your training script pulls `s3://prod-features/train.parquet` and an upstream Spark job overwrites that file in-place—wiping out both reproducibility and your ability to roll back during a \$1.5M Cyber Week outage.
+
+After this lecture you will be able to:
+- Explain why Git and Git LFS break on multi-terabyte binary datasets and how DVC Content-Addressable Storage (CAS) solves it with zero-copy reflinks.
+- Compute Merkle tree dataset hashes and bound hash collision probabilities using the Birthday Paradox.
+- Model Lakehouse ACID snapshot state transitions $S_t = (S_{t-1} \setminus \mathcal{R}_t) \cup \mathcal{A}_t$ for time-travel queries in Delta Lake and Apache Iceberg.
+- Design safe garbage collection ($\mathcal{S}_{active}$ reference graphs), schema evolution rules, and GDPR tombstoning without breaking regulatory audits.
+
+> [!key]
+> Reproducible ML requires immutable data snapshots: pair DVC/Lakehouse content-addressed pointers with Git commit SHAs so every model version can reconstruct the exact bytes it trained on.
+
+<!-- play: ml-drift-psi-lab -->
+
 This module is part of [Track 10: MLOps, Serving, Drift & Experimentation](../README.md).
 
 ---
@@ -84,6 +109,9 @@ flowchart TD
     A[".dvc/cache/: local content-addressable store"] -->|"dvc push"| B[("S3 or GCS CAS bucket")]
     B --> C["s3://ml-data-bucket/cache/"]
 ```
+
+> [!model]
+> Think of DVC + Lakehouse like **Git for pointers, library card-catalogs for data**: Git tracks the tiny `.dvc` or snapshot IDs (the library catalog cards), while S3/GCS holds the immutable physical Parquet volumes—so checking out an old experiment swaps pointers in milliseconds without duplicating 500GB of bytes.
 
 ### 1. Content-Addressable Storage (CAS)
 In DVC, a file is identified uniquely by the MD5 hash of its contents. DVC constructs a local cache directory structured by content hash:
@@ -567,6 +595,9 @@ if __name__ == "__main__":
 
 ## Failure Modes, Edge Cases & Antipatterns
 
+> [!pitfall]
+> **In-Place S3 Overwrites & Git/DVC Pointer Desync:** Overwriting `s3://data/train.parquet` in-place destroys historical lineage and makes emergency rollbacks impossible if the serving pod reads dynamic embeddings. Likewise, running `dvc push` without committing the updated `.dvc` pointer to Git silently trains teammates' models on stale partitions.
+
 | Antipattern / Failure Mode | Root Cause Mechanism | Production Impact | Architectural Remediation |
 | :--- | :--- | :--- | :--- |
 | **In-Place S3 Object Overwrite** | Modifying training data files in S3 (`s3://data/train.parquet`) directly without versioning keys or Lakehouse metadata. | Complete loss of historical lineage; historical model versions can never be reproduced or audited. | Enforce S3 Object Lock and strict Lakehouse table formats (Delta/Iceberg). Prohibit in-place writes via IAM policy (`Deny: s3:PutObject` on existing keys). |
@@ -749,3 +780,132 @@ Matching dataset hashes ($H(D_1) = H(D_2)$) proves content immutability of the r
    Differences in underlying C-libraries (CUDA driver version, cuDNN version, MKL runtime) can alter numerical approximations. A robust MLOps manifest must capture the complete container digest (`docker.io/repo@sha256:...`) alongside data hashes.
 
 </details>
+
+---
+
+> [!cheatsheet] Data & Artifact Versioning (DVC & Lakehouse) — Master Cheat Sheet
+> ### 1. Hashing & Snapshot Equations
+> - **Merkle Dataset Hash:** $H(D) = H\big(\bigoplus_{i=1}^N (\text{path}(f_{(i)}) \parallel h_{(i)})\big)$.
+> - **Birthday Collision Bound:** $P(\text{collision}) \approx 1 - \exp\big(-k^2 / 2^{b+1}\big)$ ($\approx 1.47 \times 10^{-21}$ for $k=10^9$, $b=128$).
+> - **Lakehouse Snapshot State:** $S_t = (S_{t-1} \setminus \mathcal{R}_t) \cup \mathcal{A}_t$.
+>
+> ### 2. DVC vs. Lakehouse Selection
+> - **DVC:** Best for unstructured/file-level ML artifacts (images, audio, model weights, static Parquet) coupled with Git branches.
+> - **Delta Lake / Iceberg:** Best for structured tabular petabyte datasets needing SQL time-travel, ACID upserts, and schema enforcement.
+>
+> ### 3. Production Data Lineage Checklist
+> - [ ] Block in-place S3 overwrites via IAM (`Deny: s3:PutObject` on existing keys) + S3 Object Lock
+> - [ ] Enforce Git pre-commit hooks so `.dvc` pointers are never out of sync with `dvc push`
+> - [ ] Schedule background `OPTIMIZE` / compaction jobs on Merge-on-Read tables
+> - [ ] Protect $\mathcal{S}_{active} = \mathcal{S}_{prod\_models} \cup \mathcal{S}_{git\_releases} \cup \mathcal{S}_{compliance\_window}$ before running `VACUUM` or `dvc gc`
+
+---
+
+### Try It Live (Browser Python)
+
+Simulate a **Content-Addressable Merkle Tree** and **Lakehouse Time-Travel Snapshot Engine** ($S_t = (S_{t-1} \setminus \mathcal{R}_t) \cup \mathcal{A}_t$) in pure Python:
+
+```python
+import hashlib
+
+def sha256_bytes(text):
+    return hashlib.sha256(text.encode()).hexdigest()[:12]
+
+def merkle_dataset_hash(files):
+    # files: dict of {path: content}
+    parts = [f"{path}:{sha256_bytes(files[path])}" for path in sorted(files)]
+    return sha256_bytes("|".join(parts))
+
+# Lakehouse transaction log: (version, added_files, removed_files)
+commits = [
+    (1, {"part-000.parquet": "rows_jan", "part-001.parquet": "rows_feb"}, set()),
+    (2, {"part-002.parquet": "rows_mar"}, {"part-000.parquet"}),
+    (3, {"part-003.parquet": "rows_apr_fixed"}, {"part-002.parquet"}),
+]
+
+def time_travel(commits, target_version):
+    active = set()
+    for ver, added, removed in commits:
+        if ver > target_version:
+            break
+        active = (active - set(removed)) | set(added.keys())
+    return sorted(active)
+
+all_blobs = {}
+for _, added, _ in commits:
+    all_blobs.update(added)
+
+for v in (1, 2, 3):
+    files_v = time_travel(commits, v)
+    snap_hash = merkle_dataset_hash({f: all_blobs[f] for f in files_v})
+    print(f"Snapshot v{v}: files={files_v} | merkle={snap_hash}")
+```
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why do Git and Git LFS break down for enterprise ML datasets compared to DVC and Lakehouse formats?**  
+> Git stores full binary history in `.git/objects/`, causing $O(N)$ packfile delta-compression thrashing and massive clone downloads, and cannot 3-way merge binaries. Git LFS offloads blobs to a centralized LFS server but lacks pipeline DAG lineage and costs more than native S3/GCS. DVC adds CAS + `.dvc` Git pointers + pipeline caching, while Lakehouse formats (Iceberg/Delta) add ACID SQL transactions and time-travel over Parquet.
+
+> [!interview]
+> **Explain how Lakehouse time-travel reconstructs historical table state $S_k$ without duplicating unchanged Parquet files.**  
+> Each commit $t$ records only the newly added files $\mathcal{A}_t$ and logically tombstoned files $\mathcal{R}_t$, forming $S_t = (S_{t-1} \setminus \mathcal{R}_t) \cup \mathcal{A}_t$. Time-travel to version $k$ simply replays the metadata log up to $k$ without copying any unchanged Parquet bytes.
+
+> [!interview]
+> **If two training runs have the exact same dataset Merkle hash $H(D_1) = H(D_2)$, why might they still produce different validation metrics?**  
+> Input byte immutability does not control async `DataLoader` worker shuffling, non-deterministic CUDA atomic kernels, hardware instruction differences (AVX-512 vs TF32), unseeded stochastic data augmentation, or underlying CUDA/cuDNN/MKL library skew.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Data & Artifact Versioning Quiz](/practice/quiz/ml-ops-data-versioning-dvc/).
+
+<details>
+<summary><strong>1. How does DVC switch a 500GB dataset between two Git branches in under 2 seconds without doubling disk usage?</strong></summary>
+
+DVC stores immutable files in a local Content-Addressable Storage cache (`.dvc/cache/`) and links them into the working directory using filesystem **reflinks** (copy-on-write) or **hardlinks** rather than copying bytes.
+</details>
+
+<details>
+<summary><strong>2. In a Lakehouse table, what does $S_t = (S_{t-1} \setminus \mathcal{R}_t) \cup \mathcal{A}_t$ represent?</strong></summary>
+
+The active set of physical Parquet files at transaction version $t$: take the previous snapshot $S_{t-1}$, remove logically tombstoned files $\mathcal{R}_t$, and add newly committed files $\mathcal{A}_t$.
+</details>
+
+<details>
+<summary><strong>3. What causes a "Merge-on-Read (MoR) Latency Spike" in Delta Lake or Apache Hudi, and how do you fix it?</strong></summary>
+
+Heavy updates accumulate hundreds of small delta log files that must be merged at query time, inflating read latency by $10\times$–$50\times$. Fix it by scheduling asynchronous compaction jobs (`OPTIMIZE` / `REWRITE DATA FILES`).
+</details>
+
+<details>
+<summary><strong>4. In the \$1.5M Cyber Week post-mortem, why couldn't engineering roll back to `Recommender-v11`?</strong></summary>
+
+The upstream ETL job used `mode("overwrite")` in-place on `s3://prod-features/.../catalog.parquet`, and `Recommender-v11`'s serving init script pulled that unversioned S3 path dynamically—so the old embeddings were gone.
+</details>
+
+<details>
+<summary><strong>5. How should an automated garbage collection job decide which data snapshots are safe to `VACUUM` or `dvc gc`?</strong></summary>
+
+Construct the protected reference set $\mathcal{S}_{active} = \mathcal{S}_{prod\_models} \cup \mathcal{S}_{git\_releases} \cup \mathcal{S}_{compliance\_window}$ across the Model Registry, Git tags, and regulatory retention window, and prune only unreferenced partitions outside $\mathcal{S}_{active}$.
+</details>
+
+<details>
+<summary><strong>6. What is the difference between schema widening and schema breaking in Lakehouse evolution?</strong></summary>
+
+Schema widening (adding nullable columns) is safe and permitted; schema breaking (renaming columns or changing numeric types to strings) breaks downstream feature pipelines and must be rejected.
+</details>
+
+## Summary
+
+- **Decoupled Content-Addressable Versioning:** DVC replaces huge binary commits with lightweight `.dvc` Merkle pointers backed by CAS object storage and zero-copy reflinks/hardlinks.
+- **ACID Lakehouse Time-Travel:** Delta Lake and Apache Iceberg track snapshot transitions $S_t = (S_{t-1} \setminus \mathcal{R}_t) \cup \mathcal{A}_t$ over Parquet, enabling reproducible training splits and safe schema evolution.
+- **Immutability & Lifecycle Safety:** Prevent in-place S3 overwrites via IAM policies, sync `.dvc` commits with pre-commit hooks, compact MoR delta logs, and guard `VACUUM`/`dvc gc` with $\mathcal{S}_{active}$ reference graphs.
+- **Up Next:** [Reproducible Training and Automated Retraining Pipelines](../03-reproducible-training-and-automated-retraining-pipelines/README.md) shows how to orchestrate containerized Continuous Training DAGs with statistical Champion-Challenger gates.
+
+---
+
+[$\leftarrow$ Previous Module](../01-experiment-tracking-and-model-registry-with-mlflow/README.md) | [Track Overview](../README.md) | [Next Module $\rightarrow$](../03-reproducible-training-and-automated-retraining-pipelines/README.md)

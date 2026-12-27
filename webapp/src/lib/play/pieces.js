@@ -280,5 +280,8 @@ export const PIECES = {
   'ml-feature-leakage-lab': () => import('./widgets/mlFeatureLeakageLab.js'),
   'ml-kmeans-lab': () => import('./widgets/mlKmeansLab.js'),
   'ml-ts-split-lab': () => import('./widgets/mlTsSplitLab.js'),
-  'ml-recsys-ndcg-lab': () => import('./widgets/mlRecsysNdcgLab.js')
+  'ml-recsys-ndcg-lab': () => import('./widgets/mlRecsysNdcgLab.js'),
+  'ml-bandit-lab': () => import('./widgets/mlBanditLab.js'),
+  'ml-drift-psi-lab': () => import('./widgets/mlDriftPsiLab.js'),
+  'ml-ab-power-lab': () => import('./widgets/mlAbPowerLab.js')
 };

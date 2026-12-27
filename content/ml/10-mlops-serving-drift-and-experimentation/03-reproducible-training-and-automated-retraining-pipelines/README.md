@@ -1,5 +1,30 @@
 # Reproducible Training and Automated Retraining Pipelines
 
+<!-- hero: hld -->
+**Track 10: MLOps, Serving, Drift & Experimentation · Lesson 4 of 10** · Prerequisites: [Module 02: Data & Artifact Versioning: DVC & Lakehouse](../02-data-and-artifact-versioning-dvc-and-lakehouse/README.md)
+
+> [!sixty]
+> 1. **Production models decay—automate Continuous Training (CT).** Containerized DAGs (Kubeflow, Airflow, Prefect, Metaflow) extract versioned data, validate schemas, train on isolated compute, and gate promotion without manual intervention.
+> 2. **Pick the right orchestrator for the workload.** KFP excels at K8s-native GPU deep learning; Airflow rules enterprise ELT DAGs; Prefect/Dagster/Metaflow shine for dynamic Pythonic graphs.
+> 3. **Never promote on raw mean accuracy alone.** Champion-Challenger tournament gates require a paired Student's t-test ($t > t_{crit}$) AND minimum practical effect size ($\bar{d} \ge \delta_{practical}$) plus slice assertions.
+> 4. **Verify positive Net Retraining Utility $U_{retrain} > 0$.** Expected monetized lift must exceed compute, validation, and operational switching costs before promoting.
+> 5. **Enforce cooldown hysteresis and distributed locks.** Without deduplication and rate-limiting cooldowns, streaming drift alerts can spawn hundreds of concurrent GPU jobs and burn \$220K+ in a single weekend.
+
+## Roadmap
+
+Every static model in production is slowly rotting as user behavior and upstream data shift. Yet automating retraining without strict statistical gates and rate-limiting hysteresis is even worse—one malformed feature column can trigger 400 concurrent GPU jobs or promote a broken model during peak traffic.
+
+After this lecture you will be able to:
+- Compare Kubeflow Pipelines, Apache Airflow, Prefect/Dagster, and Metaflow across execution isolation, artifact passing, and operational overhead.
+- Design scheduled, event-driven, and drift-triggered retraining workflows protected by distributed mutexes and cooldown hysteresis.
+- Implement a paired Student's t-test Champion-Challenger tournament gate with practical effect size ($\delta_{practical}$) and economic utility ($U_{retrain}$) checks.
+- Prevent infinite retraining feedback loops, temporal data leakage, and delayed-label corruption.
+
+> [!key]
+> Safe Continuous Training combines containerized DAG isolation, distributed trigger cooldowns, and paired statistical + economic Champion-Challenger gates before any model reaches production.
+
+<!-- play: ml-drift-psi-lab -->
+
 This module is part of [Track 10: MLOps, Serving, Drift & Experimentation](../README.md).
 
 ---
@@ -65,6 +90,9 @@ flowchart TD
     B --> C["Local, AWS Batch, or Ray compute"]
     C --> D["Best for fast iteration, dynamic graphs, and lightweight infrastructure"]
 ```
+
+> [!model]
+> Think of a Continuous Training pipeline like **an automated aircraft maintenance hangar with a flight-certification test track**: a drift sensor or calendar schedule brings the plane in, a locked bay prevents two crews from tearing it apart at once, and the new engine only replaces the active one if it beats it with statistical certainty and positive ROI on the test track.
 
 ### Architectural Comparison Matrix
 
@@ -487,6 +515,9 @@ if __name__ == "__main__":
 
 ## Failure Modes, Edge Cases & Antipatterns
 
+> [!pitfall]
+> **Runaway Drift Loops & Temporal Leakage:** Never wire a 1-minute sliding drift sentinel directly to a GPU retraining trigger without a distributed mutex and cooldown hysteresis (e.g., max 1 retrain per 24h), and never use random $k$-fold splits on time-series retraining data—always enforce strict temporal cutoffs ($t_{train} < t_{cutoff} < t_{val}$).
+
 | Antipattern / Failure Mode | Root Cause Mechanism | Catastrophic Consequence | Architectural Remediation |
 | :--- | :--- | :--- | :--- |
 | **Infinite Retraining Feedback Loop** | Drift sentinel alerts $\to$ retraining job runs on biased fresh data $\to$ model shifts $\to$ generates more drift alerts $\to$ immediate retrain. | Exponential cloud compute costs; model weights destabilize and collapse into non-convergent states. | Enforce strict rate-limiting hysteresis cooldowns (e.g., maximum 1 retrain per 24 hours) and require human approval if $K$ retrains fail consecutively. |
@@ -665,3 +696,122 @@ The architectural requirements diverge dramatically across compute intensity, va
 | **Retraining Cadence** | High frequency (daily or weekly) triggered easily by tabular drift alerts. | Low frequency (monthly or quarterly) due to substantial compute costs (\$10,000+ per run); supplemented by prompt engineering and RAG index refreshes. |
 
 </details>
+
+---
+
+> [!cheatsheet] Reproducible Training & Automated Retraining — Master Cheat Sheet
+> ### 1. Tournament Gate & Utility Equations
+> - **Paired Loss Differential:** $d_i = \mathcal{L}(y_i, m_{champ}(x_i)) - \mathcal{L}(y_i, m_{chall}(x_i))$.
+> - **Paired t-Statistic:** $t = \bar{d} / (s_d / \sqrt{n})$; promote iff $t > t_{crit}(1 - \alpha, n - 1) \land \bar{d} \ge \delta_{practical}$.
+> - **Net Retraining Utility:** $U_{retrain} = \mathbb{E}[\bar{d}] \cdot V_{query} \cdot N_{queries} - (C_{compute} + C_{validation} + C_{switch}) > 0$.
+>
+> ### 2. Delayed Labels & Orchestration
+> - **Maturity Mask:** Filter training rows with $t_{event} > t_{now} - \Delta T_{mature}$ to avoid false-negative immature labels.
+> - **Macro vs. Micro:** Orchestrators (Airflow/KFP) manage DAGs and object-store handoffs; distributed trainers (PyTorch DDP/Ray) handle AllReduce inside a single step.
+>
+> ### 3. Production CT Pipeline Checklist
+> - [ ] Guard retraining triggers with a distributed lock (Redis/ZooKeeper) + cooldown hysteresis
+> - [ ] Enforce strict temporal walk-forward splits ($t_{train} < t_{cutoff} < t_{val}$)
+> - [ ] Require paired t-test significance + $\delta_{practical}$ + slice-level non-regression
+> - [ ] Pin container image digests (`@sha256:...`) and seed all RNGs across workers
+
+---
+
+### Try It Live (Browser Python)
+
+Run this pure-Python **Paired Champion-Challenger Tournament & Economic Utility Gate**:
+
+```python
+import math
+import statistics
+
+# Per-sample validation losses (lower is better)
+champ_loss = [0.42, 0.38, 0.51, 0.45, 0.39, 0.47, 0.44, 0.41, 0.50, 0.43]
+chall_loss = [0.37, 0.35, 0.46, 0.41, 0.38, 0.42, 0.40, 0.39, 0.45, 0.39]
+
+diffs = [c - n for c, n in zip(champ_loss, chall_loss)]  # positive = challenger better
+n = len(diffs)
+d_bar = statistics.mean(diffs)
+s_d = statistics.stdev(diffs)
+t_stat = d_bar / (s_d / math.sqrt(n))
+
+# Critical t for df=9, one-sided alpha=0.01 is 2.821
+T_CRIT = 2.821
+DELTA_PRACTICAL = 0.02
+
+# Economic utility: $0.005 value per unit loss reduction per query * 500k queries
+u_retrain = d_bar * 0.005 * 500_000 - (45.0 + 10.0 + 5.0)
+
+promote = (t_stat > T_CRIT) and (d_bar >= DELTA_PRACTICAL) and (u_retrain > 0)
+print(f"mean_diff={d_bar:.4f}, s_d={s_d:.4f}, t={t_stat:.3f} (crit={T_CRIT})")
+print(f"Net Retraining Utility: ${u_retrain:.2f} | Promote Challenger: {promote}")
+```
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why is a simple mean accuracy comparison insufficient for a Champion-Challenger promotion gate?**  
+> Small mean improvements can come from random validation noise or huge gains on easy samples paired with regressions on critical cohorts. A production gate combines a paired Student's t-test ($t > t_{crit}$), a minimum practical effect size ($\bar{d} \ge \delta_{practical}$), slice-level non-regression assertions, and positive net economic utility ($U_{retrain} > 0$).
+
+> [!interview]
+> **How do you prevent a drift-triggered Continuous Training pipeline from causing a \$200k+ GPU billing spike?**  
+> Deduplicate alerts with a distributed mutex (Redis/ZooKeeper) per model namespace, enforce a strict cooldown hysteresis window (e.g., max 1 retrain per 24h), halt automated triggers after $K$ consecutive failed retrains, and run schema validation *before* provisioning GPU nodes so malformed features fail fast on CPU.
+
+> [!interview]
+> **How do Pipeline Orchestrators (Airflow/KFP) differ from Distributed Training Frameworks (PyTorch DDP/Ray), and how do they work together?**  
+> Orchestrators manage macro-level DAG scheduling, retries, and S3 artifact handoffs across isolated containers, whereas distributed training frameworks manage micro-level tensor synchronization (AllReduce/AllGather) over NVLink/InfiniBand inside a single step. In production, the orchestrator's `train_step` submits a `RayJob` or `PyTorchJob` CRD, awaits convergence, and passes the output S3 URI to the evaluation gate.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Reproducible Training & Retraining Quiz](/practice/quiz/ml-ops-reproducible-retraining/).
+
+<details>
+<summary><strong>1. In the Champion-Challenger paired t-test, what does $d_i = \mathcal{L}(y_i, m_{champ}(x_i)) - \mathcal{L}(y_i, m_{chall}(x_i)) > 0$ indicate?</strong></summary>
+
+The Challenger achieved a lower loss than the Champion on validation sample $i$.
+</details>
+
+<details>
+<summary><strong>2. Why does the promotion gate require $\bar{d} \ge \delta_{practical}$ in addition to statistical significance ($t > t_{crit}$)?</strong></summary>
+
+On massive validation sets ($n \to \infty$), tiny, economically meaningless improvements can become statistically significant. $\delta_{practical}$ ensures the lift justifies operational switching and validation costs.
+</details>
+
+<details>
+<summary><strong>3. What caused the \$220,400 AWS GPU billing surge in the post-mortem?</strong></summary>
+
+An upstream SDK change caused `screen_resolution_x` to default to `-1.0`, spiking PSI to `0.62` on a 1-minute sliding window. Without alert deduplication or cooldown hysteresis, the Lambda launched 412 concurrent 8xA100 retraining jobs.
+</details>
+
+<details>
+<summary><strong>4. How do you handle delayed ground-truth labels (e.g., 90-day credit default) in an automated retraining pipeline?</strong></summary>
+
+Apply a maturity window mask ($t_{event} > t_{now} - \Delta T_{mature}$ excluded) so immature records aren't mislabeled as negatives, and optionally use correlated short-term surrogate labels (like 15-day late payments) for early signal.
+</details>
+
+<details>
+<summary><strong>5. Why is random $k$-fold cross-validation an antipattern in time-series retraining pipelines?</strong></summary>
+
+Random splitting leaks future patterns into training folds, inflating tournament scores while causing immediate degradation in live causal serving. Always use strict temporal walk-forward splits ($t_{train} < t_{cutoff} < t_{val}$).
+</details>
+
+<details>
+<summary><strong>6. Which orchestrator is best suited for K8s-native GPU deep learning pipelines versus enterprise SQL/ELT DAGs?</strong></summary>
+
+**Kubeflow Pipelines (KFP)** is purpose-built for K8s-native GPU pods and S3/MinIO artifact passing, while **Apache Airflow** excels at enterprise ELT scheduling and cross-system DAG dependencies.
+</details>
+
+## Summary
+
+- **Containerized CT Orchestration:** Match the orchestrator (KFP, Airflow, Prefect, Metaflow) to compute isolation needs, and delegate multi-GPU AllReduce to Ray/PyTorch DDP inside `train_step`.
+- **Statistical & Economic Gates:** Promote Challengers only when paired t-tests ($t > t_{crit}$), practical lift ($\bar{d} \ge \delta_{practical}$), slice checks, and net utility ($U_{retrain} > 0$) all pass.
+- **Safety & Stability Controls:** Protect triggers with distributed locks and cooldown hysteresis, enforce temporal walk-forward splits, and mask immature delayed labels.
+- **Up Next:** [Testing ML Systems: Data, Invariance, and Behavioral Tests](../04-testing-ml-systems-data-invariance-and-behavioral-tests/README.md) covers how to test non-deterministic ML code, data contracts, and behavioral invariances before deployment.
+
+---
+
+[$\leftarrow$ Previous Module](../02-data-and-artifact-versioning-dvc-and-lakehouse/README.md) | [Track Overview](../README.md) | [Next Module $\rightarrow$](../04-testing-ml-systems-data-invariance-and-behavioral-tests/README.md)

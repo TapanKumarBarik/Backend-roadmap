@@ -1,5 +1,30 @@
 # Safe ML Rollouts: Canary, Shadow, and Blue-Green Deployments
 
+<!-- hero: hld -->
+**Track 10: MLOps, Serving, Drift & Experimentation · Lesson 7 of 10** · Prerequisites: [Module 05: Batch vs. Real-Time Inference: ONNX, TensorRT & Triton](../05-batch-vs-real-time-inference-and-onnx-triton/README.md)
+
+> [!sixty]
+> 1. **HTTP 200 OK does not mean model health.** A serving pod can pass `/healthz` in 5ms while returning constant `0.0` predictions or crashing on live CUDA kernels; never do big-bang 100% deployments.
+> 2. **Pick the rollout pattern to match the risk.** Blue/Green swaps 100% traffic in <500ms (2x infra); Shadow mirrors live traffic with 0% user exposure; Canary ramps 1%→5%→25%→100% with statistical gates.
+> 3. **Shadow pods must be strictly side-effect-free.** Mirroring live requests to a challenger that writes DBs or charges cards corrupts production state; enforce read-only IAM and isolated feature caches.
+> 4. **Use SPRT and Thompson Sampling for automated rollouts.** Wald's SPRT ($\Lambda_n \ge A$) triggers instant canary rollback without waiting for fixed sample sizes, while Beta-Bernoulli Thompson Sampling shifts traffic toward higher-converting models.
+> 5. **Consistent hashing solves the Sticky Session Problem.** Hashing `Murmur3(user_id || exp_id) mod 10000` keeps each user on one variant and expands monotonically as canary weights ramp.
+
+## Roadmap
+
+On Black Friday 2024, a travel platform ran a Blue/Green cutover after `/healthz` returned `200 OK`—only to discover the Green container's CUDA 12.4 FlashAttention kernel crashed on the host's CUDA 12.0 driver, taking down 100% of flight bookings for 44 minutes and costing \$1.85M.
+
+After this lecture you will be able to:
+- Contrast Blue/Green, Shadow (Dark), Canary, and Multi-Armed Bandit deployment patterns across infrastructure cost, blast radius, and rollback speed.
+- Configure Istio/Envoy `VirtualService` traffic mirroring, weighted canary splits, and header-based QA dogfooding without touching model code.
+- Implement Wald's Sequential Probability Ratio Test (SPRT) for rapid automated rollback and Beta-Bernoulli Thompson Sampling for dynamic traffic allocation.
+- Solve the Sticky Session Problem via deterministic consistent hashing and prevent shadow side-effect leakage, Redis saturation, and canary under-powering.
+
+> [!key]
+> Safe ML rollouts separate infrastructure readiness from behavioral verification: mirror live traffic in Shadow mode first, then ramp Canary traffic via consistent user hashing guarded by SPRT and PSI circuit breakers.
+
+<!-- play: ml-drift-psi-lab -->
+
 This module is part of [Track 10: MLOps, Serving, Drift & Experimentation](../README.md).
 
 ---
@@ -57,6 +82,9 @@ flowchart TD
     A --> B["Ramp using real-time conversion"]
     B --> C["Best for rapidly exploiting winning models"]
 ```
+
+> [!model]
+> Think of Shadow + Canary rollouts like **test-flying a new jet engine**: in Shadow mode, the new engine runs on a test rig bolted to the wing without driving the propellers (0% user risk); in Canary mode, 1% of flights use it while an automated flight recorder (SPRT) cuts power in milliseconds if vibration spikes.
 
 ### 1. Blue/Green Deployment
 - **Architecture**: Two identical production environments exist concurrently: `Blue` (active live traffic) and `Green` (idle staging).
@@ -402,6 +430,9 @@ if __name__ == "__main__":
 
 ## Failure Modes, Edge Cases & Antipatterns
 
+> [!pitfall]
+> **Shadow Side-Effects & HTTP-Only Canary Gates:** Never mirror live traffic to a shadow pod that can mutate databases or share the Champion's Redis connection pool, and never gate a canary solely on HTTP 500s—a broken model returning `0.0` with `HTTP 200 OK` will ramp to 100% unless PSI and prediction-shift circuit breakers are wired in.
+
 | Antipattern / Failure Mode | Root Cause Mechanism | Catastrophic System Impact | Architectural Remediation |
 | :--- | :--- | :--- | :--- |
 | **Side-Effect Leakage in Shadow Routing** | Mirroring traffic to a dark model that executes non-idempotent operations (e.g., database writes, charging credit cards). | Duplicate financial charges and corrupted database state affecting 100% of shadowed users. | The inference service must be purely functional. Enforce read-only IAM credentials on shadow pods and mock out stateful downstream interfaces. |
@@ -627,3 +658,127 @@ $$\text{Target} = \begin{cases} \text{Challenger} & \text{if } h < W_{canary} \\
 3. **Monotonic Expansion**: When ramping traffic from 5% ($W=500$) to 10% ($W=1000$), all users originally assigned to the Canary remain assigned to the Canary; only previously unexposed users are added to the cohort.
 
 </details>
+
+---
+
+> [!cheatsheet] Safe ML Rollouts (Canary, Shadow & Blue-Green) — Master Cheat Sheet
+> ### 1. SPRT & Consistent Hashing Equations
+> - **Wald SPRT Log-Likelihood Ratio:** $\Lambda_n = \sum_{i=1}^n \big(X_i \ln\frac{\lambda_1}{\lambda_0} + (1 - X_i)\ln\frac{1 - \lambda_1}{1 - \lambda_0}\big)$.
+> - **SPRT Boundaries:** $A = \ln\frac{1-\beta}{\alpha}$ (Reject $H_0 \to$ Rollback), $B = \ln\frac{\beta}{1-\alpha}$ (Accept $H_0 \to$ Ramp).
+> - **Consistent User Bucket:** $h = \text{Hash}(U \parallel E) \bmod 10000$; route to Challenger iff $h < W_{canary}$.
+>
+> ### 2. Rollout Pattern Selection
+> - **Blue/Green:** Instant <500ms cutover/rollback ($2\times$ infra); keep Blue warm until soak completes.
+> - **Shadow (Dark):** 0% user exposure; verifies latency/memory/parity under live traffic.
+> - **Canary:** $1\% \to 5\% \to 25\% \to 100\%$ gated by SPRT, PSI, and P99 SLA.
+>
+> ### 3. Production Rollout Checklist
+> - [ ] Execute a real GPU forward pass inside `/v2/health/ready` before any Blue/Green cutover
+> - [ ] Enforce read-only IAM and isolated feature-store caches on Shadow pods
+> - [ ] Use deterministic consistent hashing (`user_id || exp_id`) for sticky Canary routing
+> - [ ] Gate Canary steps on minimum sample power $N_{min}$, SPRT error bounds, and $\text{PSI} \le 0.15$
+
+---
+
+### Try It Live (Browser Python)
+
+Simulate **Wald's SPRT Canary Rollback Controller** and **Monotonic Consistent Hashing** in pure Python:
+
+```python
+import hashlib
+import math
+
+# 1. Consistent hashing sticky router (monotonic as canary_pct grows 5% -> 10%)
+def route_user(user_id, exp_id, canary_pct):
+    digest = hashlib.sha256(f"{user_id}:{exp_id}".encode()).hexdigest()
+    bucket = int(digest[:8], 16) % 10000
+    return "challenger" if bucket < int(canary_pct * 100) else "champion"
+
+users = [f"u_{i}" for i in range(1000)]
+c5 = {u for u in users if route_user(u, "exp_v8", 5.0) == "challenger"}
+c10 = {u for u in users if route_user(u, "exp_v8", 10.0) == "challenger"}
+print(f"5% cohort={len(c5)}, 10% cohort={len(c10)}, monotonic_subset={c5.issubset(c10)}")
+
+# 2. Wald SPRT automated rollback: H0 err=0.001 vs H1 err=0.02, alpha=0.01, beta=0.05
+lam0, lam1 = 0.001, 0.02
+A = math.log((1 - 0.05) / 0.01)
+B = math.log(0.05 / (1 - 0.01))
+
+# Simulate a broken canary with ~3% error stream (1 = error, 0 = ok)
+stream = [0]*25 + [1] + [0]*18 + [1] + [0]*12 + [1] + [0]*5 + [1]
+llr = 0.0
+for idx, x in enumerate(stream, 1):
+    llr += math.log(lam1 / lam0) if x == 1 else math.log((1 - lam1) / (1 - lam0))
+    if llr >= A:
+        print(f"SPRT tripped ROLLBACK at request #{idx} (LLR={llr:.2f} >= A={A:.2f})")
+        break
+```
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why did the Blue/Green cutover in the Black Friday post-mortem cause a 44-minute outage despite `/healthz` returning `200 OK`?**  
+> `/healthz` only checked HTTP server liveness without executing a GPU forward pass, so it missed a CUDA 12.4 vs. host Driver 525/CUDA 12.0 mismatch. When live traffic hit Green, every pod segfaulted into `CrashLoopBackOff`, and the CD script had already terminated the warm Blue cluster—forcing a 12-minute cold image pull.
+
+> [!interview]
+> **How does Wald's Sequential Probability Ratio Test (SPRT) improve Canary rollbacks over fixed-window alerting?**  
+> Fixed-window hypothesis tests wait for a predetermined sample size $N$ before deciding, exposing users to a broken model for the entire window. SPRT updates the cumulative log-likelihood ratio $\Lambda_n$ after every request and triggers an immediate rollback the moment $\Lambda_n \ge A = \ln((1-\beta)/\alpha)$, minimizing blast radius while bounding false positives.
+
+> [!interview]
+> **How do you prevent user-experience whiplash during a Canary rollout of a personalized ranker or pricing model?**  
+> Solve the Sticky Session Problem with deterministic consistent hashing: compute $h = \text{Murmur3}(U \parallel E) \bmod 10000$ and route to Challenger iff $h < W_{canary}$. Every user stays on the same variant across refreshes, and ramping $W_{canary}$ from 5% to 10% expands the cohort monotonically without flipping existing canary users.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Safe ML Rollouts Quiz](/practice/quiz/ml-ops-deployment-canary-shadow/).
+
+<details>
+<summary><strong>1. Which rollout pattern gives 0% user exposure while testing latency, memory, and output parity on live production requests?</strong></summary>
+
+**Shadow (Dark) Deployment**, where the ingress proxy asynchronously clones live requests to the Challenger and logs its predictions without returning them to users.
+</details>
+
+<details>
+<summary><strong>2. What two invariants must every Shadow deployment enforce to avoid breaking production?</strong></summary>
+
+(1) Purely functional, side-effect-free execution (read-only IAM, no DB writes or charges), and (2) isolated feature-store caches (or 10–20% downsampling) so doubled traffic doesn't saturate the Champion's Redis cluster.
+</details>
+
+<details>
+<summary><strong>3. In Wald's SPRT, what action is taken when $\Lambda_n \ge A = \ln((1-\beta)/\alpha)$?</strong></summary>
+
+Reject $H_0$ immediately and trigger an **automated Canary rollback**—the error rate is statistically consistent with the catastrophic hypothesis $H_1$.
+</details>
+
+<details>
+<summary><strong>4. Why is "Canary Under-Powering" (0.1% traffic on a 10 QPS service for 30 minutes) dangerous?</strong></summary>
+
+With only $N \approx 180$ requests, the test lacks statistical power to detect even a 2% error-rate regression, letting severe bugs pass into 100% production.
+</details>
+
+<details>
+<summary><strong>5. How does Beta-Bernoulli Thompson Sampling route traffic across $K$ candidate models?</strong></summary>
+
+For each request, it samples $\hat{\theta}_k \sim \text{Beta}(\alpha_k, \beta_k)$ per model, routes to $k^* = \arg\max_k \hat{\theta}_k$, and updates $\alpha_{k^*}$ or $\beta_{k^*}$ from the observed binary outcome—balancing exploration and exploitation.
+</details>
+
+<details>
+<summary><strong>6. How can QA automation test a Challenger model in live production without altering public Canary traffic weights?</strong></summary>
+
+Add an Istio `VirtualService` header-matching rule (e.g., `x-model-variant: challenger-v2`) ahead of the weighted split rule so internal QA traffic routes deterministically to the Challenger subset.
+</details>
+
+## Summary
+
+- **Defense-in-Depth Rollouts:** Pair `/v2/health/ready` GPU forward-pass probes with Shadow mirroring (0% user risk) and progressive Canary ramps ($1\% \to 5\% \to 25\% \to 100\%$).
+- **Statistical Circuit Breakers:** Use Wald's SPRT ($\Lambda_n \ge A$) for rapid error rollbacks alongside PSI ($\le 0.15$) and P99 latency sentinels so silent `200 OK` degenerations are caught immediately.
+- **Consistent Routing & Adaptive Allocation:** Use deterministic consistent hashing (`user_id || exp_id`) for sticky, monotonically expanding Canary cohorts, or Thompson Sampling when optimizing real-time conversions.
+- **Up Next:** [Monitoring Data Drift, Concept Drift, PSI, and Label Delay](../07-monitoring-data-drift-concept-drift-and-psi-ks/README.md) dives deep into the statistical detectors that power production drift sentinels.
+
+---
+
+[$\leftarrow$ Previous Module](../05-batch-vs-real-time-inference-and-onnx-triton/README.md) | [Track Overview](../README.md) | [Next Module $\rightarrow$](../07-monitoring-data-drift-concept-drift-and-psi-ks/README.md)

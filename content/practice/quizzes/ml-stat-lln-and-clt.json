@@ -1,0 +1,211 @@
+{
+  "title": "The Law of Large Numbers and the Central Limit Theorem",
+  "topic": "ml",
+  "difficulty": "beginner",
+  "module": "ml/11-probability-and-statistics-for-ml/01-the-law-of-large-numbers-and-the-central-limit-theorem/README.md",
+  "description": "LLN vs. CLT conditions, 1/sqrt(n) convergence, skewness decay, heavy-tailed Cauchy/Pareto breakdowns, and cluster correlation effective sample size.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does the Law of Large Numbers (LLN) state about the sample mean X_bar_n of i.i.d. draws?",
+      "options": [
+        { "id": "a", "text": "It is always normally distributed for n >= 30" },
+        { "id": "b", "text": "It converges to the true population mean mu as n grows, provided the mean is finite" },
+        { "id": "c", "text": "Its variance equals sigma^2 for all n" },
+        { "id": "d", "text": "It converges to the median" }
+      ],
+      "answer": ["b"],
+      "explanation": "LLN guarantees convergence of X_bar_n to the true mean mu when draws are independent and E[|X|] < infinity."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What additional condition does the classical Central Limit Theorem (CLT) require beyond the LLN?",
+      "options": [
+        { "id": "a", "text": "The underlying data must be symmetric" },
+        { "id": "b", "text": "The underlying distribution must have finite variance (sigma^2 < infinity)" },
+        { "id": "c", "text": "The underlying data must be bounded in [0, 1]" },
+        { "id": "d", "text": "The sample size must be at least 1,000" }
+      ],
+      "answer": ["b"],
+      "explanation": "CLT requires finite variance sigma^2 < infinity so that sqrt(n)(X_bar_n - mu)/sigma converges to N(0, 1)."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why does the sample mean of 10,000 independent Cauchy draws fail to settle near 0?",
+      "options": [
+        { "id": "a", "text": "Because Cauchy draws are correlated" },
+        { "id": "b", "text": "Because the Cauchy distribution has no finite mean or variance; the mean of n draws has the same distribution as a single draw" },
+        { "id": "c", "text": "Because 10,000 is smaller than 30,000" },
+        { "id": "d", "text": "Because the Cauchy distribution is discrete" }
+      ],
+      "answer": ["b"],
+      "explanation": "Cauchy tails decay too slowly (1/x^2), so E[|X|] = infinity and averaging never reduces spread."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "For a Cauchy distribution, which location estimator converges reliably as n grows?",
+      "options": [
+        { "id": "a", "text": "The sample mean" },
+        { "id": "b", "text": "The sample median" },
+        { "id": "c", "text": "The sample maximum" },
+        { "id": "d", "text": "The sample variance" }
+      ],
+      "answer": ["b"],
+      "explanation": "The median does not depend on tail moments and converges to the center of symmetry at rate 1/sqrt(n)."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How does the skewness of the sample mean X_bar_n scale with sample size n?",
+      "options": [
+        { "id": "a", "text": "gamma_1 / n" },
+        { "id": "b", "text": "gamma_1 / sqrt(n)" },
+        { "id": "c", "text": "gamma_1 * sqrt(n)" },
+        { "id": "d", "text": "It stays equal to gamma_1" }
+      ],
+      "answer": ["b"],
+      "explanation": "The third standardized moment (skewness) of X_bar_n shrinks as gamma_1 / sqrt(n), explaining why heavily skewed data needs large n for normality."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "The rule of thumb 'n >= 30 guarantees a normal sample mean' is safe for heavily right-skewed revenue-per-user data.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "At n = 30, strongly skewed distributions (like lognormal or Pareto) still produce skewed sample means whose symmetric 1.96 SE intervals under-cover."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In Francis Galton's 1907 ox-weighing competition (787 entries), why did the crowd's aggregate guess land on the true weight?",
+      "options": [
+        { "id": "a", "text": "Every participant was an expert butcher" },
+        { "id": "b", "text": "Independent random errors pointed in both directions and cancelled in the aggregate" },
+        { "id": "c", "text": "Galton removed the top 50% of guesses" },
+        { "id": "d", "text": "The distribution of guesses was Cauchy" }
+      ],
+      "answer": ["b"],
+      "explanation": "Independent, unbiased noise cancels at 1/sqrt(n); shared bias (e.g., copying one bad guess) would not cancel."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "If you observe 1,000,000 click events generated by 5,000 users, why is sigma / sqrt(1,000,000) an invalid standard error?",
+      "options": [
+        { "id": "a", "text": "Events from the same user are correlated, so the effective sample size is much smaller than 1,000,000" },
+        { "id": "b", "text": "1,000,000 is too large for the CLT" },
+        { "id": "c", "text": "Click counts have infinite variance" },
+        { "id": "d", "text": "You must divide by n instead of sqrt(n)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Positive intra-user correlation reduces effective sample size to n / (1 + (m-1)*rho); aggregate to the user level first."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "For clusters of size m with intra-class correlation rho, what is the approximate effective sample size n_eff of N total rows?",
+      "options": [
+        { "id": "a", "text": "N * (1 + (m - 1) * rho)" },
+        { "id": "b", "text": "N / (1 + (m - 1) * rho)" },
+        { "id": "c", "text": "N * rho" },
+        { "id": "d", "text": "N / m^2" }
+      ],
+      "answer": ["b"],
+      "explanation": "The design effect is 1 + (m - 1)*rho, so n_eff = N / (1 + (m - 1)*rho)."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "For a Pareto distribution with shape alpha = 1.5, which statement is true?",
+      "options": [
+        { "id": "a", "text": "It has a finite mean and finite variance" },
+        { "id": "b", "text": "It has a finite mean (alpha > 1) so LLN holds, but infinite variance (alpha <= 2) so classical CLT fails" },
+        { "id": "c", "text": "It has no mean and no variance" },
+        { "id": "d", "text": "Its sample mean converges faster than 1/sqrt(n)" }
+      ],
+      "answer": ["b"],
+      "explanation": "Pareto has finite mean for alpha > 1 and finite variance only for alpha > 2."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "The Central Limit Theorem states that as n grows, the raw data values themselves become normally distributed.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "The CLT describes the sampling distribution of the *sample mean* (or sum), not the distribution of individual observations."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Where is the CLT normal approximation most accurate for a fixed sample size n?",
+      "options": [
+        { "id": "a", "text": "In the extreme far tails (e.g., 5 sigma)" },
+        { "id": "b", "text": "Near the center of the distribution" },
+        { "id": "c", "text": "Only at the minimum and maximum" },
+        { "id": "d", "text": "Uniformly exact everywhere regardless of n" }
+      ],
+      "answer": ["b"],
+      "explanation": "Normal convergence is fastest near the center and slowest in the extreme tails when the underlying data is skewed."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why does ensembling diverse ML models reduce prediction variance more than averaging 10 copies of the same model?",
+      "options": [
+        { "id": "a", "text": "Diverse models have lower error correlation, allowing errors to cancel" },
+        { "id": "b", "text": "Identical models have infinite variance" },
+        { "id": "c", "text": "Averaging identical models violates the LLN" },
+        { "id": "d", "text": "Diverse models always have zero bias" }
+      ],
+      "answer": ["a"],
+      "explanation": "Just like correlated draws, correlated model errors do not cancel when averaged; diversity lowers pairwise error correlation."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "If an Exponential(1) distribution (mean 1, sd 1, skewness 2) has sample size n = 100, what is the standard error of the sample mean?",
+      "options": [
+        { "id": "a", "text": "0.01" },
+        { "id": "b", "text": "0.10" },
+        { "id": "c", "text": "1.00" },
+        { "id": "d", "text": "0.37" }
+      ],
+      "answer": ["b"],
+      "explanation": "SE = sigma / sqrt(n) = 1 / sqrt(100) = 0.10."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "If two variables are negatively correlated, their average can have smaller variance than if they were independent.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Var((X+Y)/2) = (Var(X) + Var(Y) + 2Cov(X,Y))/4; negative covariance reduces total variance."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "When analyzing skewed revenue per user in an experiment, what is the safest practical workflow?",
+      "options": [
+        { "id": "a", "text": "Assume n=30 is enough and use z=1.96" },
+        { "id": "b", "text": "Aggregate to the user level, check skewness/outliers, and validate intervals with bootstrap or Winsorization" },
+        { "id": "c", "text": "Compute SE at the click level" },
+        { "id": "d", "text": "Replace all zeros with the mean" }
+      ],
+      "answer": ["b"],
+      "explanation": "User-level aggregation fixes correlation, and bootstrap/Winsorization protects against heavy-tail distortion."
+    }
+  ]
+}

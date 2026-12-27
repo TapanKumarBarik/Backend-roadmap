@@ -1,11 +1,35 @@
 # Module 07: Actor-Critic Methods, GAE, and Proximal Policy Optimization (PPO)
 
-> **Prerequisites:** Module 06 (Policy Gradient Theorem, Baseline Variance Reduction), Module 04 (Temporal Difference & TD Error), Multivariate Calculus, Information Theory (Kullback-Leibler Divergence).  
+<!-- hero: hld -->
+**Track 09: Reinforcement Learning & Bandits · Lesson 8 of 9** · Prerequisites: [Module 06: Policy Gradients & REINFORCE](../06-policy-gradients-reinforce-and-variance-reduction/README.md), [Module 04: Temporal Difference](../04-monte-carlo-and-temporal-difference-sarsa-qlearning/README.md), KL Divergence
+
+> [!sixty]
+> 1. **Actor-Critic replaces episodic returns with TD bootstrapping.** The Actor $\pi_\theta$ updates the policy step-by-step using the Critic $V_\phi$'s TD error $\delta_t = r_t + \gamma V_\phi(s_{t+1}) - V_\phi(s_t)$.
+> 2. **GAE($\lambda$) smoothly trades bias for variance in $O(T)$.** $\hat{A}_t^{\text{GAE}} = \sum_{l=0}^\infty (\gamma \lambda)^l \delta_{t+l}$ interpolates between 1-step TD ($\lambda=0$, low variance) and Monte Carlo ($\lambda=1$, zero bias).
+> 3. **Unconstrained policy steps cause catastrophic collapse.** Small Euclidean steps $\Delta\theta$ in deep networks can trigger massive KL jumps $\Delta\pi$, destroying learned behavior permanently.
+> 4. **PPO enforces a first-order clipped trust region.** Optimizing $\min\big(r_t(\theta)\hat{A}_t, \operatorname{clip}(r_t(\theta), 1-\epsilon, 1+\epsilon)\hat{A}_t\big)$ blocks destructive policy ratios without TRPO's expensive Hessian-vector products.
+> 5. **RLHF and production PPO require KL and epoch guardrails.** Monitoring `approx_kl`, normalizing advantages, and capping PPO epochs ($K \in [4, 10]$) prevent alignment collapse.
+
 > **Estimated Reading Time:** 45-55 minutes  
 > **Target Audience:** Staff Deep RL Engineers, LLM Alignment / RLHF Infrastructure Architects, Robotics Control Researchers, Decision Systems Leads.
 
 > [!TIP]
 > **The First-Order Trust Region Breakthrough:** Standard policy gradient updates $\theta \leftarrow \theta + \alpha \nabla_\theta J(\theta)$ take unconstrained steps in parameter space $\mathbb{R}^P$. In non-linear deep neural networks, a tiny step in Euclidean parameter space $\Delta \theta$ can cause a catastrophic, non-linear collapse in policy probability space $\Delta \pi$, dropping performance to zero permanently. **Proximal Policy Optimization (PPO)** enforces a soft trust region using a first-order clipped surrogate objective $\min(r_t(\theta) \hat{A}_t, \, \operatorname{clip}(r_t(\theta), 1-\epsilon, 1+\epsilon)\hat{A}_t)$, eliminating the expensive second-order Hessian-vector products of TRPO while preventing catastrophic policy collapse.
+
+## Roadmap
+
+REINFORCE waits for episodes to finish, and unclipped policy gradients can destroy a deep policy in a single bad batch. Actor-Critic, Generalized Advantage Estimation (GAE), and PPO solve both problems—powering modern robotics and LLM RLHF alignment.
+
+After this lecture you will be able to:
+- Combine an Actor $\pi_\theta(a \mid s)$ and Critic $V_\phi(s)$ for online bootstrapped Advantage Actor-Critic (A2C).
+- Derive and compute Generalized Advantage Estimation (GAE) in a single $O(T)$ reverse pass.
+- Formulate the PPO clipped surrogate objective and explain why clipping acts as a pessimistic first-order trust region.
+- Prevent RLHF/policy collapse via advantage normalization, `approx_kl` early stopping, and critic loss balancing.
+
+> [!key]
+> GAE($\lambda$) gives low-variance, $O(T)$ advantage estimates, while PPO's clipped ratio $\operatorname{clip}(r_t(\theta), 1-\epsilon, 1+\epsilon)$ prevents destructive policy updates using only first-order gradients.
+
+<!-- play: ml-bandit-lab -->
 
 ---
 
@@ -42,6 +66,9 @@ Understanding the exact mathematics of Advantage Actor-Critic (A2C), the GAE $\l
 ---
 
 ## 1. Architectural & Theoretical Foundations
+
+> [!model]
+> Think of Actor-Critic with PPO like **a pilot (Actor) learning with a co-pilot (Critic) and a flight-envelope limiter (PPO clip)**: the co-pilot calls out step-by-step corrections $\delta_t$ instead of waiting until landing, while the limiter prevents the pilot from banking too steeply in a single update and stalling the aircraft.
 
 ### 1.1 The Actor-Critic Decomposition
 
@@ -509,6 +536,9 @@ if __name__ == "__main__":
 
 ## 5. Failure Modes, Edge Cases & Antipatterns
 
+> [!pitfall]
+> **Running too many PPO epochs ($K > 20$) without `approx_kl` early stopping or KL-regularized rewards in RLHF.** Unbounded probability ratios $r_t(\theta) \gg 1$ shatter pre-trained weights in one step, causing irreversible alignment collapse.
+
 | Antipattern / Failure Mode | Root Cause Mechanism | Runtime Symptoms | Production Mitigation |
 | :--- | :--- | :--- | :--- |
 | **Model Alignment Collapse in RLHF** | Policy ratio $r_t(\theta)$ diverges away from reference model; KL divergence explodes. | LLM outputs repetitive degenerate tokens, repetitive refusal loops, or uncalibrated gibberish. | Add an explicit **KL Penalty** to reward: $R' = R - \beta \mathbb{D}_{\text{KL}}(\pi_\theta \,\|\, \pi_{\text{ref}})$ and enforce early stopping if $\text{KL} > \text{threshold}$. |
@@ -703,13 +733,129 @@ Adding the entropy term $-\sum_a \pi \ln \pi$ maximizes policy Shannon entropy, 
 
 ---
 
-## 8. Summary & Next Steps
+> [!cheatsheet] Actor-Critic, GAE & PPO — Master Cheat Sheet
+> ### 1. Core Equations
+> - **TD Residual:** $\delta_t = r_t + \gamma (1 - d_t) V_\phi(s_{t+1}) - V_\phi(s_t)$.
+> - **GAE($\lambda$) Recursion ($O(T)$):** $\hat{A}_t = \delta_t + (\gamma \lambda)(1 - d_t)\hat{A}_{t+1}$; $\lambda=0 \implies \text{TD}(0)$, $\lambda=1 \implies \text{MC}$.
+> - **Probability Ratio:** $r_t(\theta) = \frac{\pi_\theta(a_t \mid s_t)}{\pi_{\theta_{\text{old}}}(a_t \mid s_t)} = \exp\big(\ln \pi_\theta - \ln \pi_{\theta_{\text{old}}}\big)$.
+> - **PPO Clipped Objective:** $L^{\text{CLIP}}(\theta) = \mathbb{E}_t \big[\min\big(r_t(\theta)\hat{A}_t, \, \operatorname{clip}(r_t(\theta), 1-\epsilon, 1+\epsilon)\hat{A}_t\big)\big]$.
+>
+> ### 2. Joint Loss & RLHF Guardrails
+> - **Combined Loss:** $\mathcal{L} = -L^{\text{CLIP}} + c_1 \mathcal{L}_{\text{VF}} - c_2 \mathcal{H}(\pi_\theta)$ (typical $c_1 \in [0.25, 0.5], \epsilon \in [0.1, 0.2]$).
+> - **RLHF KL Penalty:** $R'_t = R_t - \beta \mathbb{D}_{\text{KL}}(\pi_\theta \,\|\, \pi_{\text{ref}})$ prevents language model syntax collapse.
+>
+> ### 3. Production PPO Checklist
+> - [ ] Standardize advantages $(\hat{A} - \mu) / (\sigma + 10^{-8})$ over the rollout batch
+> - [ ] Cap PPO epochs at $K \in [4, 10]$ and stop early if `approx_kl > 0.02`
+> - [ ] Verify $(1 - \text{done}_t)$ masking inside both $\delta_t$ and GAE recursion
 
-In this module, we covered the algorithms powering modern deep reinforcement learning and LLM alignment:
-- The **Actor-Critic architecture** combining policy optimization with Temporal Difference bootstrapping.
-- **Generalized Advantage Estimation (GAE)** balancing bias and variance via exponential parameter $\lambda$ with an $O(T)$ recursive implementation.
-- The **PPO Clipped Surrogate Objective** preventing destructive policy steps via first-order optimization.
-- A production post-mortem detailing an \$85,000 distributed LLM alignment collapse caused by unclipped policy gradient updates.
+---
 
-This module is part of [Track 09: Reinforcement Learning & Bandits](../README.md).  
-[$\leftarrow$ Previous Module: Policy Gradients & REINFORCE](../06-policy-gradients-reinforce-and-variance-reduction/README.md) | [Next Module: Capstone: Contextual Bandit Routing Engine $\rightarrow$](../08-capstone-contextual-bandit-routing-engine/README.md)
+### Try It Live (Browser Python)
+
+Compute Generalized Advantage Estimation (GAE) and the PPO clipped surrogate objective on a 5-step rollout in pure Python:
+
+```python
+def compute_gae(rewards, values, dones, next_value, gamma=0.99, lam=0.95):
+    T = len(rewards)
+    advs = [0.0] * T
+    gae = 0.0
+    for t in range(T - 1, -1, -1):
+        mask = 0.0 if dones[t] else 1.0
+        v_next = next_value if t == T - 1 else values[t + 1]
+        delta = rewards[t] + gamma * v_next * mask - values[t]
+        gae = delta + gamma * lam * mask * gae
+        advs[t] = gae
+    returns = [a + v for a, v in zip(advs, values)]
+    return advs, returns
+
+def ppo_clipped_surrogate(ratios, advs, eps=0.2):
+    terms = []
+    for r, a in zip(ratios, advs):
+        clipped = max(1.0 - eps, min(1.0 + eps, r))
+        terms.append(min(r * a, clipped * a))
+    return sum(terms) / len(terms)
+
+rewards = [1.0, 0.5, 0.0, 2.0, 5.0]
+values  = [2.0, 1.8, 1.5, 3.0, 4.2]
+dones   = [False, False, False, False, True]
+advs, rets = compute_gae(rewards, values, dones, next_value=0.0)
+print("GAE Advantages:", [round(a, 3) for a in advs])
+print("TD(lam) Returns:", [round(r, 3) for r in rets])
+
+# Compare unclipped vs clipped surrogate when ratio spikes to 2.5
+ratios = [1.05, 0.95, 1.10, 2.50, 1.15]
+unclipped = sum(r * a for r, a in zip(ratios, advs)) / len(advs)
+clipped = ppo_clipped_surrogate(ratios, advs, eps=0.2)
+print(f"Unclipped surrogate: {unclipped:.3f} | PPO clipped surrogate: {clipped:.3f}")
+```
+
+---
+
+## Interview questions
+
+> [!interview]
+> **How does Generalized Advantage Estimation (GAE) balance bias and variance via $\lambda \in [0, 1]$?**  
+> GAE computes an exponentially weighted average of $k$-step TD residuals $\hat{A}_t^{\text{GAE}} = \sum_{l=0}^\infty (\gamma\lambda)^l \delta_{t+l}$. Setting $\lambda = 0$ yields 1-step TD ($\delta_t$, low variance, critic-biased), while $\lambda = 1$ recovers the Monte Carlo advantage $G_t - V(s_t)$ (zero bias, high variance). Typical values $\lambda \in [0.92, 0.97]$ achieve the best trade-off in $O(T)$ time.
+
+> [!interview]
+> **Why does PPO take the $\min\big(r_t(\theta)\hat{A}_t, \operatorname{clip}(r_t(\theta), 1-\epsilon, 1+\epsilon)\hat{A}_t\big)$ rather than just clipping $r_t(\theta)$?**  
+> Taking the minimum forms a pessimistic lower bound on policy improvement. When $\hat{A}_t > 0$, the objective caps upside once $r_t > 1 + \epsilon$; when $\hat{A}_t < 0$, the minimum still penalizes $r_t > 1 + \epsilon$ (it doesn't cap the penalty) while capping downside if $r_t < 1 - \epsilon$. This keeps gradient incentives strictly conservative outside $[1-\epsilon, 1+\epsilon]$.
+
+> [!interview]
+> **In LLM RLHF fine-tuning with PPO, why is a KL-divergence penalty against $\pi_{\text{ref}}$ added to the reward?**  
+> Without anchoring to the pre-trained reference model $\pi_{\text{ref}}$, PPO can exploit reward-model hacks by drifting far from natural language distributions, collapsing into repetitive gibberish or refusal loops. Subtracting $\beta \mathbb{D}_{\text{KL}}(\pi_\theta \,\|\, \pi_{\text{ref}})$ keeps outputs fluent and aligned.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Actor-Critic & PPO Quiz](/practice/quiz/ml-rl-actor-critic-and-ppo/).
+
+<details>
+<summary><strong>1. What are the two roles in an Actor-Critic architecture?</strong></summary>
+
+The **Actor** $\pi_\theta(a \mid s)$ selects actions (policy), while the **Critic** $V_\phi(s)$ estimates state values to compute low-variance TD advantages for updating the actor.
+</details>
+
+<details>
+<summary><strong>2. What does GAE($\lambda$) reduce to at the extremes $\lambda = 0$ and $\lambda = 1$?</strong></summary>
+
+At $\lambda = 0$, GAE equals the 1-step TD residual $\delta_t$; at $\lambda = 1$, it equals the full Monte Carlo advantage $\sum_{l=0}^\infty \gamma^l r_{t+l} - V(s_t)$.
+</details>
+
+<details>
+<summary><strong>3. What computational bottleneck of TRPO does PPO eliminate?</strong></summary>
+
+TRPO requires computing second-order Fisher Information Matrix Hessian-vector products and conjugate gradient solves; PPO achieves trust-region stability using only first-order clipped gradients.
+</details>
+
+<details>
+<summary><strong>4. In PPO, what is the probability ratio $r_t(\theta)$?</strong></summary>
+
+$r_t(\theta) = \frac{\pi_\theta(a_t \mid s_t)}{\pi_{\theta_{\text{old}}}(a_t \mid s_t)}$, typically computed numerically as $\exp(\ln \pi_\theta - \ln \pi_{\theta_{\text{old}}})$.
+</details>
+
+<details>
+<summary><strong>5. Why should advantages be standardized across a rollout batch before running PPO mini-batch updates?</strong></summary>
+
+Standardizing $(\hat{A} - \mu) / (\sigma + 10^{-8})$ keeps gradient scales invariant to reward scaling across tasks and prevents large-magnitude rewards from causing destructive steps.
+</details>
+
+<details>
+<summary><strong>6. What diagnostic metric triggers early stopping of PPO epochs within a rollout?</strong></summary>
+
+Approximate KL divergence (`approx_kl`) between $\pi_{\theta_{\text{old}}}$ and $\pi_\theta$ exceeding a threshold (e.g., $0.02$).
+</details>
+
+## Summary
+
+- **Actor-Critic Synergy:** Bootstrapping advantages via a learned Critic $V_\phi(s)$ enables online, step-by-step policy updates with far lower variance than Monte Carlo REINFORCE.
+- **GAE($\lambda$) Recursion:** Computing $\hat{A}_t = \delta_t + (\gamma\lambda)(1-d_t)\hat{A}_{t+1}$ in a single $O(T)$ backward pass smoothly tunes the bias-variance trade-off.
+- **PPO Clipped Trust Region:** Taking $\min(r_t\hat{A}_t, \operatorname{clip}(r_t, 1-\epsilon, 1+\epsilon)\hat{A}_t)$ prevents destructive policy collapse using purely first-order gradients.
+- **Production Guardrails:** Standardize advantages, cap epochs ($4$–$10$), monitor `approx_kl`, and add KL penalties against $\pi_{\text{ref}}$ in RLHF.
+- **Up Next:** [Capstone: Production Contextual Bandit Routing Engine](../08-capstone-contextual-bandit-routing-engine/README.md) integrates bandits, counterfactual evaluation, and sub-10ms systems architecture end-to-end.
+
+---
+
+[$\leftarrow$ Previous Module: Policy Gradients & REINFORCE](../06-policy-gradients-reinforce-and-variance-reduction/README.md) | [Track Overview](../README.md) | [Next Module: Capstone: Contextual Bandit Routing Engine $\rightarrow$](../08-capstone-contextual-bandit-routing-engine/README.md)

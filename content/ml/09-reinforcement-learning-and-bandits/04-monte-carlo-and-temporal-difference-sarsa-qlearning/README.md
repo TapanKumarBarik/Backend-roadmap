@@ -1,11 +1,35 @@
 # Module 04: Model-Free Control: Monte Carlo, SARSA, and Q-Learning
 
-> **Prerequisites:** Module 00 (MDPs, Value Functions, Contraction Mapping), Probability Theory (law of large numbers, Robbins-Monro conditions), Markov Chains.  
+<!-- hero: hld -->
+**Track 09: Reinforcement Learning & Bandits · Lesson 5 of 9** · Prerequisites: [Module 03: Dynamic Programming](../03-dynamic-programming-value-and-policy-iteration/README.md), Probability Theory (law of large numbers, Robbins-Monro conditions)
+
+> [!sixty]
+> 1. **Model-free RL learns without $\mathcal{P}$ or $\mathcal{R}$.** Agents optimize policies purely from sampled transitions $(S_t, A_t, R_{t+1}, S_{t+1})$.
+> 2. **Monte Carlo vs. TD(0) trades variance for bias.** MC waits for full episodic return $G_t$ (unbiased, high variance, offline), while TD(0) bootstraps from $R_{t+1} + \gamma V(S_{t+1})$ (biased, low variance, online).
+> 3. **SARSA is On-Policy; Q-Learning is Off-Policy.** SARSA updates toward the actual next action $Q(S_{t+1}, A_{t+1})$, whereas Q-Learning updates toward the greedy maximum $\max_{a'} Q(S_{t+1}, a')$.
+> 4. **Cliff Walking exposes the safety-optimality split.** Q-Learning learns the riskier cliff-edge optimal path, while SARSA learns the safer inland path that accounts for $\epsilon$-greedy exploration noise.
+> 5. **Tabular Q-Learning suffers from maximization bias.** Using $\max_a Q$ for both selection and evaluation overestimates noisy rewards unless decoupled with Double Q-Learning.
+
 > **Estimated Reading Time:** 45-55 minutes  
 > **Target Audience:** Robotics Control Engineers, Autonomous Systems Developers, Algorithmic Trading Systems Architects, Staff ML Engineers.
 
 > [!TIP]
 > **The On-Policy vs. Off-Policy Safety Dichotomy:** Q-Learning optimizes the value of the theoretical greedy policy $\max_a Q(s', a)$ while *executing* an exploratory behavior policy (e.g., $\epsilon$-greedy). SARSA optimizes the value of the *actual exploratory policy being executed* ($Q(s', a')$ where $a' \sim \pi$). In physical or high-stakes production systems (robotics, autonomous drones, live trading), Q-Learning will learn a path that skims the absolute edge of a physical precipice because it assumes perfect future execution; during training, exploratory $\epsilon$-noise causes the agent to fall off the cliff repeatedly. SARSA factors the agent's own exploratory noise into its value estimates, learning a strictly safer, fault-tolerant path.
+
+## Roadmap
+
+In real-world robotics, trading, and distributed routing, you almost never have an exact transition tensor $\mathcal{P}(s' \mid s, a)$. Model-free control learns directly from interaction—but choosing between on-policy SARSA and off-policy Q-Learning can mean the difference between safe operation and physical hardware destruction.
+
+After this lecture you will be able to:
+- Contrast Monte Carlo return updates with 1-step Temporal Difference TD(0) bootstrapping across bias, variance, and online capability.
+- Derive and implement On-Policy SARSA and Off-Policy Q-Learning with GLIE exploration schedules.
+- Explain the Cliff Walking safety dilemma and why Q-Learning's $\max_a Q$ ignores execution risk during training.
+- Eliminate maximization overestimation bias using Double Q-Learning.
+
+> [!key]
+> TD learning bootstraps one step ahead for low-variance online updates; choose SARSA when exploratory mistakes carry real-world cost, and Q-Learning (or Double Q-Learning) when learning the greedy optimum in safe simulation.
+
+<!-- play: ml-bandit-lab -->
 
 ---
 
@@ -37,6 +61,9 @@ Understanding the theoretical trade-offs between Monte Carlo methods, Temporal D
 ---
 
 ## 1. Architectural & Theoretical Foundations
+
+> [!model]
+> Think of Monte Carlo vs. TD like **learning your commute time**: Monte Carlo waits until you arrive at the office to record the total trip time (exact, but noisy if one traffic light delays you), while TD updates your estimate of each intersection as soon as you pass the next block (faster, lower variance, and works even on trips that never end).
 
 ### 1.1 The Model-Free Spectrum: Sampling vs. Bootstrapping
 
@@ -467,6 +494,9 @@ if __name__ == "__main__":
 
 ## 5. Failure Modes, Edge Cases & Antipatterns
 
+> [!pitfall]
+> **Deploying unguarded off-policy Q-Learning directly on physical hardware or live capital.** Because Q-Learning assumes future optimal actions ($\max_a Q$) and ignores $\epsilon$-greedy exploration noise, it routes right along physical cliffs or risk limits—causing catastrophic crashes during online exploration.
+
 | Antipattern / Failure Mode | Root Cause Mechanism | Runtime Symptoms | Production Mitigation |
 | :--- | :--- | :--- | :--- |
 | **Maximization Bias in Q-Learning** | Using $\max_a Q(s', a)$ for both action selection and action evaluation in stochastic rewards. | Q-values systematically overestimate true expected returns; agent favors high-variance noisy actions. | Deploy **Double Q-Learning**: decouple selection from evaluation using two independent Q-tables. |
@@ -662,13 +692,136 @@ If training online in a simulator or sandbox where failures have zero cost, use 
 
 ---
 
-## 8. Summary & Next Steps
+> [!cheatsheet] Model-Free Control: MC, SARSA & Q-Learning — Master Cheat Sheet
+> ### 1. Update Equations
+> - **Monte Carlo:** $V(S_t) \leftarrow V(S_t) + \alpha \big[ G_t - V(S_t) \big]$ (zero bias, high variance, episodic only).
+> - **TD(0):** $V(S_t) \leftarrow V(S_t) + \alpha \big[ R_{t+1} + \gamma V(S_{t+1}) - V(S_t) \big]$.
+> - **SARSA (On-Policy):** $Q(S_t, A_t) \leftarrow Q(S_t, A_t) + \alpha \big[ R_{t+1} + \gamma Q(S_{t+1}, A_{t+1}) - Q(S_t, A_t) \big]$.
+> - **Q-Learning (Off-Policy):** $Q(S_t, A_t) \leftarrow Q(S_t, A_t) + \alpha \big[ R_{t+1} + \gamma \max_{a'} Q(S_{t+1}, a') - Q(S_t, A_t) \big]$.
+>
+> ### 2. Convergence & Bias Control
+> - **Robbins-Monro Conditions:** $\sum_t \alpha_t = \infty$ and $\sum_t \alpha_t^2 < \infty$.
+> - **GLIE Schedule:** Every state-action pair visited infinitely often and $\epsilon_t \to 0$ (e.g., $\epsilon_k = 1/k$).
+> - **Double Q-Learning:** Select $a^* = \operatorname{argmax}_a Q_A(s', a)$ and evaluate $Q_B(s', a^*)$ to eliminate $\mathbb{E}[\max] \ge \max \mathbb{E}$ bias.
+>
+> ### 3. Production Control Checklist
+> - [ ] Use SARSA or safety-shielded policies when online exploration carries physical/financial risk
+> - [ ] Use Double Q-Learning when reward distributions are noisy to prevent overestimation
+> - [ ] Maintain a minimum exploration floor ($\epsilon_{\min} \ge 0.02$) or curiosity bonus in sparse-reward tasks
 
-In this module, we analyzed model-free reinforcement learning control:
-- The distinction between **Monte Carlo** (zero bias, high variance, offline) and **Temporal Difference TD(0)** (low variance, biased, online).
-- The mathematical formulation of **On-Policy SARSA** vs. **Off-Policy Q-Learning**.
-- The **Robbins-Monro convergence guarantees** and the **Cliff Walking dilemma** illustrating safety vs. optimality.
-- A production post-mortem of a \$125,000 drone airframe destruction caused by Q-Learning ignoring execution risk near physical boundaries.
+---
 
-This module is part of [Track 09: Reinforcement Learning & Bandits](../README.md).  
-[$\leftarrow$ Previous Module: Dynamic Programming](../03-dynamic-programming-value-and-policy-iteration/README.md) | [Next Module: Deep Q-Networks (DQN): Experience Replay and Target Networks $\rightarrow$](../05-deep-q-networks-dqn-replay-buffer-target-nets/README.md)
+### Try It Live (Browser Python)
+
+Simulate Cliff Walking in pure Python to observe SARSA learning the safer inland path while Q-Learning learns the cliff-edge path:
+
+```python
+import random
+
+def step_cliff(r, c, a):
+    dr, dc = [(-1, 0), (1, 0), (0, -1), (0, 1)][a]
+    nr, nc = max(0, min(3, r + dr)), max(0, min(11, c + dc))
+    if nr == 3 and 1 <= nc <= 10:
+        return (3, 0), -100.0, False  # fell off cliff -> back to start
+    if nr == 3 and nc == 11:
+        return (3, 11), -1.0, True   # reached goal
+    return (nr, nc), -1.0, False
+
+def train_cliff(algo, episodes=400, eps=0.1, alpha=0.5, gamma=0.99, seed=42):
+    rng = random.Random(seed)
+    Q = {(r, c): [0.0] * 4 for r in range(4) for c in range(12)}
+    def choose(s):
+        if rng.random() < eps:
+            return rng.randrange(4)
+        return max(range(4), key=lambda a: Q[s][a])
+
+    total_ret = 0.0
+    for ep in range(episodes):
+        s, done, ep_ret = (3, 0), False, 0.0
+        a = choose(s)
+        for _ in range(200):
+            ns, r, done = step_cliff(s[0], s[1], a)
+            na = choose(ns)
+            target = r if done else r + gamma * (Q[ns][na] if algo == "sarsa" else max(Q[ns]))
+            Q[s][a] += alpha * (target - Q[s][a])
+            s, a = ns, na
+            ep_ret += r
+            if done:
+                break
+        if ep >= episodes - 100:
+            total_ret += ep_ret
+    return total_ret / 100.0
+
+print(f"SARSA avg return (last 100 eps, eps=0.1):      {train_cliff('sarsa'):.2f}")
+print(f"Q-Learning avg return (last 100 eps, eps=0.1): {train_cliff('qlearning'):.2f}")
+```
+
+---
+
+## Interview questions
+
+> [!interview]
+> **What is the core difference between Monte Carlo and TD(0) updates, and when do you prefer each?**  
+> Monte Carlo waits until episode termination to update toward the full empirical return $G_t$ (unbiased, high variance, cannot run on continuing tasks). TD(0) updates immediately at every step toward the bootstrapped target $R_{t+1} + \gamma V(S_{t+1})$ (slightly biased initially, much lower variance, works online and in non-terminating MDPs).
+
+> [!interview]
+> **Why does SARSA outperform Q-Learning during online $\epsilon$-greedy training on Cliff Walking?**  
+> Q-Learning updates toward $\max_{a'} Q(S_{t+1}, a')$, assuming greedy future execution, so it learns the shortest path right along the cliff edge. Because the behavior policy still explores with probability $\epsilon$, it periodically steps off the cliff ($-100$). SARSA updates toward $Q(S_{t+1}, A_{t+1})$ using the actual exploratory action, baking exploration risk into its values and choosing the safer inland route.
+
+> [!interview]
+> **How does Double Q-Learning eliminate maximization bias?**  
+> Standard Q-Learning uses the same table for both action selection and value evaluation, causing positive bias since $\mathbb{E}[\max_a Q] \ge \max_a \mathbb{E}[Q]$ on noisy rewards. Double Q-Learning maintains two tables $Q_A$ and $Q_B$: it selects $a^* = \operatorname{argmax}_a Q_A(S_{t+1}, a)$ and evaluates $Q_B(S_{t+1}, a^*)$ (symmetrically swapping roles), decoupling selection noise from evaluation.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Monte Carlo, SARSA & Q-Learning Quiz](/practice/quiz/ml-rl-mc-and-td-qlearning/).
+
+<details>
+<summary><strong>1. Which property distinguishes Temporal Difference (TD) learning from Monte Carlo (MC)?</strong></summary>
+
+Bootstrapping: TD updates value estimates using downstream value estimates $V(S_{t+1})$ after one step, rather than waiting for the complete episodic return $G_t$.
+</details>
+
+<details>
+<summary><strong>2. Why is Q-Learning classified as an off-policy algorithm?</strong></summary>
+
+Its target policy is greedy ($\max_{a'} Q(S_{t+1}, a')$) while its behavior policy (e.g., $\epsilon$-greedy) continues to explore; it learns about a different policy than the one generating data.
+</details>
+
+<details>
+<summary><strong>3. What are the two Robbins-Monro step-size conditions required for tabular stochastic approximation convergence?</strong></summary>
+
+$\sum_{t=1}^\infty \alpha_t = \infty$ (steps don't stall prematurely) and $\sum_{t=1}^\infty \alpha_t^2 < \infty$ (variance of updates decays to zero).
+</details>
+
+<details>
+<summary><strong>4. In Cliff Walking with $\epsilon = 0.1$, which algorithm achieves higher average online return during training: SARSA or Q-Learning?</strong></summary>
+
+SARSA, because it learns the safer upper route that avoids occasional $\epsilon$-random falls off the $-100$ cliff.
+</details>
+
+<details>
+<summary><strong>5. What causes maximization bias in standard Q-Learning?</strong></summary>
+
+Applying $\max_a$ over noisy Q-estimates and using that same noisy maximum as the target value, since $\mathbb{E}[\max_a X_a] \ge \max_a \mathbb{E}[X_a]$ by Jensen's Inequality.
+</details>
+
+<details>
+<summary><strong>6. What does GLIE (Greedy in the Limit with Infinite Exploration) require?</strong></summary>
+
+Every state-action pair is visited infinitely often as $t \to \infty$, and the policy converges to greedy ($\epsilon_t \to 0$).
+</details>
+
+## Summary
+
+- **Sampling vs. Bootstrapping:** Monte Carlo uses unbiased full-episode returns $G_t$; TD(0) bootstraps one step ahead for lower variance and online continuing-task learning.
+- **SARSA vs. Q-Learning:** SARSA evaluates the actual exploratory behavior policy (safer under $\epsilon$-noise); Q-Learning targets the greedy $\max_{a'} Q$ policy (optimal in safe simulation).
+- **Convergence Hygiene:** Satisfy Robbins-Monro ($\sum \alpha_t = \infty, \sum \alpha_t^2 < \infty$) and GLIE schedules, or use Double Q-Learning to remove maximization bias.
+- **Sparse Reward Rescue:** Use $n$-step TD / eligibility traces ($\text{TD}(\lambda)$) or potential-based shaping when zero-reward horizons stall 1-step backups.
+- **Up Next:** [Deep Q-Networks (DQN): Experience Replay and Target Networks](../05-deep-q-networks-dqn-replay-buffer-target-nets/README.md) scales Q-Learning from discrete tables to high-dimensional continuous states with neural networks.
+
+---
+
+[$\leftarrow$ Previous Module: Dynamic Programming](../03-dynamic-programming-value-and-policy-iteration/README.md) | [Track Overview](../README.md) | [Next Module: Deep Q-Networks (DQN): Experience Replay and Target Networks $\rightarrow$](../05-deep-q-networks-dqn-replay-buffer-target-nets/README.md)

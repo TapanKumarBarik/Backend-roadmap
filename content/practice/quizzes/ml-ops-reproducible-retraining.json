@@ -1,0 +1,211 @@
+{
+  "title": "Reproducible Training and Automated Retraining Pipelines",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/10-mlops-serving-drift-and-experimentation/03-reproducible-training-and-automated-retraining-pipelines/README.md",
+  "description": "Kubeflow, Airflow, Prefect, and Metaflow orchestration, retraining triggers and cooldown hysteresis, paired Student's t-test Champion-Challenger gates, and Net Retraining Utility.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the primary purpose of a Continuous Training (CT) pipeline in MLOps?",
+      "options": [
+        { "id": "a", "text": "To manually export pickle files from Jupyter notebooks" },
+        { "id": "b", "text": "To automatically extract versioned data, validate schemas, train in isolated containers, run statistical safety gates, and conditionally deploy updated models" },
+        { "id": "c", "text": "To replace unit testing in backend microservices" },
+        { "id": "d", "text": "To disable drift monitoring" }
+      ],
+      "answer": ["b"],
+      "explanation": "CT pipelines counteract production model decay by automating data extraction, validation, isolated training, and gated promotion."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which orchestrator runs each step as a native Kubernetes Pod (via Argo/Tekton) with declarative GPU requests like nvidia.com/gpu: 4?",
+      "options": [
+        { "id": "a", "text": "Kubeflow Pipelines (KFP)" },
+        { "id": "b", "text": "SQLite" },
+        { "id": "c", "text": "Cron" },
+        { "id": "d", "text": "Flask" }
+      ],
+      "answer": ["a"],
+      "explanation": "KFP compiles Python DSL into K8s-native workflows with per-step container resource isolation and S3/MinIO artifact passing."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In the Champion-Challenger Tournament Gate, how is the paired loss differential d_i defined?",
+      "options": [
+        { "id": "a", "text": "d_i = L(y_i, m_champ(x_i)) - L(y_i, m_chall(x_i)), where positive d_i means Challenger has lower loss" },
+        { "id": "b", "text": "d_i = L(y_i, m_chall(x_i)) / L(y_i, m_champ(x_i))" },
+        { "id": "c", "text": "d_i = accuracy(m_champ) + accuracy(m_chall)" },
+        { "id": "d", "text": "d_i = P99_latency(m_chall)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Evaluating both models on the exact same holdout samples pairs variance out, with d_i > 0 indicating Challenger improvement."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why does the Champion-Challenger gate require BOTH t > t_crit AND d_bar >= delta_practical?",
+      "options": [
+        { "id": "a", "text": "To make the pipeline run slower" },
+        { "id": "b", "text": "On huge validation sets, tiny clinically/economically trivial differences can be statistically significant; delta_practical ensures meaningful lift" },
+        { "id": "c", "text": "Student's t-test only works for negative numbers" },
+        { "id": "d", "text": "To avoid computing sample standard deviation" }
+      ],
+      "answer": ["b"],
+      "explanation": "Statistical significance alone does not guarantee operational ROI; minimum practical effect size prevents churning production for negligible gains."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "If Net Retraining Utility U_retrain = E[d_bar] * V_query * N_queries - (C_compute + C_validation + C_switch) is <= 0, the pipeline should reject promotion.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Promoting a model whose expected monetized lift fails to cover compute, validation, and switching costs destroys business value."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In the $220,400 AWS GPU billing post-mortem, what caused 412 concurrent 8xA100 training jobs to launch?",
+      "options": [
+        { "id": "a", "text": "A developer ran a manual for-loop" },
+        { "id": "b", "text": "A 1-minute sliding drift sentinel saw PSI=0.62 from malformed -1.0 inputs and fired continuous alerts without deduplication or cooldown hysteresis" },
+        { "id": "c", "text": "AWS doubled GPU prices overnight" },
+        { "id": "d", "text": "Airflow lost its PostgreSQL connection" }
+      ],
+      "answer": ["b"],
+      "explanation": "Missing rate-limiting hysteresis, distributed locks, and pre-GPU schema validation allowed a single upstream bug to trigger 412 wasted GPU runs."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How do you prevent 'Unconstrained Retrain Concurrency' when both a nightly Cron and a Lakehouse event trigger simultaneously?",
+      "options": [
+        { "id": "a", "text": "Use a distributed mutex (e.g., Redis lock or ZooKeeper znode) per model namespace" },
+        { "id": "b", "text": "Increase GPU memory" },
+        { "id": "c", "text": "Disable all cron schedules" },
+        { "id": "d", "text": "Use SQLite for MLflow" }
+      ],
+      "answer": ["a"],
+      "explanation": "A distributed lock ensures only one retraining DAG instance runs per model namespace at a time."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why is random k-fold cross-validation an antipattern when retraining time-series or sequential models?",
+      "options": [
+        { "id": "a", "text": "It is too slow to compute" },
+        { "id": "b", "text": "It causes temporal data leakage—letting future patterns bleed into training folds and inflating offline scores" },
+        { "id": "c", "text": "It cannot be used with PyTorch" },
+        { "id": "d", "text": "It requires GPU instances" }
+      ],
+      "answer": ["b"],
+      "explanation": "Time-series CT pipelines must enforce strict temporal walk-forward splits (t_train < t_cutoff < t_val)."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How do you handle delayed ground-truth labels (e.g., 90-day loan default) in a retraining pipeline?",
+      "options": [
+        { "id": "a", "text": "Treat all recent loans as non-defaulted" },
+        { "id": "b", "text": "Apply a maturity window mask excluding t_event > t_now - Delta_T_mature, and optionally use correlated short-term surrogate labels (e.g., 15-day late payment)" },
+        { "id": "c", "text": "Drop all labels and train purely randomly" },
+        { "id": "d", "text": "Wait 10 years before retraining" }
+      ],
+      "answer": ["b"],
+      "explanation": "Masking immature cohorts prevents false-negative label corruption while surrogate proxies provide early drift signal."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How do Pipeline Orchestrators (Airflow/KFP) interface with Distributed Training Frameworks (PyTorch DDP/Ray Train)?",
+      "options": [
+        { "id": "a", "text": "Airflow executes AllReduce tensor sync directly inside its scheduler" },
+        { "id": "b", "text": "The orchestrator's train_step submits a RayJob or PyTorchJob CRD, waits for convergence, and passes the S3 model URI to the evaluation node" },
+        { "id": "c", "text": "PyTorch DDP replaces Airflow's metadata DB" },
+        { "id": "d", "text": "They cannot be used together" }
+      ],
+      "answer": ["b"],
+      "explanation": "Orchestrators handle macro DAG dependencies and object-store handoffs; Ray/DDP handle micro GPU AllReduce over NVLink/InfiniBand."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is 'Evaluation Slice Blindness' in a Champion-Challenger tournament?",
+      "options": [
+        { "id": "a", "text": "Promoting a challenger because aggregate loss improved 2% while performance dropped 40% on high-value enterprise or minority cohorts" },
+        { "id": "b", "text": "Using too many validation samples" },
+        { "id": "c", "text": "Forgetting to log training loss" },
+        { "id": "d", "text": "Running tests on CPU instead of GPU" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tournament gates must enforce both global improvement and slice-level non-regression assertions."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Compared to tabular XGBoost retraining, generative LLM fine-tuning pipelines typically run at lower cadence (monthly/quarterly), require multi-node GPU sharding (FSDP/ZeRO-3), and combine perplexity with LLM-as-a-Judge and safety guardrail evaluations.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "LLM fine-tuning has 15GB-200GB checkpoints, high compute cost, and requires multi-faceted safety and quality evaluation."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How do you prevent 'GPU OOM Cascade on Dynamic Batch Lengths' during automated retraining?",
+      "options": [
+        { "id": "a", "text": "Use bucketed dynamic batching and enforce maximum sequence length truncations in the pre-flight schema validation step" },
+        { "id": "b", "text": "Disable CUDA completely" },
+        { "id": "c", "text": "Set batch size to 10,000" },
+        { "id": "d", "text": "Skip validation splits" }
+      ],
+      "answer": ["a"],
+      "explanation": "Bounding sequence lengths and bucketing batches prevents outlier sequences from crashing GPU nodes mid-epoch."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In Airflow, why shouldn't large datasets or model weights be passed directly through XCom?",
+      "options": [
+        { "id": "a", "text": "XCom is only for small metadata; large artifacts must be written to S3/GCS with only the URI passed between tasks" },
+        { "id": "b", "text": "XCom does not support strings" },
+        { "id": "c", "text": "XCom deletes data every 5 seconds" },
+        { "id": "d", "text": "XCom only works on Windows" }
+      ],
+      "answer": ["a"],
+      "explanation": "XCom is stored in Airflow's metadata DB and is strictly size-limited; pass object-storage URIs instead."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which retraining trigger is best when compute budgets are fixed and predictable, and data arrives in regular daily/weekly batches?",
+      "options": [
+        { "id": "a", "text": "1-second streaming drift trigger" },
+        { "id": "b", "text": "Scheduled Cron trigger" },
+        { "id": "c", "text": "Manual notebook trigger" },
+        { "id": "d", "text": "Random trigger" }
+      ],
+      "answer": ["b"],
+      "explanation": "Scheduled Cron triggers offer predictable compute costs and simple capacity planning."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "In an Infinite Retraining Feedback Loop, a drift alert triggers retraining on corrupted or shifted data, which shifts predictions further and triggers even more drift alerts.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Cooldown hysteresis and consecutive-failure circuit breakers are mandatory to stop runaway retraining loops."
+    }
+  ]
+}

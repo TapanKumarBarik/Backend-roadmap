@@ -1,0 +1,213 @@
+{
+  "title": "Hypothesis Testing, P-Values, and Power",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/11-probability-and-statistics-for-ml/04-hypothesis-testing-p-values-and-power/README.md",
+  "description": "P-value definition and misconceptions, Type I/II errors, power scaling, significance filter (Type M error), FWER vs. BH-FDR, and optional stopping.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does a p-value of 0.02 actually mean?",
+      "options": [
+        { "id": "a", "text": "There is a 2% probability that the null hypothesis H0 is true" },
+        { "id": "b", "text": "Assuming H0 is true and model assumptions hold, chance alone would produce a test statistic at least this extreme 2% of the time" },
+        { "id": "c", "text": "There is a 98% probability the treatment has a large practical effect" },
+        { "id": "d", "text": "The effect size is 0.02" }
+      ],
+      "answer": ["b"],
+      "explanation": "A p-value is P(data as extreme | H0), never P(H0 | data) or a measure of effect importance."
+    },
+    {
+      "id": "q2",
+      "type": "truefalse",
+      "text": "A p-value of 0.25 proves that the treatment has zero effect.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Failure to reject H0 means the data are compatible with H0; an underpowered study can easily yield p = 0.25 even when a real effect exists."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is statistical power?",
+      "options": [
+        { "id": "a", "text": "alpha, the probability of a false positive" },
+        { "id": "b", "text": "1 - beta, the probability of correctly rejecting H0 when a true effect of a given size exists" },
+        { "id": "c", "text": "The p-value divided by 2" },
+        { "id": "d", "text": "The sample size n" }
+      ],
+      "answer": ["b"],
+      "explanation": "Power = 1 - beta = P(reject H0 | H1 true)."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the 'significance filter' (Type M exaggeration error) in underpowered studies?",
+      "options": [
+        { "id": "a", "text": "Significant results from low-power tests systematically overestimate the true effect size" },
+        { "id": "b", "text": "Low-power tests always produce p = 0" },
+        { "id": "c", "text": "Significant results underestimate the true effect" },
+        { "id": "d", "text": "Power increases automatically as alpha shrinks" }
+      ],
+      "answer": ["a"],
+      "explanation": "When SE is large, an estimate only crosses |z| > 1.96 when random noise pushes it far above the true effect."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "If you run m = 20 independent tests where H0 is true in every single one at alpha = 0.05, what is the probability of at least one false positive?",
+      "options": [
+        { "id": "a", "text": "5.0%" },
+        { "id": "b", "text": "20.0%" },
+        { "id": "c", "text": "64.2% (1 - 0.95^20)" },
+        { "id": "d", "text": "100.0%" }
+      ],
+      "answer": ["c"],
+      "explanation": "FWER = 1 - (1 - 0.05)^20 = 1 - 0.3585 = 64.15%."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "If you test 10 hypotheses and want to control the Family-Wise Error Rate at 0.05 using Bonferroni correction, what per-test threshold do you use?",
+      "options": [
+        { "id": "a", "text": "0.05" },
+        { "id": "b", "text": "0.005" },
+        { "id": "c", "text": "0.025" },
+        { "id": "d", "text": "0.50" }
+      ],
+      "answer": ["b"],
+      "explanation": "Bonferroni sets the per-test threshold to alpha / m = 0.05 / 10 = 0.005."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What does the Benjamini-Hochberg procedure control?",
+      "options": [
+        { "id": "a", "text": "The Family-Wise Error Rate (FWER)" },
+        { "id": "b", "text": "The False Discovery Rate (FDR): the expected proportion of false positives among rejected hypotheses" },
+        { "id": "c", "text": "Type II error rate beta" },
+        { "id": "d", "text": "Sample Ratio Mismatch" }
+      ],
+      "answer": ["b"],
+      "explanation": "Benjamini-Hochberg controls FDR at level q by comparing sorted p_(k) against (k/m)*q, offering higher power than Bonferroni."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Checking an A/B test every day at 5 evenly spaced looks and stopping the moment |z| > 1.96 changes the 5% false-positive rate to roughly:",
+      "options": [
+        { "id": "a", "text": "1%" },
+        { "id": "b", "text": "5%" },
+        { "id": "c", "text": "14%" },
+        { "id": "d", "text": "50%" }
+      ],
+      "answer": ["c"],
+      "explanation": "Optional stopping (peeking) across 5 looks inflates Type I error from 5% to ~14% (and ~19% at 10 looks)."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Under a true null hypothesis H0 with a continuous test statistic, what is the distribution of the p-value?",
+      "options": [
+        { "id": "a", "text": "Standard Normal N(0, 1)" },
+        { "id": "b", "text": "Uniform(0, 1)" },
+        { "id": "c", "text": "Exponential(1)" },
+        { "id": "d", "text": "Concentrated at 0.5" }
+      ],
+      "answer": ["b"],
+      "explanation": "Under H0, every p-value in [0, 1] is equally likely, so P(p <= alpha | H0) = alpha."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How are a two-sided level-alpha hypothesis test and a (1 - alpha) confidence interval related?",
+      "options": [
+        { "id": "a", "text": "They are unrelated" },
+        { "id": "b", "text": "The test rejects H0: theta = theta_0 iff theta_0 lies outside the (1 - alpha) CI" },
+        { "id": "c", "text": "The test rejects iff theta_0 lies inside the CI" },
+        { "id": "d", "text": "The p-value equals the CI width" }
+      ],
+      "answer": ["b"],
+      "explanation": "A two-sided test and a (1-alpha) CI are dual inversions of the same pivotal statistic."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is a Type I error?",
+      "options": [
+        { "id": "a", "text": "Failing to detect a real effect" },
+        { "id": "b", "text": "Rejecting a true null hypothesis (false positive)" },
+        { "id": "c", "text": "Using too large a sample size" },
+        { "id": "d", "text": "Reporting a confidence interval" }
+      ],
+      "answer": ["b"],
+      "explanation": "Type I error is a false positive (rate alpha); Type II error is a false negative (rate beta)."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "According to the ASA 2016 statement on p-values, scientific conclusions and business decisions should never be based solely on whether a p-value passes a 0.05 threshold.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "The ASA statement emphasizes reporting effect sizes, intervals, study design, and context rather than bright-line p < 0.05 dichotomies."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "If you want to detect an effect half as large with the same alpha and power, how must sample size n change?",
+      "options": [
+        { "id": "a", "text": "2x" },
+        { "id": "b", "text": "4x" },
+        { "id": "c", "text": "0.5x" },
+        { "id": "d", "text": "16x" }
+      ],
+      "answer": ["b"],
+      "explanation": "Required sample size scales as 1/delta^2, so halving delta requires 4x as many samples."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which test makes no normality assumption and builds the null distribution by shuffling group labels?",
+      "options": [
+        { "id": "a", "text": "One-sample z-test" },
+        { "id": "b", "text": "Permutation test" },
+        { "id": "c", "text": "Wald test" },
+        { "id": "d", "text": "Chi-square test" }
+      ],
+      "answer": ["b"],
+      "explanation": "A permutation test evaluates how extreme the observed difference is across random label shuffles under exchangeability."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why did the 2015 Open Science Collaboration psychology replication project find only 36% of replications significant vs. 97% of originals?",
+      "options": [
+        { "id": "a", "text": "All original studies committed arithmetic errors" },
+        { "id": "b", "text": "Publication bias, selective reporting, and low power inflated original effect sizes and false positives" },
+        { "id": "c", "text": "Replications used alpha = 0.50" },
+        { "id": "d", "text": "The CLT failed in 2015" }
+      ],
+      "answer": ["b"],
+      "explanation": "Low power + selective publication of p < 0.05 findings led to inflated original effect sizes that shrank on replication."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "A stakeholder asks to extend an A/B test because p = 0.08 after two weeks. What is the principled response?",
+      "options": [
+        { "id": "a", "text": "Keep running until p < 0.05" },
+        { "id": "b", "text": "Do not extend ad hoc on the p-value; report the CI against MDE, or re-run with a pre-planned sample size or sequential design" },
+        { "id": "c", "text": "Switch to a one-tailed test after seeing the direction" },
+        { "id": "d", "text": "Drop the control group" }
+      ],
+      "answer": ["b"],
+      "explanation": "Extending a fixed-horizon test based on p = 0.08 is optional stopping and inflates false positives."
+    }
+  ]
+}

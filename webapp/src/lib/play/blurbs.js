@@ -275,5 +275,8 @@ export const BLURBS = {
   'ml-feature-leakage-lab': "Compare fitting scalers and target encoders on the full dataset against fitting inside each cross-validation fold to see the offline-to-production AUC gap.",
   'ml-kmeans-lab': "Choose K from 2 to 4 and step through Lloyd iterations to watch centroids move and within-cluster sum of squares converge.",
   'ml-ts-split-lab': "Switch between chronological expanding-window validation and leaky random K-fold, and slide the forecast horizon to see MAE and prediction interval width grow.",
-  'ml-recsys-ndcg-lab': "Move five candidate items up and down the ranked list to watch DCG, IDCG, NDCG@5, and MRR update immediately."
+  'ml-recsys-ndcg-lab': "Move five candidate items up and down the ranked list to watch DCG, IDCG, NDCG@5, and MRR update immediately.",
+  'ml-bandit-lab': "Switch between epsilon-greedy, UCB1, and Thompson sampling over 10 to 200 rounds to compare cumulative regret and best-arm pull share.",
+  'ml-drift-psi-lab': "Slide the covariate shift between baseline and production bins to watch the Population Stability Index cross the 0.10 and 0.25 alert thresholds.",
+  'ml-ab-power-lab': "Adjust baseline conversion rate and minimum detectable effect to compute required sample size per arm, then toggle peeking to see false-positive inflation."
 };

@@ -1,0 +1,211 @@
+{
+  "title": "Experiment Tracking and Model Registries with MLflow",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/10-mlops-serving-drift-and-experimentation/01-experiment-tracking-and-model-registry-with-mlflow/README.md",
+  "description": "MLflow decoupled Backend vs Artifact Store architecture, PostgreSQL vs SQLite concurrency, Pareto multi-objective model selection, ModelSignature contracts, and artifact proxy security.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In an enterprise MLflow Tracking Server, what are the two decoupled storage tiers?",
+      "options": [
+        { "id": "a", "text": "Redis Cache and Local Disk" },
+        { "id": "b", "text": "Relational Backend Store (PostgreSQL/MySQL) for metadata and Cloud Object Artifact Store (S3/GCS) for binaries" },
+        { "id": "c", "text": "Kafka Stream and Elasticsearch" },
+        { "id": "d", "text": "SQLite and Git LFS" }
+      ],
+      "answer": ["b"],
+      "explanation": "MLflow isolates high-frequency relational metadata (runs, params, metrics, tags) in an ACID RDBMS from heavy binary weights and plots in cloud object storage."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why should SQLite (mlflow.db) NEVER be used as the Backend Store for multi-worker distributed training?",
+      "options": [
+        { "id": "a", "text": "SQLite does not support floating-point numbers" },
+        { "id": "b", "text": "SQLite acquires a global file-level write lock, causing parallel workers to crash with 'OperationalError: database is locked'" },
+        { "id": "c", "text": "SQLite cannot store string parameters" },
+        { "id": "d", "text": "SQLite automatically deletes metrics after 24 hours" }
+      ],
+      "answer": ["b"],
+      "explanation": "Concurrent metric logging from multiple workers collides on SQLite's file-level write lock; production requires PostgreSQL or MySQL with connection pooling."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In Multi-Objective Pareto Model Selection with J(m) = [-f_acc(m), f_lat(m), f_mem(m)]^T, when does model m_A Pareto-dominate m_B?",
+      "options": [
+        { "id": "a", "text": "When m_A has higher accuracy regardless of latency or memory" },
+        { "id": "b", "text": "When m_A is at least as good as m_B on all objectives and strictly better on at least one objective" },
+        { "id": "c", "text": "When m_A trains faster than m_B" },
+        { "id": "d", "text": "When m_A has fewer parameters than m_B" }
+      ],
+      "answer": ["b"],
+      "explanation": "Pareto dominance requires J_i(m_A) <= J_i(m_B) across all objectives and strict inequality J_j(m_A) < J_j(m_B) on at least one."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Once the Pareto Frontier P is identified, how does the promotion gate choose the final Production Champion m*?",
+      "options": [
+        { "id": "a", "text": "Select the model in P with the highest accuracy that also satisfies hard latency (tau_latency) and memory (tau_RAM) SLAs" },
+        { "id": "b", "text": "Pick a random model from P" },
+        { "id": "c", "text": "Average the weights of all models in P" },
+        { "id": "d", "text": "Always pick the smallest model even if accuracy is 0.50" }
+      ],
+      "answer": ["a"],
+      "explanation": "The gate maximizes f_acc(m) over m in P subject to f_lat(m) <= tau_latency and f_mem(m) <= tau_RAM."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "Logging a model without a ModelSignature allows malformed serving payloads (such as strings in numeric columns) to reach inference and trigger unhandled 500 errors.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Enforcing infer_signature(X_val, y_val) validates input/output column names, dtypes, and tensor shapes at the serving boundary."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How does MLflow Artifact Proxy Mode (--artifacts-destination) prevent IAM credential leakage?",
+      "options": [
+        { "id": "a", "text": "It encrypts AWS keys inside Python source files" },
+        { "id": "b", "text": "Training clients send artifacts through the MLflow REST API so worker nodes never hold direct S3/GCS bucket credentials" },
+        { "id": "c", "text": "It stores all binaries inside PostgreSQL" },
+        { "id": "d", "text": "It disables artifact logging completely" }
+      ],
+      "answer": ["b"],
+      "explanation": "Only the central MLflow server holds cloud storage credentials; clients proxy uploads through authenticated REST endpoints."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why is raw torch.save(model, path) or pickle.dump(model) considered an antipattern for production deployment?",
+      "options": [
+        { "id": "a", "text": "It embeds brittle Python module paths, ties to specific CUDA device topologies, and allows arbitrary code execution via __reduce__" },
+        { "id": "b", "text": "It compresses weights too aggressively" },
+        { "id": "c", "text": "It cannot save linear regression models" },
+        { "id": "d", "text": "It requires a PostgreSQL database to run" }
+      ],
+      "answer": ["a"],
+      "explanation": "Raw pickle breaks on code refactors, fails across CPU/GPU environments, and poses a deserialization security risk."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What does an MLflow Model Directory (logged via mlflow.pytorch or mlflow.sklearn) contain?",
+      "options": [
+        { "id": "a", "text": "Only a single .pkl file" },
+        { "id": "b", "text": "Serialized weights/graph, an MLmodel descriptor, pinned conda.yaml/requirements.txt, and the formal ModelSignature" },
+        { "id": "c", "text": "Only the training dataset" },
+        { "id": "d", "text": "Only Prometheus metrics" }
+      ],
+      "answer": ["b"],
+      "explanation": "The self-contained MLmodel bundle enables universal loading via mlflow.pyfunc.load_model() across frameworks."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In the March 2025 CFPB audit post-mortem, why did retraining CreditRiskEngine-v3.4 on historical dates produce weights with l2 distance > 0.42?",
+      "options": [
+        { "id": "a", "text": "The S3 bucket was deleted" },
+        { "id": "b", "text": "Git tag pointed to moving 'main', seeds were unlogged, and unpinned scikit-learn upgraded from 1.3 to 1.5" },
+        { "id": "c", "text": "PostgreSQL rounded all floats to integers" },
+        { "id": "d", "text": "The model was trained on GPU instead of TPU" }
+      ],
+      "answer": ["b"],
+      "explanation": "Missing immutable Git commit SHAs, unpinned library dependencies, and unseeded randomness destroyed reproducibility."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which practice prevents 'Unpinned Environment Drift' between training and serving 6 months later?",
+      "options": [
+        { "id": "a", "text": "Using >= version specifiers like scikit-learn>=1.3" },
+        { "id": "b", "text": "Logging hash-locked dependency manifests (pip-compile --generate-hashes or Poetry lockfiles)" },
+        { "id": "c", "text": "Installing latest packages on container startup" },
+        { "id": "d", "text": "Omitting requirements.txt from the artifact" }
+      ],
+      "answer": ["b"],
+      "explanation": "Hash-locked manifests guarantee bit-identical package trees at serving time."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How should an enterprise Model Registry prevent 'Model Hoarding' of stale Staging versions?",
+      "options": [
+        { "id": "a", "text": "Keep all Staging models forever" },
+        { "id": "b", "text": "Enforce automated 14-day TTL archival for idle Staging versions, single-active-champion promotion, and S3/GCS Glacier tiering" },
+        { "id": "c", "text": "Allow only one experiment per company" },
+        { "id": "d", "text": "Disable model versioning" }
+      ],
+      "answer": ["b"],
+      "explanation": "TTL sweepers, atomic champion archival, and object-storage lifecycle policies control storage cost and governance overhead."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Once an MLflow run transitions to FINISHED status, it should be treated as immutable rather than reopened to overwrite metrics.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Reusing run_ids corrupts loss curves and invalidates Pareto tournament comparisons."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In a regulated industry (EU AI Act, SR 11-7, CFPB ECOA), which four provenance tiers must accompany a registered model?",
+      "options": [
+        { "id": "a", "text": "Code/environment, Data lineage (snapshot + SHA-256), Mathematical/deterministic seeds, and Safety/bias/SHAP audits" },
+        { "id": "b", "text": "Only accuracy and F1 score" },
+        { "id": "c", "text": "Only the author's email address" },
+        { "id": "d", "text": "Only the Docker image tag" }
+      ],
+      "answer": ["a"],
+      "explanation": "Full auditability requires immutable code, data snapshots, deterministic hyperparams/seeds, and slice/bias/explainability baselines."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is the role of mlflow.pyfunc.load_model() in production serving?",
+      "options": [
+        { "id": "a", "text": "It converts SQL queries into PyTorch tensors" },
+        { "id": "b", "text": "It exposes a uniform predict() interface across PyTorch, Scikit-learn, XGBoost, and ONNX flavors" },
+        { "id": "c", "text": "It automatically provisions Kubernetes nodes" },
+        { "id": "d", "text": "It replaces PostgreSQL as the Backend Store" }
+      ],
+      "answer": ["b"],
+      "explanation": "pyfunc decouples serving microservices from framework-specific loading APIs."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Suppose Run A has (AUC=0.94, P99=20ms, VRAM=700MB) and Run B has (AUC=0.93, P99=35ms, VRAM=900MB). Which statement is true?",
+      "options": [
+        { "id": "a", "text": "Run B Pareto-dominates Run A" },
+        { "id": "b", "text": "Run A Pareto-dominates Run B" },
+        { "id": "c", "text": "Neither dominates the other" },
+        { "id": "d", "text": "Both are disqualified from the Pareto Frontier" }
+      ],
+      "answer": ["b"],
+      "explanation": "Run A has higher AUC, lower latency, and lower VRAM—strictly better on every objective."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "In MLflow, parameters (like learning_rate) are immutable within a single run, whereas metrics can be logged as time-series across training steps.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Params record fixed run configuration, while metrics support step- and timestamp-indexed trajectories."
+    }
+  ]
+}

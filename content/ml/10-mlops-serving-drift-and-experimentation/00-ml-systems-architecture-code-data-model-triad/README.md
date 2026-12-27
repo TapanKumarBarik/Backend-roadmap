@@ -1,5 +1,30 @@
 # ML Systems Architecture: The Code, Data, and Model Triad
 
+<!-- hero: hld -->
+**Track 10: MLOps, Serving, Drift & Experimentation · Lesson 1 of 10** · Prerequisites: [Track 09, Module 08: Capstone Contextual Bandit Routing Engine](../../09-reinforcement-learning-and-bandits/08-capstone-contextual-bandit-routing-engine/README.md)
+
+> [!sixty]
+> 1. **ML systems are a Code–Data–Model triad.** Unlike deterministic software ($\partial \hat{Y} / \partial D = 0$), production ML behavior emerges from continuously changing code $C_t$, data $D_t$, and learned weights $\theta_t$.
+> 2. **Algorithmic ML code is under 5% of the codebase.** The remaining 95% is data verification, feature stores, configuration management, orchestration, serving, and drift monitoring.
+> 3. **CACE: Changing Anything Changes Everything.** Because dense weights couple all inputs ($z_k = \sum_j W_{kj} x_j + b_k$), altering a single feature's scaling or imputation shifts $\theta^*$ non-linearly across all dimensions.
+> 4. **Technical debt compounds exponentially.** Unmanaged drift ($\rho_{drift}$), config churn ($\rho_{conf}$), and glue code ($\rho_{glue}$) drive debt $K(t) = K_0 \exp(\int_0^t (\rho_{drift}+\rho_{conf}+\rho_{glue})\,ds)$.
+> 5. **Automated CI/CD/CT/CM gates prevent silent outages.** Level 2 MLOps enforces schema contracts, slice-level evaluation gates, shadow mirroring, and progressive canary rollbacks.
+
+## Roadmap
+
+In traditional software, if your code passes unit tests and compiles cleanly, it behaves identically in production. In machine learning, your code can be 100% bug-free while your production model silently loses millions of dollars because an upstream feature column changed units or a debugging flag defaulted to `False`.
+
+After this lecture you will be able to:
+- Model a production ML system as $\hat{Y}_t = f(X_t; \theta_t, C_t, D_t, H_t)$ and explain why output variance decomposes across data and model uncertainty.
+- Contrast MLOps Level 0 (manual), Level 1 (continuous training), and Level 2 (CI/CD + CT + CM) architectures.
+- Diagnose hidden technical debt vectors—pipeline jungles, glue code, configuration debt, hidden feedback loops, and CACE cascades.
+- Design multi-stage model promotion gates with schema contracts, slice checks, shadow mirroring, and statistical circuit breakers.
+
+> [!key]
+> Reliable ML systems treat Code, Data, and Configuration as versioned, contract-validated artifacts inside an automated CI/CD/CT/CM loop rather than ad-hoc scripts wrapped around a `.pkl` file.
+
+<!-- play: ml-drift-psi-lab -->
+
 This module is part of [Track 10: MLOps, Serving, Drift & Experimentation](../README.md).
 
 ---
@@ -140,6 +165,9 @@ flowchart TD
 ---
 
 ## Mathematical Formulations & Theoretical Foundations
+
+> [!model]
+> Think of a production ML system like **a commercial airliner's autopilot**: the flight-control equations (ML code) are tiny, while 95% of the engineering is redundant sensors (data validation), flight-envelope contracts (schema gates), black-box telemetry (drift monitoring), and automatic pilot-override switches (canary rollbacks).
 
 ### 1. The ML System State Equation
 
@@ -652,6 +680,9 @@ if __name__ == "__main__":
 
 ## Failure Modes, Edge Cases & Antipatterns
 
+> [!pitfall]
+> **The "Global Accuracy" Illusion & Silent Config Fallbacks:** Never promote a model using a single aggregate metric or unvalidated `os.getenv("FLAG", "False")` defaults. Aggregate metrics mask catastrophic degradation on minority/cold-start slices, and silent environment fallbacks can disable risk guardrails in production while passing mocked CI tests.
+
 | Antipattern / Failure Mode | Root Cause Mechanism | Systemic Impact | Concrete Architectural Mitigation |
 | :--- | :--- | :--- | :--- |
 | **Pipeline Jungle** | Ad-hoc scrapers, Python scripts, and bash cron jobs chained together without formalized DAG orchestration or contracts. | Inability to reproduce model state; cascading failures when intermediate tables change format without warning. | Adopt unified orchestration (Kubeflow Pipelines, Airflow) where every step is an immutable, containerized task with input/output typed contracts. |
@@ -848,3 +879,125 @@ A production-grade Model Registry promotion gate must operate as a strictly auto
 4. **Automated Progressive Canary Cutover**: Istio/Envoy gradually shifts user traffic (1%, 5%, 25%, 100%). If automated observability sentinels detect an anomaly (e.g., error rate $> 0.05\%$ or PSI spike), the circuit breaker trips, instantly reverting traffic to the Champion within 500 milliseconds.
 
 </details>
+
+---
+
+> [!cheatsheet] ML Systems Architecture & Triad — Master Cheat Sheet
+> ### 1. Core State & Debt Equations
+> - **System State:** $\hat{Y}_t = f(X_t; \theta_t, C_t, D_t, H_t)$ — predictions depend on weights, git SHA, data distribution, and hyperparams.
+> - **CACE Principle:** $\Delta \theta^* \approx -(\nabla_\theta^2 \mathcal{L})^{-1} \nabla_\theta \Delta \mathcal{L}(x_m)$ — changing one feature perturbs all coupled weights.
+> - **Technical Debt Compounding:** $K(t) = K_0 \exp\big(\int_0^t (\rho_{drift} + \rho_{conf} + \rho_{glue})\,ds\big)$.
+>
+> ### 2. MLOps Maturity & Gates
+> - **Level 0:** Manual notebook $\to$ `.pkl` handoff $\to$ no CT/CM.
+> - **Level 1:** Automated Continuous Training (CT) pipeline triggered by schedule or drift.
+> - **Level 2:** Full CI/CD of pipelines + CT + Continuous Monitoring (CM) with automated rollback.
+>
+> ### 3. Production Architecture Checklist
+> - [ ] Pin and hash-track Code ($C_t$), Data ($D_t$), and Config ($H_t$) on every training run
+> - [ ] Enforce strict schema & slice-level evaluation gates (not just global AUC/RMSE)
+> - [ ] Maintain 1–5% exploration holdouts to break hidden prediction feedback loops
+> - [ ] Standardize interchange formats (Apache Arrow / ONNX) to eliminate $\mathcal{O}(N^2)$ glue code
+
+---
+
+### Try It Live (Browser Python)
+
+Simulate the **CACE Principle** and **Technical Debt Compounding** $K(t)$ across unmanaged vs. contract-enforced MLOps pipelines using pure Python:
+
+```python
+import math
+import hashlib
+
+def linear_predict(weights, features, bias=0.0):
+    return sum(w * x for w, x in zip(weights, features)) + bias
+
+# 1. CACE demonstration: scaling feature x_1 by 1000x (e.g. dollars -> millidollars)
+weights = [0.45, -0.30, 0.25]
+x_clean = [1.2, 0.8, 0.5]
+x_corrupted = [1.2, 800.0, 0.5]  # upstream unit change on x_1
+
+print(f"Clean prediction:     {linear_predict(weights, x_clean):.4f}")
+print(f"Corrupted prediction: {linear_predict(weights, x_corrupted):.4f}")
+
+# 2. Technical debt K(t) = K_0 * exp((rho_drift + rho_conf + rho_glue) * t)
+def debt_trajectory(k0, rho_drift, rho_conf, rho_glue, months):
+    rate = rho_drift + rho_conf + rho_glue
+    return [round(k0 * math.exp(rate * t), 2) for t in range(0, months + 1, 3)]
+
+print("Level 0 debt (0..12m):", debt_trajectory(1.0, 0.08, 0.07, 0.05, 12))
+print("Level 2 debt (0..12m):", debt_trajectory(1.0, 0.01, 0.005, 0.005, 12))
+
+# 3. Triad fingerprint (Code + Data + Config)
+triad = "git:8a7c1b|data:sha256:9f2e|cfg:risk_clamp=True"
+print("Triad manifest hash:", hashlib.sha256(triad.encode()).hexdigest()[:16])
+```
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why does Sculley et al.'s "Hidden Technical Debt" paper argue that ML systems are fundamentally harder to maintain than traditional software?**  
+> Traditional software encapsulates logic behind clean module boundaries ($\partial f_i / \partial x_j = 0$), whereas ML systems entangle Code, Data, and Model weights. Under the CACE principle, changing any single feature, imputation rule, or hyperparameter alters the entire learned weight vector, while 95% of the codebase is fragile glue, configuration, and data-verification infrastructure.
+
+> [!interview]
+> **How do you distinguish MLOps Level 0, Level 1, and Level 2 in an architectural review?**  
+> Level 0 relies on manual notebook experimentation and ad-hoc `.pkl` handoffs with no automated retraining. Level 1 automates Continuous Training (CT) pipelines when new data or drift arrives, deploying trained models automatically. Level 2 adds full CI/CD for the training pipeline code itself plus Continuous Monitoring (CM) with automated shadow/canary promotion and rollback gates.
+
+> [!interview]
+> **What are hidden feedback loops in ML systems, and how do you break them in production?**  
+> A hidden feedback loop occurs when a model's own predictions $\hat{Y}_t$ shape future training labels or features $X_{t+k}$ (e.g., a recommender only logs clicks on items it chose to show), causing the model to reinforce its own biases. You break them by reserving a 1–5% randomized exploration holdout (or epsilon-greedy/bandit policy) to collect unbiased counterfactual ground truth.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question ML Systems Architecture Quiz](/practice/quiz/ml-ops-ml-systems-architecture/).
+
+<details>
+<summary><strong>1. In the ML System State Equation $\hat{Y}_t = f(X_t; \theta_t, C_t, D_t, H_t)$, what fundamentally distinguishes ML from deterministic software?</strong></summary>
+
+In deterministic software, $\partial \hat{Y} / \partial D = 0$ (output depends only on code). In ML systems, $\hat{Y}_t$ depends non-linearly on dynamic training data distributions $D_t$, code $C_t$, and hyperparameters $H_t$, so output variance is dominated by data variance and distribution shifts.
+</details>
+
+<details>
+<summary><strong>2. What does the CACE principle stand for, and why does it occur in neural or linear models?</strong></summary>
+
+**Changing Anything Changes Everything.** Because every output neuron $z_k = \sum_{j=1}^d W_{kj} x_j + b_k$ couples all input features simultaneously, modifying a single feature's schema, scaling, or availability shifts the optimal parameter vector $\theta^*$ across all dimensions.
+</details>
+
+<details>
+<summary><strong>3. Roughly what percentage of a real-world production ML codebase is actual ML algorithmic code?</strong></summary>
+
+Approximately **5% or less** (Sculley et al., 2015). The remaining ~95% is data collection, verification, feature extraction, configuration, resource management, serving, and monitoring infrastructure.
+</details>
+
+<details>
+<summary><strong>4. Why did the quantitative trading firm in the post-mortem lose \$4.2M despite passing CI unit tests?</strong></summary>
+
+A PR introduced an unversioned environment fallback `USE_RISK_LIMIT = os.getenv("USE_RISK_LIMIT", "False")`. CI unit tests mocked `True` and passed, but the production container lacked the variable, silently disabling risk clamping and inflating backtest Sharpe ratio so the flawed model beat the Champion.
+</details>
+
+<details>
+<summary><strong>5. Why can aggregate evaluation metrics (like global NDCG or accuracy) hide production failures?</strong></summary>
+
+High-volume majority cohorts (e.g., 95% established users) dominate global averages and mask severe degradation on smaller critical slices (e.g., cold-start users with $<3$ interactions). Production promotion gates must enforce per-slice thresholds alongside global metrics.
+</details>
+
+<details>
+<summary><strong>6. How do Apache Arrow and ONNX mitigate "Glue Code" technical debt?</strong></summary>
+
+Instead of writing $\mathcal{O}(N^2)$ custom wrappers between Pandas, Spark, PyTorch, and serving engines, Apache Arrow standardizes zero-copy in-memory columnar data interchange and ONNX standardizes portable computation graphs across training and inference runtimes.
+</details>
+
+## Summary
+
+- **The Triad & 95/5 Rule:** Production ML behavior is governed by Code ($C_t$), Data ($D_t$), and Model ($\theta_t$), with ~95% of engineering effort spent on surrounding data, config, serving, and monitoring infrastructure.
+- **CACE & Compounding Debt:** Coupled weights mean any upstream feature or config change perturbs the entire model ($\Delta \theta^* \approx -H^{-1}\nabla_\theta \Delta \mathcal{L}$), and unmanaged drift, config churn, and glue code compound exponentially.
+- **Defense in Depth:** Level 2 MLOps pairs immutable Triad hashing with typed configuration contracts, slice-level promotion gates, 1–5% exploration holdouts, shadow mirroring, and canary circuit breakers.
+- **Up Next:** [Experiment Tracking and Model Registries with MLflow](../01-experiment-tracking-and-model-registry-with-mlflow/README.md) shows how to implement immutable lineage, Pareto model selection, and automated registry promotion gates.
+
+---
+
+[$\leftarrow$ Previous Track: Contextual Bandit Routing Engine](../../09-reinforcement-learning-and-bandits/08-capstone-contextual-bandit-routing-engine/README.md) | [Track Overview](../README.md) | [Next Module $\rightarrow$](../01-experiment-tracking-and-model-registry-with-mlflow/README.md)

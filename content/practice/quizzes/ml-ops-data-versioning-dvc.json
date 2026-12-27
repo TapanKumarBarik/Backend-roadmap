@@ -1,0 +1,211 @@
+{
+  "title": "Data and Artifact Versioning: DVC and Lakehouse",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/10-mlops-serving-drift-and-experimentation/02-data-and-artifact-versioning-dvc-and-lakehouse/README.md",
+  "description": "Why Git and Git LFS fail on big binary data, DVC Content-Addressable Storage and Merkle hashes, Lakehouse ACID snapshot transitions S_t, compaction, and safe garbage collection.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why does standard Git fail when committing large 50GB+ Parquet or PyTorch weight files directly?",
+      "options": [
+        { "id": "a", "text": "Git compresses text too slowly" },
+        { "id": "b", "text": "Clones download the full historical object graph, binary delta compression thrashes CPU/RAM with near-zero ratio, and binaries cannot be 3-way merged" },
+        { "id": "c", "text": "Git only supports JSON files" },
+        { "id": "d", "text": "Git automatically uploads files to S3" }
+      ],
+      "answer": ["b"],
+      "explanation": "Git was built for small ASCII text; opaque binary blobs defeat packfile delta compression and bloat .git/objects/ across every clone."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What are the key limitations of Git LFS for enterprise MLOps compared to DVC and Lakehouses?",
+      "options": [
+        { "id": "a", "text": "Centralized LFS server bottleneck decoupled from S3/GCS, no pipeline DAG lineage or caching, and higher transfer costs" },
+        { "id": "b", "text": "Git LFS cannot store files larger than 10MB" },
+        { "id": "c", "text": "Git LFS requires PostgreSQL on every laptop" },
+        { "id": "d", "text": "Git LFS deletes commits after 7 days" }
+      ],
+      "answer": ["a"],
+      "explanation": "Git LFS versions isolated blobs via a centralized LFS server without pipeline dependency tracking or native Lakehouse time-travel."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How does DVC switch a 500GB dataset between Git branches in under 2 seconds without doubling disk consumption?",
+      "options": [
+        { "id": "a", "text": "It re-downloads the dataset from S3 on every checkout" },
+        { "id": "b", "text": "It links files from .dvc/cache/ into the working directory using filesystem reflinks (CoW) or hardlinks" },
+        { "id": "c", "text": "It compresses the dataset into a ZIP file" },
+        { "id": "d", "text": "It keeps only column headers on disk" }
+      ],
+      "answer": ["b"],
+      "explanation": "Reflinks and hardlinks map working-tree paths to immutable CAS blobs in .dvc/cache/ without copying bytes."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In DVC's Merkle tree dataset hashing, how is the aggregate hash H(D) of a directory computed?",
+      "options": [
+        { "id": "a", "text": "By hashing only the largest file" },
+        { "id": "b", "text": "By hashing the lexicographically sorted concatenation of (path || child_hash) across all partitions" },
+        { "id": "c", "text": "By averaging the file sizes" },
+        { "id": "d", "text": "By hashing the current wall-clock timestamp" }
+      ],
+      "answer": ["b"],
+      "explanation": "Sorting (path || h_i) lexicographically makes the aggregate Merkle hash deterministic regardless of filesystem traversal order."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "With 128-bit MD5 content hashing across 10^9 dataset chunks, the Birthday Paradox collision probability is roughly 1.47 x 10^-21 (practically zero).",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "1 - exp(-10^18 / 2^129) is ~1.47 x 10^-21, giving strong practical content immutability."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In Lakehouse snapshot state transitions S_t = (S_{t-1} \\ R_t) U A_t, what do A_t and R_t represent?",
+      "options": [
+        { "id": "a", "text": "Algorithm and Runtime versions" },
+        { "id": "b", "text": "Newly added physical Parquet files (A_t) and logically removed/tombstoned Parquet files (R_t) in transaction t" },
+        { "id": "c", "text": "AWS region and IAM role" },
+        { "id": "d", "text": "AUC and RMSE metrics" }
+      ],
+      "answer": ["b"],
+      "explanation": "Delta Lake and Apache Iceberg maintain monotonic transaction logs tracking added and tombstoned Parquet files for zero-copy time-travel."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How does a Lakehouse time-travel query reconstruct historical table state S_k (k <= T)?",
+      "options": [
+        { "id": "a", "text": "By restoring a full S3 bucket backup" },
+        { "id": "b", "text": "By projecting log entries up to commit k: files added by k that were not tombstoned by k" },
+        { "id": "c", "text": "By re-running the ETL pipeline from scratch" },
+        { "id": "d", "text": "By reading only the last Parquet file" }
+      ],
+      "answer": ["b"],
+      "explanation": "Time-travel filters the transaction log up to version k without duplicating unchanged Parquet files."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the $1.5M Cyber Week post-mortem, what prevented engineering from rolling back to Recommender-v11?",
+      "options": [
+        { "id": "a", "text": "Kubernetes crashed due to a DNS outage" },
+        { "id": "b", "text": "An upstream Spark job overwrote catalog.parquet in-place in S3, and v11's init script read that unversioned S3 path dynamically" },
+        { "id": "c", "text": "GitHub was down" },
+        { "id": "d", "text": "The model was written in Rust" }
+      ],
+      "answer": ["b"],
+      "explanation": "In-place S3 overwrites destroyed historical embeddings; IAM policies denying PutObject on existing keys + Lakehouse versioning prevent this."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What causes a 'Git & DVC Pointer Desync' failure mode?",
+      "options": [
+        { "id": "a", "text": "Running dvc add and dvc push to S3 without committing the updated .dvc pointer file to Git" },
+        { "id": "b", "text": "Using SHA-256 instead of MD5" },
+        { "id": "c", "text": "Running dvc checkout on Linux" },
+        { "id": "d", "text": "Storing Parquet files in S3" }
+      ],
+      "answer": ["a"],
+      "explanation": "Teammates pull Git commits with old .dvc pointers and train on stale data; Git pre-commit hooks prevent this desync."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What triggers a 'Merge-on-Read (MoR) Latency Spike' in Apache Hudi or Delta Lake?",
+      "options": [
+        { "id": "a", "text": "Heavy updates without background compaction, forcing readers to merge hundreds of delta commit files at query time" },
+        { "id": "b", "text": "Too few columns in the Parquet schema" },
+        { "id": "c", "text": "Using SSDs instead of HDDs" },
+        { "id": "d", "text": "Running VACUUM every month" }
+      ],
+      "answer": ["a"],
+      "explanation": "Scheduling asynchronous compaction jobs (OPTIMIZE / REWRITE DATA FILES) merges delta logs back into columnar Parquet."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which schema evolution policy prevents 'Lakehouse Schema Evolution Shock' in automated retraining pipelines?",
+      "options": [
+        { "id": "a", "text": "Allow all type conversions and column renames automatically" },
+        { "id": "b", "text": "Permit schema widening (adding nullable columns) while rejecting schema-breaking changes (renames, float-to-string casts)" },
+        { "id": "c", "text": "Disable schemas completely" },
+        { "id": "d", "text": "Cast every column to string" }
+      ],
+      "answer": ["b"],
+      "explanation": "Strict schema enforcement blocks breaking upstream mutations before they crash PySpark or Arrow deserializers."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Running dvc gc or Lakehouse VACUUM without checking the active reference graph S_active across Model Registry, Git releases, and compliance windows can break regulatory audits.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Snapshots referenced by Production/Staging models, Git release tags, or mandatory retention windows (e.g., 7 years) must be protected in S_active."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How should GDPR / CCPA 'Right to be Forgotten' deletions be handled in a versioned Lakehouse?",
+      "options": [
+        { "id": "a", "text": "Delete the entire S3 bucket" },
+        { "id": "b", "text": "Execute a Lakehouse transaction deleting the user record from the latest snapshot and appending a tombstone commit" },
+        { "id": "c", "text": "Ignore the request for ML datasets" },
+        { "id": "d", "text": "Overwrite all historical Parquet files in-place with zeros" }
+      ],
+      "answer": ["b"],
+      "explanation": "Transactional deletion with a tombstone commit provides auditable compliance while preserving aggregate lineage."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why can two training runs with identical dataset Merkle hashes H(D_1) = H(D_2) still produce different validation metrics?",
+      "options": [
+        { "id": "a", "text": "Merkle hashes only check file names" },
+        { "id": "b", "text": "Non-deterministic DataLoader worker shuffling, CUDA atomic ops, hardware instruction differences (AVX-512 vs TF32), unseeded augmentations, or C-library skew" },
+        { "id": "c", "text": "DVC mutates Parquet rows on checkout" },
+        { "id": "d", "text": "Git modifies floating-point numbers" }
+      ],
+      "answer": ["b"],
+      "explanation": "Data byte immutability is necessary but not sufficient; full determinism also requires seeded workers, deterministic CUDA flags, and pinned container digests."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which IAM control directly prevents 'In-Place S3 Object Overwrite'?",
+      "options": [
+        { "id": "a", "text": "Allowing s3:DeleteBucket for all developers" },
+        { "id": "b", "text": "Enforcing S3 Object Lock and IAM Deny on s3:PutObject for existing keys" },
+        { "id": "c", "text": "Disabling HTTPS on S3 endpoints" },
+        { "id": "d", "text": "Using public-read ACLs" }
+      ],
+      "answer": ["b"],
+      "explanation": "Object Lock and write-once IAM policies guarantee physical data files cannot be silently mutated."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Repeatedly modifying large files in DVC without running 'dvc gc' can exhaust local NVMe disks and CI/CD runner storage due to orphaned cache blobs.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Automated weekly 'dvc gc --workspace --cloud' (protected by S_active) prevents unbounded CAS cache bloat."
+    }
+  ]
+}

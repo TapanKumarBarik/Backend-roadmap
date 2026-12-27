@@ -1,0 +1,211 @@
+{
+  "title": "Testing ML Systems: Data Invariance and Behavioral Tests",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/10-mlops-serving-drift-and-experimentation/04-testing-ml-systems-data-invariance-and-behavioral-tests/README.md",
+  "description": "The 4-layer ML Testing Pyramid, Pandera/Great Expectations data contracts, CheckList INV/DIR/MFT behavioral tests, Counterfactual Fairness, and LLM guardrail gates.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why is 100% Python unit-test branch coverage insufficient for validating a production ML model?",
+      "options": [
+        { "id": "a", "text": "Python unit tests cannot run on Linux" },
+        { "id": "b", "text": "Code can execute with zero exceptions while learned weights remain biased, non-monotonic, or broken on edge-case slices" },
+        { "id": "c", "text": "Unit tests disable gradient descent" },
+        { "id": "d", "text": "100% coverage slows down inference" }
+      ],
+      "answer": ["b"],
+      "explanation": "Software tests verify deterministic code paths, whereas ML quality also depends on data contracts, behavioral invariants, and subgroup fairness."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which layer of the ML Testing Pyramid validates nullness, value ranges, and categorical sets before expensive GPU training begins?",
+      "options": [
+        { "id": "a", "text": "Layer 1: Code Unit Tests" },
+        { "id": "b", "text": "Layer 3: Data Validation Contracts (Pandera / Great Expectations)" },
+        { "id": "c", "text": "Canary Traffic Shifting" },
+        { "id": "d", "text": "Hardware Burn-In" }
+      ],
+      "answer": ["b"],
+      "explanation": "Layer 3 enforces declarative schema and distribution contracts to reject corrupt batches before training or scoring."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In the CheckList framework, what does an Invariance (INV) test verify?",
+      "options": [
+        { "id": "a", "text": "That increasing income strictly increases credit approval probability" },
+        { "id": "b", "text": "That perturbing non-causal features (x' = [x_c, x_nc + delta]) keeps |f(x) - f(x')| <= epsilon" },
+        { "id": "c", "text": "That training loss reaches exactly 0.0" },
+        { "id": "d", "text": "That the model runs in under 1ms" }
+      ],
+      "answer": ["b"],
+      "explanation": "Invariance tests apply label-preserving, non-causal perturbations and assert prediction stability within tolerance epsilon."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How does a Directional Expectation (DIR) test verify monotonicity on causal feature x_j?",
+      "options": [
+        { "id": "a", "text": "By asserting f(x + Delta * e_j) - f(x) >= -gamma for step Delta > 0" },
+        { "id": "b", "text": "By setting all features to zero" },
+        { "id": "c", "text": "By shuffling labels randomly" },
+        { "id": "d", "text": "By comparing CPU and GPU memory usage" }
+      ],
+      "answer": ["a"],
+      "explanation": "Finite-difference perturbation along e_j checks that predictions move in the expected domain direction within floating-point tolerance gamma."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "Asserting exact floating-point equality (assert y_pred == expected) across CPU and GPU CI runners is an antipattern because IEEE 754 rounding variations (~10^-7) cause flaky failures.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Always assert bounded proximity using math.isclose(a, b, abs_tol=1e-5) or np.testing.assert_allclose."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is 'Tautological / Circular Testing' in ML systems?",
+      "options": [
+        { "id": "a", "text": "Testing a model against another heuristic whose rules were used to generate the training labels" },
+        { "id": "b", "text": "Testing a model twice in CI" },
+        { "id": "c", "text": "Using circular buffers for streaming inference" },
+        { "id": "d", "text": "Testing cosine similarity embeddings" }
+      ],
+      "answer": ["a"],
+      "explanation": "Circular tests yield 100% pass rates while completely missing real-world errors; use independent human-curated golden suites."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In the $1.2B talent-acquisition post-mortem, why did CandidateRank-v4.1 pass offline validation with F1=0.92 yet discriminate against women?",
+      "options": [
+        { "id": "a", "text": "The model was trained on 10 years of biased historical hiring decisions and promoted without counterfactual pronoun invariance tests" },
+        { "id": "b", "text": "The GPU ran out of VRAM" },
+        { "id": "c", "text": "The database used SQLite" },
+        { "id": "d", "text": "The model only accepted PDF files" }
+      ],
+      "answer": ["a"],
+      "explanation": "Aggregate F1 masked a 24.3-percentile penalty triggered by female pronouns and women's collegiate club names."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How is Counterfactual Disparity (Delta_CF) computed for a protected attribute A vs A'?",
+      "options": [
+        { "id": "a", "text": "The average absolute prediction difference (1/N) * sum |f(x_i^(A)) - f(x_i^(A'))| across paired counterfactual twins" },
+        { "id": "b", "text": "The ratio of training set size to test set size" },
+        { "id": "c", "text": "The difference in training time between two GPUs" },
+        { "id": "d", "text": "The sum of all feature weights" }
+      ],
+      "answer": ["a"],
+      "explanation": "Automated CI gates assert Delta_CF < epsilon (e.g., 0.005) and max single-instance deviation < 0.02."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why is 'Testing on Training Data' dangerous for behavioral invariance suites?",
+      "options": [
+        { "id": "a", "text": "The model can memorize training examples and pass behavioral tests via overfitting while failing on unseen traffic" },
+        { "id": "b", "text": "Training data cannot be loaded into memory" },
+        { "id": "c", "text": "It doubles the number of model parameters" },
+        { "id": "d", "text": "It violates HTTP/2 framing" }
+      ],
+      "answer": ["a"],
+      "explanation": "Behavioral test suites must be cryptographically isolated from training and hyperparameter tuning."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What happens if an invariance perturbation generator creates out-of-distribution feature combinations that never occur in reality?",
+      "options": [
+        { "id": "a", "text": "The model reports false-positive invariance breaches on invalid feature manifolds" },
+        { "id": "b", "text": "Training accuracy reaches 100%" },
+        { "id": "c", "text": "The Model Registry deletes the artifact" },
+        { "id": "d", "text": "Latency drops to zero" }
+      ],
+      "answer": ["a"],
+      "explanation": "Perturbation generators must be constrained to empirically observed feature spaces and validated against the data contract."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In LLM serving CI, what does an automated Hallucination Regression Oracle (G-Eval / LLM-as-a-Judge) evaluate?",
+      "options": [
+        { "id": "a", "text": "Faithfulness to context, Answer Relevance, and Negative Constraint Satisfaction on a fixed benchmark" },
+        { "id": "b", "text": "Only GPU temperature" },
+        { "id": "c", "text": "Only token count" },
+        { "id": "d", "text": "Only HTTP status codes" }
+      ],
+      "answer": ["a"],
+      "explanation": "A deterministic judge (temperature=0) scores Faithfulness, Relevance, and Negative Constraints, blocking release if Faithfulness drops > 2%."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Minimum Functionality Tests (MFTs) in CheckList are small, targeted unit-like test cases designed to verify specific crisp capabilities or edge cases.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "MFTs act like unit tests for model behavior on well-defined edge cases (e.g., negation, closed-context entity extraction)."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is the Invariance Failure Rate R_INV in a production deployment gate?",
+      "options": [
+        { "id": "a", "text": "The fraction of evaluated samples where |f(x_i) - f(x_i')| > epsilon, gated by R_INV <= tau_INV" },
+        { "id": "b", "text": "The percentage of null values in the raw CSV" },
+        { "id": "c", "text": "The CPU utilization of the test runner" },
+        { "id": "d", "text": "The learning rate decay factor" }
+      ],
+      "answer": ["a"],
+      "explanation": "Production gates enforce R_INV <= tau_INV (e.g., < 0.001) across the invariance suite."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How should an LLM serving gateway be tested against prompt injection and jailbreak regressions?",
+      "options": [
+        { "id": "a", "text": "Run a curated suite of ~1,000 adversarial jailbreak/base64 bypass patterns through the guardrail-wrapped gateway and assert 100% standardized refusals" },
+        { "id": "b", "text": "Disable system prompts during testing" },
+        { "id": "c", "text": "Set temperature to 2.0" },
+        { "id": "d", "text": "Only test benign greeting prompts" }
+      ],
+      "answer": ["a"],
+      "explanation": "Adversarial invariance suites verify that safety-critical guardrail categories achieve a 100% refusal pass rate."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which tool belongs to Layer 3 (Data Validation Contracts) of the ML Testing Pyramid?",
+      "options": [
+        { "id": "a", "text": "Pandera or Great Expectations" },
+        { "id": "b", "text": "Triton Inference Server" },
+        { "id": "c", "text": "NVIDIA TensorRT" },
+        { "id": "d", "text": "Kubernetes HPA" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pandera and Great Expectations validate schemas, nullness, ranges, and distributions before training or inference."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Layer 1 (Code Unit Tests) should run in under 30 seconds on CPU to verify pure feature math, custom losses, and tensor shape transforms.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Fast local CPU unit tests catch deterministic math and shape bugs before slower integration or behavioral suites run."
+    }
+  ]
+}

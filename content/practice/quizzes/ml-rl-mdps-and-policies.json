@@ -1,0 +1,211 @@
+{
+  "title": "Markov Decision Processes: States, Actions, Rewards, and Policies",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/09-reinforcement-learning-and-bandits/00-mdps-states-actions-rewards-and-policies/README.md",
+  "description": "MDP 5-tuple semantics, Markov property sufficiency, Bellman expectation and optimality equations, Banach contraction mapping, and potential-based reward shaping.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which 5-tuple formally defines a discrete or continuous Markov Decision Process (MDP)?",
+      "options": [
+        { "id": "a", "text": "(S, A, P, R, gamma)" },
+        { "id": "b", "text": "(X, Y, L, theta, alpha)" },
+        { "id": "c", "text": "(S, A, Q, V, epsilon)" },
+        { "id": "d", "text": "(O, A, T, B, lambda)" }
+      ],
+      "answer": ["a"],
+      "explanation": "An MDP is defined by state space S, action space A, transition probability kernel P, reward function R, and discount factor gamma in [0, 1)."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does the Markov property guarantee about the current state S_t?",
+      "options": [
+        { "id": "a", "text": "The environment transitions deterministically without noise" },
+        { "id": "b", "text": "S_t is a sufficient statistic of the full past trajectory H_t for predicting (S_{t+1}, R_{t+1})" },
+        { "id": "c", "text": "Rewards are bounded between 0 and 1" },
+        { "id": "d", "text": "The optimal policy is always deterministic and unique" }
+      ],
+      "answer": ["b"],
+      "explanation": "Under the Markov property, P(S_{t+1}, R_{t+1} | S_t, A_t, H_{t-1}) = P(S_{t+1}, R_{t+1} | S_t, A_t)."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What happens in a non-terminating continuous MDP when the discount factor is set to gamma = 1.0?",
+      "options": [
+        { "id": "a", "text": "Value Iteration converges in half as many sweeps" },
+        { "id": "b", "text": "The Bellman operator loses strict contraction and cyclic returns can diverge to +Inf or -Inf" },
+        { "id": "c", "text": "The state space automatically becomes finite" },
+        { "id": "d", "text": "Q-values are clamped to [-1, 1]" }
+      ],
+      "answer": ["b"],
+      "explanation": "When gamma = 1.0 without an absorbing terminal state, infinite-horizon sums can diverge unboundedly, overflowing IEEE-754 floats to +Inf or NaN."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Under which norm is the Bellman optimality operator T* a gamma-contraction?",
+      "options": [
+        { "id": "a", "text": "L1 (Manhattan) norm" },
+        { "id": "b", "text": "L2 (Euclidean) norm" },
+        { "id": "c", "text": "L_infinity (supremum / max-abs) norm" },
+        { "id": "d", "text": "Frobenius norm" }
+      ],
+      "answer": ["c"],
+      "explanation": "||T* U - T* V||_infinity <= gamma ||U - V||_infinity for any bounded value functions U and V when gamma in [0, 1)."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which equation expresses the recursive relationship for the discounted return G_t?",
+      "options": [
+        { "id": "a", "text": "G_t = R_{t+1} + gamma * G_{t+1}" },
+        { "id": "b", "text": "G_t = gamma * R_{t+1} + G_{t+1}" },
+        { "id": "c", "text": "G_t = R_t - gamma * G_{t-1}" },
+        { "id": "d", "text": "G_t = (1 - gamma) * R_{t+1}" }
+      ],
+      "answer": ["a"],
+      "explanation": "G_t = sum_{k=0}^infinity gamma^k R_{t+k+1} = R_{t+1} + gamma G_{t+1}."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "Raw sensor readings such as a single temperature or distance measurement often violate the Markov property unless augmented with derivatives or frame stacks.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Without velocity, thermal inertia, or historical frames, identical instantaneous readings can have completely different transition probabilities."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which form of auxiliary reward shaping F(s, a, s') is guaranteed to leave the optimal policy pi* invariant across all MDPs?",
+      "options": [
+        { "id": "a", "text": "F(s, a, s') = Phi(s') + Phi(s)" },
+        { "id": "b", "text": "F(s, a, s') = gamma * Phi(s') - Phi(s)" },
+        { "id": "c", "text": "F(s, a, s') = Phi(s) - gamma * Phi(s')" },
+        { "id": "d", "text": "F(s, a, s') = c * R(s, a, s')^2" }
+      ],
+      "answer": ["b"],
+      "explanation": "By Ng, Harada, and Russell (1999), potential-based shaping F(s,a,s') = gamma * Phi(s') - Phi(s) telescopes and shifts Q*(s,a) by -Phi(s), preserving argmax_a Q*(s,a)."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How are V^pi(s) and Q^pi(s, a) related for any policy pi?",
+      "options": [
+        { "id": "a", "text": "V^pi(s) = max_a Q^pi(s, a)" },
+        { "id": "b", "text": "V^pi(s) = sum_a pi(a | s) * Q^pi(s, a)" },
+        { "id": "c", "text": "Q^pi(s, a) = pi(a | s) * V^pi(s)" },
+        { "id": "d", "text": "V^pi(s) = sum_a Q^pi(s, a)" }
+      ],
+      "answer": ["b"],
+      "explanation": "The state value under policy pi is the expectation of action values Q^pi(s, a) under the policy distribution pi(a | s)."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the time complexity of solving V^pi = (I - gamma P^pi)^{-1} r^pi via exact matrix inversion?",
+      "options": [
+        { "id": "a", "text": "O(|S| * |A|)" },
+        { "id": "b", "text": "O(|S|^2)" },
+        { "id": "c", "text": "O(|S|^3)" },
+        { "id": "d", "text": "O(log |S|)" }
+      ],
+      "answer": ["c"],
+      "explanation": "Inverting or solving a dense |S| x |S| linear system requires O(|S|^3) FLOPs and O(|S|^2) memory."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why must terminal states s_term have V(s_term) explicitly pinned to 0?",
+      "options": [
+        { "id": "a", "text": "To prevent phantom future returns from leaking across episode boundaries" },
+        { "id": "b", "text": "Because rewards cannot be negative at terminal states" },
+        { "id": "c", "text": "To make gamma equal to 1.0" },
+        { "id": "d", "text": "Because terminal states have infinite actions" }
+      ],
+      "answer": ["a"],
+      "explanation": "No further rewards occur after episode termination; failing to zero out V(s_term) corrupts value backups near goal states."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "In synchronous Value Iteration, updating V in-place inside a single array mixes V_k and V_{k+1} and can create sweep-order-dependent behavior.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Synchronous DP requires double-buffering (computing V_new solely from V_old) so updates are deterministic and independent of state iteration order."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does the Banach Fixed-Point Theorem guarantee for the Bellman optimality operator T* when gamma in [0, 1)?",
+      "options": [
+        { "id": "a", "text": "A unique fixed point V* exists and repeated application of T* converges geometrically at rate gamma" },
+        { "id": "b", "text": "Value Iteration always terminates in exactly 10 steps" },
+        { "id": "c", "text": "All policies have the same value function" },
+        { "id": "d", "text": "The optimal policy is always stochastic" }
+      ],
+      "answer": ["a"],
+      "explanation": "Since L_infinity over bounded functions is a complete metric space and T* is a gamma-contraction, Banach's theorem guarantees a unique fixed point V* and geometric convergence."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How should an truly undiscounted continuing task (no terminal state) be formulated instead of setting gamma = 1.0 in standard discounted RL?",
+      "options": [
+        { "id": "a", "text": "As an Average-Reward MDP optimizing differential returns relative to the average reward rate rho^pi" },
+        { "id": "b", "text": "By setting gamma = 1.05" },
+        { "id": "c", "text": "By clamping all rewards to 0" },
+        { "id": "d", "text": "By using only random actions" }
+      ],
+      "answer": ["a"],
+      "explanation": "Average-Reward MDPs subtract the long-run average reward rate rho^pi so differential value functions remain bounded."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In the Bellman Optimality Equation for Q*(s, a), where does the max operator appear?",
+      "options": [
+        { "id": "a", "text": "Outside the expectation over next states s'" },
+        { "id": "b", "text": "Inside the expectation over s', maximizing over next actions a'" },
+        { "id": "c", "text": "Only on the immediate reward R" },
+        { "id": "d", "text": "There is no max operator in Q*(s, a)" }
+      ],
+      "answer": ["b"],
+      "explanation": "Q*(s, a) = sum_{s'} P(s' | s, a) [ R(s, a, s') + gamma * max_{a'} Q*(s', a') ]."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Analytical matrix inversion (I - gamma P^pi)^{-1} r^pi remains computationally practical on a single machine when |S| exceeds 1,000,000 states.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "At |S| = 10^6, O(|S|^2) storage requires terabytes of RAM and O(|S|^3) inversion requires ~10^18 FLOPs, making iterative methods mandatory."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why are stochastic policies pi(a | s) essential in policy gradient optimization and partially observable environments?",
+      "options": [
+        { "id": "a", "text": "They guarantee zero variance in Monte Carlo returns" },
+        { "id": "b", "text": "They provide smooth differentiability with respect to theta and avoid deterministic aliasing loops" },
+        { "id": "c", "text": "They eliminate the need for a reward function" },
+        { "id": "d", "text": "They reduce the state space size to 1" }
+      ],
+      "answer": ["b"],
+      "explanation": "Stochastic policies allow continuous gradient updates via log-probabilities and prevent deterministic agents from getting stuck in perceptual aliasing cycles."
+    }
+  ]
+}

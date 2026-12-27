@@ -1,5 +1,30 @@
 # Online Experimentation: A/B Testing and Safety Guardrails
 
+<!-- hero: hld -->
+**Track 10: MLOps, Serving, Drift & Experimentation · Lesson 9 of 10** · Prerequisites: [Module 07: Monitoring Data Drift, Concept Drift, PSI & Label Delay](../07-monitoring-data-drift-concept-drift-and-psi-ks/README.md)
+
+> [!sixty]
+> 1. **Offline NDCG/AUC gains don't guarantee online revenue.** Historical logs miss cannibalization, novelty fatigue, and marketplace interference—online A/B testing is the causal gold standard.
+> 2. **Size experiments before launch.** Fixed-horizon sample size $n = \frac{2(z_{\alpha/2} + z_\beta)^2 \sigma^2}{\delta^2} \approx \frac{15.7\sigma^2}{\delta^2}$ (for $\alpha=0.05$, power $80\%$) prevents under-powered tests.
+> 3. **Continuous peeking inflates Type I error past 35%.** Checking fixed-horizon $p$-values daily turns Brownian noise into false-positive releases; use Sequential Testing (SPRT) or Alpha Spending (O'Brien-Fleming).
+> 4. **Detect SRM and SUTVA interference early.** Run daily Chi-Square Sample Ratio Mismatch checks ($p_{\text{SRM}} < 0.001$ halts immediately) and use geo-cluster or switchback randomization in two-sided marketplaces.
+> 5. **Enforce multiple-testing control and Envoy circuit breakers.** Use Benjamini-Hochberg FDR ($p_{(k)} \le \frac{k}{M}Q$) for dashboards, Bonferroni ($\alpha/M$) for safety-critical checks, and <10ms auto-kill breakers on latency/5xx/KPI guardrails.
+
+## Roadmap
+
+In Q3 2024, a global streaming platform promoted `RecEngine-v6` after a 7-day A/B test hit $p = 0.038$ (+2.4% watch time)—only to suffer a 4.1% retention collapse (\$14.2M ARR loss) because daily peeking inflated false-positive risk and the true effect was $-0.8\%$.
+
+After this lecture you will be able to:
+- Select the right randomization unit (User ID, Device ID, Request ID, or Geo-Cluster/Switchback) and compute sample sizes for continuous and binary metrics.
+- Diagnose SUTVA marketplace interference, continuous peeking alpha inflation, and Sample Ratio Mismatch (SRM).
+- Apply Family-Wise Error Rate (Bonferroni) vs. False Discovery Rate (Benjamini-Hochberg) corrections across $M$ simultaneously tracked metrics.
+- Design a three-tier Envoy experimentation circuit breaker that neutralizes degraded treatments in under 10 milliseconds.
+
+> [!key]
+> Trustworthy online experimentation pairs pre-computed power analysis and daily SRM checks with sequential alpha-spending (or SPRT) and automated KPI/latency circuit breakers.
+
+<!-- play: ml-ab-power-lab -->
+
 This module is part of [Track 10: MLOps, Serving, Drift & Experimentation](../README.md).
 
 ---
@@ -63,6 +88,9 @@ flowchart TD
     A --> B["Best for two-sided marketplaces"]
     B --> C["Use when SUTVA interference is severe"]
 ```
+
+> [!model]
+> Think of an online A/B test like **a double-blind clinical drug trial with an independent safety board**: you calculate the exact patient count ($n$) upfront, verify equal randomization every day (SRM check), never stop early just because Tuesday's chart looks lucky (no peeking unless using sequential alpha spending), and pull the plug instantly if blood pressure spikes (Envoy guardrail circuit breaker).
 
 ### 1. Power Analysis & Sample Size Derivation
 Before launching an experiment, an MLOps platform must determine the **Minimum Required Sample Size ($N$)** per variant to detect a **Minimum Detectable Effect (MDE)** $\delta$ with statistical significance $\alpha$ and statistical power $1 - \beta$.
@@ -403,6 +431,9 @@ if __name__ == "__main__":
 
 ## Failure Modes, Edge Cases & Antipatterns
 
+> [!pitfall]
+> **Peeking & Sample Ratio Mismatch (SRM):** Never terminate a fixed-horizon A/B test early when a live dashboard hits $p < 0.05$, and never analyze results from an imbalanced split (e.g., 48,000 vs. 52,000 on a 50/50 test, $p_{\text{SRM}} < 0.001$). Peeking turns noise into \$14M false positives, while SRM means selection bias has already corrupted both arms.
+
 | Antipattern / Failure Mode | Root Cause Mechanism | Catastrophic System Impact | Architectural Remediation |
 | :--- | :--- | :--- | :--- |
 | **Sample Ratio Mismatch (SRM)** | Network proxies, ad-blockers, or crash bugs disproportionately drop traffic from one arm (e.g., 50/50 split yields 48,000 vs 52,000 samples). | Observed conversion rates are fundamentally corrupted by selection bias; all statistical conclusions are invalid. | Run an automated Pearson's Chi-Square Goodness-of-Fit test daily: if $p_{\text{SRM}} < 0.001$, halt the experiment immediately. |
@@ -596,3 +627,122 @@ An Experimentation Circuit Breaker operates at the ingress proxy / service mesh 
    The platform emits an incident event to PagerDuty and persists a diagnostic snapshot containing the exact payload, stack traces, and system metrics that triggered the circuit breaker.
 
 </details>
+
+---
+
+> [!cheatsheet] Online Experimentation (A/B Testing & Guardrails) — Master Cheat Sheet
+> ### 1. Power, Interference & Multiple Testing
+> - **Continuous Sample Size:** $n = \frac{2(z_{\alpha/2} + z_\beta)^2 \sigma^2}{\delta^2} \approx \frac{15.7\,\sigma^2}{\delta^2}$ ($\alpha=0.05, 1-\beta=0.80$).
+> - **Binary Sample Size:** $n = \frac{2(z_{\alpha/2} + z_\beta)^2 p(1-p)}{\delta^2}$.
+> - **FWER (Bonferroni):** $\alpha^* = \alpha / M$ (safety-critical). **FDR (Benjamini-Hochberg):** $p_{(k)} \le \frac{k}{M} Q$ (dashboards).
+>
+> ### 2. Validity & Guardrail Rules
+> - **SUTVA Interference:** Use geo-cluster or 30-minute switchback randomization in two-sided marketplaces.
+> - **Peeking Prevention:** Use SPRT or O'Brien-Fleming / Pocock alpha spending instead of raw daily $p$-values.
+> - **SRM Check:** Daily Chi-Square test; halt immediately if $p_{\text{SRM}} < 0.001$.
+>
+> ### 3. Production Experimentation Checklist
+> - [ ] Hash deterministically at user level (`hash(user_id || salt) mod 10000`) to avoid flickering
+> - [ ] Run for at least 2 full business cycles (14 days) to clear novelty/primacy effects
+> - [ ] Gate primary metric wins on invariant business guardrails (Gross Margin, Returns, P99 Latency)
+> - [ ] Wire 3-tier Envoy circuit breaker (soft throttle at +20% SLA, hard auto-kill in <10ms)
+
+---
+
+### Try It Live (Browser Python)
+
+Run this pure-Python **A/B Power Calculator, SRM Chi-Square Check, and Benjamini-Hochberg FDR Filter**:
+
+```python
+import math
+
+# 1. Binary conversion sample size per arm (alpha=0.05, power=0.80)
+p_base, mde = 0.08, 0.005  # 8.0% baseline, detect +0.5% absolute lift
+z_alpha, z_beta = 1.96, 0.8416
+n_per_arm = math.ceil(2 * ((z_alpha + z_beta) ** 2) * p_base * (1 - p_base) / (mde ** 2))
+print(f"Required sample size per variant: {n_per_arm:,} users")
+
+# 2. Sample Ratio Mismatch (SRM) 50/50 Chi-Square check (1 df; crit p<0.001 is chi2 > 10.83)
+n_ctrl, n_treat = 48_900, 51_100
+expected = (n_ctrl + n_treat) / 2.0
+chi2_srm = ((n_ctrl - expected) ** 2) / expected + ((n_treat - expected) ** 2) / expected
+print(f"SRM Chi2={chi2_srm:.2f} (>10.83 => HALT={chi2_srm > 10.83})")
+
+# 3. Benjamini-Hochberg FDR correction at Q=0.05 across M=6 metrics
+p_vals = sorted([0.004, 0.012, 0.031, 0.044, 0.180, 0.620])
+M, Q = len(p_vals), 0.05
+max_k = 0
+for k, p in enumerate(p_vals, 1):
+    if p <= (k / M) * Q:
+        max_k = k
+print(f"BH FDR discoveries (Q={Q}): {max_k}/{M} metrics significant (threshold={p_vals[max_k-1] if max_k else None})")
+```
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why does continuous peeking at live A/B test $p$-values cause false positives, and how do you fix it?**  
+> Classical fixed-horizon $p$-values are valid only when evaluated once at the pre-computed sample size $N$. Inspecting daily as data streams in tests repeated random fluctuations, inflating Type I error from 5% to 35–40%. Fix it using Sequential Testing (Wald's SPRT) or Alpha Spending Functions (O'Brien-Fleming / Pocock), which adjust stopping boundaries so overall $\alpha \le 0.05$.
+
+> [!interview]
+> **What is a SUTVA violation in two-sided marketplaces (like ride-hailing or food delivery), and how do you experiment safely?**  
+> SUTVA assumes one unit's treatment doesn't affect another unit's outcome. In a two-sided marketplace, an aggressive treatment dispatch model consumes shared drivers and starves nearby control users, artificially deflating control conversion and creating a fake lift ($\hat{\tau} = \tau_{true} + \Delta_{interference}$). Resolve it with **Geo-Cluster Randomization** (city-level) or **Switchback Testing** (alternating time blocks with buffer periods).
+
+> [!interview]
+> **When should an experimentation platform use Bonferroni (FWER) vs. Benjamini-Hochberg (FDR)?**  
+> Bonferroni ($\alpha^* = \alpha / M$) controls Family-Wise Error Rate—the probability of *even one* false positive—making it very conservative; use it for high-stakes medical, legal, or safety-critical gates. Benjamini-Hochberg ($p_{(k)} \le \frac{k}{M}Q$) controls the expected *proportion* of false discoveries, preserving statistical power for MLOps dashboards tracking dozens of engagement and slice metrics.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Online Experimentation & Guardrails Quiz](/practice/quiz/ml-ops-online-experimentation-ab/).
+
+<details>
+<summary><strong>1. For a continuous metric with variance $\sigma^2$ and minimum detectable effect $\delta$ ($\alpha=0.05$, power $80\%$), how does required sample size $n$ scale with $\delta$?</strong></summary>
+
+Inversely with the **square** of $\delta$: $n \approx \frac{15.7\,\sigma^2}{\delta^2}$. Cutting the MDE in half requires $4\times$ as many samples per variant.
+</details>
+
+<details>
+<summary><strong>2. What is Sample Ratio Mismatch (SRM), and what action should it trigger?</strong></summary>
+
+SRM occurs when observed traffic counts deviate significantly from the configured split (e.g., 48,000 vs. 52,000 on a 50/50 test). If Pearson's Chi-Square yields $p_{\text{SRM}} < 0.001$, halt the experiment immediately because selection bias has corrupted both arms.
+</details>
+
+<details>
+<summary><strong>3. What caused the \$14.2M ARR retention loss in the streaming platform post-mortem?</strong></summary>
+
+Daily peeking at the live dashboard caught a transient noise spike ($p = 0.038$) on Day 7 of a planned 28-day test, leading the team to ship a model whose true population effect was $-0.8\%$.
+</details>
+
+<details>
+<summary><strong>4. If you test $M = 20$ independent metrics simultaneously at $\alpha = 0.05$ without correction, what is the probability of at least one false positive?</strong></summary>
+
+$1 - (0.95)^{20} \approx 64.15\%$.
+</details>
+
+<details>
+<summary><strong>5. Why should experiments run for at least 2 full business cycles (e.g., 14 days) even if statistical significance arrives earlier?</strong></summary>
+
+To let short-lived **Novelty and Primacy Effects** decay and capture full weekday/weekend behavioral cycles.
+</details>
+
+<details>
+<summary><strong>6. What happens when an Envoy experimentation circuit breaker hits Tier 2 (Hard Trip)?</strong></summary>
+
+If error rate $> 0.5\%$, P99 latency $> 50\text{ms}$, or a primary guardrail drops $> 2\%$ ($p < 0.01$), it atomically sets `treatment_weight = 0.0` in $<10\text{ms}$, routing 100% of traffic back to Champion and capturing a diagnostic snapshot.
+</details>
+
+## Summary
+
+- **Power & Randomization Integrity:** Size tests upfront ($n \approx 15.7\sigma^2/\delta^2$), randomize deterministically by user (or geo/switchback for marketplaces), and halt immediately if daily SRM checks fail ($p < 0.001$).
+- **Sequential & Multiple-Testing Rigor:** Prevent peeking alpha inflation with SPRT/O'Brien-Fleming boundaries and control multi-metric false discoveries via Benjamini-Hochberg FDR or Bonferroni FWER.
+- **Automated Safety Guardrails:** Protect production revenue and SLAs with hierarchical guardrail metrics and <10ms Envoy circuit breakers.
+- **Up Next:** [Capstone: Production MLOps Deployment and Automated Drift Monitoring Platform](../09-capstone-production-ml-pipeline-and-drift-monitor/README.md) integrates serving, telemetry, drift detection, and circuit breakers into one end-to-end system.
+
+---
+
+[$\leftarrow$ Previous Module](../07-monitoring-data-drift-concept-drift-and-psi-ks/README.md) | [Track Overview](../README.md) | [Next Module $\rightarrow$](../09-capstone-production-ml-pipeline-and-drift-monitor/README.md)
