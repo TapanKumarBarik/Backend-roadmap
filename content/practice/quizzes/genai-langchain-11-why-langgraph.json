@@ -1,0 +1,516 @@
+{
+  "title": "LangChain 11: Why LangGraph",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/11-langchain-and-langgraph/11-why-langgraph-the-limits-of-chains/README.md",
+  "description": "The five things a chain cannot do and a graph can: a visible loop, resume after a crash, a pause that survives a restart, defined merges of parallel writes and a per-step view, plus what a graph costs and how a capped revise loop ends.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In Program 1, how many chunks did .stream() give for the revise loop hidden inside one RunnableLambda?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Three chunks, one for each of the three drafts that the writer produced"
+        },
+        {
+          "id": "b",
+          "text": "One chunk, because the three drafts happened inside a single call"
+        },
+        {
+          "id": "c",
+          "text": "Six chunks, one for each write and one for each check of the loop"
+        },
+        {
+          "id": "d",
+          "text": "No chunks at all, because a lambda cannot be streamed in any way"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The hidden loop produced one chunk, while the graph streamed six updates (write and check three times each)."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How many checkpoints did the three-lap graph of Program 1 save, counting the input?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Three, one for each lap of the write and check loop that ran"
+        },
+        {
+          "id": "b",
+          "text": "Six, one for each node run that took place inside the loop of laps"
+        },
+        {
+          "id": "c",
+          "text": "None, because an in-memory saver does not keep any history"
+        },
+        {
+          "id": "d",
+          "text": "Eight, the input at step minus one and the steps zero to six"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "get_state_history listed 8 checkpoints: the input (step -1) and steps 0 to 6, each with the node that runs next."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In Program 2, what did the chain pay for again when its last step failed once and the chain was run a second time?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The research and draft steps, two paid calls repeated"
+        },
+        {
+          "id": "b",
+          "text": "Only the publish step that had failed in the first run"
+        },
+        {
+          "id": "c",
+          "text": "Nothing, because the chain remembers the steps that it finished"
+        },
+        {
+          "id": "d",
+          "text": "Only the research step, since the draft is cached by the framework"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Chain run 2 started again from research, so research and draft appear twice in the call list."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How did the graph with a SQLite checkpointer resume in Program 2?",
+      "options": [
+        {
+          "id": "a",
+          "text": "invoke with an empty dict and a new thread id ran only publish"
+        },
+        {
+          "id": "b",
+          "text": "It replayed research and draft to rebuild the state in memory first"
+        },
+        {
+          "id": "c",
+          "text": "invoke with None and the same thread id ran only the publish step"
+        },
+        {
+          "id": "d",
+          "text": "It could not resume, because the first run had raised an exception"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The saved state had next equal to publish, and invoke(None, config) on a new connection and a new compiled graph ran just that node."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What did the saved state show right after the graph's first run failed in Program 2?",
+      "options": [
+        {
+          "id": "a",
+          "text": "An empty state, because a failed run discards all of its progress"
+        },
+        {
+          "id": "b",
+          "text": "Only the facts, because the draft step had not yet been committed"
+        },
+        {
+          "id": "c",
+          "text": "The published flag set to true, since publish had started to run"
+        },
+        {
+          "id": "d",
+          "text": "The facts and the draft, with the next node to run being publish"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The state held facts and text, and next was ('publish',): the failing step was known and the finished steps were saved."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What did the first invoke return when a node called interrupt in Program 3?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It returned the final state after the answer was taken from a default"
+        },
+        {
+          "id": "b",
+          "text": "It returned the state and an __interrupt__ key with the payload of the question"
+        },
+        {
+          "id": "c",
+          "text": "It raised an exception that the caller had to catch to read the payload"
+        },
+        {
+          "id": "d",
+          "text": "It blocked in the same process until a person typed the answer"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The result had the text and an __interrupt__ entry whose value was the question and the text, with next equal to approve."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In Program 3, how many times was the body of the approve node entered, and what does that mean?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Once, because the framework stores the answer and skips the node"
+        },
+        {
+          "id": "b",
+          "text": "Three times, once for each of the three nodes in the graph"
+        },
+        {
+          "id": "c",
+          "text": "Twice, so code above the interrupt call runs again on resume"
+        },
+        {
+          "id": "d",
+          "text": "Twice, but only because the second process had a new connection"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The log showed 'approve: body entered' twice and draft once. Side effects belong after the interrupt or in an earlier node."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What happened in Program 4 when two parallel nodes wrote the key notes with no reducer?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The graph raised InvalidUpdateError: only one value per step is allowed"
+        },
+        {
+          "id": "b",
+          "text": "The last node to finish overwrote the first one, silently, on every run"
+        },
+        {
+          "id": "c",
+          "text": "Both lists were concatenated into one list with the default settings used"
+        },
+        {
+          "id": "d",
+          "text": "The first node's write was kept and the second one was simply dropped away"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The error text said that the key can receive only one value per step and to use an Annotated key for multiple values."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "With Annotated notes using operator.add, what did the node b see of node a's note when both ran in the same step?",
+      "options": [
+        {
+          "id": "a",
+          "text": "One note: b_saw was 1, since a had already finished its work"
+        },
+        {
+          "id": "b",
+          "text": "Nothing: b_saw was 0, since both nodes read the same snapshot"
+        },
+        {
+          "id": "c",
+          "text": "Both notes, because the reducer merges them before b is called"
+        },
+        {
+          "id": "d",
+          "text": "It depends on the timing, and the output was different on every run"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "In the parallel wiring b_saw was 0, and in the sequential wiring it was 1. Over 30 runs the merged order was always a then b."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In Program 5, roughly how did the per-run time of a graph with no checkpointer compare with the chain of three lambdas?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About the same, the difference was below one percent of the time"
+        },
+        {
+          "id": "b",
+          "text": "About ten times more, and the file saver was about a hundred times more"
+        },
+        {
+          "id": "c",
+          "text": "About half of the chain, since the graph skips the lambda overhead"
+        },
+        {
+          "id": "d",
+          "text": "About three times more: 0.71 ms against 0.21 ms on this machine"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The graph cost about 3.4 times the chain with no saver, about 9 times with the in-memory saver and about 37 times with the SQLite file."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What did the lesson conclude from the framework timings of Program 5?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Real steps take far longer, so the cost matters only for tiny, high-volume functions"
+        },
+        {
+          "id": "b",
+          "text": "A checkpointer should be avoided in every graph, because it is always far too slow"
+        },
+        {
+          "id": "c",
+          "text": "Chains are slower than graphs once the number of steps is above three"
+        },
+        {
+          "id": "d",
+          "text": "The timings prove that graphs are always cheaper than chains in a real system"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The steps in the program did nothing. A node that calls a model takes far longer than a few milliseconds of framework time."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How many words did the 1.5B Qwen model's notes have in the four tries of Program 6?",
+      "options": [
+        {
+          "id": "a",
+          "text": "32, 19, 17 and 19, never reaching the limit of 15 words"
+        },
+        {
+          "id": "b",
+          "text": "27, 15, 15 and 15, reaching the limit on the second try"
+        },
+        {
+          "id": "c",
+          "text": "27, 16, 16 and 15, reaching the limit on the fourth try"
+        },
+        {
+          "id": "d",
+          "text": "30, 17, 11 and 11, the same as the scripted writer's drafts"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The history was [27, 16, 16, 15]: the loop ended at the fourth try with a passing note."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why did the loop with the 0.5B model end in Program 6?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The note had reached 15 words or fewer on the fourth try of the loop"
+        },
+        {
+          "id": "b",
+          "text": "The recursion limit of the graph was reached on the fourth try of the loop"
+        },
+        {
+          "id": "c",
+          "text": "The model refused to rewrite the note after the third request was sent"
+        },
+        {
+          "id": "d",
+          "text": "The cap of four tries was reached, and the last note still failed"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Its counts were 32, 19, 17 and 19. The route ended the loop because tries reached 4, with a note over the limit."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In lab step 1, how many calls did the graph make for the five-step job when the crash was at any step from 1 to 5?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Five in every row, because the failed step is never counted twice by the saver"
+        },
+        {
+          "id": "b",
+          "text": "Six in every row: five steps plus the failed step run a second time"
+        },
+        {
+          "id": "c",
+          "text": "Six to ten, the same numbers that the chain made in the five rows"
+        },
+        {
+          "id": "d",
+          "text": "Ten in every row, since the whole job was run again from the start after the crash"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The graph's column was 6 for every crash position, while the chain's grew from 6 to 10 with the position."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In lab step 1, why did the chain's total grow with the position of the crash?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A later crash makes the network slower and the retries take much longer"
+        },
+        {
+          "id": "b",
+          "text": "The chain saved a larger file for each later position of the crash that happened"
+        },
+        {
+          "id": "c",
+          "text": "The chain repeated every step that ran before the crash, so a later crash wasted more"
+        },
+        {
+          "id": "d",
+          "text": "The chain counted the crash itself as one extra call for each of the steps"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A crash at step k means k calls in run 1 and 5 in the re-run, so k + 5 in all: 6, 7, 8, 9 and 10."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In lab step 2, with recursion_limit equal to 5, what happened to the loop whose check never passed?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It ran 3 write and 2 check runs, then raised GraphRecursionError"
+        },
+        {
+          "id": "b",
+          "text": "It ran 5 write and 5 check runs and then returned the last state"
+        },
+        {
+          "id": "c",
+          "text": "It ran 2 write and 3 check runs, then returned the state to the caller"
+        },
+        {
+          "id": "d",
+          "text": "It ran 1 write and 1 check run, then ended with the recursion limit"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Five node runs happened (3 write, 2 check) and the caller received GraphRecursionError."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "In lab step 3, what did invoke with None do on a thread that had already finished?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It ran research and draft again, starting from the old state"
+        },
+        {
+          "id": "b",
+          "text": "It ran no node and returned the final state of the thread"
+        },
+        {
+          "id": "c",
+          "text": "It raised an error saying that the thread had already finished"
+        },
+        {
+          "id": "d",
+          "text": "It deleted the thread and started a new one from the first node"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The call log was empty and the final state came back, so resuming a finished thread is safe to repeat."
+    },
+    {
+      "id": "q18",
+      "type": "truefalse",
+      "text": "In the lesson, hiding the retry loop inside one RunnableLambda gave the caller the same view of the run as the graph did, apart from the extra checkpoints.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "The hidden loop streamed one chunk and showed nothing of the laps, while the graph streamed each node update and saved a checkpoint for every step."
+    },
+    {
+      "id": "q19",
+      "type": "multiple",
+      "text": "Which statements about interrupt and resume are supported by Program 3? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "The second process used a new connection and a new compiled graph"
+        },
+        {
+          "id": "b",
+          "text": "The draft node was run only once in the whole job"
+        },
+        {
+          "id": "c",
+          "text": "The state while paused had the next node set to approve"
+        },
+        {
+          "id": "d",
+          "text": "A side effect placed above the interrupt call would run only once"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "c"
+      ],
+      "explanation": "The log showed draft once and approve's body twice, so a side effect above the interrupt call would run twice."
+    }
+  ]
+}
