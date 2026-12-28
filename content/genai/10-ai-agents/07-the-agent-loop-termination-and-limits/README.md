@@ -524,7 +524,7 @@ In Step 1 of the lab, use the policy `new_args_same_result` from Program 1 (new 
 <details>
 <summary>Answer</summary>
 
-The exact-repeat guard never fires, because the arguments are different every time (`page 2`, `page 3`, ...). The run stops with `no_progress` after 3 tool calls, as in the Program 1 table (row "new args, same result": 3 steps, 54 estimated tokens): the three observations have the same shape once the digits are blanked. With `stall_limit=10` as well, the run continues to the step limit (I ran it: `max_steps`, 6 calls, 232 estimated tokens), and the last turn returns "I could not finish." Detectors that look at *effects* catch what a detector that looks at *arguments* cannot.
+The exact-repeat guard never fires, because the arguments are different every time (`page 2`, `page 3`, ...). The run stops with `no_progress` after 3 tool calls, as in the Program 1 table (row "new args, same result": 3 steps, 54 estimated tokens): the three observations have the same shape once the digits are blanked. With `stall_limit=10` as well, the run continues to the step limit (I ran it: `max_steps`, 6 calls, 280 estimated tokens), and the last turn returns "I could not finish." Detectors that look at *effects* catch what a detector that looks at *arguments* cannot.
 </details>
 
 ### Step 4: read your own run log

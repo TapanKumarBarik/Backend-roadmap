@@ -666,15 +666,15 @@ The output carries what a revision needs: which test failed, the assertion that 
 
 ### Step 1: find the break-even by search
 
-In Program 1, `break_even_fix(0.85, 0.12)` gives the fix rate a pass needs at 85% accuracy and a 12% break rate. Compute it by hand first (0.85 / 0.15 × 0.12), then change `simulate` to sweep `p_fix` from 0.5 to 0.8 in steps of 0.05 and find the smallest value for which the simulated accuracy exceeds 0.85.
+In Program 1, `break_even_fix(0.85, 0.12)` gives the fix rate a pass needs at 85% accuracy and a 12% break rate. Compute it by hand first (0.85 / 0.15 × 0.12), then call `simulate(100_000, 0.85, p_fix, 0.12, False, seed=7)` for `p_fix` from 0.5 to 0.8 in steps of 0.05 and find the smallest value for which the simulated accuracy exceeds 0.85. Other seeds move the last digit.
 
 ```text
 formula: p_fix must exceed 0.68
-p_fix=0.55 -> accuracy 0.8312
-p_fix=0.60 -> accuracy 0.8388
-p_fix=0.65 -> accuracy 0.8467
-p_fix=0.70 -> accuracy 0.8540
-p_fix=0.75 -> accuracy 0.8614
+p_fix=0.55 -> accuracy 0.8303
+p_fix=0.60 -> accuracy 0.8374
+p_fix=0.65 -> accuracy 0.8448
+p_fix=0.70 -> accuracy 0.8522
+p_fix=0.75 -> accuracy 0.8602
 ```
 
 The accuracy crosses 0.85 between 0.65 and 0.70, which agrees with the 0.68 the formula gives. A model that fixes two thirds of its wrong answers and breaks 12% of its right ones is a break-even model at 85% accuracy; most of the plausible rates are below that.
