@@ -57,7 +57,9 @@ test('stepping through a diagram taller than the window: the bar stays on the sc
   await page.locator('.diagram-stepper__controls button', { hasText: 'Pause' }).click();
   for (let i = 0; i < 8; i += 1) await frame.locator('.diagram-stepper__next').click();
   await page.waitForFunction(() => document.querySelector('.mermaid-diagram .diagram-stepper__caption').textContent.startsWith('Step 9 of'));
-  await page.waitForTimeout(1200); // the page scrolls smoothly
+  // the page scrolls smoothly; on a slow machine that takes longer than any fixed wait, so wait for the bar to reach the bottom of the window
+  await page.waitForFunction(() => { const b = document.querySelector('.mermaid-diagram .diagram-stepper').getBoundingClientRect(); return b.bottom <= innerHeight + 1 && b.top > innerHeight / 2; }, null, { timeout: 15000 }).catch(() => {});
+  await page.waitForTimeout(400);
   const seen = await page.evaluate(() => {
     const message = document.querySelector('.mermaid-diagram svg .is-step-active').getBoundingClientRect();
     const bar = document.querySelector('.mermaid-diagram .diagram-stepper').getBoundingClientRect();
