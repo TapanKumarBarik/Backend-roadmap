@@ -12461,6 +12461,38 @@
         "40:34 A fair speed test",
         "42:30 The last train home"
       ]
+    },
+    {
+      "id": "GlsDtGkKraM",
+      "title": "How LLMs Generate Text | Tokens, Temperature, Top-k & Top-p Explained",
+      "playlist": "full-courses",
+      "number": 6,
+      "published": "2026-12-27T03:36:34Z",
+      "seconds": 2230,
+      "module": "genai/00-genai-foundations/08-how-llms-actually-generate-text",
+      "summary": "Follow a robot story from token IDs to streaming text. Calculate probabilities with sixteen tickets and test how changing the order of top-k and top-p changes the next word.",
+      "chapters": [
+        "0:00 One prompt, three stories",
+        "1:38 From a message to token IDs",
+        "3:25 How the prompt becomes a prediction",
+        "5:15 The vocabulary scoreboard",
+        "7:06 Softmax with sixteen tickets",
+        "8:56 Greedy decoding and its blind spot",
+        "10:41 Sampling with a number line",
+        "12:26 How a sentence grows",
+        "14:11 Temperature without the mystery",
+        "16:06 Zero, seeds and repeatability",
+        "18:00 Top-k picks a fixed number",
+        "19:43 Top-p follows the probability",
+        "21:33 When sampling controls interact",
+        "23:29 Build a sampler from scratch",
+        "25:25 Keeping more than one path",
+        "27:23 How the model knows when to stop",
+        "29:15 Why the answer appears in pieces",
+        "31:12 A confident answer can be wrong",
+        "33:10 Choose the rule for the job",
+        "35:10 Can you predict the next token?"
+      ]
     }
   ]
 }

@@ -12,7 +12,8 @@ const TransformerWorkshop = lazy(() => import('./TransformerWorkshop.jsx'));
 
 const workshops = {
   'qLN9Achk-9A': TransformerWorkshop,
-  xFPFVTGfEEY: lazy(() => import('./KvWorkshop.jsx'))
+  xFPFVTGfEEY: lazy(() => import('./KvWorkshop.jsx')),
+  GlsDtGkKraM: lazy(() => import('./GenerationWorkshop.jsx'))
 };
 
 // The video (or videos) of a module, from the channel's registry (content/videos.json, docs/VIDEOS.md), shown at the top of

@@ -8,6 +8,38 @@
 
 ---
 
+## Video workshop
+
+**The robot opened the …** Door, box or hatch? Follow one choice from the model’s scores to a story. Use the labs above to change a single step and replay its chapter.
+
+| Pause at | Try it | What to watch |
+| --- | --- | --- |
+| 07:06 | In **Softmax**, add 20 to every score. Then boost only box. | A shared shift cancels. A boost changes the relative weights. |
+| 12:26 | In **Story loop**, use draws 0.63 and 0.31. | The first draw picks box. Now the decoder scores a different prefix and the second draw picks and. |
+| 14:11 | Keep the draw at 0.63. Try temperatures 0.5, 1 and 2 in **Temperature**. | The same marker lands on door, box and gate. |
+| 19:43 | Compare **Top-p** on the two distributions at 0.80. | The robot needs three choices. The flatter example needs four. Compare [Figure 5 in the nucleus sampling paper](https://arxiv.org/pdf/1904.09751#page=5). |
+| 31:12 | In **Evidence**, choose 1994 and then remove the date. | The same formatted answer loses its support. Choose null when the record gives no year. |
+
+<details>
+<summary>Why does reversing the filters switch door to box?</summary>
+
+The five weights are 8, 4, 2, 1 and 1. Applying top-k with k = 3 leaves 14 tickets. Door and box together cover 12/14, enough to reach 0.80. Door now owns 8/12, so a draw of 0.63 picks door.
+
+Apply top-p first and the same two candidates cover only 12/16. Gate must stay. Top-k removes nothing more. Door now owns 8/14 and box takes the draw. Open **Sampling** and toggle the order to see the boundary move.
+
+</details>
+
+<details>
+<summary>Final challenge · Where does a draw of 0.82 land?</summary>
+
+With temperature 1, k = 5 and p = 1, gate occupies [0.75, 0.875). Change k to 2 and box occupies [2/3, 1). The same draw moves to box. To pick the next token, append your choice and calculate fresh scores.
+
+</details>
+
+Run `python sampler.py` with Python 3.9 or later to reproduce the hand calculations. The **revision PDF** includes the worked examples, paper walkthrough, interview questions and one-page reference. The **offline labs** bundle also includes the transcript and captions.
+
+---
+
 ## 1. Visual Mental Models: The Decoding Loop
 
 A language model does one thing per forward pass: for the text so far it produces a vector of unnormalized scores (**logits**), one per vocabulary entry. The vocabulary is 50,257 entries for GPT-2 (measured in Section 3) and 128,256 for Llama 3 (from its config, in [Track 01, Lesson 08](../../01-tokens-and-language-modeling/08-vocabulary-size-tradeoffs/README.md)). Everything else is a loop around that vector:
@@ -723,5 +755,7 @@ Holtzman et al. report that decoding methods which maximize likelihood, such as 
 ---
 
 ## Next
+
+Continue the standalone series with [Tokenization and embeddings](../../01-tokens-and-language-modeling/00-what-is-a-token/README.md). How does the text become token IDs before the decoder can score it?
 
 Continue to **[09-what-llms-are-genuinely-good-at](../09-what-llms-are-genuinely-good-at/README.md)** to establish a capability matrix: where LLMs are reliable in backend systems and where they need deterministic code around them.
