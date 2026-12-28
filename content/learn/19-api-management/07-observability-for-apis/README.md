@@ -1,17 +1,32 @@
 # Observability for APIs
 
-> **Prerequisites:** Azure APIM basics, Policies, Backends & Products (Modules 00–06), Log Analytics, Azure Monitor, and Distributed Tracing / OpenTelemetry (`12`).  
-> **Estimated Reading Time:** 30 minutes  
-> **Target Audience:** Backend Engineers, SREs, Platform Engineers.
+<!-- hero: hld -->
+**Track 19: API Management · Lesson 8 of 10** · Prerequisites: Azure APIM Basics, Policies, Backends & Products (`learn/19-api-management/00-api-gateway-concepts-and-where-apim-fits` through `06-developer-portal-and-api-products`), Log Analytics, Azure Monitor & Distributed Tracing (`learn/12-observability-deep-dive`)
+
+> [!sixty]
+> 1. **Three telemetry planes answer three different questions.** Use built-in Analytics for usage dashboards, Azure Monitor Metrics for SLO alerting, and Diagnostic Logs + App Insights for per-request debugging.
+> 2. **The duration split ends gateway-vs-backend arguments.** Query `ApiManagementGatewayLogs` for `GatewayTime = TotalTime - BackendTime` to prove whether a latency spike sits in APIM policies or the backend.
+> 3. **W3C `traceparent` / `Request-Id` stitches end-to-end traces.** When both APIM and the backend emit App Insights/OTel telemetry, correlation headers join gateway and backend spans into one transaction.
+> 4. **Keep sampling modest and bodies off in production.** Logging 100% of request/response bodies creates huge ingestion bills and leaks bearer tokens and PII.
+> 5. **Gateway metrics feed your SRE SLIs.** 5xx rates, p95 latency, failed-auth spikes, and classic-tier capacity form the raw SLIs for error budgets.
 
 > [!TIP]
 > **The Golden Rule of API Observability:** Never argue blindly over whether the gateway or the backend is slow—always query `ApiManagementGatewayLogs` for **`GatewayTime = TotalTime - BackendTime`**, propagate W3C **`traceparent` / `Request-Id`** into Application Insights to stitch gateway and backend spans into one trace, and keep **bodies disabled with modest sampling** in production to prevent runaway ingestion bills and PII/token leaks.
 
----
+## Roadmap
 
-## Why This Matters
+In Lesson 06 you packaged APIs into Products and published the Developer Portal. Now you need visibility into what is flowing through the gateway—isolating policy latency from backend latency, correlating distributed traces, and controlling telemetry ingestion costs.
 
-You can't run an API product you can't see. APIM answers questions raw ingress never could: which consumer is calling how often, what's the p95 latency per operation, which API is throwing 5xx, and — crucially — is a failure *the gateway's* fault or the *backend's*? This module wires APIM into the same observability world you built in track 12 (Application Insights / Azure Monitor) so an APIM request and its backend's trace are two ends of **one** correlated story. And the analytics you light up here are exactly what the next track (SRE) turns into SLOs.
+After this lecture you will be able to:
+- Choose appropriately between Built-in Analytics, Azure Monitor Metrics, and Diagnostic Logs / Application Insights.
+- Compute `GatewayTime = TotalTime - BackendTime` in KQL (`ApiManagementGatewayLogs`) to isolate latency regressions.
+- Propagate W3C `traceparent` / `Request-Id` headers to correlate APIM requests with backend OpenTelemetry spans.
+- Configure production-safe sampling and verbosity (bodies off, sensitive headers redacted) plus 5xx metric alerts.
+
+> [!key]
+> Query `GatewayTime = TotalTime - BackendTime` in `ApiManagementGatewayLogs` to isolate latency, propagate `traceparent` into App Insights for end-to-end traces, and keep steady-state sampling modest with bodies off.
+
+<!-- play: token-bucket -->
 
 ---
 
@@ -70,6 +85,12 @@ App Insights ingestion is billed by data volume, and a busy gateway generates a 
 ### Metrics worth alerting on
 
 A few APIM signals are worth wiring to alerts (Azure Monitor, as in tracks 06/07): the **5xx rate** (backend or gateway failures), **overall latency** (p95/p99), **unauthorized/failed-auth rate** (a spike can mean a broken `validate-jwt` config *or* an attack), and **capacity** on classic tiers (approaching the tier's limit — also a cost/scale signal). These are the raw materials the SRE track (20) turns into SLIs and error budgets — "99.9% of requests succeed under 300ms" is defined directly on these metrics. Building the alerts here is you pre-assembling the inputs to that.
+
+> [!model]
+> Think of APIM's three telemetry planes like a **car's instrumentation**: **Built-in Analytics** is the **trip odometer** (who drove where and how much), **Azure Monitor Metrics** is the **dashboard warning lights** (5xx or latency alerts), and **Log Analytics + App Insights** is the **black-box flight recorder** showing `GatewayTime` vs `BackendTime` and end-to-end `traceparent` spans.
+
+> [!pitfall]
+> **Leaving 100% sampling and 8 KB request/response body logging enabled after debugging.** Both Log Analytics and Application Insights bill per ingested gigabyte, and capturing raw bodies records plaintext bearer tokens, cookies, and customer PII—use modest steady-state sampling (e.g., 5%), `0` body bytes, and `alwaysLog: allErrors`.
 
 ---
 
@@ -546,9 +567,7 @@ The whole game is the **duration split**. `ApiManagementGatewayLogs` carries bot
 
 ---
 
-## 7. Operational Validation Checkpoints & Cumulative Review
-
-### Operational Validation Checkpoints
+## 7. Operational Validation Checkpoints
 
 <details><summary><strong>Checkpoint 1: Pinpointing gateway vs. backend latency regressions with KQL</strong></summary>
 
@@ -568,31 +587,90 @@ Never leave 100% sampling with body capture enabled in production: you will pay 
 
 </details>
 
-### Checkpoint quiz
+---
 
-Write down your answer to each question before expanding it — checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+> [!cheatsheet] API Observability & Telemetry — Master Cheat Sheet
+> ### 1. Three Telemetry Planes
+> - **Built-in Analytics:** Zero-setup usage dashboards (top APIs, products, consumers).
+> - **Azure Monitor Metrics:** 1-min numeric series for alerts (`Requests`, `5xx`, latency, `Capacity`).
+> - **Diagnostic Logs + App Insights:** Per-request `ApiManagementGatewayLogs` + W3C `traceparent` spans.
+>
+> ### 2. KQL Duration Split
+> - `GatewayTime = TotalTime - BackendTime`: Isolates APIM policy overhead from backend latency.
+> - **Steady-State Posture:** 5% sampling (100% on errors), headers redacted, `0` body bytes.
+>
+> ### 3. Observability Setup Checklist
+> - [ ] Diagnostic setting wired for `GatewayLogs` and `AllMetrics` to Log Analytics
+> - [ ] App Insights logger attached with modest sampling and bodies disabled
+> - [ ] Backend instrumented with OTel/App Insights to continue `traceparent` spans
+> - [ ] Metric alert configured on 5xx rate and p95 latency
 
-1. Name APIM's three observability layers and the question each best answers.
-2. What can APIM's per-request log tell you about latency that a backend log alone cannot, and how do you compute it?
-3. What makes an APIM request and its backend's trace join into a single distributed trace, and which prior track does that build on?
-4. What two levers control App Insights logging cost/volume, and what's the sensible default posture?
-5. Which APIM metrics are worth alerting on, and how do they relate to the next track (20 SRE)?
-6. p95 latency spikes but BackendTime is flat. Where's the problem and what might cause it?
-7. Why is logging full request/response bodies at 100% sampling a bad default on two counts?
-8. You wired an App Insights logger but see no per-request traces in KQL. What did you likely skip?
+---
 
-<details><summary>Show answers</summary>
+## Interview questions
 
-1. **Built-in analytics** (usage: who calls what, how much); **Azure Monitor metrics** (numeric series to chart/alert on trends); **diagnostic logs / App Insights** (per-request traces for end-to-end debugging).
-2. It splits **total** vs. **backend** duration; `GatewayTime = TotalTime - BackendTime` reveals whether latency is in APIM's policy pipeline or the backend.
-3. APIM's App Insights integration propagates a **correlation id** (`Request-Id`/`traceparent`) to an instrumented backend, joining gateway and backend spans — building on track 12's distributed tracing.
-4. **Sampling** (percentage of requests logged) and **verbosity** (headers/body captured). Default: modest sampling, headers not bodies, raise temporarily when investigating.
-5. 5xx rate, overall latency (p95/p99), failed-auth rate, and (classic) capacity. They're the raw **SLIs** the SRE track turns into SLOs and error budgets.
-6. The problem is **inside APIM** (policy pipeline) — e.g. a slow/misconfigured `validate-jwt` JWKS fetch or an expensive transformation. Backend is fine.
-7. **Cost** (App Insights bills by ingestion volume) and **privacy/security** (you capture tokens and PII in the bodies).
-8. Likely the **diagnostic setting / App Insights logger** wasn't attached to the API (or you're querying `ApiManagementGatewayLogs` without a diagnostic setting to the workspace). Built-in analytics work with no setup, but per-request logs require the logger/diagnostic wiring.
+> [!interview]
+> **How do you prove during an incident whether a p95 latency spike is caused by APIM policies or the backend service?**  
+> Query `ApiManagementGatewayLogs` in Log Analytics and compute `GatewayTime = DurationMs - BackendTime`. If `BackendTime` is flat while `GatewayTime` jumped, the bottleneck is inside APIM's policy pipeline (such as an uncached `validate-jwt` metadata fetch or heavy transformation); if `BackendTime` rose, follow `traceparent` into the backend's Application Insights spans.
 
+> [!interview]
+> **How does APIM correlate a gateway request with downstream microservice spans in Application Insights?**  
+> When an Application Insights logger is attached to the API, APIM propagates W3C `traceparent` and `Request-Id` headers on the outbound backend request. If the backend runs OpenTelemetry or the Application Insights SDK, its child spans link to the same operation ID, forming one end-to-end distributed trace.
+
+> [!interview]
+> **Why is logging 100% of request and response bodies in APIM Application Insights diagnostics an anti-pattern?**  
+> First, Log Analytics and App Insights bill per ingested gigabyte, so full body capture at high RPS causes runaway telemetry bills. Second, request/response bodies frequently contain PII, credentials, and bearer tokens, creating a compliance and security exposure.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Observability for APIs Quiz](/practice/quiz/learn-apim-07-observability-for-apis/).
+
+<details>
+<summary><strong>1. Name APIM's three observability layers and the question each best answers.</strong></summary>
+
+**Built-in analytics** (usage: who calls what), **Azure Monitor metrics** (numeric series for alerting), and **Diagnostic logs / App Insights** (per-request traces and distributed correlation).
 </details>
+
+<details>
+<summary><strong>2. How do you compute gateway policy overhead from <code>ApiManagementGatewayLogs</code>?</strong></summary>
+
+`GatewayTime = TotalTime - BackendTime` (or `DurationMs - BackendTime`), separating APIM policy time from downstream backend latency.
+</details>
+
+<details>
+<summary><strong>3. Which headers does APIM propagate to stitch gateway spans and backend spans into one trace?</strong></summary>
+
+W3C `traceparent` and `Request-Id`.
+</details>
+
+<details>
+<summary><strong>4. What two levers control Application Insights ingestion cost and privacy risk?</strong></summary>
+
+**Sampling percentage** (e.g., 5% steady state) and **verbosity** (headers vs. body bytes—keep bodies off by default).
+</details>
+
+<details>
+<summary><strong>5. You attached an App Insights logger, but KQL queries on <code>ApiManagementGatewayLogs</code> return zero rows. What is missing?</strong></summary>
+
+An Azure Monitor **diagnostic setting** (`az monitor diagnostic-settings create`) routing `GatewayLogs` to your Log Analytics workspace.
+</details>
+
+<details>
+<summary><strong>6. Which APIM metrics feed directly into SRE SLIs and error budgets?</strong></summary>
+
+5xx error rate, overall p95/p99 latency, failed-auth rate, and classic-tier capacity.
+</details>
+
+---
+
+## Summary
+
+- **Match the telemetry plane to the question:** Built-in Analytics for usage, Azure Monitor Metrics for alerts, and `GatewayLogs` + App Insights for per-request debugging.
+- **Duration split ends blame games:** `GatewayTime = TotalTime - BackendTime` separates policy overhead from backend slowness.
+- **End-to-end distributed tracing:** W3C `traceparent` / `Request-Id` connects APIM spans to OTel/App Insights-instrumented backends.
+- **Cost & privacy discipline:** sample modestly in steady state, keep bodies disabled, and delete temporary workspaces/App Insights resources with lab groups.
 
 ---
 

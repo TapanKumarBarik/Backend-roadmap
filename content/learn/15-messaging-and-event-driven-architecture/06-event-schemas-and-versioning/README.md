@@ -1,11 +1,32 @@
 # Event Schemas and Versioning
 
-> **Prerequisites:** Azure CLI installed, foundational understanding of CloudEvents, Service Bus topics/filters, dead-letter queues, and idempotent consumers (Modules 00–05).  
-> **Estimated Reading Time:** 30 minutes  
-> **Target Audience:** Backend Engineers, Platform Engineers, Distributed Systems Architects.
+<!-- hero: hld -->
+**Track 15: Messaging & Event-Driven Architecture · Lesson 7 of 9** · Prerequisites: [03 - Azure Event Grid](../03-azure-event-grid/README.md), [05 - Reliability Patterns](../05-reliability-patterns/README.md)
+
+> [!sixty]
+> 1. **Async schemas are harder than REST APIs.** Temporal decoupling, multi-team subscribers, and no HTTP back-channel mean breaking changes surface as poison messages in someone else's DLQ.
+> 2. **Only add optional fields; never rename, remove, or retype in place.** Renaming `amount` to `totalAmount` or changing `string` to `number` breaks existing consumers immediately.
+> 3. **Separate the stable envelope from the versioned payload.** Keep CloudEvents `id`, `type`, and `dataschema` uniform across versions, and never regenerate `id` on retry or outbox republish.
+> 4. **Use tolerant readers (`additionalProperties: true`) and coexistence.** Let v1 and v2 coexist via envelope version fields, parallel publish (`.v1` / `.v2`), or upcasters instead of big-bang deploys.
+> 5. **Enforce compatibility in a schema registry + CI gate.** Whether Git-backed JSON Schema or Azure Schema Registry, block backward-incompatible changes in PR review before they reach production.
 
 > [!TIP]
 > **The Golden Rule of Event Schema Evolution:** Treat every published event schema as an immutable public contract across uncoordinated readers—only add optional fields with `additionalProperties: true` (tolerant readers), never mutate or rename fields in place, keep the envelope `id` identical across retries, and enforce automated backward-compatibility checks in CI before any schema change merges.
+
+## Roadmap
+
+In a synchronous REST API, a schema mismatch throws an immediate `400` to the caller. In an event-driven system, publishers and consumers are decoupled across teams and time—so an unversioned rename silently floods downstream dead-letter queues.
+
+After this lecture you will be able to:
+- Classify event schema changes as backward-compatible vs. breaking across uncoordinated consumers and historical replays.
+- Separate a stable CloudEvents envelope (`id`, `type`, `dataschema`) from versioned `data` payloads while preserving deterministic deduplication IDs.
+- Ship breaking changes safely via coexistence strategies: tolerant readers (`additionalProperties: true`), envelope version routing, and parallel publish.
+- Enforce automated compatibility checks using a Git-backed JSON Schema registry or Azure Event Hubs Schema Registry.
+
+> [!key]
+> Treat published event schemas as immutable contracts: evolve safely with additive fields and tolerant readers (`additionalProperties: true`), version breaking changes via coexistence, and gate changes in CI.
+
+<!-- play: kafka-partition-lag -->
 
 ---
 
@@ -36,6 +57,12 @@ flowchart TD
     Topic["Service Bus Topic: orders"] -->|"schemaVersion = 1"| OldC["Legacy Consumer v1 (Tolerant)"]
     Topic -->|"schemaVersion = 2"| NewC["Modern Consumer v2 (Upcaster)"]
 ```
+
+> [!model]
+> Think of an **event schema** like **printed currency**: you cannot secretly recall every \$10 bill in circulation overnight; when you redesign a bill (`v2`), both `v1` and `v2` must remain legal tender simultaneously until every register has upgraded.
+
+> [!pitfall]
+> **Renaming or retyping a field in place without a version bump, or regenerating the envelope `id` on retry.** In-place renames turn every new event into a poison message in downstream DLQs, and regenerating `id` on outbox retries bypasses consumer deduplication.
 
 ### Why schema matters more in async than in sync APIs
 
@@ -613,29 +640,91 @@ If the outbox relay retries publishing an `OrderPlaced.v2` event due to a transi
 
 </details>
 
-### Checkpoint quiz
+---
 
-Write down your answer to each question before expanding it — checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+> [!cheatsheet] Event Schemas & Versioning — Master Cheat Sheet
+> ### 1. Compatibility Rules
+> - **Safe (Backward-Compatible)** — Add optional property (`additionalProperties: true`), add new event type
+> - **Breaking (Requires Version Bump)** — Rename/remove field, change field type, make optional field required, change field meaning
+>
+> ### 2. Coexistence & Registry
+> - **Tolerant Reader + Upcaster** — Ignore unknown fields; default missing fields on historical replay
+> - **Parallel Publish (`.v1` + `.v2`)** — Zero cross-team coordination; retire `v1` only after `v1` subscription traffic hits zero
+> - **Schema Registry** — Git JSON Schema + CI `check-schema-compat` gate (or `az eventhubs namespace schema-registry`)
+>
+> ### 3. Contract Hygiene Checklist
+> - [ ] Keep envelope `id` stable and deterministic across retries and outbox republishes
+> - [ ] Set `additionalProperties: true` in JSON Schemas for tolerant readers
+> - [ ] Route versions with `schemaVersion` application properties or distinct CloudEvents `type`s
+> - [ ] Bound parallel-publish deprecation windows to avoid double per-op billing
 
-1. Give three reasons event schema is a harder constraint than a synchronous API's schema.
-2. Sort these into safe vs. breaking: add optional field; rename field; add new event type; change a field's type; make an optional field required.
-3. Name three strategies for shipping a breaking change without a coordinated big-bang deploy, and which needs the least cross-team coordination.
-4. What is a "tolerant reader" and which JSON Schema setting supports it?
-5. What is a schema registry, what three things does even a lightweight one provide, and how can it be as simple as a Git repo?
-6. Why must the envelope `id` be stable across a republish, and which two earlier patterns depend on that?
-7. A consumer's DLQ suddenly fills with parse failures right after a producer deploy. What's the most likely cause and the durable fix?
+---
 
-<details><summary>Show answers</summary>
+## Interview questions
 
-1. **Temporal decoupling** (old and new versions coexist on the wire, even via replay), **consumer multiplicity** (many independent teams can't be deployed atomically), and **no back-channel** (a mismatch surfaces as a silent poison message downstream, not a 400 to the caller).
-2. **Safe**: add optional field, add new event type. **Breaking**: rename field, change a field's type, make an optional field required.
-3. A **version field in the envelope** (dual-version consumers), **parallel publish** of a new event type/version alongside the old for a deprecation window, and **tolerant reader / upcasting**. Parallel publish needs the least coordination — old consumers are untouched.
-4. A consumer written to **ignore unknown fields and default missing ones**, so additive changes don't break it. `additionalProperties: true` (JSON Schema) supports it.
-5. A shared source of truth for event schemas and their versions. It provides **one agreed definition, versioning, and a compatibility gate**. Lightweight version: versioned JSON Schema/Avro files in **Git**, reviewed by PR (track 8), with a CI check (track 10) failing incompatible changes.
-6. So the **same logical event carries the same `id` across retries/republishes**, letting consumers dedup correctly. **Idempotent consumers** (module 00) and the **outbox relay's at-least-once republish** (module 05) both depend on it.
-7. A **breaking in-place schema change** (rename/type/required) shipped without a version bump, so existing consumers can't parse the new events. Durable fix: version the event and parallel-publish during migration, keep consumers tolerant, and add a CI compatibility gate so the change can't merge silently.
+> [!interview]
+> **Why is an event schema a stricter contract than a synchronous REST API schema?**  
+> Because event-driven systems have **temporal decoupling** (old and new events coexist in queues or stream replays), **consumer multiplicity** (many independent teams cannot deploy atomically), and **no back-channel** (a mismatch surfaces as a poison message in a downstream DLQ rather than an immediate `400` to the caller).
 
+> [!interview]
+> **How do you safely ship a breaking change (such as changing `amount` from string to number) without a coordinated big-bang deploy?**  
+> Version the event (`OrderPlaced.v2` / `schemaVersion = 2`) and **parallel-publish** both `v1` and `v2` (or use an upcaster in consumers) so `v1` readers keep working untouched. Monitor `v1` subscription metrics (`OutgoingMessages` / `ActiveMessages`) and retire `v1` only after all consumers have migrated.
+
+> [!interview]
+> **What is a tolerant reader, and why must you never regenerate the envelope `id` on an outbox retry?**  
+> A tolerant reader ignores unknown fields (`additionalProperties: true` in JSON Schema) and supplies defaults for missing optional fields so additive changes don't break it. Keeping the envelope `id` deterministic across retries ensures idempotent consumers deduplicate re-published events cleanly.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Event Schemas and Versioning Quiz](/practice/quiz/learn-msg-06-event-schemas-versioning/).
+
+<details>
+<summary><strong>1. Give three reasons event schemas are harder to change than synchronous REST APIs.</strong></summary>
+
+Temporal decoupling (versions coexist on the wire/replay), consumer multiplicity (independent teams cannot deploy atomically), and no synchronous back-channel (`400` becomes a downstream DLQ poison message).
 </details>
+
+<details>
+<summary><strong>2. Sort into safe vs. breaking: add optional field; rename field; add new event type; change field type; make optional field required.</strong></summary>
+
+**Safe:** add optional field, add new event type. **Breaking:** rename field, change field type, make optional field required.
+</details>
+
+<details>
+<summary><strong>3. Name three strategies for shipping a breaking change without a big-bang deploy.</strong></summary>
+
+Version field in the envelope, parallel publish (`v1` + `v2`) for a bounded deprecation window, and tolerant readers / upcasters.
+</details>
+
+<details>
+<summary><strong>4. What is a tolerant reader and which JSON Schema setting enables it?</strong></summary>
+
+A consumer that ignores unknown fields and defaults missing ones; `additionalProperties: true` enables it in JSON Schema.
+</details>
+
+<details>
+<summary><strong>5. What three things does even a lightweight Git-based schema registry provide?</strong></summary>
+
+One agreed contract definition, explicit versioning, and an automated CI compatibility gate catching breaking changes in PR review.
+</details>
+
+<details>
+<summary><strong>6. Why must the envelope `id` stay identical across retries and outbox republishes?</strong></summary>
+
+So idempotent consumers and outbox relays recognize duplicates of the same logical event and avoid double-applying side effects.
+</details>
+
+---
+
+## Summary
+
+- **Async contracts:** Temporal decoupling and uncoordinated subscribers forbid in-place breaking changes.
+- **Additive evolution:** Prefer optional fields + `additionalProperties: true` tolerant readers; version breaking changes via coexistence.
+- **Envelope stability:** Keep CloudEvents `id`, `type`, and `dataschema` clean and deterministic across retries.
+- **Registry & CI gates:** Enforce backward-compatibility checks in CI before schema changes ship to production.
+- **Next:** Move to [07 - Observability for Event-Driven Systems](../07-observability-for-event-driven-systems/README.md) to trace messages across queue hops and alert on depth/DLQ/lag.
 
 ---
 

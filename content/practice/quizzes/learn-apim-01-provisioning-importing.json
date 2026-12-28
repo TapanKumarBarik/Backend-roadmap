@@ -1,0 +1,211 @@
+{
+  "title": "Provisioning APIM & Importing a First API",
+  "topic": "backend",
+  "difficulty": "beginner",
+  "module": "learn/19-api-management/01-provisioning-apim-and-importing-a-first-api/README.md",
+  "description": "APIM tier billing and provisioning times, OpenAPI import, --path vs. --service-url mapping, and isolating 401 gateway errors from 404 backend errors.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which APIM SKU is recommended as the default for learning and spiky workloads because it bills per call and provisions in minutes?",
+      "options": [
+        { "id": "a", "text": "Developer" },
+        { "id": "b", "text": "Consumption" },
+        { "id": "c", "text": "Standard" },
+        { "id": "d", "text": "Premium" }
+      ],
+      "answer": ["b"],
+      "explanation": "Consumption is serverless pay-per-call, idles near zero, and provisions in minutes instead of 30–45 minutes."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Roughly how long does provisioning a Developer or classic APIM instance take?",
+      "options": [
+        { "id": "a", "text": "5–10 seconds" },
+        { "id": "b", "text": "1–2 minutes" },
+        { "id": "c", "text": "30–45 minutes" },
+        { "id": "d", "text": "6–8 hours" }
+      ],
+      "answer": ["c"],
+      "explanation": "Developer, Basic, Standard, and Premium tiers allocate dedicated gateway infrastructure and typically take 30–45 minutes to provision."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What happens if you press Ctrl-C in your terminal while `az apim create` for a Developer instance is running?",
+      "options": [
+        { "id": "a", "text": "Azure automatically rolls back and deletes the instance" },
+        { "id": "b", "text": "Your local CLI exits, but the server-side ARM deployment continues running and will start billing" },
+        { "id": "c", "text": "The SKU automatically downgrades to Consumption" },
+        { "id": "d", "text": "Microsoft.ApiManagement becomes unregistered" }
+      ],
+      "answer": ["b"],
+      "explanation": "Aborting the CLI locally does not cancel the server-side ARM deployment; always use --no-wait and poll provisioningState."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What three APIM concepts are wired together when you import an OpenAPI specification?",
+      "options": [
+        { "id": "a", "text": "VNet, Subnet, and NSG" },
+        { "id": "b", "text": "API facade (with --path), Operations (method + URL template), and Backend (serviceUrl)" },
+        { "id": "c", "text": "Kubernetes Pod, DaemonSet, and PersistentVolume" },
+        { "id": "d", "text": "Log Analytics, Key Vault, and Cosmos DB" }
+      ],
+      "answer": ["b"],
+      "explanation": "Importing an OpenAPI spec creates the API resource, one operation per documented path/method, and links it to the backend serviceUrl."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "An API has `--path orders` and `--service-url https://orders.aca.io`. When a consumer calls `GET https://my-apim.azure-api.net/orders/42`, what URL does APIM forward to the backend?",
+      "options": [
+        { "id": "a", "text": "https://orders.aca.io/orders/42" },
+        { "id": "b", "text": "https://orders.aca.io/42" },
+        { "id": "c", "text": "https://my-apim.azure-api.net/42" },
+        { "id": "d", "text": "https://orders.aca.io/orders/orders/42" }
+      ],
+      "answer": ["b"],
+      "explanation": "APIM strips the gateway host and the API's --path (/orders) and appends the remaining operation path (/42) onto serviceUrl."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "You call your APIM gateway URL without `Ocp-Apim-Subscription-Key` and receive `HTTP 401 Access Denied`. Which plane rejected the request?",
+      "options": [
+        { "id": "a", "text": "The APIM gateway, before forwarding to the backend" },
+        { "id": "b", "text": "The backend Container App" },
+        { "id": "c", "text": "Azure DNS" },
+        { "id": "d", "text": "The OpenAPI specification parser" }
+      ],
+      "answer": ["a"],
+      "explanation": "APIM enforces subscription keys by default at the gateway and returns 401 Access Denied without calling the backend."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Your request passes the subscription key check (no 401) and returns `HTTP 404 Not Found`. Where should you look first?",
+      "options": [
+        { "id": "a", "text": "Subscription key rotation" },
+        { "id": "b", "text": "The --path, operation url-template, and --service-url mapping" },
+        { "id": "c", "text": "Publisher email address" },
+        { "id": "d", "text": "APIM SKU billing tier" }
+      ],
+      "answer": ["b"],
+      "explanation": "Once the key passes, a 404 indicates the forwarded path (serviceUrl + remainder after --path) does not match a route on the backend."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "True or false: The APIM `--name` you pass to `az apim create` only needs to be unique within your Resource Group.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "The APIM name becomes <name>.azure-api.net, so it must be globally unique across Azure."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which feature is available in the Developer tier but NOT in the Consumption tier?",
+      "options": [
+        { "id": "a", "text": "Subscription keys" },
+        { "id": "b", "text": "OpenAPI spec import" },
+        { "id": "c", "text": "VNet integration and built-in response cache" },
+        { "id": "d", "text": "HTTPS gateway URL" }
+      ],
+      "answer": ["c"],
+      "explanation": "Consumption lacks VNet injection and built-in internal caching, which are available in Developer and Premium/classic tiers."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which Azure CLI command updates an existing APIM API's backend origin after you discover a typo in `serviceUrl`?",
+      "options": [
+        { "id": "a", "text": "az apim api update --resource-group <rg> --service-name <inst> --api-id <id> --service-url <url>" },
+        { "id": "b", "text": "az apim update --service-url <url>" },
+        { "id": "c", "text": "az provider register --namespace Microsoft.ApiManagement" },
+        { "id": "d", "text": "az apim subscription show --sid master" }
+      ],
+      "answer": ["a"],
+      "explanation": "az apim api update modifies the API's path, protocols, or serviceUrl without recreating the entire APIM instance."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which field in `az apim api show` controls whether callers must supply `Ocp-Apim-Subscription-Key` for that API?",
+      "options": [
+        { "id": "a", "text": "provisioningState" },
+        { "id": "b", "text": "subscriptionRequired" },
+        { "id": "c", "text": "sku.name" },
+        { "id": "d", "text": "publisherEmail" }
+      ],
+      "answer": ["b"],
+      "explanation": "subscriptionRequired defaults to true on newly created/imported APIs."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "True or false: The Developer tier includes a 99.95% production SLA.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "The Developer tier is explicitly non-production and carries no SLA."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why did the Double-Suffix war story result in 100% backend `404`s after cutover?",
+      "options": [
+        { "id": "a", "text": "The engineer set --path orders AND appended /orders to --service-url while the backend served from /" },
+        { "id": "b", "text": "The Consumption tier dropped all POST requests" },
+        { "id": "c", "text": "The subscription key expired after 14 minutes" },
+        { "id": "d", "text": "OpenAPI 3.0 is unsupported by APIM" }
+      ],
+      "answer": ["a"],
+      "explanation": "APIM stripped /orders and forwarded /42 onto https://orders.env.../orders, hitting /orders/42 instead of /42."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does `502 Bad Gateway` after key validation typically indicate in APIM?",
+      "options": [
+        { "id": "a", "text": "Missing subscription key" },
+        { "id": "b", "text": "Transport or origin failure—the backend is unreachable, TLS failed, or serviceUrl hostname is invalid" },
+        { "id": "c", "text": "The developer portal is disabled" },
+        { "id": "d", "text": "Rate limit exceeded" }
+      ],
+      "answer": ["b"],
+      "explanation": "502 Bad Gateway means APIM accepted the request and tried to reach the backend, but the origin connection or TLS handshake failed."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which flag lets you import an OpenAPI spec from a remote URL instead of a local file?",
+      "options": [
+        { "id": "a", "text": "--specification-url" },
+        { "id": "b", "text": "--gateway-url" },
+        { "id": "c", "text": "--publisher-email" },
+        { "id": "d", "text": "--sid master" }
+      ],
+      "answer": ["a"],
+      "explanation": "--specification-url fetches a remote OpenAPI/Swagger spec, while --specification-path reads a local file."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or false: Every time you create a Consumption APIM instance, you must provide `--publisher-name` and `--publisher-email`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Azure requires publisher name and email on az apim create regardless of whether you select Consumption or a classic SKU."
+    }
+  ]
+}

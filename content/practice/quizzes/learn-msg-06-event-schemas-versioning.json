@@ -1,0 +1,215 @@
+{
+  "title": "Event Schemas and Versioning",
+  "topic": "messaging",
+  "difficulty": "intermediate",
+  "module": "learn/15-messaging-and-event-driven-architecture/06-event-schemas-and-versioning/README.md",
+  "description": "Why async schemas are stricter than REST, backward-compatible vs. breaking changes, tolerant readers (additionalProperties: true), parallel publish, schema registries, and stable envelope IDs.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why is an event schema a stricter contract than a synchronous REST API schema?",
+      "options": [
+        { "id": "a", "text": "JSON is larger than XML" },
+        { "id": "b", "text": "Temporal decoupling, multi-team uncoordinated consumers, and no HTTP back-channel mean breaking changes surface as downstream DLQ poison messages" },
+        { "id": "c", "text": "REST APIs do not support versioning" },
+        { "id": "d", "text": "Brokers forbid optional fields" }
+      ],
+      "answer": ["b"],
+      "explanation": "Old and new event versions coexist on the wire and in replays across independent teams that cannot deploy atomically."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which schema change is backward-compatible (safe) for existing tolerant consumers?",
+      "options": [
+        { "id": "a", "text": "Renaming `amount` to `totalAmount` in place" },
+        { "id": "b", "text": "Adding a new optional property while consumers use `additionalProperties: true`" },
+        { "id": "c", "text": "Changing `amount` from string to number" },
+        { "id": "d", "text": "Making an optional field required" }
+      ],
+      "answer": ["b"],
+      "explanation": "Adding an optional field leaves existing consumers working because tolerant readers ignore unknown properties."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which schema change is BREAKING and requires a version bump?",
+      "options": [
+        { "id": "a", "text": "Adding a new optional metadata field" },
+        { "id": "b", "text": "Adding a brand-new event type on a topic" },
+        { "id": "c", "text": "Changing the meaning of an existing field from cents to dollars (or renaming/retyping a field)" },
+        { "id": "d", "text": "Updating a description comment in JSON Schema" }
+      ],
+      "answer": ["c"],
+      "explanation": "Renaming, removing, retyping, making optional fields required, or changing semantic meaning breaks existing consumers."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is a 'tolerant reader' in event-driven systems?",
+      "options": [
+        { "id": "a", "text": "A consumer that ignores unknown fields (`additionalProperties: true`) and supplies defaults for missing optional fields" },
+        { "id": "b", "text": "A consumer that skips dead-lettering" },
+        { "id": "c", "text": "A consumer that accepts invalid JSON syntax" },
+        { "id": "d", "text": "A broker that deletes schemas" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tolerant readers allow additive producer changes and historical replays to succeed without coordinated deploys."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which JSON Schema keyword enables tolerant readers by allowing unknown future fields?",
+      "options": [
+        { "id": "a", "text": "\"additionalProperties\": false" },
+        { "id": "b", "text": "\"additionalProperties\": true" },
+        { "id": "c", "text": "\"strictMode\": true" },
+        { "id": "d", "text": "\"immutable\": true" }
+      ],
+      "answer": ["b"],
+      "explanation": "additionalProperties: true ensures new optional fields emitted by producers do not fail validation on older consumers."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which versioning strategy requires the LEAST cross-team coordination when shipping a breaking change?",
+      "options": [
+        { "id": "a", "text": "Big-bang simultaneous deploy of all teams" },
+        { "id": "b", "text": "Parallel publish of `v1` and `v2` for a bounded deprecation window while `v1` consumers keep running untouched" },
+        { "id": "c", "text": "Mutating the v1 schema in place" },
+        { "id": "d", "text": "Deleting the topic" }
+      ],
+      "answer": ["b"],
+      "explanation": "Parallel publishing lets old and new versions coexist while independent teams migrate on their own schedule."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What happens if a producer team renames `amount` to `totalAmount` in place without bumping the event version?",
+      "options": [
+        { "id": "a", "text": "Existing consumers automatically guess the new name" },
+        { "id": "b", "text": "Downstream consumers fail to find `amount` and pile messages into their DLQ as poison messages" },
+        { "id": "c", "text": "Service Bus rewrites the JSON automatically" },
+        { "id": "d", "text": "Event Grid converts it to v2" }
+      ],
+      "answer": ["b"],
+      "explanation": "In-place breaking changes turn valid business events into poison messages for existing subscribers."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do you know it is safe to retire `OrderPlaced.v1` after parallel-publishing `v1` and `v2`?",
+      "options": [
+        { "id": "a", "text": "Guess after 24 hours" },
+        { "id": "b", "text": "Verify `v1` subscription metrics (`OutgoingMessages`/`ActiveMessages`) and registered consumer inventory show zero `v1` consumption across the deprecation window" },
+        { "id": "c", "text": "Delete v1 immediately after deploying v2" },
+        { "id": "d", "text": "Ask only the frontend team" }
+      ],
+      "answer": ["b"],
+      "explanation": "Instrumenting v1 subscription drain and tracking consumer registrations prevents breaking straggling subscribers."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why must the CloudEvents envelope `id` remain identical across retries and outbox republishes?",
+      "options": [
+        { "id": "a", "text": "To compress the payload" },
+        { "id": "b", "text": "So idempotent consumers and outbox relays recognize duplicates of the same logical event and avoid double side effects" },
+        { "id": "c", "text": "Because Service Bus requires sequential integers" },
+        { "id": "d", "text": "To bypass SqlFilters" }
+      ],
+      "answer": ["b"],
+      "explanation": "Regenerating `id` on retry defeats consumer deduplication and causes duplicate charges or updates."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What three things does even a lightweight Git-based schema registry provide?",
+      "options": [
+        { "id": "a", "text": "Managed Kafka, TLS certs, and DNS" },
+        { "id": "b", "text": "One agreed contract definition, explicit versioning, and an automated CI compatibility gate" },
+        { "id": "c", "text": "Automatic SQL migrations" },
+        { "id": "d", "text": "Zero-latency RPC" }
+      ],
+      "answer": ["b"],
+      "explanation": "A Git repo of JSON Schemas + PR review + CI compatibility check catches breaking changes before merge."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How can Service Bus subscriptions route `schemaVersion = 2` events without parsing the JSON body?",
+      "options": [
+        { "id": "a", "text": "Stamp `schemaVersion` in message `ApplicationProperties` and filter with a `SqlFilter` (`schemaVersion = 2`)" },
+        { "id": "b", "text": "Use ReceiveAndDelete mode" },
+        { "id": "c", "text": "Enable Sessions" },
+        { "id": "d", "text": "Use Basic tier" }
+      ],
+      "answer": ["a"],
+      "explanation": "Envelope properties allow broker-level version routing without inspecting payload bodies."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is an 'upcaster' in event-driven architectures?",
+      "options": [
+        { "id": "a", "text": "A component that transforms an older event shape (e.g., v1) into the current internal model (v2) on read" },
+        { "id": "b", "text": "A load balancer for Service Bus" },
+        { "id": "c", "text": "A Terraform provider" },
+        { "id": "d", "text": "A tool that deletes old topics" }
+      ],
+      "answer": ["a"],
+      "explanation": "Upcasters let modern consumers replay historical v1 events seamlessly into v2 domain models."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "True or false: Making an existing optional field `required` in a schema is a backward-compatible change.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Older producers or historical replays that omit that field will fail strict validation."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which Azure CLI command creates a managed schema registry group in an Event Hubs namespace?",
+      "options": [
+        { "id": "a", "text": "az eventhubs namespace schema-registry create" },
+        { "id": "b", "text": "az servicebus schema create" },
+        { "id": "c", "text": "az eventgrid schema register" },
+        { "id": "d", "text": "az acr schema push" }
+      ],
+      "answer": ["a"],
+      "explanation": "Azure Schema Registry lives inside Event Hubs namespaces and enforces Avro/JSON compatibility rules."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why separate the event 'envelope' (`id`, `type`, `dataschema`) from the 'payload' (`data`)?",
+      "options": [
+        { "id": "a", "text": "So cross-cutting routing, tracing, dedup, and version dispatch stay uniform even as payloads evolve" },
+        { "id": "b", "text": "Because Service Bus rejects nested JSON" },
+        { "id": "c", "text": "To double message size" },
+        { "id": "d", "text": "To avoid using CloudEvents" }
+      ],
+      "answer": ["a"],
+      "explanation": "A stable envelope localizes schema evolution to the payload `data` object."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What cost/operational pitfall occurs if a parallel-publish deprecation window (`v1` + `v2`) is left open indefinitely?",
+      "options": [
+        { "id": "a", "text": "You pay 2x per-operation/event volume and maintain duplicate publishing paths forever" },
+        { "id": "b", "text": "Service Bus deletes v2 automatically" },
+        { "id": "c", "text": "JSON Schema stops validating" },
+        { "id": "d", "text": "CloudEvents disables IDs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Bound deprecation windows and retire v1 once metrics confirm zero active v1 consumers."
+    }
+  ]
+}

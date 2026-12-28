@@ -1,11 +1,32 @@
 # Capstone Project
 
-> **Prerequisites:** Completion of Modules 00–07 (Service Bus, Event Grid, Dapr pub/sub, reliability patterns, schema versioning, observability), Terraform (Track 9), and Azure Container Apps (Track 6).  
-> **Estimated Reading Time:** 45 minutes (plus 2–3 hours implementation & teardown)  
-> **Target Audience:** Backend Engineers, Cloud Architects, Platform Engineers.
+<!-- hero: hld -->
+**Track 15: Messaging & Event-Driven Architecture · Lesson 9 of 9** · Prerequisites: [00–07 Track 15 Modules](../README.md)
+
+> [!sixty]
+> 1. **Build in dependency order, verifying each hop.** Prove Service Bus topic filters (with `$Default` deleted) before wiring Dapr `secretRef` consumers, Event Grid `BlobCreated` triggers, poison DLQs, and Azure Monitor alerts.
+> 2. **Verify fan-out and exclusion empirically.** Publish messages matching both `high-value` and `eu-orders`, one subscription only, and neither—confirming `$Default` `TrueFilter` is gone.
+> 3. **Configure opt-in dead-lettering on both Event Grid and Service Bus.** Force a delivery failure to prove Event Grid writes to `eg-deadletter` and force a poison message to prove Service Bus increments `deadLetterMessageCount`.
+> 4. **Prove consumer idempotency with a stable envelope `id`.** Deliver the exact same event twice and verify the side effect executes once while returning `SUCCESS`.
+> 5. **Tear down infrastructure AND diagnostic ingestion.** Run `terraform destroy`, `az group delete`, and confirm `az servicebus namespace list` and `az eventgrid event-subscription list` are empty.
 
 > [!TIP]
 > **The Golden Rule of Event-Driven Capstones:** Build and verify strictly in dependency order—prove Service Bus topic filtering (after deleting the implicit `` `$Default` `` rule) before wiring Dapr `secretRef` consumers, Event Grid `BlobCreated` triggers, poison-message dead-lettering, idempotent deduplication, and `DeadletteredMessages > 0` alerting—then run the full resource-group and diagnostic teardown immediately after verification.
+
+## Roadmap
+
+Across Modules 00–07 you learned each messaging building block individually—idempotency, topics vs. queues, Service Bus filters, Event Grid push delivery, Dapr pub/sub, reliability patterns, schema versioning, and async observability. This capstone composes all of them into one working order-processing event-driven system on Azure.
+
+After this capstone you will be able to:
+- Provision a filtered Service Bus topic (`orders`) in Terraform with `$Default` removed and verified fan-out routing.
+- Bridge real Azure `BlobCreated` resource events via Event Grid (with `--deadletter-endpoint`) into Service Bus.
+- Run a secret-backed (`secretRef`) Dapr Container App consumer that deduplicates on a stable envelope `id`.
+- Prove poison-message dead-lettering, `DeadletteredMessages > 0` alerting, and clean zero-bill Azure teardown.
+
+> [!key]
+> A production-grade event-driven system composes filtered pub/sub routing, push-to-poll resource bridging, secret-backed Dapr consumers, proven DLQs, idempotency, and `DeadletteredMessages > 0` alerting.
+
+<!-- play: kafka-partition-lag -->
 
 ---
 
@@ -39,6 +60,12 @@ flowchart TD
     Topic["Topic: orders"] -->|high-value / eu-orders| Dapr["Dapr Sidecar -> App -> Dedup DB"]
     Topic -->|DLQ & 1m Metrics| Obs["Service Bus DLQ + Azure Monitor Alerts"]
 ```
+
+> [!model]
+> Think of this capstone as **assembling and stress-testing a postal sorting facility**: Event Grid is the loading dock receiving incoming parcels (`BlobCreated`), Service Bus is the automated sorting conveyor (`high-value` / `eu-orders`), Dapr is the standardized worker station (`secretRef`), and the DLQ + `DeadletteredMessages > 0` alarm ensure no damaged parcel is ever silently lost.
+
+> [!pitfall]
+> **Forgetting to delete the implicit `` `$Default` `` `TrueFilter` on filtered subscriptions or leaving diagnostic ingestion active after `terraform destroy`.** A leftover `` `$Default` `` rule routes `$5` orders into `high-value`, and Log Analytics/App Insights diagnostic settings continue billing per GB even after messaging namespaces are destroyed.
 
 ### The project
 
@@ -452,6 +479,92 @@ Event Grid and Service Bus have independent dead-letter mechanisms. On Service B
 Deliver the exact same `OrderPlaced` CloudEvent (preserving the same envelope `id`) twice to the consumer endpoint. Because the consumer inserts `id` into an atomic deduplication store before committing the side effect, the first delivery executes once (`SUCCESS`) and the second delivery returns `SUCCESS` as an explicit no-op—demonstrating why stable `id` generation in the producer/outbox (Modules 00, 05, 06) is non-negotiable.
 
 </details>
+
+---
+
+> [!cheatsheet] Track 15 Capstone — Master Cheat Sheet
+> ### 1. Core Architecture Components
+> - **Service Bus Topic (`orders`)** — Terraform-provisioned `high-value` (`amount > 1000`) & `eu-orders` (`region = 'eu'`) with `` `$Default` `` deleted
+> - **Event Grid (`BlobCreated`)** — Exact `/blobServices/default/containers/orders-docs/blobs/` prefix + `eg-deadletter` Blob container
+> - **Dapr Container App** — `pubsub.azure.servicebus.topics` via `secretRef` + envelope `id` deduplication
+>
+> ### 2. Reliability & Observability Proof
+> - Poison message forced -> `deadLetterMessageCount >= 1` + `DeadletteredMessages > 0` alert fired
+> - Duplicate event (same `id`) delivered twice -> side effect executes exactly once
+>
+> ### 3. Final Teardown Sweep Checklist
+> - [ ] `terraform destroy -auto-approve` completed
+> - [ ] `az group delete -n rg-capstone --yes --no-wait`
+> - [ ] Disable any diagnostic settings / App Insights ingestion
+> - [ ] `az servicebus namespace list -o table` and `az eventgrid event-subscription list -o table` return empty
+
+---
+
+## Interview questions
+
+> [!interview]
+> **How do you prove that a Service Bus topic's `SqlFilter` rules are actually filtering out unwanted messages?**  
+> Publish three test payloads: one matching both subscriptions (`{amount: 1500, region: "eu"}`), one matching only one (`{amount: 200, region: "eu"}`), and one matching neither (`{amount: 200, region: "us"}`). Confirm the third message appears in zero subscriptions—proving the implicit `` `$Default` `` `TrueFilter` was deleted.
+
+> [!interview]
+> **Why does the capstone pair an Event Grid `BlobCreated` subscription with a Service Bus queue and a `DeadletteredMessages > 0` alert?**  
+> Event Grid provides reactive push triggers for Azure Storage events, Service Bus buffers bursts durably for worker-paced PeekLock processing, and `DeadletteredMessages > 0` (alongside Event Grid's `--deadletter-endpoint`) ensures failed deliveries never vanish silently.
+
+> [!interview]
+> **What makes a Dapr pub/sub consumer genuinely idempotent under at-least-once delivery?**  
+> The producer assigns a stable, deterministic CloudEvents `id` per logical event (persisted across retries/outbox republishes), and the consumer checks and records that `id` inside an atomic deduplication store before committing its side effect and returning `SUCCESS`.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Track 15 Capstone Project Quiz](/practice/quiz/learn-msg-08-capstone-project/).
+
+<details>
+<summary><strong>1. Why must you delete the implicit `` `$Default` `` rule on filtered Service Bus subscriptions?</strong></summary>
+
+Because `` `$Default` `` is a `TrueFilter` (`1=1`)—leaving it in place causes every message to match regardless of your `SqlFilter`.
+</details>
+
+<details>
+<summary><strong>2. What exact Event Grid `subject` prefix matches blobs uploaded to `orders-docs`?</strong></summary>
+
+`/blobServices/default/containers/orders-docs/blobs/` (never a guessed `/orders-docs/` prefix).
+</details>
+
+<details>
+<summary><strong>3. How does the Dapr Container App consumer authenticate to Service Bus without hard-coding keys in component YAML?</strong></summary>
+
+By referencing a Container Apps secret via `secretRef` on the `connectionString` metadata field.
+</details>
+
+<details>
+<summary><strong>4. What proves dead-letter handling actually works in the capstone?</strong></summary>
+
+Forcing a poison message (or Event Grid delivery failure) and verifying `deadLetterMessageCount >= 1` with a meaningful `DeadLetterReason` (and Event Grid writing to `eg-deadletter`), plus firing the `DeadletteredMessages > 0` alert.
+</details>
+
+<details>
+<summary><strong>5. How do you prove consumer idempotency empirically?</strong></summary>
+
+Deliver the exact same `OrderPlaced` CloudEvent (identical envelope `id`) twice and verify the side effect executes once while both deliveries return `SUCCESS`.
+</details>
+
+<details>
+<summary><strong>6. What final checks confirm zero lingering charges after tearing down the capstone?</strong></summary>
+
+Running `terraform destroy`, deleting resource groups, disabling diagnostic/App Insights ingestion, and confirming `az servicebus namespace list -o table` and `az eventgrid event-subscription list -o table` are empty.
+</details>
+
+---
+
+## Summary
+
+- **Filtered pub/sub:** Terraform-provisioned Service Bus `orders` topic with `$Default` removed and verified fan-out.
+- **Resource eventing:** Event Grid `BlobCreated` subscription with exact subject prefix and opt-in `eg-deadletter` container.
+- **Reliable Dapr consumer:** `secretRef`-backed Service Bus component, envelope `id` deduplication, and tested poison-message DLQ.
+- **Observability & teardown:** `DeadletteredMessages > 0` alert verified, followed by full `terraform destroy` and empty CLI sweep.
+- **Next:** Move to [Track 16: Identity Deep Dive](../../16-identity-deep-dive/README.md) to replace shared connection strings with Entra ID and Workload Identity.
 
 ---
 

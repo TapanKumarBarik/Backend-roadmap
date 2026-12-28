@@ -1,11 +1,32 @@
 # Entra ID and Identity Fundamentals
 
-> **Prerequisites:** Azure CLI installed (`az login`), familiarity with Azure resource groups, AKS RBAC (`07-aks/07`), Container Apps secrets (`06/06`), and security boundaries (Track 11).  
-> **Estimated Reading Time:** 30 minutes  
-> **Target Audience:** Backend Engineers, Platform Engineers, Cloud Security Practitioners.
+<!-- hero: hld -->
+**Track 16: Identity Deep Dive · Lesson 1 of 9** · Prerequisites: Azure CLI installed (`az login`), Azure resource groups, AKS RBAC (`learn/07-aks/07-security-aks-aad-rbac-and-keyvault`), Container Apps secrets (`learn/06-azure-container-apps/06-secrets-managed-identity-and-config`), Security boundaries (`learn/11-security-deep-dive`)
+
+> [!sixty]
+> 1. **Identity plane vs. resource plane is the foundational split.** Your Entra ID tenant authenticates identities and issues signed JWTs; Azure subscriptions trust one tenant and enforce RBAC on resources.
+> 2. **App registration is the class; service principal is the instance.** You define an app once globally (registration) and hang tenant-local permissions on its service principal.
+> 3. **Authentication (authn) is not authorization (authz).** Authn issues a token (`401`/`AADSTS` on failure); authz evaluates RBAC permissions (`403 Forbidden` on failure).
+> 4. **Always assign RBAC to security groups using GUID object IDs.** Assigning to groups scales team onboarding/offboarding; passing display names to `--member-id` or `--assignee` fails.
+> 5. **OIDC `sub` claims bridge external workloads.** Understanding `iss`, `sub`, and `aud` claims now prepares you directly for Workload Identity Federation in Lesson 4.
 
 > [!TIP]
 > **The Golden Rule of Entra ID Architecture:** Always separate the **identity plane** (your Entra ID tenant) from the **resource plane** (your Azure subscriptions), assign RBAC roles to **security groups** (using GUID object IDs, never display names) rather than individual users, and distinguish **authentication failures** (no valid token) from **authorization failures** (`403 Forbidden` with a valid token) before changing anything.
+
+## Roadmap
+
+Before you can reason about service principals, managed identities, or OIDC federation, you need a crisp mental model of the Entra ID directory plane, its object types, and how tokens flow into Azure RBAC.
+
+After this lecture you will be able to:
+- Separate the Entra ID identity plane (tenants, users, groups, apps) from the Azure resource plane (subscriptions, resource groups, resources).
+- Distinguish an app registration (global definition) from a service principal (tenant-local identity object).
+- Diagnose authentication failures (`401`/credential errors) separately from authorization failures (`403 Forbidden`).
+- Manage Entra ID security groups and resolve display names to GUID object IDs via Azure CLI.
+
+> [!key]
+> Your Entra ID tenant is the identity plane that mints time-limited JWTs; your Azure subscription is the resource plane that trusts one tenant and enforces RBAC against object IDs.
+
+<!-- play: learn-identity-token-lab -->
 
 ---
 
@@ -68,6 +89,12 @@ You do not need to implement these, but you need the vocabulary because every la
 - **OAuth2** is the framework for *delegated authorization* — how a client gets an **access token** to call an API (like the Azure Resource Manager API, or Microsoft Graph) on behalf of some identity. The token is a signed, time-limited credential (a **JWT**) that the resource validates.
 - **OIDC (OpenID Connect)** is a thin authentication layer on top of OAuth2 that adds an **ID token** — a JWT asserting *who* the identity is, with standard **claims** like `iss` (issuer — who minted the token), `sub` (subject — which identity), and `aud` (audience — who the token is for).
 - The **`sub` (subject) claim** is the one to remember: in workload identity federation (module 03), Azure decides whether to trust an external token by matching *its* `sub` claim (e.g. GitHub's `repo:my-org/my-repo:ref:refs/heads/main`) against a **federated credential** you configured. When the OIDC login in module 03 fails, it is almost always a `sub` mismatch. You will hear "subject claim" again and again — this is where it comes from.
+
+> [!model]
+> Think of the **Entra ID tenant** as the **passport office** (identity plane) and the **Azure subscription** as the **airport security gate** (resource plane): the passport office verifies who you are and stamps a short-lived passport (JWT), while the airport gate checks whether that passport's object ID is on the boarding list (RBAC). Deleting a terminal (resource group) never deletes your passport.
+
+> [!pitfall]
+> **Confusing `tenantId`, `subscriptionId`, and `objectId`.** All three are 36-character GUIDs, so CLI commands rarely reject a swapped GUID with a helpful message—instead `--assignee <tenantId>` silently fails to match your identity, or `az login` against the wrong tenant returns `ResourceNotFound` for resources that clearly exist.
 
 ---
 
@@ -508,29 +535,88 @@ When an engineer leaves the platform team, removing their user object from the `
 
 </details>
 
-### Checkpoint quiz
+> [!cheatsheet] Entra ID & Identity Fundamentals — Master Cheat Sheet
+> ### 1. Tenant & Identity Inspection
+> - `az account show --query "{sub:id, tenant:tenantId}" -o jsonc`: Confirm active subscription and trusted Entra tenant.
+> - `az ad signed-in-user show --query id -o tsv`: Retrieve your own Entra user object ID (GUID).
+> - `az account get-access-token --query expiresOn -o tsv`: Verify short-lived OAuth2 token acquisition.
+>
+> ### 2. Security Group Management
+> - `az ad group create --display-name "<name>" --mail-nickname "<name>"`: Create a security group.
+> - `az ad group member add --group "<name>" --member-id "<guid>"`: Add a member using its GUID object ID (never display name).
+>
+> ### 3. Identity Hygiene Checklist
+> - [ ] Active `tenantId` and `subscriptionId` verified before running commands
+> - [ ] Permissions modeled via security groups rather than individual user assignments
+> - [ ] All `--member-id` / `--assignee` parameters resolved to GUID object IDs
+> - [ ] Authn (`401`/no token) and authz (`403 Forbidden`) separated during triage
 
-Write down your answer to each question before expanding it — checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+---
 
-1. What is the difference between a **tenant** and a **subscription**, and which one does authentication happen against?
-2. An app registration and a service principal are two linked objects. In the "class vs. instance" analogy, which is which, and which one receives **role assignments**?
-3. State the difference between **authentication** and **authorization** in one sentence each, and say which one a `403`/`Forbidden` is.
-4. Why do you assign permissions to **groups** rather than to individual users?
-5. In an OIDC token, what does the **`sub` (subject)** claim assert, and which later module makes matching it the whole game?
-6. You run a read command and it succeeds; you run a role-assignment-create command and get a `403`. Were you authenticated in the second case? How do you know?
-7. A command asks for `--member-id` and you pass a group's display name; it fails. What kind of value did it actually want, and how do you get it?
+## Interview questions
 
-<details><summary>Show answers</summary>
+> [!interview]
+> **What is the difference between an App Registration and a Service Principal in Entra ID?**  
+> An **App Registration** is the global definition ("class") of an application—its `appId`, credentials, and federated identity rules. A **Service Principal** is the local instantiation ("instance") inside a specific tenant that actually receives Azure RBAC role assignments.
 
-1. A **tenant** is the directory/identity instance (users, groups, app identities) with its own tenant ID; a **subscription** is a resource/billing container. **Authentication happens against the tenant** — the subscription just trusts one tenant to vouch for identities.
-2. The **app registration** is the class (the global definition of the app); the **service principal** is the instance (its local representation in a tenant). The **service principal** is what receives role assignments and access grants.
-3. **Authentication** = proving who you are (you get a token or you do not). **Authorization** = deciding what you may do (you have a role assignment or you do not). A `403`/`Forbidden` is an **authorization** failure — you were authenticated fine.
-4. Because permissions assigned to a group flow to all members automatically, and access is granted/revoked by group membership rather than by editing every individual's assignments — it scales and it makes offboarding safe.
-5. The **`sub` claim** asserts *which identity* the token is for. **Module 03 (workload identity federation)** makes matching that subject claim against a configured federated credential the whole game.
-6. **Yes**, you were authenticated in the second case — you got far enough to be *evaluated* for authorization and denied. An authentication failure would have blocked you with a login/credential error before any permission check.
-7. It wanted an **object ID** (a GUID), not a display name. Resolve it first, e.g. `az ad group show --group <name> --query id -o tsv` (or `az ad user show --id <upn> --query id -o tsv` for a user), and pass that GUID.
+> [!interview]
+> **How do you distinguish an authentication failure from an authorization failure in Azure?**  
+> An **authentication (authn)** failure happens at the Entra ID token endpoint (e.g., `AADSTS7000215`, expired secret, or `401`), meaning no valid token was issued. An **authorization (authz)** failure returns `403 Forbidden` (`AuthorizationFailed`) from Azure RBAC *after* a valid token was presented.
 
+> [!interview]
+> **Why should platform teams assign RBAC roles to Entra ID security groups rather than individual users?**  
+> Assigning roles to groups decouples resource permissions from employee churn: onboarding requires only adding a user to a group, and offboarding requires removing them from the group rather than hunting down dozens of per-user role assignments across subscriptions.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Entra ID & Identity Fundamentals Quiz](/practice/quiz/learn-id-00-entra-id-fundamentals/).
+
+<details>
+<summary><strong>1. What is the difference between a tenant and a subscription, and which one does authentication happen against?</strong></summary>
+
+A **tenant** is the Entra ID directory/identity plane (users, groups, app identities) with its own `tenantId`; a **subscription** is a resource/billing container in the resource plane. **Authentication happens against the tenant**—every subscription trusts exactly one tenant to vouch for identities.
 </details>
+
+<details>
+<summary><strong>2. In the "class vs. instance" analogy, which is the App Registration and which receives role assignments?</strong></summary>
+
+The **App Registration** is the class (global definition), and the **Service Principal** is the instance (tenant-local representation). The **Service Principal** receives RBAC role assignments.
+</details>
+
+<details>
+<summary><strong>3. State the difference between authentication and authorization, and classify a 403 Forbidden error.</strong></summary>
+
+**Authentication** proves who you are and issues a token; **authorization** checks whether that identity has a role assignment for the requested action. A `403 Forbidden` is an **authorization** failure—authentication already succeeded.
+</details>
+
+<details>
+<summary><strong>4. Why do you assign permissions to security groups rather than individual users?</strong></summary>
+
+Permissions assigned to a group flow automatically to all members, making onboarding, auditing, and offboarding centralized and less error-prone.
+</details>
+
+<details>
+<summary><strong>5. In an OIDC token, what does the <code>sub</code> claim assert, and where is it used later?</strong></summary>
+
+The `sub` (subject) claim asserts *which external identity* the token represents (for example, a GitHub repo and branch). It is matched against federated credentials in **Workload Identity Federation** (Lesson 4).
+</details>
+
+<details>
+<summary><strong>6. A command asks for <code>--member-id</code> and fails when you pass a display name. What did it want and how do you get it?</strong></summary>
+
+It wanted a **GUID object ID**, not a display name. Resolve it first with `az ad user show --id <upn> --query id -o tsv` or `az ad group show --group <name> --query id -o tsv`.
+</details>
+
+---
+
+## Summary
+
+- **Identity plane vs. resource plane:** Entra ID tenants manage identities and mint tokens; Azure subscriptions hold resources and enforce RBAC.
+- **App Registration vs. Service Principal:** App Registrations define the app globally (`appId`), while Service Principals represent it locally in a tenant to hold permissions.
+- **Authn vs. Authz:** Separate token-acquisition failures (`401`/credential errors) from RBAC denials (`403 Forbidden`) before debugging.
+- **Groups and GUIDs:** Assign roles to security groups and always resolve display names to GUID object IDs before passing `--member-id` or `--assignee`.
 
 ---
 

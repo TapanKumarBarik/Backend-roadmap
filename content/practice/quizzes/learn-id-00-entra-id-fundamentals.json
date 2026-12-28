@@ -1,0 +1,213 @@
+{
+  "title": "Entra ID & Identity Fundamentals",
+  "topic": "security",
+  "difficulty": "beginner",
+  "module": "learn/16-identity-deep-dive/00-entra-id-and-identity-fundamentals/README.md",
+  "description": "Identity plane vs. resource plane, app registrations vs. service principals, authn vs. authz, security groups, and OIDC claims.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In Azure architecture, which plane does an Entra ID tenant belong to, and how does it relate to subscriptions?",
+      "options": [
+        { "id": "a", "text": "Resource plane; each resource group creates its own Entra ID tenant" },
+        { "id": "b", "text": "Identity plane; a tenant authenticates principals and a subscription trusts exactly one tenant" },
+        { "id": "c", "text": "Network plane; a tenant routes VNet traffic between subscriptions" },
+        { "id": "d", "text": "Billing plane; deleting a resource group deletes its parent tenant" }
+      ],
+      "answer": ["b"],
+      "explanation": "The Entra ID tenant is the identity plane that authenticates users and apps, while each Azure subscription is a resource/billing container that trusts one tenant."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Using the class-versus-instance analogy, how do an App Registration and a Service Principal differ?",
+      "options": [
+        { "id": "a", "text": "The App Registration is the tenant-local instance, and the Service Principal is the global class" },
+        { "id": "b", "text": "The App Registration is the global definition (class), and the Service Principal is the tenant-local instance that receives RBAC roles" },
+        { "id": "c", "text": "They are two names for the exact same object ID" },
+        { "id": "d", "text": "App Registrations are only for human users; Service Principals are only for VMs" }
+      ],
+      "answer": ["b"],
+      "explanation": "An App Registration defines the application globally (`appId`), while a Service Principal instantiates it inside a specific tenant to hold RBAC role assignments."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "A CI pipeline receives HTTP 403 AuthorizationFailed when calling Azure Resource Manager. Which layer failed?",
+      "options": [
+        { "id": "a", "text": "Authentication (authn) — no token was issued" },
+        { "id": "b", "text": "Authorization (authz) — the token was valid, but RBAC denied the action" },
+        { "id": "c", "text": "DNS resolution for login.microsoftonline.com" },
+        { "id": "d", "text": "TLS handshake on port 443" }
+      ],
+      "answer": ["b"],
+      "explanation": "A 403 AuthorizationFailed means Entra ID authenticated the identity and issued a valid token, but Azure RBAC lacked a sufficient role assignment at the target scope."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which error signature points to an authentication failure rather than an RBAC authorization failure?",
+      "options": [
+        { "id": "a", "text": "AADSTS7000215 (invalid client secret) or 401 Unauthorized" },
+        { "id": "b", "text": "403 Forbidden with AuthorizationFailed" },
+        { "id": "c", "text": "409 Conflict on resource lock" },
+        { "id": "d", "text": "429 Too Many Requests" }
+      ],
+      "answer": ["a"],
+      "explanation": "AADSTS7000215 and 401 errors occur at the Entra ID token endpoint when credentials are invalid or expired, before RBAC authorization runs."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why should RBAC permissions be assigned to Entra ID security groups rather than individual users?",
+      "options": [
+        { "id": "a", "text": "Azure RBAC does not support assigning roles to user accounts" },
+        { "id": "b", "text": "Group assignments scale cleanly across team onboarding and offboarding without editing per-user roles" },
+        { "id": "c", "text": "Security groups bypass conditional access policies" },
+        { "id": "d", "text": "Security groups never expire tokens" }
+      ],
+      "answer": ["b"],
+      "explanation": "Granting roles to security groups lets membership changes automatically grant or revoke access across all resources assigned to that group."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "True or false: Deleting an Azure resource group also deletes any Entra ID security groups whose roles were scoped to that resource group.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Identities and groups live in the Entra ID tenant (identity plane), independent of resource groups in the subscription (resource plane)."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What value does `az ad group member add --group platform-admins --member-id ...` require for `--member-id`?",
+      "options": [
+        { "id": "a", "text": "The user's display name" },
+        { "id": "b", "text": "The user's GUID object ID" },
+        { "id": "c", "text": "The subscription ID" },
+        { "id": "d", "text": "The tenant domain name" }
+      ],
+      "answer": ["b"],
+      "explanation": "`--member-id` requires the member's GUID object ID, not a display name or UPN."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which three GUIDs are commonly confused in Azure CLI identity commands?",
+      "options": [
+        { "id": "a", "text": "tenantId, subscriptionId, and objectId" },
+        { "id": "b", "text": "ipAddress, subnetMask, and gatewayId" },
+        { "id": "c", "text": "podId, nodeId, and clusterId" },
+        { "id": "d", "text": "skuId, regionId, and zoneId" }
+      ],
+      "answer": ["a"],
+      "explanation": "`tenantId` identifies the directory, `subscriptionId` identifies the billing/resource container, and `objectId` identifies a user, group, or service principal."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which Azure CLI command displays both your active subscription ID and its trusted Entra ID tenant ID?",
+      "options": [
+        { "id": "a", "text": "az ad user list" },
+        { "id": "b", "text": "az account show --query \"{sub:id, tenant:tenantId}\"" },
+        { "id": "c", "text": "az group list" },
+        { "id": "d", "text": "az provider list" }
+      ],
+      "answer": ["b"],
+      "explanation": "`az account show` returns the active subscription (`id`) and its trusted Entra ID directory (`tenantId`)."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In an OIDC ID token, what do the `iss`, `sub`, and `aud` claims identify respectively?",
+      "options": [
+        { "id": "a", "text": "Issuer, Subject, and Audience" },
+        { "id": "b", "text": "Instance, Subscription, and Audit" },
+        { "id": "c", "text": "Identity, Scope, and Authorization" },
+        { "id": "d", "text": "Ingress, Subnet, and Address" }
+      ],
+      "answer": ["a"],
+      "explanation": "`iss` is who minted the token, `sub` is the specific subject identity, and `aud` is the intended recipient."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why does `az ad app` exist separately from `az ad sp` in the Azure CLI?",
+      "options": [
+        { "id": "a", "text": "`az ad app` manages the global App Registration while `az ad sp` manages the tenant-local Service Principal" },
+        { "id": "b", "text": "`az ad app` is deprecated and replaced by `az ad sp`" },
+        { "id": "c", "text": "`az ad app` only manages Azure Container Apps" },
+        { "id": "d", "text": "`az ad sp` only manages human user passwords" }
+      ],
+      "answer": ["a"],
+      "explanation": "App Registrations and Service Principals are two linked Entra ID objects with distinct CLI command families."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "True or false: A single Azure subscription can trust multiple Entra ID tenants simultaneously for RBAC authentication.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "A tenant can have many subscriptions, but each Azure subscription trusts exactly one Entra ID tenant."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does `az account get-access-token` demonstrate about OAuth2 tokens compared to client secrets?",
+      "options": [
+        { "id": "a", "text": "Tokens never expire once issued" },
+        { "id": "b", "text": "Tokens are signed and time-limited with an `expiresOn` timestamp" },
+        { "id": "c", "text": "Tokens are stored in Git automatically" },
+        { "id": "d", "text": "Tokens bypass Azure RBAC" }
+      ],
+      "answer": ["b"],
+      "explanation": "OAuth2 access tokens are short-lived, signed JWTs with a bounded `expiresOn` window, unlike long-lived client secrets."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "You run `az group show` and get `ResourceNotFound` for a resource group you know exists in another company directory. What is the first check?",
+      "options": [
+        { "id": "a", "text": "Run `az account show` to verify you are logged into the right tenant and subscription" },
+        { "id": "b", "text": "Delete and recreate your user account" },
+        { "id": "c", "text": "Upgrade Docker Desktop" },
+        { "id": "d", "text": "Reset the resource group's client secret" }
+      ],
+      "answer": ["a"],
+      "explanation": "Authenticating against the wrong tenant or subscription context commonly surfaces as `ResourceNotFound` for resources in another directory."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which claim in an external OIDC token does Azure match against a federated credential in Workload Identity Federation?",
+      "options": [
+        { "id": "a", "text": "`sub` (subject)" },
+        { "id": "b", "text": "`upn`" },
+        { "id": "c", "text": "`subscriptionId`" },
+        { "id": "d", "text": "`displayName`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Azure matches the external token's `iss` and `sub` claims (such as `repo:org/repo:ref:refs/heads/main`) against the configured federated credential."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which Azure CLI command retrieves the object ID of the currently signed-in human user?",
+      "options": [
+        { "id": "a", "text": "az ad signed-in-user show --query id -o tsv" },
+        { "id": "b", "text": "az account list --query id" },
+        { "id": "c", "text": "az role definition list" },
+        { "id": "d", "text": "az ad sp show --id me" }
+      ],
+      "answer": ["a"],
+      "explanation": "`az ad signed-in-user show --query id -o tsv` returns the Entra ID object ID (GUID) of the authenticated user."
+    }
+  ]
+}

@@ -1,0 +1,213 @@
+{
+  "title": "Multi-Subscription Terraform Patterns",
+  "topic": "azure",
+  "difficulty": "advanced",
+  "module": "learn/17-governance-at-scale/05-multi-subscription-terraform-patterns/README.md",
+  "description": "Provider aliasing across subscriptions, configuration_aliases in child modules, DRY .tfvars reuse, and directory-per-env vs. workspace state isolation.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How do you manage resources across two different Azure subscriptions in a single Terraform configuration?",
+      "options": [
+        { "id": "a", "text": "Declare an aliased `provider \"azurerm\"` block with its own `alias` and `subscription_id`, and set `provider = azurerm.<alias>` on target resources" },
+        { "id": "b", "text": "Put two `subscription_id`s in one `provider` block" },
+        { "id": "c", "text": "Hardcode `az account set` inside `resource` blocks" },
+        { "id": "d", "text": "Terraform only supports one subscription per config" }
+      ],
+      "answer": ["a"],
+      "explanation": "Provider aliasing lets a single Terraform plan coordinate cross-subscription resources such as hub-spoke VNet peering."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How should a child module accept an aliased `azurerm` provider from its root caller?",
+      "options": [
+        { "id": "a", "text": "Declare `configuration_aliases = [azurerm.target]` in `required_providers` and receive `providers = { azurerm.target = azurerm.workload }` from the caller" },
+        { "id": "b", "text": "Declare a `provider \"azurerm\" {}` block inside the child module" },
+        { "id": "c", "text": "Pass the client secret as a string variable" },
+        { "id": "d", "text": "Use `terraform workspace select` inside the module" }
+      ],
+      "answer": ["a"],
+      "explanation": "Child modules must never declare `provider` blocks; `configuration_aliases` declares the slot mapped by the caller."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why should you NEVER put a `provider \"azurerm\" {}` configuration block inside a reusable child module?",
+      "options": [
+        { "id": "a", "text": "It breaks `for_each`, `count`, and `depends_on` on the `module` block and couples state removal to the module" },
+        { "id": "b", "text": "Terraform deletes the state file" },
+        { "id": "c", "text": "Azure rejects all API calls from modules" },
+        { "id": "d", "text": "It disables `.tfvars` files" }
+      ],
+      "answer": ["a"],
+      "explanation": "Proxy/aliased providers passed from the root keep modules composable with `for_each`, `count`, and clean lifecycle removal."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why is directory-per-environment (`envs/dev/`, `envs/prod/`) preferred over workspace-per-environment for production?",
+      "options": [
+        { "id": "a", "text": "It enforces structural isolation with separate directories, remote state backends, and independent RBAC on prod state" },
+        { "id": "b", "text": "Workspaces do not support Azure" },
+        { "id": "c", "text": "Directory-per-env eliminates `terraform init`" },
+        { "id": "d", "text": "Workspaces cannot read `.tfvars` files" }
+      ],
+      "answer": ["a"],
+      "explanation": "Separate directories and backends prevent accidentally applying `prod.tfvars` against `dev` state."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In the principle \"prod is dev with different numbers,\" what should differ between `envs/dev/` and `envs/prod/`?",
+      "options": [
+        { "id": "a", "text": "Only the input values in `*.tfvars` (SKUs, counts, tags) and backend state key—not copied resource HCL" },
+        { "id": "b", "text": "Completely separate, hand-edited copies of every resource file" },
+        { "id": "c", "text": "Only the Terraform binary version" },
+        { "id": "d", "text": "Prod should skip remote state" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sharing one module guarantees dev and prod have identical architecture, differing only in parameterized inputs."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "True or false: If a Terraform identity has `Contributor` in the default provider's subscription, Azure automatically grants it `Contributor` in every aliased `azurerm` provider subscription.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Each aliased provider authenticates against its own subscription; the executing identity needs RBAC in every targeted subscription."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "You run `terraform apply -var-file=prod.tfvars` and the plan proposes replacing/destroying existing dev resources. What likely happened?",
+      "options": [
+        { "id": "a", "text": "You ran prod variables against dev's state (e.g., wrong workspace selected)" },
+        { "id": "b", "text": "Provider aliasing is broken" },
+        { "id": "c", "text": "Azure Policy `Audit` triggered a destroy" },
+        { "id": "d", "text": "The shared module has no outputs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Applying one environment's variables to another environment's state morphs existing resources into the new shape."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why should production Terraform state live in its own dedicated storage backend/key with separate RBAC?",
+      "options": [
+        { "id": "a", "text": "Whoever can write prod state can reshape or destroy prod, and dev state locks/grants must never reach prod" },
+        { "id": "b", "text": "Azure Storage limits blobs to 1 KB" },
+        { "id": "c", "text": "Terraform forbids two environments using the same region" },
+        { "id": "d", "text": "Remote state only works in prod" }
+      ],
+      "answer": ["a"],
+      "explanation": "Isolating prod state protects secrets in state and enforces least-privilege access to prod applies."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "A multi-subscription apply plans Connectivity resources fine, then fails with `AuthorizationFailed` only on `azurerm.workload` resources. What is the fix?",
+      "options": [
+        { "id": "a", "text": "Grant the executing SP/UAMI the required RBAC role in the workload subscription" },
+        { "id": "b", "text": "Remove the `alias` keyword" },
+        { "id": "c", "text": "Run `terraform refresh`" },
+        { "id": "d", "text": "Switch to local state" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each targeted subscription requires its own RBAC grant for the Terraform principal (or a parent MG grant covering both)."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which topology is a classic use case for provider aliasing in one Terraform root?",
+      "options": [
+        { "id": "a", "text": "Cross-subscription hub-and-spoke VNet peering where hub lives in Connectivity and spoke lives in a Workload subscription" },
+        { "id": "b", "text": "Deploying one storage account in one resource group" },
+        { "id": "c", "text": "Running `az login` interactively" },
+        { "id": "d", "text": "Creating a local Docker container" }
+      ],
+      "answer": ["a"],
+      "explanation": "VNet peering requires creating peering resources on both the hub and spoke sides across two subscriptions."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What property does directory-per-environment structurally guarantee about a single `terraform apply`?",
+      "options": [
+        { "id": "a", "text": "The blast radius of one `apply` is strictly bounded to that directory's single environment and backend" },
+        { "id": "b", "text": "It automatically upgrades Azure VM SKUs" },
+        { "id": "c", "text": "It skips `terraform plan`" },
+        { "id": "d", "text": "It merges dev and prod state" }
+      ],
+      "answer": ["a"],
+      "explanation": "Structural separation ensures you must explicitly `cd` into `envs/prod/` (and hold prod backend RBAC) to touch prod."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "True or false: If a resource omits the `provider = ...` meta-argument, Terraform routes it to the default (unaliased) provider.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Unaliased resources always bind to the default provider configuration."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which command confirms which Terraform workspace is currently active when debugging a workspace-based setup?",
+      "options": [
+        { "id": "a", "text": "`terraform workspace show`" },
+        { "id": "b", "text": "`terraform providers lock`" },
+        { "id": "c", "text": "`terraform output`" },
+        { "id": "d", "text": "`terraform fmt`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`terraform workspace show` prints the currently selected workspace name."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Where should `configuration_aliases` be placed inside a child module?",
+      "options": [
+        { "id": "a", "text": "Inside `terraform { required_providers { azurerm = { ... } } }` (typically in `versions.tf`)" },
+        { "id": "b", "text": "Inside `variables.tf`" },
+        { "id": "c", "text": "Inside `outputs.tf`" },
+        { "id": "d", "text": "Inside `terraform.tfvars`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`configuration_aliases` is declared inside the module's `required_providers` block."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How does a parent Management Group RBAC grant simplify multi-subscription Terraform?",
+      "options": [
+        { "id": "a", "text": "Granting the pipeline identity RBAC at a common ancestor MG inherits down to all child subscriptions targeted by aliases" },
+        { "id": "b", "text": "It removes the need for `provider` aliases in HCL" },
+        { "id": "c", "text": "It merges all subscriptions into one" },
+        { "id": "d", "text": "It disables remote state" }
+      ],
+      "answer": ["a"],
+      "explanation": "You still need `provider` aliases in HCL to target each `subscription_id`, while MG RBAC can supply inherited permissions."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the main operational risk of workspace-per-environment compared to directory-per-environment?",
+      "options": [
+        { "id": "a", "text": "Weak isolation: identical folder/commands make it easy to apply against the wrong environment state if you forget to switch workspaces" },
+        { "id": "b", "text": "Workspaces cost extra per month" },
+        { "id": "c", "text": "Workspaces cannot use `azurerm`" },
+        { "id": "d", "text": "Workspaces forbid modules" }
+      ],
+      "answer": ["a"],
+      "explanation": "Mental state-switching is error-prone compared to physical directory separation."
+    }
+  ]
+}

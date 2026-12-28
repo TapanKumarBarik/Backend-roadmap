@@ -1,17 +1,32 @@
 # Kong and Traefik: Open-Source API Gateways
 
-> **Prerequisites:** API Gateway fundamentals, Policies & Rate Limiting (Modules 00–04), Docker Compose (`02` / `03`), and Kubernetes Ingress concepts (`07` / `08`).  
-> **Estimated Reading Time:** 30 minutes  
-> **Target Audience:** Backend Engineers, Platform Engineers, Infrastructure Architects.
+<!-- hero: hld -->
+**Track 19: API Management · Lesson 9 of 10** · Prerequisites: API Gateway Fundamentals, Policies & Rate Limiting (`learn/19-api-management/00-api-gateway-concepts-and-where-apim-fits` through `04-authentication-and-authorization-at-the-gateway`), Docker Compose (`learn/02-docker`), Kubernetes Ingress (`learn/07-aks`)
+
+> [!sixty]
+> 1. **The API gateway pattern is portable, not Azure-only.** Kong's `services`, `routes`, `plugins`, and `consumers` map directly to APIM's backends, operations, policies, and subscriptions.
+> 2. **DB-less `kong.yml` is the single source of truth.** Running `KONG_DATABASE=off` eliminates PostgreSQL ops and makes gateway config Git-versioned, diffable, and reproducible.
+> 3. **Plugins do not apply globally by default.** Attaching `key-auth` or `rate-limiting` to `demo-service` leaves a newly added `admin-service` completely unprotected unless attached or declared global.
+> 4. **Multi-replica Kong needs `policy: redis` for rate limits.** Using `policy: local` stores counters in per-pod memory, multiplying effective quotas by the replica count.
+> 5. **Traefik favors orchestrator auto-discovery over explicit YAML.** Traefik watches Docker labels or Kubernetes annotations live, whereas self-hosting either OSS gateway means your team owns HA, patching, and Admin API (`:8001`) lockdown.
 
 > [!TIP]
 > **The Golden Rule of Open-Source Gateways:** Treat the API gateway as a **portable architectural pattern, not a vendor feature**—in Kong DB-less mode, your `kong.yml` **is** the single source of truth, plugins like `key-auth` and `rate-limiting` **never apply automatically to newly added services** unless explicitly attached or declared global, and self-hosting trades managed PaaS simplicity for full team ownership of **availability, scaling, and patching**.
 
----
+## Roadmap
 
-## Why This Matters
+Every lesson so far used Azure API Management. To separate the universal API gateway pattern from Azure's specific implementation, you will run the exact same edge auth and rate-limiting concepts on **Kong** (DB-less declarative mode) and contrast it with **Traefik**'s auto-discovery model.
 
-Every module so far in this track has been Azure APIM specifically — and that's deliberate; APIM is a real, common, production-grade choice. But APIM's features (auth at the gateway, rate limiting, request/response policies) aren't Azure-specific ideas — they're the **API gateway pattern**, and APIM is one implementation of it. This module runs the same pattern on **Kong**, an open-source gateway you deploy and operate yourself (in a container, in Kubernetes, anywhere) instead of consuming as an Azure PaaS service. Seeing the same concepts — reject unauthorized requests before they reach your backend, cap request rate per client — implemented on a completely different platform is what proves you learned the *pattern* module 00 introduced, not just one vendor's specific configuration screens.
+After this lecture you will be able to:
+- Map APIM concepts (backends, operations, policies, subscriptions) to Kong (`services`, `routes`, `plugins`, `consumers`) and Traefik (`services`, `routers`, `middlewares`).
+- Run Kong in DB-less declarative mode (`KONG_DATABASE=off`) with `key-auth` and `rate-limiting` plugins in `kong.yml`.
+- Explain why `policy: redis` and Admin API (`:8001`) isolation are mandatory for multi-replica production Kong deployments.
+- Weigh managed PaaS (Azure APIM) against self-hosted OSS gateways (Kong/Traefik) using build-vs-buy operational criteria.
+
+> [!key]
+> Kong and Traefik implement the exact same edge gateway pattern as APIM—services, routes, and plugins/middlewares—trading managed PaaS convenience for portability and full team ownership of HA, Redis counters, and patching.
+
+<!-- play: token-bucket -->
 
 ---
 
@@ -73,6 +88,12 @@ A Kong **consumer** represents a caller (an app, a partner, a client) — direct
 ### Traefik: the other common open-source gateway, briefly
 
 **Traefik** solves the same problem with a different default philosophy: where Kong is configured explicitly (a declarative file, or an admin API), Traefik is built around **automatic service discovery** — point it at Docker, Kubernetes, or another orchestrator, and it discovers services from labels/annotations and reconfigures itself live as containers come and go, with no separate "register this route" step. Both are legitimate, widely-used choices; Kong's plugin ecosystem and explicit configuration model tend to suit teams that want the gateway's behavior fully specified and version-controlled (this module's focus), while Traefik's auto-discovery tends to suit teams whose services already carry rich container/Kubernetes metadata and want the gateway to track that automatically with minimal separate configuration.
+
+> [!model]
+> Think of **Azure APIM** as **leasing a managed toll plaza** (the cloud provider runs the booths and upgrades), **Kong DB-less** as **deploying your own modular toll booth from a Git-tracked blueprint** (`kong.yml`), and **Traefik** as **a toll booth that automatically detects new lanes** by reading Docker/Kubernetes labels.
+
+> [!pitfall]
+> **Using `policy: local` on multi-replica Kong or leaving `:8001` public.** In-memory `policy: local` rate limits multiply by the number of Kong pods (3 pods = 3x quota), so production clusters require `policy: redis`. Likewise, never expose `KONG_ADMIN_LISTEN` (`8001`) on a public load balancer—bind it to `127.0.0.1` or an internal mTLS subnet.
 
 ---
 
@@ -632,9 +653,7 @@ Frame it as a direct extension of the build-vs-buy judgment this whole `learn/` 
 
 ---
 
-## 7. Operational Validation Checkpoints & Cumulative Review
-
-### Operational Validation Checkpoints
+## 7. Operational Validation Checkpoints
 
 <details><summary><strong>Checkpoint 1: Auditing kong.yml before deploying a new service</strong></summary>
 
@@ -654,26 +673,93 @@ Exposing `KONG_ADMIN_LISTEN=0.0.0.0:8001` on a public load balancer lets anyone 
 
 </details>
 
-### Checkpoint quiz
+---
 
-Write down your answer to each question before expanding it — checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+> [!cheatsheet] Kong & Traefik OSS Gateways — Master Cheat Sheet
+> ### 1. Cross-Gateway Vocabulary
+> - **APIM Backend / API** ↔ **Kong `service`** ↔ **Traefik `service`**.
+> - **APIM Operation** ↔ **Kong `route`** ↔ **Traefik `router` (`PathPrefix`)**.
+> - **APIM Policy** ↔ **Kong `plugin`** ↔ **Traefik `middleware`**.
+> - **APIM Subscription** ↔ **Kong `consumer` + `keyauth_credentials`**.
+>
+> ### 2. Kong DB-less & Production Guardrails
+> - `KONG_DATABASE=off` + `KONG_DECLARATIVE_CONFIG`: Git-tracked `kong.yml` is the single source of truth.
+> - **Explicit Plugin Scoping:** New services get zero auth/rate-limiting unless attached or global.
+> - **`policy: redis`:** Required for accurate rate limiting across >1 Kong replica.
+> - **Admin API (`:8001`):** Bind to `127.0.0.1` or private mTLS subnet; never expose publicly.
+>
+> ### 3. Self-Hosted Gateway Checklist
+> - [ ] Every service in `kong.yml` has explicit auth (`key-auth`/`jwt`) or is intentionally public
+> - [ ] `rate-limiting` uses `policy: redis` when running multiple replicas
+> - [ ] `KONG_ADMIN_LISTEN` restricted off public interfaces
+> - [ ] Team capacity accounted for HA, upgrades, and CVE patching
 
-1. What's the conceptual relationship between an APIM policy and a Kong plugin?
-2. What does DB-less mode mean for how Kong's configuration is stored and changed, and why does that matter for treating it like infrastructure-as-code?
-3. In exercise 7, why did the new `/admin` service have no auth protection even though `key-auth` was already configured elsewhere in the same `kong.yml`?
-4. What's the core philosophical difference between how Kong and Traefik are typically configured?
-5. Name one concrete operational cost of choosing a self-hosted gateway (Kong) over a managed one (APIM).
+---
+
+## Interview questions
+
+> [!interview]
+> **How do Kong's core primitives map to Azure API Management, and what does DB-less mode change?**  
+> Kong's **services** map to APIM backends/APIs, **routes** map to APIM operations, **plugins** (`key-auth`, `rate-limiting`) map to APIM policies, and **consumers** map to APIM subscriptions. Running Kong in **DB-less mode** (`KONG_DATABASE=off`) eliminates the external PostgreSQL dependency and makes `kong.yml` the immutable, Git-reviewed source of truth.
+
+> [!interview]
+> **We scaled our Kong deployment from 1 pod to 3 pods and noticed clients can now make 3x the configured `minute` rate limit. Why?**  
+> The `rate-limiting` plugin is likely configured with `policy: local`, which keeps counters in each Kong worker's local memory. Across 3 pods, each pod grants its own full quota. Switching to `policy: redis` backed by a shared Redis cluster synchronizes counters across all replicas.
+
+> [!interview]
+> **How do Kong and Traefik differ in configuration philosophy, and when would you pick Azure APIM over either?**  
+> **Kong** favors explicit declarative configuration (`kong.yml`) or Admin API calls with a rich plugin ecosystem, while **Traefik** favors automatic service discovery from Docker labels or Kubernetes annotations. Choose **Azure APIM** when your team wants a managed Azure PaaS with built-in Entra ID/Developer Portal integration and zero gateway runtime patching; choose **Kong/Traefik** when you need multi-cloud portability or already operate Kubernetes/container infrastructure.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Kong and Traefik OSS Gateways Quiz](/practice/quiz/learn-apim-08-kong-traefik-oss/).
 
 <details>
-<summary>Answers</summary>
+<summary><strong>1. Map Kong's <code>service</code>, <code>route</code>, <code>plugin</code>, and <code>consumer</code> to their Azure APIM equivalents.</strong></summary>
 
-1. They're the same idea under different names — a chunk of gateway behavior (auth check, rate limit, request/response transformation) attached to a specific API/service/route. APIM expresses it as an inline policy definition; Kong expresses it as an installable plugin scoped to a service or route — same job, different packaging.
-2. The entire gateway configuration lives in one declarative file loaded at startup, with no separate database holding config state — the file *is* the source of truth. That matters for infrastructure-as-code treatment because the config can be committed to git, code-reviewed, and diffed exactly like any other config file, with no risk of database state silently drifting from what the file says.
-3. Because Kong plugins are scoped explicitly to the service or route they're attached to (unless configured as a global plugin) — adding a new service doesn't automatically inherit protection configured for a different, unrelated service in the same file. Each service's protection must be declared for that service specifically.
-4. Kong is typically configured explicitly — a declarative file or admin API calls that fully specify services, routes, and plugins. Traefik is built around automatic service discovery — it watches an orchestrator (Docker, Kubernetes) and reconfigures itself live based on labels/annotations, with no separate manual registration step.
-5. Your team now owns the gateway's availability, scaling, and patching — work a managed service like APIM absorbs for you. (Any of: operating the container/cluster it runs on, upgrading Kong versions, monitoring its own health, or handling its failure modes are also acceptable answers.)
-
+`service` → Backend/API, `route` → Operation URL template, `plugin` → Policy, `consumer` → Subscription.
 </details>
+
+<details>
+<summary><strong>2. What does Kong DB-less mode (<code>KONG_DATABASE=off</code>) mean for configuration management?</strong></summary>
+
+No database is required; the entire gateway configuration lives in one declarative `kong.yml` file loaded at startup, making it Git-trackable and diffable as infrastructure-as-code.
+</details>
+
+<details>
+<summary><strong>3. You add a new <code>admin-service</code> to <code>kong.yml</code> where <code>demo-service</code> already has <code>key-auth</code>. Why is <code>/admin</code> unprotected?</strong></summary>
+
+Kong plugins are scoped explicitly to the `service` or `route` they target (unless declared as global plugins); new services do not inherit protection from sibling services.
+</details>
+
+<details>
+<summary><strong>4. Why must multi-replica Kong deployments switch <code>rate-limiting</code> from <code>policy: local</code> to <code>policy: redis</code>?</strong></summary>
+
+`policy: local` stores counters in each container's local memory, multiplying the effective limit by the number of replicas; `policy: redis` shares counters cluster-wide.
+</details>
+
+<details>
+<summary><strong>5. What is the core philosophical difference between Kong and Traefik?</strong></summary>
+
+Kong uses explicit declarative config (`kong.yml`) or Admin API calls, whereas Traefik uses automatic service discovery from orchestrator metadata (Docker labels, Kubernetes annotations).
+</details>
+
+<details>
+<summary><strong>6. Name one major operational responsibility your team takes on when choosing self-hosted Kong over Azure APIM.</strong></summary>
+
+Owning gateway availability/HA, horizontal scaling, Redis counter infrastructure, version upgrades, and security patching—plus locking down the Admin API (`:8001`).
+</details>
+
+---
+
+## Summary
+
+- **Portable gateway pattern:** Kong (`service`, `route`, `plugin`, `consumer`) and Traefik (`service`, `router`, `middleware`) implement the exact same edge pattern as Azure APIM.
+- **DB-less `kong.yml`:** `KONG_DATABASE=off` turns gateway routing, auth, and rate limits into Git-reviewed declarative config.
+- **Production OSS guardrails:** scope plugins to every new service explicitly, use `policy: redis` for multi-replica rate limits, and lock down `:8001`.
+- **Build-vs-buy tradeoff:** self-hosting buys multi-cloud portability at the cost of ongoing team ownership of uptime, scaling, and patching.
 
 ---
 

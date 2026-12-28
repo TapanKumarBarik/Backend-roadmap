@@ -1,0 +1,213 @@
+{
+  "title": "Supply Chain Attacks and the SLSA Framework",
+  "topic": "security",
+  "difficulty": "beginner",
+  "module": "learn/18-supply-chain-security/00-supply-chain-attacks-and-the-slsa-framework/README.md",
+  "description": "Pre-runtime supply-chain attack vectors, scanning vs. provenance, the three questions an image must answer, digest pinning, and SLSA v1.0 build levels.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why can a container image pass a Trivy HIGH/CRITICAL vulnerability scan with zero findings and still be compromised by a supply-chain attack?",
+      "options": [
+        { "id": "a", "text": "Trivy only scans Windows containers, not Linux ELF binaries" },
+        { "id": "b", "text": "Vulnerability scanners only detect known, published CVEs, whereas a supply-chain compromise plants newly crafted or unpublished malicious code" },
+        { "id": "c", "text": "Trivy ignores base image layers unless --all-layers is passed" },
+        { "id": "d", "text": "Supply-chain attacks only modify Kubernetes YAML manifests after image push" }
+      ],
+      "answer": ["b"],
+      "explanation": "CVE scanners match installed packages against published vulnerability feeds; freshly planted backdoors have no CVE yet and scan clean."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which real-world incident is the canonical example of a tampered build step where the source repository was clean but the CI build was subverted?",
+      "options": [
+        { "id": "a", "text": "Heartbleed (OpenSSL)" },
+        { "id": "b", "text": "SolarWinds Orion" },
+        { "id": "c", "text": "Log4Shell" },
+        { "id": "d", "text": "Spectre/Meltdown" }
+      ],
+      "answer": ["b"],
+      "explanation": "In the SolarWinds Orion attack, attackers compromised the build environment to inject malicious code during compilation despite clean source code."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which three questions must a container image be able to answer for itself in a secure supply chain?",
+      "options": [
+        { "id": "a", "text": "Who wrote the Dockerfile, what is the pod CPU limit, and which region hosts the registry?" },
+        { "id": "b", "text": "What is in it (SBOM), is it authentic and unmodified (signature), and how was it built (provenance)?" },
+        { "id": "c", "text": "Is it Alpine-based, is it rootless, and does it have a liveness probe?" },
+        { "id": "d", "text": "What is its CVSS score, when was it pushed, and how many replicas run?" }
+      ],
+      "answer": ["b"],
+      "explanation": "The three supply-chain proofs are the SBOM (contents), cryptographic signature (authenticity/integrity), and provenance attestation (build origin)."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which STRIDE threat category does software supply-chain security primarily address?",
+      "options": [
+        { "id": "a", "text": "Denial of Service" },
+        { "id": "b", "text": "Tampering" },
+        { "id": "c", "text": "Information Disclosure" },
+        { "id": "d", "text": "Repudiation only" }
+      ],
+      "answer": ["b"],
+      "explanation": "Supply-chain attacks tamper with dependencies, base images, or build steps before runtime; signing and provenance prove integrity against tampering."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does SLSA (Supply-chain Levels for Software Artifacts) actually represent?",
+      "options": [
+        { "id": "a", "text": "A Linux kernel module installed on CI runners" },
+        { "id": "b", "text": "An OpenSSF maturity framework and vocabulary grading build-process integrity across Levels 0–3" },
+        { "id": "c", "text": "A replacement for Dockerfiles and OCI manifests" },
+        { "id": "d", "text": "A commercial SaaS vulnerability scanner" }
+      ],
+      "answer": ["b"],
+      "explanation": "SLSA is a maturity model, not a single tool to install; teams climb its levels by adopting provenance generation, hosted signing, and isolated builds."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the defining requirement of SLSA Build Level 1?",
+      "options": [
+        { "id": "a", "text": "Builds run in hardware-isolated enclaves" },
+        { "id": "b", "text": "Machine-readable provenance exists describing how the artifact was built" },
+        { "id": "c", "text": "Zero CVEs exist in the base image" },
+        { "id": "d", "text": "The provenance is signed by a hardware HSM" }
+      ],
+      "answer": ["b"],
+      "explanation": "SLSA Build L1 requires that provenance exists so build inputs and steps are visible and inspectable, even if not yet tamper-proof."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What upgrades a build pipeline from SLSA Build Level 1 to SLSA Build Level 2?",
+      "options": [
+        { "id": "a", "text": "Adding a Trivy scan step before docker push" },
+        { "id": "b", "text": "Generating and cryptographically signing provenance via a hosted build service" },
+        { "id": "c", "text": "Using multi-stage Docker builds" },
+        { "id": "d", "text": "Self-signing provenance on a developer's laptop" }
+      ],
+      "answer": ["b"],
+      "explanation": "SLSA Build L2 requires provenance to be generated and signed by a hosted build service (such as GitHub Actions OIDC) so it cannot be forged off-platform."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What additional guarantee does SLSA Build Level 3 provide over Level 2?",
+      "options": [
+        { "id": "a", "text": "Automatic patching of OS packages" },
+        { "id": "b", "text": "Hardened, isolated build environments where build scripts cannot access signing keys or falsify provenance" },
+        { "id": "c", "text": "Free container registry storage" },
+        { "id": "d", "text": "Runtime eBPF syscall blocking" }
+      ],
+      "answer": ["b"],
+      "explanation": "SLSA Build L3 isolates the build platform so even compromised build scripts cannot tamper with provenance generation or steal signing credentials."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "True or false: Pinning a base image with `FROM python:3.12-slim` prevents an upstream attacker from silently substituting a poisoned layer.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Tags like `3.12-slim` are mutable pointers that can be repointed; only content-addressed `@sha256:` digests are immutable."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which command inspects a remote image's manifest and any attached SBOM or SLSA attestations without pulling the full image layers?",
+      "options": [
+        { "id": "a", "text": "docker buildx imagetools inspect <ref>" },
+        { "id": "b", "text": "docker ps -a" },
+        { "id": "c", "text": "kubectl top pods" },
+        { "id": "d", "text": "docker rmi <ref>" }
+      ],
+      "answer": ["a"],
+      "explanation": "`docker buildx imagetools inspect` reads the remote OCI manifest/index directly from the registry, revealing attached provenance and SBOM attestations."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which command resolves a remote container tag to its immutable `sha256:` content digest without downloading the image?",
+      "options": [
+        { "id": "a", "text": "crane digest <ref>" },
+        { "id": "b", "text": "docker logs <ref>" },
+        { "id": "c", "text": "helm lint <ref>" },
+        { "id": "d", "text": "git rev-parse <ref>" }
+      ],
+      "answer": ["a"],
+      "explanation": "`crane digest` queries the registry manifest endpoint and returns the immutable `sha256:` digest for a tag."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In the `xz-utils` (CVE-2024-3094) and `event-stream` incidents, how did the malicious code reach downstream applications?",
+      "options": [
+        { "id": "a", "text": "Through unencrypted HTTP registry pulls" },
+        { "id": "b", "text": "Through a compromised upstream dependency delivered via normal package updates" },
+        { "id": "c", "text": "Through misconfigured Kubernetes RBAC" },
+        { "id": "d", "text": "Through expired TLS certificates" }
+      ],
+      "answer": ["b"],
+      "explanation": "Both were compromised-dependency attacks where malicious payloads shipped through trusted package maintainer channels."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "True or false: A validly signed container image is guaranteed to be free of critical CVEs.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Signing proves authenticity and integrity, not vulnerability safety; an image can be validly signed and still contain known CVEs."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why do runtime container defenses (such as seccomp or non-root users) alone fail to stop supply-chain attacks?",
+      "options": [
+        { "id": "a", "text": "Runtime defenses only work on bare-metal servers" },
+        { "id": "b", "text": "Supply-chain attacks embed malicious code inside the trusted artifact before it ever runs, so it executes inside the app's own permissions" },
+        { "id": "c", "text": "Seccomp disables network egress by default" },
+        { "id": "d", "text": "Containers do not use Linux namespaces" }
+      ],
+      "answer": ["b"],
+      "explanation": "Because the payload is already inside the trusted application binary or dependency, it inherits the container's legitimate identity and network access."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which regex format validates a properly pinned OCI SHA-256 content digest?",
+      "options": [
+        { "id": "a", "text": "^v[0-9]+\\.[0-9]+$" },
+        { "id": "b", "text": "^sha256:[0-9a-f]{64}$" },
+        { "id": "c", "text": "^latest$" },
+        { "id": "d", "text": "^md5:[0-9a-f]{16}$" }
+      ],
+      "answer": ["b"],
+      "explanation": "OCI content-addressable SHA-256 digests use the `sha256:` prefix followed by 64 lowercase hexadecimal characters."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "A developer runs `docker buildx build --provenance=true` on a corporate laptop and signs it manually. What is the maximum SLSA Build Level achieved?",
+      "options": [
+        { "id": "a", "text": "SLSA Build Level 0" },
+        { "id": "b", "text": "SLSA Build Level 1" },
+        { "id": "c", "text": "SLSA Build Level 2" },
+        { "id": "d", "text": "SLSA Build Level 3" }
+      ],
+      "answer": ["b"],
+      "explanation": "Local provenance only achieves SLSA Build L1 (provenance exists); L2 requires provenance generated and signed by a hosted build service."
+    }
+  ]
+}

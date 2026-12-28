@@ -1,0 +1,213 @@
+{
+  "title": "Running a Real Database with an Operator",
+  "topic": "databases",
+  "difficulty": "intermediate",
+  "module": "learn/14-databases-and-stateful-workloads/03-running-a-database-with-an-operator/README.md",
+  "description": "Kubernetes operators and CRDs, CloudNativePG Cluster resources, -rw/-ro/-r Services, WAL streaming, automated failover, pg_rewind fencing, and supervised vs. unsupervised switchovers.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is a Kubernetes operator in architectural terms?",
+      "options": [
+        { "id": "a", "text": "A replacement for kubelet on worker nodes" },
+        { "id": "b", "text": "A domain-specific controller paired with Custom Resource Definitions (CRDs) that reconciles custom objects like Cluster" },
+        { "id": "c", "text": "A managed Azure billing service" },
+        { "id": "d", "text": "A CLI wrapper around psql" }
+      ],
+      "answer": ["b"],
+      "explanation": "An operator extends Kubernetes' declare-and-reconcile loop to domain-specific CRDs such as CloudNativePG's Cluster."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which capability does CloudNativePG add that a bare Kubernetes `StatefulSet` does NOT provide?",
+      "options": [
+        { "id": "a", "text": "Ordinal Pod names" },
+        { "id": "b", "text": "Private PVCs per Pod" },
+        { "id": "c", "text": "Automated WAL streaming setup, primary election/failover, and split-brain fencing" },
+        { "id": "d", "text": "Headless DNS records" }
+      ],
+      "answer": ["c"],
+      "explanation": "StatefulSets manage Pods and PVCs, while CNPG manages PostgreSQL replication, promotion, fencing, and routing."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which CloudNativePG Service should an application use for write transactions?",
+      "options": [
+        { "id": "a", "text": "<cluster>-ro" },
+        { "id": "b", "text": "<cluster>-rw" },
+        { "id": "c", "text": "<cluster>-r" },
+        { "id": "d", "text": "Direct Pod IP of pg-1" }
+      ],
+      "answer": ["b"],
+      "explanation": "<cluster>-rw is dynamically maintained by CNPG to always point to the current writable primary."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What traffic does the `<cluster>-ro` Service route to?",
+      "options": [
+        { "id": "a", "text": "Only the primary Pod" },
+        { "id": "b", "text": "Read-only standby replicas (load-balanced across Ready replicas)" },
+        { "id": "c", "text": "External Azure Managed Databases" },
+        { "id": "d", "text": "The cnpg-system operator controller" }
+      ],
+      "answer": ["b"],
+      "explanation": "-ro load-balances read-only queries across standby replicas, offloading SELECT traffic from the primary."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "When `pg-1` (primary) dies and `pg-2` is promoted, what happens when `pg-1` restarts?",
+      "options": [
+        { "id": "a", "text": "pg-1 resumes as a second primary alongside pg-2" },
+        { "id": "b", "text": "CNPG fences pg-1, runs pg_rewind if needed, and rejoins pg-1 strictly as a streaming replica" },
+        { "id": "c", "text": "CNPG deletes pg-1's PVC permanently" },
+        { "id": "d", "text": "pg-2 immediately steps down so pg-1 can take over" }
+      ],
+      "answer": ["b"],
+      "explanation": "Preventing a returning old primary from acting as a second primary eliminates split-brain corruption."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Under `primaryUpdateStrategy: supervised`, what happens during a minor Postgres version upgrade when it is the primary's turn?",
+      "options": [
+        { "id": "a", "text": "CNPG automatically switches primary and restarts it" },
+        { "id": "b", "text": "CNPG pauses and waits for an operator to approve/run `kubectl cnpg promote`" },
+        { "id": "c", "text": "CNPG skips upgrading the primary forever" },
+        { "id": "d", "text": "CNPG deletes the Cluster CR" }
+      ],
+      "answer": ["b"],
+      "explanation": "supervised mode requires explicit operator approval before switching the primary."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why might CNPG refuse to promote a replica after a primary failure even in `unsupervised` mode?",
+      "options": [
+        { "id": "a", "text": "The replica is lagging too far behind in WAL and promoting it would lose committed writes" },
+        { "id": "b", "text": "CNPG can only promote ordinal 0" },
+        { "id": "c", "text": "Kubernetes forbids more than 2 Pods per namespace" },
+        { "id": "d", "text": "The -ro Service is enabled" }
+      ],
+      "answer": ["a"],
+      "explanation": "CNPG protects durability by refusing to promote a stale replica when replication lag exceeds safety thresholds."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "True or false: You must install a separate CloudNativePG operator deployment in every namespace that runs a Postgres Cluster.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "The CNPG operator is installed once cluster-wide (e.g., in cnpg-system) and reconciles Cluster CRs across all namespaces."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What causes `cannot execute INSERT in a read-only transaction` (SQLSTATE `25006`) after a failover?",
+      "options": [
+        { "id": "a", "text": "The new primary has no disk space" },
+        { "id": "b", "text": "The app's connection pool kept a stale socket to the demoted primary or omitted `target_session_attrs=read-write`" },
+        { "id": "c", "text": "PostgreSQL disables INSERTs for 5 minutes after every promotion" },
+        { "id": "d", "text": "The -rw Service uses UDP" }
+      ],
+      "answer": ["b"],
+      "explanation": "Pooled connections opened before demotion remain attached to the old Pod until invalidated or checked with target_session_attrs=read-write."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which `kubectl` command lists CloudNativePG `Cluster` custom resources?",
+      "options": [
+        { "id": "a", "text": "kubectl get cnpg-pods" },
+        { "id": "b", "text": "kubectl get clusters" },
+        { "id": "c", "text": "kubectl get operators" },
+        { "id": "d", "text": "kubectl get primaries" }
+      ],
+      "answer": ["b"],
+      "explanation": "The CNPG CRD registers the Cluster resource type (`clusters.postgresql.cnpg.io`)."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How does CNPG pick which replica to promote when the primary fails?",
+      "options": [
+        { "id": "a", "text": "Lowest Pod name alphabetically" },
+        { "id": "b", "text": "The replica with the most WAL applied (highest LSN)" },
+        { "id": "c", "text": "Random selection" },
+        { "id": "d", "text": "Newest Pod creation timestamp" }
+      ],
+      "answer": ["b"],
+      "explanation": "Promoting the replica with the highest LSN minimizes or eliminates data loss during failover."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which tool does CNPG use to resynchronize a former primary whose WAL timeline diverged slightly during a crash?",
+      "options": [
+        { "id": "a", "text": "pg_dumpall" },
+        { "id": "b", "text": "pg_rewind" },
+        { "id": "c", "text": "vacuumdb" },
+        { "id": "d", "text": "pgbench" }
+      ],
+      "answer": ["b"],
+      "explanation": "pg_rewind rewinds changed data blocks to match the new primary's timeline without a full base backup."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "True or false: Running Postgres with CloudNativePG guarantees you no longer need backups or Point-in-Time Recovery (PITR).",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Replication and failover protect against Pod/node failure, not accidental DROP TABLE or bad migrations—failover is not backup."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which command manually promotes `pg-2` to primary in a `supervised` CNPG cluster named `pg`?",
+      "options": [
+        { "id": "a", "text": "kubectl scale cluster pg --primary=pg-2" },
+        { "id": "b", "text": "kubectl cnpg promote pg pg-2" },
+        { "id": "c", "text": "kubectl rollout restart cluster/pg" },
+        { "id": "d", "text": "kubectl label pod pg-2 role=primary" }
+      ],
+      "answer": ["b"],
+      "explanation": "kubectl cnpg promote <cluster> <pod> triggers an explicit controlled switchover."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What does the `<cluster>-r` Service route to?",
+      "options": [
+        { "id": "a", "text": "Only the primary" },
+        { "id": "b", "text": "Only replicas" },
+        { "id": "c", "text": "Any healthy instance in the cluster (primary or replicas)" },
+        { "id": "d", "text": "Only the backup bucket" }
+      ],
+      "answer": ["c"],
+      "explanation": "-r targets any instance in the cluster, whereas -rw targets only the primary and -ro targets only replicas."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why is hardcoding `pg-1` in an application's database URL an anti-pattern under CNPG?",
+      "options": [
+        { "id": "a", "text": "pg-1 has no DNS record" },
+        { "id": "b", "text": "After failover, pg-2 or pg-3 becomes primary and pg-1 becomes read-only, breaking all writes sent to pg-1" },
+        { "id": "c", "text": "pg-1 only accepts connections from localhost" },
+        { "id": "d", "text": "CNPG blocks port 5432 on pg-1" }
+      ],
+      "answer": ["b"],
+      "explanation": "The primary role moves across Pods during failovers and upgrades; only <cluster>-rw tracks the active primary."
+    }
+  ]
+}

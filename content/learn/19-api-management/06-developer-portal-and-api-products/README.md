@@ -1,17 +1,32 @@
 # Developer Portal & API Products
 
-> **Prerequisites:** Azure APIM basics, Policy Scopes, JWT Authentication, and Backend Integration (Modules 00–05).  
-> **Estimated Reading Time:** 25 minutes  
-> **Target Audience:** Backend Engineers, Platform Engineers, API Product Owners.
+<!-- hero: hld -->
+**Track 19: API Management · Lesson 7 of 10** · Prerequisites: Azure APIM Basics, Policy Scopes, JWT Auth, and Backend Integration (`learn/19-api-management/00-api-gateway-concepts-and-where-apim-fits` through `05-backend-integration-patterns`)
+
+> [!sixty]
+> 1. **Products carry the plan, not the API.** One backend API can belong to both a Free product (100 calls/day, instant self-serve) and a Partner product (100,000 calls/day, approval-gated).
+> 2. **Subscription keys are scoped to a product.** Calling an API outside the subscription's product returns `401 Unauthorized` even with an active key.
+> 3. **Primary and secondary keys enable zero-downtime rotation.** Switch callers to `secondaryKey`, regenerate `primaryKey`, and avoid service interruptions.
+> 4. **Use `quota-by-key` at Product scope for per-subscriber isolation.** Plain `<quota>` pools all subscribers into one shared counter; `quota-by-key` keyed by `@(context.Subscription.Id)` isolates each tenant.
+> 5. **The managed Developer Portal requires a classic tier and an explicit Publish.** Consumption has no managed portal; Developer+ portals must be published once to go live, and Developer instances must be deleted the same day.
 
 > [!TIP]
 > **The Golden Rule of API Products:** Attach **plans, terms of use, approval gates, and shared quotas** to the **Product**—never to a raw API; remember that **subscription keys are scoped to a product** (returning `401` on any unattached API), **primary and secondary keys** exist for zero-downtime rotation, and the managed **Developer Portal** requires a classic tier (Developer+) plus an explicit **Publish** action.
 
----
+## Roadmap
 
-## Why This Matters
+In Lesson 05 you locked down private backend integration. Now you will package APIs into commercial or internal **Products** with quotas, legal terms, approval gates, and a self-service **Developer Portal** storefront.
 
-You've built the machinery — a fronted, versioned, policy-protected, privately integrated API. But nobody *consumes* an API by reading your `az` history. A **product** packages one or more APIs with a subscription model and limits, and the **developer portal** is the self-service storefront where consumers discover the API, read docs, accept terms, get a subscription key, and try calls — all without you provisioning anything by hand. This is the packaging-and-distribution layer. It's covered survey-level here: enough to publish a working product and portal, since this is a platform-ops track, not a full API-product-management one.
+After this lecture you will be able to:
+- Bundle one or more APIs into Products with distinct subscription, approval, and legal-terms policies.
+- Explain how product-scoped subscriptions, dual keys (primary/secondary), and `quota-by-key` work together.
+- Publish the managed Developer Portal (Developer+ SKU) and walk the self-service sign-up and "Try it" flow.
+- Diagnose `401` product-scope mismatches (`az apim subscription show --query scope`) and noisy-neighbor quota exhaustion.
+
+> [!key]
+> Products package APIs into tiered plans with self-serve or approval-gated subscriptions, dual-key rotation, and product-scoped quotas—published via the Developer Portal on classic tiers.
+
+<!-- play: token-bucket -->
 
 ---
 
@@ -65,6 +80,12 @@ The **developer portal** is an auto-generated, brandable website APIM hosts for 
 ### Where products sit relative to everything else
 
 Tie it together with the pipeline from module 03. At request time the scopes evaluate global → **product** → API → operation. So a **product-scope quota** applies to *every* API in the product uniformly — the natural home for "this plan gets N calls/day." The subscription key identifies which product subscription the call belongs to, so `context.Subscription.Id` (your `-by-key` counter-key from module 03) is meaningful *because* products and subscriptions exist. Products aren't a separate feature bolted on; they're the layer that makes per-consumer policy and self-service distribution work.
+
+> [!model]
+> Think of an **API** as a **single utility (water or electricity)**, a **Product** as a **monthly service plan** ("Starter 100/day" vs "Partner 100k/day"), a **Subscription** as a **customer's meter + dual-key card**, and the **Developer Portal** as the **self-service customer storefront** where callers sign up, accept terms, and grab their meter key.
+
+> [!pitfall]
+> **Putting plain `<quota>` at Product scope or forgetting `az apim product api add`.** A plain `<quota>` at Product scope pools *all* subscribers into one shared bucket so one noisy partner locks out everyone else—use `<quota-by-key counter-key="@(context.Subscription.Id)" />` instead. And if you deploy a new API without attaching it to the Product, existing subscribers receive `401` even with active keys.
 
 ---
 
@@ -556,9 +577,7 @@ Two knobs define the onboarding experience per product: `--approval-required` (i
 
 ---
 
-## 7. Operational Validation Checkpoints & Cumulative Review
-
-### Operational Validation Checkpoints
+## 7. Operational Validation Checkpoints
 
 <details><summary><strong>Checkpoint 1: Diagnosing 401 when a valid subscription key calls a newly onboarded API</strong></summary>
 
@@ -578,31 +597,90 @@ Using `<quota calls="1000" renewal-period="86400" />` inside a product policy en
 
 </details>
 
-### Checkpoint quiz
+---
 
-Write down your answer to each question before expanding it — checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+> [!cheatsheet] Developer Portal & API Products — Master Cheat Sheet
+> ### 1. Products & Subscriptions
+> - **Product (`az apim product create`):** Bundles APIs with `--subscription-required`, `--approval-required`, `--state published`, and `--legal-terms`.
+> - **Product-Scoped Keys:** Valid *only* for APIs attached via `az apim product api add`; unattached APIs return `401`.
+> - **Zero-Downtime Rotation:** Swap callers to `secondaryKey`, regenerate `primaryKey`, then rotate `secondaryKey`.
+>
+> ### 2. Managed Developer Portal
+> - **SKU Requirement:** Requires a classic tier (`Developer` or above; unavailable on `Consumption`).
+> - **Publish Step:** Must explicitly click **Publish** in the portal blade before changes go live.
+>
+> ### 3. Product Launch Checklist
+> - [ ] Product `--state` set to `published` and all intended APIs attached
+> - [ ] Product quota uses `quota-by-key` with `counter-key="@(context.Subscription.Id)"`
+> - [ ] Dual-key rotation runbook documented (`secondaryKey` -> regenerate `primaryKey`)
+> - [ ] Managed Developer Portal published and Developer-tier instance deleted same day
 
-1. What is a product, and what does it carry that an individual API does not?
-2. What is the relationship between a subscription, a subscription key, and a product? Why are there two keys?
-3. How do `--approval-required` and `--legal-terms` change the consumer onboarding experience?
-4. Which tier is required for the managed developer portal, and what's the extra step after provisioning before it's live?
-5. A consumer with a valid Free-product key gets 401 calling a certain API. What's the likely cause and how do you confirm it?
-6. Where does a product-scope quota sit in module 03's scope order, and what does it govern?
-7. Contrast the identity a subscription key provides with the identity a JWT (module 04) provides.
-8. You want the same backend API offered at 100/day and 100000/day. How do you model that?
+---
 
-<details><summary>Show answers</summary>
+## Interview questions
 
-1. A product is a named bundle of one or more APIs plus a subscription model and a product-scope policy. It carries the **plan** — subscription/approval requirements, terms, and shared limits — which an individual API doesn't.
-2. A subscription is a consumer's relationship to a product; it issues the subscription key(s). The key is valid only for that product's APIs. **Two keys** (primary/secondary) allow zero-downtime rotation.
-3. `--approval-required true` makes subscriptions pending until a publisher approves (vetted onboarding); `--legal-terms` requires the developer to accept your terms before subscribing. Together they turn instant self-serve into a controlled gate.
-4. A **classic tier** (Developer or above). After provisioning you must **publish** the managed portal once before it's live and reflects your APIs.
-5. The key is **scoped to a different product** than the API being called. Confirm with `az apim subscription show --sid <sid> --query scope` and check whether the API is in that product.
-6. It's the **product** scope, evaluated after global and before API/operation. It governs every API in the product uniformly.
-7. The subscription key identifies **which product subscription/consumer** is calling (metering/throttling layer); the JWT identifies the **authenticated user/app** and their scopes (authorization layer). Different layers, often used together.
-8. Create **two products** (e.g. Free and Pro) both containing the **same API**, each with its own product-scope quota (100/day and 100000/day). The product, not the API, carries the plan.
+> [!interview]
+> **How do you offer the same backend API at both a 100 calls/day Free tier and a 100,000 calls/day Partner tier in APIM?**  
+> Create two **Products** (`free` with `--approval-required false` and `partner` with `--approval-required true`), attach the same API to both via `az apim product api add`, and apply separate product-scope `quota-by-key` policies (`100/86400s` vs `100000/86400s`) keyed by `@(context.Subscription.Id)`. The Product carries the plan, not the API.
 
+> [!interview]
+> **Why does APIM issue both a `primaryKey` and a `secondaryKey` for every subscription, and how do you rotate keys without downtime?**  
+> Dual keys enable zero-downtime secret rotation. The consumer updates their app to use `secondaryKey` (which is already active), you regenerate `primaryKey` in APIM, and the consumer can then switch back to the new `primaryKey` before regenerating `secondaryKey`.
+
+> [!interview]
+> **A partner says their active subscription key suddenly fails with `401` on a newly deployed API. What is the first thing you check?**  
+> Check the subscription's scope (`az apim subscription show --query scope`) and verify whether the new API was added to that Product (`az apim product api list`). Subscription keys are product-scoped, so forgetting `az apim product api add` causes `401` even for valid keys.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Developer Portal & API Products Quiz](/practice/quiz/learn-apim-06-developer-portal-products/).
+
+<details>
+<summary><strong>1. What does a Product carry in APIM that an individual API does not?</strong></summary>
+
+The commercial/access **plan**: subscription requirements, approval gating, legal terms of use, and product-scope quotas/policies shared across its bundled APIs.
 </details>
+
+<details>
+<summary><strong>2. Why does APIM issue both a primary and secondary key per subscription?</strong></summary>
+
+To allow **zero-downtime key rotation**: consumers switch to `secondaryKey` while `primaryKey` is regenerated, so valid credentials remain active throughout.
+</details>
+
+<details>
+<summary><strong>3. What happens if a Free-product subscriber calls an API that is only attached to the Partner product?</strong></summary>
+
+APIM returns **`401 Unauthorized`** because subscription keys are strictly scoped to their product's attached APIs.
+</details>
+
+<details>
+<summary><strong>4. Which APIM tier is required for the managed Developer Portal, and what extra step makes it live?</strong></summary>
+
+A **classic tier** (`Developer` or above; not `Consumption`), plus an explicit **Publish** action in the Developer Portal blade.
+</details>
+
+<details>
+<summary><strong>5. Why is <code>&lt;quota-by-key&gt;</code> preferred over plain <code>&lt;quota&gt;</code> at Product scope?</strong></summary>
+
+Plain `<quota>` shares one global counter across all subscribers to that product, whereas `<quota-by-key counter-key="@(context.Subscription.Id)" />` isolates each subscriber's budget.
+</details>
+
+<details>
+<summary><strong>6. Contrast the role of a subscription key with the role of a JWT (Lesson 04).</strong></summary>
+
+A subscription key identifies the **product subscription/plan** for metering and quotas; a JWT proves **authenticated user/workload identity** and `scp`/`roles` authorization.
+</details>
+
+---
+
+## Summary
+
+- **Products package APIs into plans:** attach terms, approval gates, and quotas to Products so one API can serve multiple tiers.
+- **Subscriptions are product-scoped with dual keys:** verify `az apim product api add` to avoid `401`s and use `secondaryKey` for zero-downtime rotation.
+- **Per-subscriber isolation:** use `quota-by-key` keyed by `@(context.Subscription.Id)` at Product scope to prevent noisy-neighbor exhaustion.
+- **Developer Portal requires classic SKUs:** publish explicitly on `Developer`+ tiers and delete temporary Developer instances the same day.
 
 ---
 

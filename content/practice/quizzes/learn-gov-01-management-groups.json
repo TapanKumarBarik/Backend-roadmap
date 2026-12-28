@@ -1,0 +1,213 @@
+{
+  "title": "Management Groups & Subscription Hierarchy",
+  "topic": "azure",
+  "difficulty": "intermediate",
+  "module": "learn/17-governance-at-scale/01-management-groups-and-subscription-hierarchy/README.md",
+  "description": "Azure's five-level scope ladder, downward policy and RBAC inheritance, org-chart vs. environment trees, and subscription reparenting.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Order Azure's five governance scope levels from top to bottom.",
+      "options": [
+        { "id": "a", "text": "Tenant Root MG -> Management Group(s) -> Subscription -> Resource Group -> Resource" },
+        { "id": "b", "text": "Subscription -> Tenant Root MG -> Management Group -> Resource -> Resource Group" },
+        { "id": "c", "text": "Management Group -> Resource Group -> Subscription -> Tenant Root MG -> Resource" },
+        { "id": "d", "text": "Tenant Root MG -> Resource Group -> Management Group -> Subscription -> Resource" }
+      ],
+      "answer": ["a"],
+      "explanation": "Azure's scope ladder descends from Tenant Root MG through nested MGs, Subscription, Resource Group, and Resource."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How many custom Management Group levels can you nest beneath the Tenant Root Management Group?",
+      "options": [
+        { "id": "a", "text": "Up to 2 levels" },
+        { "id": "b", "text": "Up to 6 levels" },
+        { "id": "c", "text": "Up to 20 levels" },
+        { "id": "d", "text": "Unlimited" }
+      ],
+      "answer": ["b"],
+      "explanation": "Azure supports up to 6 custom Management Group levels beneath the Tenant Root Group (though 2–4 is recommended)."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "If you assign an Azure Policy `Deny` at `mg-org`, and assign `Audit` for the same rule at child `mg-sandbox`, what happens when a user deploys a violating resource in `sub-ml-sandbox`?",
+      "options": [
+        { "id": "a", "text": "The deployment is allowed and only audited" },
+        { "id": "b", "text": "The deployment is still Denied—ancestor `Deny` policies are non-overridable without an explicit Policy Exemption" },
+        { "id": "c", "text": "The child assignment deletes the parent assignment" },
+        { "id": "d", "text": "Azure picks whichever assignment was created last" }
+      ],
+      "answer": ["b"],
+      "explanation": "Policy `Deny` inheritance is cumulative and non-overridable; the most restrictive effect always wins."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How does Azure RBAC inheritance differ from `Deny` policy inheritance down a Management Group tree?",
+      "options": [
+        { "id": "a", "text": "RBAC is additive—lower-scope grants add permissions on top of ancestor grants rather than subtracting them" },
+        { "id": "b", "text": "RBAC is non-overridable `Deny`-first" },
+        { "id": "c", "text": "RBAC flows upward from Resources to Management Groups" },
+        { "id": "d", "text": "RBAC does not inherit below Subscriptions" }
+      ],
+      "answer": ["a"],
+      "explanation": "RBAC combines all allowed roles from ancestor scopes additively."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is the exact ARM scope string format for a Management Group named `mg-prod`?",
+      "options": [
+        { "id": "a", "text": "`/subscriptions/mg-prod`" },
+        { "id": "b", "text": "`/providers/Microsoft.Management/managementGroups/mg-prod`" },
+        { "id": "c", "text": "`/managementGroups/mg-prod`" },
+        { "id": "d", "text": "`/tenants/mg-prod`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Management Group scopes always use `/providers/Microsoft.Management/managementGroups/<mg-id>`."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "True or false: Assigning a policy on Subscription A also covers sibling Subscription B under the same parent Management Group.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Inheritance flows strictly downward, never sideways; assign at the common parent Management Group to cover both siblings."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What happens when you move `sub-analytics` from `mg-sandbox` (where Data team had `Contributor`) to `mg-prod` (where Platform SREs have `Reader`)?",
+      "options": [
+        { "id": "a", "text": "Nothing changes for 30 days" },
+        { "id": "b", "text": "`sub-analytics` immediately drops `mg-sandbox`'s `Contributor` grant and inherits `mg-prod`'s `Reader` grant" },
+        { "id": "c", "text": "The subscription is deleted" },
+        { "id": "d", "text": "`mg-sandbox` merges into `mg-prod`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Reparenting a subscription immediately swaps its inherited RBAC and policy baselines."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why does `az account management-group delete -n mg-legacy` fail with `BadRequest` if subscriptions or child MGs remain inside?",
+      "options": [
+        { "id": "a", "text": "A Management Group must be completely empty (all child subscriptions moved and child MGs deleted) before deletion" },
+        { "id": "b", "text": "Management Groups can never be deleted once created" },
+        { "id": "c", "text": "You must delete the Tenant Root Group first" },
+        { "id": "d", "text": "The `--force` flag is required" }
+      ],
+      "answer": ["a"],
+      "explanation": "Move or remove all child subscriptions and delete child MGs leaves-first before deleting the parent MG."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the main advantage of an environment-first Management Group split (`Production`, `Non-Production`, `Sandbox`)?",
+      "options": [
+        { "id": "a", "text": "It gives a clean boundary for applying strict prod policies vs. permissive dev policies across all teams" },
+        { "id": "b", "text": "It keeps all of one team's dev and prod costs on one branch" },
+        { "id": "c", "text": "It eliminates the need for subscriptions" },
+        { "id": "d", "text": "It allows 12 levels of nesting" }
+      ],
+      "answer": ["a"],
+      "explanation": "Environment-first trees align directly to policy strictness differences between prod and non-prod."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is the main weakness of a pure business-unit-first MG tree (`Payments`, `Web`, `Data`)?",
+      "options": [
+        { "id": "a", "text": "Dev and Prod for each team sit in the same MG, forcing per-subscription policy instead of one MG boundary" },
+        { "id": "b", "text": "Teams cannot own their subscriptions" },
+        { "id": "c", "text": "Azure Policy does not work on business-unit MGs" },
+        { "id": "d", "text": "RBAC cannot be assigned" }
+      ],
+      "answer": ["a"],
+      "explanation": "Mixing dev and prod under one team MG prevents clean environment-wide policy inheritance."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why is building a 6-level MG tree mirroring your entire HR org chart discouraged?",
+      "options": [
+        { "id": "a", "text": "Every MG level is another scope engineers must inspect when debugging why a policy or RBAC rule applies" },
+        { "id": "b", "text": "Azure charges per Management Group level" },
+        { "id": "c", "text": "Subscriptions cannot sit below level 2" },
+        { "id": "d", "text": "Policy inheritance stops at level 3" }
+      ],
+      "answer": ["a"],
+      "explanation": "Keep hierarchies shallow (2–4 levels) so every level represents a meaningful guardrail boundary."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "True or false: A single Azure subscription can be placed under two different parent Management Groups simultaneously.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "A Management Group hierarchy is a strict tree: each subscription has exactly one parent Management Group at a time."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which Azure CLI command moves a subscription into a target Management Group?",
+      "options": [
+        { "id": "a", "text": "az account management-group subscription add --name <mg-id> --subscription <sub-id>" },
+        { "id": "b", "text": "az group update --management-group <mg-id>" },
+        { "id": "c", "text": "az account set --subscription <sub-id>" },
+        { "id": "d", "text": "az policy assignment create" }
+      ],
+      "answer": ["a"],
+      "explanation": "`az account management-group subscription add` reparents the subscription under `<mg-id>`."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Your policy assigned to `rg-team-a` is missing on `rg-team-b` in the same subscription. What is the cleanest fix?",
+      "options": [
+        { "id": "a", "text": "Assign the policy at the parent Subscription (or Management Group) so both RGs inherit it" },
+        { "id": "b", "text": "Duplicate the assignment on every resource" },
+        { "id": "c", "text": "Merge both resource groups" },
+        { "id": "d", "text": "Switch the policy to `Audit`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Assigning at the common ancestor avoids duplicated assignments and covers future sibling RGs automatically."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is the ID of the automatic Tenant Root Management Group?",
+      "options": [
+        { "id": "a", "text": "Your Entra ID `tenantId` GUID" },
+        { "id": "b", "text": "Your first `subscriptionId` GUID" },
+        { "id": "c", "text": "`root-0000`" },
+        { "id": "d", "text": "`default-mg`" }
+      ],
+      "answer": ["a"],
+      "explanation": "The Tenant Root Management Group's ID equals your Entra ID tenant GUID."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the one explicit escape hatch when a child subscription legitimately needs to bypass an ancestor `Deny` policy?",
+      "options": [
+        { "id": "a", "text": "A scoped, auditable Policy Exemption" },
+        { "id": "b", "text": "Assigning `Reader` on the subscription" },
+        { "id": "c", "text": "Creating a second Tenant Root Group" },
+        { "id": "d", "text": "Assigning `Audit` on the child" }
+      ],
+      "answer": ["a"],
+      "explanation": "Policy Exemptions provide a tracked, time-bound carve-out without weakening the parent `Deny` for everyone else."
+    }
+  ]
+}

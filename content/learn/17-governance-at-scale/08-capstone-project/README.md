@@ -1,11 +1,32 @@
 # Capstone Project
 
-> **Prerequisites:** Completion of Track 17 Modules 00–07 (Management Groups, Landing Zones, Policy Initiatives & Exemptions, Deployment Stacks, Multi-Subscription Terraform, Tagging Strategy, Compliance as Code) alongside Track 9, Track 11, and Track 16 baselines.  
-> **Estimated Reading Time:** 90–120 minutes (Architecture Design, Implementation & Defense)  
-> **Target Audience:** Platform Engineers, Cloud Architects, Senior Backend Engineers.
+<!-- hero: hld -->
+**Track 17: Governance at Scale · Lesson 9 of 9** · Prerequisites: All Track 17 modules (`learn/17-governance-at-scale/00`–`07`), Track 9 (`learn/09-terraform-on-azure`), Track 11 (`learn/11-security-deep-dive`), Track 16 (`learn/16-identity-deep-dive`)
+
+> [!sixty]
+> 1. **Build one integrated governance system, not four isolated files.** Hierarchy, org-root policy initiative, tagging `Deny`, and multi-env Terraform lock into each other.
+> 2. **Prove inheritance at `mg-org` rather than reassigning per subscription.** `az policy assignment list --disable-scope-strict-match` must show the MG scope inheriting downward.
+> 3. **Keep exemptions surgical and expiring.** Target the lowest scope and exact `policyDefinitionReferenceIds` with a documented reason and `expiresOn`.
+> 4. **Enforce tags via `Deny` inside the initiative + Terraform `locals.common_tags`.** Tagging only the Resource Group fails because Azure tags never inherit automatically.
+> 5. **Prove structural Terraform state isolation.** `envs/prod` must plan against its own empty/separate state with zero visibility into `envs/dev` resources.
 
 > [!TIP]
 > **The Golden Rule of the Governance Capstone:** Build and defend **one integrated governance system**, not four unrelated artifacts — design the **CAF management-group hierarchy** first, inherit an **org-root policy initiative** (with a surgical, expiring exemption and optional regulated overlay) down that tree, embed **required tag `Deny` enforcement** inside the baseline, and provision resources via **directory-per-environment Terraform** so every deployed resource inherits governance and carries full taxonomy metadata.
+
+## Roadmap
+
+This capstone integrates all eight preceding lessons into a single, defensible organizational governance architecture—combining a CAF Management Group tree, an org-root Policy Initiative with a surgical exemption, mandatory tagging, and directory-per-environment Terraform.
+
+After this lecture you will be able to:
+- Stand up a CAF-aligned Management Group hierarchy and verify downward policy inheritance on a child subscription.
+- Author and assign a custom org-root Policy Initiative with shared parameters and a surgical, expiring exemption.
+- Enforce a four-key tagging taxonomy via `Deny` policy and Terraform `locals.common_tags`.
+- Prove structural state isolation across `envs/dev/` and `envs/prod/` using a shared module and `configuration_aliases`.
+
+> [!key]
+> Integrated governance connects hierarchy, policy initiatives, tagging enforcement, and directory-per-environment Terraform so every workload arrives compliant, tagged, and state-isolated by default.
+
+<!-- play: learn-identity-token-lab -->
 
 ---
 
@@ -14,6 +35,12 @@
 This is where the whole track converges. Across Modules 00–07 you learned each piece of governance-at-scale in isolation — why one subscription breaks down, a management-group hierarchy, landing zones, initiatives and exemptions, repeatable provisioning, multi-subscription Terraform, a tagging taxonomy, and compliance as code. A real platform team doesn't get to practise these separately; they arrive as one coherent design decision: *"here is how our organization is structured, governed, tagged, and provisioned, and here is why."* There is no new concept and no quiz here. The goal is to prove you can **compose** the track into a governance design a real org would recognize — and, crucially, **defend every decision**, because at this level the reasoning is the skill. Some of it is *designed* (written) rather than fully provisioned, because you have one subscription and can't create a real multi-subscription org in a lab — that constraint is explicitly part of the exercise, exactly as it was throughout the track.
 
 Treat this as a project, not a checklist of isolated tasks — the pieces depend on each other in the order you'd actually build them: structure first, then the governance that hangs off it, then the metadata and provisioning that live inside it.
+
+> [!model]
+> Think of the **Governance Capstone** like **building a franchise store rollout**: the **Management Group tree** is the corporate zoning map, the **org-root Policy Initiative** is the franchise safety and branding code inherited by every store, **Tagging `Deny`** is the mandatory accounting barcode on every asset, and **directory-per-env Terraform** ensures remodeling a test store (`envs/dev`) can never touch a flagship store (`envs/prod`).
+
+> [!pitfall]
+> **Assigning the baseline initiative directly to the lab subscription or tagging only the Resource Group in Terraform.** Assigning at subscription scope breaks MG inheritance for future subscriptions, and tagging only the RG leaves child storage accounts blocked by the initiative's tag `Deny`.
 
 ---
 
@@ -428,6 +455,92 @@ Once it's torn down, don't consider this finished yet. Wait a few days, then —
 **Defense:** Pointing both provider aliases (`default` and `workload`) at the same lab subscription ID is purely a lab constraint; changing one input variable (`workload_subscription_id`) immediately routes spoke resources into a real workload subscription without altering a line of module HCL. Using `envs/dev` and `envs/prod` with distinct backend keys (`app-dev.tfstate` vs. `app-prod.tfstate`) makes state isolation **structural**: `terraform -chdir=envs/prod plan` reads a separate state file with separate prod RBAC and sees zero dev resources, eliminating the invisible-workspace footgun where applying `prod.tfvars` in a `dev` workspace silently mutates dev infrastructure.
 
 </details>
+
+---
+
+> [!cheatsheet] Governance Capstone — Master Cheat Sheet
+> ### 1. End-to-End Verification Commands
+> - `az account management-group show -n mg-org --expand --recurse`: Verify MG hierarchy and subscription placement.
+> - `az policy assignment list --scope /subscriptions/$SUB_ID --disable-scope-strict-match -o table`: Prove MG-level initiative inheritance.
+> - `terraform -chdir=envs/prod plan -var-file=prod.tfvars`: Prove `envs/prod` reads an isolated state with zero `dev` resources.
+>
+> ### 2. Leaves-Before-Roots Cleanup Order
+> 1. `terraform -chdir=envs/dev destroy -var-file=dev.tfvars`
+> 2. Delete Policy Exemptions -> Policy Assignments -> Custom Initiative Definition
+> 3. `az account management-group subscription remove` -> `az account management-group delete` (bottom-up)
+>
+> ### 3. Capstone Defense Checklist
+> - [ ] CAF-aligned MG hierarchy justifies platform vs. workload and regulated branches
+> - [ ] Custom initiative (`>= 3` policies + shared param + tag `Deny`) inherited from `mg-org`
+> - [ ] Surgical exemption scoped to lowest RG/resource with `policyDefinitionReferenceIds` and `expiresOn`
+> - [ ] `envs/dev` and `envs/prod` share one module (`configuration_aliases`) with separate state backends
+
+---
+
+## Interview questions
+
+> [!interview]
+> **How do you prove that a subscription is inheriting your org-root policy initiative rather than having a local copy?**  
+> Run `az policy assignment list --scope /subscriptions/$SUB_ID --disable-scope-strict-match -o table` and verify the `scope` column on the assignment points to `/providers/Microsoft.Management/managementGroups/mg-org` rather than `/subscriptions/$SUB_ID`.
+
+> [!interview]
+> **Why does the capstone embed the `CostCenter` tag `Deny` policy inside `contoso-baseline` instead of creating a separate assignment?**  
+> Keeping tag enforcement inside the org-root initiative maintains one named governance standard with shared parameters, ensuring every new subscription inherits both security and FinOps guardrails from a single MG assignment.
+
+> [!interview]
+> **How do you defend using directory-per-environment Terraform with `configuration_aliases` when a lab only has one Azure subscription?**  
+> Pointing both provider aliases at one lab subscription ID is solely a lab constraint; changing one input variable (`workload_subscription_id`) routes resources to a separate subscription with zero HCL changes, while separate `envs/dev` and `envs/prod` state backends already guarantee structural isolation.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Governance at Scale Capstone Quiz](/practice/quiz/learn-gov-08-capstone-project/).
+
+<details>
+<summary><strong>1. Why must the custom initiative in the capstone be assigned at <code>mg-org</code> instead of directly on your lab subscription?</strong></summary>
+
+Assigning at `mg-org` proves **Management Group inheritance** so every current and future child subscription receives the baseline automatically.
+</details>
+
+<details>
+<summary><strong>2. What happens if your Terraform module tags only <code>azurerm_resource_group</code> when the initiative enforces <code>CostCenter</code> with <code>Deny</code>?</strong></summary>
+
+Child resources (like `azurerm_storage_account`) fail deployment because **Azure tags do not inherit automatically**—apply `locals.common_tags` to every resource.
+</details>
+
+<details>
+<summary><strong>3. What makes the capstone's Policy Exemption "surgical" rather than a blanket footgun?</strong></summary>
+
+It targets the lowest scope (single RG or resource), specifies exact `policyDefinitionReferenceIds`, sets a category (`Waiver`/`Mitigated`), and includes an `expiresOn` date.
+</details>
+
+<details>
+<summary><strong>4. How does <code>terraform -chdir=envs/prod plan -var-file=prod.tfvars</code> prove state isolation?</strong></summary>
+
+It reads `prod`'s own separate remote state backend and shows zero knowledge of the resources already applied in `envs/dev`.
+</details>
+
+<details>
+<summary><strong>5. In what order must you tear down the Management Group hierarchy during final cleanup?</strong></summary>
+
+**Leaves before roots:** remove subscriptions (`az account management-group subscription remove`) and delete child Management Groups bottom-up before deleting `mg-org`.
+</details>
+
+<details>
+<summary><strong>6. What is the single most important retention exercise after tearing down the capstone?</strong></summary>
+
+Redesigning the entire governance foundation cold from a blank page a few days later—sketching the MG tree, initiative scope, 4 required tags, and directory-per-env Terraform layout without notes.
+</details>
+
+---
+
+## Summary
+
+- **Integrated governance stack:** CAF Management Groups, org-root Policy Initiatives, surgical exemptions, mandatory tags, and multi-env Terraform work together as one system.
+- **Inheritance over duplication:** Verify MG-scoped assignments flow down rather than reassigning per subscription.
+- **Structural isolation:** Directory-per-environment Terraform with `configuration_aliases` separates dev and prod state safely.
+- **Architecture defense:** Every choice—hierarchy axis, exemption scope, tag enforcement, and state layout—has an explicit justification.
 
 ---
 

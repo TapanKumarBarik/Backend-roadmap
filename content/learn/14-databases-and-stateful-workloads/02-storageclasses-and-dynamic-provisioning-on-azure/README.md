@@ -1,11 +1,32 @@
 # 02 - StorageClasses and Dynamic Provisioning on Azure
 
-> **Prerequisites:** StatefulSets and `volumeClaimTemplates` (Module 01), Kubernetes PV/PVC fundamentals ([03-kubernetes module 06](../../03-kubernetes/06-storage-pv-and-pvc/README.md)), Terraform AKS provisioning ([09-terraform-on-azure module 06](../../09-terraform-on-azure/06-provisioning-azure-infrastructure/README.md)), plus `az` CLI and `kubectl`.  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** Backend Engineers, DevOps Engineers, Kubernetes Operators.
+<!-- hero: hld -->
+**Track 14: Databases & Stateful Workloads · Lesson 3 of 9** · Prerequisites: [01 - StatefulSets in Depth](../01-statefulsets-in-depth/README.md), [06 - Storage: PV & PVC](../../03-kubernetes/06-storage-pv-and-pvc/README.md), [06 - Provisioning Azure Infrastructure with Terraform](../../09-terraform-on-azure/06-provisioning-azure-infrastructure/README.md)
+
+> [!sixty]
+> 1. **Same PVC YAML, different CSI provisioner.** On AKS, `StorageClass` objects translate Kubernetes PVCs into real, billable Azure Managed Disks or Azure Files shares via CSI drivers.
+> 2. **Azure Disk (RWO) for databases; Azure Files (RWX) for shared files.** Block storage (`disk.csi.azure.com`) gives one Pod low-latency I/O, while SMB/NFS (`file.csi.azure.com`) is for multi-Pod shared files—never `PGDATA`.
+> 3. **`WaitForFirstConsumer` prevents zonal deadlocks.** Deferring disk creation until a Pod is scheduled ensures the Managed Disk is created in the exact same Availability Zone as the Node.
+> 4. **`reclaimPolicy: Retain` is a hidden billing trap.** Retained disks outlive PVC, StatefulSet, and even `terraform destroy` cluster teardowns until explicitly removed with `az disk delete`.
+> 5. **Set `allowVolumeExpansion: true` up front.** Growing a live database PVC later requires this flag on the `StorageClass` (otherwise you must migrate and recreate).
 
 > [!TIP]
 > **The Golden Rule of Azure Storage for Databases:** Always back transactional database `volumeClaimTemplates` with an Azure Disk StorageClass (`disk.csi.azure.com`, `ReadWriteOnce`, `volumeBindingMode: WaitForFirstConsumer`, `allowVolumeExpansion: true`), never Azure Files (`ReadWriteMany`). Whenever you choose `reclaimPolicy: Retain`, pair it with a mandatory `az disk list` audit on the `MC_*` node resource group after every teardown so deleted PVCs do not leave orphaned disks billing indefinitely.
+
+## Roadmap
+
+On `kind`, a `volumeClaimTemplate` quietly creates a directory on your laptop. On Azure Kubernetes Service (AKS), that exact same YAML triggers the Azure CSI driver to provision billable Managed Disks in specific Availability Zones—where a single misconfigured `volumeBindingMode` or `reclaimPolicy` can stall a Pod or leave orphaned disks billing for months.
+
+After this lecture you will be able to:
+- Choose between Azure Disk (`disk.csi.azure.com`, RWO) and Azure Files (`file.csi.azure.com`, RWX) for database vs. shared-file workloads.
+- Configure `skuName`, `reclaimPolicy`, `allowVolumeExpansion`, and `volumeBindingMode: WaitForFirstConsumer` on database StorageClasses.
+- Provision AKS StorageClasses declaratively with the `kubernetes_storage_class` Terraform resource.
+- Audit and clean up orphaned `Retain`ed Azure Disks using `az disk list` after PVC or cluster deletion.
+
+> [!key]
+> A `StorageClass` on AKS turns Kubernetes storage claims into billable cloud infrastructure: pair `disk.csi.azure.com` with `WaitForFirstConsumer` for zonal safety and audit `Retain`ed disks with `az disk list`.
+
+<!-- play: learn-backup-rpo-rto-lab -->
 
 ---
 
@@ -36,6 +57,12 @@ flowchart TD
     PolicyCheck -->|Delete| AutoDel["Azure Disk Deleted (Billing Stops)"]
     PolicyCheck -->|Retain| Orphaned["PV Released (Disk Keeps Billing)"]
 ```
+
+> [!model]
+> Think of `WaitForFirstConsumer` like **booking a hotel room only after your flight lands in the right terminal**: instead of reserving a disk in Zone 1 before knowing where your Pod will land (`Immediate`), Kubernetes waits for the scheduler to pick the Node's zone first so the Pod and disk always meet in the same Availability Zone.
+
+> [!pitfall]
+> **Running `terraform destroy` on an AKS cluster and assuming all storage billing stopped.** Dynamically provisioned disks created by a `reclaimPolicy: Retain` StorageClass are not tracked in Terraform state; they survive PVC deletion and cluster teardown in the `MC_*` resource group until you run `az disk delete`.
 
 ### Core Concepts
 
@@ -924,30 +951,90 @@ Closed-book — cover the answers and write yours first. Pulls together modules 
 
 ---
 
-## Checkpoint quiz
+> [!cheatsheet] StorageClasses & Azure Dynamic Provisioning — Master Cheat Sheet
+> ### 1. Azure CSI Storage Families
+> - **Azure Disk (`disk.csi.azure.com`)** — Block storage (`RWO`), low latency, high IOPS; use for databases (`managed-csi`, `managed-csi-premium`)
+> - **Azure Files (`file.csi.azure.com`)** — SMB/NFS share (`RWX`), multi-node mount; use for shared files, never `PGDATA`
+>
+> ### 2. Critical StorageClass Parameters
+> - `parameters.skuName` — `Standard_LRS`, `StandardSSD_LRS`, `Premium_LRS`, `Premium_ZRS`, `PremiumV2_LRS`
+> - `volumeBindingMode: WaitForFirstConsumer` — Delays disk creation until Pod scheduling picks the Availability Zone
+> - `reclaimPolicy: Retain` vs. `Delete` — `Retain` protects data from `kubectl delete pvc` but keeps billing
+> - `allowVolumeExpansion: true` — Enables online PVC resizing via `kubectl patch pvc`
+>
+> ### 3. Cost & Operations Checklist
+> - [ ] Use `WaitForFirstConsumer` for all zonal Azure Disk StorageClasses
+> - [ ] Enable `allowVolumeExpansion: true` on database StorageClasses from day one
+> - [ ] Provision StorageClasses via `kubernetes_storage_class` in Terraform alongside AKS
+> - [ ] Run `az disk list --query "[?diskState=='Unattached']" -o table` after every teardown
 
-Write down your answer to each question before expanding it — checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+---
 
-1. Which AKS built-in storage family is right for a database data volume, which is right for shared multi-writer files, and what access mode does each support?
-2. What does `volumeBindingMode: WaitForFirstConsumer` do, and why is it the safe default for zonal Azure Disks?
-3. On Azure, what is the practical difference between `reclaimPolicy: Delete` and `Retain` — in terms of *billing*, not just data?
-4. What does `az disk list -g <node-rg>` tell you that `kubectl get pvc` can't?
-5. How would you create a StorageClass declaratively with the same Terraform workflow you used for AKS in track 09, and what feeds the `kubernetes` provider its credentials?
-6. A StatefulSet Pod is `Pending` with `volume node affinity conflict`. What's the cause and the fix?
-7. What single field lets you grow a database's PVC without recreating it, and where is it set?
+## Interview questions
+
+> [!interview]
+> **Why does `volumeBindingMode: Immediate` cause `volume node affinity conflict` on a multi-zone AKS cluster?**  
+> With `Immediate`, the CSI driver creates the zonal Azure Disk as soon as the PVC is applied—before the scheduler places the Pod. If the disk lands in Zone 1 while the Pod is scheduled to a Node in Zone 2 (e.g., due to CPU capacity or taints), the node cannot attach a single-zone `LRS` disk across zones. `WaitForFirstConsumer` defers disk provisioning until the Pod's target Node and zone are chosen.
+
+> [!interview]
+> **When should you use Azure Disk vs. Azure Files on AKS?**  
+> Use **Azure Disk** (`disk.csi.azure.com`, `ReadWriteOnce`) for databases and stateful single-writer workloads that require low-latency block I/O. Use **Azure Files** (`file.csi.azure.com`, `ReadWriteMany`) only when multiple Pods across different nodes must read and write shared files concurrently (such as media uploads or shared artifacts).
+
+> [!interview]
+> **Why can orphaned Azure Disks survive `terraform destroy` of an AKS cluster, and how do you audit them?**  
+> Terraform only destroys resources in its own state file. Azure Disks dynamically provisioned by Kubernetes PVCs with `reclaimPolicy: Retain` are owned by Kubernetes, not Terraform; once a PVC is deleted, the PV becomes `Released` and the underlying Managed Disk remains in Azure. Audit them with `az disk list --query "[?diskState=='Unattached']" -o table` and remove unneeded ones with `az disk delete`.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question StorageClasses & Dynamic Provisioning Quiz](/practice/quiz/learn-db-02-storageclasses-azure/).
 
 <details>
-<summary>Show answers</summary>
+<summary><strong>1. Which AKS built-in storage family is right for a database data volume vs. shared multi-writer files?</strong></summary>
 
-1. Azure Disk (`disk.csi.azure.com`, `managed-csi`/`managed-csi-premium`) for a database volume — `ReadWriteOnce`. Azure Files (`file.csi.azure.com`, `azurefile-csi`) for shared multi-writer files — `ReadWriteMany`.
-2. It delays creating the volume until a Pod using the PVC is scheduled, so the disk is provisioned in the same Availability Zone as the Pod — avoiding a zonal Azure Disk being created where the Pod can't attach it.
-3. `Delete` deletes the underlying Azure Disk when the PVC is deleted, so billing stops; `Retain` keeps the disk after PVC deletion, so it keeps billing until you delete it manually in Azure.
-4. It shows the *real Azure managed disks* that exist and are billing — including `Retain`ed orphans whose PVCs are already gone, which `kubectl get pvc` no longer knows about.
-5. Add a `provider "kubernetes"` configured from the AKS cluster's `kube_config[0]` outputs and a `kubernetes_storage_class` resource, run the same `plan`/`apply`. Credentials come from the `azurerm_kubernetes_cluster` outputs (host + base64-decoded certs).
-6. An `Immediate`-binding class created the zonal disk in one zone before the Pod was scheduled to another; fix by using a `WaitForFirstConsumer` StorageClass.
-7. `allowVolumeExpansion: true`, set on the StorageClass; then edit/patch the PVC's `resources.requests.storage` upward.
-
+**Azure Disk** (`disk.csi.azure.com`, `ReadWriteOnce`) for database data volumes; **Azure Files** (`file.csi.azure.com`, `ReadWriteMany`) for shared multi-writer files.
 </details>
+
+<details>
+<summary><strong>2. What does `volumeBindingMode: WaitForFirstConsumer` do?</strong></summary>
+
+It delays creating the underlying Azure Disk until a Pod referencing the PVC is scheduled, ensuring the disk is created in the same Availability Zone as the Node.
+</details>
+
+<details>
+<summary><strong>3. What is the billing difference between `reclaimPolicy: Delete` and `Retain`?</strong></summary>
+
+`Delete` destroys the Azure Disk when the PVC is deleted (stopping billing), whereas `Retain` keeps the Managed Disk in Azure (continuing to bill) until manually deleted.
+</details>
+
+<details>
+<summary><strong>4. What does `az disk list -g <MC_node_rg>` show that `kubectl get pvc` cannot?</strong></summary>
+
+Real Azure Managed Disks currently billing in Azure—including `Retain`ed orphan disks whose PVCs were already deleted from Kubernetes.
+</details>
+
+<details>
+<summary><strong>5. How do you provision a StorageClass declaratively in Terraform alongside AKS?</strong></summary>
+
+Configure the `kubernetes` provider using `azurerm_kubernetes_cluster.aks.kube_config[0]` outputs and define a `kubernetes_storage_class` resource.
+</details>
+
+<details>
+<summary><strong>6. Which StorageClass field must be set to grow a live database PVC without recreating it?</strong></summary>
+
+`allowVolumeExpansion: true` on the `StorageClass`, after which you patch `spec.resources.requests.storage` on the PVC.
+</details>
+
+---
+
+## Summary
+
+- **Block vs. file storage:** Use Azure Disk (`RWO`) for database `PGDATA` volumes and Azure Files (`RWX`) only for shared multi-Pod files.
+- **Zonal safety:** Set `volumeBindingMode: WaitForFirstConsumer` so disks provision in the same Availability Zone as the scheduled Pod.
+- **Reclaim & billing hygiene:** `reclaimPolicy: Retain` protects data but creates orphaned billing disks unless audited via `az disk list`.
+- **Declarative & expandable:** Provision StorageClasses in Terraform with `kubernetes_storage_class` and set `allowVolumeExpansion: true`.
+- **Next:** Move to [03 - Running a Database with an Operator](../03-running-a-database-with-an-operator/README.md) to add automated WAL streaming and failover via CloudNativePG.
 
 ---
 

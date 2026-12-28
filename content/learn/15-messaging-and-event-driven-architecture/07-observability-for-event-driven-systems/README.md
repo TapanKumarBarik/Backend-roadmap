@@ -1,11 +1,32 @@
 # Observability for Event-Driven Systems
 
-> **Prerequisites:** Azure CLI installed, Azure Service Bus / Event Hubs and Dapr pub/sub fundamentals (Modules 00–06), and distributed tracing basics (Track 12).  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** Backend Engineers, SREs, Platform Engineers, Distributed Systems Architects.
+<!-- hero: hld -->
+**Track 15: Messaging & Event-Driven Architecture · Lesson 8 of 9** · Prerequisites: [02 - Azure Service Bus in Depth](../02-azure-service-bus-in-depth/README.md), [05 - Reliability Patterns](../05-reliability-patterns/README.md), [00 - Observability Concepts & Three Pillars](../../12-observability-deep-dive/00-observability-concepts-and-three-pillars/README.md)
+
+> [!sixty]
+> 1. **Propagate `traceparent` inside the message itself.** Publishers return before consumers run, so trace context must ride in message properties (`traceparent`/`Diagnostic-Id`)—which Dapr and OTel do automatically.
+> 2. **Alert on `DeadletteredMessages > 0` first.** A non-empty DLQ represents failed business events; alerting on `DeadletteredMessages` turns silent data loss into an immediate page.
+> 3. **Watch sustained `ActiveMessages` growth + `Incoming > Outgoing`.** Rising queue depth with flat `OutgoingMessages` signals a wedged or down consumer before users complain.
+> 4. **Use per-consumer-group lag for streams, not queue depth.** Event Hubs retains events after reads, so stream depth looks empty even when an analytics consumer group is 4 hours behind.
+> 5. **Split metrics by `EntityName` and bound trace sampling.** Namespace totals hide single-queue backlogs, and 100% diagnostic trace ingestion on high-volume buses creates runaway Log Analytics bills.
 
 > [!TIP]
 > **The Golden Rule of Async Observability:** Because publishers return before consumers run, embed W3C `traceparent` and a stable correlation `id` directly inside every message envelope, pair end-to-end spans with `DeadletteredMessages > 0` and sustained-growth depth/lag alerts, and never leave 100% diagnostic trace ingestion unsampled in production.
+
+## Roadmap
+
+Every silent failure earlier in this track—wedged session consumers, unmonitored DLQs, and lagging stream readers—shares one root cause: lack of async observability. Because there is no single synchronous HTTP request spanning producer and consumer, you need cross-hop trace propagation and broker-level metrics.
+
+After this lecture you will be able to:
+- Propagate W3C `traceparent` and correlation IDs through message envelopes (and choose between child spans vs. OTel Span Links for batch consumers).
+- Query and alert on Service Bus `ActiveMessages`, `DeadletteredMessages`, and `IncomingMessages` vs. `OutgoingMessages` split by `EntityName`.
+- Monitor per-consumer-group offset lag on Event Hubs streams instead of queue depth.
+- Control Log Analytics and Application Insights ingestion costs with sensible sampling on high-volume event pipelines.
+
+> [!key]
+> Async observability stitches disconnected hops together by carrying `traceparent` inside the message envelope while alerting on `DeadletteredMessages > 0`, sustained `ActiveMessages` growth, and per-group stream lag.
+
+<!-- play: kafka-partition-lag -->
 
 ---
 
@@ -37,6 +58,12 @@ flowchart TD
     Msg["Broker Envelope"] -->|MaxDeliveryCount| DLQ["Dead-Letter Queue"]
     Metrics["Platform Metrics (Active, DLQ, Rates)"] -->|Evaluated 1m| Alert["Azure Monitor Alerts (DLQ > 0)"]
 ```
+
+> [!model]
+> Think of **async observability** like **package tracking with warehouse sensors**: the shipping label (`traceparent` + correlation `id`) links the drop-off scan to the delivery scan even days apart, while warehouse bin sensors (`ActiveMessages` depth and `DeadletteredMessages` alerts) tell you immediately if a conveyor belt jams.
+
+> [!pitfall]
+> **Alerting on namespace-wide totals without `--dimension EntityName`, or using queue depth to monitor an Event Hub stream.** Namespace totals mask one wedged queue behind healthy sibling queues, and Event Hub streams retain messages so queue depth looks empty even while a consumer group lags hours behind.
 
 ### Why async observability is different: no single request to follow
 
@@ -574,29 +601,92 @@ An event bus processing 50M messages/day with 100% Application Insights sampling
 
 </details>
 
-### Checkpoint quiz
+---
 
-Write down your answer to each question before expanding it — checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+> [!cheatsheet] Observability for Event-Driven Systems — Master Cheat Sheet
+> ### 1. Broker Health Signals
+> - **`DeadletteredMessages > 0`** — Immediate alert for failed/poison business events
+> - **`ActiveMessages` rising + `OutgoingMessages ~ 0`** — Wedged or dead consumer (split by `--dimension EntityName`)
+> - **`IncomingMessages > OutgoingMessages`** — Early leading indicator before queue depth spikes
+> - **Consumer Offset Lag (`LatestSeq - CheckpointSeq`)** — Per-consumer-group health metric for Event Hubs / Kafka streams
+>
+> ### 2. Cross-Hop Tracing
+> - **Message Carrier** — `traceparent` / `Diagnostic-Id` in `ApplicationProperties` (auto-propagated by Dapr & OTel)
+> - **Child Span vs. Span Link** — Child span for 1:1 messages; Span Links for batch consumers
+>
+> ### 3. Telemetry Hygiene Checklist
+> - [ ] Alert on `DeadletteredMessages > 0` and sustained `ActiveMessages` growth per `EntityName`
+> - [ ] Include a stable correlation key (`orderId` / `eventId`) in all logs and spans
+> - [ ] Monitor per-consumer-group offset lag on streams (never queue depth)
+> - [ ] Sample healthy traces (5–10%) to control Application Insights / Log Analytics ingestion costs
 
-1. Why can't a normal request trace, on its own, follow a message through an event-driven system?
-2. Across a queue hop there's no HTTP header to carry `traceparent`. How does trace context actually get from publisher to consumer, and what gives you this for free?
-3. What is queue depth, why is it a *leading* indicator, and which companion metric is the highest-value one to alert on?
-4. What's the difference between comparing incoming-vs-outgoing rate and just watching depth?
-5. Why is "depth" the wrong health metric for a stream, and what do you watch instead — and why is that metric per-consumer-group?
-6. You see active-message depth climbing while outgoing messages sit near zero. What does that combination tell you, and what earlier-module bug is it?
-7. Name the single Service Bus alert that would have caught the "silently filling DLQ" bug from modules 02 and 05.
+---
 
-<details><summary>Show answers</summary>
+## Interview questions
 
-1. Because a publish **returns immediately** and the consumer runs later in a different process — there's no ambient/live request spanning the two, so request logs capture each hop in isolation with nothing linking them.
-2. The publisher **writes trace context into the message** (a `traceparent` / `Diagnostic-Id` property) and the consumer **reads it back** and continues the trace as a child/link. **Dapr** (module 04) and Application Insights/OTel auto-instrumentation do this injection/extraction automatically.
-3. Queue depth = count of active, unprocessed messages (`activeMessageCount`). It's leading because it rises when consumers fall behind **before** users feel a delay. The highest-value companion alert is **dead-letter count** (`DeadletteredMessages > 0`).
-4. Depth is the *result*; the incoming-vs-outgoing rate is the *cause*. When incoming persistently exceeds outgoing, depth **will** grow — so comparing rates predicts a backlog earlier than watching depth climb.
-5. A stream **retains** messages (they aren't removed on read), so its "depth" looks empty/healthy regardless of whether consumers keep up. You watch **consumer lag** (offset distance behind the latest event). It's per-consumer-group because each group holds its own offset — one can lag while another is current on the same stream.
-6. Consumers are **running but not completing** anything — a **wedged consumer** (poison message / head-of-line block / never-acking), the module 02/05 bug. The observability fix is a depth-rising alert that surfaces it automatically.
-7. An alert on **`DeadletteredMessages > 0`** (dead-letter count) on the namespace/entity — it turns a silently accumulating DLQ into an immediate page.
+> [!interview]
+> **Why can't standard HTTP request tracing alone follow a message from publisher to consumer?**  
+> Because publishing returns immediately and completes its HTTP request long before the consumer receives and processes the message. Without embedding `traceparent` into the message's `ApplicationProperties` (which Dapr and OTel do automatically), publisher and consumer spans remain disconnected islands.
 
+> [!interview]
+> **You see `ActiveMessages` climbing steadily from 50 to 4,200 while `OutgoingMessages` is `0` on `fulfillment-work`. What does that tell you?**  
+> Consumers are either down, disconnected, or wedged on a head-of-line poison message / never-acking bug (`OutgoingMessages` counts completed or dead-lettered deliveries). Inspect consumer logs, lock durations, and `$DeadLetterQueue`.
+
+> [!interview]
+> **Why is queue depth the wrong health metric for an Event Hubs / Kafka stream, and what should you alert on instead?**  
+> Streams retain all events for the retention window regardless of reads, so there is no shared "unacknowledged depth" that drains to zero. Alert on **per-consumer-group offset lag** (`LatestSeq - CheckpointSeq`) so one lagging group is caught even when sibling groups stay current.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Observability for Event-Driven Systems Quiz](/practice/quiz/learn-msg-07-observability-eda/).
+
+<details>
+<summary><strong>1. How does trace context cross a queue hop where there is no HTTP request?</strong></summary>
+
+The publisher writes W3C `traceparent` (or `Diagnostic-Id`) into the message's properties/headers, and the consumer extracts it to start a child span or Span Link.
 </details>
+
+<details>
+<summary><strong>2. When should a consumer use OpenTelemetry Span Links instead of a direct parent-child span?</strong></summary>
+
+When a batch consumer reads 100+ messages from many producers at once, so each producer's trace isn't distorted into one giant flamegraph.
+</details>
+
+<details>
+<summary><strong>3. What is the single highest-value Service Bus alert to catch silent message failures?</strong></summary>
+
+`total DeadletteredMessages > 0` (dead-letter queue depth), evaluated per entity.
+</details>
+
+<details>
+<summary><strong>4. Why compare `IncomingMessages` vs. `OutgoingMessages` in addition to watching `ActiveMessages`?</strong></summary>
+
+`Incoming > Outgoing` is the arithmetic cause of a growing backlog—it predicts queue depth growth earlier than waiting for depth to spike.
+</details>
+
+<details>
+<summary><strong>5. Why must Service Bus alerts split by `--dimension EntityName`?</strong></summary>
+
+Namespace-wide totals can mask one wedged queue behind healthy traffic on other queues in the same namespace.
+</details>
+
+<details>
+<summary><strong>6. What cost pitfall arises from enabling 100% trace and diagnostic log ingestion on a high-volume event bus?</strong></summary>
+
+Log Analytics and Application Insights bill per GB ingested; use free Azure Monitor platform metrics for alerting and sample healthy traces (e.g., 5–10%) while keeping 100% of errors.
+</details>
+
+---
+
+## Summary
+
+- **Cross-hop tracing:** Carry `traceparent` and a stable correlation `id` inside message properties so producer, queue wait, and consumer stitch together.
+- **Queue alerting:** Split by `EntityName` and alert on `DeadletteredMessages > 0` plus sustained `ActiveMessages` growth.
+- **Stream alerting:** Track per-consumer-group offset lag rather than queue depth.
+- **Ingestion discipline:** Rely on free platform metrics for alerts and sample high-volume traces sensibly.
+- **Next:** Move to [08 - Capstone Project](../08-capstone-project/README.md) to compose Service Bus, Event Grid, Dapr, DLQs, idempotency, and observability end to end.
 
 ---
 

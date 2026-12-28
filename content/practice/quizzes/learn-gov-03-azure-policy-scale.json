@@ -1,0 +1,213 @@
+{
+  "title": "Azure Policy at Scale: Initiatives & Exemptions",
+  "topic": "azure",
+  "difficulty": "intermediate",
+  "module": "learn/17-governance-at-scale/03-azure-policy-at-scale-initiatives-and-exemptions/README.md",
+  "description": "Policy initiatives (policySetDefinitions), shared parameters, Management Group assignments, DINE/Modify Managed Identities, and surgical exemptions.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is an Azure Policy Initiative (policy set definition)?",
+      "options": [
+        { "id": "a", "text": "A bundle of multiple policy definitions grouped into one assignable unit with shared parameters" },
+        { "id": "b", "text": "A single `if`/`then` rule" },
+        { "id": "c", "text": "A Terraform state backend" },
+        { "id": "d", "text": "An Entra ID security group" }
+      ],
+      "answer": ["a"],
+      "explanation": "An initiative (`policySetDefinitions`) packages many definitions behind shared parameters so you can assign one standard."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What are the three main advantages of assigning an Initiative over assigning member policies individually?",
+      "options": [
+        { "id": "a", "text": "Single assignment for many rules, guaranteed consistency across scopes, and shared parameters" },
+        { "id": "b", "text": "Disables RBAC, skips compliance evaluation, and removes quotas" },
+        { "id": "c", "text": "Replaces Management Groups" },
+        { "id": "d", "text": "Eliminates the need for Resource Groups" }
+      ],
+      "answer": ["a"],
+      "explanation": "Initiatives keep baselines DRY, consistent, and automatically propagate newly added member rules."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "You create a custom initiative `sec-baseline` inside `sub-dev-01`, then try to assign it at `mg-org` and get `PolicySetDefinitionNotFound`. Why?",
+      "options": [
+        { "id": "a", "text": "Policy and initiative definitions are only visible at the scope where they are saved and scopes below it—save it at `mg-org` or Tenant Root" },
+        { "id": "b", "text": "Custom initiatives cannot be assigned at Management Groups" },
+        { "id": "c", "text": "You need `Key Vault Secrets User`" },
+        { "id": "d", "text": "The JSON file has too many spaces" }
+      ],
+      "answer": ["a"],
+      "explanation": "Definitions must live at or above the highest scope that assigns them."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "An initiative contains a `DeployIfNotExists` policy, and newly created Key Vaults are flagged `NonCompliant`, yet remediation never deploys diagnostic settings. What is missing?",
+      "options": [
+        { "id": "a", "text": "A Managed Identity on the assignment (`--mi-system-assigned --location`) and RBAC permissions granted to that identity" },
+        { "id": "b", "text": "A Policy Exemption" },
+        { "id": "c", "text": "A `Deny` effect" },
+        { "id": "d", "text": "A Template Spec" }
+      ],
+      "answer": ["a"],
+      "explanation": "`DeployIfNotExists` and `Modify` policies write resources into Azure, requiring a Managed Identity + RBAC on the assignment."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which Policy Exemption category should you choose when a compensating control (e.g., Azure Firewall + IP allowlist) reduces the risk of a non-compliant SQL server?",
+      "options": [
+        { "id": "a", "text": "`Mitigated`" },
+        { "id": "b", "text": "`Waiver`" },
+        { "id": "c", "text": "`Disabled`" },
+        { "id": "d", "text": "`Ignored`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`Mitigated` communicates that alternative controls address the risk, whereas `Waiver` accepts the risk unmitigated."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "True or false: Creating a subscription-wide Policy Exemption without `--policy-definition-reference-ids` exempts only the single broken policy rule.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Omitting `--policy-definition-reference-ids` exempts the entire scope from EVERY policy in the initiative."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What three properties define a surgical, well-governed Policy Exemption?",
+      "options": [
+        { "id": "a", "text": "Lowest possible scope (resource/RG), explicit `--policy-definition-reference-ids`, and a hard `--expires-on` date" },
+        { "id": "b", "text": "Management Group scope, no reference IDs, and no expiration" },
+        { "id": "c", "text": "Tenant Root scope, `Owner` role, and empty description" },
+        { "id": "d", "text": "Subscription scope and `Audit` override" }
+      ],
+      "answer": ["a"],
+      "explanation": "Surgical exemptions minimize blast radius and force periodic re-review via `expiresOn`."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What does the `Waiver` exemption category communicate to auditors?",
+      "options": [
+        { "id": "a", "text": "The organization acknowledges and accepts the non-compliance as-is for the documented reason and timeframe" },
+        { "id": "b", "text": "The risk is fully mitigated by a firewall" },
+        { "id": "c", "text": "The policy definition is deleted" },
+        { "id": "d", "text": "The resource is compliant" }
+      ],
+      "answer": ["a"],
+      "explanation": "`Waiver` records an explicit, accepted risk exception."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What happens to existing subscriptions when you add a new member policy definition to an already-assigned Initiative?",
+      "options": [
+        { "id": "a", "text": "Every scope inheriting that initiative assignment automatically picks up the new rule" },
+        { "id": "b", "text": "You must manually reassign the initiative to every subscription" },
+        { "id": "c", "text": "Existing assignments are deleted" },
+        { "id": "d", "text": "All resources are exempted automatically" }
+      ],
+      "answer": ["a"],
+      "explanation": "Updating the initiative definition propagates to all assignments referencing it."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which ARM resource type represents an Azure Policy Initiative?",
+      "options": [
+        { "id": "a", "text": "`Microsoft.Authorization/policySetDefinitions`" },
+        { "id": "b", "text": "`Microsoft.Authorization/policyDefinitions`" },
+        { "id": "c", "text": "`Microsoft.Authorization/policyExemptions`" },
+        { "id": "d", "text": "`Microsoft.Management/managementGroups`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Initiatives are stored as `Microsoft.Authorization/policySetDefinitions`."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which built-in initiatives ship with Azure for broad security and regulatory compliance?",
+      "options": [
+        { "id": "a", "text": "Microsoft Cloud Security Benchmark (MCSB), CIS, PCI-DSS, and ISO 27001" },
+        { "id": "b", "text": "Only `Contoso-Baseline`" },
+        { "id": "c", "text": "Terraform `azurerm` modules" },
+        { "id": "d", "text": "Kubernetes `NetworkPolicy`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Azure provides built-in regulatory and security benchmark initiatives that you assign rather than author from scratch."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "True or false: Assigning a custom initiative at Management Group scope automatically covers future subscriptions moved into that Management Group.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Management Group inheritance applies to all current and future descendant subscriptions."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why do shared parameters in an initiative reduce configuration drift?",
+      "options": [
+        { "id": "a", "text": "One initiative-level parameter (e.g., `allowedLocations`) feeds multiple member policies consistently" },
+        { "id": "b", "text": "Parameters disable `Deny` effects" },
+        { "id": "c", "text": "Parameters bypass RBAC" },
+        { "id": "d", "text": "Parameters delete non-compliant resources" }
+      ],
+      "answer": ["a"],
+      "explanation": "Wiring one initiative parameter into multiple member definitions guarantees they never diverge."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which flag on `az policy exemption create` enforces an automatic re-review deadline?",
+      "options": [
+        { "id": "a", "text": "`--expires-on`" },
+        { "id": "b", "text": "`--years`" },
+        { "id": "c", "text": "`--append`" },
+        { "id": "d", "text": "`--wait`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`--expires-on` sets an ISO-8601 expiration timestamp on the exemption."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "If a legacy resource in `rg-legacy` violates an inherited `Deny` policy, why should you create a Policy Exemption rather than changing the MG assignment to `Audit`?",
+      "options": [
+        { "id": "a", "text": "An exemption carves out only `rg-legacy` with an audit trail while keeping the `Deny` guardrail intact for all other subscriptions" },
+        { "id": "b", "text": "Changing an MG assignment to `Audit` is forbidden by Azure" },
+        { "id": "c", "text": "Exemptions automatically fix the legacy resource" },
+        { "id": "d", "text": "`Audit` deletes resources" }
+      ],
+      "answer": ["a"],
+      "explanation": "Weakening the org-wide assignment removes protection everywhere, whereas an exemption isolates the exception."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which Azure CLI command creates a custom initiative definition at Management Group scope?",
+      "options": [
+        { "id": "a", "text": "az policy set-definition create --name <init> --management-group <mg-id> --definitions @members.json" },
+        { "id": "b", "text": "az policy assignment delete" },
+        { "id": "c", "text": "az account management-group create" },
+        { "id": "d", "text": "az stack group create" }
+      ],
+      "answer": ["a"],
+      "explanation": "`az policy set-definition create` creates a policy set (initiative) definition."
+    }
+  ]
+}

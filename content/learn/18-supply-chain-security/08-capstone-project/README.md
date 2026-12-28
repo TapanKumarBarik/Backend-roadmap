@@ -1,11 +1,32 @@
 # Capstone Project: A Signed, Attested, Enforced Supply Chain
 
-> **Prerequisites:** All Track 18 Modules (00–07), Container Builds & Registries (Track 02 / Track 07), GitHub Actions OIDC CI (Track 10), and Kubernetes Admission & Incident Response (Track 11, Modules 03–07).  
-> **Estimated Reading Time:** 45 minutes (plus 2–4 hours hands-on implementation)  
-> **Target Audience:** Backend Engineers, Platform Engineers, DevSecOps Engineers, Cloud Security Architects.
+<!-- hero: hld -->
+**Track 18: Supply Chain Security · Lesson 9 of 9** · Prerequisites: All Track 18 Modules (00–07), Container Builds & Registries (Track 02 / Track 07), GitHub Actions OIDC CI (Track 10), and Kubernetes Admission & Incident Response (Track 11, Modules 03–07)
+
+> [!sixty]
+> 1. **Wire the entire chain from commit to cluster.** Build -> digest-bound SBOM -> keyless OIDC `cosign sign` -> SLSA Level 2 provenance -> Kubernetes admission enforcement.
+> 2. **Keyless CI signing requires `id-token: write`.** Capture the `@sha256:` digest output from your build step and pass it to `cosign sign` and `cosign attest` with zero stored keys.
+> 3. **Roll out admission `warn`/`Audit` first, then `Enforce` with `mutateDigest`.** Exclude system namespaces (`kube-system`, `cosign-system`, `kyverno`) so you never lock out cluster infra.
+> 4. **A happy-path Pod reaching `Running` proves nothing on its own.** You must also prove the rejection path by watching an unsigned or wrong-identity Pod fail with `403 Forbidden`.
+> 5. **Be ready for Day-2 compromise.** Keep your digest-bound SBOMs, honest SLSA rating, and one-page incident runbook ready for upstream advisories.
 
 > [!TIP]
 > **The Golden Rule of the Supply-Chain Capstone:** Never trust a security gate just because `kubectl apply` returned zero errors or a signed Pod reached `Running` — a misconfigured policy can fail open silently. Your capstone is complete only when you prove **both paths side by side**: your CI-built, digest-pinned, keyless-signed, SLSA-attested image is admitted and runs, **and** an unsigned, wrong-identity, or provenance-less image is deterministically rejected at the cluster door.
+
+## Roadmap
+
+Individual supply-chain controls are only effective when wired together so that CI generates cryptographic proofs automatically and the cluster refuses to run anything lacking them.
+
+After this lecture you will be able to:
+- Assemble a GitHub Actions pipeline that builds an image, generates a digest-bound SBOM, signs keyless via OIDC, and attaches SLSA Level 2 provenance.
+- Verify signatures, SBOMs, and provenance predicates end-to-end with `cosign tree`, `cosign verify`, and `cosign verify-attestation`.
+- Enforce identity, issuer, and provenance rules at Kubernetes admission (`Policy Controller` or `Kyverno`) after an audit-first rollout.
+- Prove both the happy path (signed Pod `Running`) and negative rejection path (unsigned Pod `403 Forbidden`).
+
+> [!key]
+> Your supply-chain capstone is only complete when you have seen your cluster admit a keyless-signed, SLSA-attested `@sha256:` image and deterministically reject an unsigned one.
+
+<!-- play: learn-supply-chain-slsa-lab -->
 
 ---
 
@@ -57,6 +78,12 @@ The required chain, each piece drawing on a specific module:
 4. **A build-provenance attestation** (module 03) — the pipeline attaches SLSA provenance (cosign `attest --type slsaprovenance`, BuildKit `--provenance=mode=max`, or the SLSA GitHub generator), targeting **SLSA Level 2** (provenance signed by the hosted builder, not forgeable off platform).
 5. **A cluster-level admission policy that rejects unsigned images** (module 05) — a Sigstore `ClusterImagePolicy` or Kyverno `verifyImages` policy that admits an image *only* if it carries a valid signature from **your** workflow identity (and, for full marks, the required provenance attestation), rolled out audit-first then set to enforce.
 6. **Proof of both paths** — you demonstrate that the **signed image from your pipeline is admitted and runs**, *and* that an **unsigned (or wrong-identity) image is rejected** at admission. The rejection is the proof the gate actually enforces — a good Pod running proves nothing on its own (track 11 module 04's fail-open warning).
+
+> [!model]
+> Think of the capstone as an **end-to-end armored mint and vault**: your **GitHub Actions OIDC pipeline** mints each container with an immutable `@sha256:` serial number, seals its SBOM and SLSA Level 2 provenance in the registry, and your **Kubernetes admission controller** acts as the vault door—admitting verified coins while slamming shut on counterfeits.
+
+> [!pitfall]
+> **Declaring victory because the signed Pod reached `Running`, without testing `kubectl run rogue --image=nginx:latest`.** A missing `policy.sigstore.dev/include=true` namespace label or a policy left in `Audit` mode silently admits unsigned images for weeks.
 
 ---
 
@@ -522,6 +549,89 @@ Use these verification commands (against your own published GHCR or ACR image di
 **Validation & Fix:** Your admission policy checks only the image signature authority and lacks a mandatory `attestations` block requiring `predicateType: slsaprovenance` (Policy Controller) or a Kyverno `attestations` rule asserting `.builder.id` matches the hosted GitHub runner. Add the attestation predicate rule so signed-but-provenance-less images are rejected.
 
 </details>
+
+---
+
+> [!cheatsheet] Supply-Chain Capstone — Master Cheat Sheet
+> ### 1. End-to-End Verification Commands
+> - `cosign tree "$IMG_DIGEST"` — Confirm `.sig` and `.att` OCI artifacts are attached
+> - `cosign verify --certificate-identity "<workflow-url>" --certificate-oidc-issuer "https://token.actions.githubusercontent.com" "$IMG_DIGEST"` — Verify keyless signature
+> - `cosign verify-attestation --type slsaprovenance --certificate-identity-regexp ... --certificate-oidc-issuer ... "$IMG_DIGEST"` — Verify SLSA L2 provenance
+> - `kubectl run capstone-unsigned --image=nginx:latest -n signed-apps` — Confirm `403 Forbidden` negative path
+>
+> ### 2. Capstone Sign-Off Checklist
+> - [ ] CI workflow uses `id-token: write` and signs/attests the `@sha256:` digest output
+> - [ ] Digest-bound SBOM is attached or stored and scanned cleanly with `grype sbom:`
+> - [ ] Cluster admission policy rolled out `Audit`/`warn` -> `Enforce` with `mutateDigest: true`
+> - [ ] Both happy path (`Running`) and negative path (`403 Forbidden`) proven and billable cloud resources cleaned up
+
+---
+
+## Interview questions
+
+> [!interview]
+> **How do you prove to an auditor that a Kubernetes admission gate is not failing open?**  
+> Never rely solely on a compliant Pod reaching `Running`. Run a deterministic negative test—such as `kubectl run smoke-fail --image=nginx:latest -n signed-apps --dry-run=server` (or a signed image lacking SLSA provenance)—and assert that the API server returns `403 Forbidden` from the admission webhook.
+
+> [!interview]
+> **In GitHub Actions, why must the signing job declare `permissions: id-token: write` and pass `${{ steps.build.outputs.digest }}` to `cosign`?**  
+> `id-token: write` authorizes the runner to mint a short-lived OIDC JWT for Fulcio keyless signing without storing private keys. Passing the `@sha256:` digest output from the build step prevents race conditions where a concurrent push overwrites a mutable tag before `cosign sign` runs.
+
+> [!interview]
+> **What separates a SLSA Level 2 capstone pipeline from SLSA Level 3?**  
+> Level 2 proves provenance was generated and signed by a hosted CI service (`id-token: write` / SLSA generator) so it cannot be forged off-platform. Reaching Level 3 additionally requires an isolated, hardened, ephemeral build environment where user build scripts cannot access signing credentials or tamper with the provenance generator.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Supply-Chain Capstone Quiz](/practice/quiz/learn-sc-08-capstone-project/).
+
+<details>
+<summary><strong>1. Which GitHub Actions permission is required for keyless OIDC signing with Cosign?</strong></summary>
+
+`id-token: write` on the signing job (alongside `packages: write` when pushing to GHCR).
+</details>
+
+<details>
+<summary><strong>2. Why must `cosign sign` and `cosign attest` target `${{ env.IMAGE }}@${{ steps.build.outputs.digest }}` instead of `:latest`?</strong></summary>
+
+Signing and attesting the immutable `@sha256:` digest binds cryptographic proofs to the exact built bytes and prevents concurrent-push tag races.
+</details>
+
+<details>
+<summary><strong>3. What two things must you demonstrate to prove a cluster admission policy is actually enforcing?</strong></summary>
+
+Both the **happy path** (your signed, attested image runs) and the **rejection path** (an unsigned or wrong-identity image is blocked with an admission error).
+</details>
+
+<details>
+<summary><strong>4. If your own CI-signed image is rejected at admission while `nginx:latest` is also rejected, what should you inspect first?</strong></summary>
+
+Check the `subject` / `subjectRegExp` and `issuer` in your admission policy against the actual Fulcio certificate SAN (e.g., `refs/heads/main` vs. `refs/tags/*` or workflow filename typos).
+</details>
+
+<details>
+<summary><strong>5. Why is a signed image without an `slsaprovenance` attestation still incomplete for full-marks enforcement?</strong></summary>
+
+A bare signature proves *who* signed the image, while SLSA provenance proves *how and from which source commit/repo* it was built; requiring the attestation blocks unapproved build origins.
+</details>
+
+<details>
+<summary><strong>6. What cleanup step is critical after validating the capstone on AKS/ACR?</strong></summary>
+
+Delete temporary AKS/ACR resource groups (`az group delete`) or local kind clusters so billable cloud node VMs do not continue incurring charges.
+</details>
+
+---
+
+## Summary
+
+- **End-to-end chain:** Connect GitHub Actions OIDC builds, digest-bound SBOMs, keyless Cosign signatures, and SLSA Level 2 provenance to Kubernetes admission control.
+- **No standing secrets:** Use `id-token: write` and `@sha256:` digest outputs so no long-lived signing key exists.
+- **Prove both paths:** Verify that compliant images run and unsigned or provenance-less images fail with `403 Forbidden`.
+- **Operational readiness:** Keep stored SBOMs, honest SLSA ratings, and an incident runbook ready, and clean up billable cloud resources.
+- **Next:** Continue to [Track 19 · API Management](../../19-api-management/README.md) to govern and secure runtime API traffic in front of your verified workloads.
 
 ---
 

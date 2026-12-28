@@ -1,19 +1,34 @@
 # Capstone Project
 
-> **Prerequisites:** Azure APIM Core, Versioning, Policies, JWT Validation, Backend Integration, Products, and Observability (Modules 00–07), Internal Container Apps (`06/04`), and Entra ID App Registrations (`16/01`).  
-> **Estimated Reading Time:** 90 minutes (build, validation, and teardown)  
-> **Target Audience:** Backend Engineers, Platform Engineers, Cloud Architects.
+<!-- hero: hld -->
+**Track 19: API Management · Lesson 10 of 10** · Prerequisites: Azure APIM Core, Versioning, Policies, JWT Validation, Backend Integration, Products, and Observability (`learn/19-api-management/00-api-gateway-concepts-and-where-apim-fits` through `07-observability-for-apis`), Internal Container Apps (`learn/06-azure-container-apps`), Entra ID App Registrations (`learn/16-identity-deep-dive`)
+
+> [!sixty]
+> 1. **Provision Developer-tier APIM first with `--no-wait`.** Build the VNet, internal Container Apps Environment, Entra ID app registration, and Log Analytics workspace during the 30–45 minute APIM deployment.
+> 2. **Prove private VNet reachability before layering policies.** Get one authenticated `200` to your internal Container App via a named backend and Private DNS link before adding version sets, `rate-limit-by-key`, and `validate-jwt`.
+> 3. **Keep `<base />` in every policy section.** Omitting `<base />` in a promoted revision silently drops Product-scope quotas and Global policies.
+> 4. **Classify every HTTP failure by boundary.** `401` = key/JWT `aud`/`iss`, `403` = missing `scp`, `404` = version/path mapping, `429` = consumer throttle, `503` = Private DNS/VNet reachability.
+> 5. **Delete both the Resource Group and the Entra app registration the same day.** `az group delete` does not remove tenant-level Entra app registrations, and Developer APIM bills continuously until `az apim list` is empty.
 
 *(This module remains focused on Azure APIM specifically — the previous module's Kong/Traefik content is a deliberate contrast, not a prerequisite for this capstone.)*
 
 > [!TIP]
 > **The Golden Rule of the APIM Capstone:** **Provision the Developer-tier APIM instance first (`--no-wait`)** while you create the VNet, internal Container Apps Environment, Entra ID app registration, and Log Analytics workspace; verify one authenticated `200` to your private named backend *before* layering versioning, `rate-limit-by-key`, `validate-jwt`, and product scopes—and **delete both the resource group and the Entra app registration the exact same day**.
 
----
+## Roadmap
 
-## Why This Matters
+This capstone synthesizes Lessons 00–07 into one production-grade, zero-bypass API product: a private internal Container App fronted by VNet-integrated APIM, versioned with revisions, protected by per-consumer rate limits and Entra ID `validate-jwt`, packaged in a Product, and instrumented with Log Analytics and Application Insights.
 
-This is the last module of the API Management track. There's no new concept section, no command reference, and no quiz — the goal is to combine everything from modules 00-07 into one real, working API product: a private backend fronted by APIM over VNet integration, versioned, rate-limited, protected by real Entra ID token validation, packaged as a product with a self-service subscription key, and observable with live analytics. Treat it as a project, not a checklist of isolated exercises — the pieces depend on each other in the order you'd actually build them, and being able to explain *why each layer exists* is the real test of this track.
+After this lecture you will be able to:
+- Execute the end-to-end build sequence from VNet + internal backend to named backend, version set, policies, JWT auth, Product, and observability.
+- Diagnose any failure across the full stack using status codes (`401`, `403`, `404`, `429`, `503`) and `GatewayTime = TotalTime - BackendTime`.
+- Audit `<base />` inheritance and `aud`/`iss`/`scp` alignment across promoted revisions.
+- Execute a complete zero-straggler teardown covering Resource Group, classic APIM, Log Analytics, and tenant-level Entra ID app registrations.
+
+> [!key]
+> Build bottom-up—prove private VNet reachability through a named backend first, then layer versions, `<base />`-safe policies, `validate-jwt`, Products, and `GatewayLogs` observability before same-day teardown.
+
+<!-- play: token-bucket -->
 
 ---
 
@@ -62,6 +77,12 @@ Take the backend patterns from track 06 and put a complete, governed API product
 6. **JWT validation** — a `validate-jwt` inbound policy accepting only Entra ID tokens for your API's audience and issuer, requiring a specific scope (real token from `az account get-access-token`, track 16 / module 04).
 7. **A product with a subscription key** — package the API into a published product (subscription required), create a subscription, and prove calls work with the product-scoped key and fail without it.
 8. **Analytics showing real traffic** — wire diagnostic logs / App Insights, generate load, and produce evidence (analytics view or KQL) of real request data, including the gateway-vs-backend latency split.
+
+> [!model]
+> Think of the capstone architecture as a **seven-checkpoint airport terminal**: **Product + Key** (ticket check), **`rate-limit-by-key`** (turnstile pacing), **`validate-jwt`** (passport & visa control), **Version Set + Revision** (terminal gate routing), **Named Backend + Private DNS** (airside shuttle to a restricted hangar), and **`GatewayLogs` + `traceparent`** (flight recorder tracking every second inside vs. outside the terminal).
+
+> [!pitfall]
+> **Forgetting tenant-level cleanup or omitting `<base />` when promoting Revision 2.** `az group delete` destroys the VNet, Container App, and Developer APIM instance, but leaves your Entra ID app registration orphaned in the tenant (`az ad app delete` is separate). And omitting `<base />` in a promoted revision silently disables Product quotas without any XML error.
 
 ---
 
@@ -513,6 +534,93 @@ In APIM, policies inherit downward (`Global → Product → API → Operation`) 
 Confirm four items after running `az group delete --yes --no-wait`: (1) `az apim list -o table` returns empty (Developer APIM deletes slowly and bills continuously until gone), (2) `az monitor log-analytics workspace list -o table` shows no leftover capstone workspace, (3) `az ad app list --display-name <capstone-app>` confirms the Entra app registration was deleted separately, and (4) `az resource list -g <rg>` returns ResourceGroupNotFound.
 
 </details>
+
+---
+
+> [!cheatsheet] APIM Capstone Architecture — Master Cheat Sheet
+> ### 1. End-to-End Build Order
+> - **Step 1:** `az apim create --sku-name Developer --no-wait` (takes 30–45 min).
+> - **Step 2:** VNet + `--internal-only true` Container Apps Env + Private DNS link to APIM VNet.
+> - **Step 3:** Named backend (`az apim backend create`) + `set-backend-service` -> verify `200`.
+> - **Step 4:** Version Set (`v1`/`v2`) + Revision (`;rev=2` + `release create`).
+> - **Step 5:** `<base />` + `rate-limit-by-key` + `validate-jwt` (`openid-config`, `aud`, `iss`, `scp`).
+> - **Step 6:** Published Product + `quota-by-key` + `GatewayLogs` / App Insights (`traceparent`).
+>
+> ### 2. Five-Status Triage Key
+> - `401` = Key/JWT `aud`/`iss` | `403` = Missing `scp` | `404` = Path/version | `429` = Throttle | `503` = Private DNS/VNet.
+>
+> ### 3. Zero-Straggler Teardown Checklist
+> - [ ] `az group delete --name rg-apim-capstone --yes --no-wait` executed same day
+> - [ ] `az apim list -o table` confirmed empty after deletion completes
+> - [ ] `az ad app delete --id <app-id>` removed tenant-level Entra app registration
+> - [ ] `az monitor log-analytics workspace list -o table` shows no orphaned capstone workspace
+
+---
+
+## Interview questions
+
+> [!interview]
+> **In what order do you build and validate a VNet-integrated, JWT-protected APIM architecture, and why?**  
+> Start `az apim create --sku-name Developer --no-wait` first because it takes 30–45 minutes. While it provisions, build the VNet, internal Container Apps Environment, Private DNS link, and Entra ID app registration. Then prove **one plain `200` to the named private backend** before layering version sets, `rate-limit-by-key`, `validate-jwt`, Products, and `GatewayLogs`—isolating VNet/DNS issues from auth or policy issues.
+
+> [!interview]
+> **During a capstone smoke test, `/v2/orders` passes `Ocp-Apim-Subscription-Key` and `validate-jwt` but returns `503`, while a second test with a valid token returns `401`. What are the two distinct root causes?**  
+> The `503` after passing auth means **backend reachability** failed—most commonly the internal Container Apps Private DNS zone is not linked to APIM's VNet or a subnet NSG blocks traffic. The `401` on a valid token means `validate-jwt` rejected the token's **`aud` or `iss` claim** (for example, `api://<appId>` vs bare `<appId>`), which you confirm by decoding the JWT.
+
+> [!interview]
+> **Why is `az group delete` alone insufficient for cleaning up this capstone?**  
+> `az group delete` removes the VNet, internal Container Apps Environment, Developer APIM instance, Log Analytics workspace, and App Insights inside the resource group, but **Entra ID app registrations** live at the tenant level outside any resource group and must be deleted separately with `az ad app delete`. You must also verify `az apim list -o table` is empty because Developer APIM deletions are slow and bill until complete.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question APIM Capstone Project Quiz](/practice/quiz/learn-apim-09-capstone-project/).
+
+<details>
+<summary><strong>1. Why should you run <code>az apim create --sku-name Developer --no-wait</code> as your very first command?</strong></summary>
+
+Developer-tier APIM provisioning takes 30–45 minutes; running it with `--no-wait` lets you build the VNet, internal Container Apps Environment, Entra app registration, and Log Analytics workspace in parallel.
+</details>
+
+<details>
+<summary><strong>2. Why should you prove a plain <code>200</code> to the private named backend before adding <code>validate-jwt</code> and version sets?</strong></summary>
+
+It isolates VNet routing and Private DNS resolution (`503`) from policy, path, and JWT issues (`401`/`403`/`404`), making debugging dramatically faster.
+</details>
+
+<details>
+<summary><strong>3. Map each status code to its failing layer: <code>401</code>, <code>403</code>, <code>404</code>, <code>429</code>, <code>503</code>.</strong></summary>
+
+`401` = Key or JWT `aud`/`iss`; `403` = Valid JWT missing `scp` claim; `404` = Version/path/backend mapping; `429` = Per-consumer `rate-limit-by-key` / quota; `503` = VNet/Private DNS backend reachability.
+</details>
+
+<details>
+<summary><strong>4. What happens if Revision 2 of <code>orders-v2</code> omits <code>&lt;base /&gt;</code> in <code>&lt;inbound&gt;</code>?</strong></summary>
+
+APIM silently skips inherited Product-scope quotas and Global inbound policies for that API revision without throwing a syntax error.
+</details>
+
+<details>
+<summary><strong>5. How do you prove in KQL whether a latency spike in your capstone is inside APIM or the private Container App?</strong></summary>
+
+Query `ApiManagementGatewayLogs` and compute `GatewayTime = TotalTime - BackendTime`.
+</details>
+
+<details>
+<summary><strong>6. What tenant-level resource survives <code>az group delete</code> and must be removed separately?</strong></summary>
+
+The **Entra ID app registration** (`az ad app delete --id <app-id>`). Also verify `az apim list -o table` is empty to confirm the continuously billing Developer instance finished deleting.
+</details>
+
+---
+
+## Summary
+
+- **Bottom-up build discipline:** start Developer APIM with `--no-wait`, verify private VNet + Private DNS reachability first, then layer versions, `<base />`-safe policies, `validate-jwt`, Products, and `GatewayLogs`.
+- **Five-status triage:** `401` (key/`aud`/`iss`), `403` (missing `scp`), `404` (routing), `429` (throttle), and `503` (VNet/Private DNS) pinpoint every failure layer.
+- **Observability feeds SRE:** `GatewayLogs` (`GatewayTime = TotalTime - BackendTime`) and App Insights metrics become the SLIs for Track 20.
+- **Complete teardown:** delete the Resource Group the same day, verify `az apim list -o table` is empty, and delete the Entra ID app registration separately.
 
 ---
 

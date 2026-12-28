@@ -1,0 +1,211 @@
+{
+  "title": "API Versioning & Revisions",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "learn/19-api-management/02-api-versioning-and-revisions/README.md",
+  "description": "Version sets, Path/Header/Query versioning schemes, staging and releasing revisions (;rev=N), policy scope isolation across versions, and data-driven deprecation.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "When should you create a new API version in APIM instead of a new API revision?",
+      "options": [
+        { "id": "a", "text": "When fixing an internal backend typo that does not change the contract" },
+        { "id": "b", "text": "When making a breaking contract change such as removing a field or renaming an endpoint" },
+        { "id": "c", "text": "When updating a policy timeout from 10s to 15s" },
+        { "id": "d", "text": "When adding a non-breaking /health operation" }
+      ],
+      "answer": ["b"],
+      "explanation": "New versions are for breaking contract changes that callers explicitly opt into; revisions are for non-breaking iterations under the same version."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which three versioning schemes does an APIM version set support?",
+      "options": [
+        { "id": "a", "text": "DNS, BGP, and ARP" },
+        { "id": "b", "text": "Path, Header, and Query" },
+        { "id": "c", "text": "Cookie, Body, and TLS SNI" },
+        { "id": "d", "text": "Inbound, Backend, and Outbound" }
+      ],
+      "answer": ["b"],
+      "explanation": "An APIM version set routes versions using Path (/v2/), Header (Api-Version: v2), or Query (?api-version=v2)."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How many revisions of a single API version can be marked `IsCurrent` (live for normal consumers) at the same time?",
+      "options": [
+        { "id": "a", "text": "Exactly one" },
+        { "id": "b", "text": "Up to two" },
+        { "id": "c", "text": "Unlimited" },
+        { "id": "d", "text": "Zero" }
+      ],
+      "answer": ["a"],
+      "explanation": "Only one revision is current at a time; non-current revisions are reached privately via the ;rev=N suffix."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How do you test a newly created revision 2 privately before promoting it to live consumers?",
+      "options": [
+        { "id": "a", "text": "Call the gateway URL with the ;rev=2 suffix" },
+        { "id": "b", "text": "Provision a second Developer-tier APIM instance" },
+        { "id": "c", "text": "Disable subscription keys globally" },
+        { "id": "d", "text": "Pass ?force-draft=true" }
+      ],
+      "answer": ["a"],
+      "explanation": "Non-current revisions are addressable at <gw>/<path>;rev=2/... without affecting live callers."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which Azure CLI command promotes revision 2 to become the live current revision?",
+      "options": [
+        { "id": "a", "text": "az apim api revision create --api-revision 2" },
+        { "id": "b", "text": "az apim api release create --api-id <id> --release-id <rel> --api-revision 2" },
+        { "id": "c", "text": "az apim api versionset create --api-revision 2" },
+        { "id": "d", "text": "az apim api update --current-revision 2" }
+      ],
+      "answer": ["b"],
+      "explanation": "revision create clones a draft; release create atomically switches the live IsCurrent pointer to that revision."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "True or false: Policies attached to `orders-v1` at the API scope automatically apply to `orders-v2` in the same version set.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Each API version is an independent API resource, so API-scoped policies on v1 do not apply to v2."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "You added a `/health` operation to `orders-v1;rev=2`, but live callers on `/orders/v1/health` still get `404`. What is the most likely cause?",
+      "options": [
+        { "id": "a", "text": "Revision 1 is still IsCurrent because revision 2 was never released" },
+        { "id": "b", "text": "APIM does not support /health routes" },
+        { "id": "c", "text": "Version sets block GET requests" },
+        { "id": "d", "text": "The subscription key expired" }
+      ],
+      "answer": ["a"],
+      "explanation": "Changes on a non-current revision do not go live until az apim api release create promotes that revision."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which versioning scheme is easiest to cache at CDNs and visible in standard HTTP access logs?",
+      "options": [
+        { "id": "a", "text": "Header" },
+        { "id": "b", "text": "Path" },
+        { "id": "c", "text": "TLS SNI" },
+        { "id": "d", "text": "Body" }
+      ],
+      "answer": ["b"],
+      "explanation": "Path versioning (/orders/v2/42) puts the version directly in the URL, making it explicit, log-visible, and cache-friendly."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How fast is rolling back from a misbehaving revision 2 to revision 1 in APIM?",
+      "options": [
+        { "id": "a", "text": "30–45 minutes for gateway reprovisioning" },
+        { "id": "b", "text": "Instant and atomic via az apim api release create --api-revision 1" },
+        { "id": "c", "text": "Requires rebuilding and redeploying the backend container" },
+        { "id": "d", "text": "Not possible without deleting the API" }
+      ],
+      "answer": ["b"],
+      "explanation": "Releasing the previous revision switches the current pointer atomically with zero backend redeploy."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What response headers are recommended in an outbound policy to warn programmatic callers that `v1` is being retired?",
+      "options": [
+        { "id": "a", "text": "X-Powered-By and Server" },
+        { "id": "b", "text": "Sunset and Deprecation" },
+        { "id": "c", "text": "Cache-Control: public" },
+        { "id": "d", "text": "Strict-Transport-Security" }
+      ],
+      "answer": ["b"],
+      "explanation": "RFC Sunset and Deprecation headers inform clients programmatically of an upcoming retirement date."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What signal should determine when it is safe to delete `orders-v1`?",
+      "options": [
+        { "id": "a", "text": "An arbitrary 30-day calendar reminder without checking usage" },
+        { "id": "b", "text": "APIM analytics showing v1 call volume has dropped to near zero" },
+        { "id": "c", "text": "The moment orders-v2 is created" },
+        { "id": "d", "text": "When revision 2 is deleted" }
+      ],
+      "answer": ["b"],
+      "explanation": "Use observed per-version traffic in APIM analytics so you don't break active consumers still on v1."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "True or false: Adding a `v2` version of an API requires provisioning a second APIM instance.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Versions and revisions live on the same APIM instance; cost is driven by the instance SKU, not the number of APIs or versions."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Where should you attach a rate-limit policy if you want it to apply automatically to both `orders-v1` and `orders-v2`?",
+      "options": [
+        { "id": "a", "text": "Only on orders-v1 API scope" },
+        { "id": "b", "text": "At Product scope (or Global scope) covering both APIs" },
+        { "id": "c", "text": "Inside orders-v1;rev=2 only" },
+        { "id": "d", "text": "In the version set's display name" }
+      ],
+      "answer": ["b"],
+      "explanation": "Product-scope and Global-scope policies are inherited by all APIs in that product (assuming <base /> is present)."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In the Unreleased Revision war story, why did `orders-v2` bypass rate limits?",
+      "options": [
+        { "id": "a", "text": "APIM disables policies on v2 APIs" },
+        { "id": "b", "text": "The engineer placed rate limits at orders-v1 API scope and assumed they inherited into orders-v2" },
+        { "id": "c", "text": "Consumption tier does not support policies" },
+        { "id": "d", "text": "The version set used Query scheme" }
+      ],
+      "answer": ["b"],
+      "explanation": "Because v1 and v2 are separate API resources, v1's API-scoped policy never applied to v2."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is a trade-off of the `Header` versioning scheme (`Api-Version: v2`) compared to `Path`?",
+      "options": [
+        { "id": "a", "text": "It keeps URLs clean, but hides the version from standard URL paths and simple CDN caches" },
+        { "id": "b", "text": "It forces every response to be XML" },
+        { "id": "c", "text": "It prevents TLS termination" },
+        { "id": "d", "text": "It cannot be used with version sets" }
+      ],
+      "answer": ["a"],
+      "explanation": "Header versioning keeps URLs clean but requires inspecting headers for routing, logging, and caching."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or false: Releasing a revision with `--notes` records a change note in the revision history.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "az apim api release create --notes stores a release note visible in revision history and optionally the developer portal."
+    }
+  ]
+}

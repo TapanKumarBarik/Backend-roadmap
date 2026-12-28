@@ -1,17 +1,32 @@
 # API Gateway Concepts & Where APIM Fits
 
-> **Prerequisites:** Container Apps external ingress (Track 06), AKS Ingress controllers (Track 07), and HTTP gateway patterns ([API Gateways and Backend-for-Frontend](../../../backend/11-advanced-api-paradigms/09-api-gateways-and-bff/README.md)).  
-> **Estimated Reading Time:** 25 minutes  
-> **Target Audience:** Backend Engineers, Platform Engineers, Cloud Architects.
+<!-- hero: hld -->
+**Track 19: API Management · Lesson 1 of 10** · Prerequisites: Container Apps External Ingress (`learn/06-azure-container-apps`), AKS Ingress Controllers (`learn/07-aks`), and [API Gateways and Backend-for-Frontend](../../../backend/11-advanced-api-paradigms/09-api-gateways-and-bff/README.md)
+
+> [!sixty]
+> 1. **A raw backend URL is plumbing, not a product.** External Container App FQDNs and AKS Ingress routes only forward bytes—they lack caller identity, per-consumer quotas, contract versioning, and usage metering.
+> 2. **APIM owns the north-south product edge.** It sits *in front of* your Ingress controller or Container App, whereas an Ingress routes L7 traffic into a cluster and a service mesh governs east-west service-to-service mTLS.
+> 3. **Five layers turn an endpoint into a managed API.** APIM adds policies (`inbound` → `backend` → `outbound` → `on-error`), subscription keys, packaged products, a developer portal, and per-consumer analytics without changing backend code.
+> 4. **Subscription keys fix shared-NAT collateral damage.** IP-based rate limiting at nginx or Envoy blocks legitimate enterprise users behind a shared NAT; `Ocp-Apim-Subscription-Key` isolates throttling per consumer.
+> 5. **Preflight provider registration prevents deployment stalls.** Confirm `Microsoft.ApiManagement` is `Registered` on your subscription before provisioning any APIM instance.
 
 > [!TIP]
 > **The Golden Rule of API Gateways:** A bare Container App or AKS Ingress FQDN only routes bytes to a container; place **Azure API Management (APIM) at the north-south product edge** in front of your Ingress or Container App so consumer identity, rate limits, versioning, and analytics are enforced once at the door while backends stay decoupled.
 
----
+## Roadmap
 
-## Why This Matters
+You already know how to expose a backend with a public URL using Container Apps external ingress or an AKS Ingress controller. Before provisioning Azure API Management, you need a crisp architectural boundary showing what APIM owns versus what your cluster Ingress and service mesh keep.
 
-You already know how to give a backend a URL — external ingress on a Container App (track 06), or an Ingress controller in front of an AKS Service (track 07). But a URL is plumbing, not a product: it has no way to identify who's calling, throttle abuse, version safely, or show you per-consumer usage. An **API gateway** is the layer that turns raw endpoints into governed, measurable API products, and Azure API Management (APIM) is Azure's managed version of that layer. This module builds the mental model before you provision anything, so every later command has a place to hang.
+After this lecture you will be able to:
+- Distinguish north-south product edge governance (APIM) from cluster routing (Ingress) and east-west traffic (service mesh).
+- Trace a request through APIM's `inbound` → `backend` → `outbound` → analytics pipeline.
+- Explain why subscription keys (`Ocp-Apim-Subscription-Key`) solve shared-NAT rate-limiting failures.
+- Verify that the `apim` CLI extension and `Microsoft.ApiManagement` resource provider are ready on your subscription.
+
+> [!key]
+> APIM sits in front of your Ingress or Container App at the north-south product edge—adding consumer identity, policies, products, a developer portal, and analytics without modifying backend services.
+
+<!-- play: token-bucket -->
 
 ---
 
@@ -78,6 +93,12 @@ The backend doesn't change. APIM wraps it.
 ### Where APIM sits in a request's life
 
 Follow one call. A partner's app sends `GET https://<your-apim>.azure-api.net/orders/42` with a subscription key header. APIM terminates TLS, matches the request to an **API** and **operation**, runs the **inbound policies** (validate the key, check the rate limit, validate a JWT, maybe rewrite the path), then forwards to the configured **backend** — which is your Container App's internal FQDN or your AKS Ingress. The backend responds; APIM runs **outbound policies** (strip an internal header, cache the response), and returns it to the caller. Along the way it records the call for analytics. The consumer never sees the backend URL, never holds a backend credential, and is subject to your rules — that's the product boundary the rest of this track builds out.
+
+> [!model]
+> Think of your AKS Ingress or Container App ingress like the **mailroom of an office building** (routing parcels to the right floor/pod), a service mesh like **internal badge readers between departments** (east-west mTLS), and **APIM as the building's front-desk security & billing reception**—verifying who the external visitor is, checking their pass quota, and logging their visit before letting them near the mailroom.
+
+> [!pitfall]
+> **Using IP-based Ingress rate limits instead of consumer keys.** When multiple enterprise partners share a corporate egress NAT IP, throttling by source IP at nginx Ingress either lets one noisy partner exhaust everyone's quota or blocks legitimate customers behind the same IP. Issue per-consumer `Ocp-Apim-Subscription-Key` credentials at APIM instead.
 
 ---
 
@@ -472,9 +493,7 @@ Anchor the proposal on the "what APIM adds" list (policies, subscription keys, p
 
 ---
 
-## 7. Operational Validation Checkpoints & Checkpoint Quiz
-
-### Operational Validation Checkpoints
+## 7. Operational Validation Checkpoints
 
 <details><summary><strong>Checkpoint 1: Reviewing Ingress vs. Service Mesh vs. APIM Boundaries</strong></summary>
 
@@ -494,29 +513,92 @@ Before running `az apim create` or Terraform `azurerm_api_management`, verify `a
 
 </details>
 
-### Checkpoint Quiz
+---
 
-Write down your answer to each question before expanding it — checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+> [!cheatsheet] API Gateway Concepts & APIM Fit — Master Cheat Sheet
+> ### 1. Edge Technology Boundaries
+> - **AKS Ingress Controller:** North-south L7 routing into cluster pods ("which Service/pod?").
+> - **Service Mesh:** East-west service-to-service mTLS and authz ("can Service A call Service B?").
+> - **Azure API Management (APIM):** North-south product edge ("is this consumer within quota on this API version?").
+>
+> ### 2. Five Capabilities APIM Adds
+> - **Policies:** `inbound` → `backend` → `outbound` → `on-error` execution pipeline.
+> - **Subscription Keys:** `Ocp-Apim-Subscription-Key` header for per-consumer identity and throttling.
+> - **Products & Developer Portal:** Bundled APIs with quotas and self-service onboarding.
+> - **Analytics:** Per-subscription, per-API, and per-operation usage and latency metrics.
+>
+> ### 3. Preflight Readiness Checklist
+> - [ ] `az extension add --name apim` installed
+> - [ ] `Microsoft.ApiManagement` provider state is `Registered`
+> - [ ] Backend candidate (Container App or AKS Ingress) verified healthy with `curl`
+> - [ ] Consumer tiers and quota requirements mapped before provisioning
 
-1. Give three capabilities a managed API product has that a bare Container App external FQDN does not.
-2. In one sentence each, distinguish an Ingress controller, a service mesh, and an API gateway by the primary question each answers.
-3. Does APIM replace your AKS Ingress controller or sit in front of it? Why?
-4. List, in order, the stages a request passes through inside APIM from TLS termination to analytics.
-5. What is a subscription key for, and what problem from exercise 3 does it solve?
-6. Name the five things this module said APIM layers on top of a backend.
-7. Why is centralizing rate limiting at the gateway often better than configuring it per-backend (e.g. in each nginx Ingress)?
+---
 
-<details><summary>Show answers</summary>
+## Interview questions
 
-1. Any three of: identifies the calling consumer (subscription keys); enforces per-consumer rate limits/quotas; versioning of the contract; a self-service developer portal; per-consumer/per-API analytics; centralized auth (JWT validation) at the edge.
-2. Ingress: "which Service/pod does this host/path route to?" Mesh: "can service A call service B, securely (mTLS/authz), east-west?" Gateway: "is this *consumer* allowed to use this *API product*, within quota, on this version, north-south?"
-3. It sits **in front of** it. APIM is the public product edge; the Ingress controller keeps routing inside the cluster. Ideally the backend becomes internal-only once APIM fronts it.
-4. TLS terminate → match API/operation → inbound policies → forward to backend → outbound policies → return response → record analytics.
-5. It's an issued credential (`Ocp-Apim-Subscription-Key`) that identifies which consumer is calling, so APIM can meter and throttle per consumer — solving the "the backend can't tell two callers apart" problem.
-6. Policies, subscription keys, products, developer portal, analytics.
-7. One place to enforce a consistent rule across many backends and teams (no per-backend reinvention), plus the gateway can tie the limit to an *issued consumer identity* (the subscription key), which a backend's generic nginx limit can't.
+> [!interview]
+> **How do an AKS Ingress controller, a service mesh, and Azure API Management differ, and do they replace each other?**  
+> They solve distinct problems and coexist. An **Ingress controller** handles north-south L7 routing into Kubernetes Services/pods; a **service mesh** governs east-west service-to-service traffic with mTLS and L7 authorization inside the cluster; **APIM** sits *in front of* the Ingress or Container App at the north-south product edge to enforce consumer identity (subscription keys/JWTs), quotas, versioning, and developer portal packaging.
 
+> [!interview]
+> **Why is IP-based rate limiting at an Ingress controller insufficient for B2B or partner APIs?**  
+> Enterprise partners and mobile carriers frequently route traffic through shared egress NAT IPs. Throttling by source IP either lets one abusive partner exhaust the shared IP budget or blocks legitimate customers behind the same NAT. APIM issues unique `Ocp-Apim-Subscription-Key` credentials per consumer so `rate-limit-by-key` and `quota-by-key` isolate callers cleanly.
+
+> [!interview]
+> **Walk through the lifecycle of a single request passing through APIM.**  
+> APIM terminates TLS, matches the URL and method to an **API** and **operation**, executes **inbound** policies (key check, JWT validation, rate limit, path rewrite), forwards to the **backend** (`serviceUrl`), runs **outbound** policies (header stripping, caching) on the response, returns it to the client, and emits per-consumer **analytics** out-of-band.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question API Gateway Concepts & Where APIM Fits Quiz](/practice/quiz/learn-apim-00-gateway-concepts/).
+
+<details>
+<summary><strong>1. Give three capabilities a managed API product has that a bare Container App external FQDN does not.</strong></summary>
+
+Any three of: caller identification via subscription keys, per-consumer rate limits and quotas, contract versioning, a self-service developer portal, centralized edge JWT validation, and per-consumer analytics.
 </details>
+
+<details>
+<summary><strong>2. Distinguish an Ingress controller, a service mesh, and an API gateway by the primary question each answers.</strong></summary>
+
+Ingress: "Which Service/pod handles this host and path?" Service mesh: "Can Service A call Service B securely east-west?" API gateway (APIM): "Is this consumer allowed to call this API product, within quota, on this version, north-south?"
+</details>
+
+<details>
+<summary><strong>3. Does APIM replace your AKS Ingress controller or sit in front of it?</strong></summary>
+
+It sits **in front of** it. APIM owns the public product edge while the Ingress controller continues routing inside the cluster (ideally behind private/internal networking once APIM fronts it).
+</details>
+
+<details>
+<summary><strong>4. List, in order, the stages a request passes through inside APIM from TLS termination to analytics.</strong></summary>
+
+TLS termination → match API/operation → `inbound` policies → forward to `backend` → `outbound` policies → return response → record analytics.
+</details>
+
+<details>
+<summary><strong>5. What problem does <code>Ocp-Apim-Subscription-Key</code> solve compared to nginx IP rate limiting?</strong></summary>
+
+It identifies individual consumers regardless of shared corporate NAT IPs, allowing APIM to meter and throttle per consumer without collateral blocks.
+</details>
+
+<details>
+<summary><strong>6. Which Azure resource provider must be <code>Registered</code> before you run <code>az apim create</code>?</strong></summary>
+
+`Microsoft.ApiManagement`, checked via `az provider show --namespace Microsoft.ApiManagement --query registrationState -o tsv`.
+</details>
+
+---
+
+## Summary
+
+- **Raw endpoints only route bytes**; APIM turns Container Apps and AKS Ingress endpoints into governed, measurable API products.
+- **Ingress, service mesh, and APIM are complementary layers:** Ingress routes into clusters, meshes secure east-west calls, and APIM governs the north-south consumer boundary.
+- **Five APIM primitives**—policies, subscription keys, products, developer portal, and analytics—centralize cross-cutting concerns without touching backend code.
+- **Preflight readiness** means installing the `apim` CLI extension and confirming `Microsoft.ApiManagement` is `Registered` before provisioning.
 
 ---
 

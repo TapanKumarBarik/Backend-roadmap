@@ -1,11 +1,32 @@
 # Management Groups and Subscription Hierarchy
 
-> **Prerequisites:** Why single-subscription thinking breaks down (Module 00), Azure Policy scope & effects (`11/05`), and Azure RBAC assignments (`16`).  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** Backend Engineers, Platform Engineers, Cloud Architects.
+<!-- hero: hld -->
+**Track 17: Governance at Scale · Lesson 2 of 9** · Prerequisites: Why single-subscription thinking breaks down (`learn/17-governance-at-scale/00-governance-and-why-single-subscription-breaks-down`), Azure Policy scope & effects (`learn/11-security-deep-dive`), Azure RBAC assignments (`learn/16-identity-deep-dive`)
+
+> [!sixty]
+> 1. **Azure's scope ladder has five tiers.** Tenant Root MG -> Management Group(s) (up to 6 levels) -> Subscription -> Resource Group -> Resource.
+> 2. **Inheritance flows strictly downward, never sideways.** Sibling subscriptions never inherit from each other—assign at their common ancestor Management Group.
+> 3. **Policy `Deny` is non-overridable; RBAC is additive.** A child scope cannot loosen an inherited `Deny` (only an explicit Policy Exemption can), while lower RBAC grants only add permissions.
+> 4. **Keep hierarchies shallow and purposeful (2–4 levels).** Every extra level is another scope to debug; design around your strictest policy axis (environment, business unit, or hybrid).
+> 5. **Moving a subscription swaps its inherited guardrails immediately.** Reparenting a subscription drops the old MG's policies/RBAC and inherits the new parent's.
 
 > [!TIP]
 > **The Golden Rule of Management Groups:** Keep your hierarchy **shallow and purposeful (2–4 levels)** aligned to your strictest policy axis, remember that **inheritance flows strictly downward** (`Deny` policies are non-overridable while RBAC is additive), and fix missing coverage by assigning **at a higher common ancestor** rather than duplicating on siblings.
+
+## Roadmap
+
+Once you have multiple subscriptions, you need a tree above them so policies and RBAC apply once and inherit everywhere. Management Groups provide that tree—up to six custom levels beneath the Tenant Root Group.
+
+After this lecture you will be able to:
+- Trace Azure's five-level scope ladder and construct `/providers/Microsoft.Management/managementGroups/<mg-id>` scope strings.
+- Contrast downward inheritance for `Deny` policies (non-overridable) vs. Azure RBAC (additive).
+- Choose between environment-first, business-unit-first, and hybrid Management Group trees.
+- Create, reparent, and safely delete Management Groups once all child subscriptions and sub-MGs are moved out.
+
+> [!key]
+> Management Groups form a strict tree where assignments inherit strictly downward: `Deny` policies cannot be overridden by children, RBAC is additive, and shallow 2–4 level trees keep governance debuggable.
+
+<!-- play: learn-identity-token-lab -->
 
 ---
 
@@ -74,6 +95,12 @@ A crucial discipline: management groups are for **policy and RBAC inheritance**,
 ### Moving subscriptions and the "management group scope" string
 
 Subscriptions aren't nailed down — you **move** a subscription from one MG to another, and it instantly picks up the new parent's inherited policy/RBAC and drops the old. This is how a subscription gets "promoted" from a sandbox MG to a governed landing-zone MG. Every management group also has a **scope string** you'll use constantly for assignments: `/providers/Microsoft.Management/managementGroups/<mg-id>`. This is the exact analogue of the `/subscriptions/<id>` and `/subscriptions/<id>/resourceGroups/<rg>` scope strings you used in track 11 module 05 — just the level above. Every `az policy assignment create --scope` and every RBAC assignment you make at MG level uses this form.
+
+> [!model]
+> Think of a **Management Group hierarchy** like **company folder permissions on a read-only inheritance tree**: every rule placed on a parent folder (`mg-org`) cascades into every subfolder (`mg-prod`) and file (`Subscription`), never sideways to a sibling folder, and a `Deny` lock on a parent folder cannot be unlocked by a subfolder.
+
+> [!pitfall]
+> **Mirroring a 10-level HR org chart in Management Groups or trying to override an ancestor `Deny` with `Audit`.** Deep trees multiply scope-debugging overhead without governance value, and assigning `Audit` on a child MG never overrides an inherited `Deny` from a parent MG.
 
 ---
 
@@ -769,37 +796,89 @@ The cleanest combined shape for this org is **environment at the top, business u
 
 </details>
 
-### Checkpoint Quiz (Self-Check)
+> [!cheatsheet] Management Groups & Hierarchy — Master Cheat Sheet
+> ### 1. Management Group CLI Operations
+> - `az account management-group create --name "<mg-id>" --parent "<parent-id>"`: Create a child MG.
+> - `az account management-group subscription add --name "<mg-id>" --subscription "<sub-id>"`: Move a subscription into an MG.
+> - `az account management-group delete --name "<mg-id>"`: Delete an empty MG (all child subs/MGs must be moved first).
+>
+> ### 2. Scope String & Inheritance Rules
+> - **MG Scope:** `/providers/Microsoft.Management/managementGroups/<mg-id>`
+> - **Policy `Deny`:** Downward only, non-overridable (requires explicit Policy Exemption to carve out).
+> - **Azure RBAC:** Downward only, additive across all ancestor scopes.
+>
+> ### 3. Hierarchy Design Checklist
+> - [ ] Tree kept shallow (2–4 levels; well below the 6-level Azure limit)
+> - [ ] Top-level split matches the strictest policy axis (typically Environment or CAF Platform/Landing Zones)
+> - [ ] Sibling gaps solved by assigning at a common ancestor MG, not duplicating per sibling
+> - [ ] Child subscriptions and nested MGs vacated before deleting a legacy MG
 
-Write down your answer to each question before expanding it — checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+---
+
+## Interview questions
+
+> [!interview]
+> **Can a child Management Group or Subscription override an inherited Azure Policy `Deny` by assigning `Audit` locally?**  
+> **No.** Policy `Deny` inheritance is cumulative and non-overridable—the most restrictive effect across the ancestor chain always wins. The only carve-out is an explicit, time-bound **Policy Exemption** (or moving the `Deny` assignment lower in the tree).
+
+> [!interview]
+> **What happens immediately when you move a subscription from `mg-sandbox` to `mg-prod`?**  
+> It instantaneously detaches from `mg-sandbox`'s downward inheritance (dropping any policies or RBAC roles assigned at `mg-sandbox`) and inherits all policies and RBAC roles attached to `mg-prod` and its ancestors.
+
+> [!interview]
+> **Why does Microsoft recommend keeping Management Group trees shallow (2–4 levels) rather than mirroring a deep org chart?**  
+> Every Management Group level is an additional scope engineers must inspect when debugging policy blocks or RBAC permissions. Levels should exist only where distinct guardrails attach.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Management Groups & Hierarchy Quiz](/practice/quiz/learn-gov-01-management-groups/).
 
 <details>
-<summary>Show questions</summary>
+<summary><strong>1. List Azure's five scope levels from the Tenant Root down to an individual resource.</strong></summary>
 
-1. List the five scope levels from the tenant root down to an individual resource, in order.
-2. In which direction(s) does an assignment at a management group apply, and what does that mean for two sibling subscriptions?
-3. Give the two archetype hierarchy shapes and one strength and weakness of each.
-4. Can a child subscription override a `Deny` policy it inherits from an ancestor management group? What's the only exception?
-5. What is the management-group scope string format, and how does it relate to the subscription and resource-group scope strings from earlier tracks?
-6. Your policy assigned to `rg-team-a` doesn't show up on `rg-team-b`. Why, and what's the correct fix if you wanted both covered?
-7. Why is a deep, org-chart-mirroring hierarchy discouraged?
-8. How do you get a subscription to pick up a different set of inherited guardrails without changing any assignment?
-
+Tenant Root Management Group -> (nested) Management Group(s) -> Subscription -> Resource Group -> Resource.
 </details>
 
 <details>
-<summary>Show answers</summary>
+<summary><strong>2. In which direction does Management Group inheritance flow, and what happens to sibling subscriptions?</strong></summary>
 
-1. Tenant root management group -> (nested) management group(s) -> subscription -> resource group -> resource. Each is a scope you can assign policy/RBAC at.
-2. Downward only — it applies to every subscription, resource group, and resource *beneath* the MG, present and future. It does **not** apply sideways, so a sibling subscription under a *different* MG gets nothing from it; only a common ancestor covers both.
-3. **By org chart / business unit** (MGs = teams): strength — clean team ownership/budget/access; weakness — dev and prod for a team sit together, so environmental strictness needs per-subscription policy. **By environment** (MGs = prod/non-prod): strength — clean prod-vs-dev policy boundary; weakness — a team's resources are spread across MGs, complicating team-level budget/access. Real orgs combine both.
-4. No — a `Deny` inherited from an ancestor cannot be overridden by a child; the most restrictive wins. The only exception is a **policy exemption** scoped to the child (module 03), which is an explicit, auditable carve-out, not a looser reassignment.
-5. `/providers/Microsoft.Management/managementGroups/<mg-id>`. It's the same idea as `/subscriptions/<id>` and `/subscriptions/<id>/resourceGroups/<rg>` from tracks 11/16 — just the scope level(s) above the subscription.
-6. Inheritance only flows down, and `rg-team-a` and `rg-team-b` are *siblings*, so an assignment on one never reaches the other. The fix is to assign at a scope *above both* — the subscription or a management group — not to reassign on each sibling.
-7. Every MG level is another scope an engineer must inspect when reasoning about which policies/roles apply, so depth adds debugging cost. Add a level only when you genuinely need to attach distinct guardrails there.
-8. **Move** it to a different management group — it instantly inherits the new parent's (and ancestors') assignments and drops the old parent's, with no change to any assignment itself.
-
+Strictly **downward**. Sibling subscriptions under different MGs never inherit from each other; assign at their common ancestor MG to cover both.
 </details>
+
+<details>
+<summary><strong>3. Can a child subscription override a <code>Deny</code> policy inherited from a parent Management Group?</strong></summary>
+
+**No**—the most restrictive effect wins. Only an explicit **Policy Exemption** can carve out an exception.
+</details>
+
+<details>
+<summary><strong>4. What is the exact ARM scope string format for a Management Group?</strong></summary>
+
+`/providers/Microsoft.Management/managementGroups/<mg-id>`.
+</details>
+
+<details>
+<summary><strong>5. Why does <code>az account management-group delete</code> fail if child subscriptions or sub-MGs still exist?</strong></summary>
+
+A Management Group must be completely empty before deletion; move or remove all child subscriptions and delete child MGs leaves-first.
+</details>
+
+<details>
+<summary><strong>6. Contrast environment-first vs. business-unit-first Management Group hierarchies.</strong></summary>
+
+**Environment-first** (`Prod`/`Non-Prod`) gives clean policy boundaries between prod and dev; **business-unit-first** (`Payments`/`Web`) aligns team ownership/budgets cleanly but mixes dev and prod under one branch.
+</details>
+
+---
+
+## Summary
+
+- **Five-level scope tree:** Tenant Root -> Management Groups (up to 6 custom levels) -> Subscriptions -> Resource Groups -> Resources.
+- **Strict downward inheritance:** `Deny` policies are non-overridable, RBAC is additive, and siblings never inherit sideways.
+- **Shallow, purposeful trees:** Stick to 2–4 levels aligned to your strictest policy axis to keep debugging simple.
+- **Dynamic reparenting:** Moving a subscription swaps its inherited policies and RBAC immediately, and MGs must be emptied before deletion.
 
 ---
 

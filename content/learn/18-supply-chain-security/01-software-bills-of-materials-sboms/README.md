@@ -1,11 +1,32 @@
 # Software Bills of Materials (SBOMs)
 
-> **Prerequisites:** Supply-chain threat model & digest pinning (Module 00), container builds (Track 02), and container vulnerability scanning (`11-container-security/01`).  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** Backend Engineers, Platform Engineers, Release Engineers, Security Architects.
+<!-- hero: hld -->
+**Track 18: Supply Chain Security · Lesson 2 of 9** · Prerequisites: Supply-chain threat model & digest pinning (Module 00), container builds (Track 02), and container vulnerability scanning (`11-container-security/01`)
+
+> [!sixty]
+> 1. **An SBOM is a durable noun; a vulnerability scan is a repeatable verb.** Separating inventory extraction from CVE matching lets you re-scan stored SBOMs nightly without re-pulling images.
+> 2. **Generate SBOMs in CI against the exact `@sha256:` digest.** Generating an SBOM days later against a mutable tag causes stale-SBOM drift that hides newly added packages.
+> 3. **PURLs (`pkg:npm/express@4.18.2`) are the universal join key.** Every component entry needs an unambiguous package URL or CPE so scanners and incident queries match accurately.
+> 4. **SPDX vs. CycloneDX is an interoperability detail, not a blocker.** Produce whichever format your consumer expects and use `syft convert` when another tool needs the other.
+> 5. **An accurate SBOM does not prove authenticity.** An attacker can generate a valid SBOM for a trojanized image; authenticity comes from signing the SBOM as an attestation (Module 03).
 
 > [!TIP]
 > **The Golden Rule of SBOMs:** Generate the SBOM **in CI against the exact immutable `sha256:` image digest** you are about to ship (never days later against a mutable tag), treat **SPDX vs. CycloneDX** purely as a consumer interoperability detail (`syft convert`), and never mistake an SBOM (an unverified inventory noun) for a clean vulnerability scan or cryptographic authenticity.
+
+## Roadmap
+
+Generating throwaway SBOMs during a one-off scan leaves you blind when a zero-day CVE drops weeks later and you need to know which of 400 deployed images contain the affected package.
+
+After this lecture you will be able to:
+- Explain the noun-vs-verb separation between an SBOM inventory and a vulnerability scan.
+- Generate and convert between SPDX (`spdx-json`) and CycloneDX (`cyclonedx-json`) SBOMs using Syft.
+- Bind SBOMs to immutable `@sha256:` digests in CI to prevent stale-SBOM drift.
+- Feed a stored SBOM directly to Grype (`grype sbom:...`) for offline vulnerability evaluation.
+
+> [!key]
+> Pre-compute and store a digest-bound SBOM in CI right after every build so later CVE sweeps and incident blast-radius queries become fast database lookups instead of fleet-wide rebuilds.
+
+<!-- play: learn-supply-chain-slsa-lab -->
 
 ---
 
@@ -94,6 +115,12 @@ An SBOM sitting in a drawer is useless; an SBOM wired into your pipeline pays of
 - **Incident blast-radius (module 07):** when `xz-utils` is announced vulnerable, "which of our 400 images contain it, at what version?" is a query over your SBOM store, answerable in minutes instead of a fleet-wide rebuild.
 
 That third one is the payoff that makes SBOMs worth the pipeline cost — you're pre-computing the answer to the worst question you'll ever be asked under pressure.
+
+> [!model]
+> Think of an SBOM as the **serialized nutrition label and ingredient manifest** printed on a sealed food crate: it tells you every ingredient and supplier (`PURL`) inside that exact batch (`@sha256:` digest), so when a recall hits next month you check your warehouse ledger instead of cracking open every crate.
+
+> [!pitfall]
+> **Generating SBOMs on a weekly cron against `:prod` tags instead of in CI against the build digest.** Any hotfix pushed between cron runs drifts silently from the stored SBOM, causing false-negative incident reports when you query the archive during an outage.
 
 ---
 
@@ -656,35 +683,88 @@ The SBOM step goes immediately after the build and against the *just-built diges
 
 ---
 
-## Checkpoint Quiz
+> [!cheatsheet] SBOM Generation & Management — Master Cheat Sheet
+> ### 1. Syft & BuildKit Commands
+> - `syft <image>@sha256:<digest> -o spdx-json=sbom.spdx.json` — Generate digest-bound SPDX JSON SBOM
+> - `syft <image> -o cyclonedx-json=sbom.cdx.json` — Generate CycloneDX JSON SBOM
+> - `syft <image> --scope all-layers -o spdx-json` — Include packages deleted in intermediate OCI layers
+> - `syft convert sbom.spdx.json -o cyclonedx-json=sbom.cdx.json` — Convert between SBOM formats losslessly
+> - `grype sbom:sbom.spdx.json` — Scan a stored SBOM offline without pulling the image
+> - `docker buildx build --sbom=true --push -t <ref> .` — Attach BuildKit-generated SBOM at build time
+>
+> ### 2. Production SBOM Hygiene Checklist
+> - [ ] Generate the SBOM inside the same CI job that builds and pushes the image
+> - [ ] Key stored SBOMs by immutable `sha256:` digest, never by mutable tag
+> - [ ] Verify `pkg:` PURLs are present for both OS (`deb`/`apk`) and language (`npm`/`pip`/`golang`) packages
+> - [ ] Sign and attach the SBOM as an attestation (Module 03) before trusting it downstream
 
-Write down your answer to each question before expanding it — checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+---
+
+## Interview questions
+
+> [!interview]
+> **How do SPDX and CycloneDX differ, and how should a platform team choose between them?**  
+> SPDX is an ISO/IEC 5962 standard from the Linux Foundation with strong roots in license compliance and rich graph relationships (default for GitHub and `docker buildx`). CycloneDX is an OWASP/ECMA-424 standard designed security-first for AppSec dependency trees and VEX (default for Trivy and Dependency-Track). In practice, emit whichever format your downstream consumer expects and use `syft convert` when another tool needs the other.
+
+> [!interview]
+> **Why must an SBOM be generated in CI against an immutable `@sha256:` digest rather than on a scheduled job against `:latest` or `:prod`?**  
+> A scheduled job against a mutable tag can miss hotfixes pushed between runs or catalog a different image than what is running in production, creating stale-SBOM drift. Generating the SBOM in the exact CI step that produces the image and keying it to the `@sha256:` digest guarantees the inventory matches the deployed bytes.
+
+> [!interview]
+> **What is the difference between Syft's default `--scope squashed` and `--scope all-layers`?**  
+> `--scope squashed` catalogs only the final merged container filesystem, which is ideal for runtime vulnerability triage. `--scope all-layers` inspects every OCI layer, including compilers or tools installed and later deleted in `RUN` steps—useful for deep forensics and multi-stage leak auditing.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Software Bills of Materials (SBOMs) Quiz](/practice/quiz/learn-sc-01-sboms/).
 
 <details>
-<summary>Show questions</summary>
+<summary><strong>1. What is the difference between an SBOM and a vulnerability scan report?</strong></summary>
 
-1. List four things an SBOM records per component, and name the identifier that lets a scanner match a component to a CVE database.
-2. What is the difference between an SBOM and a vulnerability scan report?
-3. Name the two dominant SBOM formats, their lineage/focus, and the practical rule for choosing between them.
-4. Why should the SBOM be generated in CI against the image's *digest* rather than by hand later against its tag?
-5. Describe the stale-SBOM failure from exercise 8 and the *process* fix for it.
-6. Give the three later-module payoffs an SBOM enables, one sentence each.
-7. Does having an accurate SBOM prove an image is authentic? Why or why not?
-
+An SBOM is the **inventory** of components (the noun); a vulnerability scan is the **evaluation** of that inventory against CVE databases at a point in time (the verb).
 </details>
 
 <details>
-<summary>Show answers</summary>
+<summary><strong>2. Which identifier inside an SBOM acts as the unambiguous join key for CVE scanners?</strong></summary>
 
-1. Per component: **name**, **version**, **type/ecosystem** (OS package vs language library), a **unique identifier** (PURL and/or CPE), and often **license** and **checksum** plus a location hint. The **PURL/CPE** is the identifier scanners join against CVE databases.
-2. An SBOM is the *inventory* of components (the noun); a scan report is the result of *cross-referencing* that inventory against known-CVE feeds (the verb). The SBOM lists what's present; the scan says which of those have known problems.
-3. **SPDX** (Linux Foundation / ISO standard, originally license-focused, the GitHub/`buildx` default) and **CycloneDX** (OWASP, security-first, the Trivy default). Practical rule: produce whichever format the *consumer* expects, and convert between them with `syft convert` — format is an interop detail.
-4. Because a hand-generated, later SBOM against a mutable tag can drift from what actually shipped (the tag may point elsewhere, or the image may have changed), so it can under- or over-report contents. Generating in CI against the immutable `sha256:` digest guarantees the SBOM describes exactly the bytes that shipped.
-5. The SBOM was generated *before* the image changed (Flask was added after), so it under-reported contents and any scanner trusting it would miss Flask's CVEs. The fix is process, not a flag: generate the SBOM in the same CI step that produces the final image, bound to its digest, so it can't describe a different build.
-6. **Attestation (03):** sign and attach the SBOM so consumers can verify it describes this image and came from you. **Continuous scanning (04):** re-scan stored SBOMs when new CVEs land, without re-pulling images. **Incident blast-radius (07):** answer "which images contain vulnerable package X?" as a fast query over stored SBOMs instead of a fleet-wide rebuild.
-7. No. An SBOM only *describes contents* — an attacker can produce an accurate SBOM for a malicious image. Authenticity requires *signing* the image and attesting the SBOM (modules 02–03); the SBOM by itself is an unverified claim.
-
+The **PURL** (Package URL, e.g., `pkg:npm/express@4.18.2`) and/or **CPE**.
 </details>
+
+<details>
+<summary><strong>3. Which two SBOM standards dominate the ecosystem, and how do you bridge them?</strong></summary>
+
+**SPDX** (ISO/Linux Foundation) and **CycloneDX** (OWASP); you can convert between them without re-scanning the image using `syft convert`.
+</details>
+
+<details>
+<summary><strong>4. Why does `--scope all-layers` report packages that `--scope squashed` omits?</strong></summary>
+
+`--scope all-layers` inspects every OCI layer including packages that were installed and subsequently purged in later Dockerfile `RUN` instructions.
+</details>
+
+<details>
+<summary><strong>5. How do you prevent the stale-SBOM failure mode?</strong></summary>
+
+Generate the SBOM in the same CI step that builds the final image and bind/store it strictly by its immutable `sha256:` digest.
+</details>
+
+<details>
+<summary><strong>6. Does an accurate SBOM prove that a container image is authentic and untampered?</strong></summary>
+
+No. An SBOM only describes *what is inside*; an attacker can generate a valid SBOM for a trojanized image. Authenticity requires cryptographic signing (Modules 02–03).
+</details>
+
+---
+
+## Summary
+
+- **Noun vs. verb:** An SBOM is a durable component inventory; scanning joins that inventory against ever-changing CVE feeds.
+- **Digest-bound CI generation:** Generate SBOMs in CI immediately after build against the `@sha256:` digest to eliminate stale-SBOM drift.
+- **Format interoperability:** Use SPDX or CycloneDX based on consumer requirements and convert freely with `syft convert`.
+- **Three downstream payoffs:** Stored SBOMs power signed attestations (Module 03), fast offline continuous scanning (Module 04), and instant incident blast-radius queries (Module 07).
+- **Next:** Move to [02 · Image Signing with cosign and Sigstore](../02-image-signing-with-cosign-and-sigstore/README.md) to prove image authenticity with keyless OIDC signing.
 
 ---
 

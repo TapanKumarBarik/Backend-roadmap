@@ -1,0 +1,213 @@
+{
+  "title": "Dapr Pub/Sub in Depth",
+  "topic": "messaging",
+  "difficulty": "intermediate",
+  "module": "learn/15-messaging-and-event-driven-architecture/04-dapr-pubsub-in-depth/README.md",
+  "description": "Dapr pub/sub component model, swapping brokers via YAML, HTTP settlement contract (SUCCESS/RETRY/DROP), component scopes vs. topic ACLs, consumerID semantics, and Dapr vs. direct SDK tradeoffs.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What must you change to switch a Dapr pub/sub topic from local Redis to Azure Service Bus?",
+      "options": [
+        { "id": "a", "text": "Rewrite every publisher and subscriber using the Azure Service Bus SDK" },
+        { "id": "b", "text": "Update only the Dapr component YAML (`componentType: pubsub.azure.servicebus.topics` + metadata); app code stays unchanged" },
+        { "id": "c", "text": "Change the HTTP port from 3500 to 5671 in app code" },
+        { "id": "d", "text": "Replace JSON with AMQP binary frames in the app" }
+      ],
+      "answer": ["b"],
+      "explanation": "Dapr's building-block abstraction swaps brokers via component YAML without changing application code."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which delivery guarantee does Dapr's pub/sub building block provide?",
+      "options": [
+        { "id": "a", "text": "At-most-once" },
+        { "id": "b", "text": "At-least-once" },
+        { "id": "c", "text": "End-to-end exactly-once without consumer dedup" },
+        { "id": "d", "text": "Unordered best-effort" }
+      ],
+      "answer": ["b"],
+      "explanation": "Dapr inherits and enforces at-least-once delivery through its HTTP ack contract."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How does your Dapr subscribe handler instruct the sidecar to call Service Bus `Complete`, `Abandon`, or `DeadLetter`?",
+      "options": [
+        { "id": "a", "text": "By importing the Service Bus SDK" },
+        { "id": "b", "text": "Via HTTP response: 200/SUCCESS completes, 5xx/RETRY abandons for redelivery, and DROP dead-letters" },
+        { "id": "c", "text": "By writing to stdout" },
+        { "id": "d", "text": "By restarting the Container App" }
+      ],
+      "answer": ["b"],
+      "explanation": "Dapr translates the subscriber's HTTP status/JSON status field into the underlying broker's settlement call."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Your Dapr `/orders` handler receives a message with `\"amount\": \"invalid-number\"` that will never succeed. What should it return?",
+      "options": [
+        { "id": "a", "text": "HTTP 500 Internal Server Error" },
+        { "id": "b", "text": "HTTP 200 OK with `{\"status\": \"DROP\"}` so Dapr dead-letters it immediately instead of wasting retries" },
+        { "id": "c", "text": "HTTP 503 Service Unavailable" },
+        { "id": "d", "text": "Hang until timeout" }
+      ],
+      "answer": ["b"],
+      "explanation": "Returning 500 triggers RETRY loops on permanent validation errors; DROP quarantines poison payloads on attempt 1."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How should a Service Bus connection string be supplied inside a Dapr component YAML?",
+      "options": [
+        { "id": "a", "text": "Hard-coded inline in `value:`" },
+        { "id": "b", "text": "Referenced via `secretRef:` from a configured secret store" },
+        { "id": "c", "text": "Passed in a URL query parameter" },
+        { "id": "d", "text": "Committed in git inside README.md" }
+      ],
+      "answer": ["b"],
+      "explanation": "secretRef keeps broker credentials out of component YAML."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the difference between component `scopes` and topic-level `publishingScopes`/`subscriptionScopes`?",
+      "options": [
+        { "id": "a", "text": "Component `scopes` allow an app-id to use the component at all; `publishingScopes`/`subscriptionScopes` restrict publish vs. subscribe per topic" },
+        { "id": "b", "text": "They are identical aliases" },
+        { "id": "c", "text": "Component scopes only apply to Redis" },
+        { "id": "d", "text": "publishingScopes disables TLS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Topic-level ACLs prevent a subscriber-only app (like reporting-cron) from publishing fake events to a shared component."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How does `consumerID` (or `dapr-app-id`) determine competing consumers vs. pub/sub fan-out on Service Bus?",
+      "options": [
+        { "id": "a", "text": "Replicas sharing one `consumerID` compete on one Service Bus subscription; distinct `consumerID`s each get their own fan-out subscription" },
+        { "id": "b", "text": "Every replica gets its own subscription even with the same consumerID" },
+        { "id": "c", "text": "consumerID disables subscriptions" },
+        { "id": "d", "text": "consumerID only affects Event Grid" }
+      ],
+      "answer": ["a"],
+      "explanation": "Scaling replicas of orders-worker shares one subscription (competing), while adding fraud-worker creates a second subscription (fan-out)."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which Service Bus feature do you notably give up by using Dapr's pub/sub abstraction instead of the direct Service Bus SDK?",
+      "options": [
+        { "id": "a", "text": "At-least-once delivery" },
+        { "id": "b", "text": "Broker-specific APIs such as `SessionId` strict FIFO ordering, message deferral, and scheduled enqueue" },
+        { "id": "c", "text": "Topics and subscriptions" },
+        { "id": "d", "text": "JSON payloads" }
+      ],
+      "answer": ["b"],
+      "explanation": "Dapr exposes a portable common denominator, flattening deep broker-specific capabilities like Service Bus sessions."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "True or false: Returning HTTP `200 OK` from your Dapr subscriber *before* committing the database transaction is safe because Dapr buffers the commit.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Returning 200 tells Dapr to Complete (delete) the message immediately—crashing before the DB commit loses the event."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which Azure CLI command registers or updates a Dapr component in an Azure Container Apps Environment?",
+      "options": [
+        { "id": "a", "text": "az containerapp env dapr-component set" },
+        { "id": "b", "text": "az servicebus dapr apply" },
+        { "id": "c", "text": "kubectl apply -f dapr-aca" },
+        { "id": "d", "text": "dapr init --azure" }
+      ],
+      "answer": ["a"],
+      "explanation": "az containerapp env dapr-component set binds the YAML component to the ACA Environment."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which CloudEvents field does Dapr automatically attach to published messages that makes consumer deduplication straightforward?",
+      "options": [
+        { "id": "a", "text": "id (CloudEvents unique event ID)" },
+        { "id": "b", "text": "specversion" },
+        { "id": "c", "text": "datacontenttype" },
+        { "id": "d", "text": "source" }
+      ],
+      "answer": ["a"],
+      "explanation": "Dapr wraps published events in a CloudEvents envelope with a unique `id` for consumer-side deduplication."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "When your app publishes through Dapr, what local endpoint does it POST to?",
+      "options": [
+        { "id": "a", "text": "https://servicebus.windows.net/publish" },
+        { "id": "b", "text": "http://localhost:3500/v1.0/publish/<pubsub-name>/<topic>" },
+        { "id": "c", "text": "http://localhost:5432/events" },
+        { "id": "d", "text": "amqp://localhost:5672" }
+      ],
+      "answer": ["b"],
+      "explanation": "Apps talk to the local Dapr sidecar over localhost:3500 using the component and topic name."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "True or false: Using Dapr pub/sub eliminates the need for consumer idempotency.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Dapr guarantees at-least-once delivery, so handlers will receive duplicates on retries/crashes and must be idempotent."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which subscription field tells Dapr where to route messages after retries are exhausted?",
+      "options": [
+        { "id": "a", "text": "deadLetterTopic" },
+        { "id": "b", "text": "fallbackRoute" },
+        { "id": "c", "text": "retryQueue" },
+        { "id": "d", "text": "errorScope" }
+      ],
+      "answer": ["a"],
+      "explanation": "deadLetterTopic configures Dapr's poison/exhausted-message routing target."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which Service Bus command confirms that Dapr actually created and is draining a real Service Bus subscription?",
+      "options": [
+        { "id": "a", "text": "az servicebus topic subscription show --query countDetails" },
+        { "id": "b", "text": "az containerapp logs show --dapr-only" },
+        { "id": "c", "text": "az eventgrid topic list" },
+        { "id": "d", "text": "curl localhost:3500/v1.0/healthz" }
+      ],
+      "answer": ["a"],
+      "explanation": "Inspecting countDetails on the Service Bus subscription shows activeMessageCount and deadLetterMessageCount driven by Dapr."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What cost pitfall applies to running Dapr-enabled Container Apps in a lab?",
+      "options": [
+        { "id": "a", "text": "Dapr sidecars are billed $500/hour per Pod" },
+        { "id": "b", "text": "Keeping min-replicas > 0 prevents scale-to-zero, and the underlying Service Bus namespace still meters operations" },
+        { "id": "c", "text": "Dapr forces Premium Service Bus" },
+        { "id": "d", "text": "Dapr disables autoscaling" }
+      ],
+      "answer": ["b"],
+      "explanation": "Allow Container Apps to scale to zero when idle and use Standard (not Premium) Service Bus for labs."
+    }
+  ]
+}

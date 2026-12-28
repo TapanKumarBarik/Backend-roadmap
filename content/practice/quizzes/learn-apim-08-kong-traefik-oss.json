@@ -1,0 +1,211 @@
+{
+  "title": "Kong and Traefik: Open-Source API Gateways",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "learn/19-api-management/08-kong-and-traefik-oss-gateways/README.md",
+  "description": "Portable gateway patterns across Azure APIM, Kong DB-less mode (kong.yml), Traefik auto-discovery, explicit plugin scoping, Redis rate-limit counters, and Admin API lockdown.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How do Kong's `service`, `route`, `plugin`, and `consumer` primitives map to Azure API Management?",
+      "options": [
+        { "id": "a", "text": "service = Backend/API, route = Operation, plugin = Policy, consumer = Subscription" },
+        { "id": "b", "text": "service = VNet, route = Subnet, plugin = Private DNS, consumer = Resource Group" },
+        { "id": "c", "text": "service = Entra Tenant, route = JWT, plugin = OpenAPI, consumer = Log Analytics" },
+        { "id": "d", "text": "Kong concepts have no equivalent in Azure APIM" }
+      ],
+      "answer": ["a"],
+      "explanation": "Kong implements the same edge gateway pattern under different names: services, routes, plugins, and consumers."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does running Kong in DB-less mode (`KONG_DATABASE=off`) mean for how configuration is managed?",
+      "options": [
+        { "id": "a", "text": "Kong stores all routes in PostgreSQL automatically" },
+        { "id": "b", "text": "The entire gateway config lives in a declarative kong.yml file loaded at startup, making Git the single source of truth" },
+        { "id": "c", "text": "Plugins cannot be attached to services" },
+        { "id": "d", "text": "Rate limiting is disabled" }
+      ],
+      "answer": ["b"],
+      "explanation": "DB-less mode eliminates the database and uses a declarative kong.yml file that can be committed, diffed, and code-reviewed."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "You add a new `admin-service` to `kong.yml` where `demo-service` already has `key-auth` attached, but `/admin/users` succeeds without an `apikey` header. Why?",
+      "options": [
+        { "id": "a", "text": "Kong plugins apply only to the specific service or route they are attached to unless declared global" },
+        { "id": "b", "text": "Kong ignores key-auth on paths starting with /admin" },
+        { "id": "c", "text": "DB-less mode disables authentication" },
+        { "id": "d", "text": "Docker Compose strips the apikey header" }
+      ],
+      "answer": ["a"],
+      "explanation": "Plugins scoped to demo-service do not cascade to newly added services; attach key-auth explicitly to admin-service or use a global plugin."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "You scale a Kong deployment from 1 pod to 3 pods using `rate-limiting` with `policy: local`. What happens to a client's effective `minute: 10` quota?",
+      "options": [
+        { "id": "a", "text": "It stays strictly 10 requests/minute cluster-wide" },
+        { "id": "b", "text": "It effectively triples to ~30 requests/minute because each pod tracks counters in local memory" },
+        { "id": "c", "text": "It drops to 3 requests/minute" },
+        { "id": "d", "text": "Kong refuses to start with more than 1 pod" }
+      ],
+      "answer": ["b"],
+      "explanation": "policy: local keeps rate-limit counters in each worker's memory; multi-replica clusters must use policy: redis."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which `rate-limiting` plugin setting synchronizes counters across multiple Kong replicas in Kubernetes or Compose?",
+      "options": [
+        { "id": "a", "text": "policy: redis" },
+        { "id": "b", "text": "policy: local" },
+        { "id": "c", "text": "KONG_DATABASE=off" },
+        { "id": "d", "text": "minute: 0" }
+      ],
+      "answer": ["a"],
+      "explanation": "policy: redis stores rate-limit counters in a shared Redis cluster so limits are enforced globally across replicas."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why should `KONG_ADMIN_LISTEN` (port `8001`) never be exposed on a public load balancer?",
+      "options": [
+        { "id": "a", "text": "Port 8001 only serves static HTML" },
+        { "id": "b", "text": "The Admin API lets callers inspect routes, consumers, and credentials—or mutate live routing in DB mode" },
+        { "id": "c", "text": "Port 8001 is reserved for Redis" },
+        { "id": "d", "text": "Public traffic on 8001 breaks TLS on port 8000" }
+      ],
+      "answer": ["b"],
+      "explanation": "Bind the Admin API to 127.0.0.1:8001 or an internal mTLS/VPN subnet so external callers cannot read secrets or alter config."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the core philosophical difference between how Kong and Traefik are typically configured?",
+      "options": [
+        { "id": "a", "text": "Kong uses explicit declarative config (kong.yml) or Admin API, whereas Traefik uses automatic service discovery from Docker/Kubernetes labels" },
+        { "id": "b", "text": "Traefik cannot proxy HTTP traffic" },
+        { "id": "c", "text": "Kong only runs on Azure VMs" },
+        { "id": "d", "text": "Traefik requires PostgreSQL" }
+      ],
+      "answer": ["a"],
+      "explanation": "Kong emphasizes explicit declarative configuration and plugins; Traefik emphasizes live orchestrator auto-discovery via labels/annotations."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "True or false: In Kong DB-less mode, `kong.yml` is optional documentation and live edits via the Admin API persist across container restarts.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "In DB-less mode there is no database—kong.yml IS the single source of truth loaded at startup."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which HTTP status code and headers does Kong return when a consumer exceeds `rate-limiting` `minute: 3`?",
+      "options": [
+        { "id": "a", "text": "429 Too Many Requests with X-RateLimit-Limit-Minute and X-RateLimit-Remaining-Minute headers" },
+        { "id": "b", "text": "401 Unauthorized with WWW-Authenticate" },
+        { "id": "c", "text": "503 Service Unavailable with Retry-DNS" },
+        { "id": "d", "text": "302 Found" }
+      ],
+      "answer": ["a"],
+      "explanation": "Kong tracks remaining calls in X-RateLimit-Remaining-Minute and rejects excess calls at the edge with 429."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which port does Kong use by default inside the container for incoming API proxy traffic vs. the Admin API?",
+      "options": [
+        { "id": "a", "text": "8000 for Proxy traffic and 8001 for Admin API" },
+        { "id": "b", "text": "22 for Proxy traffic and 443 for Admin API" },
+        { "id": "c", "text": "5432 for Proxy traffic and 6379 for Admin API" },
+        { "id": "d", "text": "8080 for both" }
+      ],
+      "answer": ["a"],
+      "explanation": "Port 8000 serves proxy traffic while port 8001 serves the Admin API."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What happens when a caller sends `apikey: wrong-key` to a Kong service protected by `key-auth`?",
+      "options": [
+        { "id": "a", "text": "Kong forwards it to the origin to validate" },
+        { "id": "b", "text": "Kong rejects it at the edge with 401 Unauthorized before touching the origin" },
+        { "id": "c", "text": "Kong returns 429 Too Many Requests" },
+        { "id": "d", "text": "Kong creates a new consumer automatically" }
+      ],
+      "answer": ["b"],
+      "explanation": "Kong validates the apikey against registered keyauth_credentials and rejects unknown keys with 401 at the edge."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "True or false: Self-hosting Kong or Traefik trades Azure APIM's managed PaaS simplicity for portability and full team ownership of availability, scaling, and patching.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Self-hosted OSS gateways run anywhere Docker/Kubernetes runs, but your team owns uptime, upgrades, and scaling."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In Traefik, what are the equivalents of Kong's `routes` and `plugins`?",
+      "options": [
+        { "id": "a", "text": "Routers (with Rules like PathPrefix) and Middlewares" },
+        { "id": "b", "text": "Version Sets and Subscriptions" },
+        { "id": "c", "text": "Pods and PersistentVolumes" },
+        { "id": "d", "text": "Private DNS Zones and VNet Links" }
+      ],
+      "answer": ["a"],
+      "explanation": "Traefik matches traffic with Routers and applies auth/rate-limiting via Middlewares."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which Kong configuration block registers callers and their `keyauth_credentials`?",
+      "options": [
+        { "id": "a", "text": "consumers" },
+        { "id": "b", "text": "upstreams" },
+        { "id": "c", "text": "certificates" },
+        { "id": "d", "text": "versionsets" }
+      ],
+      "answer": ["a"],
+      "explanation": "consumers entries hold caller identities and attached keyauth_credentials."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "When is Azure APIM typically a better fit than self-hosted Kong for an Azure-native team?",
+      "options": [
+        { "id": "a", "text": "When the team wants managed PaaS uptime, zero gateway patching, and native Entra ID / Developer Portal integration" },
+        { "id": "b", "text": "When the gateway must run on an air-gapped bare-metal Linux server" },
+        { "id": "c", "text": "When the team wants to manage Redis clusters for rate limiting manually" },
+        { "id": "d", "text": "When the team prefers Docker label auto-discovery on a laptop" }
+      ],
+      "answer": ["a"],
+      "explanation": "APIM absorbs gateway ops, patching, and portal/Entra integration when running on Azure."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or false: In the Edge Middleware model, Kong passes `X-Consumer-Username` upstream after `key-auth` succeeds so backends know which consumer called.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Kong's key-auth plugin injects consumer identity headers (such as X-Consumer-Username) onto the upstream request."
+    }
+  ]
+}

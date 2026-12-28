@@ -1,17 +1,32 @@
 # Backend Integration Patterns
 
-> **Prerequisites:** Azure APIM basics, Policies & Rate Limiting (Modules 00–04), Internal Container Apps Environments & Private DNS (`06/04`), Managed Identity (`06/06`, `16/02`), and Service Mesh Resilience (`13`).  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** Backend Engineers, Platform Engineers, Cloud Architects.
+<!-- hero: hld -->
+**Track 19: API Management · Lesson 6 of 10** · Prerequisites: APIM Policies & Auth (`learn/19-api-management/00-api-gateway-concepts-and-where-apim-fits` through `04-authentication-and-authorization-at-the-gateway`), Internal Container Apps Environments & Private DNS (`learn/06-azure-container-apps`), Managed Identity (`learn/16-identity-deep-dive`), Service Mesh Resilience (`learn/13-service-mesh`)
+
+> [!sixty]
+> 1. **Public backends let callers bypass APIM.** The secure topology pairs an `--internal-only` Container Apps Environment (or private AKS Ingress) with APIM as the sole public entry point.
+> 2. **VNet integration requires Developer or Premium SKUs.** Consumption tier is multi-tenant serverless and cannot join a VNet; delete temporary Developer instances the same day to avoid continuous billing.
+> 3. **Named backends unlock pools, circuit breakers, and Managed Identity.** Unlike an inline `serviceUrl`, a named backend (`az apim backend create`) supports `set-backend-service`, weighted/priority pools, circuit breakers, and `<authentication-managed-identity />`.
+> 4. **A `503` after a passing subscription key is a reachability failure.** When `401` and `404` are ruled out, check Private DNS zone VNet links (`az network private-dns link vnet list`) and subnet routing first.
+> 5. **Circuit breakers bring service-mesh resilience to the north-south edge.** Tripping open on threshold failures stops hammering a sick backend and fails over to healthy pool members.
 
 > [!TIP]
 > **The Golden Rule of Backend Integration:** Never leave an APIM-fronted backend exposed on a public FQDN—host it in an **internal-only VNet**, route via a **named backend** (never an inline `serviceUrl`) so you can attach pools, circuit breakers, and managed-identity auth, and treat a **`503` after a passing subscription key** as a **Private DNS or subnet routing** failure rather than an auth bug.
 
----
+## Roadmap
 
-## Why This Matters
+In Lesson 04 you secured the consumer-facing edge with `validate-jwt`. However, if your backend Container App still has a public FQDN, callers can bypass APIM completely. Now you will lock down the backend leg over a VNet and add named backend pools with circuit breakers and Managed Identity authentication.
 
-Until now your backend has been a *public* Container App FQDN — convenient, but it means anyone who discovers that FQDN can bypass the gateway entirely, defeating the point of putting APIM in front. The secure end state is a **private** backend that *only* APIM can reach, over VNet integration — using the exact internal Container Apps Environment and private DNS concepts from track 06. This module also covers routing to *multiple* backends: named backends, load balancing, and backend pools with circuit-breaker behavior — the gateway-edge cousin of the resilience patterns you met in the service mesh (track 13).
+After this lecture you will be able to:
+- Design a zero-bypass topology using an internal-only Container Apps Environment and VNet-integrated APIM (Developer/Premium).
+- Replace inline `serviceUrl` strings with reusable named backends and `Pool` backends (weighted canary & priority failover).
+- Authenticate APIM to private backends without stored secrets using `<authentication-managed-identity />`.
+- Diagnose `503 Service Unavailable` after passing auth as a Private DNS VNet-link or subnet routing issue.
+
+> [!key]
+> Host backends in an internal-only VNet, route through named backend pools with circuit breakers and Managed Identity auth, and diagnose post-auth `503`s at Private DNS VNet links.
+
+<!-- play: token-bucket -->
 
 ---
 
@@ -70,6 +85,12 @@ A named backend can carry a **circuit breaker**: rules that **trip** the backend
 ### Backend authentication and header handling
 
 A private backend still needs to trust the caller. APIM can present credentials to the backend per named backend — a **managed identity** token (the same system/user-assigned identity model from track 06 module 06), a client certificate, or a static header/key. And because APIM terminates the client's TLS and opens a *new* connection to the backend, you control which headers pass through: forward a correlation id, inject an identity token for the backend, strip the client's `Authorization` if the backend shouldn't see it. This is the "APIM opens a fresh backend connection" consequence of the module-00 request path — the backend leg is a separate request you shape.
+
+> [!model]
+> Think of an **inline `serviceUrl`** like hardcoding a pod IP in an app config, whereas a **named backend** is like a **Kubernetes Service + DestinationRule**: a first-class object that decouples the API route from the origin, enabling weighted canary splits, priority failover, circuit breakers, and Managed Identity credentials.
+
+> [!pitfall]
+> **Linking the Private DNS zone to the wrong VNet (or forgetting it completely).** An internal Container Apps Environment creates a Private DNS zone for its domain, but if it is not linked to APIM's VNet (`az network private-dns link vnet list`), APIM's DNS lookup returns `NXDOMAIN` and every request fails with `503 Service Unavailable` even though subscription keys and JWTs pass.
 
 ---
 
@@ -718,32 +739,6 @@ Define two named backends (`orders-be-v1` and `orders-be-v2`) with circuit-break
 
 </details>
 
-### Checkpoint quiz
-
-Write down your answer to each question before expanding it — checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
-
-1. Why is a public backend behind APIM a security problem, and what's the secure alternative?
-2. What is a named backend, and what capabilities require one rather than an inline `serviceUrl`?
-3. Why can't you use the Consumption tier for VNet integration, and which tiers can?
-4. What track-06 mechanism must be in place for APIM to reach an internal Container Apps backend by its FQDN?
-5. You call the gateway, the key is accepted, and you get a 503. Which layer is the problem, and what do you check first?
-6. What is a backend pool, and give one use for weighted distribution.
-7. Which track-13 pattern is APIM's circuit breaker the north-south cousin of, and what does "tripping open" do?
-8. How can APIM authenticate *to* a private backend without a stored secret?
-
-<details><summary>Show answers</summary>
-
-1. A public backend can be called directly, bypassing the gateway's auth/limits/metering. The secure alternative is an **internal-only** backend reachable only by APIM, with APIM as the sole public entry point.
-2. A reusable backend resource with an id, credentials, TLS, and health/circuit config. **Load balancing, backend pools, circuit breakers, and per-backend credentials** all require a named backend.
-3. Consumption can't join a VNet — it's a serverless multi-tenant tier. **VNet integration/injection requires Developer or Premium.**
-4. A **private DNS zone** named after the environment's domain, **linked to the VNet APIM is in**, so the internal FQDN resolves to the private IP (plus subnet routing) — the same track-06-module-04 requirement.
-5. The **backend reachability** layer. Check that APIM is in the VNet, the env's private DNS zone is linked to APIM's VNet (so the FQDN resolves), and routing between subnets works.
-6. A named backend fronting several real backends with distribution across them. Weighted distribution enables canary/blue-green (e.g. 90/10) or spreading load.
-7. The service mesh's **outlier detection / circuit breaking** (track 13). Tripping open stops sending traffic to a failing backend so requests fail fast (or route to healthy members) until it recovers.
-8. With a **managed identity** (system/user-assigned, track 06 module 06) whose token APIM presents to the backend — no stored secret — or a client certificate.
-
-</details>
-
 ### Cumulative review
 
 Closed-book. Don't reopen modules 03-05 while attempting these — mix across the whole track so far and the tracks it builds on.
@@ -773,6 +768,93 @@ Closed-book. Don't reopen modules 03-05 while attempting these — mix across th
 10. Inline `serviceUrl` can't carry load balancing, pools, or circuit breakers — they require a **named backend**. They'll have to define a named backend (or a Pool backend) and route to it via `set-backend-service`.
 
 </details>
+
+---
+
+> [!cheatsheet] Backend Integration Patterns — Master Cheat Sheet
+> ### 1. Private VNet & Named Backends
+> - **Zero-Bypass Topology:** `--internal-only true` Container Apps Env + VNet-integrated APIM (`Developer`/`Premium`).
+> - **Named Backend (`az apim backend create`):** Reusable origin object required for pools, circuit breakers, and MI auth.
+> - `<set-backend-service backend-id="orders-be" />`: Routes the request to a named backend or `Pool`.
+> - `<authentication-managed-identity resource="..." />`: Secretless Entra token on the backend leg.
+>
+> ### 2. Error Layer Isolation
+> - **`401` / `403`:** Gateway key/JWT/scope failure.
+> - **`404`:** `--path` vs `--service-url` mapping mismatch.
+> - **`503` (after passing key):** Backend unreachable (unlinked Private DNS zone, NSG/UDR block, or backend down).
+>
+> ### 3. Private Integration Checklist
+> - [ ] Backend Environment deployed with `--internal-only true`
+> - [ ] APIM deployed on Developer/Premium SKU inside/peered to the VNet
+> - [ ] Private DNS zone linked to APIM's VNet (`az network private-dns link vnet list`)
+> - [ ] Same-day teardown scheduled for any temporary Developer-tier instance
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why is leaving an APIM-fronted backend on a public FQDN an anti-pattern, and how do you lock it down on Azure?**  
+> If the backend retains a public FQDN, any caller who discovers it can bypass APIM's rate limits, JWT validation, and metering. The secure pattern is deploying the backend into an `--internal-only` Container Apps Environment (or internal AKS Ingress), integrating APIM into the VNet (Developer or Premium SKU), linking the Private DNS zone to APIM's VNet, and optionally authenticating APIM to the backend with Managed Identity.
+
+> [!interview]
+> **You move a backend behind APIM to an internal VNet and callers suddenly get `503 Service Unavailable` even though their subscription keys are valid. What do you check first?**  
+> A `503` after passing key and route matching isolates the failure to backend reachability. First verify that the internal environment's **Private DNS zone** is linked to APIM's VNet so APIM can resolve the private FQDN; second, check subnet routing and NSGs between APIM's subnet and the backend subnet.
+
+> [!interview]
+> **What capabilities require a named backend (`az apim backend create`) instead of an inline `serviceUrl`?**  
+> Weighted/priority load balancing via **backend pools**, **circuit-breaker** rules (trip on failure threshold, fail fast, and probe/reset), reusable **per-backend credentials** such as `<authentication-managed-identity />`, and dynamic routing via `<set-backend-service backend-id="..." />`.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Backend Integration Patterns Quiz](/practice/quiz/learn-apim-05-backend-integration/).
+
+<details>
+<summary><strong>1. Why can't you use the Consumption tier for VNet integration with an internal Container Apps Environment?</strong></summary>
+
+Consumption is a multi-tenant serverless tier that cannot join a VNet; VNet injection/integration requires **Developer** or **Premium** tiers.
+</details>
+
+<details>
+<summary><strong>2. What track-06 DNS resource must be linked to APIM's VNet so APIM can resolve an internal Container App FQDN?</strong></summary>
+
+The internal Container Apps Environment's **Private DNS zone**, linked via `az network private-dns link vnet create`.
+</details>
+
+<details>
+<summary><strong>3. A call passes subscription-key and JWT checks, matches the route, and returns <code>503</code>. Which layer is failing?</strong></summary>
+
+The **backend reachability** layer (DNS resolution, VNet/subnet routing, NSG, or backend health)—not auth (`401`/`403`) or path mapping (`404`).
+</details>
+
+<details>
+<summary><strong>4. Name three features that require a named backend rather than an inline <code>serviceUrl</code>.</strong></summary>
+
+Backend pools (weighted/priority load balancing), circuit-breaker rules, and per-backend Managed Identity / client-certificate credentials.
+</details>
+
+<details>
+<summary><strong>5. How can APIM authenticate to a private backend without storing a static secret?</strong></summary>
+
+Using `<authentication-managed-identity resource="..." />` so APIM fetches an Entra token via its Managed Identity and attaches it to the backend request.
+</details>
+
+<details>
+<summary><strong>6. Which service-mesh pattern (Track 13) is APIM's backend circuit breaker the north-south cousin of?</strong></summary>
+
+**Outlier detection / circuit breaking**—both stop sending requests to a failing backend so callers fail fast or route to healthy members while the service recovers.
+</details>
+
+---
+
+## Summary
+
+- **Zero-bypass architecture:** combine an `--internal-only` backend environment with VNet-integrated APIM (`Developer`/`Premium`) so APIM is the sole public entry point.
+- **Named backends & pools:** promote inline `serviceUrl` strings to named backends to unlock weighted canary splits, priority failover, circuit breakers, and Managed Identity auth.
+- **Crisp layer triage:** `401`/`403` = auth/claims, `404` = path mapping, `503` = backend reachability (check Private DNS VNet links first).
+- **Cost hygiene:** Developer-tier APIM bills continuously—delete temporary VNet lab instances the same day.
 
 ---
 

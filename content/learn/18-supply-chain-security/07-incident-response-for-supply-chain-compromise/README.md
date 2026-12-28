@@ -1,11 +1,32 @@
 # Incident Response for a Supply-Chain Compromise
 
-> **Prerequisites:** Supply-Chain Threat Model (Module 00), SBOMs (Module 01), Keyless & Keyed Cosign Signing (Module 02), SLSA Provenance (Module 03), Continuous Scanning & Triage (Module 04), Admission Control (Module 05), Fleet Hygiene (Module 06), and General Incident Response (Track 11, Module 07).  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** SREs, Security Incident Responders, Platform Engineers, DevSecOps Engineers.
+<!-- hero: hld -->
+**Track 18: Supply Chain Security · Lesson 8 of 9** · Prerequisites: Supply-Chain Threat Model (Module 00), SBOMs (Module 01), Keyless & Keyed Cosign Signing (Module 02), SLSA Provenance (Module 03), Continuous Scanning & Triage (Module 04), Admission Control (Module 05), Fleet Hygiene (Module 06), and General Incident Response (Track 11, Module 07)
+
+> [!sixty]
+> 1. **Integrity is not safety.** Your CI pipeline can faithfully build, sign, and attest an image containing an upstream compromised dependency; respond immediately instead of dismissing the alert.
+> 2. **Your stored SBOMs are your blast-radius map.** Querying stored SBOMs by PURL and affected version range scopes exposure across hundreds of images in minutes.
+> 3. **Preserve evidence before terminating Pods.** Archive Pod specs, SBOMs, `cosign download attestation`, and `rekor-cli` log entries before deleting workloads or purging registry tags.
+> 4. **Revocation in Sigstore means policy-layer `@sha256:` digest denial.** You cannot un-say a keyless signature; block the compromised digests in `Enforce` mode and re-sign the clean replacement.
+> 5. **Rekor and SLSA provenance form your forensic timeline.** Together they pinpoint the exact commit SHA, workflow run, and signing timestamp when the compromise entered.
 
 > [!TIP]
 > **The Golden Rule of Supply-Chain Incident Response:** Never treat a valid signature or SLSA provenance as proof of safety — your pipeline faithfully signed an upstream compromise because **integrity is not safety**. In an incident, use the exact artifacts this track built: **preserve** SBOMs, attestations, and Rekor entries before deleting Pods; **query** stored SBOMs to scope blast radius in minutes; **contain** by denying immutable `@sha256:` digests at admission (never mutable tags); and **recover** by rebuilding and re-signing the clean replacement.
+
+## Roadmap
+
+When an upstream library is disclosed as backdoored inside an image that passed Cosign, SLSA provenance, and Kyverno admission, dismissing the alert or blindly rebuilding the entire fleet wastes critical containment minutes.
+
+After this lecture you will be able to:
+- Execute the specialized supply-chain incident loop: detect, preserve, scope via SBOMs, contain via digest denylist, eradicate, recover, and root-cause.
+- Query stored SBOMs by PURL and version range and correlate them against live cluster digests.
+- Preserve forensic evidence (`cosign download attestation`, `rekor-cli search`) prior to workload termination.
+- Implement policy-layer revocation by denying immutable `@sha256:` digests at admission and re-signing the clean replacement.
+
+> [!key]
+> A valid signature on a compromised dependency is not a tool failure—use your SBOMs to scope, Rekor and provenance to trace, and an `@sha256:` admission denylist to contain.
+
+<!-- play: learn-supply-chain-slsa-lab -->
 
 ---
 
@@ -100,6 +121,12 @@ The transparency log and attestations you built for *prevention* double as *fore
 - Combined with the **SBOM**, you get the full picture: *what* is affected (SBOM), *how it got built* (provenance), and *when it was signed/deployed* (Rekor) — a complete, evidence-backed incident timeline built from artifacts you already had.
 
 Root-cause and prevention then close the loop: add the compromised package to a denylist, tighten dependency review (module 06), and if the entry point was a build-step compromise rather than a dependency, that's a SLSA-level gap (module 00) — raise the build's integrity level.
+
+> [!model]
+> Think of your supply-chain artifacts during an incident as a **flight data recorder (black box) + emergency recall**: **SBOMs** tell you every plane carrying the defective part, **Rekor + SLSA provenance** tell you the exact factory shift and timestamp it was installed, and an **admission `@sha256:` denylist** grounds only those serial numbers at the runway gate.
+
+> [!pitfall]
+> **Containing an incident by blocking a mutable tag (`:v2.4.1`) or deleting Deployments before archiving attestations.** Rollback manifests referencing `@sha256:` bypass tag blocks, and purging images destroys the Rekor/provenance forensic trail needed for root-cause analysis.
 
 ---
 
@@ -579,7 +606,39 @@ Structure it as track 11 module 07's ordered runbook, but make every step cite a
 
 ---
 
-## 7. Operational Validation Checkpoints & Checkpoint Quiz
+> [!cheatsheet] Supply-Chain Incident Response — Master Cheat Sheet
+> ### 1. Forensics, Scoping & Containment Commands
+> - `cosign download attestation <img@sha256:...>` — Preserve SBOM/SLSA evidence before deleting Pods
+> - `rekor-cli search --sha <digest>` — Retrieve immutable transparency-log signing timestamps
+> - `grep -rl 'pkg:npm/<pkg>@' sboms/` / `grype sbom:<file>` — Scope affected digests and version ranges
+> - `kubectl get pods -A -o jsonpath='{..image}'` — Cross-reference running cluster digests
+> - `kubectl scale deploy/<name> --replicas=0` — Drain compromised workloads after evidence capture
+>
+> ### 2. Incident Response Checklist
+> - [ ] Preserve Pod YAML, SBOMs, attestations, and Rekor entries *before* deleting workloads
+> - [ ] Scope blast radius using PURL + exact affected version range (avoid false-positive fleet rebuilds)
+> - [ ] Contain at admission using an **immutable `@sha256:` digest** denylist in `Enforce` mode
+> - [ ] Rebuild with pinned clean dependency, re-sign keyless, and shift traffic to the new digest
+
+---
+
+## Interview questions
+
+> [!interview]
+> **An image passed Cosign verification, SLSA provenance, and Kyverno admission, yet contains a backdoored dependency. Did signing fail?**  
+> No—signing worked as designed. Integrity controls prove the image is the authentic output of your CI pipeline, not that upstream dependencies are benign (**integrity != safety**). The compromise entered upstream of your build trust boundary, which is why SBOMs, continuous scanning, and incident response are essential.
+
+> [!interview]
+> **What does "revoking" a keyless Cosign signature mean during a supply-chain compromise?**  
+> Because Rekor is an append-only transparency log, you cannot un-say a true signature. Instead, revocation happens at the **admission policy layer**: deploy an `Enforce` denylist blocking the compromised `@sha256:` digests immediately, and re-sign the clean rebuilt replacement.
+
+> [!interview]
+> **Why must emergency admission containment block `@sha256:` digests rather than tags like `:v2.4.1`?**  
+> A tag-based block can be bypassed by any deployment or rollback manifest referencing the compromised image directly by its `@sha256:` digest (or by re-tagging). Blocking the immutable digest stops the compromised bytes from scheduling under any name.
+
+---
+
+## 7. Operational Validation Checkpoints & Quiz
 
 ### Operational Validation Checkpoints
 
@@ -610,35 +669,55 @@ Structure it as track 11 module 07's ordered runbook, but make every step cite a
 
 </details>
 
-### Checkpoint Quiz
+### Quiz
 
-Write down your answer to each question before expanding it — checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+Test your understanding with these 6 quick questions, or take the full [16-question Supply-Chain Incident Response Quiz](/practice/quiz/learn-sc-07-incident-response/).
 
 <details>
-<summary>Show questions</summary>
+<summary><strong>1. How can a validly signed, provenance-attested, admitted image still be malicious?</strong></summary>
 
-1. How can an image that passed signature verification, provenance verification, *and* admission control still be malicious? What single distinction from module 00 explains it?
-2. What is the first question in a supply-chain incident, and which artifact from this track answers it as a query rather than an investigation?
-3. Give the supply-chain-specific form of each response step: preserve, isolate, recover.
-4. What does "revoking" a signature concretely mean in the keyless/Sigstore model, and what does it *not* mean?
-5. How do Rekor and provenance function as forensic tools during an incident, and what does each pinpoint?
-6. Why do you contain by *digest* rather than tag, and why is containment the one case that isn't rolled out audit-first?
-7. If a signing *key* (not just an image) were compromised, why is that a worse incident, and how does keyless signing (module 02) avoid it?
-
+Because **integrity is not safety**: the compromise entered upstream (e.g., a backdoored dependency) before CI built the image, so your controls faithfully certified a poisoned input.
 </details>
 
 <details>
-<summary>Show answers</summary>
+<summary><strong>2. What should you always do before deleting compromised Pods or purging registry tags?</strong></summary>
 
-1. Because the compromise entered *upstream of your trust boundary* — a dependency your CI legitimately pulled — so your integrity controls faithfully certified a malicious artifact. The distinction is **integrity ≠ safety** (module 00): signing proves the image is the authentic output of your build, not that its contents are trustworthy.
-2. "Where are we exposed?" — the blast radius. The **stored SBOMs** (module 01) answer it as a query ("which images contain the compromised package, at what version?") in minutes, instead of a fleet-wide rebuild-and-investigate.
-3. **Preserve:** snapshot affected Pods/images *and* their attestations + Rekor entries before deleting (the timeline is evidence). **Isolate:** cordon/scale-to-zero affected workloads *and* update admission to deny the compromised digests so they can't be re-scheduled. **Recover:** rebuild → SBOM → scan → re-sign → re-attest → deploy the clean image through the normal gated pipeline.
-4. It means withdrawing trust at the *verifier's policy layer* — denying the specific compromised digests at admission (module 05) and repointing tags — plus re-signing the *fixed replacement*. It does **not** mean cryptographically un-signing: a keyless signature truthfully attests the image *was* built by you, and you can't (and don't) un-say that.
-5. **Rekor** is an immutable, timestamped log answering "when was this signed and by which workflow run?" — a tamper-proof timeline. **Provenance** pinpoints the *exact build*: which commit and CI run pulled the compromised dependency, scoping which images are affected and when the bad dependency first entered. With the SBOM (what's affected) they form a complete timeline.
-6. You contain by digest because the compromised artifact is defined by its immutable content (module 00); denying only the tag is bypassable by pulling the digest directly. It's not audit-first because you have a *confirmed* bad artifact — audit-first exists to measure uncertain blast radius before blocking, which doesn't apply to a known-malicious digest (though you scope the deny narrowly to those digests).
-7. A compromised signing *key* lets an attacker forge valid signatures on arbitrary malicious images, and remediation forces rotating the key and **re-signing every image it ever signed** plus updating every verifier — huge blast radius. Keyless (module 02) has *no standing key*: each signature uses a short-lived, identity-bound ephemeral key discarded after use, so there's no key to steal and no fleet-wide re-signing.
-
+**Preserve evidence**: snapshot Pod specs, stored SBOMs, `cosign download attestation` outputs, and Rekor transparency-log entries.
 </details>
+
+<details>
+<summary><strong>3. What does "revoking" a keyless signature mean in practice?</strong></summary>
+
+It means withdrawing trust at the **admission policy layer** by adding the compromised `@sha256:` digests to an `Enforce` denylist and re-signing the clean replacement—you cannot un-say a keyless signature in Rekor.
+</details>
+
+<details>
+<summary><strong>4. Why must emergency admission containment block `@sha256:` digests rather than tags?</strong></summary>
+
+Tag blocks are bypassed by any deployment or rollback manifest that pulls the compromised image directly by its `@sha256:` digest.
+</details>
+
+<details>
+<summary><strong>5. How do Rekor and SLSA provenance assist during incident forensics?</strong></summary>
+
+**Rekor** provides an immutable signing timestamp and workflow identity timeline, while **SLSA provenance** pinpoints the exact source commit SHA and CI run that pulled the compromised dependency.
+</details>
+
+<details>
+<summary><strong>6. Why is a compromised static `cosign.key` much worse than a compromised dependency in a keyless pipeline?</strong></summary>
+
+A leaked static key allows an attacker to forge valid signatures on arbitrary images and forces rotating the key across all verifiers plus re-signing every legitimate image—pain that keyless OIDC avoids.
+</details>
+
+---
+
+## Summary
+
+- **Integrity != safety:** Valid signatures and SLSA provenance do not guarantee upstream dependencies are benign.
+- **SBOM-driven scoping:** Query stored SBOMs by PURL and exact version range to isolate impacted digests in minutes.
+- **Preserve then contain:** Archive attestations and Rekor entries first, then enforce an immutable `@sha256:` digest denylist at admission.
+- **Policy-layer revocation:** Deny compromised digests and deploy freshly built, re-signed replacements.
+- **Next:** Move to [08 · Capstone Project](../08-capstone-project/README.md) to assemble and test the complete end-to-end supply chain.
 
 ---
 

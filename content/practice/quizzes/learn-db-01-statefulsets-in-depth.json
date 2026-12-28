@@ -1,0 +1,213 @@
+{
+  "title": "StatefulSets in Depth",
+  "topic": "databases",
+  "difficulty": "intermediate",
+  "module": "learn/14-databases-and-stateful-workloads/01-statefulsets-in-depth/README.md",
+  "description": "Ordinal Pod identity, headless Services (clusterIP: None), volumeClaimTemplates, OrderedReady vs. Parallel, rollout partitions, and PVC retention policies.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which three guarantees does a Kubernetes StatefulSet provide over a Deployment?",
+      "options": [
+        { "id": "a", "text": "Auto-scaling, Ingress TLS, and Canary DNS" },
+        { "id": "b", "text": "Stable ordinal identity, private per-Pod storage via volumeClaimTemplates, and ordered lifecycle operations" },
+        { "id": "c", "text": "Automated SQL backups, connection pooling, and multi-region replication" },
+        { "id": "d", "text": "Shared RWX storage, random Pod hashes, and parallel rolling updates" }
+      ],
+      "answer": ["b"],
+      "explanation": "StatefulSets constrain the scheduler with predictable ordinal names, per-Pod PVCs, and ordered start/stop/update behavior."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What makes a Kubernetes Service 'headless'?",
+      "options": [
+        { "id": "a", "text": "Omitting metadata.name" },
+        { "id": "b", "text": "Setting spec.clusterIP: None" },
+        { "id": "c", "text": "Setting spec.type: NodePort" },
+        { "id": "d", "text": "Removing all ports from spec.ports" }
+      ],
+      "answer": ["b"],
+      "explanation": "Setting clusterIP: None disables the single load-balanced virtual IP and instructs CoreDNS to return per-Pod DNS records."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the exact DNS FQDN for ordinal 2 of StatefulSet `db` governed by headless Service `db` in namespace `stateful`?",
+      "options": [
+        { "id": "a", "text": "db.stateful.svc.cluster.local/2" },
+        { "id": "b", "text": "db-2.db.stateful.svc.cluster.local" },
+        { "id": "c", "text": "2-db.stateful.pod.cluster.local" },
+        { "id": "d", "text": "stateful.db-2.svc.cluster.local" }
+      ],
+      "answer": ["b"],
+      "explanation": "Headless Service per-Pod DNS follows <pod-name>.<service-name>.<namespace>.svc.cluster.local."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "For a StatefulSet named `pg` with `volumeClaimTemplates` entry `data` and 3 replicas, what PVC names are created?",
+      "options": [
+        { "id": "a", "text": "pg-data-1, pg-data-2, pg-data-3" },
+        { "id": "b", "text": "data-pg-0, data-pg-1, data-pg-2" },
+        { "id": "c", "text": "data-0, data-1, data-2" },
+        { "id": "d", "text": "pg-0-data, pg-1-data, pg-2-data" }
+      ],
+      "answer": ["b"],
+      "explanation": "PVC names follow <template-name>-<statefulset-name>-<ordinal> starting at ordinal 0."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In what order does an `OrderedReady` StatefulSet create Pods vs. rolling-update them?",
+      "options": [
+        { "id": "a", "text": "Creates all at once; updates 0 -> N-1" },
+        { "id": "b", "text": "Creates 0 -> N-1; rolling-updates highest ordinal first (N-1 -> 0)" },
+        { "id": "c", "text": "Creates N-1 -> 0; updates 0 -> N-1" },
+        { "id": "d", "text": "Both creation and updates happen in random order" }
+      ],
+      "answer": ["b"],
+      "explanation": "Creation bootstraps db-0 first, whereas rolling updates and scale-downs proceed from highest ordinal down to 0."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What happens during an `OrderedReady` rolling update if `db-2` fails its `readinessProbe`?",
+      "options": [
+        { "id": "a", "text": "Kubernetes skips db-2 and updates db-1 and db-0" },
+        { "id": "b", "text": "The entire rollout stalls at db-2 and never proceeds to db-1 or db-0" },
+        { "id": "c", "text": "Kubernetes deletes data-db-2 automatically" },
+        { "id": "d", "text": "Kubernetes converts the StatefulSet into a Deployment" }
+      ],
+      "answer": ["b"],
+      "explanation": "OrderedReady gates every step on the current Pod becoming Ready, so a failing probe freezes the entire rollout."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "True or false: Scaling a StatefulSet down from 3 replicas to 2 automatically deletes `data-db-2` by default.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "By default persistentVolumeClaimRetentionPolicy is Retain for both whenScaled and whenDeleted, preserving data-db-2."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What does setting `podManagementPolicy: Parallel` change about a StatefulSet?",
+      "options": [
+        { "id": "a", "text": "Pods share a single PVC instead of using volumeClaimTemplates" },
+        { "id": "b", "text": "All ordinal Pods are created or deleted simultaneously, while still keeping ordinal names and per-Pod PVCs" },
+        { "id": "c", "text": "Pods receive random hash suffixes instead of ordinals" },
+        { "id": "d", "text": "The headless Service is disabled" }
+      ],
+      "answer": ["b"],
+      "explanation": "Parallel removes strict startup/shutdown ordering for independent shards while preserving stable identity and per-Pod storage."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How do you configure a canary rollout that only updates `db-2` in a 3-replica StatefulSet (`db-0..db-2`)?",
+      "options": [
+        { "id": "a", "text": "Set spec.updateStrategy.rollingUpdate.partition: 2" },
+        { "id": "b", "text": "Set spec.replicas: 1" },
+        { "id": "c", "text": "Set spec.podManagementPolicy: Parallel" },
+        { "id": "d", "text": "Delete db-0 and db-1 manually" }
+      ],
+      "answer": ["a"],
+      "explanation": "With partition: 2, only Pods with ordinal >= 2 (i.e. db-2) are updated to the new template."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which automatically-injected Pod label lets a standard `ClusterIP` Service route exclusively to `db-0`?",
+      "options": [
+        { "id": "a", "text": "kubernetes.io/hostname: db-0" },
+        { "id": "b", "text": "statefulset.kubernetes.io/pod-name: db-0" },
+        { "id": "c", "text": "app.kubernetes.io/ordinal: 0" },
+        { "id": "d", "text": "service.kubernetes.io/primary: true" }
+      ],
+      "answer": ["b"],
+      "explanation": "The StatefulSet controller sets statefulset.kubernetes.io/pod-name on each Pod so a Service selector can pin to a single ordinal."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why did editing `volumeClaimTemplates` storage size on an existing StatefulSet fail with `Forbidden`?",
+      "options": [
+        { "id": "a", "text": "RBAC blocks all PVC updates" },
+        { "id": "b", "text": "StatefulSet volumeClaimTemplates are immutable after creation; you must patch existing PVCs individually or recreate with --cascade=orphan" },
+        { "id": "c", "text": "Storage requests must always be in Mi, not Gi" },
+        { "id": "d", "text": "Kind clusters do not support storage resizing" }
+      ],
+      "answer": ["b"],
+      "explanation": "Kubernetes forbids updating volumeClaimTemplates on an existing StatefulSet; existing PVCs are resized directly when allowVolumeExpansion is enabled."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "If a StatefulSet Pod is stuck `Pending` because `volumeClaimTemplates` named a non-existent `storageClassName`, what must you do after fixing the manifest?",
+      "options": [
+        { "id": "a", "text": "Just run kubectl apply; the Pending PVC updates automatically" },
+        { "id": "b", "text": "Delete the StatefulSet and the bad Pending PVC, then re-apply because a PVC's storageClassName is immutable" },
+        { "id": "c", "text": "Restart CoreDNS" },
+        { "id": "d", "text": "Scale replicas to 0 and back to 3" }
+      ],
+      "answer": ["b"],
+      "explanation": "A PVC's storageClassName cannot be mutated once created; you must delete the bad PVC and recreate it."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which `persistentVolumeClaimRetentionPolicy` combination deletes unneeded PVCs on scale-down while protecting data from accidental `kubectl delete sts`?",
+      "options": [
+        { "id": "a", "text": "whenScaled: Delete, whenDeleted: Retain" },
+        { "id": "b", "text": "whenScaled: Retain, whenDeleted: Delete" },
+        { "id": "c", "text": "whenScaled: Delete, whenDeleted: Delete" },
+        { "id": "d", "text": "whenScaled: Retain, whenDeleted: Retain" }
+      ],
+      "answer": ["a"],
+      "explanation": "Setting whenScaled: Delete reclaims PVCs when shrinking replicas, while whenDeleted: Retain keeps data if the StatefulSet is deleted."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "True or false: A StatefulSet's `spec.serviceName` must match the name of its governing headless Service.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "spec.serviceName links the StatefulSet to its headless Service so Kubernetes creates the per-Pod DNS records."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What caused the SEV-2 frozen upgrade in the StatefulSet war story?",
+      "options": [
+        { "id": "a", "text": "cache-3 updated first and its readinessProbe required a TLS handshake with cache-0, which was still on the old TLS version" },
+        { "id": "b", "text": "The cluster ran out of IP addresses" },
+        { "id": "c", "text": "podManagementPolicy was set to Parallel" },
+        { "id": "d", "text": "The headless Service had clusterIP set to 10.96.0.1" }
+      ],
+      "answer": ["a"],
+      "explanation": "Coupling a readinessProbe to remote peer state created a circular deadlock under OrderedReady highest-ordinal-first updates."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What does `kubectl delete sts db --cascade=orphan` do?",
+      "options": [
+        { "id": "a", "text": "Deletes all PVCs while keeping the StatefulSet" },
+        { "id": "b", "text": "Deletes the StatefulSet controller object while leaving its Pods running" },
+        { "id": "c", "text": "Deletes all Pods in parallel without waiting for graceful termination" },
+        { "id": "d", "text": "Converts the StatefulSet into a DaemonSet" }
+      ],
+      "answer": ["b"],
+      "explanation": "--cascade=orphan removes the StatefulSet object without terminating its Pods, useful when recreating a StatefulSet with updated immutable fields."
+    }
+  ]
+}

@@ -1,0 +1,213 @@
+{
+  "title": "Capstone Project: A Signed, Attested, Enforced Supply Chain",
+  "topic": "security",
+  "difficulty": "advanced",
+  "module": "learn/18-supply-chain-security/08-capstone-project/README.md",
+  "description": "End-to-end supply-chain pipeline verification: GitHub Actions OIDC keyless signing, digest-bound SBOMs, SLSA Level 2 provenance, enforcing admission, and proving the negative rejection path.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which GitHub Actions job permission is mandatory for keyless OIDC signing with Cosign?",
+      "options": [
+        { "id": "a", "text": "id-token: write" },
+        { "id": "b", "text": "security-events: read" },
+        { "id": "c", "text": "issues: write" },
+        { "id": "d", "text": "deployments: read" }
+      ],
+      "answer": ["a"],
+      "explanation": "`id-token: write` allows the workflow job to request an OIDC JWT from GitHub for Fulcio keyless signing without storing private keys."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why must `cosign sign` and `cosign attest` target `${{ env.IMAGE }}@${{ steps.build.outputs.digest }}` rather than `:latest`?",
+      "options": [
+        { "id": "a", "text": "Signing the immutable `@sha256:` digest binds proofs to the exact built bytes and prevents concurrent-push tag races" },
+        { "id": "b", "text": "GitHub Actions cannot pass tags in environment variables" },
+        { "id": "c", "text": "Cosign refuses to sign images pushed to GHCR" },
+        { "id": "d", "text": "Digests skip Rekor logging" }
+      ],
+      "answer": ["a"],
+      "explanation": "Capturing the build step's digest output guarantees signatures and attestations bind to the exact artifact you just pushed."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What two outcomes MUST be demonstrated to prove your capstone admission gate is working and not failing open?",
+      "options": [
+        { "id": "a", "text": "The signed, attested CI image runs AND an unsigned (or wrong-identity) image is rejected at admission with `403 Forbidden`" },
+        { "id": "b", "text": "The CI workflow passes AND `docker ps` shows the registry container" },
+        { "id": "c", "text": "Trivy prints 0 CVEs AND Helm lint passes" },
+        { "id": "d", "text": "Two replicas of CoreDNS are running" }
+      ],
+      "answer": ["a"],
+      "explanation": "Testing only the happy path cannot detect a fail-open policy; proving rejection of a known-bad image is mandatory."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Your CI-signed Pod reaches `Running`, but `kubectl run smoke-fail --image=nginx:latest -n signed-apps` ALSO reaches `Running`. What is wrong?",
+      "options": [
+        { "id": "a", "text": "The admission gate is failing open (e.g., missing `policy.sigstore.dev/include=true` namespace label, policy still in `warn`/`Audit`, or unmatched glob)" },
+        { "id": "b", "text": "nginx:latest is automatically signed by your GitHub Actions workflow" },
+        { "id": "c", "text": "Rekor is down" },
+        { "id": "d", "text": "The image has too few layers" }
+      ],
+      "answer": ["a"],
+      "explanation": "An unsigned `nginx:latest` Pod being admitted proves the policy is not enforcing in that namespace."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What SLSA Build Level does the capstone target when GitHub Actions OIDC generates and signs provenance on hosted runners?",
+      "options": [
+        { "id": "a", "text": "SLSA Build Level 0" },
+        { "id": "b", "text": "SLSA Build Level 1" },
+        { "id": "c", "text": "SLSA Build Level 2" },
+        { "id": "d", "text": "SLSA Build Level 4" }
+      ],
+      "answer": ["c"],
+      "explanation": "Hosted-signed provenance via `slsa-github-generator` or hosted CI OIDC `cosign attest` achieves SLSA Build Level 2."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "For full marks, why should your admission policy require an `slsaprovenance` attestation in addition to the Cosign image signature?",
+      "options": [
+        { "id": "a", "text": "To prove *how and from which source repository/commit* the image was built, blocking signed-but-provenance-less images" },
+        { "id": "b", "text": "To disable SBOM generation in CI" },
+        { "id": "c", "text": "To allow unsigned images in production" },
+        { "id": "d", "text": "To replace Kubernetes RBAC" }
+      ],
+      "answer": ["a"],
+      "explanation": "Requiring the `slsaprovenance` predicate enforces build origin and builder identity, not just an image signature."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which command verifies both the signature and attached `.att` attestation artifacts on your capstone image in the registry?",
+      "options": [
+        { "id": "a", "text": "cosign tree \"$IMG_DIGEST\"" },
+        { "id": "b", "text": "docker images" },
+        { "id": "c", "text": "kubectl describe node" },
+        { "id": "d", "text": "syft version" }
+      ],
+      "answer": ["a"],
+      "explanation": "`cosign tree` displays the image digest alongside its `.sig` and `.att` OCI artifacts."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "True or false: If your own CI-signed image is rejected at admission, the most likely cause is a mismatch in the policy's `subject`/`issuer` pins (such as `refs/heads/main` vs. `refs/tags/v1.0`).",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Identity/ref/issuer mismatches between the Fulcio certificate SAN and the `ClusterImagePolicy` are the #1 cause of valid-image rejections."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "True or false: Leaving a temporary AKS cluster or ACR registry running after completing the capstone incurs ongoing cloud billing.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Always delete temporary AKS/ACR resource groups (`az group delete`) or local kind clusters once capstone validation is complete."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which command retrieves the attached SBOM from an attested image digest so you can scan it with Grype?",
+      "options": [
+        { "id": "a", "text": "cosign download sbom \"$IMG_DIGEST\" > capstone-sbom.json" },
+        { "id": "b", "text": "kubectl get sbom \"$IMG_DIGEST\"" },
+        { "id": "c", "text": "rekor-cli export-sbom \"$IMG_DIGEST\"" },
+        { "id": "d", "text": "docker pull --sbom \"$IMG_DIGEST\"" }
+      ],
+      "answer": ["a"],
+      "explanation": "`cosign download sbom` (or `cosign verify-attestation --type spdxjson`) retrieves the attached SBOM for offline Grype scanning."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which `jq` filter extracts the SLSA builder ID and source repository URI from a decoded `cosign verify-attestation` payload?",
+      "options": [
+        { "id": "a", "text": "{builder: .predicate.builder.id, repo: .predicate.invocation.configSource.uri}" },
+        { "id": "b", "text": "{pod: .metadata.name, ns: .metadata.namespace}" },
+        { "id": "c", "text": "{cvss: .vulnerabilities[0].severity}" },
+        { "id": "d", "text": "{tag: .repoTags[0]}" }
+      ],
+      "answer": ["a"],
+      "explanation": "SLSA v0.2 provenance stores the builder identity at `.predicate.builder.id` and source repo at `.predicate.invocation.configSource.uri`."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What single architectural change would raise a SLSA Level 2 capstone pipeline to SLSA Level 3?",
+      "options": [
+        { "id": "a", "text": "Running the build in a hardened, isolated, ephemeral builder where user build scripts cannot access signing keys or tamper with provenance generation" },
+        { "id": "b", "text": "Switching from SPDX to CycloneDX" },
+        { "id": "c", "text": "Adding a second `cosign sign` call" },
+        { "id": "d", "text": "Using `:latest` tags in Kubernetes" }
+      ],
+      "answer": ["a"],
+      "explanation": "SLSA Build Level 3 requires build-platform isolation so scripts cannot falsify provenance or access signing identities."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which Kyverno option ensures the cluster runs the exact `@sha256:` digest verified during admission?",
+      "options": [
+        { "id": "a", "text": "mutateDigest: true" },
+        { "id": "b", "text": "validationFailureAction: Audit" },
+        { "id": "c", "text": "background: false" },
+        { "id": "d", "text": "failurePolicy: Ignore" }
+      ],
+      "answer": ["a"],
+      "explanation": "`mutateDigest: true` rewrites mutable image tags in PodSpecs to the verified `@sha256:` digest before `etcd` persistence."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why should your CD pipeline include an automated synthetic negative test (`kubectl run smoke-fail --image=nginx:latest --dry-run=server`)?",
+      "options": [
+        { "id": "a", "text": "To detect immediately if a namespace label or policy mode regresses into a fail-open state" },
+        { "id": "b", "text": "To pre-warm the nginx image cache on all nodes" },
+        { "id": "c", "text": "To generate an SBOM for nginx" },
+        { "id": "d", "text": "To test HorizontalPodAutoscaler scaling" }
+      ],
+      "answer": ["a"],
+      "explanation": "Automated negative admission assertions ensure the cluster gate never silently reverts to `Audit` or unlabelled fail-open state."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In the capstone incident-readiness requirement, how do you scope blast radius if a dependency in your signed capstone image is later disclosed as compromised?",
+      "options": [
+        { "id": "a", "text": "Query your stored digest-bound SBOMs by PURL/package version, archive attestations/Rekor entries, deny the bad `@sha256:` digest at admission, and re-sign a clean rebuild" },
+        { "id": "b", "text": "Trust the signature and leave the Pod running" },
+        { "id": "c", "text": "Delete the cluster without preserving evidence" },
+        { "id": "d", "text": "Disable `cosign verify`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Integrity is not safety: use the SBOM to scope, Rekor/attestations to preserve, `@sha256:` admission denial to contain, and gated rebuilds to recover."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which Track 18 module covers keeping your capstone's pinned base images and lockfiles fresh over time via automated, gated PRs?",
+      "options": [
+        { "id": "a", "text": "Module 06: Dependency and Base Image Hygiene at Scale" },
+        { "id": "b", "text": "Module 00: Supply Chain Attacks" },
+        { "id": "c", "text": "Module 02: Image Signing" },
+        { "id": "d", "text": "Module 03: Provenance" }
+      ],
+      "answer": ["a"],
+      "explanation": "Module 06 pairs immutable `@sha256:` and lockfile pins with Dependabot/Renovate PRs routed through the full CI gate."
+    }
+  ]
+}

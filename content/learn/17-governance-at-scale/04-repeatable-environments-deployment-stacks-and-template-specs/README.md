@@ -1,11 +1,32 @@
 # Repeatable Environments: Deployment Stacks and Template Specs
 
-> **Prerequisites:** Declarative IaC and pinned Terraform modules (`09`), Cloud Adoption Framework landing zones (Module 02), and Policy initiatives (Module 03).  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** Backend Engineers, Platform Engineers, Cloud Architects.
+<!-- hero: hld -->
+**Track 17: Governance at Scale · Lesson 5 of 9** · Prerequisites: Declarative IaC and pinned Terraform modules (`learn/09-terraform-on-azure`), Cloud Adoption Framework landing zones (`learn/17-governance-at-scale/02-cloud-adoption-framework-and-landing-zones`), Policy initiatives (`03-azure-policy-at-scale-initiatives-and-exemptions`)
+
+> [!sixty]
+> 1. **Template Specs version and govern ARM/Bicep templates as Azure resources.** They give teams RBAC-controlled, immutable versions on a shelf, just like pinned Terraform modules.
+> 2. **Deployment Stacks manage a set of resources as one lifecycle unit.** Updating a stack reconciles and optionally prunes unmanaged resources via `--action-on-unmanage`.
+> 3. **`denySettings` provides native control-plane lock protection.** `denyDelete` and `denyWriteAndDelete` stop even `Contributor`/`Owner` users from altering stack resources out of band.
+> 4. **Azure Blueprints is deprecated (retiring July 2026).** Replace Blueprints with Template Specs + Deployment Stacks + native Policy Initiatives and MG RBAC.
+> 5. **Pick one primary provisioning engine per stack.** Never manage the same resources with both Deployment Stacks and Terraform, and default `--deny-settings-mode` intentionally (not `none`).
 
 > [!TIP]
 > **The Golden Rule of Native Repeatable Environments:** Compose **Template Specs** (immutable, RBAC-governed versioned templates) with **Deployment Stacks** (whole-unit lifecycle tracking + `denySettings` control-plane locks), explicitly configure `--action-on-unmanage`, never design anything new on deprecated **Azure Blueprints** (retiring July 2026), and avoid managing the same resources with both Deployment Stacks and Terraform.
+
+## Roadmap
+
+Landing zones only scale when environments can be stamped out identically and protected from accidental portal edits. This lesson covers Azure's native repeatable-provisioning pair—Template Specs and Deployment Stacks—and clarifies why Azure Blueprints is retired.
+
+After this lecture you will be able to:
+- Publish immutable, RBAC-governed Template Specs and consume pinned versions.
+- Deploy and reconcile whole-unit environments using Deployment Stacks with `--action-on-unmanage` (`deleteAll` vs. `detachAll`).
+- Enforce control-plane tamper protection using `--deny-settings-mode` (`denyDelete` / `denyWriteAndDelete`).
+- Map legacy Azure Blueprints components onto GA Template Specs, Deployment Stacks, and Policy Initiatives.
+
+> [!key]
+> Compose Template Specs (versioned templates) with Deployment Stacks (whole-unit lifecycle + `denySettings` locks) for native Bicep/ARM environments, and avoid deprecated Azure Blueprints.
+
+<!-- play: learn-identity-token-lab -->
 
 ---
 
@@ -65,6 +86,12 @@ So don't design anything new on Blueprints. If you inherit a Blueprints-based en
 ### Where Terraform fits (and why this track still teaches both)
 
 If you're all-in on Terraform (module 05), do you need stacks and specs at all? Often no — Terraform already gives you repeatability (state), pruning (`destroy` / plan), and versioned modules (registry pins). Many orgs standardize on Terraform and never touch Deployment Stacks. But you should know the native mechanisms because: (a) some orgs are Bicep/ARM shops and stacks are their idiom; (b) stacks' `denySettings` deletion-protection is a *native control-plane* guarantee Terraform can't fully replicate (Terraform state doesn't stop a portal user deleting a resource); and (c) the CAF accelerators and Microsoft reference material assume this vocabulary. The honest framing: **Terraform and Deployment Stacks are overlapping tools for repeatable provisioning — pick one primary mechanism per org, and know the other exists.** Module 05 goes deep on the Terraform path because it's this curriculum's spine; this module makes sure you can name and reason about the native alternative.
+
+> [!model]
+> Think of **Template Specs + Deployment Stacks** like **a stamped architectural blueprint plus a smart building-management contract**: the **Template Spec** is the immutable, numbered blueprint (`v1.0.0`) locked in a vault, while the **Deployment Stack** is the active contract that tracks every wall and pipe it built, prunes removed fixtures (`--action-on-unmanage`), and puts tamper seals (`denySettings`) on the doors.
+
+> [!pitfall]
+> **Removing a stateful database from a Bicep template while `--action-on-unmanage deleteAll` is set.** Deployment Stacks interprets removal from the template as deprovisioning and immediately deletes the live database; switch to `--action-on-unmanage detachAll` when handing off stateful resources.
 
 ---
 
@@ -611,35 +638,86 @@ Combine the two mechanisms rather than choosing between them: publish the templa
 
 </details>
 
-### Checkpoint Quiz (Self-Check)
+> [!cheatsheet] Deployment Stacks & Template Specs — Master Cheat Sheet
+> ### 1. Template Specs (Versioned Artifacts)
+> - `az ts create --name "<spec>" -g "<rg>" --version "1.0.0" --template-file main.bicep`: Publish an immutable, RBAC-governed template version.
+>
+> ### 2. Deployment Stacks (Managed Lifecycle + Locks)
+> - `az stack group create --name "<stack>" -g "<rg>" --template-spec "<spec-version-id>" --action-on-unmanage deleteAll --deny-settings-mode denyDelete`: Deploy locked managed unit.
+> - Switch `--action-on-unmanage` to `detachAll` before removing stateful resources from a template.
+>
+> ### 3. Repeatable Environments Checklist
+> - [ ] Template Spec versions treated as immutable (redeploy stacks to roll out `2.0.0`)
+> - [ ] `--deny-settings-mode` explicitly set to `denyDelete` or `denyWriteAndDelete` (not default `none`)
+> - [ ] `--action-on-unmanage` verified before refactoring stateful databases/storage out of Bicep
+> - [ ] Zero new designs built on deprecated Azure Blueprints (retiring July 2026)
 
-Write down your answer to each question before expanding it — checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+---
+
+## Interview questions
+
+> [!interview]
+> **How do Template Specs and Deployment Stacks complement each other, and what gap does each fill?**  
+> **Template Specs** store versioned, immutable ARM/Bicep templates as RBAC-governed Azure resources. **Deployment Stacks** deploy those templates (or local files) as a tracked lifecycle unit that prunes removed resources (`--action-on-unmanage`) and locks them at the control plane (`denySettings`).
+
+> [!interview]
+> **What capability do Deployment Stacks' `denySettings` provide that Terraform state cannot replicate natively?**  
+> `denySettings` (`denyDelete` / `denyWriteAndDelete`) enforces a native ARM control-plane lock that blocks even `Contributor`/`Owner` users from deleting or modifying managed resources out of band. Terraform state only detects out-of-band drift on the next `plan`.
+
+> [!interview]
+> **If you inherit an environment built on Azure Blueprints, how do you migrate it to current GA Azure services?**  
+> Replace Blueprints' three bundled pieces with: **Template Specs** for versioned template artifacts, **Deployment Stacks** (with `denySettings`) for locked whole-unit lifecycle, and native **Azure Policy Initiatives** + **Management Group RBAC assignments** for governance.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Deployment Stacks & Template Specs Quiz](/practice/quiz/learn-gov-04-deployment-stacks/).
 
 <details>
-<summary>Show questions</summary>
+<summary><strong>1. What is a Template Spec and which provisioning requirement does it satisfy?</strong></summary>
 
-1. What is a Template Spec, and which of the three provisioning requirements (repeatable / versioned-governed / managed-as-a-unit) does it primarily satisfy?
-2. What does a Deployment Stack give you that a plain deployment does not? Name the two headline capabilities.
-3. What is `denySettings` on a stack, and what governance guarantee does it provide that Terraform state cannot?
-4. Is Azure Blueprints something you'd design a new landing-zone mechanism on today? Explain, and give the replacement for each thing Blueprints bundled.
-5. You deployed resources as a stack but a user still deleted one. What was almost certainly misconfigured?
-6. What does `--action-on-unmanage deleteAll` vs `detachAll` control?
-7. When might an org legitimately skip Deployment Stacks entirely?
-
+An ARM/Bicep template stored as a first-class, RBAC-controlled Azure resource with immutable versions—satisfying **versioned & governed** template distribution.
 </details>
 
 <details>
-<summary>Show answers</summary>
+<summary><strong>2. What two headline capabilities does a Deployment Stack add over a plain ARM deployment?</strong></summary>
 
-1. A Template Spec is an ARM/Bicep template stored as a first-class, RBAC-controlled Azure resource with immutable **versions**. It primarily satisfies **versioned & governed** (a shareable, pinned template artifact) — not managed-as-a-unit by itself.
-2. Whole-unit lifecycle (update reconciles/prunes the managed set; delete can remove all managed resources in one action) and **deletion/drift protection** via `denySettings`. A plain deployment does neither — it just creates resources and forgets the grouping.
-3. `denySettings` prevents deletion (`denyDelete`) or modification and deletion (`denyWriteAndDelete`) of a stack's managed resources *outside* the stack, even by users with permissions — a native control-plane lock. Terraform state can't stop a portal/CLI user from deleting a resource out of band; it only detects the drift afterward.
-4. No — Blueprints is deprecated (retiring July 2026) and never left preview. Replacements: versioned template artifact -> **Template Spec**; locked deploy-as-one-unit -> **Deployment Stack** with `denySettings`; bundled policy/RBAC assignments -> **policy initiatives** (module 03) + **RBAC at MG** (module 01) assigned natively.
-5. The stack's `--deny-settings-mode` was `none` (the default) — it tracked the resources as a unit but did not protect them. Protection is a separate opt-in (`denyDelete`/`denyWriteAndDelete`); being a stack isn't the same as being locked.
-6. What happens to the stack's managed resources when they leave the stack or the stack is deleted: `deleteAll` deletes them (tear the environment down), `detachAll` leaves them in place as unmanaged resources (orphaned from the stack).
-7. When the org standardizes on Terraform (module 05), which already provides repeatability (state), pruning (`destroy`/plan), and versioned modules — adding stacks would create a second, competing source of truth. They'd still note stacks' native `denySettings` as the one capability Terraform lacks.
-
+**Whole-unit lifecycle management** (reconciling/pruning unmanaged resources) and **control-plane tamper protection** via `denySettings`.
 </details>
+
+<details>
+<summary><strong>3. What happens if you deploy a Deployment Stack without changing the default <code>--deny-settings-mode</code>?</strong></summary>
+
+It defaults to `none`, tracking resources as a unit without blocking out-of-band deletion or modification.
+</details>
+
+<details>
+<summary><strong>4. Contrast <code>--action-on-unmanage deleteAll</code> vs. <code>detachAll</code>.</strong></summary>
+
+`deleteAll` deletes resources (and RGs) removed from the template or when the stack is deleted; `detachAll` leaves them running as unmanaged resources.
+</details>
+
+<details>
+<summary><strong>5. What is the status of Azure Blueprints, and what replaces each of its capabilities?</strong></summary>
+
+Deprecated (retiring July 2026). Replace with **Template Specs** (templates), **Deployment Stacks** (locked lifecycle), and **Policy Initiatives + MG RBAC** (governance).
+</details>
+
+<details>
+<summary><strong>6. When should an organization skip Deployment Stacks entirely?</strong></summary>
+
+When it has standardized on **Terraform** for provisioning, avoiding two competing IaC state/lifecycle owners for the same resources.
+</details>
+
+---
+
+## Summary
+
+- **Template Specs:** Store immutable, RBAC-governed Bicep/ARM versions as Azure resources.
+- **Deployment Stacks:** Manage deployed resources as one unit with `--action-on-unmanage` and native `denySettings` locks.
+- **Blueprints is retired:** Migrate Blueprints to Template Specs, Deployment Stacks, and native Policy Initiatives/MG RBAC.
+- **One source of truth:** Pick either Terraform or Deployment Stacks per environment—never both on the same resources.
 
 ---
 

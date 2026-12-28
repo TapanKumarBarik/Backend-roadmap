@@ -1,11 +1,32 @@
 # 05 - Azure Managed Database Services: The Alternative
 
-> **Prerequisites:** Completed Modules 00–04 (Kubernetes StatefulSets, Azure Disk StorageClasses, CloudNativePG operators, tested backups/PITR), Azure CLI authenticated, Terraform CLI installed, and familiarity with AKS Workload Identity ([07-aks](../../07-aks/README.md)).  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** Backend Engineers, Cloud Architects, Platform Engineers, Kubernetes Operators.
+<!-- hero: hld -->
+**Track 14: Databases & Stateful Workloads · Lesson 6 of 9** · Prerequisites: [04 - Backup & Restore Strategies](../04-backup-and-restore-strategies/README.md), [07 - AKS Workload Identity](../../07-aks/README.md), [06 - Terraform on Azure](../../09-terraform-on-azure/06-provisioning-azure-infrastructure/README.md)
+
+> [!sixty]
+> 1. **Managed databases offload operations, not schema design.** Azure Flexible Server runs replication, `ZoneRedundant` failover, patching, and PITR behind an SLA while you keep schemas, indexes, and connection pooling.
+> 2. **Pick the right engine for the workload.** Use **PostgreSQL Flexible Server** for Postgres, **Azure SQL Database** for SQL Server/Serverless auto-pause, and **Cosmos DB** for global multi-region NoSQL (billed in `RU/s`).
+> 3. **Authenticate passwordlessly with Workload Identity + Entra ID.** Federate your AKS `ServiceAccount` to a Managed Identity and fetch short-lived `oss-rdbms` tokens dynamically—zero passwords in Secrets.
+> 4. **Network reachability fails before auth.** Flexible Server blocks all IPs by default; always check firewall rules, VNet delegation, or `privatelink.postgres.database.azure.com` DNS before debugging tokens.
+> 5. **SKU and HA are the biggest cost levers.** `ZoneRedundant` HA doubles compute cost, and stopped Flexible Servers auto-start after 7 days—use `Burstable` (`B_Standard_B1ms`) for labs and `terraform destroy` promptly.
 
 > [!TIP]
 > **The Golden Rule of Managed Database Security & Cost:** Never put a static database password inside a Kubernetes Secret or open a Flexible Server firewall to `0.0.0.0/0`—authenticate AKS workloads passwordlessly via Workload Identity + short-lived Entra ID tokens (`oss-rdbms`), isolate traffic via Private Link or VNet subnet delegation, and delete lab servers immediately because managed databases bill continuously until destroyed.
+
+## Roadmap
+
+In Modules 00–04 you learned every moving part of running PostgreSQL yourself on Kubernetes. Now look at the managed alternative: handing the StatefulSet, CSI disks, operator upgrades, failover, and PITR drills to Azure—and connecting from AKS without a single database password.
+
+After this lecture you will be able to:
+- Compare Azure Database for PostgreSQL Flexible Server, Azure SQL Database, and Azure Cosmos DB across engine, HA, and billing models.
+- Provision a passwordless PostgreSQL Flexible Server declaratively with Terraform (`password_auth_enabled = false`, Entra auth enabled).
+- Wire AKS Workload Identity to fetch and refresh short-lived `oss-rdbms` Entra tokens dynamically inside application connection pools.
+- Troubleshoot Private Link DNS resolution, 60-minute token expiry, and managed tier cost traps.
+
+> [!key]
+> Managed databases trade self-hosted operational toil for an SLA and a predictable bill—authenticate via Workload Identity + Entra `oss-rdbms` tokens, isolate via Private Link, and destroy lab servers when done.
+
+<!-- play: learn-backup-rpo-rto-lab -->
 
 ---
 
@@ -37,6 +58,12 @@ flowchart TD
     PgBouncer --> Primary["Primary (AZ 1) -> Standby (AZ 2)"]
     Primary -->|Auto Backups| PITR["Azure Managed PITR"]
 ```
+
+> [!model]
+> Think of a **managed database** like **leasing a commercial kitchen with maintenance included**: you still design the menu and cook the food (schemas, queries, indexes), while the landlord handles the plumbing, fire suppression, health inspections, and backup generators (patching, failover, PITR) for a predictable monthly fee.
+
+> [!pitfall]
+> **Fetching an Entra `oss-rdbms` token once at app startup and baking it into a static `DATABASE_URL`.** Entra tokens expire after ~60 minutes; existing sockets stay open until recycled, and then every new connection or autoscaled Pod fails with `FATAL: password authentication failed`. Always fetch tokens dynamically in a pool `BeforeConnect` / periodic refresh hook.
 
 ### Core Concepts
 
@@ -728,30 +755,89 @@ Closed-book—cover the answers and write yours first. Spans the whole track so 
 
 ---
 
-## Checkpoint Quiz
+> [!cheatsheet] Azure Managed Database Services — Master Cheat Sheet
+> ### 1. Service Selection Matrix
+> - **PostgreSQL Flexible Server** — Drop-in managed Postgres (built-in PITR, optional `ZoneRedundant` HA, built-in PgBouncer)
+> - **Azure SQL Database** — Managed SQL Server / T-SQL (supports Serverless auto-pause to zero compute)
+> - **Azure Cosmos DB** — Global multi-region NoSQL (billed by provisioned or serverless **RU/s**, not compute hours)
+>
+> ### 2. Passwordless AKS Workload Identity Chain
+> - `ServiceAccount` (`azure.workload.identity/client-id`) -> Federated Identity Credential (AKS OIDC) -> User-Assigned Managed Identity -> `pgaadauth_create_principal` role
+> - Refresh `https://ossrdbms-aad.database.windows.net/.default` token dynamically (< 45m lifetime)
+>
+> ### 3. Security & Cost Checklist
+> - [ ] Disable password auth (`password_auth_enabled = false`) and enforce Entra ID auth
+> - [ ] Isolate traffic with Private Link (`privatelink.postgres.database.azure.com` DNS zone) or VNet delegation
+> - [ ] Use `B_Standard_B1ms` + `Disabled` HA for labs; remember stopped servers auto-start after 7 days
+> - [ ] Run `terraform destroy` and verify `az postgres flexible-server list -o table` is empty
 
-Write down your answer to each question before expanding it—checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+---
 
-1. Name four database *operations* a managed service does for you that you had to do yourself in Modules 03–04.
-2. Which Azure service is the managed counterpart to your CloudNativePG cluster, and how do you get failover and PITR from it?
-3. What is the passwordless connection pattern, and why is it better than a password in a Secret?
-4. What are the two biggest cost levers on a Flexible Server, and which way does each move the bill?
-5. When would you choose Cosmos DB over Flexible Server, and what's unusual about how Cosmos bills?
-6. A managed-DB connection times out. What's the first thing to check, and the second?
-7. How do you provision a Flexible Server the way this curriculum prefers, and what discipline from Track 09 carries straight over?
+## Interview questions
+
+> [!interview]
+> **How does passwordless authentication from an AKS Pod to Azure PostgreSQL Flexible Server work end to end?**  
+> The Pod's `ServiceAccount` (annotated with `azure.workload.identity/client-id`) receives a projected OIDC JWT from Kubernetes. The Azure Identity SDK exchanges that JWT with Entra ID via a Federated Identity Credential for a short-lived `oss-rdbms` access token, which the Postgres driver passes as the password over TLS to a matching `pgaadauth_create_principal` role.
+
+> [!interview]
+> **An app using Workload Identity worked for 58 minutes and then new Pods started failing with `password authentication failed`. What happened?**  
+> The app fetched the Entra `oss-rdbms` token once at startup and cached it in a static connection string. Once the ~60-minute token expired, existing pooled connections stayed alive while new connections failed. Fix it by using a dynamic token hook (`BeforeConnect` / `UsePeriodicPasswordProvider`) and keeping `MaxConnLifetime` under 45 minutes.
+
+> [!interview]
+> **Why would a Private Link connection to Flexible Server time out from an AKS Pod even when the Private Endpoint exists?**  
+> Most commonly the AKS VNet is missing a Virtual Network Link to the `privatelink.postgres.database.azure.com` Private DNS Zone. CoreDNS resolves the public IP instead of the `10.x.x.x` Private Endpoint IP, hitting the disabled public firewall and timing out.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Azure Managed Database Services Quiz](/practice/quiz/learn-db-05-azure-managed-databases/).
 
 <details>
-<summary>Show answers</summary>
+<summary><strong>1. Name four database operations a managed service handles for you that you ran yourself in Modules 03–04.</strong></summary>
 
-1. Any four: bootstrap/initialize; streaming replication; failover/promotion; minor-version patching; automatic backups + PITR; tested restores; storage sizing/zone placement.
-2. Azure Database for PostgreSQL Flexible Server. Failover: enable high-availability (a managed zone-redundant standby). PITR: automatic backups are on by default with a configurable retention window.
-3. The app authenticates with a short-lived Entra ID token (via a managed identity / Workload Identity) instead of a stored password. Better because there's no secret to store, rotate, or leak; access is a revocable role assignment and every connection is tied to an auditable identity.
-4. Compute tier/SKU (`--tier`/`--sku-name`: Burstable cheap → Memory Optimized expensive) and HA mode (`ZoneRedundant` runs and bills a second standby). Bigger tier or enabling HA raises the bill.
-5. When you need global distribution, very low latency at scale, multi-region writes, and a flexible/NoSQL schema rather than relational joins/transactions. It bills by Request Units (`RU/s`)—provisioned throughput—not per-hour compute.
-6. First: network reachability (firewall rule / VNet / private endpoint)—Flexible Server is closed by default. Second (only after that's fine): auth—an expired Entra token, disabled password auth, or a missing role.
-7. With Terraform (`azurerm_postgresql_flexible_server` + `_database`), same `plan`/`apply`/`destroy` as Track 09 Module 06. The billable-resource discipline carries over: it bills continuously while it exists, so `destroy` promptly and confirm with `az postgres flexible-server list`.
-
+Bootstrap/initialization, streaming replication, automated failover, minor-version patching, automatic backups + PITR, and tested restore infrastructure.
 </details>
+
+<details>
+<summary><strong>2. Which Azure service is the direct managed counterpart to CloudNativePG, and how do you enable HA?</strong></summary>
+
+**Azure Database for PostgreSQL Flexible Server**; enable `ZoneRedundant` high availability for a synchronous standby in a second Availability Zone (PITR is enabled by default).
+</details>
+
+<details>
+<summary><strong>3. Why is Workload Identity + Entra ID better than storing a Postgres password in a Kubernetes Secret?</strong></summary>
+
+There is no static secret to store, rotate, or leak—short-lived `oss-rdbms` tokens are minted per identity and access is revoked cleanly via role removal.
+</details>
+
+<details>
+<summary><strong>4. What are the two biggest cost levers on a PostgreSQL Flexible Server?</strong></summary>
+
+The compute SKU/tier (`Burstable` vs. `GeneralPurpose` vs. `MemoryOptimized`) and HA mode (`ZoneRedundant` doubles compute cost by running a standby).
+</details>
+
+<details>
+<summary><strong>5. When should you pick Cosmos DB over Flexible Server, and how does Cosmos bill differently?</strong></summary>
+
+Pick Cosmos DB for globally distributed, multi-region-writable, low-latency NoSQL workloads; it bills by provisioned or serverless Request Units (`RU/s`) rather than per-hour VM compute.
+</details>
+
+<details>
+<summary><strong>6. When a managed-DB connection times out, what do you check first before debugging auth?</strong></summary>
+
+Network reachability (firewall rules, VNet subnet delegation, or Private Endpoint + `privatelink.postgres.database.azure.com` DNS), because Flexible Server is closed by default.
+</details>
+
+---
+
+## Summary
+
+- **Managed offloading:** Flexible Server handles replication, `ZoneRedundant` failover, patching, and PITR while you own schemas, queries, and connection pooling.
+- **Engine fit:** Choose Flexible Server for Postgres, Azure SQL for SQL Server/Serverless, and Cosmos DB for global NoSQL (`RU/s`).
+- **Passwordless auth:** Wire AKS Workload Identity to mint and refresh short-lived `oss-rdbms` Entra tokens dynamically.
+- **Cost & network discipline:** Lock down traffic with Private Link, use `Burstable` for labs, and destroy servers rather than stopping them.
+- **Next:** Move to [06 - The Decision Framework](../06-the-decision-framework/README.md) to evaluate self-hosted vs. managed across operational burden, cost, control, and compliance.
 
 ---
 

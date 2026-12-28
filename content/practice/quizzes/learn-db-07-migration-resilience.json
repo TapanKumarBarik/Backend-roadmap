@@ -1,0 +1,213 @@
+{
+  "title": "Data Migration & Connection Resilience",
+  "topic": "databases",
+  "difficulty": "advanced",
+  "module": "learn/14-databases-and-stateful-workloads/07-data-migration-and-connection-resilience/README.md",
+  "description": "pg_dump/pg_restore vs. logical replication and Azure DMS, zero-loss cutover discipline, sequence syncing, exponential backoff with jitter, SQLSTATE classification, and PgBouncer pool modes.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which property of logical dumps (`pg_dump -Fc`) makes them portable between self-hosted CNPG and Azure Flexible Server?",
+      "options": [
+        { "id": "a", "text": "They copy raw ext4 disk blocks directly" },
+        { "id": "b", "text": "They emit engine-level SQL/archive records independent of underlying storage or Postgres version" },
+        { "id": "c", "text": "They bypass PostgreSQL authentication" },
+        { "id": "d", "text": "They only work on Azure Files" }
+      ],
+      "answer": ["b"],
+      "explanation": "Logical backups operate at the SQL/engine layer rather than the physical block layer, enabling cross-cluster and cross-cloud migrations."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the main trade-off between `pg_dump`/`pg_restore` migration and logical replication migration?",
+      "options": [
+        { "id": "a", "text": "pg_dump is simple but requires write downtime during copy+verify, whereas logical replication keeps the app live until a brief final drain" },
+        { "id": "b", "text": "pg_dump has zero downtime while logical replication takes days offline" },
+        { "id": "c", "text": "Logical replication cannot copy INSERT statements" },
+        { "id": "d", "text": "pg_dump automatically syncs live writes after the dump finishes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Logical replication streams ongoing changes so cutover downtime is seconds rather than hours."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "During a migration cutover, why must you freeze source writes (or drain logical replication) BEFORE taking the final verification and repointing?",
+      "options": [
+        { "id": "a", "text": "To speed up DNS propagation" },
+        { "id": "b", "text": "To prevent writes from sneaking into the source after the copy and being lost on the target" },
+        { "id": "c", "text": "Because Postgres deletes tables if writes are active" },
+        { "id": "d", "text": "To reset PgBouncer" }
+      ],
+      "answer": ["b"],
+      "explanation": "Any write accepted by the source after the final dump/drain will be missing on the target after cutover."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "After a logical replication cutover where row counts match, the first new `INSERT` fails with `duplicate key value violates unique constraint`. Why?",
+      "options": [
+        { "id": "a", "text": "Logical replication does not sync SEQUENCE objects, so the target sequence collided with existing primary keys" },
+        { "id": "b", "text": "Logical replication duplicates every row twice" },
+        { "id": "c", "text": "Flexible Server disables primary keys" },
+        { "id": "d", "text": "PgBouncer rewrites INSERTs into UPDATEs" }
+      ],
+      "answer": ["a"],
+      "explanation": "You must explicitly advance target sequences (`SELECT setval(..., max(id))`) during the drain window before opening writes."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why should you keep the retired source database intact in read-only mode for a rollback window after cutover?",
+      "options": [
+        { "id": "a", "text": "To double your Azure bill intentionally" },
+        { "id": "b", "text": "So you have a safe rollback target if the application uncovers an issue on the new database" },
+        { "id": "c", "text": "Because PgBouncer requires two primaries" },
+        { "id": "d", "text": "To keep writing new orders to both databases" }
+      ],
+      "answer": ["b"],
+      "explanation": "Deleting the source immediately upon copying removes your safety net if cutover verification missed an edge case."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What are the three essential ingredients of a resilient database connection-retry loop?",
+      "options": [
+        { "id": "a", "text": "Infinite retries, zero delay, and no timeout" },
+        { "id": "b", "text": "Bounded retries, exponential backoff, and randomized jitter (with a cap/deadline)" },
+        { "id": "c", "text": "Fixed 1-second sleep across all Pods" },
+        { "id": "d", "text": "Disabling connection timeouts" }
+      ],
+      "answer": ["b"],
+      "explanation": "Exponential backoff avoids hammering a recovering DB, jitter prevents synchronized thundering herds, and a cap ensures eventual error surfacing."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why does retrying without jitter hurt a recovering database across a fleet of Pods?",
+      "options": [
+        { "id": "a", "text": "Jitter is required by PostgreSQL wire protocol" },
+        { "id": "b", "text": "Clients retry in lockstep at the exact same intervals, creating synchronized thundering-herd spikes" },
+        { "id": "c", "text": "Fixed retries skip TLS" },
+        { "id": "d", "text": "CoreDNS drops packets without jitter" }
+      ],
+      "answer": ["b"],
+      "explanation": "Full jitter desynchronizes client retries so load spreads smoothly over the recovery window."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which set of PostgreSQL SQLSTATE codes should be retried vs. failed fast?",
+      "options": [
+        { "id": "a", "text": "Retry 42601 (syntax) and 28P01 (auth); fail fast on 57P01" },
+        { "id": "b", "text": "Retry transient 57P01/57P03/08006/40001; fail fast on fatal 42601 (syntax), 28P01 (auth), and 23505 (unique violation)" },
+        { "id": "c", "text": "Retry every SQL exception identically" },
+        { "id": "d", "text": "Never retry any SQLSTATE" }
+      ],
+      "answer": ["b"],
+      "explanation": "Retrying syntax, auth, or constraint errors wastes threads and amplifies load without ever succeeding."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why does a fleet of 200 AKS Pods opening direct pools cause `FATAL: sorry, too many clients already` even when queries are cheap?",
+      "options": [
+        { "id": "a", "text": "Each Postgres connection is an OS process with ~5–10 MiB RAM overhead, exhausting `max_connections`" },
+        { "id": "b", "text": "Kubernetes limits Pods to 1 TCP socket" },
+        { "id": "c", "text": "PostgreSQL only allows 10 rows per table" },
+        { "id": "d", "text": "PgBouncer blocks port 5432" }
+      ],
+      "answer": ["a"],
+      "explanation": "Postgres handles hundreds of direct backends well, not thousands; connection pooling via PgBouncer is required for large Pod fleets."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does PgBouncer `transaction` pool mode do?",
+      "options": [
+        { "id": "a", "text": "Holds a backend connection for the client's entire lifetime" },
+        { "id": "b", "text": "Returns the backend Postgres connection to the pool as soon as each transaction commits or rolls back" },
+        { "id": "c", "text": "Splits every SELECT across 10 servers" },
+        { "id": "d", "text": "Disables ACID transactions" }
+      ],
+      "answer": ["b"],
+      "explanation": "Transaction mode achieves high multiplexing (e.g., 1,000 client sockets onto 20 server connections)."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "After enabling PgBouncer in `transaction` mode, your app throws `ERROR: prepared statement \"stmt_1\" does not exist`. How do you fix it?",
+      "options": [
+        { "id": "a", "text": "Switch to statement pooling" },
+        { "id": "b", "text": "Disable cross-transaction named prepared statements in the client driver (e.g., `prepare_threshold=None` or `QueryExecModeSimpleProtocol`)" },
+        { "id": "c", "text": "Increase max_connections to 10,000" },
+        { "id": "d", "text": "Remove TLS" }
+      ],
+      "answer": ["b"],
+      "explanation": "Named prepared statements created on Backend A do not exist when the next transaction is routed to Backend B."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "True or false: PgBouncer `statement` mode is safe for multi-statement `BEGIN ... COMMIT` transactions.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Statement mode returns the server connection after every single statement, breaking multi-statement transactions."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "On Azure Database for PostgreSQL Flexible Server, which port exposes built-in managed PgBouncer?",
+      "options": [
+        { "id": "a", "text": "5432" },
+        { "id": "b", "text": "6432" },
+        { "id": "c", "text": "3306" },
+        { "id": "d", "text": "8080" }
+      ],
+      "answer": ["b"],
+      "explanation": "Flexible Server's built-in PgBouncer listens on port 6432 while direct Postgres listens on 5432."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which Azure service orchestrates continuous online logical-replication migrations into Azure Flexible Server?",
+      "options": [
+        { "id": "a", "text": "Azure Database Migration Service (DMS)" },
+        { "id": "b", "text": "Azure Front Door" },
+        { "id": "c", "text": "Azure Event Grid" },
+        { "id": "d", "text": "Azure Container Registry" }
+      ],
+      "answer": ["a"],
+      "explanation": "Azure DMS wraps continuous logical replication with lag monitoring and guided cutover into managed targets."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "True or false: Having a highly available 3-node database guarantees the application itself is highly available without client-side retry logic.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "During the 5–15 second failover window, connections drop; without retry/backoff, users see 500 errors."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What cost trap occurs if you forget to decommission the source database after a migration rollback window passes?",
+      "options": [
+        { "id": "a", "text": "Postgres locks all tables" },
+        { "id": "b", "text": "You pay for both source and target databases continuously (plus any Retained Azure Disks if self-hosted)" },
+        { "id": "c", "text": "PgBouncer stops pooling" },
+        { "id": "d", "text": "Entra tokens stop refreshing" }
+      ],
+      "answer": ["b"],
+      "explanation": "Running both databases indefinitely doubles infrastructure spend; tear down the retired source once the rollback window closes."
+    }
+  ]
+}

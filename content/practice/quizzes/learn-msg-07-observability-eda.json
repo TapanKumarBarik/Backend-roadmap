@@ -1,0 +1,213 @@
+{
+  "title": "Observability for Event-Driven Systems",
+  "topic": "messaging",
+  "difficulty": "intermediate",
+  "module": "learn/15-messaging-and-event-driven-architecture/07-observability-for-event-driven-systems/README.md",
+  "description": "Cross-hop trace propagation via message headers, Child Span vs. Span Links, queue depth (ActiveMessages) vs. DeadletteredMessages alerting, stream consumer lag, and telemetry cost control.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why can't standard HTTP request tracing alone follow a message from publisher to consumer in an event-driven system?",
+      "options": [
+        { "id": "a", "text": "JSON logs cannot store timestamps" },
+        { "id": "b", "text": "The publish HTTP request returns before the consumer runs later in a separate process, leaving no ambient request spanning both" },
+        { "id": "c", "text": "Service Bus blocks OpenTelemetry" },
+        { "id": "d", "text": "Consumers do not have IP addresses" }
+      ],
+      "answer": ["b"],
+      "explanation": "Temporal decoupling breaks single-request trace trees; trace context must travel inside the message itself."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How does W3C `traceparent` cross a message broker hop between publisher and consumer?",
+      "options": [
+        { "id": "a", "text": "Via DNS TXT records" },
+        { "id": "b", "text": "The publisher writes `traceparent` (or `Diagnostic-Id`) into message properties, and the consumer extracts it to continue the trace" },
+        { "id": "c", "text": "By querying Postgres" },
+        { "id": "d", "text": "It cannot cross a queue" }
+      ],
+      "answer": ["b"],
+      "explanation": "The message envelope acts as the carrier for trace context, which Dapr and OTel auto-instrumentation handle automatically."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "When should an OpenTelemetry consumer use **Span Links** instead of a direct parent-child span?",
+      "options": [
+        { "id": "a", "text": "For 1:1 Dapr pub/sub messages" },
+        { "id": "b", "text": "For batch consumers processing 100+ messages from many different producers at once" },
+        { "id": "c", "text": "When tracing is disabled" },
+        { "id": "d", "text": "Only for HTTP GET requests" }
+      ],
+      "answer": ["b"],
+      "explanation": "Span Links correlate many producer traces to one batch consumer span without distorting individual producer flamegraphs."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which single Azure Service Bus alert catches the 'silently filling DLQ' bug immediately?",
+      "options": [
+        { "id": "a", "text": "total DeadletteredMessages > 0" },
+        { "id": "b", "text": "CPU > 90%" },
+        { "id": "c", "text": "NamespaceNameLength > 10" },
+        { "id": "d", "text": "ActiveMessages == 0" }
+      ],
+      "answer": ["a"],
+      "explanation": "Dead-lettered messages never drain on their own; alerting on DeadletteredMessages > 0 pages on-call immediately."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "`ActiveMessages` on `fulfillment-work` climbs from 50 to 4,200 over 10 minutes while `OutgoingMessages` sits at `0`. What does this indicate?",
+      "options": [
+        { "id": "a", "text": "Consumers are healthy and idle" },
+        { "id": "b", "text": "Consumers are down, disconnected, or wedged on a head-of-line poison message / never-acking bug" },
+        { "id": "c", "text": "The queue is empty" },
+        { "id": "d", "text": "Storage is full" }
+      ],
+      "answer": ["b"],
+      "explanation": "Rising ActiveMessages paired with zero OutgoingMessages means messages are arriving but not being completed or dead-lettered."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why should you compare `IncomingMessages` vs. `OutgoingMessages` in addition to watching `ActiveMessages`?",
+      "options": [
+        { "id": "a", "text": "Incoming > Outgoing is the leading cause that predicts a backlog before queue depth spikes" },
+        { "id": "b", "text": "ActiveMessages is only updated once a day" },
+        { "id": "c", "text": "OutgoingMessages measures RAM" },
+        { "id": "d", "text": "They are identical metrics" }
+      ],
+      "answer": ["a"],
+      "explanation": "When publish rate persistently exceeds completion rate, queue depth is guaranteed to grow."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why is 'queue depth' the wrong metric for monitoring an Event Hubs / Kafka stream?",
+      "options": [
+        { "id": "a", "text": "Streams retain all events for the retention window regardless of reads, so depth looks empty even when a consumer group is hours behind" },
+        { "id": "b", "text": "Event Hubs has no metrics" },
+        { "id": "c", "text": "Streams delete messages on read" },
+        { "id": "d", "text": "Streams only allow 1 consumer" }
+      ],
+      "answer": ["a"],
+      "explanation": "For retained streams, watch per-consumer-group offset lag (`LatestSeq - CheckpointSeq`)."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the SEV-2 war story, why did namespace-level `OutgoingMessages` mask a 3-hour outage on `fulfillment-work`?",
+      "options": [
+        { "id": "a", "text": "A healthy sibling queue (`notifications`) kept namespace totals high because metrics were not split by `--dimension EntityName`" },
+        { "id": "b", "text": "Azure Monitor was deleted" },
+        { "id": "c", "text": "Event Grid hid the metrics" },
+        { "id": "d", "text": "Dapr disabled Service Bus" }
+      ],
+      "answer": ["a"],
+      "explanation": "Always split Service Bus metrics by EntityName so one backed-up queue cannot hide behind healthy queues."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "On an Event Hub stream, the real-time alerting consumer group is current while the analytics group is 4 hours behind. How is that possible?",
+      "options": [
+        { "id": "a", "text": "Each consumer group tracks its own independent offset/checkpoint on the shared stream" },
+        { "id": "b", "text": "Event Hubs deletes analytics messages" },
+        { "id": "c", "text": "Alerting uses Basic tier" },
+        { "id": "d", "text": "Analytics cannot read partitions" }
+      ],
+      "answer": ["a"],
+      "explanation": "Consumer lag is per-consumer-group, allowing slow batch analytics to lag without blocking real-time readers."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "True or false: Reading Azure Monitor platform metrics (`ActiveMessages`, `DeadletteredMessages`) on a Service Bus namespace is free, whereas shipping full logs/traces to Log Analytics and App Insights bills per GB ingested.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Platform metrics are free to read and alert on; high-volume trace/log ingestion bills per GB, so sample healthy traces sensibly."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How do you retrieve every log line and span across hops for one business transaction (e.g., `ORD-42`)?",
+      "options": [
+        { "id": "a", "text": "Attach a consistent correlation ID (`orderId` / `eventId`) to the message envelope, logs, and spans" },
+        { "id": "b", "text": "Grep by Pod IP" },
+        { "id": "c", "text": "Restart the Service Bus namespace" },
+        { "id": "d", "text": "Use ReceiveAndDelete" }
+      ],
+      "answer": ["a"],
+      "explanation": "A shared correlation ID ties together publish logs, broker hops, and consumer side effects in one query."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which `az monitor metrics list` flag splits Service Bus metrics per queue or topic instead of returning a namespace sum?",
+      "options": [
+        { "id": "a", "text": "--dimension EntityName" },
+        { "id": "b", "text": "--split-by Pod" },
+        { "id": "c", "text": "--interval PT1M" },
+        { "id": "d", "text": "--aggregation Maximum" }
+      ],
+      "answer": ["a"],
+      "explanation": "--dimension EntityName breaks out metrics per individual queue or topic."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why should you alert on *sustained* `ActiveMessages` growth over a 5–15 minute window rather than a single 1-second spike?",
+      "options": [
+        { "id": "a", "text": "Brief spikes are normal load leveling that workers drain quickly; sustained growth signals consumers are genuinely falling behind" },
+        { "id": "b", "text": "Azure Monitor cannot measure 5-minute windows" },
+        { "id": "c", "text": "Single spikes are always DLQ messages" },
+        { "id": "d", "text": "Queues delete messages after 1 second" }
+      ],
+      "answer": ["a"],
+      "explanation": "Windowed alerts avoid noisy pages on normal traffic bursts while catching real consumer stalls."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How do you control observability ingestion costs on a 50M-message/day event bus?",
+      "options": [
+        { "id": "a", "text": "Turn off all alerts" },
+        { "id": "b", "text": "Use free platform metrics for alerts, sample healthy traces at 5–10%, and retain 100% of error/DLQ traces" },
+        { "id": "c", "text": "Enable 100% AllLogs diagnostic settings" },
+        { "id": "d", "text": "Delete Application Insights" }
+      ],
+      "answer": ["b"],
+      "explanation": "Sampling healthy traces while keeping 100% of errors and free platform metrics preserves visibility without runaway bills."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "True or false: Dapr pub/sub automatically propagates W3C trace context across Service Bus hops when tracing is enabled on the Container Apps Environment.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Dapr's sidecar injects and extracts W3C traceparent automatically across pub/sub hops."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which three layers belong on a production event-driven observability dashboard?",
+      "options": [
+        { "id": "a", "text": "Queue depth + DLQ per entity, end-to-end trace latency (including queue wait), and incoming vs. outgoing throughput" },
+        { "id": "b", "text": "Only Pod CPU%" },
+        { "id": "c", "text": "Only Terraform apply times" },
+        { "id": "d", "text": "Only JSON Schema file sizes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Combining backlog/DLQ, cross-hop latency, and in/out rates gives complete operational visibility."
+    }
+  ]
+}

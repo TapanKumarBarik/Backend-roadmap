@@ -1,11 +1,32 @@
 # Multi-Subscription Terraform Patterns
 
-> **Prerequisites:** Terraform modules, variables, outputs, and remote state backends (Track 9, Modules 04–05), Azure Management Groups and Landing Zones (Track 17, Modules 00–02), and Azure RBAC / Service Principals (Track 16).  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** Platform Engineers, Cloud Architects, Infrastructure Engineers.
+<!-- hero: hld -->
+**Track 17: Governance at Scale · Lesson 6 of 9** · Prerequisites: Terraform modules, variables, outputs, and remote state backends (`learn/09-terraform-on-azure`), Azure Management Groups and Landing Zones (`learn/17-governance-at-scale/00`–`02`), Azure RBAC / Service Principals (`learn/16-identity-deep-dive`)
+
+> [!sixty]
+> 1. **Provider aliasing manages multiple subscriptions from one config.** Declare extra `provider "azurerm"` blocks with `alias` and `subscription_id`, then route resources via `provider = azurerm.<alias>`.
+> 2. **Child modules never configure their own `provider` blocks.** Declare `configuration_aliases` in `required_providers` and pass `providers = { ... }` from the root.
+> 3. **Keep environments identical in shape and different only in `*.tfvars`.** Reuse one shared module across `envs/dev/` and `envs/prod/` instead of copying HCL.
+> 4. **Directory-per-env beats workspace-per-env for production safety.** Separate directories, backends, and state files isolate blast radius structurally and let you RBAC-protect prod state.
+> 5. **Aliased providers authenticate independently.** The Terraform runner identity needs RBAC role assignments in *every* subscription targeted by an alias.
 
 > [!TIP]
 > **The Golden Rule of Multi-Subscription Terraform:** Isolate blast radius structurally, not mentally — use **directory-per-environment** (`envs/dev/`, `envs/prod/`) with separate remote state backends so a dev `apply` can never touch prod, pass **aliased providers** explicitly into shared modules via `configuration_aliases`, and verify that the executing identity holds RBAC in every targeted subscription.
+
+## Roadmap
+
+Managing one subscription in Terraform is straightforward; scaling Terraform across hub-and-spoke subscriptions and isolated dev/prod environments requires explicit provider routing and structural state separation.
+
+After this lecture you will be able to:
+- Configure aliased `azurerm` providers to deploy cross-subscription topologies (such as hub-spoke peering) in one plan.
+- Pass aliased providers cleanly into child modules using `configuration_aliases`.
+- Contrast workspace-per-env vs. directory-per-env state isolation and choose the right pattern for production.
+- Diagnose cross-subscription RBAC failures and `provider`-in-child-module errors.
+
+> [!key]
+> Reuse one shared Terraform module across `envs/dev/` and `envs/prod/` directories with separate remote state backends, and route cross-subscription resources via root-level `azurerm` provider aliases.
+
+<!-- play: learn-identity-token-lab -->
 
 ---
 
@@ -74,6 +95,12 @@ resource "azurerm_resource_group" "app" {
 ```
 
 This is the mechanism behind a hub-and-spoke deploy where the hub lives in one subscription and the spoke in another, all in one plan — for example a VNet peering that references resources on *both* sides. Each aliased provider authenticates independently (the identity running Terraform needs rights in *every* targeted subscription — an RBAC point straight from Track 16). Aliasing is the Terraform expression of Module 00's "many subscriptions" reality.
+
+> [!model]
+> Think of **directory-per-environment + provider aliasing** like **separate bank vaults for Dev and Prod using one standardized floor plan**: `modules/environment` is the single floor plan, `envs/dev/` and `envs/prod/` are physically separate vaults with their own locks (remote state backends), and `provider` aliases are armored trucks routed to specific subscription branches.
+
+> [!pitfall]
+> **Declaring a `provider "azurerm" {}` block inside a child module or sharing one workspace backend for dev and prod.** Putting `provider` inside a child module blocks `for_each`/`count`/`depends_on` on the module, while workspaces make it dangerously easy to apply `prod.tfvars` against `dev` state.
 
 ### Passing aliased providers into modules
 
@@ -732,35 +759,90 @@ The shape that satisfies every requirement is: `modules/app/` (one shared module
 
 </details>
 
-### Checkpoint Quiz
+> [!cheatsheet] Multi-Subscription Terraform — Master Cheat Sheet
+> ### 1. Root Provider Aliasing & Module Wiring
+> - Root: `provider "azurerm" { alias = "workload"; features {}; subscription_id = var.workload_sub_id }`
+> - Child `versions.tf`: `configuration_aliases = [azurerm.target]` inside `required_providers.azurerm`
+> - Module call: `providers = { azurerm.target = azurerm.workload }`
+>
+> ### 2. Directory-per-Environment Layout
+> - `modules/<app>/`: Shared infrastructure code (zero `provider` blocks).
+> - `envs/dev/` & `envs/prod/`: Separate root dirs, `backend "azurerm"` keys, and `*.tfvars`.
+>
+> ### 3. Multi-Subscription Terraform Checklist
+> - [ ] Separate remote state backends and RBAC controls for `dev` and `prod`
+> - [ ] Zero `provider` configuration blocks inside child modules
+> - [ ] Environment differences expressed strictly in `*.tfvars` (not copied HCL)
+> - [ ] Executing SP/UAMI holds RBAC grants in *every* subscription targeted by an alias
 
-Write down your answer to each question before expanding it — checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+---
+
+## Interview questions
+
+> [!interview]
+> **Why is directory-per-environment preferred over workspace-per-environment for production Azure Terraform?**  
+> Workspaces share a single backend and directory, making it easy to run `prod.tfvars` against `dev` state by forgetting `terraform workspace select`. Directory-per-environment enforces structural isolation with separate folders, separate remote state backends, and independent RBAC on prod state.
+
+> [!interview]
+> **How do you pass an aliased `azurerm` provider into a reusable child module in Terraform?**  
+> Declare `configuration_aliases = [azurerm.target]` in the child module's `required_providers` block (never a `provider` block inside the child), and pass `providers = { azurerm.target = azurerm.workload }` from the root module call.
+
+> [!interview]
+> **A multi-subscription `terraform apply` plans the default subscription's resources fine, then fails with `AuthorizationFailed` only on resources using `azurerm.workload`. Why?**  
+> Each aliased `azurerm` provider authenticates independently against its own `subscription_id`. The executing identity lacks an RBAC role assignment in the workload subscription even though it has permissions in the default subscription.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Multi-Subscription Terraform Quiz](/practice/quiz/learn-gov-05-multi-sub-terraform/).
 
 <details>
-<summary>Show questions</summary>
+<summary><strong>1. What is provider aliasing, and how do you route a resource to a non-default subscription?</strong></summary>
 
-1. What is provider aliasing, and what one line routes a specific resource to a specific subscription?
-2. How does a child module receive a *specific* aliased provider from its caller, and what must the module declare to accept one?
-3. State the goal "prod is dev with different numbers" in terms of module reuse — what should be the *only* thing that differs between environments?
-4. Compare workspace-per-env and directory-per-env on isolation strength and the main risk of each.
-5. Why should prod have its own state backend rather than sharing dev's?
-6. You run a prod-vars `apply` and the plan is full of *change/replace* lines on resources you expected to be freshly *added*. What likely happened and how do you confirm it?
-7. Why does the identity running a multi-subscription Terraform config need RBAC in more than one place?
-
+Declaring extra `provider "azurerm"` blocks with an `alias` and `subscription_id`, then setting `provider = azurerm.<alias>` on the resource (or `providers = {...}` on a module).
 </details>
 
 <details>
-<summary>Show answers</summary>
+<summary><strong>2. How does a child module accept an aliased provider from its caller?</strong></summary>
 
-1. Provider aliasing declares extra `provider "azurerm"` blocks with an `alias` and different `subscription_id`s, so one config can manage multiple subscriptions. `provider = azurerm.<alias>` on a resource (or a `providers = {...}` map on a module) routes it to that subscription; without it a resource uses the default provider.
-2. The caller passes `providers = { azurerm.target = azurerm.workload }` in the `module` block, mapping a concrete aliased provider to the module's expected one. The module must declare that expectation via `configuration_aliases = [azurerm.target]` in its `required_providers`, and must *not* configure its own provider block.
-3. There should be **one shared module** describing the environment's structure, called once per environment; the *only* difference between dev and prod should be the input values in each environment's `*.tfvars` (SKUs, sizes, tags) — not copied or edited resource code.
-4. **Workspace-per-env**: least duplication but weak isolation — same backend, identical code/commands, so it's easy to apply against the wrong state by being on the wrong workspace. **Directory-per-env**: a little more boilerplate but strong isolation — separate directory, backend, and state, so a wrong-environment apply requires being in the wrong folder (visible) and prod can be permissioned separately. Prefer directory-per-env for real prod.
-5. State is powerful and sensitive — whoever can write prod state can reshape prod. Separate backends (own key/account/RBAC) let prod state be access-controlled independently and ensure a dev state problem (corruption, lock, over-broad grant) can't reach prod.
-6. You applied one environment's vars against *another environment's state* — e.g. prod `.tfvars` while selected on the dev workspace — so Terraform wants to morph dev's existing resources into prod's shape. Confirm with `terraform workspace show` (or check which `envs/` directory you're in); fix by selecting the right workspace or, better, using directory-per-env.
-7. Each aliased provider authenticates independently against its own subscription, so the running identity needs RBAC (role assignments) in *every* subscription any alias targets — a hub in Connectivity and a spoke in a Workload subscription both require rights, or that provider's operations fail.
-
+It declares `configuration_aliases = [azurerm.target]` in `required_providers` (with no `provider` block inside the child), and the caller passes `providers = { azurerm.target = azurerm.workload }`.
 </details>
+
+<details>
+<summary><strong>3. In "prod is dev with different numbers," what should be the only difference between environments?</strong></summary>
+
+The input values in each environment's `*.tfvars` (SKUs, counts, tags)—never copied or forked resource HCL.
+</details>
+
+<details>
+<summary><strong>4. Compare workspace-per-env vs. directory-per-env on isolation strength.</strong></summary>
+
+**Workspaces** share one backend and folder (easy to apply to the wrong state); **directories** separate folders, backends, and state RBAC structurally, isolating prod from dev.
+</details>
+
+<details>
+<summary><strong>5. You run a prod <code>apply</code> and see unexpected replace/destroy lines on existing dev resources. What happened?</strong></summary>
+
+You applied `prod.tfvars` against `dev`'s state (e.g., wrong Terraform workspace selected).
+</details>
+
+<details>
+<summary><strong>6. Why does the identity running a multi-subscription Terraform config need RBAC in multiple subscriptions?</strong></summary>
+
+Each aliased provider operates against its own `subscription_id`, so the executing SP/UAMI needs role assignments in every targeted subscription.
+</details>
+
+---
+
+## Summary
+
+- **Provider aliasing:** Target multiple subscriptions in one plan (e.g., hub-spoke peering) via `alias` and `provider = azurerm.<alias>`.
+- **Clean module boundaries:** Declare `configuration_aliases` in child modules and pass providers explicitly from the root.
+- **DRY environments:** One shared module + per-environment `*.tfvars` keeps dev and prod structurally identical.
+- **Structural state isolation:** Prefer directory-per-environment with separate remote state backends over shared workspaces.
+
+---
 
 ### Cumulative Review
 

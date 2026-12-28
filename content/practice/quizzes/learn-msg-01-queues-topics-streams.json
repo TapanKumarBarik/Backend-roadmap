@@ -1,0 +1,213 @@
+{
+  "title": "Queues vs. Topics vs. Streams",
+  "topic": "messaging",
+  "difficulty": "beginner",
+  "module": "learn/15-messaging-and-event-driven-architecture/01-queues-vs-topics-vs-streams/README.md",
+  "description": "Point-to-point queues vs. pub/sub topics vs. ordered retained streams (Event Hubs), competing consumers, ordering via Sessions vs. partitions, and replayability.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What happens to a message after a consumer acknowledges it in a Queue, a Topic, and a Stream?",
+      "options": [
+        { "id": "a", "text": "All three keep it forever" },
+        { "id": "b", "text": "Queue deletes it; Topic deletes that subscription's copy; Stream retains it for the full retention window" },
+        { "id": "c", "text": "Stream deletes it immediately while Queue retains it for 7 days" },
+        { "id": "d", "text": "Topic deletes it for all subscribers as soon as the first subscriber acks" }
+      ],
+      "answer": ["b"],
+      "explanation": "Queues and topic subscriptions delete on ack, whereas streams retain events for offset-based replay."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Two independent services (`BillingService` and `AnalyticsService`) both listen to the same Service Bus Queue `orders-queue`. What happens?",
+      "options": [
+        { "id": "a", "text": "Both services receive every message" },
+        { "id": "b", "text": "They compete for messages—each service silently misses roughly half of the orders" },
+        { "id": "c", "text": "Service Bus automatically creates a second queue" },
+        { "id": "d", "text": "Messages are duplicated 10x" }
+      ],
+      "answer": ["b"],
+      "explanation": "A queue implements point-to-point competing consumers; multi-team fan-out requires a Topic with separate Subscriptions."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why is a Service Bus Queue accurately described as 'a Topic with exactly one Subscription'?",
+      "options": [
+        { "id": "a", "text": "Because a topic fans out across subscriptions and consumers compete within each subscription" },
+        { "id": "b", "text": "Because queues use SqlFilters" },
+        { "id": "c", "text": "Because topics are point-to-point" },
+        { "id": "d", "text": "Because queues retain events for 30 days" }
+      ],
+      "answer": ["a"],
+      "explanation": "A single-subscription topic delivers one copy of each message to competing consumers—identical to a queue."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A team puts a 40k-events/sec clickstream on a Service Bus Topic, and analytics later asks to reprocess yesterday's events after a bug fix. Why is this impossible?",
+      "options": [
+        { "id": "a", "text": "Service Bus Topics delete messages on ack and cannot replay history—they needed a Stream (Event Hubs)" },
+        { "id": "b", "text": "Service Bus Topics only hold 100 messages total" },
+        { "id": "c", "text": "Analytics cannot read JSON" },
+        { "id": "d", "text": "Event Hubs does not support timestamps" }
+      ],
+      "answer": ["a"],
+      "explanation": "Replay cannot be retrofitted onto a queue or topic after acknowledged messages have been deleted."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does the competing-consumers pattern on a queue gain you, and what does it cost?",
+      "options": [
+        { "id": "a", "text": "Gains global FIFO ordering; costs throughput" },
+        { "id": "b", "text": "Gains horizontal throughput across workers; costs global ordering because workers finish at different speeds" },
+        { "id": "c", "text": "Gains historical replay; costs disk space" },
+        { "id": "d", "text": "Gains zero-latency RPC; costs durability" }
+      ],
+      "answer": ["b"],
+      "explanation": "Adding replicas scales processing parallelism, but messages can complete out of order across workers."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How do you restore per-key FIFO ordering on a Service Bus Queue or Topic Subscription without losing parallelism across different keys?",
+      "options": [
+        { "id": "a", "text": "Scale workers down to 1 replica permanently" },
+        { "id": "b", "text": "Enable Sessions (`--enable-session true`) at creation and tag messages with `SessionId` (e.g., `tenantId`)" },
+        { "id": "c", "text": "Use ReceiveAndDelete mode" },
+        { "id": "d", "text": "Set TTL to 1 second" }
+      ],
+      "answer": ["b"],
+      "explanation": "Service Bus locks all messages of a SessionId to one consumer in FIFO order while running other SessionIds concurrently."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Your Event Hub was created with `--partition-count 2`. You scale your Kubernetes consumer Deployment to 8 Pods, yet 6 Pods sit idle. Why?",
+      "options": [
+        { "id": "a", "text": "Kubernetes forbids more than 2 Pods on Event Hubs" },
+        { "id": "b", "text": "Within one consumer group, at most one consumer instance can lease each partition, capping parallelism at 2 Pods" },
+        { "id": "c", "text": "Retention time was set to 24 hours" },
+        { "id": "d", "text": "Event Hubs requires Basic tier for 8 Pods" }
+      ],
+      "answer": ["b"],
+      "explanation": "Partition count caps active parallel readers within a single consumer group and cannot be shrunk later."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In Azure Event Hubs, what guarantees strict FIFO ordering?",
+      "options": [
+        { "id": "a", "text": "Global ordering across all partitions" },
+        { "id": "b", "text": "Ordering within a single partition (by stamping a consistent `PartitionKey`)" },
+        { "id": "c", "text": "Consumer-side sorting" },
+        { "id": "d", "text": "Basic SKU only" }
+      ],
+      "answer": ["b"],
+      "explanation": "Streams guarantee strict append-only ordering within each partition."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "True or false: You can reduce an Event Hub's `--partition-count` after creation if you realize you over-partitioned.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Partition count cannot be reduced after creation, making up-front sizing important."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does `--retention-time 24` configure on `az eventhubs eventhub create`?",
+      "options": [
+        { "id": "a", "text": "Maximum consumer processing timeout in seconds" },
+        { "id": "b", "text": "How long (in hours) events are kept in the log for offset-based replay" },
+        { "id": "c", "text": "Number of partitions" },
+        { "id": "d", "text": "Dead-letter queue size" }
+      ],
+      "answer": ["b"],
+      "explanation": "Retention defines how far back consumers can rewind offsets, and storage costs scale with retained volume."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which mental model best describes a Queue, a Topic, and a Stream?",
+      "options": [
+        { "id": "a", "text": "Queue = ledger; Topic = to-do list; Stream = mailing list" },
+        { "id": "b", "text": "Queue = to-do list; Topic = mailing list; Stream = ledger/tape with bookmarks" },
+        { "id": "c", "text": "All three are identical mailing lists" },
+        { "id": "d", "text": "Queue = DVR; Topic = database; Stream = RPC" }
+      ],
+      "answer": ["b"],
+      "explanation": "To-do items are removed once done; mailing lists give each subscriber a copy; ledgers let readers rewind bookmarks."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which Azure Service Bus tier is required to create Topics and Subscriptions?",
+      "options": [
+        { "id": "a", "text": "Basic" },
+        { "id": "b", "text": "Standard (or Premium)" },
+        { "id": "c", "text": "Free" },
+        { "id": "d", "text": "Serverless" }
+      ],
+      "answer": ["b"],
+      "explanation": "Basic tier supports queues only; topics, subscriptions, and sessions require Standard or Premium."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why is pushing a high-volume telemetry firehose through a Service Bus Topic usually a bad cost/architecture fit compared to Event Hubs?",
+      "options": [
+        { "id": "a", "text": "Service Bus Topics have a 10-message limit" },
+        { "id": "b", "text": "Service Bus bills per operation × fan-out copies and isn't built for high-throughput replayable telemetry like Event Hubs" },
+        { "id": "c", "text": "Event Hubs is always free" },
+        { "id": "d", "text": "Service Bus cannot send JSON" }
+      ],
+      "answer": ["b"],
+      "explanation": "Match the broker to traffic shape: Event Hubs handles high-throughput partitioned telemetry; Service Bus handles transactional business events."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which open-source protocol does Azure Event Hubs natively speak so Kafka clients can connect without code rewrites?",
+      "options": [
+        { "id": "a", "text": "AMQP only" },
+        { "id": "b", "text": "Apache Kafka protocol" },
+        { "id": "c", "text": "SMTP" },
+        { "id": "d", "text": "gRPC" }
+      ],
+      "answer": ["b"],
+      "explanation": "Event Hubs (Standard and above) exposes a Kafka-compatible endpoint alongside AMQP."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "True or false: Within a single Service Bus Topic subscription, multiple worker Pods can act as competing consumers.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "A topic fans out across subscriptions, and within each subscription multiple Pods compete to scale throughput."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the single most decisive question when deciding between a Queue/Topic and a Stream?",
+      "options": [
+        { "id": "a", "text": "Does anyone need to rewind offsets and replay historical events after they have been read?" },
+        { "id": "b", "text": "Are the messages formatted in JSON?" },
+        { "id": "c", "text": "Is the app written in Python?" },
+        { "id": "d", "text": "Are we using Terraform?" }
+      ],
+      "answer": ["a"],
+      "explanation": "If replay or multiple independent offset-tracking consumers are needed, only a Stream retains history after reads."
+    }
+  ]
+}

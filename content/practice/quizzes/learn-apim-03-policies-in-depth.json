@@ -1,0 +1,211 @@
+{
+  "title": "Policies in Depth",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "learn/19-api-management/03-policies-in-depth/README.md",
+  "description": "APIM's four-stage XML policy pipeline, <base /> scope inheritance, C# expressions, rate-limit-by-key vs. quota-by-key, ip-filter, and outbound transformations.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In what order do the four sections of an APIM policy document execute for a normal request?",
+      "options": [
+        { "id": "a", "text": "inbound -> backend -> outbound (with on-error if something throws)" },
+        { "id": "b", "text": "outbound -> inbound -> backend -> on-error" },
+        { "id": "c", "text": "backend -> inbound -> outbound -> on-error" },
+        { "id": "d", "text": "on-error -> inbound -> backend -> outbound" }
+      ],
+      "answer": ["a"],
+      "explanation": "Requests run inbound before backend forwarding, then backend, then outbound on the response; on-error runs only on exceptions."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "From broadest to narrowest, what are the four policy attachment scopes in APIM?",
+      "options": [
+        { "id": "a", "text": "Operation -> API -> Product -> All APIs" },
+        { "id": "b", "text": "All APIs (Global) -> Product -> API -> Operation" },
+        { "id": "c", "text": "Subscription -> Resource Group -> VNet -> Backend" },
+        { "id": "d", "text": "API -> Global -> Operation -> Product" }
+      ],
+      "answer": ["b"],
+      "explanation": "APIM evaluates scopes outside-in: All APIs (Global), Product, API, and Operation."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What happens if an Operation-level `<inbound>` policy omits `<base />`?",
+      "options": [
+        { "id": "a", "text": "Parent Global, Product, and API inbound policies still run automatically first" },
+        { "id": "b", "text": "Inherited Global, Product, and API inbound policies are silently skipped for that operation" },
+        { "id": "c", "text": "APIM refuses to save the XML" },
+        { "id": "d", "text": "The request skips the backend and returns 200" }
+      ],
+      "answer": ["b"],
+      "explanation": "<base /> marks where inherited parent policies run; omitting it silently drops parent policies for that section."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which policy enforces a short-window burst limit isolated per consumer subscription?",
+      "options": [
+        { "id": "a", "text": "<rate-limit calls=\"10\" renewal-period=\"60\" />" },
+        { "id": "b", "text": "<rate-limit-by-key calls=\"10\" renewal-period=\"60\" counter-key=\"@(context.Subscription.Id)\" />" },
+        { "id": "c", "text": "<quota calls=\"10\" renewal-period=\"60\" />" },
+        { "id": "d", "text": "<ip-filter action=\"allow\" />" }
+      ],
+      "answer": ["b"],
+      "explanation": "rate-limit-by-key with counter-key=\"@(context.Subscription.Id)\" isolates the burst counter per subscription."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How does `quota-by-key` differ from `rate-limit-by-key`?",
+      "options": [
+        { "id": "a", "text": "quota-by-key enforces long-window volume caps (days/months) for plans, while rate-limit-by-key protects against short-window bursts (seconds)" },
+        { "id": "b", "text": "quota-by-key only runs in <outbound>" },
+        { "id": "c", "text": "rate-limit-by-key cannot return HTTP 429" },
+        { "id": "d", "text": "quota-by-key ignores counter-key expressions" }
+      ],
+      "answer": ["a"],
+      "explanation": "Rate limits control short-term bursts (e.g., per 60s), while quotas enforce longer-term volume budgets (e.g., per 30 days)."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In the Pooled Rate-Limit war story, why did Partner B get `429 Too Many Requests` on their first request after Partner A spiked?",
+      "options": [
+        { "id": "a", "text": "Partner B used an expired TLS certificate" },
+        { "id": "b", "text": "Plain <rate-limit> at API scope shared a single counter across all consumers" },
+        { "id": "c", "text": "APIM Consumption tier allows only 1 caller per region" },
+        { "id": "d", "text": "Partner B omitted <base /> from their HTTP request" }
+      ],
+      "answer": ["b"],
+      "explanation": "Plain <rate-limit> counts all callers at the attached scope together; switching to rate-limit-by-key isolates each consumer."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which policy syntax in `<outbound>` removes a backend's internal `Server` header before returning the response to callers?",
+      "options": [
+        { "id": "a", "text": "<set-header name=\"Server\" exists-action=\"delete\" />" },
+        { "id": "b", "text": "<ip-filter action=\"forbid\"><address>Server</address></ip-filter>" },
+        { "id": "c", "text": "<rewrite-uri template=\"/no-server\" />" },
+        { "id": "d", "text": "<rate-limit-by-key counter-key=\"Server\" />" }
+      ],
+      "answer": ["a"],
+      "explanation": "set-header with exists-action=\"delete\" strips the specified header in the outbound pipeline."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What HTTP status code does `<ip-filter action=\"allow\">` return when a caller's IP is not in the allow-list?",
+      "options": [
+        { "id": "a", "text": "401 Unauthorized" },
+        { "id": "b", "text": "403 Forbidden" },
+        { "id": "c", "text": "404 Not Found" },
+        { "id": "d", "text": "429 Too Many Requests" }
+      ],
+      "answer": ["b"],
+      "explanation": "ip-filter action=\"allow\" is deny-by-default and returns 403 Forbidden for unlisted caller IPs."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "True or false: Placing `<base />` AFTER your operation's `<rate-limit-by-key>` policy causes the operation rule to execute before inherited Product/API rules.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "<base /> injects the parent scope's policies at its exact position in the XML section."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which policy element allows conditional branching inside an APIM policy using a C# expression?",
+      "options": [
+        { "id": "a", "text": "<choose> with <when condition=\"@(...)\">" },
+        { "id": "b", "text": "<switch-case>" },
+        { "id": "c", "text": "<base condition=\"...\" />" },
+        { "id": "d", "text": "<if-header>" }
+      ],
+      "answer": ["a"],
+      "explanation": "<choose> / <when condition=\"@(...)\"> / <otherwise> provides conditional branching in APIM policies."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which policy expression accesses the client's IP address for IP-keyed rate limiting?",
+      "options": [
+        { "id": "a", "text": "@(context.Request.IpAddress)" },
+        { "id": "b", "text": "@(context.Subscription.IpAddress)" },
+        { "id": "c", "text": "@(context.Response.ClientIp)" },
+        { "id": "d", "text": "@(context.Backend.SourceIp)" }
+      ],
+      "answer": ["a"],
+      "explanation": "context.Request.IpAddress exposes the caller's IP address in APIM policy expressions."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which policy remaps the incoming operation path to a different backend URL path before forwarding?",
+      "options": [
+        { "id": "a", "text": "rewrite-uri" },
+        { "id": "b", "text": "set-status" },
+        { "id": "c", "text": "quota-by-key" },
+        { "id": "d", "text": "ip-filter" }
+      ],
+      "answer": ["a"],
+      "explanation": "rewrite-uri rewrites the request path before APIM forwards it to the backend."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "True or false: Response caching (`cache-lookup` / `cache-store`) works with APIM's built-in internal cache on the Consumption tier without any external cache.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "The Consumption tier has no built-in internal cache; response caching on Consumption requires wiring an external Redis cache."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "When an `inbound` policy throws an error or rejects a request, which policy section can customize the JSON error response?",
+      "options": [
+        { "id": "a", "text": "<backend>" },
+        { "id": "b", "text": "<on-error>" },
+        { "id": "c", "text": "<base />" },
+        { "id": "d", "text": "<quota-by-key>" }
+      ],
+      "answer": ["b"],
+      "explanation": "APIM jumps to <on-error> whenever a policy in inbound, backend, or outbound faults."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What does `renewal-period=\"2592000\"` represent in a `<quota-by-key>` policy?",
+      "options": [
+        { "id": "a", "text": "25.92 seconds" },
+        { "id": "b", "text": "30 days in seconds (monthly quota window)" },
+        { "id": "c", "text": "Maximum payload size in bytes" },
+        { "id": "d", "text": "Maximum concurrent TCP connections" }
+      ],
+      "answer": ["b"],
+      "explanation": "30 days * 86,400 seconds/day = 2,592,000 seconds, commonly used for monthly plan quotas."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or false: If `ip-filter action=\"allow\"` locks you out with 403, you can inspect your live egress IP using `curl https://api.ipify.org` and compare it to `az apim api policy show`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Comparing your actual public egress IP from api.ipify.org against the policy XML confirms why the allow-list rejected you."
+    }
+  ]
+}

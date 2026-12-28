@@ -1,11 +1,32 @@
 # The Cloud Adoption Framework and Landing Zones
 
-> **Prerequisites:** Management groups and downward inheritance (Module 01), Hub-Spoke networking (`05`), and central monitoring / Log Analytics (`06` / `12`).  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** Backend Engineers, Platform Engineers, Cloud Architects.
+<!-- hero: hld -->
+**Track 17: Governance at Scale · Lesson 3 of 9** · Prerequisites: Management groups and downward inheritance (`learn/17-governance-at-scale/01-management-groups-and-subscription-hierarchy`), Hub-Spoke networking (`learn/05-azure-networking`), Central monitoring / Log Analytics (`learn/06-azure-container-apps`, `learn/12-observability-deep-dive`)
+
+> [!sixty]
+> 1. **A landing zone is a pre-governed subscription ready for workloads.** Networking, identity, policy, RBAC, and monitoring arrive wired up by default via Management Group placement.
+> 2. **Platform landing zones vs. application landing zones split ownership.** Platform teams run shared Connectivity, Identity, and Management subscriptions; app teams own workloads inside `Corp` or `Online` subscriptions.
+> 3. **CAF's reference tree separates function and exposure.** Under an org root: `Platform`, `Landing Zones` (`Corp`/`Online`), `Sandbox`, and `Decommissioned`.
+> 4. **Always set a tenant default Management Group.** Without it, brand-new subscriptions land directly under the Tenant Root Group and bypass your baseline policies.
+> 5. **Adopt CAF concepts incrementally, not all at once.** Small teams can start with the MG skeleton and baseline policies before deploying full Azure Landing Zone (ALZ) accelerators.
 
 > [!TIP]
 > **The Golden Rule of CAF Landing Zones:** A landing zone's governance comes **entirely from where its subscription sits in the hierarchy**—separate **Platform** shared services (Connectivity, Identity, Management) from **Application** workloads (`Corp` / `Online`), and always configure a tenant **default management group** so no new subscription is ever born ungoverned at the root.
+
+## Roadmap
+
+Now that you know how Management Groups work mechanically, you need a proven blueprint for how to organize them. Microsoft's Cloud Adoption Framework (CAF) defines the industry-standard Landing Zone topology.
+
+After this lecture you will be able to:
+- Define what an Azure Landing Zone is in concrete operational terms.
+- Separate Platform landing zones (Connectivity, Identity, Management) from Application landing zones (`Corp` vs. `Online`).
+- Map the CAF reference Management Group hierarchy (`Platform`, `Landing Zones`, `Sandbox`, `Decommissioned`).
+- Prevent ungoverned subscription sprawl by configuring a tenant default Management Group.
+
+> [!key]
+> A landing zone inherits its governance entirely from its Management Group placement: separate Platform shared services from Application workloads (`Corp`/`Online`) and set a tenant default MG.
+
+<!-- play: learn-identity-token-lab -->
 
 ---
 
@@ -77,6 +98,12 @@ Notice how the axes from module 01 combine: the top split is *by function* (plat
 ### Landing zone "accelerators" and how much to adopt
 
 Microsoft ships **landing zone accelerators** — ready-made Terraform/Bicep deployments (the "Azure Landing Zones" or ALZ modules) that stand up the entire hierarchy, baseline policies, and platform networking in one go. They're powerful and *heavy*: designed for enterprises with connectivity, identity, and management teams already in place. For a small org — or your lab — adopting the full accelerator is overkill. The pragmatic path most teams take is **"start with the concepts, adopt incrementally"**: build the management-group skeleton (module 01), attach a handful of baseline policies (module 03), and add platform subscriptions only when you actually have shared services to run. This module is the *conceptual foundation*; you deliberately won't run the full accelerator here. Knowing it exists — and that it's built from exactly the MG + policy + Terraform primitives you're learning — is the goal.
+
+> [!model]
+> Think of **CAF Landing Zones** like **a planned industrial park**: the **Platform** subscriptions are the shared power substation, water main, and security gatehouse run by the city (platform team), while **Application Landing Zones** (`Corp` and `Online`) are pre-zoned plots handed to tenants (app teams) with utilities already hooked up.
+
+> [!pitfall]
+> **Leaving the tenant default Management Group unset.** Every newly created subscription then lands directly under the Tenant Root Group instead of `Sandbox` or `Landing Zones`, silently escaping your org-root policies until someone notices and moves it.
 
 ---
 
@@ -670,35 +697,90 @@ The platform-vs-application split maps almost directly onto "who runs it": the t
 
 </details>
 
-### Checkpoint Quiz (Self-Check)
+> [!cheatsheet] CAF & Landing Zones — Master Cheat Sheet
+> ### 1. CAF Reference Hierarchy
+> - `Org Root MG`: Broad org-wide baselines (allowed regions, no public blob storage).
+> - `Platform` -> `Connectivity`, `Identity`, `Management` (shared services).
+> - `Landing Zones` -> `Corp` (internal/private) and `Online` (internet-facing).
+> - `Sandbox` (loose guardrails) and `Decommissioned` (near-total `Deny`).
+>
+> ### 2. Default Management Group Guardrail
+> - `az account management-group hierarchy-settings update --name "<tenant-id>" --default-management-group "<mg-id>"`: Ensure new subscriptions land in a governed/sandbox MG automatically.
+>
+> ### 3. Landing Zone Readiness Checklist
+> - [ ] Platform shared services separated from Application workload subscriptions
+> - [ ] `Corp` (private) and `Online` (public-facing) policies differentiated cleanly
+> - [ ] Tenant default Management Group configured so new subscriptions never land ungoverned
+> - [ ] Incremental adoption chosen over full ALZ accelerator when team size is small
 
-Write down your answer to each question before expanding it — checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+---
+
+## Interview questions
+
+> [!interview]
+> **What is the difference between a Platform Landing Zone and an Application Landing Zone in CAF?**  
+> A **Platform Landing Zone** hosts shared infrastructure (Connectivity hub VNet/firewall, Identity domain services, Management Log Analytics/backup) owned by the platform team. An **Application Landing Zone** is a subscription handed to an app team (`Corp` or `Online`) that consumes those shared services while inheriting baseline policies.
+
+> [!interview]
+> **Why does CAF split `Landing Zones` into `Corp` and `Online` management groups?**  
+> `Corp` holds internal workloads peered to the hub VNet where public internet exposure is blocked by policy (requiring Private Endpoints), while `Online` holds internet-facing apps that permit public ingress behind WAF/DDoS while still enforcing strict storage/DB guardrails.
+
+> [!interview]
+> **What happens if you forget to configure a tenant's default Management Group?**  
+> Every newly provisioned subscription lands directly under the Tenant Root Management Group, bypassing any policies attached to your org-root or `Landing Zones` MGs until manually moved.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question CAF & Landing Zones Quiz](/practice/quiz/learn-gov-02-caf-landing-zones/).
 
 <details>
-<summary>Show questions</summary>
+<summary><strong>1. In one sentence, what is an Azure Landing Zone?</strong></summary>
 
-1. In one sentence, what *is* a landing zone?
-2. What's the difference between a platform landing zone and an application landing zone, and who owns each?
-3. Name the CAF reference hierarchy's top-level management groups and one guardrail characteristic of `Sandbox` vs. `Decommissioned`.
-4. Why is the Cloud Adoption Framework described as "a blueprint built from primitives you already know" rather than a product?
-5. What does setting a tenant *default management group* accomplish, and what goes wrong without it?
-6. A newly created application landing-zone subscription isn't inheriting the org baseline policy. What's the most likely cause and the fix?
-7. Should a small org adopt the full landing-zone accelerator? Why or why not?
-
+A pre-provisioned, pre-governed environment (typically a subscription placed under the right Management Group) that arrives with networking, identity, policy, RBAC, and monitoring already wired up.
 </details>
 
 <details>
-<summary>Show answers</summary>
+<summary><strong>2. Contrast Platform Landing Zones and Application Landing Zones and who owns each.</strong></summary>
 
-1. A pre-provisioned, pre-governed environment (typically a subscription under the right management group) that a workload "lands" in — arriving with networking, identity, policy, RBAC, and monitoring already wired up.
-2. A **platform** landing zone hosts shared services (connectivity, identity, management) owned by the **platform team**; an **application** landing zone is a subscription handed to an **application team** for its workloads, which consume the platform. Platform = shared foundation; application = workloads on top.
-3. Top level: `Platform`, `Landing Zones` (with `Corp`/`Online`), `Sandbox`, `Decommissioned` (under an org root). `Sandbox` has deliberately **loose** guardrails for experimentation; `Decommissioned` has a near-total **`Deny`** so retiring subscriptions can't create new resources.
-4. Because CAF is architecture/guidance, not software you install — its deliverable (the governed landing-zone hierarchy) is assembled from management groups, policy assignments, RBAC, and Terraform/Bicep, all of which you learned as separate primitives.
-5. It makes brand-new subscriptions automatically land under a governed (or sandbox) MG instead of directly under the tenant root. Without it, new subscriptions are born **ungoverned** at the root, escaping every baseline until someone notices and moves them.
-6. The subscription is in the **wrong management group** (wrong branch of the tree), so it inherits a different set — or none — of the baseline. Fix: move it to the intended landing-zone MG; its governance comes entirely from where it sits.
-7. Generally no for a small org — the full accelerator assumes dedicated connectivity/identity/management teams and heavy platform infrastructure. Better to build the MG skeleton and baseline policies and add platform subscriptions incrementally as real shared services appear.
-
+**Platform** landing zones host shared Connectivity, Identity, and Management services owned by the **platform team**; **Application** landing zones are workload subscriptions owned by **app teams** that consume the platform.
 </details>
+
+<details>
+<summary><strong>3. Name the four top-level branches under the CAF org-root MG and compare <code>Sandbox</code> vs. <code>Decommissioned</code>.</strong></summary>
+
+`Platform`, `Landing Zones`, `Sandbox` (deliberately loose guardrails for experimentation), and `Decommissioned` (near-total `Deny` to freeze retiring subscriptions).
+</details>
+
+<details>
+<summary><strong>4. What does setting a tenant default Management Group prevent?</strong></summary>
+
+It prevents newly created subscriptions from landing directly under the Tenant Root Group ungoverned, routing them automatically into a governed or sandbox MG.
+</details>
+
+<details>
+<summary><strong>5. A new app subscription is not inheriting the <code>Online</code> baseline policy. What is the most likely cause?</strong></summary>
+
+The subscription is sitting in the **wrong Management Group** (for example, `Sandbox` or the Tenant Root). Move it to `Online` so it inherits the right baseline.
+</details>
+
+<details>
+<summary><strong>6. Should a small engineering org immediately deploy the full Azure Landing Zones (ALZ) accelerator?</strong></summary>
+
+Usually **no**—the full accelerator assumes dedicated Connectivity/Identity/Management teams; small orgs should build the MG skeleton and baseline policies incrementally.
+</details>
+
+---
+
+## Summary
+
+- **Landing zone = governed subscription:** Governance comes from Management Group placement, not hand-hardening resources.
+- **Platform vs. Application split:** Separate shared Connectivity/Identity/Management services from `Corp` and `Online` app subscriptions.
+- **CAF reference shape:** Combine `Platform`, `Landing Zones`, `Sandbox`, and `Decommissioned` under an org-root MG.
+- **Default MG safety net:** Configure the tenant default Management Group so new subscriptions never start ungoverned.
+
+---
 
 ### Cumulative Review (Modules 00–02)
 

@@ -1,0 +1,213 @@
+{
+  "title": "Why Stateful Workloads Are Hard on Kubernetes",
+  "topic": "databases",
+  "difficulty": "beginner",
+  "module": "learn/14-databases-and-stateful-workloads/00-why-stateful-is-hard/README.md",
+  "description": "Stateless vs. stateful workloads, why Deployments and shared PVCs corrupt transactional databases, Recreate vs. RollingUpdate tradeoffs, and managed vs. self-hosted framing.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the core tension between Kubernetes' default scheduler and stateful workloads?",
+      "options": [
+        { "id": "a", "text": "Kubernetes cannot mount volumes larger than 10 GB" },
+        { "id": "b", "text": "Kubernetes treats Pods as disposable and interchangeable, while stateful workloads need stable identity and private persistent storage" },
+        { "id": "c", "text": "Kubernetes only supports UDP traffic for databases" },
+        { "id": "d", "text": "Kubernetes deletes all ConfigMaps whenever a Pod restarts" }
+      ],
+      "answer": ["b"],
+      "explanation": "Deployments optimize for cattle (disposable clones), whereas databases behave like pets that own durable disk state and specific roles."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why does a default Deployment RollingUpdate on a 1-replica Postgres Deployment risk dual-writer corruption?",
+      "options": [
+        { "id": "a", "text": "maxSurge rounds up to 1, starting the new Pod before terminating the old Pod while both target the same data directory" },
+        { "id": "b", "text": "RollingUpdate automatically drops all Postgres tables" },
+        { "id": "c", "text": "RollingUpdate converts RWO volumes into EmptyDir" },
+        { "id": "d", "text": "Kubernetes runs fsck on PGDATA while Postgres is open" }
+      ],
+      "answer": ["a"],
+      "explanation": "With replicas: 1 and default maxSurge: 25% (rounded up to 1), Kubernetes launches the replacement Pod before killing the existing one."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What happens when you scale a Postgres Deployment with one ReadWriteOnce PVC to 3 replicas across a multi-node cluster?",
+      "options": [
+        { "id": "a", "text": "Kubernetes automatically configures streaming replication" },
+        { "id": "b", "text": "Each replica automatically gets its own independent disk" },
+        { "id": "c", "text": "Pods on other nodes stall in Pending/ContainerCreating with Multi-Attach errors because RWO attaches to one node at a time" },
+        { "id": "d", "text": "Postgres shards the tables evenly across the three Pods" }
+      ],
+      "answer": ["c"],
+      "explanation": "A Deployment shares one PVC template across all replicas, and an RWO block disk can only attach to a single node."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why does switching a Postgres Deployment's PVC to ReadWriteMany (Azure Files / NFS) NOT make scaling to 3 replicas safe?",
+      "options": [
+        { "id": "a", "text": "ReadWriteMany volumes are read-only in Kubernetes" },
+        { "id": "b", "text": "Three independent postmaster processes will concurrently overwrite the same PGDATA heap and WAL files, causing silent corruption" },
+        { "id": "c", "text": "PostgreSQL refuses to start on Linux filesystems" },
+        { "id": "d", "text": "ReadWriteMany deletes files after 24 hours" }
+      ],
+      "answer": ["b"],
+      "explanation": "Shared filesystem access does not coordinate database page locks or WAL writes; multiple postmaster processes corrupt the data directory."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does setting `strategy.type: Recreate` on a 1-replica database Deployment actually achieve?",
+      "options": [
+        { "id": "a", "text": "Zero-downtime rolling upgrades and automated failover" },
+        { "id": "b", "text": "Multi-primary write scaling across nodes" },
+        { "id": "c", "text": "Stops the old Pod completely before starting the new one, eliminating Pod overlap at the cost of a downtime gap" },
+        { "id": "d", "text": "Automatically provisions per-Pod PVCs" }
+      ],
+      "answer": ["c"],
+      "explanation": "Recreate prevents overlapping writers on a single-replica Deployment, but introduces downtime and still lacks scaling or HA."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In the Postgres Deployment contention log, what error appears when a second process tries to start against the same PGDATA directory?",
+      "options": [
+        { "id": "a", "text": "FATAL: lock file \"postmaster.pid\" already exists" },
+        { "id": "b", "text": "HTTP 502 Bad Gateway" },
+        { "id": "c", "text": "ImagePullBackOff" },
+        { "id": "d", "text": "CrashLoopBackOff: OOMKilled" }
+      ],
+      "answer": ["a"],
+      "explanation": "Postgres detects an active postmaster.pid lock file in PGDATA and aborts startup to protect the directory."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "True or false: A workload is 'stateful' if and only if it is mission-critical to the business.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Statefulness is a technical property (owning durable disk state and non-interchangeable identity), not a measure of business criticality."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which two StatefulSet features directly fix the Deployment's random-identity and shared-storage problems?",
+      "options": [
+        { "id": "a", "text": "HorizontalPodAutoscaler and Ingress" },
+        { "id": "b", "text": "Ordered deterministic Pod names (db-0, db-1) and volumeClaimTemplates (one private PVC per Pod)" },
+        { "id": "c", "text": "DaemonSets and hostPath mounts" },
+        { "id": "d", "text": "InitContainers and ConfigMaps" }
+      ],
+      "answer": ["b"],
+      "explanation": "StatefulSets assign stable ordinal names and create a dedicated PVC per ordinal via volumeClaimTemplates."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What happens to `volumeClaimTemplate` PVCs when you delete a StatefulSet with `kubectl delete sts db`?",
+      "options": [
+        { "id": "a", "text": "They are immediately formatted and deleted" },
+        { "id": "b", "text": "They are retained by default so durable data is not accidentally destroyed" },
+        { "id": "c", "text": "They are converted into ConfigMaps" },
+        { "id": "d", "text": "They move to kube-system" }
+      ],
+      "answer": ["b"],
+      "explanation": "StatefulSet PVCs default to Retain on deletion to protect data, which means you must delete unneeded PVCs explicitly to avoid cloud disk charges."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why is a raw TCP port 5432 readiness probe insufficient for a clustered database?",
+      "options": [
+        { "id": "a", "text": "TCP port 5432 is blocked by CoreDNS" },
+        { "id": "b", "text": "A TCP check can pass before exclusive writer/primary role or fencing is verified, routing writes to a replica or split-brain node" },
+        { "id": "c", "text": "Kubernetes does not support TCP probes" },
+        { "id": "d", "text": "TCP probes only work on UDP services" }
+      ],
+      "answer": ["b"],
+      "explanation": "TCP socket openness does not distinguish a primary from a read-only standby or verify exclusive lock ownership."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which SQL check lets an application guard verify that a PostgreSQL endpoint is an active writable primary rather than a standby replica?",
+      "options": [
+        { "id": "a", "text": "SELECT version();" },
+        { "id": "b", "text": "SELECT pg_is_in_recovery();" },
+        { "id": "c", "text": "SHOW max_connections;" },
+        { "id": "d", "text": "EXPLAIN ANALYZE SELECT 1;" }
+      ],
+      "answer": ["b"],
+      "explanation": "pg_is_in_recovery() returns false on a primary and true on a standby replica in recovery mode."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does a bare StatefulSet still NOT provide out of the box for a production PostgreSQL cluster?",
+      "options": [
+        { "id": "a", "text": "Deterministic Pod names" },
+        { "id": "b", "text": "Per-Pod PVCs" },
+        { "id": "c", "text": "Automated WAL streaming setup, primary election/failover, and fencing" },
+        { "id": "d", "text": "Ordered startup and shutdown" }
+      ],
+      "answer": ["c"],
+      "explanation": "A bare StatefulSet manages Pods and PVCs; database-aware coordination (replication, promotion, fencing) requires an operator like CloudNativePG."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How can a platform team enforce at admission time that no engineer accidentally deploys Postgres inside a Deployment?",
+      "options": [
+        { "id": "a", "text": "Disable kube-scheduler" },
+        { "id": "b", "text": "Use a Kyverno or OPA Gatekeeper policy rejecting kind: Deployment with database images like postgres or mysql" },
+        { "id": "c", "text": "Set replicas: 0 on all namespaces" },
+        { "id": "d", "text": "Remove CoreDNS from the cluster" }
+      ],
+      "answer": ["b"],
+      "explanation": "Admission policies (Kyverno/OPA) block unsafe Deployment manifests before they ever reach the cluster."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "True or false: Choosing a managed database like Azure Database for PostgreSQL instead of self-hosting on Kubernetes is an avoidance anti-pattern.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Managed databases are often the right engineering tradeoff because they offload failover, backups, patching, and storage management to the provider."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why do random Deployment Pod names (`web-7d9f8-xk2p9`) hurt database replication topologies?",
+      "options": [
+        { "id": "a", "text": "Random names exceed DNS 63-character limits" },
+        { "id": "b", "text": "Replicas cannot reliably address a specific primary peer by a stable hostname across restarts" },
+        { "id": "c", "text": "Random names prevent TLS certificates from loading" },
+        { "id": "d", "text": "Postgres requires Pod names to start with 'pg'" }
+      ],
+      "answer": ["b"],
+      "explanation": "Databases need deterministic peer addresses (like db-0) rather than ephemeral Deployment hashes."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In the SEV-1 split-brain post-mortem, what combination of choices caused silent B-tree and heap corruption?",
+      "options": [
+        { "id": "a", "text": "StatefulSet + Local SSD + Recreate" },
+        { "id": "b", "text": "Deployment RollingUpdate + shared ReadWriteMany volume + naive TCP 5432 readiness probe" },
+        { "id": "c", "text": "CloudNativePG + Premium_LRS + PgBouncer" },
+        { "id": "d", "text": "Azure Flexible Server + Managed Identity" }
+      ],
+      "answer": ["b"],
+      "explanation": "RollingUpdate launched two Pods concurrently, RWX let both mount PGDATA across nodes, and TCP 5432 passed before exclusive lock ownership."
+    }
+  ]
+}

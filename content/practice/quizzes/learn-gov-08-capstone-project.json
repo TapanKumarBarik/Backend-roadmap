@@ -1,0 +1,213 @@
+{
+  "title": "Governance at Scale Capstone",
+  "topic": "azure",
+  "difficulty": "advanced",
+  "module": "learn/17-governance-at-scale/08-capstone-project/README.md",
+  "description": "Integrated governance foundation: CAF Management Group hierarchy, org-root policy initiative, surgical exemption, tag Deny, and multi-env Terraform.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How do the four deliverables of the Governance Capstone lock together as one system?",
+      "options": [
+        { "id": "a", "text": "MG hierarchy provides inheritance -> org-root initiative enforces security + tag `Deny` -> surgical exemption handles exceptions -> directory-per-env Terraform deploys tagged, state-isolated workloads" },
+        { "id": "b", "text": "Each deliverable runs in a separate cloud provider" },
+        { "id": "c", "text": "Terraform workspaces replace Management Groups" },
+        { "id": "d", "text": "Exemptions replace RBAC" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each layer depends on the layer above it: structure -> policy & tags -> repeatable isolated provisioning."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How do you prove your lab subscription is inheriting `contoso-baseline` from `mg-org` rather than via a direct subscription assignment?",
+      "options": [
+        { "id": "a", "text": "Run `az policy assignment list --scope /subscriptions/$SUB_ID --disable-scope-strict-match -o table` and verify `scope` is `/providers/Microsoft.Management/managementGroups/mg-org`" },
+        { "id": "b", "text": "Run `az group list`" },
+        { "id": "c", "text": "Run `terraform workspace show`" },
+        { "id": "d", "text": "Check the Azure portal theme" }
+      ],
+      "answer": ["a"],
+      "explanation": "`--disable-scope-strict-match` displays the exact ancestor scope where the inherited assignment lives."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why does the capstone embed the `CostCenter` tag `Deny` rule inside `contoso-baseline` instead of creating a standalone assignment?",
+      "options": [
+        { "id": "a", "text": "It keeps all org baselines in one named standard with shared parameters, inherited from a single MG assignment" },
+        { "id": "b", "text": "Azure forbids standalone `Deny` policies" },
+        { "id": "c", "text": "Tags inherit automatically when inside an initiative" },
+        { "id": "d", "text": "It removes the need for `locals.common_tags`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Bundling tag enforcement into the baseline initiative keeps governance cohesive and DRY."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In the capstone Terraform module, why does tagging only `azurerm_resource_group` fail deployment of `azurerm_storage_account`?",
+      "options": [
+        { "id": "a", "text": "Azure tags do not inherit from RG to child resources, so the initiative's `Deny` blocks the untagged storage account; apply `locals.common_tags` to every resource" },
+        { "id": "b", "text": "Storage accounts cannot have tags in Terraform" },
+        { "id": "c", "text": "Terraform strips tags from storage accounts" },
+        { "id": "d", "text": "`azurerm_resource_group` blocks storage creation" }
+      ],
+      "answer": ["a"],
+      "explanation": "Every taggable resource must explicitly receive `tags = local.common_tags`."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What makes the capstone's Policy Exemption surgical and defensible in an architecture review?",
+      "options": [
+        { "id": "a", "text": "Scoped to the lowest RG/resource, targeting only the single `policyDefinitionReferenceIds`, categorized as `Waiver`/`Mitigated`, with an `expiresOn` date" },
+        { "id": "b", "text": "Scoped to the entire subscription with no `policyDefinitionReferenceIds` and no expiration" },
+        { "id": "c", "text": "Deleting the `Deny` policy from `mg-org`" },
+        { "id": "d", "text": "Moving the subscription to `Decommissioned`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Surgical exemptions preserve all other rules in the baseline and force periodic re-review."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "True or false: Using Terraform workspaces instead of `envs/dev/` and `envs/prod/` directories satisfies the capstone's structural state-isolation requirement.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Workspaces share a folder and backend, risking silent cross-environment state collisions; directory-per-env enforces structural isolation."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How do you prove `envs/prod` is structurally isolated from `envs/dev` in the capstone?",
+      "options": [
+        { "id": "a", "text": "After `apply` in `envs/dev`, running `terraform -chdir=envs/prod plan -var-file=prod.tfvars` reads a separate state and proposes creating everything fresh with zero knowledge of dev" },
+        { "id": "b", "text": "Copy-pasting `envs/dev` HCL into `envs/prod` and editing resource blocks" },
+        { "id": "c", "text": "Running `terraform destroy` in `envs/dev` first" },
+        { "id": "d", "text": "Deleting `terraform.tfstate`" }
+      ],
+      "answer": ["a"],
+      "explanation": "An independent plan in `envs/prod` proves the two environments never share state."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do you defend using `configuration_aliases` in the shared Terraform module when your lab only has one Azure subscription?",
+      "options": [
+        { "id": "a", "text": "Pointing both aliases to the lab subscription is a lab constraint; changing one `workload_subscription_id` variable routes resources to a second subscription with zero module HCL edits" },
+        { "id": "b", "text": "Aliases are only for AWS" },
+        { "id": "c", "text": "Putting `provider \"azurerm\" {}` inside the child module is preferred" },
+        { "id": "d", "text": "You cannot have two providers in one root" }
+      ],
+      "answer": ["a"],
+      "explanation": "The module structure is production-ready for multi-subscription routing even when tested in a single-subscription lab."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What happens when a brand-new `Data` sibling subscription is placed under `mg-landing-zones` next month?",
+      "options": [
+        { "id": "a", "text": "It automatically inherits `contoso-baseline` from `mg-org` on day zero while skipping any Payments-only regulatory overlay" },
+        { "id": "b", "text": "It receives zero policies until manually configured" },
+        { "id": "c", "text": "It automatically receives Payments' PCI-DSS initiative" },
+        { "id": "d", "text": "It deletes `mg-platform`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Downward inheritance from `mg-org` governs new siblings immediately while keeping branch-specific overlays isolated."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In what order must you tear down the Management Group hierarchy during capstone cleanup?",
+      "options": [
+        { "id": "a", "text": "Leaves before roots: remove subscriptions (`subscription remove`) and delete child MGs bottom-up before deleting `mg-org`" },
+        { "id": "b", "text": "Delete `mg-org` first with `--force`" },
+        { "id": "c", "text": "Delete the Tenant Root Group" },
+        { "id": "d", "text": "Run `terraform destroy` on the MG first, even if CLI created it" }
+      ],
+      "answer": ["a"],
+      "explanation": "Azure requires Management Groups to be completely empty before deletion."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which `az` command verifies the full nested Management Group tree and attached subscriptions in one output?",
+      "options": [
+        { "id": "a", "text": "az account management-group show -n mg-org --expand --recurse" },
+        { "id": "b", "text": "az group list -o table" },
+        { "id": "c", "text": "az role assignment list --all" },
+        { "id": "d", "text": "az policy state trigger-scan" }
+      ],
+      "answer": ["a"],
+      "explanation": "`--expand --recurse` prints the full subtree of child MGs and subscriptions."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "True or false: In the capstone, `envs/dev` and `envs/prod` should duplicate and hand-edit resource blocks rather than calling one shared module.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Both environments must call one shared module so `*.tfvars` is the only diff between dev and prod."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Before deleting `contoso-baseline` during cleanup, what must you delete first?",
+      "options": [
+        { "id": "a", "text": "Any Policy Exemptions and Policy Assignments referencing `contoso-baseline`" },
+        { "id": "b", "text": "Your Entra ID user account" },
+        { "id": "c", "text": "The Azure CLI" },
+        { "id": "d", "text": "All Key Vaults in the tenant" }
+      ],
+      "answer": ["a"],
+      "explanation": "An initiative definition cannot be deleted while active assignments still reference it."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which billable resources exist in the capstone, and how do you clean them up?",
+      "options": [
+        { "id": "a", "text": "The tiny RG + Storage Account in `envs/dev`, cleaned up via `terraform -chdir=envs/dev destroy -var-file=dev.tfvars`" },
+        { "id": "b", "text": "Management Groups cost $500/month each" },
+        { "id": "c", "text": "Policy Initiatives cost $100/day" },
+        { "id": "d", "text": "Only `envs/prod` creates billable resources" }
+      ],
+      "answer": ["a"],
+      "explanation": "Management Groups, Initiatives, and Exemptions are free; only the `envs/dev` deployed resources incur cost."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is the recommended self-test a few days after tearing down the capstone?",
+      "options": [
+        { "id": "a", "text": "Redesign the MG tree, `>= 3` baseline policies, 4 required tags, and directory-per-env Terraform layout cold from a blank page without notes" },
+        { "id": "b", "text": "Re-read the prose once without practicing" },
+        { "id": "c", "text": "Leave the dev storage account running indefinitely" },
+        { "id": "d", "text": "Switch to Azure Blueprints" }
+      ],
+      "answer": ["a"],
+      "explanation": "Reconstructing the architecture cold reveals any gaps between recognition and true recall."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "How does Track 17 (`Governance at Scale`) lead into Track 18 (`Supply Chain Security`)?",
+      "options": [
+        { "id": "a", "text": "Track 18 applies the same policy-and-admission-control mindset to container images, SBOMs, provenance, and cluster admission" },
+        { "id": "b", "text": "Track 18 removes all Azure Policies" },
+        { "id": "c", "text": "Track 18 merges all subscriptions into one" },
+        { "id": "d", "text": "Track 18 disables Terraform" }
+      ],
+      "answer": ["a"],
+      "explanation": "Governance moves from controlling what Azure resources exist to controlling what attested software artifacts can run."
+    }
+  ]
+}

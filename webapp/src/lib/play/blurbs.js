@@ -311,5 +311,8 @@ export const BLURBS = {
   'learn-cicd-canary-lab': "Slide canary traffic weight and 5xx error rate to watch Argo Rollouts promote or trigger an automated SLO rollback.",
   'learn-sec-policy-lab': "Toggle Kubernetes SecurityContext flags to test Pod Security Standard compliance and admission webhook verdicts.",
   'learn-obs-budget-lab': "Slide the current error rate against a 99.9% 30-day SLO to compute burn rate, budget exhaustion time, and page vs ticket alerts.",
-  'learn-mesh-traffic-lab': "Adjust call-chain depth and per-hop retries to calculate worst-case downstream retry-storm amplification."
+  'learn-mesh-traffic-lab': "Adjust call-chain depth and per-hop retries to calculate worst-case downstream retry-storm amplification.",
+  'learn-backup-rpo-rto-lab': "Compare snapshots alone against continuous WAL archiving across snapshot intervals and database sizes to see RPO and RTO.",
+  'learn-identity-token-lab': "Switch between static secrets, Azure Managed Identity, and OIDC Workload Identity Federation to compare token lifetimes and leak blast radius.",
+  'learn-supply-chain-slsa-lab': "Toggle SBOM, Cosign signature, SLSA provenance, and CVE checks to test Kubernetes admission controller verdicts."
 };

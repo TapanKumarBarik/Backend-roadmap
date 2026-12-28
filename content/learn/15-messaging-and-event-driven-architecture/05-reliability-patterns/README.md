@@ -1,11 +1,32 @@
 # Reliability Patterns
 
-> **Prerequisites:** Completion of Modules 00–04 ([04-dapr-pubsub-in-depth](../04-dapr-pubsub-in-depth/README.md)), Azure Service Bus Standard namespace access, and relational SQL ACID transaction knowledge.  
-> **Estimated Reading Time:** 40 minutes  
-> **Target Audience:** Senior Backend Engineers, Distributed Systems Developers, Site Reliability Engineers (SREs).
+<!-- hero: hld -->
+**Track 15: Messaging & Event-Driven Architecture · Lesson 6 of 9** · Prerequisites: [02 - Azure Service Bus in Depth](../02-azure-service-bus-in-depth/README.md), [04 - Dapr Pub/Sub in Depth](../04-dapr-pubsub-in-depth/README.md)
+
+> [!sixty]
+> 1. **Use exponential backoff + full jitter for transient faults.** Pure deterministic backoff still causes synchronized thundering herds across 500 Pods; full jitter spreads retries and eases downstream recovery.
+> 2. **Quarantine poison messages on attempt 1.** Malformed payloads will never succeed—explicitly call `DeadLetter` (or Dapr `DROP`) immediately instead of burning `MaxDeliveryCount` retries or wedging a `SessionId` queue.
+> 3. **Solve dual-writes with the Transactional Outbox.** Write business state and an `outbox_events` row in one local ACID transaction, then let a relay (`SKIP LOCKED` or CDC) publish at-least-once.
+> 4. **Outbox solves loss; idempotency solves duplicates.** Because an outbox relay can crash after publishing and before marking `published_at`, downstream consumers must still deduplicate on `eventId`.
+> 5. **A DLQ only works if monitored and redrivable.** Alert on `deadLetterMessageCount`, capture `DeadLetterReason`, and test poison-message dead-lettering before production.
 
 > [!TIP]
 > **The Golden Rule of Reliable Eventing:** Eliminate dual-write gaps with a **Transactional Outbox** (business write + outbox row in one local DB transaction), distinguish **transient** faults (bounded exponential backoff + jitter + circuit breaker) from **permanent** poison payloads (immediate dead-letter with reason), and pair every outbox relay with **idempotent consumers** and a **monitored, tested Dead-Letter Queue** with a documented redrive path.
+
+## Roadmap
+
+At-least-once delivery means failures, duplicates, and poison payloads are guaranteed in production. This module assembles the concrete patterns—exponential backoff with jitter, dead-lettering, the Transactional Outbox, and poison-message isolation—into a single 6-step reliable consumer architecture.
+
+After this lecture you will be able to:
+- Classify transient vs. permanent failures and configure bounded exponential backoff with jitter + Dapr resiliency policies.
+- Eliminate the DB-and-broker dual-write gap using the Transactional Outbox (`SKIP LOCKED` polling or log-based CDC) paired with idempotent consumers.
+- Prevent head-of-line blocking in ordered queues by quarantining poison messages immediately and bounding `MaxDeliveryCount`.
+- Implement and verify the 6-step reliable consumer lifecycle from `PeekLock` receive through atomic dedup/outbox commit.
+
+> [!key]
+> Reliable event-driven systems combine a Transactional Outbox (no lost events) with idempotent consumers (no duplicate side effects), bounded jittered retries (transient fault recovery), and monitored dead-letter queues (poison isolation).
+
+<!-- play: kafka-partition-lag -->
 
 ---
 
@@ -47,6 +68,12 @@ flowchart TD
     S4["4. Side Effect + Dedup + Outbox (1 Tx)"] -->|Commit OK| Complete["Complete Message"]
     S4 -->|Transient Fault| S5["5. Exp Backoff + Jitter -> Auto-DLQ"]
 ```
+
+> [!model]
+> Think of the **Transactional Outbox** like **writing a check and dropping the carbon copy in your outgoing mail tray before leaving your desk**: because both happen in the same local step, you never mail a phantom check without a ledger entry, and the mail carrier (outbox relay) guarantees it eventually reaches the post office.
+
+> [!pitfall]
+> **Retrying permanent poison messages on a `SessionId` queue or assuming an Outbox gives exactly-once delivery.** A corrupt message at the front of a session stalls every valid message behind it until dead-lettered, and an outbox relay crashing between publish and `UPDATE published_at` emits duplicates that still require consumer deduplication.
 
 ### Core Concepts
 
@@ -495,31 +522,91 @@ Closed-book. Cover the answers and write each one out before checking — this m
 
 </details>
 
-### Checkpoint Quiz
+---
 
-Write down your answer to each question before expanding it — checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+> [!cheatsheet] Reliability Patterns — Master Cheat Sheet
+> ### 1. The 6-Step Reliable Consumer
+> - 1) Receive `PeekLock` -> 2) Check dedup key (`Complete` no-op if seen) -> 3) Validate (dead-letter poison immediately)
+> - 4) Commit side effect + dedup key (+ outbox) in **1 ACID tx** -> 5) Transient fault: bounded backoff + jitter -> 6) Exhausted: auto-DLQ
+>
+> ### 2. Transactional Outbox & Retry Hygiene
+> - **Dual-Write Fix** — Write business row + `outbox_events` row atomically; relay via `FOR UPDATE SKIP LOCKED` or CDC
+> - **Full Jitter** — `random(0, min(maxDelay, base * 2^attempt))` prevents synchronized thundering herds
+> - **Dapr Resiliency YAML** — Bounds `maxRetries` + circuit breakers per component
+>
+> ### 3. Production Readiness Checklist
+> - [ ] Dead-letter schema/validation errors on attempt 1 with `DeadLetterReason`
+> - [ ] Keep `--max-delivery-count` low (e.g., 3–5) on session queues to prevent head-of-line blocking
+> - [ ] Deduplicate downstream consumers even when producers use a Transactional Outbox
+> - [ ] Test DLQ routing with a forced poison message and alert on `DeadletteredMessages`
 
-1. Why is exponential backoff with jitter better than immediate constant retries, in terms of both the dependency and cost?
-2. Give the two ways a message ends up dead-lettered and the two-part definition of a "well-designed" dead-letter setup.
-3. State the dual-write problem and how the outbox pattern removes it.
-4. Why does the outbox pattern still require idempotent consumers?
-5. What is a poison message, why is it especially dangerous in an ordered/session queue, and name two defenses.
-6. In Dapr, which construct configures retry/backoff/circuit-breaker behavior, and what does `maxRetries` protect you from?
-7. Walk the six-step shape of a reliable consumer.
-8. A consumer is stuck in a tight retry loop hammering a 503-ing downstream and your bill is climbing. Name the two fixes.
+---
 
-<details><summary>Show answers</summary>
+## Interview questions
 
-1. Immediate constant retries pile load onto a dependency that's already struggling (a self-DDoS) and, since every retry is a billable operation, spike cost. Exponential backoff eases pressure as failures continue; **jitter** desynchronizes many consumers so they don't retry in a thundering herd.
-2. **Automatically** (MaxDeliveryCount exceeded or TTL expiry) and **explicitly** (consumer dead-letters a recognized poison message). Well-designed = the DLQ depth is **monitored/alerted** and there is a defined **redrive** path (inspect reason, fix, resubmit or discard).
-3. The DB write and the event publish are separate systems with no shared transaction, so a crash between them loses or phantoms an event. The outbox writes the event into an **outbox table in the same DB transaction** as the business write (atomic), and a relay publishes it afterward.
-4. Because the relay publishes then marks the row as two steps; a crash between them makes it re-publish on restart — at-least-once — so consumers dedup to absorb the duplicate.
-5. A message that can never be processed (malformed, references a deleted entity, unknown schema). In an ordered/session queue it **blocks everything behind it** (head-of-line blocking). Defenses: bound `MaxDeliveryCount` (auto-dead-letter) and detect-and-dead-letter immediately.
-6. A Dapr **resiliency policy** (retries/backoff/circuit breakers targeted at the component). `maxRetries` **bounds** retries so a permanent failure eventually stops retrying and can be dead-lettered instead of looping forever.
-7. (1) receive; (2) dedup check (idempotent no-op if seen); (3) validate, dead-letter poison immediately; (4) side effect + dedup key (+ outbox) in one transaction; (5) transient failure → bounded retry with backoff; (6) exhausted retries → auto-dead-letter.
-8. **Bound the retries** (lower `max-delivery-count` so it dead-letters and stops) and **add backoff + a circuit breaker** so it stops hammering the downstream during a cooldown.
+> [!interview]
+> **What is the dual-write problem in event-driven systems, and how does the Transactional Outbox solve it?**  
+> Writing to a database and publishing to a message broker are two separate systems with no shared distributed transaction; a crash between them causes either a lost event or a phantom event. The Transactional Outbox writes the business update and an `outbox_events` row inside one local ACID transaction, and a separate relay publishes unpublished rows at-least-once to the broker.
 
+> [!interview]
+> **Why does a Transactional Outbox still require idempotent consumers?**  
+> The outbox relay performs two separate steps: publishing the row to the broker and updating `published_at` in the database. If the relay crashes between those two steps, it restarts and republishes the same row—guaranteeing at-least-once delivery, not exactly-once.
+
+> [!interview]
+> **How do you prevent a single malformed poison message from wedging a FIFO `SessionId` queue?**  
+> Catch deserialization/validation errors in the consumer and call `DeadLetter` immediately on attempt 1 (so it never retries), and set a tight `--max-delivery-count` (e.g., 3–5) on the queue so unexpected crashes quarantine the head-of-line message quickly instead of blocking the entire session.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Reliability Patterns Quiz](/practice/quiz/learn-msg-05-reliability-patterns/).
+
+<details>
+<summary><strong>1. Why is exponential backoff with full jitter superior to constant or deterministic backoff?</strong></summary>
+
+Constant retries self-DDoS struggling dependencies and inflate per-op billing; deterministic backoff still synchronizes 500 Pods into thundering herds, whereas full jitter spreads retries evenly.
 </details>
+
+<details>
+<summary><strong>2. What makes a dead-letter queue setup "well-designed" rather than a black hole?</strong></summary>
+
+DLQ depth is actively monitored/alerted, messages carry a clear `DeadLetterReason`, and there is a documented, tested redrive workflow.
+</details>
+
+<details>
+<summary><strong>3. State the dual-write problem and how the outbox pattern eliminates it.</strong></summary>
+
+Two separate writes (DB + broker) can crash in between, causing lost or phantom events. The outbox writes the event into an outbox table in the **same DB transaction** as the business data, then relays it asynchronously.
+</details>
+
+<details>
+<summary><strong>4. Why does an outbox relay still require idempotent consumers?</strong></summary>
+
+If the relay crashes after publishing to the broker but before marking the outbox row published, it republishes on restart (at-least-once).
+</details>
+
+<details>
+<summary><strong>5. Why is a poison message especially dangerous in a `SessionId`-ordered queue, and how do you defend against it?</strong></summary>
+
+Strict FIFO locks the session to the poison head message, blocking all subsequent messages for that key. Defend by dead-lettering permanent errors immediately on attempt 1 and bounding `MaxDeliveryCount`.
+</details>
+
+<details>
+<summary><strong>6. List the 6 steps of a reliable consumer in order.</strong></summary>
+
+1) Receive; 2) Dedup check (no-op if seen); 3) Validate (dead-letter poison immediately); 4) Side effect + dedup key (+ outbox) in 1 ACID tx; 5) Transient retry with backoff + jitter; 6) Auto-DLQ on exhausted retries.
+</details>
+
+---
+
+## Summary
+
+- **Smart retries:** Classify transient vs. permanent faults, bound `MaxDeliveryCount`, and use exponential backoff with full jitter.
+- **Transactional Outbox:** Commit business state + outbox row atomically, then relay via `SKIP LOCKED` or CDC.
+- **Poison isolation:** Dead-letter malformed payloads on attempt 1 to prevent session head-of-line blocking and retry storms.
+- **Observable DLQs:** Monitor `DeadletteredMessages` and maintain a PeekLock redrive procedure.
+- **Next:** Move to [06 - Event Schemas and Versioning](../06-event-schemas-and-versioning/README.md) to prevent schema drift from generating poison messages.
 
 ---
 

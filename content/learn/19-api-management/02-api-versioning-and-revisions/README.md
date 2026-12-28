@@ -1,17 +1,32 @@
 # API Versioning & Revisions
 
-> **Prerequisites:** Provisioned APIM instance, APIs, operations, and `--path`/`--service-url` separation (Module 01), Container Apps revisions mental model (Track 06).  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** Backend Engineers, Platform Engineers, Cloud Architects.
+<!-- hero: hld -->
+**Track 19: API Management · Lesson 3 of 10** · Prerequisites: Provisioned APIM Instance, APIs, Operations, and `--path`/`--service-url` Separation (`learn/19-api-management/01-provisioning-apim-and-importing-a-first-api`), Container Apps Revisions (`learn/06-azure-container-apps`)
+
+> [!sixty]
+> 1. **Breaking changes require a version; non-breaking changes use a revision.** Create a new API version (`v1` -> `v2`) inside a version set when callers must opt into a changed contract; clone a revision (`;rev=2`) for safe, zero-URL-change updates.
+> 2. **Version sets bind a selection scheme.** Every versioned API belongs to a version set configured for `Path` (`/orders/v2/`), `Header` (`Api-Version: v2`), or `Query` (`?api-version=v2`) routing.
+> 3. **Creating a revision does not make it live.** A newly created revision is only reachable privately via `;rev=N` until you run `az apim api release create` to switch `IsCurrent` atomically.
+> 4. **Policies do not cascade across versions or unreleased revisions.** `orders-v1` and `orders-v2` are separate API resources—policies on `v1` do not protect `v2`, and edits on `;rev=2` stay hidden until released.
+> 5. **Deprecate with telemetry, not guesswork.** Emit `Sunset`/`Deprecation` headers and watch APIM analytics until `v1` traffic drops near zero before deleting the old version.
 
 > [!TIP]
 > **The Golden Rule of Versions & Revisions:** Create a **new version** (inside a version set) only for **breaking contract changes** that callers must opt into; create a **new revision** for **non-breaking changes** you stage privately via its revision URL and promote atomically with zero client URL changes—and remember every version and revision is an isolated policy and operation scope.
 
----
+## Roadmap
 
-## Why This Matters
+In Lesson 01 you imported your first API. Production APIs evolve constantly, and APIM separates breaking contract changes (versions) from safe internal iterations (revisions) so you never break live callers during a rollout.
 
-APIs change, but consumers can't all upgrade at once — so you need a way to ship a *breaking* change without breaking existing callers, and a way to iterate *non-breaking* changes safely before they go live. APIM gives you two distinct tools that beginners constantly conflate: **versions** (a deliberate, visible `v1`/`v2` split consumers choose) and **revisions** (behind-the-scenes drafts of a single version you test and then promote). Using the wrong one turns a routine change into an outage. This module makes the distinction reflexive.
+After this lecture you will be able to:
+- Decide accurately between creating a new API version (`v2`) and creating a new API revision (`;rev=2`).
+- Configure a version set with `Path`, `Header`, or `Query` versioning schemes.
+- Stage a non-breaking change on `;rev=N`, promote it atomically with `release create`, and roll back instantly.
+- Plan a data-driven deprecation using `Sunset` headers and APIM analytics, while avoiding policy scope leaks across versions.
+
+> [!key]
+> Use a new version inside a version set for breaking contract changes, and a revision (`;rev=N` + `release create`) for non-breaking updates—remembering that each version and revision is an isolated policy scope.
+
+<!-- play: token-bucket -->
 
 ---
 
@@ -58,6 +73,12 @@ Adding `v2` is only half the lifecycle; retiring `v1` is the other half. Depreca
 ### Where policies attach in a versioned/revised world
 
 Policies (module 03) can attach at several scopes: **all APIs**, a **single API**, a **single operation**, or a **product**. Crucially, a **version** is its own API resource, and a **revision** is a variant of that resource — so a policy you set on `v1` does **not** automatically apply to `v2`, and a policy edited on a non-current revision only goes live when that revision becomes current. This trips people up constantly: "I added a rate limit but it's not working" often means "I added it to the wrong version/revision." Keep the scope explicit in your head; module 03 leans on this heavily.
+
+> [!model]
+> Think of **API versions** like **different car model years** (`2024` vs `2025`—customers explicitly choose which one to buy because parts/contracts differ), whereas **API revisions** are like **over-the-air firmware updates** on the `2024` car—staged privately on a test track (`;rev=2`), promoted atomically to all drivers, and rolled back in seconds if anything glitches.
+
+> [!pitfall]
+> **Assuming policies on `orders-v1` protect `orders-v2`, or forgetting `release create`.** Because `v1` and `v2` are distinct API resources inside a version set, `v2` launches with zero `v1` API-scope policies unless you apply them explicitly (or share them at Product/Global scope). Likewise, editing `;rev=2` has zero effect on live traffic until `az apim api release create` promotes it to `IsCurrent`.
 
 ---
 
@@ -569,30 +590,6 @@ Before deleting `orders-v1`, mark it deprecated in the Developer Portal, emit RF
 
 </details>
 
-### Checkpoint Quiz
-
-Write down your answer to each question before expanding it — checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
-
-1. State the rule for choosing a version vs. a revision in one sentence each.
-2. What is a version set, and what does the versioning *scheme* control?
-3. Name the three versioning schemes and one trade-off of each.
-4. How do you test a new revision without affecting live callers, and how do you then make it live?
-5. You released revision 2 and it's misbehaving. How do you roll back, and how fast is it?
-6. You added an operation but callers get a 404 for it. Give the most likely scope mistake.
-7. Outline a graceful deprecation of `v1` — what signal tells you it's safe to remove?
-
-<details><summary>Show answers</summary>
-
-1. **Version:** make a new one for a *breaking* change consumers must opt into. **Revision:** make a new one for a *non-breaking* change you stage and promote under the same version.
-2. A version set groups all versions of an API and declares how a version is selected; the **scheme** controls *where* the version is specified (URL path, header, or query string).
-3. **Path** (`/v2/`) — explicit, cache-friendly, verbose URLs. **Header** (`Api-Version: v2`) — clean URLs, hidden from logs/caches. **Query** (`?api-version=v2`) — simple, pollutes URLs, easy to forget.
-4. Create a revision and call its `;rev=N` URL privately; make it live by **releasing** it as current (an atomic switch).
-5. Release the previous revision as current — instant, no redeploy.
-6. You edited a **non-current revision** (or the other version); the operation isn't live until that revision is released as current.
-7. Announce a timeline, mark `v1` deprecated, optionally inject a `Sunset`/`Deprecation` header, and watch **analytics** until `v1` traffic drops to near zero — that near-zero traffic is the safe-to-remove signal.
-
-</details>
-
 ### Cumulative Review
 
 Closed-book. Don't reopen modules 00-02 while attempting these — mix across everything so far in this track and the tracks it builds on.
@@ -620,6 +617,92 @@ Closed-book. Don't reopen modules 00-02 while attempting these — mix across ev
 9. Cost is driven by the **instance tier**, not the number of APIs/versions — a second (classic) instance doubles a continuous bill for no benefit. Instead, add `v2` as another version on the *same* instance and keep using Consumption for learning.
 
 </details>
+
+---
+
+> [!cheatsheet] API Versioning & Revisions — Master Cheat Sheet
+> ### 1. Versions vs. Revisions
+> - **Version (`orders-v1` / `orders-v2`):** Breaking contract changes; consumers opt in via `Path`, `Header`, or `Query`.
+> - **Revision (`;rev=2`):** Non-breaking internal changes; test privately via `;rev=N` and promote atomically.
+> - **Scope Isolation:** `v1` policies do NOT inherit into `v2`; non-current revision edits stay inactive until released.
+>
+> ### 2. Key CLI Workflow
+> - `az apim api versionset create --versioning-scheme Path`: Group versions under one selection scheme.
+> - `az apim api revision create --api-revision 2`: Clone current API into a draft revision.
+> - `az apim api release create --api-revision 2`: Atomically promote revision 2 to `IsCurrent: True`.
+>
+> ### 3. Release & Deprecation Checklist
+> - [ ] Confirmed whether change is breaking (version) or non-breaking (revision)
+> - [ ] Verified `;rev=N` privately before running `release create`
+> - [ ] Applied shared policies at Product scope or replicated across `v2` API
+> - [ ] Added `Sunset`/`Deprecation` headers and verified near-zero traffic before retiring `v1`
+
+---
+
+## Interview questions
+
+> [!interview]
+> **How do API versions and API revisions differ in Azure API Management, and when do you use each?**  
+> **Versions** (`v1`, `v2`) live inside a version set and represent breaking contract changes that consumers explicitly opt into via Path, Header, or Query parameters; multiple versions run side by side. **Revisions** (`;rev=1`, `;rev=2`) are internal, non-breaking iterations of a single version tested privately via `;rev=N` and promoted atomically via `release create`, with only one revision live (`IsCurrent`) at a time.
+
+> [!interview]
+> **What happens to API-scoped rate-limit policies when you publish `v2` in a version set?**  
+> Nothing—`orders-v1` and `orders-v2` are completely separate API resources in APIM. Policies attached at the `orders-v1` API scope do not cascade to `orders-v2`. To enforce consistent limits across versions, attach shared policies at **Product** or **Global** scope, or deploy policy XML to each versioned API resource in CI/CD.
+
+> [!interview]
+> **How do you safely deprecate and retire `v1` of an API in APIM?**  
+> Run `v1` and `v2` side by side in the version set, announce the retirement timeline, mark `v1` deprecated in the developer portal, inject RFC `Sunset` and `Deprecation` response headers via an outbound policy on `v1`, and monitor APIM analytics until `v1` traffic drops near zero before deleting `v1`.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question API Versioning & Revisions Quiz](/practice/quiz/learn-apim-02-versioning-revisions/).
+
+<details>
+<summary><strong>1. State the one-sentence rule for choosing a version vs. a revision.</strong></summary>
+
+Create a new **version** for breaking contract changes that consumers must opt into; create a new **revision** for non-breaking updates you stage privately and promote under the same version.
+</details>
+
+<details>
+<summary><strong>2. Name the three versioning schemes supported by an APIM version set.</strong></summary>
+
+**Path** (`/orders/v2/`), **Header** (`Api-Version: v2`), and **Query** (`?api-version=v2`).
+</details>
+
+<details>
+<summary><strong>3. How do you test a non-current revision privately before promoting it to live callers?</strong></summary>
+
+Call the revision URL with the `;rev=N` suffix (for example, `/orders/v1;rev=2/...`) while live callers continue hitting the current revision.
+</details>
+
+<details>
+<summary><strong>4. You added an operation to <code>orders-v1;rev=2</code>, but live callers get <code>404</code>. What command fixes it?</strong></summary>
+
+`az apim api release create --api-id orders-v1 --api-revision 2 ...` to promote revision 2 to `IsCurrent: True`.
+</details>
+
+<details>
+<summary><strong>5. How fast is a revision rollback in APIM if revision 2 misbehaves after release?</strong></summary>
+
+Instant and atomic—run `az apim api release create --api-revision 1` to flip the `IsCurrent` pointer back without redeploying backend containers.
+</details>
+
+<details>
+<summary><strong>6. What signal should tell you it is safe to delete <code>v1</code> after announcing deprecation?</strong></summary>
+
+Observed **analytics** showing `v1` call volume has dropped to near zero (not just an arbitrary calendar date).
+</details>
+
+---
+
+## Summary
+
+- **Versions isolate breaking changes** inside a version set (`Path`, `Header`, or `Query`), allowing `v1` and `v2` to run concurrently.
+- **Revisions isolate non-breaking changes** behind `;rev=N`, enabling private testing, atomic promotion via `release create`, and instant rollback.
+- **Each version and revision is an isolated policy scope**—verify `IsCurrent` and replicate API-scoped policies when launching `v2`.
+- **Graceful deprecation is data-driven:** pair `Sunset`/`Deprecation` headers with APIM analytics before retiring old versions.
 
 ---
 

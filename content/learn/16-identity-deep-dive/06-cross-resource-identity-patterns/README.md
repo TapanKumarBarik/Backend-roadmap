@@ -1,11 +1,32 @@
 # Cross-Resource Identity Patterns
 
-> **Prerequisites:** Entra ID Objects (Module 00), Service Principals (Module 01), Managed Identity (Module 02), Workload Identity Federation (Module 03), Azure RBAC Scope (Module 04), and Conditional Access (Module 05).  
-> **Estimated Reading Time:** 40 minutes  
-> **Target Audience:** Backend Engineers, Platform Engineers, Distributed Systems Architects.
+<!-- hero: hld -->
+**Track 16: Identity Deep Dive · Lesson 7 of 9** · Prerequisites: Entra ID Objects (`learn/16-identity-deep-dive/00-entra-id-and-identity-fundamentals`), Service Principals (`01-service-principals-in-depth`), Managed Identity (`02-managed-identity-in-depth`), Workload Identity Federation (`03-workload-identity-federation`), Azure RBAC Scope (`04-rbac-and-role-assignments`), Conditional Access (`05-conditional-access-and-identity-protection`)
+
+> [!sixty]
+> 1. **Evaluate identity, authn, and authz independently at every hop.** Multi-hop flows fail at one specific boundary—never share one blanket credential end-to-end.
+> 2. **Match the auth mechanism to where the workload runs.** Inside Azure -> Managed Identity; outside Azure or per-pod on AKS -> WIF; middle-tier user delegation -> OBO; legacy -> certificate SP.
+> 3. **Databases and Kubernetes have their own authorization planes.** Entra ID authenticates the identity, but reading a SQL table or listing pods requires permissions inside the DB or K8s RBAC.
+> 4. **Use `--assignee-object-id` + `--assignee-principal-type ServicePrincipal` in automation.** This bypasses the Microsoft Graph lookup race when granting RBAC right after creating an identity.
+> 5. **Per-pod WIF beats cluster-wide CSI identity for least privilege.** Binding a UAMI to one ServiceAccount prevents every pod in the cluster from reading the same Key Vault.
 
 > [!TIP]
 > **The Golden Rule of Cross-Resource Identity:** Answer three questions **independently at every hop** — *(1) What identity is it? (2) How does it authenticate? (3) What is it authorized to do?* — choose Managed Identity inside Azure, WIF outside Azure or per-pod, and On-Behalf-Of (OBO) delegation only when a middle-tier API must preserve the original caller's user permissions downstream; always grant with `principalId` using `--assignee-object-id` to bypass the Graph-lookup race.
+
+## Roadmap
+
+Real production architectures chain multiple Azure hops—GitHub Actions running Terraform, which creates an identity that an AKS pod or Container App uses to reach Key Vault or SQL. This lesson unifies every mechanism into one decision map.
+
+After this lecture you will be able to:
+- Decompose any multi-hop Azure architecture into `(identity, authn, authz)` per hop.
+- Select the right auth mechanism for CI/CD pipelines, AKS pods, Container Apps, and middle-tier OBO APIs.
+- Avoid the Graph name-resolution race in automated role assignments using `--assignee-object-id`.
+- Isolate a failing hop in a multi-hop chain as either an authn or authz break.
+
+> [!key]
+> Every hop in a cross-resource flow needs its own answer to identity, authentication, and authorization—use Managed Identity inside Azure, WIF outside Azure or per-pod, and OBO only for user-delegated middle-tier calls.
+
+<!-- play: learn-identity-token-lab -->
 
 ---
 
@@ -92,6 +113,12 @@ Collapse all patterns into a single decision rule you can apply to any workload:
 - **Always, at every hop:** the identity is only *authenticated* by the above — it still needs the right **role at the right scope** to be *authorized* (Module 04), and a `403` after a successful auth is always a missing/mis-scoped role, never a login problem.
 
 Hold this table in your head and the capstone is just wiring the boxes together.
+
+> [!model]
+> Think of a **multi-hop identity chain** like **an international relay flight**: your boarding pass to enter the first terminal (GitHub WIF -> Terraform) does not grant you cockpit access on the connecting flight (AKS Pod WIF -> Key Vault). Each gate checks its own ticket (authn) and its own passenger manifest (authz).
+
+> [!pitfall]
+> **Using `--assignee <displayName>` or omitting `principal_type` in the same pipeline that creates an identity.** Microsoft Graph replication lag causes `az role assignment create` to fail with `"principal does not exist"` right after `az identity create`; always pass `--assignee-object-id <principalId> --assignee-principal-type ServicePrincipal`.
 
 ---
 
@@ -478,30 +505,90 @@ Hops 1 and 2 succeeded (proving pipeline WIF authn and RG `Contributor` authz ar
 
 </details>
 
-### Checkpoint Quiz
+> [!cheatsheet] Cross-Resource Identity Patterns — Master Cheat Sheet
+> ### 1. Mechanism Selection by Workload Location
+> - **GitHub Actions / External CI:** Workload Identity Federation (`id-token: write`, `ARM_USE_OIDC=true`).
+> - **AKS Pod -> Key Vault / Storage:** Per-pod WIF (`uami` + SA annotation + `azure.workload.identity/use: "true"`).
+> - **Container App / Function -> Azure SQL:** Plain Managed Identity + contained DB user `GRANT` inside SQL.
+> - **Middle-Tier API preserving user identity:** OAuth2 On-Behalf-Of (`jwt-bearer`) with FIC/MI assertion.
+>
+> ### 2. Race-Free Automation RBAC Grant
+> - `az role assignment create --assignee-object-id "<principalId>" --assignee-principal-type ServicePrincipal --role "<role>" --scope "<resourceId>"`
+>
+> ### 3. Per-Hop Design Checklist
+> - [ ] Identity, authn, and authz documented separately for every hop
+> - [ ] Zero static `client-secret` values in CI/CD, Terraform, or K8s Secrets
+> - [ ] Data-plane DB/K8s permissions configured alongside Azure RBAC
+> - [ ] Grants keyed to `principalId` (never `clientId`) at single-resource scope
 
-Write down your answer to each question before expanding it — checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+---
 
-1. State the universal three-part question you ask at every hop where an actor touches Azure.
-2. Give the full decision rule for choosing among managed identity, workload identity federation, and a certificate-based service principal — keyed on where the workload runs.
-3. For the Terraform-pipeline hop (Pattern A), name the authentication mechanism and the least-privilege authorization (role + scope) you would grant.
-4. Why is a per-pod workload-identity setup (Pattern B) strictly better, in authorization terms, than the cluster-wide Key Vault CSI identity from Track 07?
-5. A Container App inside Azure needs to read a table in a managed database (Pattern C). Which auth mechanism, why *not* federation, and where does the authorization to read the table actually live?
-6. In a pipeline that creates an identity and grants it a role in the same run, the grant fails with "principal does not exist." What is happening, and what flags fix it?
-7. A multi-hop chain fails. What is the disciplined way to find which hop broke, and how do you tell an authn failure from an authz failure at that hop?
+## Interview questions
+
+> [!interview]
+> **How do you decide between Managed Identity, Workload Identity Federation, and On-Behalf-Of (OBO) in a multi-tier architecture?**  
+> Use **Managed Identity** when Azure compute calls another Azure service as itself. Use **WIF** when the workload runs outside Azure (GitHub Actions) or is an individual AKS pod. Use **OBO** only when a middle-tier API must call a downstream API *as the original end user* rather than as a privileged service account.
+
+> [!interview]
+> **Why does an Azure Container App with a Managed Identity still fail to query Azure SQL even when it holds `Contributor` on the SQL server?**  
+> Azure RBAC (`Contributor`) governs ARM control-plane operations on the SQL server resource, whereas table/row data-plane permissions live **inside the database engine** (a contained DB user mapped to the Managed Identity with explicit `GRANT SELECT/INSERT`).
+
+> [!interview]
+> **Why does `az role assignment create` sometimes fail with "principal does not exist" immediately after creating a Managed Identity in CI/CD, and how do you prevent it?**  
+> Passing `--assignee` triggers a Microsoft Graph lookup that can race with newly created directory replication. Passing `--assignee-object-id <principalId> --assignee-principal-type ServicePrincipal` skips the Graph lookup and succeeds deterministically.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Cross-Resource Identity Patterns Quiz](/practice/quiz/learn-id-06-cross-resource-identity/).
 
 <details>
-<summary>Show answers</summary>
+<summary><strong>1. State the universal three-part question you ask at every hop where an actor touches Azure.</strong></summary>
 
-1. **What identity is it? How does it authenticate? What is it authorized to do?** — asked independently at each hop.
-2. Inside Azure calling another Azure service → **managed identity**. Outside Azure (GitHub Actions) or a specific K8s pod → **workload identity federation**. Neither possible → **certificate-based service principal** (secret as last resort). Always add a **narrow role at a narrow scope** on top.
-3. Authentication: **workload identity federation** (OIDC token exchange, no stored secret). Authorization: **`Contributor` scoped to the one resource group** Terraform manages — not the subscription.
-4. Because only the **specific pod's** identity (its ServiceAccount) is authorized to read the vault; the cluster-wide CSI identity is shared by every workload, so its grant over-exposes the secret to the whole cluster.
-5. **Plain managed identity** — the app runs *inside* Azure, so no federation is needed (federation is for outside-Azure or per-pod cases). The authorization to read the **table** lives **inside the database** (a DB user mapped to the identity with granted rights), not solely in an Azure role assignment.
-6. A **Microsoft Graph name-resolution race** — the just-created principal is not yet resolvable by name. Fix with `--assignee-object-id <principalId> --assignee-principal-type ServicePrincipal` (or the Terraform `principal_id` + `principal_type` form).
-7. Answer **identity / authn / authz for each hop in isolation**; exactly one hop is failing. At that hop: if the identity **never got a token** (e.g. "no matching federated identity") it is **authn**; if it got a token but the resource call is **`403`/Forbidden**, it is **authz** (missing/mis-scoped role or wrong-ID grant).
-
+1. **What identity is it?** 2. **How does it authenticate?** 3. **What is it authorized to do?** — evaluated independently at each hop.
 </details>
+
+<details>
+<summary><strong>2. Give the decision rule for choosing among Managed Identity, WIF, and a certificate-based SP.</strong></summary>
+
+Inside Azure calling another Azure service -> **Managed Identity**. Outside Azure (GitHub Actions) or a specific AKS pod -> **WIF**. Legacy external system supporting neither -> **certificate-based SP**. Always pair with least-privilege RBAC.
+</details>
+
+<details>
+<summary><strong>3. Why is per-pod Workload Identity strictly better than a cluster-wide Key Vault CSI identity on AKS?</strong></summary>
+
+Per-pod WIF restricts Key Vault access to the **single pod's ServiceAccount identity**, whereas a cluster-wide identity exposes the vault to every workload running on the cluster.
+</details>
+
+<details>
+<summary><strong>4. A Container App inside Azure needs to query an Azure SQL table. Which auth mechanism applies, and where does table authorization live?</strong></summary>
+
+**Plain Managed Identity** (no federation needed inside Azure), and table authorization lives **inside the database** via a contained user mapped to the Managed Identity.
+</details>
+
+<details>
+<summary><strong>5. In a pipeline that creates an identity and grants it a role in the same run, what causes "principal does not exist" and what flags fix it?</strong></summary>
+
+A **Microsoft Graph name-lookup race**. Fix it with `--assignee-object-id <principalId> --assignee-principal-type ServicePrincipal`.
+</details>
+
+<details>
+<summary><strong>6. When should a middle-tier API use On-Behalf-Of (OBO) delegation instead of its own Managed Identity?</strong></summary>
+
+When the middle-tier API must call a downstream API **preserving the original caller's user identity and permissions**, preventing confused-deputy over-escalation.
+</details>
+
+---
+
+## Summary
+
+- **Three questions per hop:** Identify the principal, its authentication mechanism, and its authorization scope independently at every boundary.
+- **Location drives authn:** Managed Identity inside Azure, WIF outside Azure or per-pod on AKS, OBO for user-delegated middle tiers.
+- **Dual authorization planes:** Azure RBAC does not replace internal SQL permissions or native Kubernetes RBAC.
+- **Race-free automation:** Always bind RBAC using `principalId` with `--assignee-object-id` and `--assignee-principal-type ServicePrincipal`.
+
+---
 
 ### Cumulative Review
 

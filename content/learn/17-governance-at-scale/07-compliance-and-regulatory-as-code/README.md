@@ -1,11 +1,32 @@
 # Compliance and Regulatory as Code
 
-> **Prerequisites:** Management Group scope and inheritance (Modules 01–02), Policy Initiatives and Exemptions (Module 03), Tagging and `DataClassification` (Module 06), and Azure Policy evaluation cycles / effects (Track 11, Module 05).  
-> **Estimated Reading Time:** 30 minutes  
-> **Target Audience:** Platform Engineers, Security & Compliance Engineers, Cloud Architects.
+<!-- hero: hld -->
+**Track 17: Governance at Scale · Lesson 8 of 9** · Prerequisites: Management Group scope and inheritance (`learn/17-governance-at-scale/01`–`02`), Policy Initiatives and Exemptions (`03-azure-policy-at-scale-initiatives-and-exemptions`), Tagging and `DataClassification` (`06-tagging-strategy-and-resource-organization`), Azure Policy evaluation cycles (`learn/11-security-deep-dive`)
+
+> [!sixty]
+> 1. **Compliance as code turns prose controls into continuous policy checks.** Regulatory initiatives map PCI-DSS, ISO 27001, and NIST controls directly to Azure Policy definitions.
+> 2. **Layer MCSB broadly high and regulatory overlays specifically low.** Assign Microsoft Cloud Security Benchmark at `mg-org`, and scope PCI-DSS/ISO only to the regulated branch.
+> 3. **A 100% green compliance dashboard is NOT full certification.** Azure Policy assesses only technical control-plane settings; procedural controls (training, physical security) still require manual attestation.
+> 4. **Documented, expiring exemptions strengthen audit readiness.** Categorized `Waiver`/`Mitigated` exemptions with `expiresOn` prove intentional risk management rather than shadow gaps.
+> 5. **Start regulatory initiatives in `Audit` mode before enforcing `Deny`.** Wait ~30 minutes for initial evaluation cycles instead of recreating assignments prematurely.
 
 > [!TIP]
 > **The Golden Rule of Compliance as Code:** Layer the **Microsoft Cloud Security Benchmark (MCSB)** broadly at the org-root MG (`"broad high"`) and overlay heavy **regulatory initiatives** (PCI-DSS, ISO 27001, HIPAA) *only* on the regulated boundary (`"specific low"`), start in `Audit` mode, record real exceptions as expiring **`Waiver`/`Mitigated` exemptions**, and never mistake a 100% automated dashboard for full regulatory certification.
+
+## Roadmap
+
+Auditors do not want screenshots and spreadsheets—they want continuous, provable evidence. Azure's built-in regulatory compliance initiatives turn your Management Group hierarchy and Policy engine into an audit-readiness system.
+
+After this lecture you will be able to:
+- Explain how built-in regulatory initiatives map named standards (PCI-DSS, ISO 27001, NIST) to Azure Policy definitions.
+- Layer universal security baselines (MCSB) at `mg-org` while scoping regulatory overlays strictly to regulated branches.
+- Distinguish policy-assessable technical controls from procedural controls requiring manual attestation.
+- Maintain continuous audit readiness via remediation tasks and expiring `Waiver`/`Mitigated` exemptions.
+
+> [!key]
+> Layer MCSB broadly at your org-root Management Group and scope regulatory initiatives strictly to regulated branches, using dashboard exports as technical evidence alongside manual procedural attestations.
+
+<!-- play: learn-identity-token-lab -->
 
 ---
 
@@ -68,6 +89,12 @@ Audit readiness is thus not a separate tool — it's the initiatives, remediatio
 ### Layering: security benchmark baseline, then regulatory overlays
 
 The practical assembly most orgs use, combining this module with Modules 01–03: assign the **Microsoft Cloud Security Benchmark (MCSB)** initiative broadly at the org-root MG as the universal security baseline (it's the default in Defender for Cloud), then **overlay** the *specific* regulatory initiative only on the scope that needs it — e.g. the PCI-DSS initiative on just the `mg-online` (or a dedicated Payments) branch that handles cardholder data. This is "broad high, specific low" (Module 01) applied to compliance: everyone gets the security baseline; only the regulated boundary carries the heavier regulatory initiative and its stricter `Deny`s. It also keeps the compliance dashboard legible — the PCI view is scoped to the PCI boundary, not blurred across the whole org. A regulated workload's own subscription/MG (Modules 00–02) is exactly the clean boundary that makes this overlay meaningful to an auditor.
+
+> [!model]
+> Think of **Compliance as Code** like **an automated aircraft pre-flight instrument panel**: sensors (Azure Policy initiatives) continuously verify every technical gauge (encryption, TLS, diagnostics) and log exportable flight data, while human pilots and mechanics still sign off procedural checklists (training, physical locks) for final airworthiness certification.
+
+> [!pitfall]
+> **Assigning PCI-DSS or ISO 27001 at `mg-org` or claiming certification from a 100% green dashboard.** Assigning regulatory initiatives org-wide pollutes compliance scope with non-regulated sandbox VMs, and a green dashboard covers only technically-assessable Azure settings—never procedural controls.
 
 ---
 
@@ -617,35 +644,88 @@ The structure is two layers, mapping straight onto Module 01's "broad high, spec
 
 </details>
 
-### Checkpoint Quiz
+> [!cheatsheet] Compliance & Regulatory as Code — Master Cheat Sheet
+> ### 1. Layering & Evidence Commands
+> - `az policy set-definition list --query "[?policyType=='BuiltIn' && contains(displayName, 'PCI')]" -o table`: Discover built-in regulatory initiatives.
+> - `az policy state summarize --management-group "<mg-regulated>"`: Inspect per-control compliance summary.
+> - `az policy state trigger-scan --resource-group "<rg>"`: Trigger an on-demand compliance scan on a resource group.
+>
+> ### 2. Technical vs. Procedural Boundary
+> - **Automated (`Audit`/`Deny`/`DINE`):** Encryption, TLS versions, diagnostic settings, network exposure.
+> - **Manual Attestation:** Security training, background checks, physical facility security, CAB approvals.
+>
+> ### 3. Audit-Readiness Checklist
+> - [ ] MCSB assigned broadly at `mg-org`; regulatory initiatives (PCI/ISO) scoped strictly to regulated MGs
+> - [ ] Initial regulatory assignment deployed in `Audit` mode before promoting `Deny`
+> - [ ] All exceptions recorded as surgical, expiring `Waiver`/`Mitigated` Policy Exemptions
+> - [ ] Dashboard exports paired with manual procedural attestations for external auditors
 
-Write down your answer to each question before expanding it — checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+---
+
+## Interview questions
+
+> [!interview]
+> **Why shouldn't an organization claim ISO 27001 or PCI-DSS certification solely because its Azure Regulatory Compliance dashboard shows 100%?**  
+> Azure Policy evaluates only the **technically-assessable control-plane subset** (encryption, TLS, diagnostics, network rules). Procedural and organizational controls—such as employee security training, background checks, change-approval sign-off, and physical security—cannot be inspected by ARM and require manual attestation plus external auditor review.
+
+> [!interview]
+> **How should you layer Microsoft Cloud Security Benchmark (MCSB) and PCI-DSS across a Management Group hierarchy?**  
+> Apply **"broad high, specific low"**: assign **MCSB** at `mg-org` so every subscription gets universal security hygiene, and assign **PCI-DSS** only on the dedicated regulated Management Group/subscription (`mg-payments` / `mg-online`) so dev/sandbox workloads do not pollute PCI scope.
+
+> [!interview]
+> **How do Policy Exemptions support audit readiness rather than weakening compliance?**  
+> When a specific resource genuinely cannot meet a technical control, a surgical, time-bound `Waiver` or `Mitigated` exemption creates a documented, ticket-backed audit artifact with an `expiresOn` date—proving intentional governance instead of leaving unexplained red failures.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Compliance & Regulatory as Code Quiz](/practice/quiz/learn-gov-07-compliance-as-code/).
 
 <details>
-<summary>Show questions</summary>
+<summary><strong>1. What does "compliance as code" mean, and what three benefits does it provide over prose docs?</strong></summary>
 
-1. What does "compliance as code" mean, and what three things does it buy you over a prose policy document?
-2. What is a regulatory compliance initiative, and how are its member policies organized?
-3. Does a 100%-compliant Regulatory Compliance dashboard mean you're certified against the standard? Explain precisely.
-4. Which categories of control can Azure Policy *not* evaluate, and what handles those?
-5. Where should you assign a regulatory initiative (PCI/ISO) versus the Microsoft Cloud Security Benchmark, and why — cite the Module 01 principle.
-6. How do exemptions contribute to audit readiness rather than undermining it?
-7. Your PCI compliance view includes dev systems that were never in scope. What went wrong and how do you fix it?
-
+Expressing regulatory requirements as machine-enforced/evaluated policy—delivering **prevention** (`Deny`), **continuous assurance** (constant re-evaluation), and **exportable evidence** (the compliance dashboard).
 </details>
 
 <details>
-<summary>Show answers</summary>
+<summary><strong>2. How are member policies organized inside Azure's built-in regulatory compliance initiatives?</strong></summary>
 
-1. Expressing regulatory/security requirements as machine-enforced and machine-evaluated policy instead of prose. It buys **prevention** (some controls `Deny` outright), **continuous assurance** (re-evaluated constantly, not annually), and **evidence** (the exportable compliance dashboard is the audit artifact).
-2. A built-in **initiative** (policy set) for a named standard (PCI-DSS, ISO 27001, NIST, CIS, MCSB, …) whose member policies are **grouped by that standard's control domains** (e.g. PCI requirement numbers, ISO Annex A). You assign it; you don't author it.
-3. No. It means every **policy-assessable** control the initiative *maps* is satisfied — not that procedural controls are met or that an auditor has certified you. Certification is the auditor's judgment over both the automated evidence and the manual attestations.
-4. **Procedural/organizational** controls — staff training, change-management sign-off, physical security, background checks — can't be evaluated from resource configuration. Those require **manual attestation** by the organization, noted on each control card.
-5. Assign the **regulatory** initiative *only* on the regulated boundary (the MG/subscription handling the regulated data — "specific low") to keep scope and the dashboard accurate; assign the **MCSB** broadly at the org-root MG as the universal baseline ("broad high"). This is Module 01's "broad high, specific low" applied to compliance.
-6. A control you can't meet becomes a **documented, categorized (`Waiver`/`Mitigated`), expiring exemption** with a reason/compensating-control note — part of the audit record showing you *knowingly* accepted/mitigated the risk, with an expiry forcing re-review. That's stronger evidence than an unexplained non-compliant resource, not a weakening of the standard.
-7. The regulatory initiative was assigned **too high** (e.g. at the org-root MG), so unrelated branches including dev inherited it and appear in the standard's compliance view, inflating scope and producing false findings. Fix: delete the over-broad assignment and assign the regulatory initiative only on the regulated boundary; use the MCSB baseline for org-wide security.
-
+They are **grouped by the standard's control domains** (e.g., PCI requirement numbers or ISO Annex A controls) so you assign them rather than authoring from scratch.
 </details>
+
+<details>
+<summary><strong>3. Does a 100%-compliant Regulatory Compliance dashboard prove full certification?</strong></summary>
+
+**No.** It proves all *policy-assessable* technical controls passed; procedural controls still require manual attestation and auditor sign-off.
+</details>
+
+<details>
+<summary><strong>4. Which controls can Azure Policy NOT evaluate?</strong></summary>
+
+**Procedural and organizational controls** (staff training, background checks, physical security, change-management approvals).
+</details>
+
+<details>
+<summary><strong>5. Where should you assign MCSB vs. PCI-DSS/ISO 27001, and which principle does that follow?</strong></summary>
+
+MCSB broadly at `mg-org` ("broad high") and PCI-DSS/ISO strictly on the regulated boundary ("specific low").
+</details>
+
+<details>
+<summary><strong>6. Your PCI compliance view includes dev/sandbox VMs that were never in scope. What went wrong?</strong></summary>
+
+The PCI-DSS initiative was assigned **too high** (e.g., at `mg-org`), causing non-regulated branches to inherit it. Move the assignment down to the regulated MG/subscription only.
+</details>
+
+---
+
+## Summary
+
+- **Compliance as code:** Map regulatory standards to continuously evaluated Azure Policy initiatives with exportable evidence.
+- **Broad high, specific low:** Assign MCSB at `mg-org` and overlay PCI-DSS/ISO/NIST strictly on regulated branches.
+- **Honest automation limits:** Pair automated dashboard exports with manual attestations for procedural controls.
+- **Continuous audit readiness:** Combine scheduled evaluations, `DINE`/`Modify` remediation, and expiring `Waiver`/`Mitigated` exemptions.
 
 ---
 

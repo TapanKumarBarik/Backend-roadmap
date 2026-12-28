@@ -1,11 +1,32 @@
 # Admission Control Enforcement of Supply-Chain Policy
 
-> **Prerequisites:** Supply-Chain Threat Model (Module 00), SBOMs (Module 01), Keyless & Keyed Cosign Signing (Module 02), SLSA Provenance Attestations (Module 03), Continuous Vulnerability Triage (Module 04), and Kubernetes Admission Control & Gatekeeper (Track 11, Modules 03–04).  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** Platform Engineers, DevSecOps Engineers, Kubernetes Cluster Administrators, Backend Engineers.
+<!-- hero: hld -->
+**Track 18: Supply Chain Security · Lesson 6 of 9** · Prerequisites: Supply-Chain Threat Model (Module 00), SBOMs (Module 01), Keyless & Keyed Cosign Signing (Module 02), SLSA Provenance Attestations (Module 03), Continuous Vulnerability Triage (Module 04), and Kubernetes Admission Control & Gatekeeper (Track 11, Modules 03–04)
+
+> [!sixty]
+> 1. **CI `cosign verify` is advisory; Kubernetes admission control is the trust boundary.** Without a cluster-side webhook, anyone with `kubectl` access can deploy an unsigned image directly.
+> 2. **Policy Controller, Kyverno, and Ratify all verify signatures and attestations at admission.** They enforce OIDC `issuer` + `subject` pins and SLSA provenance predicates before persisting Pods to `etcd`.
+> 3. **Enable `mutateDigest` to close the tag-move TOCTOU window.** Resolving mutable tags to verified `@sha256:` digests ensures Kubelet pulls the exact bytes that passed verification.
+> 4. **Always roll out `warn`/`Audit` first and exclude `kube-system`.** Shipping `Enforce` with a wildcard `*` image glob can deadlock CoreDNS and CNI pods.
+> 5. **Prove enforcement by watching a known-bad unsigned Pod get rejected.** A signed Pod reaching `Running` proves nothing if the policy is failing open.
 
 > [!TIP]
 > **The Golden Rule of Supply-Chain Admission Control:** A `cosign verify` step in CI is advisory and bypassable; the real trust boundary is the Kubernetes API server. Always enforce image authenticity at admission using an audit-first (`warn`/`Audit`) rollout, pin explicit OIDC `issuer` and `subject` identities, enable `mutateDigest` so kubelets run the exact `@sha256:` digest that passed verification, and prove your gate works by watching it **reject** a known-bad unsigned Pod.
+
+## Roadmap
+
+Generating SBOMs, signatures, and SLSA provenance in CI is pure theater if the Kubernetes cluster still lets an engineer run `kubectl run rogue --image=nginx:latest` unchecked.
+
+After this lecture you will be able to:
+- Compare Sigstore Policy Controller, Kyverno (`verifyImages`), and Ratify + OPA Gatekeeper for Kubernetes admission enforcement.
+- Author a `ClusterImagePolicy` or Kyverno `ClusterPolicy` pinning keyless OIDC `issuer`, `subject`, and SLSA provenance attestations.
+- Explain how `mutateDigest` prevents tag-swap TOCTOU attacks between admission and Kubelet pull.
+- Execute a safe `warn`/`Audit` -> `Enforce` rollout with infrastructure namespace exclusions and negative-path rejection testing.
+
+> [!key]
+> Enforce supply-chain proofs at the Kubernetes API server with audit-first rollout, OIDC identity pinning, `mutateDigest`, and verified negative rejection tests.
+
+<!-- play: learn-supply-chain-slsa-lab -->
 
 ---
 
@@ -91,6 +112,12 @@ Layer this onto what track 11 already gave you, so you see it's additive:
 - **Azure Policy for AKS** (track 11 module 05) — the managed, Azure-side version; Azure Policy's image-integrity/`verifyImages` built-ins (powered by Gatekeeper + Ratify) deliver this same check as a managed guardrail across many clusters.
 
 A Pod that would run must satisfy *all* applicable layers. This module adds the one axis track 11 explicitly deferred to track 18: does the image carry verifiable proof it's the authentic output of your pipeline?
+
+> [!model]
+> Think of the Kubernetes API server's admission webhooks as **airport security + passport control**: the **Mutating Webhook** (`mutateDigest`) stamps the traveler's exact immutable `@sha256:` passport number onto the boarding pass, and the **Validating Webhook** (Policy Controller / Kyverno) refuses boarding to anyone without a valid Fulcio/Rekor seal from your trusted CI issuer.
+
+> [!pitfall]
+> **Testing only the happy path (`signed-ok` reaches `Running`) and assuming the gate works.** A missing `policy.sigstore.dev/include=true` namespace label or a policy left in `Audit` mode silently fails open—always prove enforcement by watching an unsigned image get rejected with `403 Forbidden`.
 
 ---
 
@@ -732,7 +759,44 @@ This is track 11 module 04's exact rollout, with a cryptographic predicate inste
 
 ---
 
-## 7. Operational Validation Checkpoints & Checkpoint Quiz
+> [!cheatsheet] Supply-Chain Admission Control — Master Cheat Sheet
+> ### 1. Sigstore Policy Controller & Kyverno Commands
+> - `kubectl label namespace <ns> policy.sigstore.dev/include=true` — Opt namespace into Policy Controller
+> - `kubectl get clusterimagepolicy` (`kubectl get cip`) — Inspect active Policy Controller rules
+> - `kubectl get clusterpolicy` — Inspect Kyverno `verifyImages` rules and `Audit`/`Enforce` mode
+> - `kubectl run unsigned --image=nginx:latest -n <ns> --dry-run=server` — Verify negative rejection path
+>
+> ### 2. Critical Policy Fields
+> - `images[].glob` / `imageReferences` — Scope to your registry (`myreg.azurecr.io/**`); never `*` over `kube-system`
+> - `issuer` + `subject` / `subjectRegExp` — Pin GitHub Actions OIDC issuer and workflow identity
+> - `mutateDigest: true` — Rewrite mutable tags to verified `@sha256:` digests before `etcd` persistence
+> - `spec.mode: warn` / `validationFailureAction: Audit` — Safe blast-radius measurement before `Enforce`
+>
+> ### 3. Admission Rollout Checklist
+> - [ ] Exclude `kube-system`, `kube-public`, `cosign-system`, and `kyverno` from webhook enforcement
+> - [ ] Roll out in `warn`/`Audit` mode first and clear existing unsigned workloads
+> - [ ] Enable digest mutation (`mutateDigest: true`) to close tag-move TOCTOU gaps
+> - [ ] Verify both paths: signed + attested Pod runs, unsigned Pod returns `403 Forbidden`
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why is `cosign verify` in a CI/CD pipeline insufficient without a Kubernetes admission controller?**  
+> A CI check is advisory and bypassable: anyone with `kubectl` or GitOps access can apply a Pod manifest referencing an unsigned or tampered image directly. A Kubernetes validating admission webhook guards the actual runtime trust boundary—the API server—making cryptographic verification unavoidable before a Pod is persisted to `etcd`.
+
+> [!interview]
+> **What security gap does `mutateDigest: true` close in Kyverno or Sigstore Policy Controller?**  
+> It closes the **Time-of-Check to Time-of-Use (TOCTOU)** window on mutable tags. Without digest mutation, admission might verify `:1.4.2`, approve the Pod, and then a compromised registry push could overwrite `:1.4.2` before the Kubelet pulls it. Rewriting the PodSpec to the verified `@sha256:` digest guarantees Kubelet runs the exact bytes that were verified.
+
+> [!interview]
+> **Why did a team's Policy Controller rollout lock out CoreDNS when they switched to `Enforce`, and how do you prevent it?**  
+> They matched `imageReferences: ["*"]` without excluding infrastructure namespaces (`kube-system`, `kube-public`, `cosign-system`). System components use upstream images (`registry.k8s.io/*`) not signed by the team's CI identity. Always scope policies to your own registry globs, exclude system namespaces in `namespaceSelector`, and run an `Audit`/`warn` window first.
+
+---
+
+## 7. Operational Validation Checkpoints & Quiz
 
 ### Operational Validation Checkpoints
 
@@ -763,35 +827,55 @@ This is track 11 module 04's exact rollout, with a cryptographic predicate inste
 
 </details>
 
-### Checkpoint Quiz
+### Quiz
 
-Write down your answer to each question before expanding it — checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+Test your understanding with these 6 quick questions, or take the full [16-question Admission Control Enforcement Quiz](/practice/quiz/learn-sc-05-admission-control-policy/).
 
 <details>
-<summary>Show questions</summary>
+<summary><strong>1. Why is enforcing signatures at Kubernetes admission necessary even if CI already runs `cosign verify`?</strong></summary>
 
-1. How is a signature-verifying admission policy the *same* mechanism as track 11 module 04's Gatekeeper, and what changed?
-2. Why is enforcing at admission necessary even if your CI already runs `cosign verify`?
-3. What three things can a `ClusterImagePolicy` (or Kyverno `verifyImages`) assert about an image?
-4. What is the correct rollout order for a deny-unsigned policy, and which track 11 concept is it identical to?
-5. What does `mutateDigest`/digest resolution at admission protect against, and why does it matter given how signatures bind (module 00/02)?
-6. A validly signed image is rejected by the policy. What's the most likely cause and the right fix (not "delete the policy")?
-7. Where does this control sit relative to PSA, Gatekeeper, and Azure Policy — replacement or layer? What unique axis does it add?
-
+CI checks are bypassable by anyone with cluster apply permissions; the Kubernetes API server is the true trust boundary for what can run.
 </details>
 
 <details>
-<summary>Show answers</summary>
+<summary><strong>2. What three things can a `ClusterImagePolicy` or Kyverno `verifyImages` rule assert?</strong></summary>
 
-1. It's the same validating admission webhook intercepting Pod creates and returning admit/reject (track 11 module 04). What changed is the *predicate*: instead of checking a label or registry, it runs cosign verification of a signature/attestation. The `ConstraintTemplate`/`Constraint` shape maps onto `ClusterImagePolicy`/`verifyImages`.
-2. Because a CI `cosign verify` step is bypassable — anyone who can `kubectl run`/apply a manifest can deploy an unsigned image directly, skipping CI. The admission policy makes verification unavoidable at the cluster door, which is the actual trust boundary for what runs.
-3. (1) That a **valid signature exists**, (2) from an **authorized identity + issuer** (the module-02 pins), and (3) optionally that a **required attestation** (e.g. SLSA provenance whose predicate matches policy, module 03) is present.
-4. `warn`/`audit` first — report what it *would* block, enumerate legitimate breakages, fix/exempt — *then* switch to `enforce`/`Deny`. It's identical to track 11 module 04's Gatekeeper `dryrun`-then-`deny` (and PSA's `warn`-then-`enforce`).
-5. It protects against a tag moving between verification and the kubelet's pull: without resolving to the verified `@sha256:` digest, you could verify `:1.0` and then run whatever `:1.0` points to later. Since signatures bind to digests, running the digest guarantees what runs equals what was verified.
-6. Most likely the policy pins the **wrong identity/issuer** (or wrong key) — not a bad signature (exercise 6, the admission twin of module 02's CLI mismatch). Right fix: correct the policy's authorized identity/issuer to the real signer; deleting the policy removes protection for everything.
-7. It's a **layer**, not a replacement: PSA enforces Pod hardening, Gatekeeper enforces custom structural rules, Azure Policy is the managed guardrail, and this adds the **supply-chain axis** — cryptographic proof the image is the authentic, provenance-backed output of your pipeline. A Pod must satisfy all applicable layers.
-
+That a **valid signature exists**, that it came from an **authorized OIDC identity + issuer**, and optionally that **required attestations** (like SLSA provenance) are present and match policy.
 </details>
+
+<details>
+<summary><strong>3. What is the safe rollout order for a deny-unsigned admission policy?</strong></summary>
+
+Roll out in `warn`/`Audit` mode first to measure blast radius and grant narrow exemptions, then flip to `Enforce` and test that an unsigned Pod is rejected.
+</details>
+
+<details>
+<summary><strong>4. What does `mutateDigest: true` protect against?</strong></summary>
+
+It protects against a mutable tag moving between admission verification and Kubelet image pull by rewriting the PodSpec to the verified `@sha256:` digest.
+</details>
+
+<details>
+<summary><strong>5. A validly signed image is rejected at admission with `none of the expected identities matched`. What is the most likely cause?</strong></summary>
+
+The policy pins the wrong OIDC `subject` or `issuer` (e.g., `@refs/heads/main` vs. `@refs/tags/v1.0.0`), not a corrupted signature.
+</details>
+
+<details>
+<summary><strong>6. Does supply-chain admission control replace Pod Security Admission (PSA) or Gatekeeper structural rules?</strong></summary>
+
+No. It is an additive supply-chain layer; a Pod must still satisfy PSA hardening and structural Gatekeeper/Kyverno rules.
+</details>
+
+---
+
+## Summary
+
+- **Cluster trust boundary:** Admission webhooks (Policy Controller, Kyverno, Ratify) make signature and provenance checks unavoidable before `etcd` persistence.
+- **Identity & predicate enforcement:** Encode `--certificate-oidc-issuer`, `--certificate-identity` (or `subjectRegExp`), and SLSA provenance requirements in cluster policy.
+- **TOCTOU protection:** Enable `mutateDigest` so Kubelets pull the exact verified `@sha256:` digest.
+- **Safe rollout & negative proof:** Exclude `kube-system`, audit first, enforce, and prove an unsigned image is rejected.
+- **Next:** Move to [06 · Dependency and Base Image Hygiene at Scale](../06-dependency-and-base-image-hygiene-at-scale/README.md) to keep pinned inputs fresh and clean across your fleet.
 
 ---
 

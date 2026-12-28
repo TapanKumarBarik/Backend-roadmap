@@ -1,11 +1,32 @@
 # Queues vs. Topics vs. Streams
 
-> **Prerequisites:** Completion of [00-event-driven-architecture-concepts](../00-event-driven-architecture-concepts/README.md), Azure CLI authenticated, and `Microsoft.ServiceBus` / `Microsoft.EventHub` providers registered.  
-> **Estimated Reading Time:** 30 minutes  
-> **Target Audience:** Backend Engineers, Distributed Systems Architects, Platform Engineers.
+<!-- hero: hld -->
+**Track 15: Messaging & Event-Driven Architecture · Lesson 2 of 9** · Prerequisites: [00 - Event-Driven Architecture Concepts](../00-event-driven-architecture-concepts/README.md), [10 - Message Brokers: Kafka](../../../backend/06-background-processing-and-realtime/10-message-brokers-kafka/README.md)
+
+> [!sixty]
+> 1. **Queues delete on ack for single-owner work.** Competing consumers scale throughput horizontally across one Service Bus queue, with each message processed once.
+> 2. **Topics fan out independent copies per subscription.** Each subscriber (`billing`, `shipping`) gets its own backlog, filter, and DLQ, while competing consumers scale within each subscription.
+> 3. **Streams retain an append-only log for replay.** Azure Event Hubs keeps events for a retention window regardless of reads, letting multiple consumer groups track independent offsets and rewind history.
+> 4. **Plain queues do not preserve global order.** Under competing consumers, use **Service Bus Sessions** (`SessionId`) or a **partitioned stream** (`PartitionKey`) for per-key FIFO ordering.
+> 5. **Size stream partitions up front.** Within an Event Hubs consumer group, partition count caps maximum consumer Pod parallelism and cannot be reduced later.
 
 > [!TIP]
 > **The Golden Rule of Topology Selection:** Pick a **Queue** when one worker must complete each job once, a **Topic** when independent teams each need their own filtered copy and DLQ, and a **Stream** when consumers must rewind offsets and replay historical events—because queues and topics delete messages on acknowledgment and replay cannot be retrofitted after messages are gone.
+
+## Roadmap
+
+"Just put it on a queue" hides three distinct messaging primitives with incompatible retention, fan-out, and ordering guarantees. Choosing a topic when you needed replay—or a queue when you needed multi-team fan-out—creates architectural walls that cannot be patched without migrating pipelines.
+
+After this lecture you will be able to:
+- Select between a **Queue** (Service Bus Queue), a **Topic** (Service Bus Topic), and a **Stream** (Azure Event Hubs) based on fan-out, retention, and replay requirements.
+- Explain how competing consumers affect message ordering and restore per-key FIFO with `SessionId` or `PartitionKey`.
+- Size Event Hubs `--partition-count` and `--retention-time` for target consumer parallelism and replay windows.
+- Diagnose common topology mismatches (shared-queue stealing, unreplayable topics, and partition-capped consumer lag).
+
+> [!key]
+> Queues are to-do lists (deleted once), topics are mailing lists (one copy per subscriber), and streams are durable ledgers (retained for offset-based replay).
+
+<!-- play: kafka-partition-lag -->
 
 ---
 
@@ -45,6 +66,12 @@ flowchart TD
     EH -->|Offset 42| CG1["Consumer Group: Realtime"]
     EH -->|Offset 10 Rewind| CG2["Consumer Group: Analytics Replay"]
 ```
+
+> [!model]
+> Think of a **queue** as a **shared restaurant ticket rail** (one cook grabs each ticket and throws it away when done), a **topic** as a **carbon-copy mailing list** (each department gets its own copy), and a **stream** as a **DVR recording** (every viewer keeps their own bookmark and can rewind to yesterday).
+
+> [!pitfall]
+> **Connecting a second microservice to an existing Service Bus Queue or under-sizing Event Hubs partitions.** Adding a second logical consumer to one queue makes them steal messages from each other, and creating an Event Hub with only 2 partitions caps a consumer group at 2 active Pods—leaving 6 of 8 scaled replicas idle.
 
 ### Core Concepts
 
@@ -431,29 +458,91 @@ The single most decisive question is: *does anyone need to read these events mor
 
 </details>
 
-### Checkpoint Quiz
+---
 
-Write down your answer to each question before expanding it — checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+> [!cheatsheet] Queues vs. Topics vs. Streams — Master Cheat Sheet
+> ### 1. Topology Decision Matrix
+> - **Queue (Service Bus)** — Point-to-point competing consumers; deleted on ack; no replay
+> - **Topic (Service Bus)** — Pub/sub fan-out across filtered subscriptions; each sub deletes on its own ack
+> - **Stream (Event Hubs / Kafka)** — Append-only partitioned log; retained for hours/days; offset rewind & replay
+>
+> ### 2. Ordering & Parallelism Knobs
+> - `SessionId` (Service Bus) — Per-key FIFO locked to one consumer while other sessions run in parallel
+> - `PartitionKey` + `--partition-count` (Event Hubs) — Strict FIFO per partition; partition count = max parallel consumers per group
+>
+> ### 3. Architecture & Cost Checklist
+> - [ ] Use a Topic (never a shared Queue) whenever 2+ independent services need every event
+> - [ ] Use a Stream (Event Hubs) whenever consumers need historical replay or high-volume telemetry
+> - [ ] Size `--partition-count` up front to peak consumer Pod concurrency
+> - [ ] Match service tier to traffic shape (Event Hubs for firehoses; Service Bus Standard for business events)
 
-1. In one line each: what does a queue, a topic, and a stream each do with a message after it's read?
-2. Why is a Service Bus queue fairly described as "a topic with exactly one subscription"?
-3. You add three worker replicas to one queue. What pattern is that, and what does it buy you? What does it cost you in terms of ordering?
-4. A stream retains events for a window regardless of who read them. What capability does that enable that queues/topics can't offer?
-5. Two teams both need to react to every `OrderPlaced`. Queue or topic, and why would the other choice break?
-6. Name the Azure service for each: a competing-consumers work queue; a fan-out to independent subscribers; a high-volume ordered log with replay.
-7. Give the two ways to get ordering for related messages, one using a Service Bus feature and one using stream partitioning.
+---
 
-<details><summary>Show answers</summary>
+## Interview questions
 
-1. **Queue**: deletes the message on acknowledgement (it's consumed once). **Topic**: deletes each subscription's *copy* on that subscription's ack, but fans a copy to every subscription. **Stream**: keeps every event for the retention window regardless of reads; readers just advance an offset.
-2. Because a topic fans out to its subscriptions and *within* a subscription consumers compete — so a topic with a single subscription is exactly one line of messages consumed once, which is a queue.
-3. Competing consumers. It buys you horizontal throughput (more replicas = more parallel processing). It costs you global ordering — messages can complete out of order across replicas.
-4. **Replay/reprocessing**: a consumer can rewind to an earlier offset and read history again (and a brand-new consumer can catch up from the beginning). Queues and topics delete on ack, so history is gone.
-5. **Topic** with two subscriptions — each team gets its own independent copy. A queue would make the two teams *compete*, so each `OrderPlaced` would go to only one team and the other would miss it.
-6. Competing-consumers work queue → **Service Bus queue**; fan-out to independent subscribers → **Service Bus topic + subscriptions** (or Event Grid); high-volume ordered log with replay → **Event Hubs** (Kafka-style stream).
-7. Service Bus **sessions**: tag related messages with the same session id so they're locked to one consumer and delivered in order. Stream **partitioning**: partition by the ordering key so all related events land in one ordered partition.
+> [!interview]
+> **What happens if two different microservices (`BillingService` and `AnalyticsService`) both listen to the same Service Bus Queue?**  
+> Because a queue uses point-to-point competing-consumer semantics, each message is delivered to only **one** listener. Half the orders go to Billing and half go to Analytics, silently dropping data for both. They need a Service Bus **Topic** with two separate **Subscriptions**.
 
+> [!interview]
+> **Why can't you add historical replay to a Service Bus Topic after a consumer bug corrupts downstream state?**  
+> Service Bus queues and topics delete each subscription's message copy immediately upon acknowledgment (`Complete`). Once acknowledged, yesterday's events are permanently gone. Replay requires a retained append-only log such as **Azure Event Hubs** (or Kafka) where consumers advance offsets without deleting data.
+
+> [!interview]
+> **You scaled your Event Hubs consumer Deployment from 2 Pods to 8 Pods, yet 6 Pods sit idle. Why?**  
+> Within a single Event Hubs consumer group, each partition can be leased by at most one consumer instance at a time. If the Event Hub was created with `--partition-count 2`, max parallelism per consumer group is capped at 2 Pods.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Queues vs. Topics vs. Streams Quiz](/practice/quiz/learn-msg-01-queues-topics-streams/).
+
+<details>
+<summary><strong>1. What happens to a message after it is read in a queue, a topic, and a stream?</strong></summary>
+
+A **queue** deletes it on ack; a **topic** deletes each subscription's independent copy on that subscription's ack; a **stream** retains the event for the full retention window regardless of reads.
 </details>
+
+<details>
+<summary><strong>2. Why is a queue accurately described as "a topic with one subscription"?</strong></summary>
+
+A topic fans out across subscriptions and uses competing consumers within each subscription—so a single-subscription topic behaves identically to a point-to-point queue.
+</details>
+
+<details>
+<summary><strong>3. What do competing consumers buy you, and what do they cost you?</strong></summary>
+
+They buy horizontal throughput (more worker replicas = more parallel work), at the cost of global ordering across messages.
+</details>
+
+<details>
+<summary><strong>4. What capability does stream retention enable that queues and topics cannot provide?</strong></summary>
+
+Offset-based **replay and reprocessing**—existing consumers can rewind after fixing a bug, and new consumer groups can read historical events.
+</details>
+
+<details>
+<summary><strong>5. Name the Azure service for a competing-consumers work queue, a multi-team fan-out, and a replayable log.</strong></summary>
+
+**Service Bus Queue** for competing consumers; **Service Bus Topic + Subscriptions** for multi-team fan-out; **Azure Event Hubs** for a replayable ordered log.
+</details>
+
+<details>
+<summary><strong>6. Name two ways to restore per-key ordering without losing all parallelism.</strong></summary>
+
+Service Bus **Sessions** (`SessionId`) or an Event Hubs **stream partitioned** by the ordering key (`PartitionKey`).
+</details>
+
+---
+
+## Summary
+
+- **Three distinct primitives:** Queues handle single-owner jobs, topics fan out to independent subscribers, and streams retain ordered logs for replay.
+- **No retroactive replay:** Once a queue or topic message is acknowledged, it is deleted—pick a stream up front if replay matters.
+- **Per-key ordering:** Use Service Bus `SessionId` or Event Hubs `PartitionKey` instead of assuming bare queues preserve order.
+- **Parallelism bounds:** Size Event Hubs `--partition-count` to peak consumer concurrency because partition count caps active readers per group.
+- **Next:** Move to [02 - Azure Service Bus in Depth](../02-azure-service-bus-in-depth/README.md) to master PeekLock settlement, filters, DLQs, and sessions.
 
 ---
 

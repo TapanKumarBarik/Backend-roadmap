@@ -1,11 +1,32 @@
 # RBAC and Role Assignments Across Azure
 
-> **Prerequisites:** Entra ID Security Principals (Module 00), Managed Identity `principalId` vs. `clientId` (Module 02), Workload Identity Federation (Module 03), Container Apps Managed Identity ([06/06](../../06-azure-container-apps/06-secrets-managed-identity-and-config/README.md)), and Kubernetes RBAC ([03-kubernetes/11](../../03-kubernetes/11-security-rbac-and-network-policies/README.md)).  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** Backend Engineers, Platform Engineers, Security Engineers, Cloud Architects.
+<!-- hero: hld -->
+**Track 16: Identity Deep Dive · Lesson 5 of 9** · Prerequisites: Entra ID Security Principals (`learn/16-identity-deep-dive/00-entra-id-and-identity-fundamentals`), Managed Identity `principalId` vs. `clientId` (`02-managed-identity-in-depth`), Workload Identity Federation (`03-workload-identity-federation`), Container Apps Managed Identity (`learn/06-azure-container-apps/06-secrets-managed-identity-and-config`), Kubernetes RBAC (`learn/03-kubernetes/11-security-rbac-and-network-policies`)
+
+> [!sixty]
+> 1. **Every RBAC assignment is a triple: `(principal, role, scope)`.** Missing or mis-scoping any one of the three produces a `403 AuthorizationFailed`.
+> 2. **Azure RBAC inherits downward across four scope tiers.** Management Group -> Subscription -> Resource Group -> Resource; always bind at the narrowest scope that works.
+> 3. **Control-plane `Actions` are not data-plane `DataActions`.** `Contributor` lets a principal manage a Key Vault or Storage Account resource, yet still returns `403` when reading secrets or blobs.
+> 4. **Azure RBAC and Kubernetes RBAC are separate authorization engines.** Azure `Owner` on an AKS cluster does not grant `kubectl` cluster-admin unless `--enable-azure-rbac` bridges them.
+> 5. **Use PIM for human elevation and built-in roles before custom roles.** Keep high-privilege human roles Eligible (just-in-time) and author custom JSON roles only when no built-in role fits.
 
 > [!TIP]
 > **The Golden Rule of Azure RBAC:** Design every grant from the **exact action** downward — pick the narrowest built-in role covering that action (distinguishing control-plane `Actions` from data-plane `DataActions`), bind it at the **narrowest resource scope**, and remember that `Contributor` never grants data-plane Key Vault/Storage reads while quietly exposing an entire scope's control plane.
+
+## Roadmap
+
+Once an identity authenticates—via SP, Managed Identity, or OIDC—Azure RBAC decides what it can actually touch. Designing least privilege deliberately prevents both silent over-grants and stubborn `403`s.
+
+After this lecture you will be able to:
+- Construct least-privilege role assignments using `(principal, role, scope)` triples.
+- Distinguish control-plane `Actions` from data-plane `DataActions` (`Contributor` vs. `Key Vault Secrets User` / `Storage Blob Data Reader`).
+- Choose the narrowest scope across Management Group, Subscription, Resource Group, and Resource levels.
+- Separate Azure RBAC from Kubernetes RBAC and apply Entra PIM for just-in-time human elevation.
+
+> [!key]
+> Azure RBAC is an additive, downward-inheriting allow model over `(principal, role, scope)`: start from the exact action, choose the narrowest built-in role, and bind it at the single-resource scope whenever possible.
+
+<!-- play: learn-identity-token-lab -->
 
 ---
 
@@ -87,6 +108,12 @@ You learned **Kubernetes RBAC** (`Role`/`ClusterRole` + `RoleBinding`/`ClusterRo
 - **Kubernetes RBAC** governs the **Kubernetes API** — who can `get`/`list`/`create` *Kubernetes objects* (pods, deployments, secrets) inside a cluster. Enforced by the Kubernetes API server. `kubectl apply -f rolebinding.yaml`.
 
 They meet only in the special case of **Azure RBAC for Kubernetes Authorization** (`--enable-azure-rbac` from Track 07), where AKS lets you express *Kubernetes* permissions *as* Azure role assignments — one consistent model. But by default they are separate: an Azure `Owner` on the cluster resource is **not** automatically a Kubernetes cluster-admin, and a Kubernetes `RoleBinding` grants nothing on the Azure side. Knowing which system a permission problem lives in is half of diagnosing it (Module 07).
+
+> [!model]
+> Think of **Azure RBAC scope inheritance** as **building keycard zones**: granting access at the **Management Group** unlocks the whole campus; **Subscription** unlocks a building; **Resource Group** unlocks one floor; **Resource** unlocks a single room. And **DataActions** (`Key Vault Secrets User`) are the **safe combination** inside that room—having the building master key (`Contributor`) still will not open the safe.
+
+> [!pitfall]
+> **Assigning `Contributor` at Resource Group scope for a workload that only reads secrets or blobs.** `Contributor` exposes every resource in the group to deletion or modification (control-plane `Actions`) while *still* failing data-plane reads (`403`) because it has no `DataActions` for Key Vault secrets or Storage blobs.
 
 ---
 
@@ -540,32 +567,87 @@ Standard AKS clusters separate Azure RBAC (ARM control plane) from Kubernetes RB
 
 </details>
 
-### Checkpoint Quiz
+> [!cheatsheet] Azure RBAC & Role Assignments — Master Cheat Sheet
+> ### 1. Least-Privilege Role Assignments
+> - `az role assignment create --assignee-object-id "<oid>" --assignee-principal-type ServicePrincipal --role "Key Vault Secrets User" --scope "<vault-id>"`: Bind narrow data-plane role at single-resource scope.
+> - `az role assignment list --assignee "<oid>" --all -o table`: Inspect all effective assignments across scopes.
+>
+> ### 2. Custom Roles & Diagnostics
+> - `az role definition list --name "Key Vault Secrets User" --query "[0].permissions[0]" -o jsonc`: Inspect exact `actions` and `dataActions`.
+> - `az role definition create --role-definition custom-role.json`: Deploy a custom role only when no built-in role fits.
+>
+> ### 3. RBAC Design Checklist
+> - [ ] Started from exact required operations (`Actions` vs. `DataActions`)
+> - [ ] Selected narrowest built-in role (`Key Vault Secrets User`, `AcrPull`, `Storage Blob Data Reader`)
+> - [ ] Bound `--scope` to single resource (not subscription or RG unless required)
+> - [ ] High-privilege human roles (`Owner`, `Contributor`) moved to PIM Eligible
 
-Write down your answer to each question before expanding it — checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+---
 
-1. What are the three parts of every Azure role assignment, and which CLI flag maps to each?
-2. Explain the difference between `Owner`, `Contributor`, and `Reader`, and why `Contributor` is still the wrong default for a machine identity.
-3. List the four scope levels from broadest to narrowest, and state which direction assignments inherit.
-4. A workload only needs to read one Key Vault secret. What role and what scope, and why not resource-group scope?
-5. When should you author a **custom** role instead of using a built-in, and what is the cost of doing so?
-6. Azure RBAC and Kubernetes RBAC both have "roles" and "bindings." What does each system actually govern, and does an Azure `Owner` on the cluster resource make you a Kubernetes admin?
-7. You give an identity `Contributor` on a resource group when it only needs to read a secret. Describe the over-grant and the least-privilege fix.
-8. An identity has `Key Vault Secrets User` on vault A but gets a `403` reading vault B in the same resource group. Is this a wrong-role or wrong-scope problem, and what are the two fixes?
+## Interview questions
+
+> [!interview]
+> **Why does a Managed Identity with `Contributor` on a Resource Group still get `403` when reading a Key Vault secret or Storage blob?**  
+> `Contributor` grants control-plane `Actions` (managing ARM resource properties) and explicitly excludes `DataActions` for Key Vault secrets and Storage blobs. You must assign a data-plane role such as `Key Vault Secrets User` or `Storage Blob Data Reader` at the target resource scope.
+
+> [!interview]
+> **How do Azure RBAC and Kubernetes RBAC differ on an AKS cluster?**  
+> **Azure RBAC** governs the ARM control plane (creating/scaling the AKS resource, pulling kubeconfigs), whereas **Kubernetes RBAC** governs `kube-apiserver` objects (`pods`, `secrets`, `deployments`). Unless `--enable-azure-rbac` is enabled, Azure `Owner` on the cluster does not grant Kubernetes cluster-admin.
+
+> [!interview]
+> **When should you create a custom Azure RBAC role, and what is the trade-off?**  
+> Author a custom role only when no built-in role expresses the exact subset of `Actions`/`DataActions` required. The trade-off is ongoing maintenance, `AssignableScopes` management, and potential permission drift compared to Azure-maintained built-in roles.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question RBAC and Role Assignments Quiz](/practice/quiz/learn-id-04-rbac-role-assignments/).
 
 <details>
-<summary>Show answers</summary>
+<summary><strong>1. What are the three parts of every Azure role assignment, and which CLI flag maps to each?</strong></summary>
 
-1. **Security principal** (`--assignee`, the *who*), **role definition** (`--role`, the *what*), and **scope** (`--scope`, the *where*).
-2. **Owner** = full access **plus** managing others' access (can create role assignments); **Contributor** = full access to manage resources but **cannot** grant access; **Reader** = view only. `Contributor` is the wrong default because it lets a machine identity create/modify/delete resources it never needs to touch — far more than its actual job.
-3. **Management group → subscription → resource group → resource** (broad to narrow). Assignments **inherit downward** (a grant at a scope applies to everything beneath it).
-4. `Key Vault Secrets User` scoped to **that one vault** (resource scope). Not resource-group scope because that would also grant access to every *other* vault in the group — broader than the job requires.
-5. Author a custom role only when **no built-in role expresses the exact action subset** you need. The cost is ongoing **maintenance** and another place for permission drift to hide, so prefer built-ins.
-6. **Azure RBAC** governs the Azure control plane (managing Azure *resources*, via ARM); **Kubernetes RBAC** governs the Kubernetes API (managing *K8s objects*, via the API server). No — an Azure `Owner` on the cluster resource is **not** automatically a Kubernetes admin; they are separate systems (unless `--enable-azure-rbac` bridges them).
-7. Over-grant: `Contributor` lets it create/modify/delete every resource in the RG when it only needed to read one secret. Fix: delete the `Contributor` assignment and keep `Key Vault Secrets User` scoped to the single vault.
-8. **Wrong scope** — the role is right but assigned to vault A, not vault B. Two fixes: grant `Key Vault Secrets User` on **vault B** specifically (narrow, least-privilege) or grant it once at **resource-group** scope to cover both (broader, only if it truly needs all vaults).
-
+**Security principal** (`--assignee` / `--assignee-object-id`), **role definition** (`--role`), and **scope** (`--scope`).
 </details>
+
+<details>
+<summary><strong>2. How do <code>Owner</code>, <code>Contributor</code>, and <code>Reader</code> differ?</strong></summary>
+
+`Owner` has full access plus the ability to manage RBAC assignments; `Contributor` can manage resources but cannot grant RBAC access; `Reader` is view-only.
+</details>
+
+<details>
+<summary><strong>3. List the four Azure RBAC scope levels from broadest to narrowest and state the inheritance direction.</strong></summary>
+
+**Management Group -> Subscription -> Resource Group -> Resource.** Assignments inherit **downward**.
+</details>
+
+<details>
+<summary><strong>4. A workload only needs to read one Key Vault secret. What role and scope should you assign?</strong></summary>
+
+`Key Vault Secrets User` scoped to **that single Key Vault resource ID** (not resource-group or subscription scope).
+</details>
+
+<details>
+<summary><strong>5. Does Azure <code>Owner</code> on an AKS cluster automatically make you a Kubernetes cluster-admin?</strong></summary>
+
+**No**—unless `--enable-azure-rbac` is enabled, Azure RBAC and Kubernetes RBAC are separate authorization engines.
+</details>
+
+<details>
+<summary><strong>6. An identity has <code>Key Vault Secrets User</code> on Vault A but gets <code>403</code> on Vault B in the same RG. What is wrong?</strong></summary>
+
+**Wrong scope:** the role is correct, but it was scoped only to Vault A. Grant `Key Vault Secrets User` on Vault B specifically (least privilege).
+</details>
+
+---
+
+## Summary
+
+- **Triple model:** Every Azure RBAC grant binds `(principal, role, scope)` and inherits downward from Management Group to Resource.
+- **Control vs. data plane:** `Contributor` covers ARM `Actions` but lacks `DataActions` for Key Vault secrets and Storage blobs.
+- **Two RBAC planes on AKS:** Azure RBAC controls ARM resources; Kubernetes RBAC controls `kube-apiserver` unless bridged with `--enable-azure-rbac`.
+- **Deliberate least privilege:** Start from exact actions, prefer built-in roles at single-resource scope, and use Entra PIM for human elevation.
 
 ---
 

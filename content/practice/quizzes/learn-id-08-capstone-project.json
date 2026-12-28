@@ -1,0 +1,213 @@
+{
+  "title": "Identity Deep Dive Capstone",
+  "topic": "security",
+  "difficulty": "advanced",
+  "module": "learn/16-identity-deep-dive/08-capstone-project/README.md",
+  "description": "End-to-end secretless GitHub WIF -> Terraform -> AKS OIDC pod -> Key Vault RBAC architecture and written audit trail.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why does the capstone separate `uami-pipeline` from `uami-workload` instead of sharing one identity?",
+      "options": [
+        { "id": "a", "text": "To isolate CI/CD provisioning permissions (`rg-capstone`) from runtime pod permissions (single Key Vault read)" },
+        { "id": "b", "text": "Because a UAMI can only hold one federated credential" },
+        { "id": "c", "text": "Because Terraform cannot create a second UAMI" },
+        { "id": "d", "text": "Because AKS pods cannot use Managed Identities" }
+      ],
+      "answer": ["a"],
+      "explanation": "Separating pipeline and runtime identities enforces least privilege and prevents a compromised pod from modifying infrastructure."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How does `uami-pipeline` create `azurerm_role_assignment` resources inside `rg-capstone` without holding subscription `Owner`?",
+      "options": [
+        { "id": "a", "text": "`Contributor` + `User Access Administrator` (ideally ABAC-constrained) scoped strictly to `rg-capstone`" },
+        { "id": "b", "text": "`Reader` at subscription scope" },
+        { "id": "c", "text": "`Key Vault Secrets User` at tenant root" },
+        { "id": "d", "text": "`AcrPull` on the registry" }
+      ],
+      "answer": ["a"],
+      "explanation": "`Contributor` excludes role-assignment writes, so pairing it with RG-scoped `User Access Administrator` avoids subscription-wide `Owner`."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which four environment variables configure Terraform's `azurerm` provider for GitHub Actions OIDC?",
+      "options": [
+        { "id": "a", "text": "`ARM_CLIENT_ID`, `ARM_TENANT_ID`, `ARM_SUBSCRIPTION_ID`, and `ARM_USE_OIDC=\"true\"`" },
+        { "id": "b", "text": "`ARM_CLIENT_SECRET`, `ARM_PASSWORD`, `ARM_KEY_ID`, and `ARM_LOCAL=\"true\"`" },
+        { "id": "c", "text": "`KUBECONFIG`, `HELM_TOKEN`, `DOCKER_USER`, and `DOCKER_PASS`" },
+        { "id": "d", "text": "`AZURE_FEDERATED_TOKEN_FILE` only" }
+      ],
+      "answer": ["a"],
+      "explanation": "`ARM_USE_OIDC=\"true\"` alongside the three public IDs lets `azurerm` exchange GitHub's OIDC token without a secret."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What role and scope should `uami-workload` receive for reading a secret from `kv-capstone`?",
+      "options": [
+        { "id": "a", "text": "`Key Vault Secrets User` scoped to the `kv-capstone` resource ID" },
+        { "id": "b", "text": "`Contributor` scoped to `rg-capstone`" },
+        { "id": "c", "text": "`Owner` scoped to the subscription" },
+        { "id": "d", "text": "`Key Vault Administrator` scoped to `rg-capstone`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`Key Vault Secrets User` on the single vault resource ID is the narrowest role and scope that allows secret-value reads."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In Terraform, why should `azurerm_role_assignment` include `principal_type = \"ServicePrincipal\"` when granting access to a newly created UAMI?",
+      "options": [
+        { "id": "a", "text": "It bypasses the Microsoft Graph lookup race when the identity and assignment are created in the same `apply`" },
+        { "id": "b", "text": "It creates a client secret automatically" },
+        { "id": "c", "text": "It enables OIDC on AKS" },
+        { "id": "d", "text": "It grants `Owner` by default" }
+      ],
+      "answer": ["a"],
+      "explanation": "Specifying `principal_type` prevents \"principal does not exist\" errors caused by Graph replication lag."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "True or false: In the capstone architecture, the AKS pod needs a Kubernetes `Secret` containing an Azure client secret to authenticate to Key Vault.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "The AKS Workload Identity webhook projects a short-lived ServiceAccount OIDC token, requiring zero Kubernetes Secrets."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which two Kubernetes metadata items wire an AKS pod to `uami-workload`?",
+      "options": [
+        { "id": "a", "text": "ServiceAccount annotation `azure.workload.identity/client-id` and Pod label `azure.workload.identity/use: \"true\"`" },
+        { "id": "b", "text": "ConfigMap `AZURE_CLIENT_SECRET` and Pod `hostNetwork: true`" },
+        { "id": "c", "text": "Deployment `replicas: 3` and Ingress TLS" },
+        { "id": "d", "text": "Namespace label `rbac: owner` and Node taint" }
+      ],
+      "answer": ["a"],
+      "explanation": "Both the SA annotation (`client-id`) and Pod label (`use: \"true\"`) are required for token injection."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the recommended build order when implementing the capstone?",
+      "options": [
+        { "id": "a", "text": "Build and verify one hop at a time: GitHub OIDC login -> Terraform apply -> AKS pod WIF -> tighten scopes -> write audit trail" },
+        { "id": "b", "text": "Write all YAML, Terraform, and workflows at once without testing until the end" },
+        { "id": "c", "text": "Start with subscription `Owner` and never narrow it" },
+        { "id": "d", "text": "Skip the written audit trail" }
+      ],
+      "answer": ["a"],
+      "explanation": "Incremental hop-by-hop verification keeps authn and authz issues isolated to one boundary at a time."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "During fault injection, `azure/login` and `terraform apply` succeed, but the pod logs `AADSTS70021`. Which hop and layer broke?",
+      "options": [
+        { "id": "a", "text": "Hop 2 (AKS pod WIF) authentication—likely a `sub`/`iss` mismatch on `uami-workload`'s federated credential" },
+        { "id": "b", "text": "Hop 1 GitHub Actions login" },
+        { "id": "c", "text": "Hop 2 Key Vault RBAC `403`" },
+        { "id": "d", "text": "Terraform state locking" }
+      ],
+      "answer": ["a"],
+      "explanation": "`AADSTS70021` means Entra rejected the pod's OIDC assertion before issuing a token."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What must every row of the capstone's written audit trail contain?",
+      "options": [
+        { "id": "a", "text": "Identity name, type, auth mechanism/subject, role assigned, exact scope, and a one-line least-privilege justification" },
+        { "id": "b", "text": "Only the `client-secret` string" },
+        { "id": "c", "text": "Only the AKS cluster name" },
+        { "id": "d", "text": "Only the subscription invoice ID" }
+      ],
+      "answer": ["a"],
+      "explanation": "A complete audit trail lets anyone verify who can access what and why without reverse-engineering Azure."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which `az` command proves that no principal other than `uami-workload` has secret-read access on `kv-capstone`?",
+      "options": [
+        { "id": "a", "text": "az role assignment list --scope <vaultId> --all -o table" },
+        { "id": "b", "text": "az account show" },
+        { "id": "c", "text": "az ad sp list" },
+        { "id": "d", "text": "az group list" }
+      ],
+      "answer": ["a"],
+      "explanation": "Listing role assignments at `--scope <vaultId>` shows every principal with access to that vault."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "True or false: Writing the audit trail live as you create each identity and grant is better than reconstructing it after deployment.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Live documentation records exact intent and makes final verification and cleanup deterministic."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In the GitHub Actions workflow, what happens if `permissions: id-token: write` is omitted?",
+      "options": [
+        { "id": "a", "text": "GitHub refuses to mint an OIDC JWT and `azure/login@v2` fails" },
+        { "id": "b", "text": "`azure/login@v2` falls back to `Owner`" },
+        { "id": "c", "text": "Terraform creates a client secret automatically" },
+        { "id": "d", "text": "AKS disables OIDC" }
+      ],
+      "answer": ["a"],
+      "explanation": "Workflows need `id-token: write` to request an OIDC token from GitHub's issuer."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which Azure CLI command checks for soft-deleted Key Vaults that could block reusing a vault name after `az group delete`?",
+      "options": [
+        { "id": "a", "text": "az keyvault list-deleted -o table" },
+        { "id": "b", "text": "az group show" },
+        { "id": "c", "text": "az identity list" },
+        { "id": "d", "text": "az aks get-credentials" }
+      ],
+      "answer": ["a"],
+      "explanation": "Key Vaults enter soft-delete state on deletion; `az keyvault list-deleted` lists them so you can purge if needed."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is the exact `subject` format for `uami-workload`'s federated credential targeting ServiceAccount `workload-sa` in namespace `app`?",
+      "options": [
+        { "id": "a", "text": "`system:serviceaccount:app:workload-sa`" },
+        { "id": "b", "text": "`repo:app/workload-sa:ref:refs/heads/main`" },
+        { "id": "c", "text": "`aks:app:workload-sa`" },
+        { "id": "d", "text": "`uami-workload`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Kubernetes ServiceAccount OIDC subjects always follow `system:serviceaccount:<namespace>:<serviceaccount-name>`."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why does Track 16 lead directly into Track 17 (`Governance at Scale`)?",
+      "options": [
+        { "id": "a", "text": "Track 17 scales single-subscription RBAC, management-group scopes, and audit-trail discipline across many subscriptions via Azure Policy and Landing Zones" },
+        { "id": "b", "text": "Track 17 replaces Entra ID with local Linux passwords" },
+        { "id": "c", "text": "Track 17 removes all RBAC roles" },
+        { "id": "d", "text": "Track 17 disables OIDC federation" }
+      ],
+      "answer": ["a"],
+      "explanation": "Governance at scale enforces Track 16's least-privilege and auditability principles across an entire multi-subscription organization."
+    }
+  ]
+}

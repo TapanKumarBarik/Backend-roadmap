@@ -1,11 +1,32 @@
 # 03 - Running a Real Database with an Operator
 
-> **Prerequisites:** StatefulSets (Module 01), Azure Disk StorageClasses (Module 02), Kubernetes controller & Helm fundamentals ([03-kubernetes](../../03-kubernetes/README.md)), plus `kubectl` connected to a `kind` or AKS cluster.  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** Backend Engineers, DevOps Engineers, Kubernetes Operators.
+<!-- hero: hld -->
+**Track 14: Databases & Stateful Workloads · Lesson 4 of 9** · Prerequisites: [01 - StatefulSets in Depth](../01-statefulsets-in-depth/README.md), [02 - StorageClasses on Azure](../02-storageclasses-and-dynamic-provisioning-on-azure/README.md)
+
+> [!sixty]
+> 1. **An operator is a CRD plus a domain-aware controller.** Registering `clusters.postgresql.cnpg.io` lets you declare a 3-node Postgres cluster while CloudNativePG (CNPG) reconciles Pods, PVCs, TLS, and replication.
+> 2. **Operators solve what StatefulSets cannot.** A bare `StatefulSet` gives stable names and disks, but has no concept of WAL streaming, primary promotion, or split-brain fencing.
+> 3. **Connect writers to `-rw`, readers to `-ro`.** CNPG dynamically repoints `<cluster>-rw` to the active primary on failover so apps never hardcode `pg-1`.
+> 4. **The old primary never resumes as a second primary.** On restart, CNPG fences the demoted node, runs `pg_rewind` if needed, and rejoins it as a read-only streaming replica.
+> 5. **`supervised` vs. `unsupervised` controls switchover.** Under `supervised`, CNPG waits for manual `kubectl cnpg promote` approval rather than failing over automatically.
 
 > [!TIP]
 > **The Golden Rule of Database Operators:** Never hardcode an individual Pod address (`pg-1`) in application connection strings, and never force-promote a lagging replica to unstick a failover. Always connect writers through the operator-managed `-rw` Service, verify `pg_is_in_recovery() = false` on connection setup, and let the operator fence returning primaries back into streaming replicas automatically.
+
+## Roadmap
+
+A `StatefulSet` gives Postgres stable names and private Azure Disks, but it still does not know how to initialize a cluster, stream WAL to standbys, or safely promote a replica when the primary dies. CloudNativePG (CNPG) encodes that database-specific operational logic into a Kubernetes operator so you declare *what* cluster you want and let the controller manage *how*.
+
+After this lecture you will be able to:
+- Explain how an operator's CRD + reconcile loop extends Kubernetes to manage PostgreSQL lifecycles.
+- Deploy a multi-instance CloudNativePG `Cluster` with `-rw`, `-ro`, and `-r` role-aware Services.
+- Verify automated failover, `pg_rewind` fencing, and why a former primary rejoins strictly as a replica.
+- Diagnose `supervised` switchover pauses vs. lagging-replica promotion refusals without forcing data loss.
+
+> [!key]
+> A `StatefulSet` provides stable identity and storage, while a database operator like CloudNativePG provides the PostgreSQL brain: WAL streaming, split-brain fencing, automated promotion, and role-aware `-rw`/`-ro` routing.
+
+<!-- play: learn-backup-rpo-rto-lab -->
 
 ---
 
@@ -36,6 +57,12 @@ flowchart TD
     R["Service: pg-r (Any)"] --> Pod1
     R --> Pod2
 ```
+
+> [!model]
+> Think of CloudNativePG as an **air-traffic control tower (`cnpg-system`) managing multiple runways (`Cluster` CRs)**: you install one tower for the entire airport, and it continuously assigns which plane is cleared for takeoff (`-rw` primary) while keeping standby planes synced (`-ro` replicas) without two planes ever using the same runway at once.
+
+> [!pitfall]
+> **Force-promoting a lagging replica or connecting apps directly to `pg-1`.** Hardcoding a Pod name breaks on the first failover, and forcing promotion of a replica with missing WAL commits silent data loss. Always connect via `<cluster>-rw` with `target_session_attrs=read-write`.
 
 ### Core Concepts
 
@@ -701,30 +728,89 @@ The operator is installed once, cluster-wide, in `cnpg-system` — you do *not* 
 
 ---
 
-## Checkpoint quiz
+> [!cheatsheet] Running a Database with an Operator — Master Cheat Sheet
+> ### 1. CloudNativePG Architecture
+> - **Operator Controller (`cnpg-system`)** — Installed once cluster-wide; reconciles `Cluster` CRs across all namespaces
+> - **`<cluster>-rw`** — Dynamic Service pointing exclusively to the current writable primary
+> - **`<cluster>-ro` / `<cluster>-r`** — Load-balances read-only replicas (`-ro`) or any instance (`-r`)
+>
+> ### 2. Failover & Upgrade Controls
+> - `primaryUpdateStrategy: unsupervised` — Auto-switches primary during upgrades/failover
+> - `primaryUpdateStrategy: supervised` — Pauses switchover until `kubectl cnpg promote <cluster> <pod>`
+> - **`pg_rewind` Fencing** — Rejoins a recovering former primary as a streaming standby, never a second primary
+>
+> ### 3. Production Hygiene Checklist
+> - [ ] Connect write workloads exclusively to `<cluster>-rw` with `target_session_attrs=read-write`
+> - [ ] Invalidate pooled connections on SQLSTATE `25006` (`read_only_sql_transaction`) during failover
+> - [ ] Keep operator versions current and audit `az disk list` after deleting `Cluster` CRs on AKS
 
-Write down your answer to each question before expanding it — checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+---
 
-1. In one sentence, what is an operator, in terms of controllers and CRDs?
-2. Name three specific things CloudNativePG does that a hand-written StatefulSet does not.
-3. What are the `-rw`, `-ro`, and `-r` Services for, and which one should an application that writes use?
-4. Walk through what CNPG does, step by step, when the primary dies under `unsupervised` strategy.
-5. In exercise 8, you killed the primary and no replica got promoted. Give two distinct legitimate reasons that can happen (not a bug), and how you tell them apart.
-6. Why is "the old primary comes back as a replica, never a second primary" the single most important guarantee here?
-7. You installed the operator once but run five databases. How many operator controllers are running, and how many `Cluster` resources?
+## Interview questions
+
+> [!interview]
+> **What does a Kubernetes database operator like CloudNativePG add on top of a `StatefulSet`?**  
+> A `StatefulSet` only gives Pods stable ordinal names and private PVCs. An operator adds database-aware reconciliation: initializing `PGDATA` and replication slots, configuring WAL streaming, electing the highest-LSN replica during failover, updating `-rw`/`-ro` Services dynamically, fencing returning primaries with `pg_rewind`, and orchestrating minor-version rolling upgrades.
+
+> [!interview]
+> **How does CloudNativePG prevent split-brain when a crashed primary Pod restarts after another replica was promoted?**  
+> CNPG tracks the authoritative current primary and timeline in the `Cluster` status and instance fencing metadata. When the former primary restarts, it discovers that another Pod is now primary on a newer timeline, runs `pg_rewind` to align any divergent WAL blocks, and rejoins strictly as a read-only streaming replica behind `-ro`.
+
+> [!interview]
+> **Your application receives `cannot execute INSERT in a read-only transaction` (SQLSTATE `25006`) for 30 seconds after a primary failover. Why?**  
+> The app's connection pool kept an established TCP connection to the old primary (now demoted to a read-only replica) or lacked `target_session_attrs=read-write`. Fix it by setting `target_session_attrs=read-write` in the DSN and configuring the pool to discard and reconnect immediately on SQLSTATE `25006`.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Running a Database with an Operator Quiz](/practice/quiz/learn-db-03-database-operator/).
 
 <details>
-<summary>Show answers</summary>
+<summary><strong>1. In one sentence, what is a Kubernetes operator?</strong></summary>
 
-1. An operator is a controller plus CRDs: it registers a new API type (e.g. `Cluster`) and runs a reconcile loop that drives real resources (Pods, Services, storage, replication) to match that custom object's declared spec — the same declare/reconcile model as built-in controllers, extended to a domain object.
-2. Any three: bootstrap/initialize Postgres; configure streaming replication between instances; detect a dead primary and promote a replica (failover); repoint a stable RW endpoint to the current primary; take backups / PITR; do minor-version upgrades.
-3. `-rw` routes to the current primary (writes), `-ro` load-balances read-only across replicas, `-r` hits any instance. An app that writes uses `-rw`, so it always reaches the primary even after failover moves it.
-4. It detects the primary is unhealthy, selects the most up-to-date replica, promotes it to primary, repoints the `-rw` Service to it, and reconfigures the remaining replicas to stream from the new primary; the old primary later rejoins as a replica after re-syncing.
-5. (a) Under `supervised` strategy it's waiting for your manual approval of the switchover; (b) the available replica is too far behind (lagging / WAL error) and CNPG refuses to promote it to avoid data loss. Tell them apart via `kubectl cnpg status` / describe / logs — one shows "waiting for approval," the other shows replication lag/WAL errors.
-6. Two primaries writing to their own data would irreconcilably diverge (split-brain) and corrupt/lose data — exactly the failure module 00 showed a Deployment inviting; preventing a second primary is what makes failover safe rather than destructive.
-7. One operator controller (installed once, cluster-wide in `cnpg-system`), and five `Cluster` resources — one per database — all reconciled by that single controller.
-
+A domain-specific controller paired with Custom Resource Definitions (CRDs) that reconciles real Pods, Services, storage, and application state toward a declared custom object spec.
 </details>
+
+<details>
+<summary><strong>2. What are the `-rw`, `-ro`, and `-r` Services in CloudNativePG?</strong></summary>
+
+`-rw` routes exclusively to the current primary (writes), `-ro` load-balances across Ready replicas (read-only), and `-r` routes to any healthy instance.
+</details>
+
+<details>
+<summary><strong>3. What happens to the old primary when it recovers after a failover?</strong></summary>
+
+It is fenced, re-synced (via `pg_rewind` if timelines diverged), and rejoins as a read-only streaming replica—never as a second primary.
+</details>
+
+<details>
+<summary><strong>4. Why might CNPG legitimately refuse to promote a replica when the primary dies?</strong></summary>
+
+Either `primaryUpdateStrategy` is set to `supervised` (waiting for manual `kubectl cnpg promote`), or the replica is too far behind in WAL and promoting it would lose committed data.
+</details>
+
+<details>
+<summary><strong>5. If you run five databases across five namespaces, how many CNPG operator controllers do you install?</strong></summary>
+
+One operator controller in `cnpg-system`, which watches and reconciles all five `Cluster` CRs across the cluster.
+</details>
+
+<details>
+<summary><strong>6. Does using CloudNativePG eliminate the orphaned Azure Disk cost pitfall from Module 02?</strong></summary>
+
+No—each CNPG instance still uses a real Azure Disk PVC, so deleting a `Cluster` on AKS still requires checking `az disk list` if the StorageClass uses `Retain`.
+</details>
+
+---
+
+## Summary
+
+- **Operator pattern:** CNPG registers the `Cluster` CRD and runs a reconcile loop that handles bootstrap, WAL streaming, and upgrades.
+- **Role-aware routing:** Apps connect to `<cluster>-rw` for writes and `<cluster>-ro` for reads without hardcoding Pod names.
+- **Safe failover:** CNPG promotes the most up-to-date replica, updates `-rw`, and fences the returning primary back into a standby.
+- **Controlled switchover:** Understand `unsupervised` vs. `supervised` strategies and configure `target_session_attrs=read-write` in clients.
+- **Next:** Move to [04 - Backup and Restore Strategies](../04-backup-and-restore-strategies/README.md) to add WAL archiving, snapshots, PITR, and tested restores.
 
 ---
 

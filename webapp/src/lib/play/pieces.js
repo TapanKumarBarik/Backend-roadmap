@@ -316,5 +316,8 @@ export const PIECES = {
   'learn-cicd-canary-lab': () => import('./widgets/learnCicdCanaryLab.js'),
   'learn-sec-policy-lab': () => import('./widgets/learnSecPolicyLab.js'),
   'learn-obs-budget-lab': () => import('./widgets/learnObsErrorBudgetLab.js'),
-  'learn-mesh-traffic-lab': () => import('./widgets/learnMeshTrafficLab.js')
+  'learn-mesh-traffic-lab': () => import('./widgets/learnMeshTrafficLab.js'),
+  'learn-backup-rpo-rto-lab': () => import('./widgets/learnBackupRpoRtoLab.js'),
+  'learn-identity-token-lab': () => import('./widgets/learnIdentityTokenLab.js'),
+  'learn-supply-chain-slsa-lab': () => import('./widgets/learnSupplyChainSlsaLab.js')
 };

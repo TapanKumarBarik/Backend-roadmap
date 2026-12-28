@@ -1,11 +1,32 @@
 # Dependency and Base Image Hygiene at Scale
 
-> **Prerequisites:** Supply-Chain Threat Model (Module 00), SBOMs (Module 01), Continuous Vulnerability Triage (Module 04), Admission Control (Module 05), Package Pinning Basics (Track 02), CI/PR Workflows (Track 10), and Base-Image Hygiene & Gatekeeper (Track 11, Modules 01 & 04).  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** Platform Engineers, Backend Engineers, Security Engineers, Build & Release Maintainers.
+<!-- hero: hld -->
+**Track 18: Supply Chain Security · Lesson 7 of 9** · Prerequisites: Supply-Chain Threat Model (Module 00), SBOMs (Module 01), Continuous Vulnerability Triage (Module 04), Admission Control (Module 05), Package Pinning Basics (Track 02), CI/PR Workflows (Track 10), and Base-Image Hygiene & Gatekeeper (Track 11, Modules 01 & 04)
+
+> [!sixty]
+> 1. **Floating ranges (`^`, `:latest`) accept upstream attacks silently; pinning without automation rots on known CVEs.** Neither alone is safe.
+> 2. **The resolution is immutable pins + automated update PRs.** Pin every lockfile and `@sha256:` base digest, then let Dependabot or Renovate propose gated bump PRs.
+> 3. **A tag is not a pin.** Only `FROM img:tag@sha256:<digest>` prevents silent upstream base-image replacement; use `crane digest` for multi-arch index digests.
+> 4. **The PR is the control point.** Every bot bump runs your full CI gate (build -> SBOM -> scan -> sign -> attest); reserve `automerge` for low-risk patch/digest bumps.
+> 5. **Curated distroless golden bases shrink fleet-wide triage.** Fewer OS packages mean dramatically fewer bot PRs and continuous-scan alerts across dozens of services.
 
 > [!TIP]
 > **The Golden Rule of Fleet Hygiene:** Pin *every* dependency (committed lockfile hashes) and *every* base image (`@sha256:` digest), then pair those immutable pins with automated update PR bots (Renovate or Dependabot) routed through your full CI gate (`build -> SBOM -> scan -> sign -> attest`). **Pinning without automation rots on known CVEs; automation without pinning silently accepts upstream attacks; a bare tag is neither.**
+
+## Roadmap
+
+Manual `FROM` pinning and ad-hoc `npm update` commands collapse under a 30-service fleet—either teams float dependencies and invite silent supply-chain hijacks, or they freeze digests and accumulate critical CVEs.
+
+After this lecture you will be able to:
+- Resolve the security tension between pinning (reproducibility, tamper resistance) and floating (freshness).
+- Pin multi-arch base images by immutable `@sha256:` index digest and enforce committed lockfiles in CI (`npm ci`, `--require-hashes`, `-mod=readonly`).
+- Configure Dependabot and Renovate (`pinDigests: true`, grouped rules, `vulnerabilityAlerts`, and gate-verified `automerge`) without causing PR fatigue.
+- Standardize fleets on curated minimal/distroless golden base images enforced via Gatekeeper.
+
+> [!key]
+> Pin everything by immutable hash or `@sha256:` digest, then let Renovate or Dependabot keep those pins fresh through gated, reviewable pull requests.
+
+<!-- play: learn-supply-chain-slsa-lab -->
 
 ---
 
@@ -93,6 +114,12 @@ Freshness isn't the only axis — you also constrain *what may enter at all*, ty
 - **Minimal/distroless bases** — fewer packages means fewer dependencies to update, fewer CVEs to triage (module 04), and less surface for a poisoned layer — track 11's lesson, now valued for *reducing the update/triage load* at scale, not just today's CVE count.
 
 Hygiene at scale is a *system*: curated inputs, everything pinned, bots keeping pins fresh, and the gate re-verifying every proposed change.
+
+> [!model]
+> Think of fleet hygiene like **air-gapped pharmacy restocking**: your **committed lockfiles and `@sha256:` base digests** are the locked medicine cabinet (nothing enters silently), and **Renovate/Dependabot** is the scheduled delivery truck whose shipments must pass full lab inspection (CI build, SBOM, scan, sign) before entering inventory.
+
+> [!pitfall]
+> **Running `npm install` instead of `npm ci` in CI, or disabling Renovate due to ungrouped PR noise.** `npm install` silently resolves `^` semver ranges past your committed `package-lock.json`, while turning off update bots freezes `@sha256:` base digests on months-old CVEs.
 
 ---
 
@@ -592,7 +619,42 @@ Pin *everything*, base images *by digest* (`@sha256:`), lockfiles committed and 
 
 ---
 
-## 7. Operational Validation Checkpoints, Checkpoint Quiz & Cumulative Review
+> [!cheatsheet] Dependency & Base Image Hygiene — Master Cheat Sheet
+> ### 1. Immutable Pinning & Lockfile Commands
+> - `crane digest <image:tag>` — Resolve multi-arch OCI manifest list digest for `FROM ...@sha256:...`
+> - `npm ci --ignore-scripts` — Enforce exact `package-lock.json` hashes without running arbitrary scripts
+> - `pip install --require-hashes -r requirements.txt` — Enforce cryptographic package hashes in Python
+> - `go build -mod=readonly` — Fail CI if `go.mod` / `go.sum` are out of sync
+>
+> ### 2. Bot Automation Settings
+> - **Renovate (`renovate.json`):** `pinDigests: true`, `prConcurrentLimit: 5`, `automerge: true` for `patch`/`digest` only
+> - **Dependabot (`.github/dependabot.yml`):** `package-ecosystem: "docker"` + language ecosystem, `groups`, `open-pull-requests-limit`
+>
+> ### 3. Fleet Hygiene Checklist
+> - [ ] Pin every Dockerfile `FROM` to a non-latest tag plus `@sha256:` multi-arch digest
+> - [ ] Commit lockfiles and enforce strict lockfile-only installs in CI
+> - [ ] Route all Dependabot/Renovate PRs through build -> SBOM -> scan -> sign -> SLSA attest
+> - [ ] Standardize services onto curated distroless/minimal golden bases
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why are both floating version ranges and un-automated `@sha256:` pins unsafe on their own?**  
+> Floating ranges (`^`, `:latest`) automatically pull whatever an upstream attacker pushes and destroy build reproducibility. Un-automated pins freeze dependencies so they accumulate known CVEs over time. The resolution is **immutable pinning + automated update bots** (Dependabot/Renovate) proposing gated PRs.
+
+> [!interview]
+> **Why did `npm install` in CI pull a compromised package version even when `package-lock.json` was committed?**  
+> `npm install` resolves semver ranges in `package.json` dynamically when out of sync, bypassing the pinned lockfile. Using `npm ci --ignore-scripts` (or `pip install --require-hashes` / `go build -mod=readonly`) fails the build immediately if the lockfile drifts.
+
+> [!interview]
+> **How do you prevent Renovate or Dependabot from overwhelming reviewers across 40 repositories?**  
+> Use `prConcurrentLimit`, scheduled windows, grouped `packageRules` for routine non-security bumps, and gate-verified `automerge: true` strictly for low-risk `patch`/`digest` updates that pass build, SBOM, scan, Cosign, and SLSA checks—while routing `vulnerabilityAlerts` immediately.
+
+---
+
+## 7. Operational Validation Checkpoints, Quiz & Cumulative Review
 
 ### Operational Validation Checkpoints
 
@@ -623,35 +685,55 @@ Pin *everything*, base images *by digest* (`@sha256:`), lockfiles committed and 
 
 </details>
 
-### Checkpoint Quiz
+### Quiz
 
-Write down your answer to each question before expanding it — checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+Test your understanding with these 6 quick questions, or take the full [16-question Dependency & Base Image Hygiene Quiz](/practice/quiz/learn-sc-06-dependency-base-hygiene/).
 
 <details>
-<summary>Show questions</summary>
+<summary><strong>1. Why are both floating dependencies and un-automated pinned dependencies unsafe?</strong></summary>
 
-1. Reframe base-image and dependency hygiene as supply-chain *controls*: which module-00 attack does each close, and is it preventive or detective?
-2. Explain why pinning and floating are *both* unsafe on their own, and state the single resolution.
-3. Why is `FROM img:1.4` not truly pinned, and what exactly makes it pinned? What must additionally exist for that pin to stay fresh?
-4. How does an update bot (Dependabot/Renovate) give you freshness *without* surrendering the reproducibility and review that pinning bought you? Name the control point.
-5. What does Renovate's `pinDigests: true` implement, in the vocabulary of this module, and why is it more than a convenience?
-6. When is auto-merging a bot's update PR acceptable, and when is it dangerous?
-7. Which track 11 module 04 control enforces "services may only build from our curated, approved base images," and why is centralizing to curated bases a scale win beyond today's CVE count?
-
+Floating silently pulls attacker-pushed versions and breaks reproducibility; pinning without automation freezes dependencies and rots on newly disclosed CVEs.
 </details>
 
 <details>
-<summary>Show answers</summary>
+<summary><strong>2. Why is `FROM node:20.11-bookworm` not truly pinned?</strong></summary>
 
-1. **Base-image hygiene** (current, minimal, digest-pinned bases) closes the **poisoned-base** attack — mostly *preventive* (shrinks the window and surface). **Dependency hygiene** (SBOM visibility + deliberate, fast updates) closes the **compromised-dependency** attack — *detective* (you know what you depend on and react) plus preventive (pinned lockfiles stop silent substitution). Both also hold down module 04's CVE backlog.
-2. **Floating** silently accepts whatever lands in the range — including attacker-pushed versions — and destroys reproducibility; **pinning** is reproducible and tamper-resistant but goes stale, rotting on known CVEs until you bump. Resolution: **pin everything (bases by digest) + automate the updates** — control/reproducibility from pinning, freshness from automation.
-3. `FROM img:1.4` uses a *tag*, which is mutable and can be silently repointed (the poisoned-base attack), so it's not pinned. Adding `@sha256:<digest>` pins it to immutable content. For it to also stay fresh, an **update bot** must open gated PRs bumping the digest when a patched base ships.
-4. The bot proposes each update as a **reviewable pull request** that runs your full gate (build → SBOM → scan → sign) before merge — so nothing changes without a gated, reviewable commit. The **PR is the control point**: freshness arrives through review, not through open version ranges.
-5. It has Renovate **pin base images (and actions) by digest and keep the digest updated** — i.e. it implements the "pinned *and* fresh" rule automatically. It's more than convenience because it removes the standing tension: you get digest-level immutability without the staleness that digest-pinning alone causes.
-6. Acceptable for **low-risk bumps that pass your full gate** (e.g. patch-level or digest updates that clear scan/SBOM/signature checks). Dangerous for major/unverified bumps — auto-merging those ships an unreviewed change straight through, defeating the review the PR gate exists to provide.
-7. Track 11 module 04's **allowed-registry/repo Gatekeeper `Constraint`** (an allowed-repos ConstraintTemplate + Constraint) enforces building only from approved bases. Centralizing to a small set of curated, digest-pinned bases is a scale win because it means fewer distinct bases to update and triage (fewer PRs, less module-04 work) and one place to harden — not just a lower CVE count today.
-
+A version tag is mutable and can be repointed upstream; true pinning requires appending the immutable `@sha256:<digest>`.
 </details>
+
+<details>
+<summary><strong>3. Why should CI run `npm ci` instead of `npm install`?</strong></summary>
+
+`npm ci` strictly installs the exact versions/hashes in `package-lock.json` and fails if the lockfile is out of sync, whereas `npm install` can resolve `^` ranges to newer unreviewed versions.
+</details>
+
+<details>
+<summary><strong>4. What does Renovate's `pinDigests: true` accomplish?</strong></summary>
+
+It automatically pins `FROM` base images (and GitHub Actions) to `@sha256:` digests and opens gated PRs whenever those digests update.
+</details>
+
+<details>
+<summary><strong>5. When is `automerge: true` safe for dependency-bot PRs?</strong></summary>
+
+Only for low-risk updates (such as `patch` or `digest` bumps) that pass the full CI gate (build, SBOM, vulnerability scan, Cosign sign, and SLSA attestation).
+</details>
+
+<details>
+<summary><strong>6. Why use `crane digest` instead of `docker inspect` on an Apple Silicon laptop when pinning a base image?</strong></summary>
+
+`docker inspect` can return a single-architecture (`arm64`) digest, breaking `amd64` CI runners; `crane digest` resolves the multi-arch OCI manifest list index digest.
+</details>
+
+---
+
+## Summary
+
+- **Pin + automate:** Combine immutable lockfiles and `@sha256:` base digests with Renovate or Dependabot PRs to achieve both control and freshness.
+- **Strict CI lockfiles:** Use `npm ci`, `pip --require-hashes`, and `go -mod=readonly` so builds never silently float.
+- **Curated minimal bases:** Standardize on distroless/golden base images to cut OS CVE churn and bot PR volume.
+- **Gated automerge:** Limit auto-merge to patch/digest bumps that clear your full security pipeline.
+- **Next:** Move to [07 · Incident Response for Supply-Chain Compromise](../07-incident-response-for-supply-chain-compromise/README.md) to respond when a signed image contains a compromised dependency.
 
 ### Cumulative Review
 

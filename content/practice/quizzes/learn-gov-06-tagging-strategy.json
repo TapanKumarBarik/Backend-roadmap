@@ -1,0 +1,213 @@
+{
+  "title": "Tagging Strategy & Resource Organization",
+  "topic": "azure",
+  "difficulty": "intermediate",
+  "module": "learn/17-governance-at-scale/06-tagging-strategy-and-resource-organization/README.md",
+  "description": "Four-key tagging taxonomy, non-inheritance of Azure tags, Deny + Modify policy enforcement, --is-incremental CLI safety, and FinOps Cost Management.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What makes a tagging implementation valuable for FinOps and operations?",
+      "options": [
+        { "id": "a", "text": "An agreed, consistent taxonomy (required keys + allowed values) enforced across every resource" },
+        { "id": "b", "text": "Letting each developer invent their own tag key capitalization" },
+        { "id": "c", "text": "Tagging only the subscription and assuming child resources inherit" },
+        { "id": "d", "text": "Adding 50 optional free-text tags" }
+      ],
+      "answer": ["a"],
+      "explanation": "Inconsistent keys (`env` vs. `Environment` vs. `ENV`) break Cost Management and Resource Graph queries."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which four required tag keys form the starter organizational taxonomy?",
+      "options": [
+        { "id": "a", "text": "`CostCenter`, `Environment`, `Owner`, and `DataClassification`" },
+        { "id": "b", "text": "`IP`, `Port`, `Password`, and `Hostname`" },
+        { "id": "c", "text": "`Region`, `SKU`, `Subscription`, and `Tenant`" },
+        { "id": "d", "text": "`Pod`, `Namespace`, `Cluster`, and `Ingress`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Those four cover financial allocation, lifecycle filtering, incident ownership, and data sensitivity."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "True or false: In Azure, tags attached to a Resource Group automatically inherit down to every VM and Storage Account inside that Resource Group.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Unlike Policy and RBAC, Azure resource tags do NOT inherit automatically; you must set them explicitly or use a `Modify` inheritance policy."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why should the `Owner` tag hold a team email or distribution list rather than an individual engineer's name?",
+      "options": [
+        { "id": "a", "text": "Engineers leave or change teams, whereas team distribution lists persist for incident paging and ownership" },
+        { "id": "b", "text": "Azure forbids individual names in tags" },
+        { "id": "c", "text": "Distribution lists automatically grant `Owner` RBAC" },
+        { "id": "d", "text": "Individual emails cost extra in Cost Management" }
+      ],
+      "answer": ["a"],
+      "explanation": "Team aliases keep ownership metadata accurate across personnel changes."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which Azure Policy effect blocks creating untagged resources at deployment time, and which effect copies missing tags from the parent Resource Group?",
+      "options": [
+        { "id": "a", "text": "`Deny` blocks untagged creation; `Modify` (`Inherit a tag from the resource group`) copies/backfills missing tags" },
+        { "id": "b", "text": "`Audit` blocks creation; `Disabled` backfills tags" },
+        { "id": "c", "text": "`Append` deletes resources; `Deny` copies tags" },
+        { "id": "d", "text": "Both require `Owner` at Tenant Root" }
+      ],
+      "answer": ["a"],
+      "explanation": "Combine `Deny` for create-time enforcement with `Modify` + Managed Identity + Remediation Tasks for propagation/backfill."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "You run `az resource tag --ids <id> --tags MigrationWave=2` without `--is-incremental`. What happens?",
+      "options": [
+        { "id": "a", "text": "Azure overwrites the entire tag dictionary, wiping `CostCenter`, `Environment`, `Owner`, and all prior tags" },
+        { "id": "b", "text": "Azure merges `MigrationWave=2` safely with existing tags" },
+        { "id": "c", "text": "The CLI rejects the command" },
+        { "id": "d", "text": "The resource is deleted" }
+      ],
+      "answer": ["a"],
+      "explanation": "Always pass `--is-incremental` (or use `az tag update --operation Merge`) when adding tags via CLI."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Your team backfills `CostCenter` on 20 production databases on day 28 of the month, yet 93% of monthly database spend still shows as Unallocated. Why?",
+      "options": [
+        { "id": "a", "text": "Azure Cost Management stamps usage records with the tags present at the hour usage occurred; retroactive tags never rewrite past meters" },
+        { "id": "b", "text": "Cost Management ignores `CostCenter`" },
+        { "id": "c", "text": "Databases cannot be tagged" },
+        { "id": "d", "text": "Tags take 60 days to appear in Azure" }
+      ],
+      "answer": ["a"],
+      "explanation": "Enforcing required billing tags at creation time (`Deny`) is the only way to avoid permanent historical showback gaps."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "You assigned `Inherit a tag from the resource group if missing` (`Modify`) at `mg-org`, yet 85 older storage accounts remain untagged. What two things are needed?",
+      "options": [
+        { "id": "a", "text": "A Managed Identity with `Contributor`/`Tag Contributor` RBAC on the assignment, plus running a Remediation Task (`az policy remediation create`)" },
+        { "id": "b", "text": "Deleting and recreating the 85 storage accounts" },
+        { "id": "c", "text": "Switching the policy to `Audit`" },
+        { "id": "d", "text": "Removing `--is-incremental`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`Modify` policies only trigger automatically on new writes; existing brownfield resources require a Remediation Task."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which Terraform pattern keeps your four-key tagging taxonomy DRY across every resource in a module?",
+      "options": [
+        { "id": "a", "text": "Defining `locals.common_tags` and passing `tags = local.common_tags` to every taggable resource" },
+        { "id": "b", "text": "Tagging only `azurerm_resource_group`" },
+        { "id": "c", "text": "Running `az resource tag` in a local-exec provisioner without `--is-incremental`" },
+        { "id": "d", "text": "Using `terraform workspace`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Passing `local.common_tags` ensures both RGs and child resources satisfy create-time `Deny` policies."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which built-in Azure Policy validates both that a tag key exists AND that its value is from an approved list (e.g., `dev`, `test`, `prod`)?",
+      "options": [
+        { "id": "a", "text": "`Require a tag and its value on resources`" },
+        { "id": "b", "text": "`Inherit a tag from the subscription`" },
+        { "id": "c", "text": "`Audit VMs without managed disks`" },
+        { "id": "d", "text": "`Allowed locations`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`Require a tag and its value on resources` prevents free-text drift on categorical keys like `Environment` and `DataClassification`."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which starter taxonomy tag drives security posture and regulatory audit scoping (e.g., `public`, `internal`, `confidential`, `restricted`)?",
+      "options": [
+        { "id": "a", "text": "`DataClassification`" },
+        { "id": "b", "text": "`CostCenter`" },
+        { "id": "c", "text": "`ExpiryDate`" },
+        { "id": "d", "text": "`ManagedBy`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`DataClassification` identifies data sensitivity for security and compliance handling."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "True or false: If a `Deny` tag policy blocks a legitimate deployment because the template forgot `CostCenter`, you should disable the `Deny` policy org-wide.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Fix the deployment by adding the missing tag (or use a narrow, expiring Policy Exemption if truly impossible); never weaken the org baseline."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which Azure service indexes resource tags across all subscriptions for fast cross-subscription inventory queries?",
+      "options": [
+        { "id": "a", "text": "Azure Resource Graph" },
+        { "id": "b", "text": "Azure DNS" },
+        { "id": "c", "text": "Azure Container Registry" },
+        { "id": "d", "text": "Entra ID PIM" }
+      ],
+      "answer": ["a"],
+      "explanation": "Azure Resource Graph queries resource properties and tags across Management Groups and Subscriptions at scale."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which optional tag is especially useful in `Sandbox` subscriptions for automated cleanup of temporary POCs?",
+      "options": [
+        { "id": "a", "text": "`ExpiryDate` (`YYYY-MM-DD`)" },
+        { "id": "b", "text": "`DataClassification`" },
+        { "id": "c", "text": "`SubscriptionId`" },
+        { "id": "d", "text": "`TenantId`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`ExpiryDate` lets platform automation flag or clean up expired sandbox resources."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which `az tag` subcommand merges new tags safely without wiping existing keys?",
+      "options": [
+        { "id": "a", "text": "`az tag update --resource-id <id> --operation Merge --tags ...`" },
+        { "id": "b", "text": "`az tag delete`" },
+        { "id": "c", "text": "`az resource tag` without `--is-incremental`" },
+        { "id": "d", "text": "`az group create`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`az tag update --operation Merge` merges tags cleanly, just like `--is-incremental`."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why does Track 17's tagging lesson feed directly into Track 21 (Cost Management & FinOps)?",
+      "options": [
+        { "id": "a", "text": "Showback, chargeback, budgets, and per-team cost alerts all group and filter by standardized `CostCenter` and `Environment` tags" },
+        { "id": "b", "text": "Tags automatically reduce Azure VM pricing by 50%" },
+        { "id": "c", "text": "Tags replace Azure RBAC" },
+        { "id": "d", "text": "Tags delete unused subscriptions" }
+      ],
+      "answer": ["a"],
+      "explanation": "FinOps reporting and cost allocation depend on consistent, create-time enforced tags."
+    }
+  ]
+}

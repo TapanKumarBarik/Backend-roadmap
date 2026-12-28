@@ -1,0 +1,213 @@
+{
+  "title": "Event-Driven Architecture Concepts",
+  "topic": "messaging",
+  "difficulty": "beginner",
+  "module": "learn/15-messaging-and-event-driven-architecture/00-event-driven-architecture-concepts/README.md",
+  "description": "Commands vs. events, at-most-once vs. at-least-once vs. effectively-once delivery, idempotency and dedup keys, temporal decoupling, and point-to-point vs. publish/subscribe topologies.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the key difference between a command and an event?",
+      "options": [
+        { "id": "a", "text": "Commands are always JSON while events are always XML" },
+        { "id": "b", "text": "A command is an imperative request to one handler (ChargeCard), whereas an event is a past-tense fact broadcast to 0..N subscribers (CardCharged)" },
+        { "id": "c", "text": "Events can only have one consumer" },
+        { "id": "d", "text": "Commands cannot fail" }
+      ],
+      "answer": ["b"],
+      "explanation": "Commands direct a single owner to act; events announce an immutable past-tense fact to any interested reactors."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is naming domain events in the past tense (`OrderPlaced`, `PaymentSettled`) a recommended habit?",
+      "options": [
+        { "id": "a", "text": "Azure Service Bus rejects present-tense names" },
+        { "id": "b", "text": "It reinforces that an event is an immutable fact that already happened rather than an imperative command" },
+        { "id": "c", "text": "Past-tense strings compress better in UTF-8" },
+        { "id": "d", "text": "It automatically enables exactly-once delivery" }
+      ],
+      "answer": ["b"],
+      "explanation": "Past-tense naming keeps the fact/request boundary clear and prevents publishers from coupling to specific consumer actions."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which delivery guarantee do Azure Service Bus (PeekLock), Event Grid, and Dapr pub/sub provide by default?",
+      "options": [
+        { "id": "a", "text": "At-most-once" },
+        { "id": "b", "text": "At-least-once" },
+        { "id": "c", "text": "End-to-end exactly-once without consumer dedup" },
+        { "id": "d", "text": "Best-effort zero-guarantee" }
+      ],
+      "answer": ["b"],
+      "explanation": "Mainstream brokers redeliver unacknowledged messages on crash or timeout, giving at-least-once delivery."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What happens under at-most-once delivery if a consumer crashes halfway through processing a message?",
+      "options": [
+        { "id": "a", "text": "The message is redelivered to another worker" },
+        { "id": "b", "text": "The message is permanently lost because the broker already removed it" },
+        { "id": "c", "text": "The message moves to a dead-letter queue automatically" },
+        { "id": "d", "text": "The broker rolls back the consumer's database" }
+      ],
+      "answer": ["b"],
+      "explanation": "At-most-once delivers zero or one times—no redelivery occurs on consumer failure."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How do production event-driven systems synthesize 'effectively-once' processing from an at-least-once broker?",
+      "options": [
+        { "id": "a", "text": "Disable retries on the broker" },
+        { "id": "b", "text": "Pair at-least-once delivery with an idempotent consumer that records a stable dedup key in the same transaction as the side effect" },
+        { "id": "c", "text": "Run only 1 consumer Pod with replicas: 1" },
+        { "id": "d", "text": "Switch from JSON to YAML" }
+      ],
+      "answer": ["b"],
+      "explanation": "Idempotent consumers detect duplicate eventIds and turn redeliveries into harmless no-ops."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which operation is naturally idempotent?",
+      "options": [
+        { "id": "a", "text": "UPDATE accounts SET balance = balance + 100 WHERE id = 1" },
+        { "id": "b", "text": "UPDATE accounts SET status = 'ACTIVE' WHERE id = 1" },
+        { "id": "c", "text": "INSERT INTO audit_log (msg) VALUES ('charged')" },
+        { "id": "d", "text": "Send a welcome email without a dedup check" }
+      ],
+      "answer": ["b"],
+      "explanation": "Setting an absolute state ('ACTIVE') produces the same result whether executed once or ten times."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What does temporal decoupling buy you, and what property does it trade away?",
+      "options": [
+        { "id": "a", "text": "It buys immediate consistency and trades away resilience" },
+        { "id": "b", "text": "It buys resilience, independent scaling, and load leveling, trading away immediate (strong) consistency" },
+        { "id": "c", "text": "It eliminates the need for a database" },
+        { "id": "d", "text": "It guarantees sub-millisecond synchronous responses" }
+      ],
+      "answer": ["b"],
+      "explanation": "Inserting a durable broker decouples publisher/consumer uptime in exchange for eventual consistency."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "A worker charges Stripe, gets evicted before committing Postgres or acking the broker, and a second worker receives the redelivered message. How do you prevent a double charge?",
+      "options": [
+        { "id": "a", "text": "Pass the stable eventId as Stripe's `Idempotency-Key` header AND record `eventId` in a local `processed_events` table" },
+        { "id": "b", "text": "Acknowledge the broker before calling Stripe" },
+        { "id": "c", "text": "Use at-most-once delivery" },
+        { "id": "d", "text": "Disable Spot node autoscaling" }
+      ],
+      "answer": ["a"],
+      "explanation": "External HTTP APIs cannot share a local Postgres ACID transaction, so both provider-side Idempotency-Key and local dedup storage are needed."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which step in an e-commerce checkout should remain a synchronous command rather than an asynchronous event?",
+      "options": [
+        { "id": "a", "text": "Sending an order confirmation email" },
+        { "id": "b", "text": "Updating analytics dashboards" },
+        { "id": "c", "text": "Real-time concert seat locking where two users cannot both be told they got the same seat" },
+        { "id": "d", "text": "Generating a PDF invoice" }
+      ],
+      "answer": ["c"],
+      "explanation": "When the caller needs an immediate, strongly consistent yes/no answer right now, use a synchronous command."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Three independent teams react to `OrderPlaced`, while five worker replicas pull jobs from one list. Name the two topologies.",
+      "options": [
+        { "id": "a", "text": "Point-to-point for both" },
+        { "id": "b", "text": "Publish/subscribe for the three teams; point-to-point (competing consumers) for the five workers" },
+        { "id": "c", "text": "Publish/subscribe for both" },
+        { "id": "d", "text": "Synchronous RPC for both" }
+      ],
+      "answer": ["b"],
+      "explanation": "Pub/sub gives every subscriber its own copy; point-to-point hands each job to exactly one competing worker."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "True or false: 'Eventually consistent' means it is acceptable to drop failed messages without dead-lettering or retries.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Eventual consistency is a convergence guarantee backed by durable brokers, retries, and dead-letter queues—not permission to lose data."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In Azure, which service realizes an ordered event log with historical replay?",
+      "options": [
+        { "id": "a", "text": "Service Bus Queue" },
+        { "id": "b", "text": "Event Hubs (Kafka-style stream)" },
+        { "id": "c", "text": "Azure DNS" },
+        { "id": "d", "text": "Azure Key Vault" }
+      ],
+      "answer": ["b"],
+      "explanation": "Event Hubs provides a retained partitioned stream where multiple consumer groups read at independent offsets."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What happens to an in-flight order if `PaymentService` is down for 5 minutes when using an asynchronous durable queue vs. synchronous HTTP?",
+      "options": [
+        { "id": "a", "text": "Both fail immediately" },
+        { "id": "b", "text": "Synchronous HTTP fails immediately, whereas the durable queue buffers the event until PaymentService recovers" },
+        { "id": "c", "text": "Synchronous HTTP buffers for 5 minutes automatically" },
+        { "id": "d", "text": "The durable queue deletes the event after 10 seconds" }
+      ],
+      "answer": ["b"],
+      "explanation": "Durable brokers decouple publisher availability from consumer downtime."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which Azure CLI command verifies whether the `Microsoft.ServiceBus` resource provider is registered on your subscription?",
+      "options": [
+        { "id": "a", "text": "az provider show -n Microsoft.ServiceBus --query registrationState -o tsv" },
+        { "id": "b", "text": "az servicebus status" },
+        { "id": "c", "text": "kubectl get servicebus" },
+        { "id": "d", "text": "az group show -n Microsoft.ServiceBus" }
+      ],
+      "answer": ["a"],
+      "explanation": "az provider show queries the registrationState of an Azure resource provider namespace."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "True or false: Emitting fine-grained UI events like `CursorMoved` onto Service Bus or Event Grid is a good default because cloud messaging is free.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Cloud brokers bill per operation/event; chatty fine-grained events inflate both architectural noise and monthly spend."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why is a `processed_events` dedup check best executed inside the same database transaction as the business state update?",
+      "options": [
+        { "id": "a", "text": "So either both the dedup record and state change commit together or neither does, preventing partial-commit duplicates" },
+        { "id": "b", "text": "Because Postgres forbids two separate transactions" },
+        { "id": "c", "text": "To bypass primary key constraints" },
+        { "id": "d", "text": "To make the broker switch to at-most-once" }
+      ],
+      "answer": ["a"],
+      "explanation": "Atomic commit of state + dedup key eliminates the crash window between updating business data and recording that the event was seen."
+    }
+  ]
+}

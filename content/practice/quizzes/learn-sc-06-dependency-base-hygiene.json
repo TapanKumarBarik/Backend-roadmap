@@ -1,0 +1,213 @@
+{
+  "title": "Dependency and Base Image Hygiene at Scale",
+  "topic": "security",
+  "difficulty": "intermediate",
+  "module": "learn/18-supply-chain-security/06-dependency-and-base-image-hygiene-at-scale/README.md",
+  "description": "Pinning vs. floating security tradeoffs, multi-arch @sha256: base digest pinning, CI lockfile enforcement, Dependabot/Renovate automation, and curated minimal bases.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why are both floating dependencies (`^`, `:latest`) and un-automated pinned dependencies unsafe on their own?",
+      "options": [
+        { "id": "a", "text": "Floating silently accepts attacker-pushed updates and breaks reproducibility, while un-automated pinning rots on newly disclosed CVEs" },
+        { "id": "b", "text": "Floating requires too many Git commits, while pinning breaks Docker networking" },
+        { "id": "c", "text": "Neither works with Linux containers" },
+        { "id": "d", "text": "Floating disables TLS certificates" }
+      ],
+      "answer": ["a"],
+      "explanation": "The resolution is immutable pinning paired with automated update PR bots routed through your full CI gate."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is `FROM node:20.11-bookworm` considered neither pinned nor fresh?",
+      "options": [
+        { "id": "a", "text": "The tag is mutable and can be silently repointed upstream (not pinned), yet it does not auto-update to newer minor/patch tags (not fresh)" },
+        { "id": "b", "text": "Docker cannot pull Debian images without `--platform`" },
+        { "id": "c", "text": "Node.js 20 does not support lockfiles" },
+        { "id": "d", "text": "Bookworm tags expire every 30 days" }
+      ],
+      "answer": ["a"],
+      "explanation": "True pinning requires `@sha256:<digest>`, and freshness requires automated bot PRs bumping that digest."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why should CI run `npm ci --ignore-scripts` instead of `npm install`?",
+      "options": [
+        { "id": "a", "text": "`npm ci` strictly installs the exact versions/hashes in `package-lock.json` and fails on drift, whereas `npm install` can silently resolve `^` ranges to newer versions" },
+        { "id": "b", "text": "`npm install` cannot run inside Dockerfiles" },
+        { "id": "c", "text": "`npm ci` deletes `node_modules` from Git" },
+        { "id": "d", "text": "`npm ci` automatically signs the container image" }
+      ],
+      "answer": ["a"],
+      "explanation": "Strict lockfile commands (`npm ci`, `pip install --require-hashes`, `go build -mod=readonly`) stop CI from silently floating past reviewed pins."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does Renovate's `pinDigests: true` setting automate?",
+      "options": [
+        { "id": "a", "text": "It converts `FROM` base-image and Action tags into immutable `@sha256:` pins and opens gated PRs when those digests update" },
+        { "id": "b", "text": "It disables all Dockerfile `RUN` instructions" },
+        { "id": "c", "text": "It deletes old containers from Kubernetes" },
+        { "id": "d", "text": "It generates Fulcio root keys" }
+      ],
+      "answer": ["a"],
+      "explanation": "`pinDigests: true` directly implements the 'pinned AND fresh' pattern without manual digest lookups."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why is the Pull Request (PR) the critical control point for Dependabot and Renovate?",
+      "options": [
+        { "id": "a", "text": "Every proposed bump triggers your full CI gate (build -> SBOM -> scan -> sign -> attest) before entering `main`" },
+        { "id": "b", "text": "GitHub PRs bypass branch protection" },
+        { "id": "c", "text": "PRs compress container layers" },
+        { "id": "d", "text": "Bots cannot push to branches without disabling Trivy" }
+      ],
+      "answer": ["a"],
+      "explanation": "Routing updates through PRs ensures freshness never bypasses reproducibility, security scanning, or code review."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "When is `automerge: true` safe to enable on dependency-bot PRs?",
+      "options": [
+        { "id": "a", "text": "For all major version upgrades regardless of test results" },
+        { "id": "b", "text": "Strictly for low-risk updates (`patch` and `digest` bumps) that pass the full CI build, SBOM, scan, sign, and provenance gates" },
+        { "id": "c", "text": "Only when CI tests are disabled" },
+        { "id": "d", "text": "Never under any circumstances" }
+      ],
+      "answer": ["b"],
+      "explanation": "Gate-verified auto-merge on low-risk patch/digest bumps prevents reviewer fatigue while keeping major updates human-reviewed."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "You pin a base image using `docker inspect --format '{{index .RepoDigests 0}}'` on an Apple Silicon (`arm64`) laptop, and `amd64` CI builds fail. Why?",
+      "options": [
+        { "id": "a", "text": "`docker inspect` may display a single-architecture (`arm64`) manifest digest rather than the multi-arch OCI manifest list index digest" },
+        { "id": "b", "text": "SHA-256 digests are incompatible with Linux `amd64`" },
+        { "id": "c", "text": "GitHub Actions cannot pull from Docker Hub" },
+        { "id": "d", "text": "Apple Silicon uses MD5 digests" }
+      ],
+      "answer": ["a"],
+      "explanation": "Use `crane digest <image:tag>` or `docker buildx imagetools inspect` to resolve the top-level multi-arch OCI index digest."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "True or false: Using distroless or minimal golden base images reduces ongoing Renovate PR churn and continuous CVE triage volume across a fleet.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Fewer OS packages inside distroless bases (2–25 MB vs. 350+ MB) dramatically cut daily CVE advisories and bot PR noise."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "True or false: Disabling Renovate across all repositories when reviewers feel overwhelmed is a safe long-term solution.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Shutting off update bots freezes `@sha256:` pins on aging CVEs; use grouping, `prConcurrentLimit`, and patch/digest automerge instead."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In `.github/dependabot.yml`, which `package-ecosystem` monitors Dockerfile `FROM` base images?",
+      "options": [
+        { "id": "a", "text": "docker" },
+        { "id": "b", "text": "oci-base" },
+        { "id": "c", "text": "containerd" },
+        { "id": "d", "text": "kubernetes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Dependabot's `docker` ecosystem watches `FROM` lines in Dockerfiles and opens PRs when base tags/digests update."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which Python `pip` flag enforces cryptographic hash verification against a pinned `requirements.txt`?",
+      "options": [
+        { "id": "a", "text": "--require-hashes" },
+        { "id": "b", "text": "--no-deps" },
+        { "id": "c", "text": "--upgrade" },
+        { "id": "d", "text": "--user" }
+      ],
+      "answer": ["a"],
+      "explanation": "`pip install --require-hashes -r requirements.txt` rejects any package without a matching hash in the lockfile."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which Go build flag fails CI if `go.mod` or `go.sum` are out of sync with imported packages?",
+      "options": [
+        { "id": "a", "text": "-mod=readonly" },
+        { "id": "b", "text": "-race" },
+        { "id": "c", "text": "-ldflags=-s" },
+        { "id": "d", "text": "-v" }
+      ],
+      "answer": ["a"],
+      "explanation": "`go build -mod=readonly` prevents silent dependency resolution changes during CI."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which Track 11 Gatekeeper control enforces that services only deploy images built from your curated, approved golden base/app registries?",
+      "options": [
+        { "id": "a", "text": "An allowed-repos `ConstraintTemplate` + `Constraint` (`K8sAllowedRepos`)" },
+        { "id": "b", "text": "A HorizontalPodAutoscaler" },
+        { "id": "c", "text": "An Ingress TLS secret" },
+        { "id": "d", "text": "A PodDisruptionBudget" }
+      ],
+      "answer": ["a"],
+      "explanation": "Gatekeeper's `K8sAllowedRepos` policy restricts workloads to approved internal registries hosting curated images."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How does Renovate prevent reviewers from drowning in 300 ungrouped dependency PRs on Monday morning?",
+      "options": [
+        { "id": "a", "text": "Using `prConcurrentLimit`, schedules, and grouped `packageRules` (combining routine updates by ecosystem)" },
+        { "id": "b", "text": "Deleting `package-lock.json`" },
+        { "id": "c", "text": "Pinning `:latest` tags" },
+        { "id": "d", "text": "Skipping CI checks on Mondays" }
+      ],
+      "answer": ["a"],
+      "explanation": "Grouping, concurrency caps, and schedules keep the PR queue reviewable while still fast-tracking `vulnerabilityAlerts`."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which Renovate feature prioritizes security-driven dependency bumps ahead of routine freshness updates?",
+      "options": [
+        { "id": "a", "text": "vulnerabilityAlerts" },
+        { "id": "b", "text": "ignorePaths" },
+        { "id": "c", "text": "rebaseWhen" },
+        { "id": "d", "text": "lockFileMaintenance" }
+      ],
+      "answer": ["a"],
+      "explanation": "`vulnerabilityAlerts` triggers immediate PRs with security labels when an advisory affects a pinned dependency."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why does `FROM python:3.11-slim@sha256:...` keep the `:3.11-slim` tag alongside the `@sha256:` digest?",
+      "options": [
+        { "id": "a", "text": "The tag provides human readability and hints for update bots, while the `@sha256:` digest is what Docker/OCI actually enforces" },
+        { "id": "b", "text": "Docker refuses to parse `@sha256:` without a tag" },
+        { "id": "c", "text": "The tag overrides the digest if a newer image is pushed" },
+        { "id": "d", "text": "It doubles the image pull speed" }
+      ],
+      "answer": ["a"],
+      "explanation": "OCI pulls ignore the tag when `@sha256:` is present, so the digest guarantees immutability while the tag keeps the Dockerfile readable."
+    }
+  ]
+}

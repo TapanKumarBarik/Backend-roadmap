@@ -1,11 +1,32 @@
 # Workload Identity Federation
 
-> **Prerequisites:** Service Principal and Entra ID OIDC token fundamentals (Modules 00–01), Managed Identity `principalId` vs. `clientId` split (Module 02), CI/CD secretless login preview ([10-cicd-and-gitops/07](../../10-cicd-and-gitops/07-pipeline-security-and-secrets/README.md)), and AKS security ([07-aks/07](../../07-aks/07-security-aks-aad-rbac-and-keyvault/README.md)).  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** Backend Engineers, Platform Engineers, DevSecOps Engineers, Cloud Architects.
+<!-- hero: hld -->
+**Track 16: Identity Deep Dive · Lesson 4 of 9** · Prerequisites: Service Principal and Entra ID OIDC token fundamentals (`learn/16-identity-deep-dive/00-entra-id-and-identity-fundamentals`, `01-service-principals-in-depth`), Managed Identity `principalId` vs. `clientId` split (`02-managed-identity-in-depth`), CI/CD secretless login (`learn/10-cicd-and-gitops/07-pipeline-security-and-secrets`), AKS security (`learn/07-aks/07-security-aks-aad-rbac-and-keyvault`)
+
+> [!sixty]
+> 1. **Workload Identity Federation (WIF) removes stored secrets for external workloads.** GitHub Actions and AKS pods exchange their own short-lived OIDC JWTs for Entra ID access tokens with zero `client-secret`.
+> 2. **Federated credentials match `(issuer, subject, audience)` exactly.** Entra ID validates the token signature via JWKS and requires an exact string match on `sub`—wildcards are not supported.
+> 3. **Subject formats differ by platform and trigger.** GitHub uses `repo:<org>/<repo>:ref:refs/heads/<branch>` or `:environment:<env>`; AKS uses `system:serviceaccount:<ns>:<sa>`.
+> 4. **A subject mismatch (`AADSTS70021`) is an authentication failure.** No Azure token is issued—never confuse it with a `403` RBAC authorization error.
+> 5. **AKS pod federation needs three pieces aligned.** Enable `--enable-oidc-issuer --enable-workload-identity`, annotate the ServiceAccount with `clientId`, and label the Pod `azure.workload.identity/use: "true"`.
 
 > [!TIP]
 > **The Golden Rule of Workload Identity Federation:** Never store a long-lived `client-secret` in CI/CD or Kubernetes when the host platform can mint an OIDC JWT. Federated authentication lives or dies on an exact match of `(issuer, subject, audience)` — and remember that a `subject` mismatch (`AADSTS70021`) is an **authentication** failure (no token issued), never an RBAC `403`.
+
+## Roadmap
+
+Managed Identity solved secrets inside Azure; Workload Identity Federation solves them for workloads running outside Azure or at the pod level on AKS—by exchanging ephemeral OIDC assertions instead of static passwords.
+
+After this lecture you will be able to:
+- Explain the OIDC `client_assertion` token exchange between an external issuer and Entra ID.
+- Configure Federated Identity Credentials (FICs) with exact `issuer`, `subject`, and `audience` claims.
+- Wire GitHub Actions (`id-token: write`) and AKS ServiceAccounts (`azure.workload.identity/use: "true"`) without secrets.
+- Distinguish `AADSTS70021` (authentication/subject mismatch) from `403 Forbidden` (missing RBAC grant).
+
+> [!key]
+> Workload Identity Federation exchanges short-lived OIDC tokens for Entra ID access tokens by matching `(issuer, subject, audience)` exactly—eliminating stored `client-secret` values in CI/CD and Kubernetes.
+
+<!-- play: learn-identity-token-lab -->
 
 ---
 
@@ -81,6 +102,12 @@ On AKS this generalizes what [07-aks/07](../../07-aks/07-security-aks-aad-rbac-a
 4. A pod that uses that ServiceAccount (and is labeled `azure.workload.identity/use: "true"`) gets a projected OIDC token mounted at `/var/run/secrets/azure/tokens/azure-identity-token` plus injected environment variables (`AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_FEDERATED_TOKEN_FILE`); the Azure SDK in the pod exchanges it for an Azure token as the user-assigned identity — which then reads Key Vault, etc., via the role assignments from Module 02.
 
 This is the "AKS pod using workload identity to reach Key Vault" pattern the capstone builds, and it is strictly better than the cluster-wide identity: each workload gets exactly the permissions its ServiceAccount's identity has, nothing more.
+
+> [!model]
+> Think of **Workload Identity Federation** like **diplomatic visa reciprocity**: Entra ID does not hand out spare keys (`client-secret`). Instead, it registers a standing rule saying *"I trust passports signed by GitHub's/AKS's issuer (`iss`) for this exact citizen (`sub`) visiting Azure (`aud`)."* Each job presents a fresh 5-minute passport, and Entra issues a short-lived Azure token in return.
+
+> [!pitfall]
+> **Configuring a branch `sub` (`:ref:refs/heads/main`) when the GitHub job uses an `environment: production`.** Adding `environment:` to a workflow job changes GitHub's minted `sub` claim to `repo:<org>/<repo>:environment:production`, causing `AADSTS70021` even when the branch is `main`.
 
 ---
 
@@ -557,30 +584,89 @@ Each AKS cluster provisions a unique `oidcIssuerProfile.issuerUrl` (with a clust
 
 </details>
 
-### Checkpoint Quiz
+> [!cheatsheet] Workload Identity Federation — Master Cheat Sheet
+> ### 1. Federated Credential Fields
+> - **Issuer (`--issuer`):** `https://token.actions.githubusercontent.com` (GitHub) or `az aks show --query oidcIssuerProfile.issuerUrl -o tsv` (AKS).
+> - **Subject (`--subject`):** Exact string (`repo:<org>/<repo>:ref:refs/heads/main` or `system:serviceaccount:<ns>:<sa>`).
+> - **Audience (`--audiences`):** `api://AzureADTokenExchange`.
+>
+> ### 2. AKS Pod Workload Identity Wiring
+> - `az aks update -g <rg> -n <aks> --enable-oidc-issuer --enable-workload-identity`: Enable OIDC + WIF on AKS.
+> - ServiceAccount annotation: `azure.workload.identity/client-id: "<uami-clientId>"`.
+> - Pod label: `azure.workload.identity/use: "true"`.
+>
+> ### 3. WIF Verification Checklist
+> - [ ] `permissions: id-token: write` present in GitHub Actions workflow
+> - [ ] No `client-secret` stored anywhere in CI/CD or Kubernetes Secrets
+> - [ ] `sub` claim matches exact branch, environment, or K8s `namespace:serviceaccount`
+> - [ ] RBAC role assigned to the federated identity's `principalId` (WIF is authn only)
 
-Write down your answer to each question before expanding it — checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+---
 
-1. In one sentence, what does workload identity federation let an external workload do, and what does it store where a service principal would have stored a secret?
-2. Name the four fields of a federated identity credential.
-3. What is the subject (`sub`) claim format for a GitHub Actions run on the `main` branch, and for a Kubernetes pod's ServiceAccount?
-4. A GitHub Actions `azure/login` step fails with "no matching federated identity record found." Is this authn or authz, and what is the most likely cause?
-5. Your workflow references `client-id`, `tenant-id`, and `subscription-id` but no `client-secret`. Why is it safe that these three are stored as (weakly guarded) repo secrets?
-6. For AKS pod federation, what must be true of the cluster, the ServiceAccount, and the pod for a pod to authenticate as a user-assigned identity?
-7. After federation succeeds, the workflow still gets a `403` calling Azure. What did federation *not* do for you, and what fixes the `403`?
+## Interview questions
+
+> [!interview]
+> **How does Workload Identity Federation eliminate stored secrets in GitHub Actions or AKS?**  
+> The external platform's OIDC issuer mints a short-lived signed JWT containing `iss`, `sub`, and `aud` claims. The workload presents that JWT as a `client_assertion` to Entra ID, which verifies the signature via JWKS and matches `(iss, sub, aud)` against a configured Federated Identity Credential before issuing a short-lived Azure access token.
+
+> [!interview]
+> **A GitHub Actions workflow on `main` fails `azure/login@v2` with `AADSTS70021` after you add `environment: production` to the job. Why?**  
+> Adding `environment: production` changes GitHub's OIDC `sub` claim from `repo:<org>/<repo>:ref:refs/heads/main` to `repo:<org>/<repo>:environment:production`. Because Entra ID requires an exact `sub` match, authentication fails until a federated credential matches the environment subject.
+
+> [!interview]
+> **What happens if an AKS pod uses an annotated ServiceAccount but omits the `azure.workload.identity/use: "true"` pod label?**  
+> The AKS Workload Identity mutating webhook skips injecting `AZURE_FEDERATED_TOKEN_FILE` and `AZURE_CLIENT_ID`, so `DefaultAzureCredential` falls back to the node VM's IMDS kubelet identity and typically fails with `403 AuthorizationFailed` on Key Vault or Storage.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Workload Identity Federation Quiz](/practice/quiz/learn-id-03-workload-identity-federation/).
 
 <details>
-<summary>Show answers</summary>
+<summary><strong>1. What does Workload Identity Federation let an external workload do, and what does Azure store instead of a secret?</strong></summary>
 
-1. It lets the external workload exchange **its own OIDC token** for an Azure access token, so Azure stores only a **description of which tokens to trust** (the federated credential) — **no secret** is stored anywhere.
-2. **Issuer**, **subject**, **audience**, and **name**.
-3. GitHub `main`: `repo:<org>/<repo>:ref:refs/heads/main`. Kubernetes pod: `system:serviceaccount:<namespace>:<serviceaccount-name>`.
-4. **Authentication.** The presented token's `sub` (or issuer/audience) did not match any configured federated credential, so no token was issued — most likely a **subject-claim mismatch** (wrong branch/environment/SA, or a typo).
-5. Because they are **identifiers, not credentials** — the actual proof of identity is the short-lived OIDC token minted per run, which cannot be reused; leaking the three IDs does not let anyone impersonate the identity.
-6. The cluster has `--enable-oidc-issuer`/`--enable-workload-identity` and a federated credential using its issuer URL and the SA subject; the ServiceAccount is annotated with the identity's `client-id`; the pod uses that SA and is labeled `azure.workload.identity/use: "true"`.
-7. Federation only **authenticated** the workload (got it a token). It did not **authorize** anything — the identity still needs a **role assignment** at the right scope (Module 04), which is what fixes the `403`.
-
+It lets an external workload exchange its own short-lived OIDC token for an Azure access token. Azure stores only a **Federated Identity Credential** describing which `(issuer, subject, audience)` tokens to trust—zero secrets are stored.
 </details>
+
+<details>
+<summary><strong>2. Name the four fields of a Federated Identity Credential.</strong></summary>
+
+**Issuer**, **Subject**, **Audience** (`api://AzureADTokenExchange`), and **Name**.
+</details>
+
+<details>
+<summary><strong>3. What is the exact <code>sub</code> claim format for GitHub Actions on <code>main</code> vs. an AKS ServiceAccount?</strong></summary>
+
+GitHub `main`: `repo:<org>/<repo>:ref:refs/heads/main`. AKS ServiceAccount: `system:serviceaccount:<namespace>:<serviceaccount-name>`.
+</details>
+
+<details>
+<summary><strong>4. <code>azure/login</code> fails with <code>AADSTS70021</code> ("no matching federated identity record found"). Is this authn or authz?</strong></summary>
+
+**Authentication (authn).** No Azure token was issued because the OIDC token's `iss`, `sub`, or `aud` did not match any configured federated credential.
+</details>
+
+<details>
+<summary><strong>5. Why is it safe to store <code>client-id</code>, <code>tenant-id</code>, and <code>subscription-id</code> without a <code>client-secret</code>?</strong></summary>
+
+Those three values are public **identifiers**, not credentials; impersonating the identity requires a freshly signed OIDC assertion from the trusted issuer.
+</details>
+
+<details>
+<summary><strong>6. After federation succeeds, the workflow gets a <code>403</code> calling Azure. What is missing?</strong></summary>
+
+An **Azure RBAC role assignment** at the target scope—WIF handles authentication only, not authorization.
+</details>
+
+---
+
+## Summary
+
+- **Secretless OIDC exchange:** WIF trades a short-lived external OIDC JWT (`client_assertion`) for an Entra ID access token with zero stored secrets.
+- **Exact claim matching:** Entra ID validates the issuer's JWKS signature and requires exact matches on `iss`, `sub`, and `aud` (`api://AzureADTokenExchange`).
+- **GitHub & AKS integration:** GitHub requires `id-token: write` and matching branch/environment `sub`; AKS requires `--enable-oidc-issuer --enable-workload-identity`, SA annotation, and pod label `azure.workload.identity/use: "true"`.
+- **Failure triage:** `AADSTS70021` is an authentication mismatch; `403` after login is a missing RBAC role assignment.
 
 ---
 

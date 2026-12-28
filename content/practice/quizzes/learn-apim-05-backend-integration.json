@@ -1,0 +1,211 @@
+{
+  "title": "Backend Integration Patterns",
+  "topic": "backend",
+  "difficulty": "advanced",
+  "module": "learn/19-api-management/05-backend-integration-patterns/README.md",
+  "description": "Zero-bypass internal VNet backends, Private DNS VNet links, named backends vs. inline serviceUrl, backend pools, circuit breakers, and Managed Identity backend auth.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why is leaving an APIM-fronted Container App on external (public) ingress a security problem?",
+      "options": [
+        { "id": "a", "text": "External ingress disables HTTPS" },
+        { "id": "b", "text": "Callers who discover the backend FQDN can call it directly and bypass APIM auth, rate limits, and metering" },
+        { "id": "c", "text": "APIM cannot forward requests to public FQDNs" },
+        { "id": "d", "text": "External ingress breaks OpenAPI imports" }
+      ],
+      "answer": ["b"],
+      "explanation": "A public backend allows direct gateway bypass; the secure topology uses an internal-only backend reachable only via APIM."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which APIM tiers support VNet integration to reach an internal-only Container Apps Environment?",
+      "options": [
+        { "id": "a", "text": "Consumption only" },
+        { "id": "b", "text": "Developer and Premium" },
+        { "id": "c", "text": "Free tier only" },
+        { "id": "d", "text": "No APIM tier supports VNet integration" }
+      ],
+      "answer": ["b"],
+      "explanation": "Consumption is multi-tenant serverless and cannot join a VNet; VNet integration requires Developer or Premium."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "You move a backend into an `--internal-only` Container Apps Environment and integrate APIM into the VNet. Calls pass the subscription key (no 401) and match the API (no 404), but return `503 Service Unavailable`. What is the most likely cause?",
+      "options": [
+        { "id": "a", "text": "The internal environment's Private DNS zone is not linked to APIM's VNet (or subnet routing is blocked)" },
+        { "id": "b", "text": "The subscription key is expired" },
+        { "id": "c", "text": "The OpenAPI version is 3.0 instead of 2.0" },
+        { "id": "d", "text": "The API is missing a Sunset header" }
+      ],
+      "answer": ["a"],
+      "explanation": "A 503 after passing key and route matching indicates backend reachability failure—most commonly an unlinked Private DNS zone returning NXDOMAIN."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which APIM resource must you create instead of an inline `serviceUrl` to enable backend pools, circuit breakers, and per-backend credentials?",
+      "options": [
+        { "id": "a", "text": "A Version Set" },
+        { "id": "b", "text": "A Named Backend (az apim backend create)" },
+        { "id": "c", "text": "A Developer Portal theme" },
+        { "id": "d", "text": "A Named Value" }
+      ],
+      "answer": ["b"],
+      "explanation": "Named backends are reusable objects referenced by set-backend-service that hold pools, circuit breakers, and credentials."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which XML policy overrides an API's default backend to route a request to a named backend or backend pool?",
+      "options": [
+        { "id": "a", "text": "<set-backend-service backend-id=\"orders-be\" />" },
+        { "id": "b", "text": "<rewrite-uri template=\"orders-be\" />" },
+        { "id": "c", "text": "<validate-jwt backend-id=\"orders-be\" />" },
+        { "id": "d", "text": "<ip-filter action=\"orders-be\" />" }
+      ],
+      "answer": ["a"],
+      "explanation": "set-backend-service directs the request to the specified named backend or Pool."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How does a `Pool` backend support both canary rollouts and active-passive failover?",
+      "options": [
+        { "id": "a", "text": "By using weight for traffic splits (e.g., 90/10) and priority groups for failover" },
+        { "id": "b", "text": "By creating two separate APIM instances" },
+        { "id": "c", "text": "By requiring callers to pass ?pool-weight=10" },
+        { "id": "d", "text": "By disabling TLS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Backend pools distribute across same-priority members by weight and fall back to lower-priority groups if higher-priority members fail."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What does a circuit breaker on a named backend do when its failure threshold trips open?",
+      "options": [
+        { "id": "a", "text": "Deletes the backend Container App" },
+        { "id": "b", "text": "Stops sending traffic to that failing backend for the trip duration so callers fail fast or route to healthy pool members" },
+        { "id": "c", "text": "Retries infinitely in a tight loop" },
+        { "id": "d", "text": "Disables subscription key validation" }
+      ],
+      "answer": ["b"],
+      "explanation": "Like service-mesh outlier detection (Track 13), tripping open sheds load from a sick backend until the probe window resets it."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How can APIM authenticate to a private backend without storing a static secret or API key?",
+      "options": [
+        { "id": "a", "text": "Using <authentication-managed-identity /> so APIM attaches an Entra ID token from its Managed Identity" },
+        { "id": "b", "text": "By embedding a plaintext password in the OpenAPI title" },
+        { "id": "c", "text": "By forwarding the consumer's Ocp-Apim-Subscription-Key as a TLS cert" },
+        { "id": "d", "text": "Private backends cannot require authentication" }
+      ],
+      "answer": ["a"],
+      "explanation": "authentication-managed-identity obtains a token via APIM's Managed Identity and sends it to the backend without stored secrets."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "True or false: Testing `curl` from a developer jumpbox that uses a custom DNS forwarder proves APIM's subnet can resolve the internal Container Apps Private DNS zone.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "As shown in the war story, a jumpbox with custom DNS can mask a missing Private DNS VNet link on APIM's own VNet."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which Azure CLI command verifies whether a Private DNS zone is linked to APIM's VNet?",
+      "options": [
+        { "id": "a", "text": "az network private-dns link vnet list --resource-group <rg> --zone-name <zone> -o table" },
+        { "id": "b", "text": "az apim api operation list" },
+        { "id": "c", "text": "az provider show --namespace Microsoft.ApiManagement" },
+        { "id": "d", "text": "az ad app list" }
+      ],
+      "answer": ["a"],
+      "explanation": "az network private-dns link vnet list shows whether the Private DNS zone has a Completed link to APIM's VNet."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the Gateway Error Triage Matrix, match `401`, `404`, and `503` to their failing layers.",
+      "options": [
+        { "id": "a", "text": "401 = Auth/Key/JWT, 404 = Path/Route mapping, 503 = Backend reachability (DNS/VNet/origin)" },
+        { "id": "b", "text": "401 = Backend DNS, 404 = JWT audience, 503 = Subscription key" },
+        { "id": "c", "text": "401 = Rate limit, 404 = Circuit breaker, 503 = Missing <base />" },
+        { "id": "d", "text": "All three indicate a missing subscription key" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each status isolates a distinct layer: 401 (auth), 404 (path/serviceUrl), 503 (backend reachability)."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "True or false: Because APIM terminates client TLS and opens a new backend connection, it can strip the client's `Authorization` header and inject its own Managed Identity token for the backend.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "APIM builds a fresh backend HTTP request in <inbound>/<backend>, giving full control over forwarded headers and backend tokens."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which Track 13 service-mesh capability is the east-west cousin of APIM's backend circuit breaker?",
+      "options": [
+        { "id": "a", "text": "Outlier detection / circuit breaking" },
+        { "id": "b", "text": "OpenAPI spec import" },
+        { "id": "c", "text": "Developer portal theming" },
+        { "id": "d", "text": "Path versioning" }
+      ],
+      "answer": ["a"],
+      "explanation": "Both APIM circuit breakers (north-south) and mesh outlier detection (east-west) shed load from unhealthy backends."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What cost rule applies when you spin up a Developer-tier APIM instance to practice VNet integration?",
+      "options": [
+        { "id": "a", "text": "It idles free like Consumption" },
+        { "id": "b", "text": "It bills continuously by the hour, so delete the resource group the same day" },
+        { "id": "c", "text": "It is free for 12 months" },
+        { "id": "d", "text": "It only bills when 503 errors occur" }
+      ],
+      "answer": ["b"],
+      "explanation": "Developer tier bills continuously from provisioning until deletion completes."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which command verifies after cleanup that no classic APIM instance was left behind?",
+      "options": [
+        { "id": "a", "text": "az apim list -o table" },
+        { "id": "b", "text": "az extension list" },
+        { "id": "c", "text": "az account show" },
+        { "id": "d", "text": "az provider list" }
+      ],
+      "answer": ["a"],
+      "explanation": "az apim list -o table confirms no orphaned APIM instances remain billing."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or false: Weighted distribution in an APIM backend pool is conceptually similar to weighted revision traffic-splitting in Azure Container Apps (Track 06).",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Both split traffic by percentage (e.g., 90/10 canary), with APIM deciding per request at the gateway across named backends."
+    }
+  ]
+}

@@ -1,0 +1,213 @@
+{
+  "title": "Reliability Patterns for Event-Driven Systems",
+  "topic": "messaging",
+  "difficulty": "advanced",
+  "module": "learn/15-messaging-and-event-driven-architecture/05-reliability-patterns/README.md",
+  "description": "Exponential backoff with full jitter, Dapr resiliency policies, monitored dead-letter queues, the Transactional Outbox (SKIP LOCKED vs. CDC), and poison-message isolation.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why does pure deterministic exponential backoff (1s, 2s, 4s, 8s) still cause outages across 500 worker Pods?",
+      "options": [
+        { "id": "a", "text": "Pods retry in synchronized lockstep, hammering the recovering dependency as a thundering herd at each interval" },
+        { "id": "b", "text": "Deterministic backoff never retries more than once" },
+        { "id": "c", "text": "Service Bus rejects even-numbered retry intervals" },
+        { "id": "d", "text": "Exponential math overflows 64-bit integers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Adding full jitter (`random(0, min(maxDelay, base * 2^attempt))`) spreads retries uniformly across the backoff window."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the 'dual-write problem' in event-driven services?",
+      "options": [
+        { "id": "a", "text": "Writing to two Postgres replicas" },
+        { "id": "b", "text": "Updating a database and publishing to a broker as two separate non-atomic operations, risking lost or phantom events on a crash" },
+        { "id": "c", "text": "Subscribing to two topics at once" },
+        { "id": "d", "text": "Running two Dapr sidecars" }
+      ],
+      "answer": ["b"],
+      "explanation": "Without a shared distributed transaction, crashing between DB commit and broker publish leaves the two systems inconsistent."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How does the Transactional Outbox pattern eliminate the dual-write problem?",
+      "options": [
+        { "id": "a", "text": "It writes the business update and an `outbox_events` row in the same local ACID DB transaction, then a relay publishes asynchronously" },
+        { "id": "b", "text": "It disables database transactions" },
+        { "id": "c", "text": "It publishes to Service Bus first and skips the database" },
+        { "id": "d", "text": "It uses ReceiveAndDelete mode" }
+      ],
+      "answer": ["a"],
+      "explanation": "Local ACID atomicity guarantees either both business state and outbox row commit, or neither does."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why does the Transactional Outbox pattern STILL require idempotent downstream consumers?",
+      "options": [
+        { "id": "a", "text": "Postgres deletes outbox rows randomly" },
+        { "id": "b", "text": "If the relay crashes after publishing to the broker but before marking `published_at`, it republishes the same event on restart" },
+        { "id": "c", "text": "Outbox tables only store commands" },
+        { "id": "d", "text": "Service Bus requires idempotency keys on every queue" }
+      ],
+      "answer": ["b"],
+      "explanation": "Outbox guarantees no lost events (at-least-once), while consumer idempotency absorbs the duplicates introduced by relay restarts."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which SQL clause lets multiple outbox relay workers poll `outbox_events` concurrently without grabbing the same unpublished rows?",
+      "options": [
+        { "id": "a", "text": "FOR UPDATE SKIP LOCKED" },
+        { "id": "b", "text": "GROUP BY id" },
+        { "id": "c", "text": "CROSS JOIN" },
+        { "id": "d", "text": "TRUNCATE TABLE" }
+      ],
+      "answer": ["a"],
+      "explanation": "FOR UPDATE SKIP LOCKED lets concurrent relay workers claim disjoint batches of unpublished rows cleanly."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is a 'poison message'?",
+      "options": [
+        { "id": "a", "text": "A message larger than 10 KB" },
+        { "id": "b", "text": "A message that can never succeed (e.g., malformed JSON, missing required field, unknown schema) regardless of how many times it is retried" },
+        { "id": "c", "text": "Any message delayed by 5 seconds" },
+        { "id": "d", "text": "A message from Event Grid" }
+      ],
+      "answer": ["b"],
+      "explanation": "Permanent validation/schema failures cannot be fixed by retrying and must be dead-lettered immediately."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why is a poison message especially dangerous at the head of a `SessionId`-ordered queue with `--max-delivery-count 100`?",
+      "options": [
+        { "id": "a", "text": "Strict FIFO locks that SessionId to one consumer, blocking all healthy messages behind it for 100 failed attempts" },
+        { "id": "b", "text": "It deletes the entire namespace" },
+        { "id": "c", "text": "It converts the queue into a topic" },
+        { "id": "d", "text": "It disables TLS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Head-of-line blocking stalls all messages for that SessionId until the poison message is dead-lettered."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What are the two best defenses against poison messages?",
+      "options": [
+        { "id": "a", "text": "Infinite retries and larger VMs" },
+        { "id": "b", "text": "Immediate explicit `DeadLetter` (or Dapr `DROP`) on permanent errors, plus a bounded low `MaxDeliveryCount`" },
+        { "id": "c", "text": "ReceiveAndDelete mode and no logging" },
+        { "id": "d", "text": "Increasing LockDuration to 5 minutes" }
+      ],
+      "answer": ["b"],
+      "explanation": "Catching permanent errors on attempt 1 and bounding MaxDeliveryCount prevents retry storms and session wedging."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In the 6-step reliable consumer shape, what happens at Step 2 (`dedup key seen?`)?",
+      "options": [
+        { "id": "a", "text": "Throw a 500 error" },
+        { "id": "b", "text": "Complete/acknowledge the message immediately and return as an idempotent no-op" },
+        { "id": "c", "text": "Dead-letter the message" },
+        { "id": "d", "text": "Re-enqueue the message" }
+      ],
+      "answer": ["b"],
+      "explanation": "Already-processed events are safely acknowledged without re-executing the side effect."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In Step 4 of the 6-step reliable consumer, what three writes belong in a single local ACID transaction?",
+      "options": [
+        { "id": "a", "text": "Business state update + dedup key record + any newly emitted outbox events" },
+        { "id": "b", "text": "Broker ack + HTTP call + log line" },
+        { "id": "c", "text": "Terraform state + Helm release + PVC" },
+        { "id": "d", "text": "Only the business state update" }
+      ],
+      "answer": ["a"],
+      "explanation": "Grouping business state, dedup record, and outbox rows in one transaction guarantees atomic consistency."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What two elements make a Dead-Letter Queue (DLQ) setup operationally complete?",
+      "options": [
+        { "id": "a", "text": "Auto-purge every 5 minutes and zero alerts" },
+        { "id": "b", "text": "Active monitoring/alerting on DLQ depth plus a defined redrive workflow (inspect reason, fix root cause, republish or discard)" },
+        { "id": "c", "text": "MaxDeliveryCount set to 1,000,000" },
+        { "id": "d", "text": "Storing DLQ messages in memory only" }
+      ],
+      "answer": ["b"],
+      "explanation": "Dead-lettering only prevents silent data loss when DLQ depth is alerted and messages can be inspected and redriven."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which Dapr configuration construct declares `maxRetries`, exponential backoff, and circuit breakers for a pub/sub component?",
+      "options": [
+        { "id": "a", "text": "A Dapr Resiliency YAML policy (`resiliency.yaml`)" },
+        { "id": "b", "text": "A StorageClass" },
+        { "id": "c", "text": "A StatefulSet partition" },
+        { "id": "d", "text": "An Event Grid system topic" }
+      ],
+      "answer": ["a"],
+      "explanation": "Dapr resiliency policies bind retry, timeout, and circuit-breaker rules to target components."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "True or false: Setting `--dead-lettering-on-message-expiration true` with a TTL causes expired Service Bus messages to move to the DLQ instead of vanishing silently.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Enabling dead-lettering on expiration preserves expired messages in $DeadLetterQueue for auditing."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is the main advantage of log-based CDC (e.g., Debezium) over a polling relay for the Transactional Outbox?",
+      "options": [
+        { "id": "a", "text": "Zero SQL polling overhead and millisecond latency by tailing the database WAL, at the cost of higher infrastructure complexity" },
+        { "id": "b", "text": "It requires no database" },
+        { "id": "c", "text": "It eliminates consumer idempotency" },
+        { "id": "d", "text": "It works without a broker" }
+      ],
+      "answer": ["a"],
+      "explanation": "CDC avoids polling queries on the DB while adding connector infrastructure; polling with SKIP LOCKED is simpler for most teams."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "A consumer is stuck in a tight retry loop hammering a 503-ing downstream API and spiking your Service Bus operation bill. What are the two fixes?",
+      "options": [
+        { "id": "a", "text": "Upgrade to Premium tier and disable logging" },
+        { "id": "b", "text": "Bound retries (`max-delivery-count` / `maxRetries`) and add exponential backoff + jitter + a circuit breaker" },
+        { "id": "c", "text": "Switch to ReceiveAndDelete" },
+        { "id": "d", "text": "Increase replicas to 50" }
+      ],
+      "answer": ["b"],
+      "explanation": "Bounding retries stops infinite loops while backoff and circuit breakers relieve pressure on the failing downstream."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or false: A dead-letter path you have never tested with a forced poison message can be assumed to work in production.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Untested DLQ paths frequently fail due to missing permissions, wrong deadLetterTopic names, or unhandled exceptions."
+    }
+  ]
+}

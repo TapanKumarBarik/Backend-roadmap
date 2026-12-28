@@ -1,0 +1,213 @@
+{
+  "title": "Backup and Restore Strategies",
+  "topic": "databases",
+  "difficulty": "intermediate",
+  "module": "learn/14-databases-and-stateful-workloads/04-backup-and-restore-strategies/README.md",
+  "description": "CSI VolumeSnapshots vs. logical pg_dump vs. continuous WAL archiving (PITR), RPO/RTO targets, CloudNativePG Barman backups, isolated restore drills, and snapshot billing hygiene.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why does a 3-node CloudNativePG streaming replication cluster NOT eliminate the need for backups?",
+      "options": [
+        { "id": "a", "text": "Streaming replication only runs once a day" },
+        { "id": "b", "text": "Logical damage such as DROP TABLE or DELETE without WHERE replicates to all standbys instantaneously" },
+        { "id": "c", "text": "Replicas do not store indexes" },
+        { "id": "d", "text": "PostgreSQL deletes WAL files every minute" }
+      ],
+      "answer": ["b"],
+      "explanation": "Failover protects against Pod/node failure, whereas only isolated backups protect against accidental data destruction."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which backup mechanism optimizes Recovery Time Objective (RTO) for a whole-volume restore?",
+      "options": [
+        { "id": "a", "text": "Plain SQL pg_dump" },
+        { "id": "b", "text": "CSI VolumeSnapshot (Azure Disk snapshot)" },
+        { "id": "c", "text": "CSV export via psql \\copy" },
+        { "id": "d", "text": "Manual row-by-row INSERT scripts" }
+      ],
+      "answer": ["b"],
+      "explanation": "Block-level VolumeSnapshots hydrate whole disks in minutes without rebuilding indexes from SQL."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which backup mechanism optimizes Recovery Point Objective (RPO) down to seconds?",
+      "options": [
+        { "id": "a", "text": "Nightly pg_dump cron jobs" },
+        { "id": "b", "text": "Weekly VolumeSnapshots" },
+        { "id": "c", "text": "Base backup paired with continuous WAL archiving to object storage (PITR)" },
+        { "id": "d", "text": "Kubernetes ConfigMap snapshots" }
+      ],
+      "answer": ["c"],
+      "explanation": "Continuous WAL shipping lets PITR replay transactions up to seconds before a failure."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "When is a logical `pg_dump` backup preferable to a CSI `VolumeSnapshot`?",
+      "options": [
+        { "id": "a", "text": "When you need to restore a single dropped table or migrate across PostgreSQL major versions" },
+        { "id": "b", "text": "When you want sub-minute PITR" },
+        { "id": "c", "text": "When restoring a 2 TB cluster in under 5 minutes" },
+        { "id": "d", "text": "When you want crash-consistent block copies" }
+      ],
+      "answer": ["a"],
+      "explanation": "Logical dumps are selective (single table/schema) and portable across versions and managed services."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In CloudNativePG, what does `spec.bootstrap.recovery.recoveryTarget.targetTime` control?",
+      "options": [
+        { "id": "a", "text": "The cron schedule for taking nightly backups" },
+        { "id": "b", "text": "The exact timestamp to stop replaying archived WAL during a Point-in-Time Recovery" },
+        { "id": "c", "text": "The Pod termination grace period" },
+        { "id": "d", "text": "The Azure Blob Storage TTL" }
+      ],
+      "answer": ["b"],
+      "explanation": "targetTime stops WAL replay at the exact chosen timestamp (e.g., 1 minute before an errant migration)."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "True or false: Seeing a CloudNativePG `Backup` CR in `completed` status guarantees you can perform a PITR restore up to the current minute.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "If continuous WAL archiving (archive_command) silently broke after the base backup due to expired credentials, PITR cannot replay recent WAL."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why should you always restore into a *new, isolated* cluster (`pg-restored`) rather than overwriting the live primary?",
+      "options": [
+        { "id": "a", "text": "Kubernetes forbids creating new PVCs in the same namespace" },
+        { "id": "b", "text": "To verify the restored data safely without risking irreversible loss on the live database if the restore fails or targets the wrong time" },
+        { "id": "c", "text": "pg_restore cannot run on primary Pods" },
+        { "id": "d", "text": "CNPG only supports one cluster per subscription" }
+      ],
+      "answer": ["b"],
+      "explanation": "Isolated recovery lets you validate data and extract just the needed tables without destroying ongoing good writes."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "A 600 GiB database loses a single 4 MB table (`pricing_tiers`). How should you recover it using a `VolumeSnapshot`?",
+      "options": [
+        { "id": "a", "text": "Overwrite the live primary PVC with the VolumeSnapshot" },
+        { "id": "b", "text": "Restore the VolumeSnapshot into a new PVC/isolated Pod, pg_dump -t pricing_tiers, and pg_restore only that table into live" },
+        { "id": "c", "text": "Mount the snapshot directly onto the primary alongside PGDATA" },
+        { "id": "d", "text": "VolumeSnapshots cannot be used at all in this scenario" }
+      ],
+      "answer": ["b"],
+      "explanation": "Restoring the snapshot in isolation preserves recent writes to all other tables while letting you extract the lost table."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What happens if an Azure Blob Storage lifecycle policy deletes base backups older than 7 days while WAL files are kept for 30 days?",
+      "options": [
+        { "id": "a", "text": "WAL files can still be restored standalone without a base backup" },
+        { "id": "b", "text": "WAL segments older than the oldest surviving base backup become orphaned and unrestorable" },
+        { "id": "c", "text": "CNPG automatically reconstructs the base backup from WAL" },
+        { "id": "d", "text": "Azure Disk snapshots automatically replace the missing base backup" }
+      ],
+      "answer": ["b"],
+      "explanation": "PITR requires a base backup plus all subsequent WAL segments; orphaned WAL without its base backup cannot be replayed."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which CloudNativePG field configures continuous WAL and base backup shipping to Azure Blob Storage?",
+      "options": [
+        { "id": "a", "text": "spec.backup.barmanObjectStore" },
+        { "id": "b", "text": "spec.storage.snapshotPolicy" },
+        { "id": "c", "text": "spec.replication.blobTarget" },
+        { "id": "d", "text": "spec.wal.azureFiles" }
+      ],
+      "answer": ["a"],
+      "explanation": "CNPG uses Barman Cloud under spec.backup.barmanObjectStore to stream WAL and base backups to object storage."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which command checks for billable Azure Disk snapshots left behind by CSI `VolumeSnapshot` objects?",
+      "options": [
+        { "id": "a", "text": "kubectl get pvc" },
+        { "id": "b", "text": "az snapshot list -g <node-rg> -o table" },
+        { "id": "c", "text": "kubectl cnpg status pg" },
+        { "id": "d", "text": "az aks show" }
+      ],
+      "answer": ["b"],
+      "explanation": "CSI VolumeSnapshots create real Azure Disk snapshots that appear in az snapshot list and incur ongoing storage charges."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "A team runs nightly `pg_dump` at 02:00 UTC on a 400 GiB database. Can this meet an RPO <= 5 minutes and RTO <= 30 minutes?",
+      "options": [
+        { "id": "a", "text": "Yes, pg_dump meets both" },
+        { "id": "b", "text": "No—nightly dumps have up to 24h RPO and rebuilding 400 GiB via pg_restore takes hours" },
+        { "id": "c", "text": "It meets RPO but not RTO" },
+        { "id": "d", "text": "It meets RTO but not RPO" }
+      ],
+      "answer": ["b"],
+      "explanation": "Nightly dumps fail both targets; continuous WAL archiving + VolumeSnapshots/incremental base backups are required."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "True or false: A CSI `VolumeSnapshot` is crash-consistent at the block level and relies on PostgreSQL WAL recovery when mounted.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Block snapshots capture a point-in-time disk image like a power loss, and Postgres replays local WAL cleanly on startup."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How do you restore a CSI `VolumeSnapshot` named `pg-1-snap` in Kubernetes?",
+      "options": [
+        { "id": "a", "text": "Create a new PVC with spec.dataSource referencing the VolumeSnapshot" },
+        { "id": "b", "text": "Run kubectl exec to untar the snapshot" },
+        { "id": "c", "text": "Edit the existing bound PVC's volumeName" },
+        { "id": "d", "text": "Apply a Deployment with hostPath" }
+      ],
+      "answer": ["a"],
+      "explanation": "Kubernetes provisions a pre-populated volume when a new PVC's spec.dataSource points to a Ready VolumeSnapshot."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which PostgreSQL view or CNPG status confirms that continuous WAL archiving is actually succeeding?",
+      "options": [
+        { "id": "a", "text": "pg_stat_archiver (last_archived_time / failed_count) and CNPG Continuous Archiving status" },
+        { "id": "b", "text": "pg_stat_activity" },
+        { "id": "c", "text": "kubectl get nodes" },
+        { "id": "d", "text": "pg_tablespace" }
+      ],
+      "answer": ["a"],
+      "explanation": "Monitoring pg_stat_archiver and CNPG's Continuous Archiving condition catches silent WAL shipping failures early."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the single most important operational rule of database backups?",
+      "options": [
+        { "id": "a", "text": "Store backups on the same PVC as PGDATA" },
+        { "id": "b", "text": "An untested backup has zero proven value—schedule and verify automated restore drills" },
+        { "id": "c", "text": "Never delete old backups regardless of cost" },
+        { "id": "d", "text": "Rely solely on 3-node streaming replication" }
+      ],
+      "answer": ["b"],
+      "explanation": "Only a verified restore into an isolated environment proves that credentials, base backups, and WAL chains actually work."
+    }
+  ]
+}

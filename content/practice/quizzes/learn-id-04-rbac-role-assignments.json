@@ -1,0 +1,213 @@
+{
+  "title": "RBAC & Role Assignments Across Azure",
+  "topic": "security",
+  "difficulty": "intermediate",
+  "module": "learn/16-identity-deep-dive/04-rbac-and-role-assignments/README.md",
+  "description": "Azure RBAC (principal, role, scope) triples, scope inheritance, control-plane vs. data-plane roles, custom roles, PIM, and Kubernetes RBAC.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which three components make up every Azure RBAC role assignment?",
+      "options": [
+        { "id": "a", "text": "Security principal, role definition, and scope" },
+        { "id": "b", "text": "Tenant ID, client secret, and issuer URL" },
+        { "id": "c", "text": "Namespace, pod label, and ServiceAccount" },
+        { "id": "d", "text": "Resource group, VNet, and NSG" }
+      ],
+      "answer": ["a"],
+      "explanation": "Every role assignment binds a security principal (`--assignee`), a role definition (`--role`), and a scope (`--scope`)."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How do `Owner`, `Contributor`, and `Reader` differ in Azure RBAC?",
+      "options": [
+        { "id": "a", "text": "`Owner` can manage resources and RBAC assignments; `Contributor` can manage resources but not RBAC; `Reader` is view-only" },
+        { "id": "b", "text": "`Contributor` can grant RBAC roles, while `Owner` cannot" },
+        { "id": "c", "text": "`Reader` can read Key Vault secret values by default" },
+        { "id": "d", "text": "`Contributor` includes all `DataActions` on Storage and Key Vault" }
+      ],
+      "answer": ["a"],
+      "explanation": "`Owner` adds `Microsoft.Authorization/*/write` (role assignment management) on top of `Contributor`, whereas `Reader` only views resource metadata."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Order the four Azure RBAC scope levels from broadest to narrowest.",
+      "options": [
+        { "id": "a", "text": "Resource -> Resource Group -> Subscription -> Management Group" },
+        { "id": "b", "text": "Management Group -> Subscription -> Resource Group -> Resource" },
+        { "id": "c", "text": "Subscription -> Management Group -> Resource -> Resource Group" },
+        { "id": "d", "text": "Tenant -> Resource -> Subscription -> Resource Group" }
+      ],
+      "answer": ["b"],
+      "explanation": "Azure RBAC scopes inherit downward from Management Group -> Subscription -> Resource Group -> Resource."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "An Azure Function with `Contributor` on a Resource Group gets `403` when reading a Key Vault secret and a Storage blob. Why?",
+      "options": [
+        { "id": "a", "text": "`Contributor` grants control-plane `Actions` only and excludes data-plane `DataActions` for secrets and blobs" },
+        { "id": "b", "text": "`Contributor` does not inherit from Resource Group to Key Vault" },
+        { "id": "c", "text": "Azure Functions cannot use RBAC" },
+        { "id": "d", "text": "Key Vault requires `Owner` to read secrets" }
+      ],
+      "answer": ["a"],
+      "explanation": "Data-plane reads require dedicated data-plane roles such as `Key Vault Secrets User` and `Storage Blob Data Reader`."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which role and scope follow least privilege for a microservice that reads secrets from a single Key Vault `kv-app`?",
+      "options": [
+        { "id": "a", "text": "`Key Vault Administrator` at Subscription scope" },
+        { "id": "b", "text": "`Key Vault Secrets User` scoped to the `kv-app` resource ID" },
+        { "id": "c", "text": "`Contributor` scoped to the Resource Group" },
+        { "id": "d", "text": "`Owner` scoped to `kv-app`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`Key Vault Secrets User` grants only secret-value reads (`DataActions`) and scoping to `kv-app` prevents access to other vaults."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "True or false: Holding Azure `Owner` on an AKS cluster resource automatically grants `kubectl` cluster-admin permissions inside Kubernetes when `--enable-azure-rbac` is not enabled.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Azure RBAC governs ARM resources while Kubernetes RBAC governs `kube-apiserver` objects; they are separate unless `--enable-azure-rbac` bridges them."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "When is authoring a custom Azure RBAC role justified?",
+      "options": [
+        { "id": "a", "text": "Whenever you deploy a new Resource Group" },
+        { "id": "b", "text": "Only when no built-in role matches the exact subset of `Actions`/`DataActions` required" },
+        { "id": "c", "text": "To bypass subscription RBAC inheritance" },
+        { "id": "d", "text": "To replace Entra ID security groups" }
+      ],
+      "answer": ["b"],
+      "explanation": "Built-in roles are maintained by Azure; custom roles carry ongoing maintenance overhead and should be used only when built-ins cannot express the needed permissions."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What does Entra Privileged Identity Management (PIM) change for human `Owner` or `Contributor` assignments?",
+      "options": [
+        { "id": "a", "text": "It converts permanent Active access into time-boxed Eligible (just-in-time) elevation requiring MFA and justification" },
+        { "id": "b", "text": "It disables RBAC inheritance on Management Groups" },
+        { "id": "c", "text": "It replaces Managed Identities with client secrets" },
+        { "id": "d", "text": "It grants `DataActions` to `Reader`" }
+      ],
+      "answer": ["a"],
+      "explanation": "PIM eliminates standing human admin privileges by requiring explicit, time-limited, MFA-gated activation."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "An identity has `Key Vault Secrets User` on `kv-a` and gets `403` reading `kv-b` in the same Resource Group. What is the issue?",
+      "options": [
+        { "id": "a", "text": "Wrong role definition" },
+        { "id": "b", "text": "Wrong scope — the role is bound only to `kv-a`, not `kv-b`" },
+        { "id": "c", "text": "Expired Managed Identity secret" },
+        { "id": "d", "text": "Conditional Access block" }
+      ],
+      "answer": ["b"],
+      "explanation": "The role is right (`Key Vault Secrets User`), but the scope covers only `kv-a`; assign the role on `kv-b` as well."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which field in a custom role JSON definition restricts where that custom role may be assigned?",
+      "options": [
+        { "id": "a", "text": "`AssignableScopes`" },
+        { "id": "b", "text": "`NotActions`" },
+        { "id": "c", "text": "`DataActions`" },
+        { "id": "d", "text": "`IsCustom`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`AssignableScopes` lists the exact Management Groups, Subscriptions, or Resource Groups where the custom role can be bound."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which Azure CLI command inspects the exact `actions` and `dataActions` inside a built-in role?",
+      "options": [
+        { "id": "a", "text": "az role definition list --name \"Key Vault Secrets User\" --query \"[0].permissions[0]\"" },
+        { "id": "b", "text": "az account show" },
+        { "id": "c", "text": "az ad sp list" },
+        { "id": "d", "text": "az group show" }
+      ],
+      "answer": ["a"],
+      "explanation": "`az role definition list --name <role>` prints the JSON permissions block (`actions`, `notActions`, `dataActions`, `notDataActions`)."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "True or false: In Azure RBAC, if you grant `Reader` at Subscription scope and `Contributor` at Resource Group scope, the `Reader` role blocks write actions in that Resource Group.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Azure RBAC is an additive allow-only model: permissions from all inherited scopes combine, so `Contributor` on the RG still allows writes there."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is the first step in designing least-privilege RBAC deliberately?",
+      "options": [
+        { "id": "a", "text": "Start from the exact action the workload must perform, then find the narrowest role and scope" },
+        { "id": "b", "text": "Assign `Contributor` at subscription scope and narrow later if audited" },
+        { "id": "c", "text": "Write a custom role immediately" },
+        { "id": "d", "text": "Grant permissions to individual user accounts" }
+      ],
+      "answer": ["a"],
+      "explanation": "Starting from the exact operation prevents defaulting to broad roles like `Contributor`."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which AKS flag bridges Kubernetes RBAC authorization into Azure RBAC role assignments?",
+      "options": [
+        { "id": "a", "text": "`--enable-azure-rbac`" },
+        { "id": "b", "text": "`--enable-oidc-issuer`" },
+        { "id": "c", "text": "`--attach-acr`" },
+        { "id": "d", "text": "`--enable-workload-identity`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`--enable-azure-rbac` lets Azure RBAC roles (like `Azure Kubernetes Service RBAC Writer`) control Kubernetes API objects."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What should you check first if an identity gets `403` immediately after creating a valid role assignment?",
+      "options": [
+        { "id": "a", "text": "Wait 1–2 minutes for RBAC propagation lag and refresh cached tokens before changing anything" },
+        { "id": "b", "text": "Delete and recreate the identity" },
+        { "id": "c", "text": "Upgrade the role to `Owner`" },
+        { "id": "d", "text": "Move the resource to a new subscription" }
+      ],
+      "answer": ["a"],
+      "explanation": "New RBAC assignments can take a minute or two to propagate; wait and verify before mutating assignments."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which built-in role grants an AKS cluster identity permission to pull container images from an Azure Container Registry without pushing?",
+      "options": [
+        { "id": "a", "text": "`AcrPull`" },
+        { "id": "b", "text": "`AcrPush`" },
+        { "id": "c", "text": "`Contributor`" },
+        { "id": "d", "text": "`Reader`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`AcrPull` grants image-pull permissions on the registry without allowing image pushes or registry deletion."
+    }
+  ]
+}

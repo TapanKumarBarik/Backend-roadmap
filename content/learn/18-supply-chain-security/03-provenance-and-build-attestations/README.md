@@ -1,11 +1,32 @@
 # Provenance and Build Attestations
 
-> **Prerequisites:** Supply-chain threat model & SLSA levels (Module 00), SBOMs (Module 01), and Sigstore/cosign keyless signing (Module 02).  
-> **Estimated Reading Time:** 40 minutes  
-> **Target Audience:** Backend Engineers, Platform Engineers, Security Engineers, Release Engineers.
+<!-- hero: hld -->
+**Track 18: Supply Chain Security · Lesson 4 of 9** · Prerequisites: Supply-chain threat model & SLSA levels (Module 00), SBOMs (Module 01), and Sigstore/cosign keyless signing (Module 02)
+
+> [!sixty]
+> 1. **An attestation is a signed statement *about* an artifact.** Using the same Fulcio/Rekor machinery as `cosign sign`, it binds a `predicateType` + `predicate` body to an image's `@sha256:` digest.
+> 2. **SLSA provenance answers "how was it built?"** It records the output digest, source repo + commit SHA, builder ID, and workflow invocation.
+> 3. **Unsigned BuildKit `--provenance=true` is only SLSA Level 1.** Reaching **SLSA Level 2** requires a hosted build service (like GitHub Actions OIDC or `slsa-github-generator`) to sign the provenance.
+> 4. **Stage-1 signature verification is not enough.** A validly signed attestation can still claim an untrusted fork; Stage-2 policy must inspect `builder.id` and `configSource.uri` inside the predicate.
+> 5. **Attestations travel with the image in the OCI registry.** Both SBOMs (`spdxjson`) and provenance (`slsaprovenance`) live alongside the manifest as `.att` artifacts.
 
 > [!TIP]
 > **The Golden Rule of Build Provenance:** Verifying that an attestation *exists and has a valid signature* is never enough — an attacker or misconfigured workflow can produce a validly signed attestation pointing to an untrusted fork or branch; always verify **both** the signer identity (`--certificate-identity` + `--certificate-oidc-issuer`) and the **predicate contents** (`builder.id`, source repo URI, branch, and commit SHA) bound to the exact `@sha256:` digest.
+
+## Roadmap
+
+An image signature proves *who* pushed an artifact, but without signed build provenance a compromised CI step or `pull_request_target` fork build can still ship unreviewed code under a valid signature.
+
+After this lecture you will be able to:
+- Explain the in-toto attestation envelope (`subject`, `predicateType`, `predicate`) and how it binds claims to a digest.
+- Attach signed SBOM (`spdxjson`) and SLSA provenance (`slsaprovenance`) attestations with `cosign attest` and BuildKit.
+- Distinguish SLSA Level 1 (provenance exists) from SLSA Level 2 (hosted-signed provenance).
+- Enforce two-stage verification: cryptographic identity/type checks plus Rego/CUE policy checks over predicate fields.
+
+> [!key]
+> A signature proves *who* signed the image; SLSA provenance + Stage-2 predicate policy prove *which exact commit, repo, and builder* produced it.
+
+<!-- play: learn-supply-chain-slsa-lab -->
 
 ---
 
@@ -95,6 +116,12 @@ Just like keyless *signature* verification (module 02), verifying provenance mea
 - and — the powerful part — **fields inside the predicate match policy**: the source repo is *yours*, the commit is on an allowed branch, the builder is your approved workflow. A provenance attestation signed by the right identity but claiming a build from a *forked, untrusted repo* should be **rejected**.
 
 This "check the contents of the claim, not just its signature" is what module 05 encodes as an admission policy, and it's why provenance is more powerful than a bare signature: it lets policy reason about *the build*, not just *the signer*.
+
+> [!model]
+> Think of an in-toto attestation as a **sealed customs declaration stapled to a shipping container**: the wax seal (`cosign`/Fulcio) proves *who* signed the declaration, `predicateType` states *what form* it is (SBOM vs. SLSA build log), and the **predicate** inside lists the exact factory, blueprint commit SHA, and origin—which border control must actually read, not just admire the seal.
+
+> [!pitfall]
+> **Running `cosign verify-attestation --type slsaprovenance` without a `--policy` check on the predicate body.** If a misconfigured `pull_request_target` workflow builds a PR from `ATTACKER/evil-fork` using your org's OIDC identity, Stage-1 signature verification passes `exit 0` unless Stage-2 policy asserts `configSource.uri` belongs to your repository.
 
 ---
 
@@ -629,35 +656,88 @@ Provenance and SBOM attach right after signing, against the same `@sha256:` dige
 
 ---
 
-## Checkpoint Quiz
+> [!cheatsheet] Provenance & in-toto Attestations — Master Cheat Sheet
+> ### 1. Attesting & Inspecting Commands
+> - `cosign attest --predicate sbom.json --type spdxjson --yes <img@sha256:...>` — Attach signed SBOM attestation
+> - `cosign attest --predicate prov.json --type slsaprovenance --yes <img@sha256:...>` — Attach signed SLSA provenance
+> - `docker buildx build --provenance=mode=max --sbom=true --push -t <ref> .` — Have BuildKit emit SBOM + L1 provenance
+> - `cosign verify-attestation --type slsaprovenance --certificate-identity ... --certificate-oidc-issuer ... <img@digest>` — Stage-1 verify
+> - `cosign download attestation <img@digest>` — Download raw DSSE envelope(s) for predicate inspection
+> - `cosign tree <image>` — List all `.sig` and `.att` OCI artifacts attached to the image
+>
+> ### 2. Two-Stage Provenance Checklist
+> - [ ] Attach both SBOM (`spdxjson`) and provenance (`slsaprovenance`) against the `@sha256:` digest
+> - [ ] Generate and sign provenance from a hosted CI builder (SLSA L2), not a local laptop
+> - [ ] Pin `--type`, `--certificate-identity`, and `--certificate-oidc-issuer` during verification
+> - [ ] Inspect decoded predicate fields (`builder.id`, `configSource.uri`, `digest.sha1`) via `--policy` or admission rules
 
-Write down your answer to each question before expanding it — checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+---
+
+## Interview questions
+
+> [!interview]
+> **Why is `cosign verify-attestation --type slsaprovenance` passing not sufficient to prove an image was built from your main branch?**  
+> `cosign verify-attestation` without `--policy` only performs Stage-1 checks: cryptographic signature validity, Fulcio identity/issuer match, and `predicateType`. It does not inspect the JSON *inside* the predicate. If a workflow triggered on `pull_request_target` builds code from an external fork, the attestation is validly signed by your CI identity—only a Stage-2 policy checking `configSource.uri` and branch/ref catches it.
+
+> [!interview]
+> **What is the difference between `docker buildx build --provenance=true` and SLSA Build Level 2?**  
+> `docker buildx build --provenance=true` generates an unsigned provenance manifest, which satisfies **SLSA Build Level 1** (provenance exists). **SLSA Build Level 2** requires the provenance to be generated and cryptographically signed by a *hosted build service* (e.g., GitHub Actions OIDC + `slsa-github-generator` or hosted `cosign attest`) so it cannot be forged off-platform.
+
+> [!interview]
+> **How does an in-toto attestation unify SBOMs (Module 01) and SLSA provenance (Module 03)?**  
+> Both use the exact same DSSE-signed in-toto statement structure (`subject` digest + `predicateType` + `predicate` JSON), signed via Fulcio/Rekor and stored in the OCI registry as `.att` artifacts. An SBOM attestation uses `spdxjson` or `cyclonedx` as its `predicateType`, while provenance uses `slsaprovenance`.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Provenance & Build Attestations Quiz](/practice/quiz/learn-sc-03-provenance-attestations/).
 
 <details>
-<summary>Show questions</summary>
+<summary><strong>1. What are the three core parts of an in-toto attestation statement?</strong></summary>
 
-1. What is an attestation, and how is it related to the image signature from module 02?
-2. Name the four things SLSA provenance records, and which module-00 attack each helps detect.
-3. Map `--provenance=true` (BuildKit) and keyless CI-signed provenance to SLSA Levels 1 and 2 — what's the difference that changes the level?
-4. Why is verifying that provenance *exists and is signed* insufficient, and what must a real gate additionally check?
-5. What are the two attachment models for getting attestations onto an image, and where do the attestations physically live?
-6. In `cosign verify-attestation`, what does `--type` assert, and why does requiring the right type matter?
-7. A signature (module 02) and provenance (module 03) are both valid on an image. Which module-00 attack does provenance defend that the signature alone does not, and why?
-
+The **subject** (target artifact digest), the **predicateType** (claim schema URI such as `slsaprovenance` or `spdxjson`), and the **predicate** (structured claim body).
 </details>
 
 <details>
-<summary>Show answers</summary>
+<summary><strong>2. What four facts does SLSA provenance record about a build?</strong></summary>
 
-1. An attestation is a *signed statement about* an artifact (subject + predicate type + predicate body), signed with the same keyless Fulcio/Rekor machinery as a module-02 signature. A signature says "this image is authentic"; an attestation says "this *claim* about the image is authentic and came from me."
-2. **What was built** (output digest), **from what inputs** (source repo + exact commit SHA), **by whom/what** (builder identity + invocation), and **when** (timestamps). The builder/invocation fields expose a **tampered build**; the source SHA exposes a **wrong-commit/poisoned-source** build.
-3. `--provenance=true` produces provenance that merely *exists* → **Level 1**. Keyless CI-signed provenance is signed by a *hosted build service* bound to the CI identity, so whoever ran the build can't forge it → **Level 2**. The difference is *who signs it and whether it's forgeable off-platform*.
-4. Because a validly-signed provenance can still *claim* a build from an attacker's fork or wrong branch (exercise 7) — the signature only proves the attestation is authentic, not that its *contents* are acceptable. A real gate must assert the source repo, branch/ref, and builder recorded *inside* the predicate match policy.
-5. **`cosign attest`** (attach an arbitrary signed predicate) and **BuildKit attestations** (`--sbom`/`--provenance` at build time). Both store the attestation in the **registry, next to the image**, linked by digest — so it travels with the image and is fetchable at admission time.
-6. `--type` asserts the attestation's *predicate type* (e.g. `slsaprovenance`, `spdxjson`, `vuln`). Requiring the right type matters because a valid attestation of a *different* type shouldn't satisfy a policy that needs provenance — presence of *some* signed claim isn't presence of the *right* claim.
-7. Provenance defends the **tampered-build** (SolarWinds-class) attack: it records *how and from what* the image was built (builder, workflow, source commit), making a subverted build or wrong source detectable. A signature only proves the image is the authentic, unmodified output of *whoever signed* — it says nothing about the build process that produced those bytes.
-
+**What** was built (output digest), **from what inputs** (source repo URI + commit SHA), **by whom/what** (builder ID + invocation), and **when** (timestamps).
 </details>
+
+<details>
+<summary><strong>3. Why is laptop-generated provenance only SLSA Level 1 at best?</strong></summary>
+
+SLSA Level 2 requires a *hosted build service* to generate and sign the provenance so developers cannot forge build metadata off-platform.
+</details>
+
+<details>
+<summary><strong>4. What does `--type slsaprovenance` enforce in `cosign verify-attestation`?</strong></summary>
+
+It requires the verified attestation to carry the SLSA provenance `predicateType`, rejecting images that only have an SBOM or other attestation type.
+</details>
+
+<details>
+<summary><strong>5. Why must a real gate inspect the predicate body in addition to verifying the signature?</strong></summary>
+
+Because a validly signed provenance attestation can still record an untrusted fork repository or unapproved branch in `configSource.uri`.
+</details>
+
+<details>
+<summary><strong>6. Where are attestations stored when created with `cosign attest` or `docker buildx --push`?</strong></summary>
+
+Inside the **OCI registry** alongside the image manifest, linked by the image's `@sha256:` digest.
+</details>
+
+---
+
+## Summary
+
+- **Signed claims about artifacts:** in-toto attestations wrap SBOMs (`spdxjson`) or build metadata (`slsaprovenance`) in signed DSSE envelopes bound to `@sha256:` digests.
+- **Climbing to SLSA L2:** Hosted CI OIDC signing (`cosign attest` or `slsa-github-generator`) makes provenance unforgeable off-platform.
+- **Two-stage verification:** Verify *who* signed and `--type` (Stage 1), then enforce policy on `builder.id`, source repo URI, and commit SHA inside the predicate (Stage 2).
+- **Unified OCI transport:** Signatures and attestations travel next to the image in the registry for cluster admission.
+- **Next:** Move to [04 · Vulnerability Management as an Ongoing Practice](../04-vulnerability-management-as-an-ongoing-practice/README.md) to keep signed images safe over time as new CVEs emerge.
 
 ---
 

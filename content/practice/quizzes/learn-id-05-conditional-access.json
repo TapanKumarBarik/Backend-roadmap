@@ -1,0 +1,213 @@
+{
+  "title": "Conditional Access & Identity Protection",
+  "topic": "security",
+  "difficulty": "intermediate",
+  "module": "learn/16-identity-deep-dive/05-conditional-access-and-identity-protection/README.md",
+  "description": "MFA, Conditional Access signals and controls, Sign-in Risk vs. User Risk, break-glass exclusions, and authn vs. authz triage.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "At which stage of the request lifecycle is a Conditional Access policy enforced?",
+      "options": [
+        { "id": "a", "text": "At the authentication boundary (pre-token issuance), before Azure RBAC runs" },
+        { "id": "b", "text": "Inside the Key Vault data plane after RBAC succeeds" },
+        { "id": "c", "text": "Only inside Kubernetes `kube-apiserver`" },
+        { "id": "d", "text": "During Terraform state locking" }
+      ],
+      "answer": ["a"],
+      "explanation": "Conditional Access evaluates conditions inside Entra ID's token service before issuing an access token."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which error code indicates a sign-in was blocked by a Conditional Access policy?",
+      "options": [
+        { "id": "a", "text": "`AADSTS53003`" },
+        { "id": "b", "text": "`403 AuthorizationFailed`" },
+        { "id": "c", "text": "`404 ResourceNotFound`" },
+        { "id": "d", "text": "`409 Conflict`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`AADSTS53003` means Conditional Access blocked token issuance at sign-in."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Do interactive human MFA Conditional Access policies apply to Managed Identities and Workload Identity Federation?",
+      "options": [
+        { "id": "a", "text": "Yes, every Managed Identity prompts for an authenticator app push" },
+        { "id": "b", "text": "No—interactive MFA applies to human sign-ins, whereas Managed Identity and WIF use cryptographic non-interactive authentication" },
+        { "id": "c", "text": "Only on Mondays" },
+        { "id": "d", "text": "Only when using `Reader`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Interactive MFA challenges human sign-ins, which is why non-interactive automation should use Managed Identity or WIF rather than human accounts."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How do Sign-in Risk and User Risk differ in Entra ID Identity Protection?",
+      "options": [
+        { "id": "a", "text": "Sign-in Risk evaluates whether a specific login event is suspicious; User Risk evaluates whether the account itself is likely compromised" },
+        { "id": "b", "text": "Sign-in Risk is only for Service Principals; User Risk is only for VMs" },
+        { "id": "c", "text": "They are identical metrics" },
+        { "id": "d", "text": "User Risk only checks IP addresses" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sign-in Risk scores individual login anomalies (e.g., anonymous IP, impossible travel), while User Risk scores account-level compromise (e.g., leaked credentials)."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "A scheduled automation script using a human UPN breaks after a new MFA Conditional Access policy ships. What is the correct fix?",
+      "options": [
+        { "id": "a", "text": "Exempt the human user account from MFA" },
+        { "id": "b", "text": "Migrate the automation to a Managed Identity or Workload Identity Federation with least-privilege RBAC" },
+        { "id": "c", "text": "Disable Conditional Access across the tenant" },
+        { "id": "d", "text": "Grant the human user `Owner`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Never weaken human MFA for automation; move non-interactive jobs to Managed Identity or WIF."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "True or false: Every Conditional Access policy that requires MFA for all users should exclude dedicated, closely monitored break-glass emergency accounts.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Break-glass exclusions prevent an MFA outage or misconfigured CA rule from locking every administrator out of the tenant."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which signals can a Conditional Access policy evaluate before granting a token?",
+      "options": [
+        { "id": "a", "text": "Users/groups, cloud app, named network location, device compliance state, client app, and risk level" },
+        { "id": "b", "text": "Only the user's password length" },
+        { "id": "c", "text": "Only Kubernetes pod labels" },
+        { "id": "d", "text": "Only Azure Resource Group tags" }
+      ],
+      "answer": ["a"],
+      "explanation": "Conditional Access combines identity, location, device, application, and Identity Protection risk signals."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "An engineer runs `az login --use-device-code` from an unmanaged Linux jump box and gets `AADSTS53003` despite approving MFA on their laptop. Why?",
+      "options": [
+        { "id": "a", "text": "The tenant's Conditional Access policy blocks device-code flow or requires a compliant device at the requesting client" },
+        { "id": "b", "text": "The engineer lacks `Reader` on the subscription" },
+        { "id": "c", "text": "Azure CLI does not support MFA" },
+        { "id": "d", "text": "The Key Vault firewall is enabled" }
+      ],
+      "answer": ["a"],
+      "explanation": "CA policies frequently block `deviceCodeFlow` or enforce compliant-device checks on the originating client."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does an HTTP `401` response with `WWW-Authenticate: Bearer claims=\"...\"` indicate mid-session?",
+      "options": [
+        { "id": "a", "text": "A Continuous Access Evaluation (CAE) claims challenge requiring token re-acquisition" },
+        { "id": "b", "text": "An RBAC `Contributor` assignment succeeded" },
+        { "id": "c", "text": "A Terraform state lock" },
+        { "id": "d", "text": "An expired Managed Identity" }
+      ],
+      "answer": ["a"],
+      "explanation": "CAE issues a `claims` challenge when critical events (IP change, user revocation, policy update) invalidate an active session mid-flight."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why is blocking legacy authentication protocols (such as ROPC, SMTP, or IMAP) a standard Conditional Access baseline?",
+      "options": [
+        { "id": "a", "text": "Legacy protocols cannot enforce interactive MFA prompts, making them prime targets for password-spray attacks" },
+        { "id": "b", "text": "Legacy protocols are faster than OAuth2" },
+        { "id": "c", "text": "Legacy protocols require Managed Identity" },
+        { "id": "d", "text": "Legacy protocols bypass TLS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Legacy auth clients do not support MFA challenges, so blocking them closes a major credential-stuffing vector."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What remediation does a High User Risk Conditional Access policy typically enforce?",
+      "options": [
+        { "id": "a", "text": "Block access or require a secure password change + MFA (alongside session revocation)" },
+        { "id": "b", "text": "Silently grant `Contributor`" },
+        { "id": "c", "text": "Delete the user's resource groups" },
+        { "id": "d", "text": "Disable TLS" }
+      ],
+      "answer": ["a"],
+      "explanation": "High User Risk implies account compromise, requiring credential reset/remediation rather than just a single MFA prompt."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "True or false: Because Managed Identities are not subject to interactive human MFA prompts, they should be given broad `Owner` permissions.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "The absence of interactive MFA is precisely why machine identities must be tightly constrained with least-privilege RBAC."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What monitoring should wrap excluded break-glass emergency accounts?",
+      "options": [
+        { "id": "a", "text": "High-priority Azure Monitor alerts firing immediately on any sign-in by their object IDs" },
+        { "id": "b", "text": "No logging so nobody notices them" },
+        { "id": "c", "text": "Weekly password sharing in Slack" },
+        { "id": "d", "text": "Disabling sign-in logs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Break-glass accounts are excluded from CA, so any sign-in must trigger immediate high-severity security alerts."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which error code specifically indicates that an interactive MFA challenge is required before a token can be issued?",
+      "options": [
+        { "id": "a", "text": "`AADSTS50076`" },
+        { "id": "b", "text": "`403 Forbidden`" },
+        { "id": "c", "text": "`404 Not Found`" },
+        { "id": "d", "text": "`502 Bad Gateway`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`AADSTS50076` signals that Conditional Access requires MFA before Entra ID can mint a token."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which Entra ID feature pairs with Conditional Access Authentication Context to require step-up MFA when activating a PIM role?",
+      "options": [
+        { "id": "a", "text": "Entra Privileged Identity Management (PIM) activation rules" },
+        { "id": "b", "text": "Azure DNS Private Zones" },
+        { "id": "c", "text": "AKS Kubelet Identity" },
+        { "id": "d", "text": "Azure Container Registry webhooks" }
+      ],
+      "answer": ["a"],
+      "explanation": "PIM can require a Conditional Access Authentication Context (step-up MFA/phishing-resistant auth) when elevating to Eligible admin roles."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "If a platform engineer gets `403` calling Microsoft Graph when trying to list Conditional Access policies, what does it mean?",
+      "options": [
+        { "id": "a", "text": "Their account lacks the directory role needed to read CA policies—not that no policies exist" },
+        { "id": "b", "text": "The tenant has zero Conditional Access policies" },
+        { "id": "c", "text": "MFA is disabled tenant-wide" },
+        { "id": "d", "text": "Their Managed Identity expired" }
+      ],
+      "answer": ["a"],
+      "explanation": "Reading CA policies via Graph requires directory permissions (e.g., Security Reader); a `403` reflects missing Graph permissions."
+    }
+  ]
+}

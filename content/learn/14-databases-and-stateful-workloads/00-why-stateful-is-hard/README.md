@@ -1,11 +1,32 @@
 # 00 - Why Stateful Workloads Are Hard on Kubernetes
 
-> **Prerequisites:** Familiarity with Kubernetes Pods, Deployments, Services, and PersistentVolumeClaims ([03-kubernetes](../../03-kubernetes/README.md) modules 03 and 06), plus a local `kind` cluster with `kubectl` configured.  
-> **Estimated Reading Time:** 30 minutes  
-> **Target Audience:** Backend Engineers, DevOps Engineers, Kubernetes Operators.
+<!-- hero: hld -->
+**Track 14: Databases & Stateful Workloads · Lesson 1 of 9** · Prerequisites: [03 - Kubernetes Architecture & Workloads](../../03-kubernetes/README.md), [06 - Storage: PV & PVC](../../03-kubernetes/06-storage-pv-and-pvc/README.md)
+
+> [!sixty]
+> 1. **Stateless is cattle; stateful is pets.** Stateless web Pods are interchangeable clones, whereas database Pods own durable disk state and non-interchangeable roles (primary vs. replica, shard A vs. shard B).
+> 2. **Deployments break databases by design.** Default `RollingUpdate` (`maxSurge: 25%` rounds up to 1) starts a new Pod before killing the old one, inviting two `postgres` writers to contend for the same data directory.
+> 3. **Shared RWX storage does not solve scaling.** Mounting `ReadWriteMany` across multiple Postgres Pods lets concurrent `postmaster` processes overwrite heap and WAL pages simultaneously, causing silent B-tree corruption.
+> 4. **`Recreate` trades availability for safety.** Stopping the old Pod before starting the new one avoids dual-writer overlap, but introduces hard downtime and still cannot scale beyond one replica.
+> 5. **Managed databases are an engineering trade, not cheating.** Offloading identity, storage, failover, and patching to Azure Database for PostgreSQL is often the right default unless strict control or cost requires self-hosting.
 
 > [!TIP]
 > **The Golden Rule of Stateful Workloads:** Never run a transactional database in a Kubernetes `Deployment` with default `RollingUpdate` or a shared PVC. Deployments treat Pods as disposable clones—creating overlapping writers during rollouts and forcing multiple instances onto one disk—so stateful systems require either a `StatefulSet` paired with an operator or a managed database service.
+
+## Roadmap
+
+Every web API you have deployed so far worked *because* it was stateless—delete a Pod, spin up a clone on another node, and no user notices. The moment you put a transactional database into that same `Deployment` template, Kubernetes' greatest strengths (random names, concurrent rolling updates, shared Pod templates) turn into silent data-corruption bugs.
+
+After this lecture you will be able to:
+- Explain the core scheduling tension between Kubernetes' cattle-oriented `Deployment` controller and stateful database invariants.
+- Reproduce and diagnose both the `RollingUpdate` dual-writer race and the shared-PVC scaling trap on a local `kind` cluster.
+- Evaluate why `strategy.type: Recreate` only makes a single-instance database *safe* without making it *available* or *scalable*.
+- Choose knowingly between constraining the scheduler (`StatefulSet` + operator) and delegating state to a managed cloud database.
+
+> [!key]
+> Kubernetes' scheduler is built to treat Pods as disposable and interchangeable, while databases require stable network identity, private per-instance storage, and single-writer coordination.
+
+<!-- play: learn-backup-rpo-rto-lab -->
 
 ---
 
@@ -36,6 +57,12 @@ flowchart TD
     SController["StatefulSet (OrderedReady)"] -->|0 then 1| SPod0["db-0 -> Private PVC data-db-0"]
     SController -->|Waits for db-0| SPod1["db-1 -> Private PVC data-db-1"]
 ```
+
+> [!model]
+> Think of a `Deployment` as a **pop-up food truck fleet** where any truck can swap in or park in the same lot, and a **database** as a **vaulted bank branch**: each branch has a fixed street address (`db-0`), its own locked vault (`data-db-0`), and strict rules ensuring only one manager holds the master ledger key at a time.
+
+> [!pitfall]
+> **Assuming `ReadWriteMany` (Azure Files / NFS) fixes `Multi-Attach` errors on a scaled Postgres Deployment.** Switching a shared PVC to RWX lets multiple `postmaster` processes mount the same `PGDATA` directory across nodes and overwrite heap and WAL pages concurrently, causing silent index and transaction corruption.
 
 ### Core Concepts
 
@@ -795,30 +822,90 @@ Test your incident response instincts against these three real-world scenarios b
 
 ---
 
-## Checkpoint quiz
+> [!cheatsheet] Why Stateful Is Hard — Master Cheat Sheet
+> ### 1. Deployment vs. StatefulSet Guarantees
+> - **Deployment (`RollingUpdate`)** — Random Pod names, overlapping new/old Pods (`maxSurge` >= 1), single shared PVC across all replicas
+> - **Deployment (`Recreate`, `replicas: 1`)** — Terminates old Pod before starting new one (downtime gap, no HA, cannot scale)
+> - **StatefulSet + Operator** — Ordinal identity (`db-0`, `db-1`), private per-Pod PVCs (`volumeClaimTemplates`), WAL streaming + automated failover
+>
+> ### 2. Failure Modes & Mitigations
+> - `Multi-Attach error` — RWO disk still attached to old node during `RollingUpdate` across nodes
+> - `postmaster.pid already exists` — Two Pods racing on the same `PGDATA` volume
+> - **Kyverno / OPA Guardrail** — Reject `kind: Deployment` running database images (`postgres`, `mysql`, `mariadb`)
+>
+> ### 3. Production Readiness Checklist
+> - [ ] Never run a transactional database in a `Deployment` with `RollingUpdate`
+> - [ ] Never point multiple database instances at a shared RWX PVC
+> - [ ] Verify `pg_is_in_recovery() = false` and fencing leases before write operations
+> - [ ] Remember that StatefulSet PVCs survive `kubectl delete sts` by default (`Retain`)
 
-Write down your answer to each question before expanding it — checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+---
 
-1. In one sentence, what is the core tension between Kubernetes' scheduler and stateful workloads?
-2. Name two specific behaviors a Deployment promises that are features for a stateless web app but bugs for a database.
-3. Why does scaling a single-replica Postgres Deployment to 3 replicas fail to give you a 3-node database?
-4. What exactly goes wrong during a `RollingUpdate` of a Postgres Deployment, and why?
-5. The `Recreate` strategy makes a single-instance DB-in-a-Deployment *safe*. What does it *not* give you, and what did you trade away to get the safety?
-6. In the exercise 7 preview, what two things about the StatefulSet were visibly different from the Deployment, and which failure mode does each address?
-7. Is choosing a managed database instead of running your own "cheating"? Justify your answer in terms of what the hardness actually is.
+## Interview questions
+
+> [!interview]
+> **Why is running PostgreSQL in a Kubernetes `Deployment` dangerous even with `replicas: 1`?**  
+> A `Deployment` defaults to `RollingUpdate`, where `maxSurge: 25%` rounds up to `1`. During any rollout or env-var change, Kubernetes starts the new Pod before terminating the old one. Both Pods attempt to mount the same `PGDATA` volume, causing either a `Multi-Attach` deadlock on RWO block storage or silent heap/WAL corruption if the volume is RWX.
+
+> [!interview]
+> **Does switching a database Deployment's update strategy to `Recreate` make it production-ready?**  
+> No. `Recreate` eliminates the overlapping-Pod window by stopping the old Pod before starting the new one, which makes a single-instance dev database *safe* from dual-writer races. However, it introduces hard downtime on every restart, still cannot scale past 1 replica on an RWO PVC, and provides no replication or automated failover.
+
+> [!interview]
+> **Why can't you scale a Postgres Deployment to 3 replicas by switching its PVC to `ReadWriteMany` (NFS/Azure Files)?**  
+> `ReadWriteMany` only allows multiple Pods to mount the filesystem concurrently; it does not coordinate database-level locking or page writes. Three independent `postmaster` processes writing to the same `PGDATA` heap and `pg_wal` files will overwrite each other's pages and corrupt B-tree indexes.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Why Stateful Is Hard Quiz](/practice/quiz/learn-db-00-why-stateful-is-hard/).
 
 <details>
-<summary>Show answers</summary>
+<summary><strong>1. In one sentence, what is the core tension between Kubernetes' scheduler and stateful workloads?</strong></summary>
 
-1. Kubernetes' scheduler is built to treat Pods as disposable and interchangeable (reschedule/replace them freely), while stateful workloads need the opposite: stable identity and stable, private storage that stays bound to a specific instance.
-2. Any two of: random/changing Pod names; rolling updates that run two Pods at once; rescheduling Pods to any node in any order; every Pod from the template mounting the *same* PVC.
-3. All three replicas reference the same RWO PVC — there's no per-replica disk and no primary/replica coordination, so you get multiple processes contending for one data directory (or Pods stuck `Pending` on a multi-node cluster), not three independent database nodes.
-4. The default `RollingUpdate` starts the new Pod before terminating the old one, so two Postgres processes briefly contend for the same data directory/PVC — a split-brain/corruption window and a data-dir lock error in the logs.
-5. It doesn't give you high availability, replication, failover, or more than one replica — and you traded away zero-downtime updates, because `Recreate` fully stops the old Pod before starting the new one, creating a downtime gap on every update.
-6. The Pods had stable, ordered names (`db-0/1/2`) instead of random hashes — fixing the "can't find a specific instance" identity problem — and each Pod got its own PVC via `volumeClaimTemplates` — fixing the shared-storage/scaling problem.
-7. No. The hardness is real operational work (stable identity, private storage, coordination, failover, backups, patching). A managed service doesn't make that work vanish — it moves it to the cloud provider, which for many teams is the correct engineering trade. Choosing it knowingly (as this track teaches) is engineering, not avoidance.
-
+Kubernetes' scheduler is built to treat Pods as disposable and interchangeable, while stateful workloads require stable network identity and private, persistent storage bound to a specific instance.
 </details>
+
+<details>
+<summary><strong>2. Why does a `RollingUpdate` on a 1-replica Postgres Deployment risk two concurrent writers?</strong></summary>
+
+`maxSurge: 25%` rounds up to `1`, so Kubernetes launches the new Pod before terminating the old Pod, causing two `postgres` processes to contend for the same `PGDATA` volume.
+</details>
+
+<details>
+<summary><strong>3. What happens when you scale a Deployment with one RWO PVC to `replicas: 3` on a multi-node cluster?</strong></summary>
+
+The extra Pods on other nodes sit in `Pending`/`ContainerCreating` with `Multi-Attach` errors because an RWO block disk can only attach to one node at a time.
+</details>
+
+<details>
+<summary><strong>4. What does `strategy.type: Recreate` give up in order to prevent Pod overlap?</strong></summary>
+
+Zero-downtime updates—it fully terminates the old Pod before starting the new one, creating a hard downtime window on every rollout.
+</details>
+
+<details>
+<summary><strong>5. What two StatefulSet properties resolve the Deployment's identity and shared-storage failures?</strong></summary>
+
+Ordered, deterministic Pod names (`db-0`, `db-1`, `db-2`) with ordered replacement, and `volumeClaimTemplates` that provision one private PVC per ordinal Pod.
+</details>
+
+<details>
+<summary><strong>6. What happens to `volumeClaimTemplate` PVCs when you run `kubectl delete sts db`?</strong></summary>
+
+They are retained (`Retain` by default) rather than auto-deleted, protecting durable data from accidental deletion—though they continue billing on cloud clusters until explicitly removed.
+</details>
+
+---
+
+## Summary
+
+- **Cattle vs. pets:** Databases own durable disk state and non-interchangeable roles, breaking `Deployment` assumptions of disposable, identical Pods.
+- **Deployment failure modes:** `RollingUpdate` creates a dual-writer race, shared PVCs prevent safe scaling, and RWX filesystems cause silent `PGDATA` corruption.
+- **Safety vs. availability:** `Recreate` prevents overlapping Pods at the cost of downtime, and still lacks replication or failover.
+- **Two valid paths forward:** Constrain the scheduler with a `StatefulSet` + operator (modules 01–04), or delegate state to a managed Azure database (modules 05–07).
+- **Next:** Move to [01 - StatefulSets in Depth](../01-statefulsets-in-depth/README.md) to master ordinal identity, headless DNS, and `volumeClaimTemplates`.
 
 ---
 

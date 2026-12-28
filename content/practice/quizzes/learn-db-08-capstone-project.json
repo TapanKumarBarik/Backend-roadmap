@@ -1,0 +1,213 @@
+{
+  "title": "Track 14 Capstone: Dual-Path Databases",
+  "topic": "databases",
+  "difficulty": "advanced",
+  "module": "learn/14-databases-and-stateful-workloads/08-capstone-project/README.md",
+  "description": "End-to-end verification of Path A (CloudNativePG + Azure Disks + tested PITR restore) and Path B (Terraform Flexible Server + Workload Identity), parity checks, and zero-bill teardown.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why should you finish and verify Path A (CloudNativePG + restore drill) completely before starting Path B (Flexible Server)?",
+      "options": [
+        { "id": "a", "text": "Azure forbids running CNPG and Flexible Server in the same subscription" },
+        { "id": "b", "text": "Debugging operator storage/failover and Workload Identity OIDC at the same time mixes two unfamiliar layers and obscures root causes" },
+        { "id": "c", "text": "Terraform deletes CNPG automatically" },
+        { "id": "d", "text": "Path B requires deleting AKS first" }
+      ],
+      "answer": ["b"],
+      "explanation": "Isolating one path at a time makes storage, failover, and authentication troubleshooting deterministic."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In Path A of the capstone, what proves that your Azure Blob backups actually work?",
+      "options": [
+        { "id": "a", "text": "Seeing `phase: completed` on `kubectl get backups`" },
+        { "id": "b", "text": "Bootstrapping a fresh `pg-restored` cluster from the backup and querying the recovered rows/checksum" },
+        { "id": "c", "text": "Checking that the Blob container exists" },
+        { "id": "d", "text": "Killing a replica Pod" }
+      ],
+      "answer": ["b"],
+      "explanation": "Only an isolated restore into pg-restored with verified query output proves credentials, base backups, and WAL replay work."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which CloudNativePG Service must `orders-api` connect to in Path A so it survives primary failover?",
+      "options": [
+        { "id": "a", "text": "pg-capstone-1" },
+        { "id": "b", "text": "pg-capstone-rw" },
+        { "id": "c", "text": "pg-capstone-ro" },
+        { "id": "d", "text": "NodePort 30001" }
+      ],
+      "answer": ["b"],
+      "explanation": "The -rw Service dynamically follows the current writable primary after CNPG promotes a replica."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "During Path A failover testing, `orders-api` returns immediate 500s instead of riding out the 8-second primary switchover. What are the two most likely causes?",
+      "options": [
+        { "id": "a", "text": "Connecting to a Pod IP instead of `-rw`, or missing bounded exponential backoff + jitter on transient failover SQLSTATEs" },
+        { "id": "b", "text": "Using WaitForFirstConsumer on the StorageClass" },
+        { "id": "c", "text": "Having 3 replicas instead of 1" },
+        { "id": "d", "text": "Using JSON logging" }
+      ],
+      "answer": ["a"],
+      "explanation": "Both -rw dynamic routing and client-side retry/backoff are required to absorb the brief failover window."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What proves Path B is genuinely passwordless in the capstone?",
+      "options": [
+        { "id": "a", "text": "Storing the password in a base64 Kubernetes Secret" },
+        { "id": "b", "text": "password_auth_enabled = false on Flexible Server, Workload Identity + oss-rdbms token auth, and zero DB secrets in Path B manifests" },
+        { "id": "c", "text": "Using port 6432" },
+        { "id": "d", "text": "Opening the firewall to 0.0.0.0/0" }
+      ],
+      "answer": ["b"],
+      "explanation": "Entra-only auth with Workload Identity eliminates static passwords and connection-string secrets completely."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In Path B, your Pod acquires an Entra token successfully, yet `SELECT` fails with `permission denied for table orders`. Why?",
+      "options": [
+        { "id": "a", "text": "The token expired in 1 second" },
+        { "id": "b", "text": "pgaadauth_create_principal creates the login role, but you still must GRANT table and sequence privileges if tables were created by the admin" },
+        { "id": "c", "text": "Private Link blocks SELECT queries" },
+        { "id": "d", "text": "PgBouncer rejects Entra roles" }
+      ],
+      "answer": ["b"],
+      "explanation": "Authentication (login) is separate from authorization (GRANT SELECT/INSERT/UPDATE/DELETE and sequence usage)."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "True or false: To pass the capstone, `orders-api` should maintain two separate codebases—one for CNPG and one for Flexible Server.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "The exact same application code and schema must run against both paths, switching solely via connection configuration."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why did the war story's `ScheduledBackup` fail during a live DR drill despite showing `Completed` for 60 days?",
+      "options": [
+        { "id": "a", "text": "The Blob SAS token lacked read/list scope and WAL archiving had silently failed without a restore drill to catch it" },
+        { "id": "b", "text": "PostgreSQL deleted all WAL files after 1 second" },
+        { "id": "c", "text": "CNPG does not support Azure Blob Storage" },
+        { "id": "d", "text": "The Pods used WaitForFirstConsumer" }
+      ],
+      "answer": ["a"],
+      "explanation": "Checking Backup status alone misses read-permission and WAL-continuity failures that only a restore drill exposes."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "After running `terraform destroy` and `az group delete` on the capstone RG, `az disk list -o table` still shows three 16Gi `Premium_LRS` disks. Why?",
+      "options": [
+        { "id": "a", "text": "Azure takes 30 days to delete any disk" },
+        { "id": "b", "text": "Path A's StorageClass used `reclaimPolicy: Retain`, leaving the dynamically provisioned disks intact after PVC/cluster deletion" },
+        { "id": "c", "text": "Flexible Server uses Managed Disks in your RG" },
+        { "id": "d", "text": "Terraform never deletes resource groups" }
+      ],
+      "answer": ["b"],
+      "explanation": "Retain-policy PVCs preserve underlying Azure Managed Disks until explicitly deleted with az disk delete."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which three Azure CLI commands form the mandatory final zero-bill sweep at the end of the capstone?",
+      "options": [
+        { "id": "a", "text": "kubectl get pods, helm list, terraform show" },
+        { "id": "b", "text": "az aks list -o table, az disk list -o table, and az postgres flexible-server list -o table" },
+        { "id": "c", "text": "az account show, az version, az group list" },
+        { "id": "d", "text": "az acr list, az network vnet list, az vm list" }
+      ],
+      "answer": ["b"],
+      "explanation": "All three planes—AKS clusters, Retained Managed Disks (plus snapshots), and Flexible Servers—must be verified empty."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which five elements are required in the capstone's written comparison deliverable?",
+      "options": [
+        { "id": "a", "text": "Only YAML manifests" },
+        { "id": "b", "text": "Operational burden, fully-loaded cost (with your time), engine control, compliance/lock-in, and your recommendation with revisit trigger & counter-argument" },
+        { "id": "c", "text": "CPU benchmarks only" },
+        { "id": "d", "text": "A list of kubectl commands" }
+      ],
+      "answer": ["b"],
+      "explanation": "The written comparison applies Module 06's four-axis framework to the real hours, costs, and friction you observed."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What StorageClass binding mode should Path A's custom Azure Disk StorageClass use on a multi-zone AKS cluster?",
+      "options": [
+        { "id": "a", "text": "Immediate" },
+        { "id": "b", "text": "WaitForFirstConsumer" },
+        { "id": "c", "text": "ReadWriteMany" },
+        { "id": "d", "text": "NoProvisioner" }
+      ],
+      "answer": ["b"],
+      "explanation": "WaitForFirstConsumer ensures each CNPG Pod's Azure Disk is created in the same Availability Zone as the scheduled Node."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "True or false: Checking `az postgres flexible-server list -o table` is unnecessary if you ran `az postgres flexible-server stop`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Stopped Flexible Servers auto-start after 7 days and storage still bills; you must delete them and verify the list is empty."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How do you prove data parity between Path A and Path B in `orders-api`?",
+      "options": [
+        { "id": "a", "text": "Compare Pod names" },
+        { "id": "b", "text": "Compare deterministic row counts, aggregate sums, and row-level checksums returned by the same `/orders` endpoint" },
+        { "id": "c", "text": "Check that both use port 5432" },
+        { "id": "d", "text": "Compare Terraform state file sizes" }
+      ],
+      "answer": ["b"],
+      "explanation": "Matching row counts, sums, and checksums from the identical API endpoint prove behavioral and data parity."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why does the capstone recommend Workload Identity over Blob SAS tokens for CNPG `barmanObjectStore` in production?",
+      "options": [
+        { "id": "a", "text": "SAS tokens cannot write to Azure Blob" },
+        { "id": "b", "text": "SAS tokens expire or get scoped incorrectly, causing silent WAL archiving failures, whereas Managed Identity avoids static expiring secrets" },
+        { "id": "c", "text": "CNPG refuses to start with SAS tokens" },
+        { "id": "d", "text": "Managed Identity compresses WAL 10x faster" }
+      ],
+      "answer": ["b"],
+      "explanation": "Eliminating expiring SAS strings prevents silent backup rot caused by expired or mis-scoped credentials."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the ultimate goal of Track 14's capstone project?",
+      "options": [
+        { "id": "a", "text": "Memorizing kubectl flags" },
+        { "id": "b", "text": "Earning evidence-backed architectural judgement by operating both self-hosted CNPG and passwordless managed Postgres for the same app" },
+        { "id": "c", "text": "Proving self-hosted is always better than managed" },
+        { "id": "d", "text": "Proving managed is always cheaper than self-hosted" }
+      ],
+      "answer": ["b"],
+      "explanation": "The capstone builds hands-on judgement so you can defend either choice with real operational and cost evidence."
+    }
+  ]
+}

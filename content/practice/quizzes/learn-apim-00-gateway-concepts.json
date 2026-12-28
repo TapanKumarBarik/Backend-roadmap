@@ -1,0 +1,211 @@
+{
+  "title": "API Gateway Concepts & Where APIM Fits",
+  "topic": "backend",
+  "difficulty": "beginner",
+  "module": "learn/19-api-management/00-api-gateway-concepts-and-where-apim-fits/README.md",
+  "description": "North-south product edge vs. Ingress and service mesh, the five APIM capabilities, subscription keys vs. IP rate limiting, and provider registration.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the primary limitation of exposing a bare Container App external FQDN or AKS Ingress directly to external partners?",
+      "options": [
+        { "id": "a", "text": "It cannot terminate HTTPS/TLS" },
+        { "id": "b", "text": "It only routes bytes and lacks consumer identity, per-consumer quotas, versioning, and usage metering" },
+        { "id": "c", "text": "It cannot return HTTP 200 responses" },
+        { "id": "d", "text": "It requires a service mesh to accept HTTP GET requests" }
+      ],
+      "answer": ["b"],
+      "explanation": "A raw Ingress or Container App FQDN routes HTTP traffic to a container, whereas an API gateway adds caller identity, quotas, versioning, portal packaging, and analytics."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How does Azure API Management (APIM) relate to an AKS Ingress controller and a service mesh?",
+      "options": [
+        { "id": "a", "text": "APIM replaces both the Ingress controller and the service mesh" },
+        { "id": "b", "text": "APIM sits inside the cluster for east-west pod-to-pod mTLS" },
+        { "id": "c", "text": "APIM sits in front of the Ingress controller at the north-south product edge" },
+        { "id": "d", "text": "APIM only runs behind the service mesh" }
+      ],
+      "answer": ["c"],
+      "explanation": "APIM governs north-south consumer-to-API product traffic in front of your Ingress or Container App, while Ingress routes into the cluster and the mesh governs east-west traffic."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which primary question does a service mesh (Track 13) answer compared to an API gateway?",
+      "options": [
+        { "id": "a", "text": "Can Service A call Service B securely east-west over mTLS?" },
+        { "id": "b", "text": "Which external partner has exceeded their 1,000 calls/day quota?" },
+        { "id": "c", "text": "Where should developers sign up for API documentation?" },
+        { "id": "d", "text": "Which Azure region hosts the Developer Portal?" }
+      ],
+      "answer": ["a"],
+      "explanation": "A service mesh governs east-west service-to-service communication inside the platform, whereas APIM governs north-south consumer access."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which HTTP header does APIM use by default to identify which consumer is calling an API product?",
+      "options": [
+        { "id": "a", "text": "X-Forwarded-For" },
+        { "id": "b", "text": "Ocp-Apim-Subscription-Key" },
+        { "id": "c", "text": "X-Ingress-Client-ID" },
+        { "id": "d", "text": "X-Mesh-SPIFFE-ID" }
+      ],
+      "answer": ["b"],
+      "explanation": "Subscription keys passed via Ocp-Apim-Subscription-Key identify the calling consumer so APIM can meter and throttle per consumer."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In what order does a single request traverse APIM's policy pipeline?",
+      "options": [
+        { "id": "a", "text": "outbound -> backend -> inbound -> TLS termination" },
+        { "id": "b", "text": "TLS termination -> match API/operation -> inbound -> backend -> outbound -> analytics" },
+        { "id": "c", "text": "backend -> inbound -> match API/operation -> outbound" },
+        { "id": "d", "text": "analytics -> inbound -> TLS termination -> backend" }
+      ],
+      "answer": ["b"],
+      "explanation": "APIM terminates TLS, matches the API and operation, runs inbound policies, forwards to the backend, runs outbound policies, and records analytics."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "True or false: Placing APIM in front of a Container App requires rewriting the backend application's business logic to parse subscription keys.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "APIM validates subscription keys, JWTs, and rate limits at the gateway edge so the backend remains unchanged."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why did IP-based rate limiting at nginx Ingress cause collateral outages in the Shared-NAT war story?",
+      "options": [
+        { "id": "a", "text": "nginx cannot return HTTP 429" },
+        { "id": "b", "text": "Multiple enterprise customers shared a single corporate egress NAT IP, so blocking the IP cut off valid callers too" },
+        { "id": "c", "text": "nginx only supports UDP rate limiting" },
+        { "id": "d", "text": "IP rate limiting disables TLS termination" }
+      ],
+      "answer": ["b"],
+      "explanation": "When multiple consumers share a NAT IP, IP-based throttling cannot distinguish an abusive partner from legitimate customers behind the same IP."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which five capabilities does APIM layer on top of an existing backend endpoint?",
+      "options": [
+        { "id": "a", "text": "Policies, subscription keys, products, developer portal, and analytics" },
+        { "id": "b", "text": "Node pools, DaemonSets, etcd, CoreDNS, and kube-proxy" },
+        { "id": "c", "text": "Blob storage, SQL tables, queues, Service Bus, and Event Grid" },
+        { "id": "d", "text": "Dockerfiles, container registries, Helm charts, ArgoCD, and Trivy" }
+      ],
+      "answer": ["a"],
+      "explanation": "Policies, subscription keys, products, the developer portal, and analytics turn raw endpoints into managed API products."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which APIM primitive groups one or more APIs together with a policy and subscription model (for example, 'Partner Tier: 1000 calls/day')?",
+      "options": [
+        { "id": "a", "text": "Backend" },
+        { "id": "b", "text": "Product" },
+        { "id": "c", "text": "Revision" },
+        { "id": "d", "text": "Named Value" }
+      ],
+      "answer": ["b"],
+      "explanation": "A Product packages one or more APIs with terms, policies, and subscription approval rules for consumers."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which Azure CLI command verifies whether the APIM resource provider is registered on your subscription?",
+      "options": [
+        { "id": "a", "text": "az provider show --namespace Microsoft.ApiManagement --query registrationState -o tsv" },
+        { "id": "b", "text": "az apim check-provider --all" },
+        { "id": "c", "text": "az extension show --name apim" },
+        { "id": "d", "text": "az group show --name Microsoft.ApiManagement" }
+      ],
+      "answer": ["a"],
+      "explanation": "Checking Microsoft.ApiManagement registrationState prevents cryptic provider errors when provisioning APIM."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "When an APIM gateway returns HTTP 429 Too Many Requests to a production client, which response header should the client honor before retrying?",
+      "options": [
+        { "id": "a", "text": "X-Powered-By" },
+        { "id": "b", "text": "Retry-After" },
+        { "id": "c", "text": "Content-Disposition" },
+        { "id": "d", "text": "ETag" }
+      ],
+      "answer": ["b"],
+      "explanation": "APIM emits Retry-After on 429 responses so well-behaved clients back off for the indicated duration."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "True or false: Consumers calling through APIM should see and hold the backend Container App's internal URL and credentials.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "APIM hides the backend URL and credentials behind the gateway product boundary."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which APIM policy section executes when a client sends a request, before APIM forwards it to the backend?",
+      "options": [
+        { "id": "a", "text": "outbound" },
+        { "id": "b", "text": "on-error" },
+        { "id": "c", "text": "inbound" },
+        { "id": "d", "text": "analytics" }
+      ],
+      "answer": ["c"],
+      "explanation": "Inbound policies run before backend forwarding to handle auth, rate limits, IP filtering, and path rewrites."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why is centralizing rate limits at APIM preferred over configuring separate nginx rate limits in every backend Ingress?",
+      "options": [
+        { "id": "a", "text": "APIM ties limits to issued consumer identities consistently across many backends and teams" },
+        { "id": "b", "text": "nginx does not support HTTP traffic" },
+        { "id": "c", "text": "APIM bypasses TCP/IP networking" },
+        { "id": "d", "text": "Backends cannot return 4xx status codes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Centralizing at the gateway gives one consistent enforcement plane tied to consumer subscription keys rather than per-backend IP limits."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What does an AKS Ingress controller primarily decide in a request's path?",
+      "options": [
+        { "id": "a", "text": "Which Kubernetes Service and pods handle a given host and path" },
+        { "id": "b", "text": "Which developer portal theme to render" },
+        { "id": "c", "text": "Which monthly billing tier a partner subscribed to" },
+        { "id": "d", "text": "How to register Microsoft.ApiManagement" }
+      ],
+      "answer": ["a"],
+      "explanation": "An Ingress controller routes north-south L7 traffic to Kubernetes Services and pods inside a cluster."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or false: Running the orientation exercises in Lesson 00 without creating an APIM instance incurs no APIM gateway charges.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Checking provider registration and testing a short-lived Container App without provisioning classic APIM avoids any APIM gateway billing."
+    }
+  ]
+}

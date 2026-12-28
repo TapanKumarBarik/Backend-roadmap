@@ -1,0 +1,213 @@
+{
+  "title": "Service Principals in Depth",
+  "topic": "security",
+  "difficulty": "intermediate",
+  "module": "learn/16-identity-deep-dive/01-service-principals-in-depth/README.md",
+  "description": "Service principal provisioning, client secrets vs. certificates, least-privilege scoping, and zero-downtime secret rotation.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which three things does `az ad sp create-for-rbac` create in a single command?",
+      "options": [
+        { "id": "a", "text": "A Resource Group, a Key Vault, and a Managed Identity" },
+        { "id": "b", "text": "An App Registration, a Service Principal, and an RBAC role assignment" },
+        { "id": "c", "text": "A Security Group, a User Account, and a VNet" },
+        { "id": "d", "text": "A Federated Credential, an OIDC Issuer, and a Subscription" }
+      ],
+      "answer": ["b"],
+      "explanation": "`az ad sp create-for-rbac` provisions an App Registration, instantiates its Service Principal, and assigns the requested RBAC role at the target scope."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which field from `az ad sp create-for-rbac` output can never be retrieved again once the command finishes?",
+      "options": [
+        { "id": "a", "text": "`appId`" },
+        { "id": "b", "text": "`displayName`" },
+        { "id": "c", "text": "`password` (client secret)" },
+        { "id": "d", "text": "`tenant`" }
+      ],
+      "answer": ["c"],
+      "explanation": "Entra ID displays the client secret (`password`) exactly once at creation; if lost, you must issue a new credential."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why is `--role Contributor --scopes /subscriptions/<subId>` discouraged for an app deployment service principal?",
+      "options": [
+        { "id": "a", "text": "Contributor cannot create resources in a resource group" },
+        { "id": "b", "text": "Subscription-wide Contributor gives blast-radius access to every resource group in the subscription" },
+        { "id": "c", "text": "Service principals require Owner at subscription scope" },
+        { "id": "d", "text": "The CLI rejects subscription scopes" }
+      ],
+      "answer": ["b"],
+      "explanation": "Least privilege requires narrowing `--scopes` to the specific resource group or resource and choosing the narrowest sufficient `--role`."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why is certificate authentication stronger than client-secret authentication for a service principal?",
+      "options": [
+        { "id": "a", "text": "The private key stays on the client and never transits the network; Entra ID stores only the public key" },
+        { "id": "b", "text": "Certificates never expire" },
+        { "id": "c", "text": "Certificates automatically grant Owner permissions" },
+        { "id": "d", "text": "Certificates require no key storage on the client" }
+      ],
+      "answer": ["a"],
+      "explanation": "With certificates, the client signs a JWT assertion locally with its private key rather than sending a copyable bearer secret over the wire."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Rank these four machine-identity options from least secure to most secure.",
+      "options": [
+        { "id": "a", "text": "Certificate -> Client secret -> Managed identity -> Workload identity federation" },
+        { "id": "b", "text": "Stored client secret -> Certificate -> Managed identity -> Workload identity federation" },
+        { "id": "c", "text": "Managed identity -> Client secret -> Certificate -> Workload identity federation" },
+        { "id": "d", "text": "Workload identity federation -> Managed identity -> Certificate -> Client secret" }
+      ],
+      "answer": ["b"],
+      "explanation": "Stored secrets are copyable bearer strings, certificates keep the private key local, Managed Identity removes user-held credentials in Azure, and OIDC federation removes stored credentials externally."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "A service principal that worked yesterday suddenly fails to log in today with no RBAC changes. What is the most likely cause?",
+      "options": [
+        { "id": "a", "text": "An RBAC authorization failure (`403`)" },
+        { "id": "b", "text": "An authentication failure because its client secret expired" },
+        { "id": "c", "text": "Its subscription ID changed overnight" },
+        { "id": "d", "text": "The App Registration turned into a Managed Identity" }
+      ],
+      "answer": ["b"],
+      "explanation": "Expired secrets fail at the Entra ID token endpoint (authn failure), preventing token issuance altogether."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How do you rotate a service principal's secret with zero downtime across running workloads?",
+      "options": [
+        { "id": "a", "text": "Run `az ad sp delete` and recreate it with the same `--name`" },
+        { "id": "b", "text": "Run `az ad app credential reset --append`, roll clients to the new secret, then delete the old `keyId`" },
+        { "id": "c", "text": "Run `az ad app credential reset` without `--append`" },
+        { "id": "d", "text": "Change the tenant ID on the subscription" }
+      ],
+      "answer": ["b"],
+      "explanation": "`--append` keeps Secret v1 valid while Secret v2 is rolled out to all clients, preventing an outage during cutover."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "True or false: Running `az ad sp delete` and recreating the service principal with the same display name preserves its `appId` and RBAC role assignments.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Deleting and recreating generates a brand-new `appId` and `objectId`, breaking all existing RBAC role assignments and client configurations."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What happens if you run `az ad app credential reset --id <appId>` WITHOUT the `--append` flag?",
+      "options": [
+        { "id": "a", "text": "It keeps all old secrets active" },
+        { "id": "b", "text": "It overwrites and immediately invalidates existing secrets, causing downtime for clients still using them" },
+        { "id": "c", "text": "It converts the secret into a Managed Identity" },
+        { "id": "d", "text": "It deletes the App Registration" }
+      ],
+      "answer": ["b"],
+      "explanation": "Without `--append`, `credential reset` replaces existing secrets immediately, breaking any running workload that has not yet rolled over."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which three values does an external script need in `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`, and `AZURE_TENANT_ID` to authenticate as an SP?",
+      "options": [
+        { "id": "a", "text": "`appId`, `password`, and `tenant`" },
+        { "id": "b", "text": "`objectId`, `subscriptionId`, and `displayName`" },
+        { "id": "c", "text": "`keyId`, `scope`, and `role`" },
+        { "id": "d", "text": "`sub`, `iss`, and `aud`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Client secret authentication uses the App Registration's `appId`, the generated `password`, and the directory `tenant` ID."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which command lists all active credentials and their `keyId` and `endDateTime` on an App Registration?",
+      "options": [
+        { "id": "a", "text": "az ad app credential list --id <appId> -o table" },
+        { "id": "b", "text": "az role assignment list --all" },
+        { "id": "c", "text": "az account list-locations" },
+        { "id": "d", "text": "az group show" }
+      ],
+      "answer": ["a"],
+      "explanation": "`az ad app credential list --id <appId>` shows every active secret/certificate `keyId` and its expiration timestamp."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "True or false: Passing a client secret inline on the CLI (`-p <secret>`) is safe because Azure CLI scrubs shell history automatically.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Passing secrets on the command line leaks them into shell history and process listings; use environment variables or secret stores instead."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "When should you still reach for a service principal with a secret or certificate?",
+      "options": [
+        { "id": "a", "text": "For Azure Container Apps reading Key Vault" },
+        { "id": "b", "text": "For GitHub Actions pipelines" },
+        { "id": "c", "text": "For legacy external systems outside Azure that support neither Managed Identity nor OIDC federation" },
+        { "id": "d", "text": "For AKS pods" }
+      ],
+      "answer": ["c"],
+      "explanation": "Inside Azure use Managed Identity; on OIDC-capable CI like GitHub Actions use Workload Identity Federation; use SP credentials only when neither is available."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which flag on `az ad sp create-for-rbac` bounds how long the generated client secret remains valid?",
+      "options": [
+        { "id": "a", "text": "`--years` (or `--end-date`)" },
+        { "id": "b", "text": "`--ttl-seconds`" },
+        { "id": "c", "text": "`--rotation-days`" },
+        { "id": "d", "text": "`--lease-duration`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`--years` (or `--end-date`) explicitly limits the lifetime of the generated client secret."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "After rolling all pods to Secret v2 during rotation, which command removes Secret v1 cleanly?",
+      "options": [
+        { "id": "a", "text": "az ad app credential delete --id <appId> --key-id <old-keyId>" },
+        { "id": "b", "text": "az ad sp delete --id <appId>" },
+        { "id": "c", "text": "az ad app delete --id <appId>" },
+        { "id": "d", "text": "az role assignment delete --assignee <appId>" }
+      ],
+      "answer": ["a"],
+      "explanation": "`az ad app credential delete` removes only the retired `keyId` while leaving Secret v2 and the Service Principal intact."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why is a long-lived client secret considered a standing target in threat modeling?",
+      "options": [
+        { "id": "a", "text": "It grants continuous access 24/7 regardless of whether a legitimate workload is running, until someone notices and rotates it" },
+        { "id": "b", "text": "It forces Entra ID to disable RBAC" },
+        { "id": "c", "text": "It automatically upgrades Contributor to Owner" },
+        { "id": "d", "text": "It prevents TLS encryption" }
+      ],
+      "answer": ["a"],
+      "explanation": "A leaked static secret remains valid continuously until its expiry or manual revocation, unlike short-lived per-run OIDC tokens."
+    }
+  ]
+}

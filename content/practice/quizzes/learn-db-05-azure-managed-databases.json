@@ -1,0 +1,213 @@
+{
+  "title": "Azure Managed Database Services",
+  "topic": "databases",
+  "difficulty": "intermediate",
+  "module": "learn/14-databases-and-stateful-workloads/05-azure-managed-database-services/README.md",
+  "description": "Azure Database for PostgreSQL Flexible Server, Azure SQL Database, Azure Cosmos DB, Terraform provisioning, AKS Workload Identity passwordless Entra ID auth, and Private Link.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which Azure managed database service is the direct counterpart to a self-hosted CloudNativePG PostgreSQL cluster?",
+      "options": [
+        { "id": "a", "text": "Azure Cosmos DB for NoSQL" },
+        { "id": "b", "text": "Azure Database for PostgreSQL Flexible Server" },
+        { "id": "c", "text": "Azure Table Storage" },
+        { "id": "d", "text": "Azure Cache for Redis" }
+      ],
+      "answer": ["b"],
+      "explanation": "Flexible Server provides managed PostgreSQL with built-in PITR, optional ZoneRedundant HA, and built-in PgBouncer."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which managed database operations does Flexible Server take off your team's plate?",
+      "options": [
+        { "id": "a", "text": "Schema design and SQL query indexing" },
+        { "id": "b", "text": "Replication, ZoneRedundant failover, minor-version patching, and automated PITR backups" },
+        { "id": "c", "text": "Application business logic" },
+        { "id": "d", "text": "Choosing the right database tier" }
+      ],
+      "answer": ["b"],
+      "explanation": "Managed services offload infrastructure/database operations behind an SLA, while you still own schema, queries, and sizing."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In AKS Workload Identity passwordless auth to Flexible Server, which OAuth scope/resource is used to mint Entra ID tokens?",
+      "options": [
+        { "id": "a", "text": "https://management.azure.com/.default" },
+        { "id": "b", "text": "https://ossrdbms-aad.database.windows.net/.default (oss-rdbms)" },
+        { "id": "c", "text": "https://storage.azure.com/.default" },
+        { "id": "d", "text": "https://vault.azure.net/.default" }
+      ],
+      "answer": ["b"],
+      "explanation": "Azure Database for PostgreSQL accepts short-lived Entra ID bearer tokens scoped to oss-rdbms."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why is Workload Identity + Entra ID authentication superior to storing a Postgres admin password in a Kubernetes Secret?",
+      "options": [
+        { "id": "a", "text": "Entra tokens never expire" },
+        { "id": "b", "text": "There is no static password to store, rotate, or leak, and access is tied to an auditable identity" },
+        { "id": "c", "text": "Kubernetes Secrets cannot hold strings" },
+        { "id": "d", "text": "It disables TLS encryption" }
+      ],
+      "answer": ["b"],
+      "explanation": "Short-lived federated tokens eliminate static credentials and let you revoke access via role assignments."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "An AKS deployment using Workload Identity worked for 58 minutes, then newly scaled Pods fail with `FATAL: password authentication failed`. Why?",
+      "options": [
+        { "id": "a", "text": "The Flexible Server deleted the database" },
+        { "id": "b", "text": "The app fetched the ~60-minute Entra token once at startup instead of refreshing it dynamically in a connection pool hook" },
+        { "id": "c", "text": "Entra ID blocks more than 2 Pods" },
+        { "id": "d", "text": "PgBouncer rejects TLS connections" }
+      ],
+      "answer": ["b"],
+      "explanation": "oss-rdbms tokens expire in ~60 minutes; drivers must fetch fresh tokens via BeforeConnect / periodic refresh hooks."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "An AKS Pod connecting to a Private Link Flexible Server times out, and `nslookup` inside the Pod returns a public IP. What is broken?",
+      "options": [
+        { "id": "a", "text": "The Entra ID token expired" },
+        { "id": "b", "text": "The AKS VNet is missing a Virtual Network Link to the `privatelink.postgres.database.azure.com` Private DNS Zone" },
+        { "id": "c", "text": "Postgres port 5432 is closed on the Pod" },
+        { "id": "d", "text": "The SKU is Burstable" }
+      ],
+      "answer": ["b"],
+      "explanation": "Without the Private DNS Zone linked to the AKS VNet, DNS resolves the public IP and hits the closed public firewall."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "When a managed Flexible Server connection times out completely, what should you check FIRST?",
+      "options": [
+        { "id": "a", "text": "Postgres role permissions" },
+        { "id": "b", "text": "Network reachability (firewall rules, VNet delegation, or Private Endpoint + DNS)" },
+        { "id": "c", "text": "SQL syntax" },
+        { "id": "d", "text": "Entra token claims" }
+      ],
+      "answer": ["b"],
+      "explanation": "Flexible Server denies all traffic by default; timeouts are networking/firewall issues before auth is ever reached."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What are the two biggest cost levers on Azure Database for PostgreSQL Flexible Server?",
+      "options": [
+        { "id": "a", "text": "Database name and TLS version" },
+        { "id": "b", "text": "Compute SKU/tier (Burstable vs. GeneralPurpose/MemoryOptimized) and HA mode (ZoneRedundant doubles compute)" },
+        { "id": "c", "text": "Number of tables and number of Entra roles" },
+        { "id": "d", "text": "ServiceAccount annotations" }
+      ],
+      "answer": ["b"],
+      "explanation": "MemoryOptimized SKUs and ZoneRedundant HA (running a synchronous standby) multiply monthly compute charges."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "True or false: Stopping an Azure PostgreSQL Flexible Server keeps it stopped indefinitely with zero charges.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Stopped Flexible Servers automatically restart after 7 days and storage still bills continuously; destroy lab servers when finished."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which Azure managed database offers a Serverless tier that auto-pauses compute to zero during idle periods?",
+      "options": [
+        { "id": "a", "text": "Azure SQL Database" },
+        { "id": "b", "text": "Azure Database for PostgreSQL Flexible Server" },
+        { "id": "c", "text": "CloudNativePG" },
+        { "id": "d", "text": "Azure Managed Disks" }
+      ],
+      "answer": ["a"],
+      "explanation": "Azure SQL Database Serverless can pause compute when idle, making it cost-effective for spiky SQL Server dev workloads."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "When is Azure Cosmos DB the right fit, and how is it primarily billed?",
+      "options": [
+        { "id": "a", "text": "Complex relational joins; billed per vCore" },
+        { "id": "b", "text": "Globally distributed, low-latency, multi-region NoSQL; billed by provisioned or serverless Request Units (RU/s)" },
+        { "id": "c", "text": "Drop-in replacement for local SQLite; billed per table" },
+        { "id": "d", "text": "Time-series Prometheus metrics; free tier only" }
+      ],
+      "answer": ["b"],
+      "explanation": "Cosmos DB targets global flexible-schema NoSQL workloads and bills by throughput (RU/s) plus storage."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which Terraform block on `azurerm_postgresql_flexible_server` enforces passwordless-only authentication?",
+      "options": [
+        { "id": "a", "text": "authentication { active_directory_auth_enabled = true; password_auth_enabled = false }" },
+        { "id": "b", "text": "security { disable_passwords = true }" },
+        { "id": "c", "text": "identity { type = \"None\" }" },
+        { "id": "d", "text": "network { public_access = false }" }
+      ],
+      "answer": ["a"],
+      "explanation": "Setting active_directory_auth_enabled = true and password_auth_enabled = false disables static password logins."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which Kubernetes Pod/ServiceAccount metadata is required for AKS Workload Identity?",
+      "options": [
+        { "id": "a", "text": "ServiceAccount annotation `azure.workload.identity/client-id` and Pod label `azure.workload.identity/use: \"true\"`" },
+        { "id": "b", "text": "Pod annotation `aadpodidbinding`" },
+        { "id": "c", "text": "ClusterRole `cluster-admin`" },
+        { "id": "d", "text": "hostNetwork: true" }
+      ],
+      "answer": ["a"],
+      "explanation": "AKS Workload Identity mutates Pods with azure.workload.identity/use: \"true\" using the ServiceAccount's client-id annotation."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "True or false: Using a managed database eliminates the need to design indexes, manage connection pools, or tune queries.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Managed services offload infrastructure operations, not application schema design, indexing, or connection management."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which built-in Flexible Server feature helps absorb high connection concurrency from many serverless or Kubernetes Pods?",
+      "options": [
+        { "id": "a", "text": "Built-in PgBouncer on port 6432" },
+        { "id": "b", "text": "Azure Files CSI" },
+        { "id": "c", "text": "KEDA HTTP add-on" },
+        { "id": "d", "text": "CoreDNS cache" }
+      ],
+      "answer": ["a"],
+      "explanation": "Flexible Server includes optional built-in PgBouncer connection pooling on port 6432."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "After tearing down a Flexible Server lab, which CLI command confirms no billable Postgres servers remain in your subscription?",
+      "options": [
+        { "id": "a", "text": "kubectl get clusters -A" },
+        { "id": "b", "text": "az postgres flexible-server list -o table" },
+        { "id": "c", "text": "az aks list -o table" },
+        { "id": "d", "text": "helm list -A" }
+      ],
+      "answer": ["b"],
+      "explanation": "az postgres flexible-server list queries Azure directly to confirm all lab servers were destroyed."
+    }
+  ]
+}

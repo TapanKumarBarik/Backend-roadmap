@@ -876,7 +876,10 @@ export const PLAYS = {
   'learn-cicd-canary-lab': { kind: 'Playground', title: 'CI/CD progressive delivery: canary weight, SLO error rate, and rollback gate' },
   'learn-sec-policy-lab': { kind: 'Playground', title: 'Kubernetes Pod Security & OPA Gatekeeper admission policy checker' },
   'learn-obs-budget-lab': { kind: 'Playground', title: 'Observability SLO burn rate and multi-window alerting calculator' },
-  'learn-mesh-traffic-lab': { kind: 'Playground', title: 'Service mesh retry amplification across multi-hop call chains' }
+  'learn-mesh-traffic-lab': { kind: 'Playground', title: 'Service mesh retry amplification across multi-hop call chains' },
+  'learn-backup-rpo-rto-lab': { kind: 'Playground', title: 'Stateful database backups: snapshot-only vs WAL archiving RPO and RTO' },
+  'learn-identity-token-lab': { kind: 'Playground', title: 'Workload auth: static client secrets vs Managed Identity vs OIDC federation' },
+  'learn-supply-chain-slsa-lab': { kind: 'Playground', title: 'Supply-chain security: SBOM, Cosign signature, SLSA provenance, and CVE gate' }
 };
 
 /** Whether `name` is one of the pieces (not an inherited property of the object). */

@@ -1,11 +1,32 @@
 # 04 - Backup and Restore Strategies for Stateful Workloads
 
-> **Prerequisites:** CloudNativePG Operator (Module 03), Azure Disk StorageClasses (Module 02), `kubectl` on `kind` or AKS (plus `az` CLI for Azure Blob Storage & Disk Snapshot workflows).  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** Backend Engineers, DevOps Engineers, Kubernetes Operators.
+<!-- hero: hld -->
+**Track 14: Databases & Stateful Workloads · Lesson 5 of 9** · Prerequisites: [02 - StorageClasses on Azure](../02-storageclasses-and-dynamic-provisioning-on-azure/README.md), [03 - Running a Database with an Operator](../03-running-a-database-with-an-operator/README.md)
+
+> [!sixty]
+> 1. **Failover is not backup.** High-availability standbys replicate a `DROP TABLE` or bad `DELETE` instantaneously; only isolated backups protect against logical destruction.
+> 2. **Physical snapshots optimize RTO; WAL archiving optimizes RPO; logical dumps optimize portability.** `VolumeSnapshot` restores whole disks in minutes, continuous WAL gives second-level PITR, and `pg_dump` extracts single tables across versions.
+> 3. **RPO and RTO define your architecture.** Recovery Point Objective (how much time/data you can lose) and Recovery Time Objective (how long recovery may take) drive the mix of snapshots, WAL, and dumps.
+> 4. **Always restore into an isolated target cluster.** Never overwrite a live primary during an emergency; recover to a new cluster (`pg-restored`), run smoke queries, and then cut over or merge.
+> 5. **An untested backup is worth zero.** A green `Backup` CR can hide broken `archive_command` WAL shipping or pruned base backups—scheduled restore drills are the real deliverable.
 
 > [!TIP]
 > **The Golden Rule of Database Backups:** High-availability failover is not a backup—a dropped table or `DELETE` without `WHERE` replicates to every standby instantaneously. Never treat a backup as healthy merely because a `Backup` CR reports `completed`; verify continuous WAL archiving is `OK`, enforce RPO staleness alerts, and test restores into an isolated cluster continuously.
+
+## Roadmap
+
+CloudNativePG protects your database if a Pod or node dies, but it does nothing when a bad migration drops a table or deletes every row—those commands replicate to every standby in milliseconds. You need backups that actually work when everything is on fire, which means designing for explicit RPO/RTO targets and proving recoverability with automated restore drills.
+
+After this lecture you will be able to:
+- Contrast CSI `VolumeSnapshot`, logical `pg_dump` backups, and continuous WAL archiving with Point-in-Time Recovery (PITR) across RPO, RTO, and granularity.
+- Configure CloudNativePG `barmanObjectStore`, `ScheduledBackup`, and `Backup` CRs against Azure Blob Storage.
+- Execute an isolated PITR restore (`spec.bootstrap.recovery.recoveryTarget.targetTime`) to recover to the exact second before a destructive event.
+- Detect silent backup rot (stale WAL archiving, pruned base backups, expired SAS tokens) before an incident hits.
+
+> [!key]
+> A backup is only real once you have restored it into an isolated cluster and verified the data—layer continuous WAL archiving (RPO) with volume snapshots (RTO) and logical dumps (table granularity).
+
+<!-- play: learn-backup-rpo-rto-lab -->
 
 ---
 
@@ -34,6 +55,12 @@ flowchart TD
     Blob["Azure Blob (Base + WAL)"] -->|Bootstrap + targetTime| RestoredCluster["Isolated Cluster: pg-restored"]
     RestoredCluster -->|Verify Smoke Queries| Cutover["Safe Cutover or Merge"]
 ```
+
+> [!model]
+> Think of **PITR** like a **dashcam + weekly full photo album**: the base backup is your full snapshot of the car at 00:00, and continuous WAL archiving is the dashcam recording every turn second-by-second—letting you replay from midnight and stop at **09:59:59**, one second before the crash at 10:00.
+
+> [!pitfall]
+> **Monitoring only `Backup` CR completion while ignoring `Continuous Archiving` health.** If an Azure Blob SAS token or Managed Identity permission breaks after yesterday's base backup, `Backup` still shows `completed` while `archive_command` silently fails on every new WAL segment—leaving you unable to PITR when an outage strikes.
 
 ### Core Concepts
 
@@ -708,30 +735,90 @@ PITR restores the *whole database* to 09:59 in a new cluster — that's your cle
 
 ---
 
-## Checkpoint quiz
+> [!cheatsheet] Backup & Restore Strategies — Master Cheat Sheet
+> ### 1. Backup Layers & Targets
+> - **CSI `VolumeSnapshot`** — Fast whole-disk Azure Disk snapshot (optimizes **RTO**; not table-selective)
+> - **Base Backup + Continuous WAL (PITR)** — Ships WAL to Azure Blob Storage (optimizes **RPO** to seconds)
+> - **Logical Dump (`pg_dump -Fc`)** — Portable SQL/custom archive (optimizes **portability** & single-table restore)
+>
+> ### 2. CloudNativePG Backup & Recovery CRs
+> - `spec.backup.barmanObjectStore` — Configures Azure Blob destination + WAL compression
+> - `ScheduledBackup` / `Backup` — Declarative cron or on-demand base backups
+> - `spec.bootstrap.recovery.recoveryTarget.targetTime` — Restores into a **new isolated cluster** up to exact timestamp
+>
+> ### 3. Verification & Cost Checklist
+> - [ ] Alert on `Continuous Archiving: Failing` and `pg_stat_archiver.last_archived_time` staleness
+> - [ ] Run scheduled restore drills into a temporary cluster and verify row counts
+> - [ ] Never overwrite a live primary during recovery; restore isolated, then dump/cut over
+> - [ ] Prune expired Azure Disk snapshots (`az snapshot list`) and Blob backups to control storage cost
 
-Write down your answer to each question before expanding it — checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+---
 
-1. What's the difference between a volume snapshot and a logical (`pg_dump`) backup, and when do you reach for each?
-2. What is PITR, what makes it possible, and what does it buy you over a plain nightly backup?
-3. Define RPO and RTO, and say which backup approach optimizes which.
-4. Why is "the `Backup` CR shows `completed`" not sufficient evidence you can recover?
-5. In exercise 6, name two concrete ways a backup that reported success turns out to be unrestorable.
-6. Why do you restore into a *new* cluster rather than over the live one?
-7. Failover (module 03) already keeps the database running through a Pod failure. Why do you still need backups at all?
+## Interview questions
+
+> [!interview]
+> **Why doesn't a 3-node streaming replication cluster eliminate the need for database backups?**  
+> Streaming replication protects against infrastructure failures (Pod crash, node loss, AZ outage), not logical data destruction. A `DROP TABLE`, faulty migration, or `DELETE` without a `WHERE` clause is written to WAL and replicated to every standby within milliseconds. Backups and PITR are the only way to rewind to before the destructive change.
+
+> [!interview]
+> **How do you recover a single accidentally dropped table from a 600 GiB database without losing 20 minutes of good writes on other tables?**  
+> Restore the base backup + WAL (or `VolumeSnapshot`) into a **new, isolated recovery cluster** with `recoveryTarget.targetTime` set to one minute before the drop. Then run `pg_dump -t <dropped_table> -Fc` against the isolated cluster and `pg_restore` only that table into the live primary.
+
+> [!interview]
+> **What is the difference between RPO and RTO, and how do continuous WAL archiving and volume snapshots affect each?**  
+> **RPO (Recovery Point Objective)** is the maximum acceptable data loss measured in time; **RTO (Recovery Time Objective)** is the maximum acceptable downtime to complete recovery. Continuous WAL archiving minimizes RPO (seconds), while block-level volume snapshots minimize RTO (minutes for whole-disk hydration).
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Backup & Restore Strategies Quiz](/practice/quiz/learn-db-04-backup-restore-strategies/).
 
 <details>
-<summary>Show answers</summary>
+<summary><strong>1. Compare a `VolumeSnapshot` and a logical `pg_dump` backup.</strong></summary>
 
-1. A volume snapshot is a fast, whole-volume, crash-consistent copy of the underlying disk — good for quick full recovery, not selective. A logical backup is SQL/archive output — portable across versions/clusters and granular (single table), but slower for full recovery. Use snapshots for fast full restore, dumps for portability/selective restore.
-2. Point-In-Time Recovery: restoring to any moment by restoring a base backup and replaying continuously-archived WAL up to a chosen timestamp. It's possible because WAL is shipped continuously to object storage. It buys you a tiny RPO (lose seconds, not a whole day) and the ability to stop *just before* a bad event.
-3. RPO = how much data (in time) you can lose; RTO = how long recovery may take. Continuous WAL archiving optimizes RPO; volume snapshots optimize RTO; logical dumps optimize portability.
-4. "Completed" only proves the backup was written, not that it can be read back into a working database — credentials, consistency, missing WAL, or deleted base backups can all make a "successful" backup unrestorable. Only a tested restore proves recoverability.
-5. Any two: WAL archiving broke (auth/credentials/container) after the base backup so PITR can't proceed; a retention/lifecycle policy deleted the base backup leaving orphan WAL; credentials rotated and everything since the last "completed" backup silently failed; the snapshot was taken while the volume was inconsistent.
-6. To avoid destroying the live database while recovering — you verify the restored data in isolation and cut over deliberately, so a botched restore doesn't turn a recoverable incident into total loss.
-7. Failover only protects against instance/Pod failure; it replicates *logical* damage (dropped table, bad migration, bad DELETE) to every replica instantly. Only backups let you recover from data corruption or accidental destruction.
-
+A `VolumeSnapshot` is a fast, crash-consistent, whole-volume block copy (great for low RTO, not table-selective or cross-version portable). `pg_dump` produces portable SQL/archive output that can restore individual tables across Postgres versions, but is slower for large full restores.
 </details>
+
+<details>
+<summary><strong>2. What makes Point-in-Time Recovery (PITR) possible?</strong></summary>
+
+Combining a periodic base backup with continuous shipping of Postgres Write-Ahead Log (WAL) segments to object storage, allowing recovery to replay transactions up to an exact `targetTime`.
+</details>
+
+<details>
+<summary><strong>3. Define RPO and RTO.</strong></summary>
+
+**RPO** is how much data (in time) you can afford to lose; **RTO** is how long recovery is allowed to take.
+</details>
+
+<details>
+<summary><strong>4. Why is seeing `Backup CR: completed` insufficient proof of recoverability?</strong></summary>
+
+`completed` only confirms the backup job wrote files—it does not detect broken WAL archiving since the last base backup, rotated credentials, or lifecycle rules that pruned the base backup out from under the WAL. Only a tested restore proves recoverability.
+</details>
+
+<details>
+<summary><strong>5. Why should you always restore into a new isolated cluster instead of overwriting the live primary?</strong></summary>
+
+Restoring into a new cluster lets you verify data integrity and extract specific tables safely without risking irreversible destruction of the live primary if the restore fails or targets the wrong timestamp.
+</details>
+
+<details>
+<summary><strong>6. Do `VolumeSnapshot` objects in Kubernetes incur ongoing Azure charges?</strong></summary>
+
+Yes—each `VolumeSnapshot` creates a billable Azure Disk snapshot (`az snapshot list`) that continues billing until explicitly deleted.
+</details>
+
+---
+
+## Summary
+
+- **Defense in depth:** Combine continuous WAL archiving (low RPO) with CSI `VolumeSnapshot`s (low RTO) and periodic `pg_dump`s (table granularity & portability).
+- **PITR precision:** CloudNativePG's `barmanObjectStore` and `recoveryTarget.targetTime` recover to the exact second before a bad migration.
+- **Isolated recovery:** Always restore into a new cluster, run smoke queries, and then cut over or merge.
+- **Restore drills:** An untested backup is worth zero—monitor `Continuous Archiving` health and automate restore verification.
+- **Next:** Move to [05 - Azure Managed Database Services](../05-azure-managed-database-services/README.md) to see how Azure Flexible Server handles failover and PITR as a managed service.
 
 ---
 

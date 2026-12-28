@@ -1,0 +1,211 @@
+{
+  "title": "Observability for APIs",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "learn/19-api-management/07-observability-for-apis/README.md",
+  "description": "APIM telemetry planes, GatewayTime vs. BackendTime KQL duration splits, W3C traceparent correlation with Application Insights, sampling/verbosity cost control, and 5xx alerting.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which three observability layers does APIM provide from coarsest to finest?",
+      "options": [
+        { "id": "a", "text": "Built-in analytics, Azure Monitor metrics, and Diagnostic logs / Application Insights" },
+        { "id": "b", "text": "Docker logs, iptables counters, and BGP tables" },
+        { "id": "c", "text": "OpenAPI YAML, Product legal terms, and Developer Portal CSS" },
+        { "id": "d", "text": "Private DNS, VNet peering, and NSG flow logs only" }
+      ],
+      "answer": ["a"],
+      "explanation": "Analytics handles usage dashboards, Metrics handles numeric time-series alerts, and Diagnostic logs / App Insights handle per-request traces."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How do you compute the time spent inside APIM's policy pipeline (`GatewayTime`) in `ApiManagementGatewayLogs`?",
+      "options": [
+        { "id": "a", "text": "GatewayTime = TotalTime - BackendTime (DurationMs - BackendTime)" },
+        { "id": "b", "text": "GatewayTime = BackendTime * 2" },
+        { "id": "c", "text": "GatewayTime = ResponseCode / TotalTime" },
+        { "id": "d", "text": "GatewayTime = SamplingPercentage + BackendTime" }
+      ],
+      "answer": ["a"],
+      "explanation": "Subtracting BackendTime from TotalTime isolates latency introduced by APIM policies (such as JWT validation or transforms)."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In KQL, `TotalTime` spiked to 1,400ms while `BackendTime` stayed flat at 65ms. Where is the latency bottleneck?",
+      "options": [
+        { "id": "a", "text": "Inside the backend SQL database" },
+        { "id": "b", "text": "Inside APIM's policy pipeline (e.g., an uncached validate-jwt metadata fetch or expensive transform)" },
+        { "id": "c", "text": "In the consumer's browser rendering CSS" },
+        { "id": "d", "text": "In Azure DNS propagation" }
+      ],
+      "answer": ["b"],
+      "explanation": "Flat BackendTime with high TotalTime proves the delay occurred inside APIM before or after forwarding."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which correlation headers does APIM propagate when integrated with Application Insights so gateway and backend spans join into one distributed trace?",
+      "options": [
+        { "id": "a", "text": "traceparent and Request-Id" },
+        { "id": "b", "text": "Server and X-Powered-By" },
+        { "id": "c", "text": "Sunset and Deprecation" },
+        { "id": "d", "text": "Ocp-Apim-Subscription-Key" }
+      ],
+      "answer": ["a"],
+      "explanation": "APIM propagates W3C traceparent / Request-Id headers so instrumented backends emit child spans under the same trace."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why did the Uncached JWKS war story generate roughly \\$14,000 in unexpected telemetry bills and a security exposure?",
+      "options": [
+        { "id": "a", "text": "Engineers left 100% sampling with 8 KB request/response body logging enabled, ingesting 1.8 TB of PII and JWTs" },
+        { "id": "b", "text": "Consumption tier charges \\$14,000 per diagnostic setting" },
+        { "id": "c", "text": "Azure Monitor Metrics bill per HTTP 200" },
+        { "id": "d", "text": "KQL queries cost \\$1,000 per run" }
+      ],
+      "answer": ["a"],
+      "explanation": "App Insights and Log Analytics bill by ingestion volume, and body capture records sensitive tokens and PII."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the recommended steady-state posture for Application Insights diagnostics on a production APIM API?",
+      "options": [
+        { "id": "a", "text": "100% sampling with 8 KB bodies enabled" },
+        { "id": "b", "text": "Modest sampling (e.g., 5%), bodies disabled (0 bytes), sensitive headers redacted, and alwaysLog on errors" },
+        { "id": "c", "text": "Disable all metrics and logs completely" },
+        { "id": "d", "text": "Log only HTTP 200 bodies" }
+      ],
+      "answer": ["b"],
+      "explanation": "Modest sampling with bodies off controls ingestion cost and PII risk while preserving error visibility."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "True or false: Built-in APIM analytics dashboards require creating a Log Analytics workspace and diagnostic setting before showing any data.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Built-in analytics work with zero setup; diagnostic settings and App Insights loggers are needed for KQL GatewayLogs and per-request traces."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which diagnostic log category captures per-request status codes and `TotalTime` vs. `BackendTime` in Log Analytics?",
+      "options": [
+        { "id": "a", "text": "GatewayLogs (queried as ApiManagementGatewayLogs)" },
+        { "id": "b", "text": "AuditLogsOnly" },
+        { "id": "c", "text": "KubeEvents" },
+        { "id": "d", "text": "PortalThemeLogs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Enabling GatewayLogs in az monitor diagnostic-settings create populates ApiManagementGatewayLogs."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "You enabled App Insights on APIM, but end-to-end transaction view stops at the gateway and shows zero backend spans. Why?",
+      "options": [
+        { "id": "a", "text": "The backend Container App is not instrumented with OpenTelemetry / App Insights SDK" },
+        { "id": "b", "text": "APIM strips traceparent before forwarding" },
+        { "id": "c", "text": "Built-in analytics blocks backend spans" },
+        { "id": "d", "text": "Consumption tier does not support HTTP headers" }
+      ],
+      "answer": ["a"],
+      "explanation": "APIM propagates the correlation header, but the trace only continues if the backend emits telemetry."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which APIM signals are most useful as raw SLIs for SRE error budgets (Track 20) via Azure Monitor metric alerts?",
+      "options": [
+        { "id": "a", "text": "5xx rate, overall p95/p99 latency, failed-auth rate, and classic-tier capacity" },
+        { "id": "b", "text": "Developer portal font size and OpenAPI comment count" },
+        { "id": "c", "text": "Number of resource groups in the subscription" },
+        { "id": "d", "text": "Publisher email length" }
+      ],
+      "answer": ["a"],
+      "explanation": "Availability (5xx), latency (p95/p99), auth failures, and capacity are the core gateway SLIs."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which Azure CLI command routes APIM `GatewayLogs` and `AllMetrics` into a Log Analytics workspace?",
+      "options": [
+        { "id": "a", "text": "az monitor diagnostic-settings create" },
+        { "id": "b", "text": "az apim api versionset create" },
+        { "id": "c", "text": "az apim product api add" },
+        { "id": "d", "text": "az ad app create" }
+      ],
+      "answer": ["a"],
+      "explanation": "az monitor diagnostic-settings create wires APIM's GatewayLogs and AllMetrics to Log Analytics."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "True or false: Deleting an APIM instance automatically deletes the separate Log Analytics workspace and Application Insights resource in another resource group.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Log Analytics and App Insights are independent resources that continue storing/billing unless deleted (or inside the deleted resource group)."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which observability layer should you check first when an executive asks 'Which partner product called `/orders` most this month?'",
+      "options": [
+        { "id": "a", "text": "Built-in APIM analytics" },
+        { "id": "b", "text": "Raw TCP packet captures" },
+        { "id": "c", "text": "Private DNS link list" },
+        { "id": "d", "text": "az apim api revision list" }
+      ],
+      "answer": ["a"],
+      "explanation": "Built-in analytics dashboards answer usage-by-consumer, product, and API questions with zero setup."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why should `Authorization` and `Ocp-Apim-Subscription-Key` be redacted if header logging is enabled?",
+      "options": [
+        { "id": "a", "text": "Logging bearer tokens and subscription keys in plaintext creates a credential-leakage risk" },
+        { "id": "b", "text": "KQL rejects strings containing hyphens" },
+        { "id": "c", "text": "APIM removes them before validate-jwt runs" },
+        { "id": "d", "text": "They double the backend latency" }
+      ],
+      "answer": ["a"],
+      "explanation": "Anyone with read access to Log Analytics or App Insights could replay plaintext tokens or subscription keys."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In the Uncached JWKS war story, why did `validate-jwt` add 1,350ms to `GatewayTime`?",
+      "options": [
+        { "id": "a", "text": "It pointed at a custom metadata wrapper returning Cache-Control: no-store, forcing a synchronous JWKS fetch on every request" },
+        { "id": "b", "text": "The JWT had 10,000 claims" },
+        { "id": "c", "text": "The backend Container App scaled to zero" },
+        { "id": "d", "text": "App Insights sampling was set to 5%" }
+      ],
+      "answer": ["a"],
+      "explanation": "Uncached JWKS metadata forced APIM to re-fetch signing keys over the network per request, inflating GatewayTime."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or false: High `BackendTime` with low `GatewayTime` indicates the slowdown is downstream of APIM (in the backend or VNet leg) rather than in APIM policies.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "When GatewayTime is small and BackendTime dominates TotalTime, focus investigation on the backend service and its dependencies."
+    }
+  ]
+}

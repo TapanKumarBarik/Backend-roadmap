@@ -1,11 +1,32 @@
 # Event-Driven Architecture Concepts
 
-> **Prerequisites:** Basic HTTP/REST API concepts, relational database ACID transactions, Azure CLI authenticated (`az login`), and familiarity with Dapr service invocation and pub/sub from Track 6 Module 05.  
-> **Estimated Reading Time:** 25 minutes  
-> **Target Audience:** Backend Engineers, Distributed Systems Developers, Cloud Architects.
+<!-- hero: hld -->
+**Track 15: Messaging & Event-Driven Architecture · Lesson 1 of 9** · Prerequisites: [05 - Dapr Pub/Sub Basics](../../06-azure-container-apps/05-revisions-traffic-and-dapr/README.md), [06 - Pub/Sub Architecture](../../../backend/06-background-processing-and-realtime/08-pub-sub-architecture/README.md)
+
+> [!sixty]
+> 1. **Commands are imperative; events are past-tense facts.** A command (`ChargeCard`) targets one handler and expects execution; an event (`CardCharged`) broadcasts that something happened to zero or more unknown subscribers.
+> 2. **Assume at-least-once delivery from every broker.** Service Bus, Event Grid, and Dapr pub/sub all redeliver on crash or lock expiry, so duplicates are normal, not edge cases.
+> 3. **Idempotency bridges at-least-once to effectively-once.** Recording a stable `eventId` or business dedup key inside the same database transaction as the side effect turns duplicate deliveries into harmless no-ops.
+> 4. **Async events trade immediate consistency for resilience.** Temporal decoupling lets publishers succeed while consumers are down or spiking, at the cost of eventual consistency.
+> 5. **Keep strong-consistency checks synchronous.** Seat locks or real-time card validations that need an immediate answer belong as synchronous commands, not events.
 
 > [!TIP]
 > **The Golden Rule of Event-Driven Architecture:** Always assume **at-least-once** delivery from every message broker—name events as immutable past-tense facts (`OrderPlaced`), reserve synchronous commands for workflows that require an immediate answer right now, and pair every side-effecting consumer with a transactional deduplication key so duplicate deliveries become harmless no-ops.
+
+## Roadmap
+
+Before touching Azure Service Bus, Event Grid, or Dapr, you need the vocabulary that governs every distributed messaging decision: why messages arrive twice, what temporal decoupling actually costs, and how to make side effects safe under retries.
+
+After this lecture you will be able to:
+- Distinguish imperative commands from past-tense events and map each to point-to-point vs. publish/subscribe topologies.
+- Explain why real-world brokers guarantee at-least-once delivery rather than true end-to-end exactly-once.
+- Design idempotent consumers using transactional deduplication keys and provider `Idempotency-Key` headers.
+- Decide which workflow steps benefit from eventual consistency and which must remain synchronous commands.
+
+> [!key]
+> Every reliable event-driven system synthesizes effectively-once behavior from at-least-once broker delivery paired with idempotent consumers, trading immediate consistency for temporal decoupling and resilience.
+
+<!-- play: kafka-partition-lag -->
 
 ---
 
@@ -34,6 +55,12 @@ flowchart TD
     Broker -->|"Copy 1: Competing"| InvW["InventoryWorker"]
     Broker -->|"Copy 2: Independent"| BillW["BillingWorker -> Dedup DB"]
 ```
+
+> [!model]
+> Think of **commands vs. events** like **handing someone a work order vs. posting a signed receipt on a bulletin board**: a work order (`ChargeCard`) demands one specific person do a job right now, while a receipt (`CardCharged`) states a fact anyone interested can react to on their own schedule.
+
+> [!pitfall]
+> **Assuming the broker guarantees end-to-end exactly-once processing.** Skipping consumer-side deduplication because "the queue only sends each message once" inevitably causes double charges or duplicate inventory decrements when a worker crashes after committing a side effect but before acknowledging the broker.
 
 ### Core Concepts
 
@@ -461,29 +488,92 @@ Start from the side effects, not the events. List every irreversible thing the w
 
 </details>
 
-### Checkpoint Quiz
+---
 
-Write down your answer to each question before expanding it — checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+> [!cheatsheet] Event-Driven Architecture Concepts — Master Cheat Sheet
+> ### 1. Core Vocabulary
+> - **Command (`ChargeCard`)** — Imperative request to one owner; expects immediate or queued execution
+> - **Event (`CardCharged`)** — Past-tense immutable fact; 0..N independent subscribers
+> - **Temporal Decoupling** — Publisher succeeds even if consumer is offline; trades immediate consistency for resilience
+>
+> ### 2. Delivery Guarantees & Idempotency
+> - **At-Most-Once** — Fire-and-forget; crash loses message
+> - **At-Least-Once** — Broker redelivers until ack; crash causes duplicates (default in Service Bus, Event Grid, Dapr)
+> - **Effectively-Once** — At-least-once broker + idempotent consumer (`processed_events` dedup table / `Idempotency-Key`)
+>
+> ### 3. Design Hygiene Checklist
+> - [ ] Name all domain events in past tense (`OrderPlaced`, never `PlaceOrder`)
+> - [ ] Store `eventId` dedup records inside the same ACID DB transaction as local state updates
+> - [ ] Pass deterministic `Idempotency-Key` headers to external payment/API providers
+> - [ ] Keep real-time strong-consistency checks (e.g., seat locking) as synchronous commands
 
-1. In one sentence each, what's the difference between a command and an event, and how does the past/present tense of the name reflect it?
-2. Define at-most-once, at-least-once, and exactly-once delivery. Which one do real brokers give you, and how do you approximate the one everyone wants?
-3. What does it mean for a consumer to be idempotent, and what's the most common technique to make one idempotent?
-4. Event-driven systems trade one property away to gain others. Which property, and name two things you gain.
-5. `PaymentService` is down for 5 minutes. Contrast what happens to an in-flight order under a synchronous command call vs. an event on a durable queue.
-6. You publish `OrderPlaced` and three teams react to it. Is that point-to-point or publish/subscribe? What about five worker replicas pulling from one job queue?
-7. Give one workflow step that should stay a synchronous command even in an otherwise event-driven system, and say why.
+---
 
-<details><summary>Show answers</summary>
+## Interview questions
 
-1. A command is an imperative request to *do* something, addressed to one handler and expecting execution (`ChargeCard`); an event is a past-tense statement that something *already happened* (`CardCharged`), addressed to a topic, with any number of reactors. Past tense = it's a fact; present imperative = it's a request.
-2. **At-most-once**: 0 or 1 deliveries, can lose messages. **At-least-once**: 1 or more, can duplicate. **Exactly-once**: no loss, no duplicates. Real brokers give at-least-once; you approximate exactly-once ("effectively-once") with at-least-once delivery **plus an idempotent consumer**.
-3. Idempotent means processing the same event twice has the same effect as once. The most common technique is a **dedup key**: each event carries a stable unique id the consumer records (ideally in the same transaction as the side effect) and checks on arrival, skipping ones it's already seen.
-4. It trades away **immediate/strong consistency** (the system is only *eventually* consistent). In return you gain resilience (consumer outages don't break the publisher), independent scaling, and load leveling (queues absorb spikes) — any two.
-5. Synchronous: the call blocks and fails, so the order fails at minute 2. Async on a durable queue: the publisher writes the event and succeeds immediately; the consumer processes it once it recovers around minute 5 — late, but successful.
-6. Three teams reacting to `OrderPlaced` is **publish/subscribe** (each gets its own copy). Five replicas pulling from one job queue is **point-to-point** / competing consumers (each message goes to exactly one replica).
-7. Anything where the caller needs the result before continuing — e.g. validating a payment card or checking real-time seat availability at checkout. Making it async would add latency and force the user to wait for an answer the event model can't give synchronously.
+> [!interview]
+> **Why do distributed message brokers almost always provide at-least-once delivery instead of true end-to-end exactly-once?**  
+> End-to-end exactly-once requires the broker's acknowledgment and the consumer's database/external API side effect to commit in one atomic distributed transaction across networks. Because that is impractical at scale, brokers guarantee at-least-once delivery and rely on idempotent consumers (dedup keys) to achieve "effectively-once" outcomes.
 
+> [!interview]
+> **What is temporal coupling, and what do you trade away to remove it with an event broker?**  
+> Temporal coupling means caller and callee must both be online and responsive at the exact same instant (synchronous HTTP/RPC). Inserting a durable broker decouples them so outages and spikes are buffered, in exchange for **eventual consistency** instead of immediate synchronous answers.
+
+> [!interview]
+> **A worker charges Stripe, crashes before committing Postgres or acking Service Bus, and another worker retries the message. How do you prevent a double charge?**  
+> Pass the message's deterministic `eventId` (or `orderId`) as Stripe's `Idempotency-Key` header on the external HTTP call, and record `eventId` in a local `processed_events` table inside the same ACID transaction as the order update before acknowledging the broker.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Event-Driven Architecture Concepts Quiz](/practice/quiz/learn-msg-00-eda-concepts/).
+
+<details>
+<summary><strong>1. How does a command differ from an event, and why does tense matter?</strong></summary>
+
+A command (`ChargeCard`) is an imperative request directed at one handler, while an event (`CardCharged`) is a past-tense fact broadcast to any number of interested subscribers. Past tense keeps ownership and decoupling clear.
 </details>
+
+<details>
+<summary><strong>2. Which delivery guarantee do Azure Service Bus, Event Grid, and Dapr pub/sub provide?</strong></summary>
+
+**At-least-once** delivery—messages are redelivered if a consumer crashes or fails to acknowledge, so consumers must handle duplicates.
+</details>
+
+<details>
+<summary><strong>3. How do you synthesize "effectively-once" processing from at-least-once delivery?</strong></summary>
+
+Pair at-least-once broker delivery with an **idempotent consumer** that tracks a stable dedup key (`eventId`) in the same transaction as the side effect.
+</details>
+
+<details>
+<summary><strong>4. What property does an event-driven architecture give up in exchange for resilience and load leveling?</strong></summary>
+
+**Immediate (strong) consistency**—downstream state converges asynchronously (eventual consistency).
+</details>
+
+<details>
+<summary><strong>5. Three teams subscribe to `OrderPlaced`, while five worker replicas pull jobs from one queue. Name both topologies.</strong></summary>
+
+Three teams receiving `OrderPlaced` is **publish/subscribe** (fan-out); five workers sharing one job queue is **point-to-point** (competing consumers).
+</details>
+
+<details>
+<summary><strong>6. Give one step that should remain a synchronous command in an e-commerce checkout.</strong></summary>
+
+Real-time inventory/seat reservation or payment authorization where the user needs an immediate yes/no answer before continuing.
+</details>
+
+---
+
+## Summary
+
+- **Commands vs. events:** Commands request action from one owner; past-tense events broadcast facts to zero or more subscribers.
+- **At-least-once reality:** Expect duplicates on retries and crashes; synthesize effectively-once outcomes with transactional dedup keys.
+- **The async trade:** Temporal decoupling buys resilience, independent scaling, and load leveling at the cost of eventual consistency.
+- **Topology mapping:** Point-to-point maps to Service Bus queues; pub/sub maps to Service Bus topics or Event Grid; replayable logs map to Event Hubs.
+- **Next:** Move to [01 - Queues vs. Topics vs. Streams](../01-queues-vs-topics-vs-streams/README.md) to compare Azure's three messaging primitives side by side.
 
 ---
 

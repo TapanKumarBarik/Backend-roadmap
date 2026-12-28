@@ -1,0 +1,211 @@
+{
+  "title": "Developer Portal & API Products",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "learn/19-api-management/06-developer-portal-and-api-products/README.md",
+  "description": "Packaging APIs into Products, subscription scoping, primary/secondary key rotation, quota-by-key isolation, approval gates, and publishing the Developer Portal.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does an APIM Product carry that an individual API resource does not?",
+      "options": [
+        { "id": "a", "text": "The OpenAPI YAML paths" },
+        { "id": "b", "text": "The commercial/access plan—subscription model, approval gate, legal terms, and shared product-scope policies" },
+        { "id": "c", "text": "The backend Container App's Dockerfile" },
+        { "id": "d", "text": "The VNet subnet CIDR" }
+      ],
+      "answer": ["b"],
+      "explanation": "A Product bundles one or more APIs with terms of use, approval settings, and product-level quotas/policies."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How do you offer the exact same backend API at 100 calls/day for free users and 100,000 calls/day for vetted partners?",
+      "options": [
+        { "id": "a", "text": "Deploy two separate Container Apps and two APIM instances" },
+        { "id": "b", "text": "Create two Products (Free and Partner), attach the same API to both, and set different product-scope quotas" },
+        { "id": "c", "text": "Duplicate the API into v1 and v2" },
+        { "id": "d", "text": "Use two different Azure subscriptions" }
+      ],
+      "answer": ["b"],
+      "explanation": "The Product carries the plan, so one API can belong to multiple Products with different limits and approval gates."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why does every APIM subscription include both a `primaryKey` and a `secondaryKey`?",
+      "options": [
+        { "id": "a", "text": "One is for HTTP GET and the other is for HTTP POST" },
+        { "id": "b", "text": "To enable zero-downtime key rotation by switching callers to secondaryKey while primaryKey is regenerated" },
+        { "id": "c", "text": "Because Consumption tier requires two headers on every request" },
+        { "id": "d", "text": "One is for the backend and one is for the portal" }
+      ],
+      "answer": ["b"],
+      "explanation": "Dual keys allow consumers to switch to the secondary key while the primary key is rotated with zero outage."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A developer with an active subscription key for the `free` product calls a newly deployed `invoices` API that was only added to `partner`. What status code does APIM return?",
+      "options": [
+        { "id": "a", "text": "200 OK" },
+        { "id": "b", "text": "401 Unauthorized" },
+        { "id": "c", "text": "429 Too Many Requests" },
+        { "id": "d", "text": "503 Service Unavailable" }
+      ],
+      "answer": ["b"],
+      "explanation": "Subscription keys are product-scoped; calling an API not attached to that product returns 401."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which CLI command verifies which Product or API a subscription key is scoped to?",
+      "options": [
+        { "id": "a", "text": "az apim subscription show --sid <sid> --query scope" },
+        { "id": "b", "text": "az apim api revision list" },
+        { "id": "c", "text": "az provider show --namespace Microsoft.ApiManagement" },
+        { "id": "d", "text": "az monitor metrics list" }
+      ],
+      "answer": ["a"],
+      "explanation": "Inspecting subscription scope reveals whether a key is scoped to /products/free, /apis/..., or /."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What happens when `--approval-required true` is set on a Product?",
+      "options": [
+        { "id": "a", "text": "Developers receive an active key immediately upon clicking Subscribe" },
+        { "id": "b", "text": "Subscription requests stay Pending until a publisher approves them" },
+        { "id": "c", "text": "The product is hidden from the Developer Portal" },
+        { "id": "d", "text": "JWT validation is automatically enabled" }
+      ],
+      "answer": ["b"],
+      "explanation": "approval-required true puts new subscriptions in a pending state for manual vetting before keys activate."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which APIM tier is required to use the managed Developer Portal?",
+      "options": [
+        { "id": "a", "text": "Consumption" },
+        { "id": "b", "text": "Developer (or Basic/Standard/Premium classic tiers)" },
+        { "id": "c", "text": "No APIM instance is needed" },
+        { "id": "d", "text": "Only Consumption supports the managed Developer Portal" }
+      ],
+      "answer": ["b"],
+      "explanation": "The managed Developer Portal is a classic-tier feature (Developer+) and is not included in Consumption."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "True or false: After provisioning a Developer-tier APIM instance and publishing products, the managed Developer Portal is immediately live without clicking Publish.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "You must explicitly Publish the managed Developer Portal once before it becomes live."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In the Shared Product Quota war story, why did Partner B get `403 Quota Exceeded` when Partner A ran a retry loop?",
+      "options": [
+        { "id": "a", "text": "The product used plain <quota> instead of <quota-by-key counter-key=\"@(context.Subscription.Id)\" />" },
+        { "id": "b", "text": "Partner B used the secondary key" },
+        { "id": "c", "text": "The Developer Portal was unpublished" },
+        { "id": "d", "text": "The legal terms expired" }
+      ],
+      "answer": ["a"],
+      "explanation": "Plain <quota> at Product scope pools all subscribers into one shared counter; quota-by-key isolates each subscription."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which flag hides a newly created Product from the Developer Portal while you are still configuring its APIs and policies?",
+      "options": [
+        { "id": "a", "text": "--state notPublished" },
+        { "id": "b", "text": "--subscription-required false" },
+        { "id": "c", "text": "--approval-required false" },
+        { "id": "d", "text": "--sku-name Consumption" }
+      ],
+      "answer": ["a"],
+      "explanation": "Setting --state notPublished keeps the product hidden until you are ready to publish it."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which CLI command attaches an API to an existing Product?",
+      "options": [
+        { "id": "a", "text": "az apim product api add --resource-group <rg> --service-name <inst> --product-id <prod> --api-id <api>" },
+        { "id": "b", "text": "az apim api release create" },
+        { "id": "c", "text": "az apim backend create" },
+        { "id": "d", "text": "az apim api import" }
+      ],
+      "answer": ["a"],
+      "explanation": "az apim product api add links an API to a Product so the product's subscription keys can call it."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "True or false: You can still create Products, attach APIs, and mint subscriptions via Azure CLI on the Consumption tier even though it lacks the managed Developer Portal.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Products, product policies, and CLI subscriptions work on Consumption; only the managed Developer Portal requires a classic tier."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In the policy inheritance order, when does a Product-scope policy execute relative to Global and API policies?",
+      "options": [
+        { "id": "a", "text": "After Global and before API/Operation (assuming <base /> is present)" },
+        { "id": "b", "text": "After the backend responds only" },
+        { "id": "c", "text": "Before Global" },
+        { "id": "d", "text": "Only when subscription-required is false" }
+      ],
+      "answer": ["a"],
+      "explanation": "Scopes evaluate outside-in: Global -> Product -> API -> Operation."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does `--legal-terms` configure on `az apim product create`?",
+      "options": [
+        { "id": "a", "text": "The terms of use a developer must accept before subscribing to the product" },
+        { "id": "b", "text": "The TLS cipher suite" },
+        { "id": "c", "text": "The Azure billing currency" },
+        { "id": "d", "text": "The OpenAPI version" }
+      ],
+      "answer": ["a"],
+      "explanation": "--legal-terms defines the acceptable-use terms presented to developers during portal subscription."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What feature in the managed Developer Portal lets developers test live API calls directly from the browser using their subscription key?",
+      "options": [
+        { "id": "a", "text": "The interactive 'Try it' console" },
+        { "id": "b", "text": "az group delete" },
+        { "id": "c", "text": "Private DNS zone linking" },
+        { "id": "d", "text": "Backend circuit breaker" }
+      ],
+      "answer": ["a"],
+      "explanation": "The portal renders OpenAPI docs with an interactive 'Try it' console that calls the live APIM gateway."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or false: Because the managed Developer Portal requires a classic tier like Developer, you should delete lab instances the same day to avoid continuous hourly charges.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Developer-tier instances bill continuously until deleted; verify cleanup with az apim list -o table."
+    }
+  ]
+}

@@ -1,11 +1,32 @@
 # Capstone Project
 
-> **Prerequisites:** Completed Modules 00–07 (StatefulSets, Azure Disk StorageClasses, CloudNativePG operators, continuous WAL/Blob backups + PITR restore, Azure Flexible Server + Workload Identity, Decision Framework, Migration & Connection Resilience), active AKS cluster, Terraform CLI, `kubectl`, and `az` CLI.  
-> **Estimated Reading Time:** 3–4 hours (End-to-End Dual-Path Implementation, Failover & Restore Proof, Written TCO Memo)  
-> **Target Audience:** Backend Engineers, Platform Engineers, Cloud Architects.
+<!-- hero: hld -->
+**Track 14: Databases & Stateful Workloads · Lesson 9 of 9** · Prerequisites: [00–07 Track 14 Modules](../README.md)
+
+> [!sixty]
+> 1. **Build Path A (Self-Hosted CNPG) end-to-end first.** Deploy a 3-instance CloudNativePG cluster on a custom Azure Disk StorageClass (`WaitForFirstConsumer`), prove `-rw` failover survival via retry/backoff, and verify a real PITR restore into `pg-restored`.
+> 2. **Build Path B (Managed Flexible Server) passwordlessly.** Provision Azure Database for PostgreSQL Flexible Server via Terraform with `password_auth_enabled = false`, and authenticate AKS Pods via Workload Identity + `oss-rdbms` Entra tokens.
+> 3. **Keep the application identical across both paths.** One `orders-api` codebase switches between `DB_MODE=selfhosted` and `DB_MODE=managed` using only connection configuration, returning matching row counts and checksums.
+> 4. **Ground your decision memo in lived evidence.** Score operational burden, fully-loaded cost (including your own hours), control, and compliance with real observed numbers and explicit revisit triggers.
+> 5. **Verify total teardown across all three Azure planes.** Confirm `az aks list`, `az disk list` (`Retain` orphans), and `az postgres flexible-server list` all return empty before closing the lab.
 
 > [!TIP]
 > **The Golden Rule of Dual-Path Engineering:** Never build Path A and Path B simultaneously and never trust a backup merely because its Kubernetes status says `Completed`—finish Path A end-to-end (including an actual restore into a fresh cluster and live primary failover survival) first, wire Path B passwordlessly with zero secrets in manifests, verify checksum parity across both databases, and prove every billable resource is destroyed (`az aks list`, `az disk list`, `az postgres flexible-server list`) before concluding.
+
+## Roadmap
+
+Every module in Track 14 taught one piece of running stateful workloads—from StatefulSets and Azure Disks to operators, tested restores, managed Flexible Server, and connection resilience. This capstone integrates all of them on one `orders-api` application so you can compare self-hosted and managed databases from direct experience.
+
+After this capstone you will be able to:
+- Operate a 3-node CloudNativePG cluster on custom `WaitForFirstConsumer` Azure Disks with verified failover and isolated `pg-restored` PITR recovery.
+- Provision a passwordless PostgreSQL Flexible Server via Terraform and connect AKS Pods using Workload Identity (`oss-rdbms` tokens) with zero Secrets.
+- Prove data and behavioral parity across both paths using a resilient `orders-api` client.
+- Author a senior-level architecture decision memo grounded in real observed hours, cloud spend, and revisit triggers.
+
+> [!key]
+> Running the same application on both CloudNativePG and passwordless Azure Flexible Server turns abstract pros and cons into evidence-backed architectural judgement.
+
+<!-- play: learn-backup-rpo-rto-lab -->
 
 ---
 
@@ -42,6 +63,12 @@ flowchart TD
     API -->|TLS + Bearer Token| PgB["Built-In PgBouncer (:6432)"]
     PgB --> Flex["Flexible Server + Automated PITR"]
 ```
+
+> [!model]
+> Think of this capstone as **test-driving both vehicles on the exact same mountain route**: running `orders-api` over both CloudNativePG and passwordless Flexible Server exposes the real handling, maintenance time, and fuel cost of each so your decision memo reflects road evidence rather than brochure specs.
+
+> [!pitfall]
+> **Debugging Path A and Path B simultaneously or skipping the `pg-restored` verification step.** Mixing operator storage issues with Workload Identity OIDC debugging obscures root causes, and trusting `Backup: Completed` without restoring hides broken WAL permissions until a real outage. Finish and verify Path A completely before starting Path B.
 
 ---
 
@@ -722,6 +749,93 @@ Creating the Postgres principal via `pgaadauth_create_principal('<identity-name>
 Those disks belong to Path A's `azure-disk-pg-retain` StorageClass (`reclaimPolicy: Retain`). Deleting the Kubernetes `Cluster` or PVCs leaves the underlying Azure Disk intact by design to prevent accidental data loss. Delete them explicitly via `az disk delete --ids <disk-id> --yes`, then confirm `az disk list -o table` is empty.
 
 </details>
+
+---
+
+> [!cheatsheet] Track 14 Capstone — Master Cheat Sheet
+> ### 1. Path A (Self-Hosted CNPG) Verification
+> - Custom `StorageClass` (`disk.csi.azure.com`, `WaitForFirstConsumer`, `allowVolumeExpansion: true`)
+> - 3-instance `Cluster` + `-rw` Service + resilient retry/backoff client surviving primary kill
+> - `barmanObjectStore` to Azure Blob + proven isolated restore into `pg-restored`
+>
+> ### 2. Path B (Managed Flexible Server) Verification
+> - Terraform `azurerm_postgresql_flexible_server` (`password_auth_enabled = false`)
+> - AKS Workload Identity + `pgaadauth_create_principal` + dynamic `oss-rdbms` token hook
+> - Zero DB passwords or DSN secrets in `manifests/path-b/`
+>
+> ### 3. Final Teardown Sweep Checklist
+> - [ ] `az aks list -o table` returns empty
+> - [ ] `az disk list -o table` returns empty (no `Retain`ed orphan disks)
+> - [ ] `az snapshot list -o table` returns empty
+> - [ ] `az postgres flexible-server list -o table` returns empty
+
+---
+
+## Interview questions
+
+> [!interview]
+> **In a dual-path migration or capstone, how do you verify that the application behaves identically on both self-hosted CNPG and managed Flexible Server?**  
+> Keep the application code and schema identical, toggling only the connection configuration (`DB_MODE`). Verify behavioral parity by running the same workload, checking deterministic row counts, aggregate sums, and row-level checksums across both databases, and testing failover/reconnect resilience.
+
+> [!interview]
+> **Why is `az group delete` on an AKS resource group not sufficient to guarantee zero lingering Azure database storage costs?**  
+> Dynamically provisioned Azure Disks created with `reclaimPolicy: Retain` live in the `MC_*` node resource group or separate snapshot/disk groups and can outlive Kubernetes PVC/Cluster deletion, while a Flexible Server in another RG bills continuously (and auto-starts after 7 days if stopped). Always verify `az disk list`, `az snapshot list`, and `az postgres flexible-server list`.
+
+> [!interview]
+> **In Path B, your Pod gets a valid Entra ID token, yet `SELECT` fails with `permission denied for table orders`. Why?**  
+> `pgaadauth_create_principal` registers the managed identity as a database login role, but if tables were created by the Entra admin role, the app identity still needs explicit `GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public` (and sequence usage grants).
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Track 14 Capstone Project Quiz](/practice/quiz/learn-db-08-capstone-project/).
+
+<details>
+<summary><strong>1. Why should you complete and verify Path A (including the restore drill) before starting Path B?</strong></summary>
+
+Debugging CloudNativePG storage/failover and Workload Identity OIDC simultaneously mixes two unfamiliar layers; isolating Path A first makes troubleshooting deterministic.
+</details>
+
+<details>
+<summary><strong>2. What proves Path A backups actually work in the capstone?</strong></summary>
+
+Bootstrapping a fresh `pg-restored` cluster from the Azure Blob archive and running a `SELECT` / checksum verification against the recovered data—not merely seeing `Backup: Completed`.
+</details>
+
+<details>
+<summary><strong>3. What proves Path B is genuinely passwordless?</strong></summary>
+
+`password_auth_enabled = false` on the Flexible Server, Workload Identity OIDC + `oss-rdbms` token acquisition in the app, and `grep` confirming zero DB passwords or DSN secrets in Path B manifests.
+</details>
+
+<details>
+<summary><strong>4. Which three Azure CLI commands must return empty tables at the end of the capstone?</strong></summary>
+
+`az aks list -o table`, `az disk list -o table`, and `az postgres flexible-server list -o table` (plus `az snapshot list -o table`).
+</details>
+
+<details>
+<summary><strong>5. What five sections must the written comparison deliverable cover?</strong></summary>
+
+Operational burden, fully-loaded cost (including your time), engine control, compliance/residency/lock-in, and your final recommendation with dominant axis, revisit trigger, and strongest counter-argument.
+</details>
+
+<details>
+<summary><strong>6. If Path A fails over and `orders-api` returns immediate 500s instead of riding out the 8-second window, what are the two likely bugs?</strong></summary>
+
+Either the app connected to a Pod IP/headless name instead of `-rw`, or the client wrapper lacked bounded exponential backoff + jitter on transient `57P01`/`08006` errors.
+</details>
+
+---
+
+## Summary
+
+- **Path A (Self-Hosted):** 3-node CloudNativePG on custom `WaitForFirstConsumer` Azure Disks, resilient `-rw` failover, and verified `pg-restored` recovery.
+- **Path B (Managed):** Terraform-provisioned Flexible Server with `password_auth_enabled = false` and AKS Workload Identity `oss-rdbms` auth.
+- **Evidence-based memo:** Compare both paths with real observed hours, fully-loaded TCO, control gaps, and revisit triggers.
+- **Zero-bill sweep:** Confirm `az aks list`, `az disk list`, `az snapshot list`, and `az postgres flexible-server list` are all empty.
+- **Next:** Move to [Track 15: Messaging & Event-Driven Architecture](../../15-messaging-and-event-driven-architecture/README.md).
 
 ---
 

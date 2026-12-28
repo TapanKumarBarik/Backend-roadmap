@@ -1,11 +1,32 @@
 # Capstone Project
 
-> **Prerequisites:** All Track 16 modules (Modules 00–07), CI/CD secretless pipelines ([10-cicd-and-gitops/07](../../10-cicd-and-gitops/07-pipeline-security-and-secrets/README.md)), Terraform on Azure ([09-terraform-on-azure](../../09-terraform-on-azure/README.md)), and AKS security ([07-aks/07](../../07-aks/07-security-aks-aad-rbac-and-keyvault/README.md)).  
-> **Estimated Reading Time:** 45 minutes (2–3 hours hands-on build & audit)  
-> **Target Audience:** Backend Engineers, Platform Engineers, DevSecOps Engineers, Cloud Architects.
+<!-- hero: hld -->
+**Track 16: Identity Deep Dive · Lesson 9 of 9** · Prerequisites: All Track 16 modules (`learn/16-identity-deep-dive/00`–`07`), CI/CD secretless pipelines (`learn/10-cicd-and-gitops/07-pipeline-security-and-secrets`), Terraform on Azure (`learn/09-terraform-on-azure`), AKS security (`learn/07-aks/07-security-aks-aad-rbac-and-keyvault`)
+
+> [!sixty]
+> 1. **Decouple CI/CD provisioning from runtime workload access.** Use `uami-pipeline` for GitHub -> Terraform (`rg-capstone` scope) and `uami-workload` for AKS Pod -> Key Vault (`kv` resource scope).
+> 2. **Zero static secrets anywhere.** Both GitHub Actions and AKS pods authenticate via short-lived OIDC assertions—no `client-secret` or Kubernetes Secret credentials exist.
+> 3. **Use `principal_id` + `principal_type = "ServicePrincipal"` in Terraform.** Passing `principal_type` prevents Graph-lookup races when creating an identity and its RBAC grant in one `apply`.
+> 4. **Constrain role-creation power without subscription `Owner`.** Pair `Contributor` + `User Access Administrator` (or ABAC-constrained RBAC Admin) at resource-group scope.
+> 5. **Write the audit trail live as you build.** Document every identity, auth mechanism, role, scope, and one-line least-privilege justification.
 
 > [!TIP]
 > **The Golden Rule of the Identity Capstone:** Prove **zero stored long-lived secrets** across every boundary — build one hop at a time (GitHub WIF -> Terraform -> AKS OIDC Pod -> RBAC Key Vault), bind every role assignment with `principal_id` + `principal_type = "ServicePrincipal"` at the narrowest resource scope, and maintain a **live written audit trail** where every identity and every grant carries a one-line justification.
+
+## Roadmap
+
+This capstone integrates every mechanism from Track 16 into one end-to-end, secretless delivery chain—from GitHub Actions OIDC to Terraform provisioning to an AKS pod reading Key Vault, backed by a defensible audit trail.
+
+After this lecture you will be able to:
+- Wire a secretless GitHub Actions -> Terraform pipeline using Workload Identity Federation (`ARM_USE_OIDC=true`).
+- Provision `uami-workload`, AKS OIDC/WIF, Key Vault, and narrow RBAC grants in a single Terraform apply without Graph races.
+- Authenticate an AKS pod to Key Vault via projected ServiceAccount OIDC tokens without Kubernetes Secrets.
+- Author and defend a complete written identity audit trail across every hop.
+
+> [!key]
+> A production-grade identity architecture has zero stored secrets, separate CI/CD and runtime identities scoped to the exact resource, and a live audit trail justifying every grant.
+
+<!-- play: learn-identity-token-lab -->
 
 ---
 
@@ -47,6 +68,12 @@ Build an end-to-end pipeline in which **no long-lived secret is stored anywhere*
 5. **A written audit trail** documenting *every* identity created and *every* permission granted, with the justification for each — the deliverable that proves you designed this rather than stumbled into it.
 
 Treat this as a project, not a checklist of isolated steps — each piece depends on the ones before it, in roughly the order you would build it for real. Build it incrementally: get the federated pipeline logging in first, then Terraform creating the identity, then the AKS workload, then tighten every scope, then write the trail.
+
+> [!model]
+> Think of the **two-UAMI capstone design** like **separating the construction crew from the building tenants**: `uami-pipeline` is the bonded contractor that builds the vault and hands over keys (`rg-capstone` scope), while `uami-workload` is the tenant who can only open one specific safety deposit box (`Key Vault Secrets User` on `kv-capstone`).
+
+> [!pitfall]
+> **Debugging GitHub WIF, Terraform, AKS Workload Identity, and Key Vault RBAC all at once.** Build and verify one hop at a time (`azure/login` -> `terraform apply` -> pod OIDC token -> Key Vault read) so every failure maps cleanly to a single boundary.
 
 ---
 
@@ -469,6 +496,90 @@ Point out that **zero static credentials exist anywhere**:
 2. HTTP `403 Forbidden` from Key Vault alongside a valid `AZURE_FEDERATED_TOKEN_FILE` exchange proves **authz**: inspect `az role assignment list --assignee <uami-workload-principalId> --scope <vaultId> --all`. If empty while `--scope <vaultId>` shows a different GUID, `client_id` was passed instead of `principal_id`.
 
 </details>
+
+> [!cheatsheet] Identity Capstone — Master Cheat Sheet
+> ### 1. Hop-by-Hop Secretless Architecture
+> - **Hop 1 (GitHub -> Azure):** `id-token: write` + `azure/login@v2` (`client-id`, `tenant-id`, `subscription-id`) + `ARM_USE_OIDC=true`.
+> - **Hop 2 (AKS Pod -> Key Vault):** `--enable-oidc-issuer --enable-workload-identity` + SA `client-id` annotation + Pod `azure.workload.identity/use: "true"`.
+>
+> ### 2. Least-Privilege & Audit Commands
+> - `az role assignment list --scope "<vaultId>" --all -o table`: Prove only `uami-workload` has `Key Vault Secrets User` on the vault.
+> - `az keyvault list-deleted -o table`: Confirm no soft-deleted Key Vault lingers after cleanup.
+>
+> ### 3. Capstone Defense Checklist
+> - [ ] Zero `client-secret` or K8s Secret credentials anywhere in repo, state, or cluster
+> - [ ] `uami-pipeline` scoped to `rg-capstone` only (never subscription-wide)
+> - [ ] `uami-workload` granted `Key Vault Secrets User` on the single vault resource ID
+> - [ ] Live written audit trail documents every identity, auth mechanism, role, scope, and justification
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why does the capstone use two separate User-Assigned Managed Identities (`uami-pipeline` and `uami-workload`) instead of one?**  
+> Separating `uami-pipeline` (GitHub WIF -> `rg-capstone` provisioning) from `uami-workload` (AKS pod WIF -> single Key Vault read) enforces least privilege and isolates blast radius: a compromised application pod cannot modify infrastructure, and CI/CD runners do not need runtime secret-read roles if separated.
+
+> [!interview]
+> **How can a Terraform CI/CD identity create `azurerm_role_assignment` resources inside `rg-capstone` without holding subscription `Owner`?**  
+> Grant `uami-pipeline` `Contributor` plus `User Access Administrator` (or `Role Based Access Control Administrator` with an ABAC condition restricting assignable roles/principals) scoped strictly to `rg-capstone`.
+
+> [!interview]
+> **During fault injection, `azure/login` and `terraform apply` succeed, but the AKS pod fails to read Key Vault. How do you isolate the root cause?**  
+> Check pod logs and Entra `AADServicePrincipalSignInLogs`: `AADSTS70021` (or missing `AZURE_FEDERATED_TOKEN_FILE`) points to an **authn** issue on `uami-workload`'s federated credential or pod label/SA annotation, whereas HTTP `403` with a valid token points to **authz** (`client_id` vs. `principal_id` or missing `Key Vault Secrets User` on the vault).
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Identity Capstone Project Quiz](/practice/quiz/learn-id-08-capstone-project/).
+
+<details>
+<summary><strong>1. Why does <code>uami-pipeline</code> need more than just <code>Contributor</code> on <code>rg-capstone</code> to run Terraform?</strong></summary>
+
+`Contributor` excludes `Microsoft.Authorization/roleAssignments/write` via `NotActions`, so creating `azurerm_role_assignment` requires `User Access Administrator` (or ABAC-constrained RBAC Admin) scoped to `rg-capstone`.
+</details>
+
+<details>
+<summary><strong>2. Which three environment variables tell Terraform's <code>azurerm</code> provider to use GitHub Actions OIDC?</strong></summary>
+
+`ARM_CLIENT_ID`, `ARM_TENANT_ID`, `ARM_SUBSCRIPTION_ID`, together with `ARM_USE_OIDC="true"` (and workflow `permissions: id-token: write`).
+</details>
+
+<details>
+<summary><strong>3. What two Kubernetes resources must be configured for an AKS pod to authenticate as <code>uami-workload</code>?</strong></summary>
+
+A **ServiceAccount** annotated with `azure.workload.identity/client-id: "<clientId>"` and a **Pod** referencing that SA with label `azure.workload.identity/use: "true"`.
+</details>
+
+<details>
+<summary><strong>4. Why should <code>azurerm_role_assignment</code> set <code>principal_type = "ServicePrincipal"</code> when assigning a role to a newly created UAMI?</strong></summary>
+
+It skips the Microsoft Graph name-lookup step, preventing intermittent `"principal does not exist"` race failures during the same `terraform apply`.
+</details>
+
+<details>
+<summary><strong>5. What belongs in every row of the written identity audit trail?</strong></summary>
+
+Identity name, type, authentication mechanism/subject, role assigned, exact scope, and a one-line least-privilege justification.
+</details>
+
+<details>
+<summary><strong>6. After deleting <code>rg-capstone</code>, what leftover Azure artifact can still block reusing the Key Vault name?</strong></summary>
+
+A **soft-deleted Key Vault** (check with `az keyvault list-deleted -o table` and purge if needed).
+</details>
+
+---
+
+## Summary
+
+- **End-to-end secretless chain:** GitHub OIDC (`uami-pipeline`) -> Terraform -> AKS OIDC (`uami-workload`) -> Key Vault RBAC with zero stored passwords.
+- **Least-privilege boundaries:** Scope `uami-pipeline` to `rg-capstone` and `uami-workload` to `Key Vault Secrets User` on the single vault.
+- **Incremental build & fault injection:** Verify one hop at a time and practice distinguishing `AADSTS70021` (authn) from `403` (authz).
+- **Written audit trail:** Every identity and grant carries an explicit, defensible justification.
+
+---
 
 ### Before You Move On
 

@@ -1,0 +1,213 @@
+{
+  "title": "Auditing & Troubleshooting Identity",
+  "topic": "security",
+  "difficulty": "advanced",
+  "module": "learn/16-identity-deep-dive/07-auditing-and-troubleshooting-identity/README.md",
+  "description": "Entra sign-in logs vs. Azure Activity Log, triage of authn vs. authz vs. propagation lag, JWT claim inspection, and proactive RBAC audits.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which two Azure/Entra logs separate authentication history from control-plane authorization history?",
+      "options": [
+        { "id": "a", "text": "Entra ID Sign-in Logs (`SigninLogs` / `AADServicePrincipalSignInLogs`) for authn, and Azure Activity Log (`AzureActivity`) for authz" },
+        { "id": "b", "text": "Kubernetes Pod logs for authn, and DNS logs for authz" },
+        { "id": "c", "text": "Billing invoices for authn, and VNet flow logs for authz" },
+        { "id": "d", "text": "Git commit logs for authn, and Terraform state for authz" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sign-in logs record whether a token was issued (authn), while the Azure Activity Log records ARM control-plane actions and `AuthorizationFailed` (authz)."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What are the three failure classes that most Azure identity incidents fall into?",
+      "options": [
+        { "id": "a", "text": "Missing/mis-scoped role (authz), missing/mismatched federated credential or secret (authn), and propagation delay" },
+        { "id": "b", "text": "DNS failure, BGP flap, and disk full" },
+        { "id": "c", "text": "OOMKill, CrashLoopBackOff, and ImagePullBackOff" },
+        { "id": "d", "text": "Wrong region, wrong SKU, and missing tag" }
+      ],
+      "answer": ["a"],
+      "explanation": "Classifying an incident into authz, authn, or propagation lag immediately dictates the right fix."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Entra `AADServicePrincipalSignInLogs` shows `ResultType: 0` (success), yet the pod receives `403 Forbidden` from Key Vault. Which layer failed?",
+      "options": [
+        { "id": "a", "text": "Authentication (WIF)" },
+        { "id": "b", "text": "Authorization (RBAC or Key Vault network firewall)" },
+        { "id": "c", "text": "GitHub Actions `id-token: write`" },
+        { "id": "d", "text": "Conditional Access MFA" }
+      ],
+      "answer": ["b"],
+      "explanation": "`ResultType: 0` proves a token was issued, so the failure is post-token authorization or data-plane firewall."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which single Azure CLI command distinguishes no-role vs. wrong-scope vs. wrong-principal on a `403`?",
+      "options": [
+        { "id": "a", "text": "az role assignment list --assignee <principalId> --scope <target-resource-id> --all" },
+        { "id": "b", "text": "az account show" },
+        { "id": "c", "text": "az ad sp create-for-rbac" },
+        { "id": "d", "text": "az group delete" }
+      ],
+      "answer": ["a"],
+      "explanation": "Checking assignments for `<principalId>` at `<target-resource-id>` reveals whether the grant is missing, at the wrong scope, or keyed to `clientId`."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "A brand-new, accurately scoped role assignment returns `403` immediately, then succeeds two minutes later with no edits. What occurred?",
+      "options": [
+        { "id": "a", "text": "Normal RBAC propagation delay" },
+        { "id": "b", "text": "A secret rotation" },
+        { "id": "c", "text": "A Conditional Access block" },
+        { "id": "d", "text": "An orphaned assignment" }
+      ],
+      "answer": ["a"],
+      "explanation": "RBAC propagation is eventually consistent and can take 1–2 minutes; wait and retry before mutating."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "True or false: Adding an RBAC role assignment fixes an `AADSTS70021` (no matching federated identity record found) error.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "`AADSTS70021` is an authentication failure before any token is issued; RBAC roles only evaluate after authentication succeeds."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Decoding a pod's JWT shows `oid: aaaaaaaa-...` and `appid: 11111111-...`, while `az role assignment list --scope $vaultId` shows `Key Vault Secrets User` on `11111111-...`. Why did Key Vault return `403`?",
+      "options": [
+        { "id": "a", "text": "The role was assigned to `clientId` (`appid`) instead of `principalId` (`oid`), which Azure RBAC evaluates against" },
+        { "id": "b", "text": "The pod's JWT expired" },
+        { "id": "c", "text": "Key Vault ignores `oid`" },
+        { "id": "d", "text": "The cluster OIDC issuer is disabled" }
+      ],
+      "answer": ["a"],
+      "explanation": "Azure RBAC matches the token's `oid` (`principalId`), so assigning to `clientId` leaves the runtime identity unauthorized."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which Entra log proves whether a user elevated via PIM at 02:14 UTC and who approved the activation?",
+      "options": [
+        { "id": "a", "text": "Entra ID Audit Logs (`AuditLogs` / `RoleManagement`)" },
+        { "id": "b", "text": "Azure DNS query logs" },
+        { "id": "c", "text": "Container Insights stdout" },
+        { "id": "d", "text": "Billing usage CSV" }
+      ],
+      "answer": ["a"],
+      "explanation": "Entra Audit Logs record directory changes and PIM role activations, including justification and approver."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "`AADServicePrincipalSignInLogs` shows `ResultType: 0`, and `Key Vault Secrets User` has been assigned for 3 days, yet the pod gets `403: Client address is not authorized`. What is the cause?",
+      "options": [
+        { "id": "a", "text": "Key Vault's data-plane network firewall / Private Endpoint restriction—not an Entra RBAC failure" },
+        { "id": "b", "text": "RBAC propagation lag" },
+        { "id": "c", "text": "WIF `sub` mismatch" },
+        { "id": "d", "text": "Missing `client-secret`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Always read the full `403` error body; network ACL blocks also return HTTP `403` even when identity and RBAC are valid."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which two `az role assignment list` commands form a complete proactive RBAC audit?",
+      "options": [
+        { "id": "a", "text": "`--assignee <principalId> --all` (identity's total power) and `--scope <resourceId> --all` (resource's total exposure)" },
+        { "id": "b", "text": "`az account list` and `az group list`" },
+        { "id": "c", "text": "`az ad user list` and `az provider list`" },
+        { "id": "d", "text": "`az aks list` and `az keyvault list`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Auditing both by principal and by scope ensures neither over-privileged identities nor over-exposed resources go unnoticed."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is the biggest danger of \"fixing\" a 90-second RBAC propagation delay by granting `Contributor` at subscription scope?",
+      "options": [
+        { "id": "a", "text": "You introduce a permanent over-grant to solve a transient timing delay that would have resolved itself" },
+        { "id": "b", "text": "Subscription `Contributor` deletes the Key Vault" },
+        { "id": "c", "text": "It disables Entra ID sign-in logs" },
+        { "id": "d", "text": "It breaks OIDC issuer URLs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Panic-widening scope leaves excessive standing permissions in production."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "True or false: Getting a `403` when querying Microsoft Graph's sign-in logs endpoint means your workload identity is broken.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "It means *your own* user account lacks the directory role (e.g., Directory Reader / Security Reader) to read Entra sign-in logs."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which CLI command lists the configured federated credentials on a User-Assigned Managed Identity for comparison against a failed OIDC token?",
+      "options": [
+        { "id": "a", "text": "az identity federated-credential list --identity-name <name> --resource-group <rg>" },
+        { "id": "b", "text": "az ad sp list --all" },
+        { "id": "c", "text": "az role definition list" },
+        { "id": "d", "text": "az account get-access-token" }
+      ],
+      "answer": ["a"],
+      "explanation": "`az identity federated-credential list` prints the exact `issuer`, `subject`, and `audiences` configured on the UAMI."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In Entra ID Log Analytics tables, which table specifically captures Managed Identity sign-in events?",
+      "options": [
+        { "id": "a", "text": "`AADManagedIdentitySignInLogs`" },
+        { "id": "b", "text": "`AzureActivity`" },
+        { "id": "c", "text": "`ContainerLogV2`" },
+        { "id": "d", "text": "`Perf`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Entra separates human `SigninLogs`, `AADServicePrincipalSignInLogs`, and `AADManagedIdentitySignInLogs`."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What flag on `az role assignment list` ensures inherited assignments from parent Resource Groups, Subscriptions, or Management Groups are included?",
+      "options": [
+        { "id": "a", "text": "`--include-inherited`" },
+        { "id": "b", "text": "`--append`" },
+        { "id": "c", "text": "`--years 1`" },
+        { "id": "d", "text": "`--wait`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`--include-inherited` surfaces parent-scope assignments that flow down to the target resource."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why should you always classify an identity failure before changing any configuration?",
+      "options": [
+        { "id": "a", "text": "Authn fixes (WIF/credentials) never resolve authz (`403`) errors, and authz fixes never resolve authn (`AADSTS*`) errors" },
+        { "id": "b", "text": "Azure CLI locks your account after one wrong command" },
+        { "id": "c", "text": "Classification automatically renews expired secrets" },
+        { "id": "d", "text": "Sign-in logs delete themselves if you edit RBAC first" }
+      ],
+      "answer": ["a"],
+      "explanation": "Classifying first prevents wasted effort and accidental security regressions."
+    }
+  ]
+}

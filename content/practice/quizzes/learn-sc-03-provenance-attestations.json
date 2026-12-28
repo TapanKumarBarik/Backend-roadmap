@@ -1,0 +1,213 @@
+{
+  "title": "Provenance and Build Attestations",
+  "topic": "security",
+  "difficulty": "intermediate",
+  "module": "learn/18-supply-chain-security/03-provenance-and-build-attestations/README.md",
+  "description": "in-toto attestation envelopes, SLSA provenance predicates, two-stage verification, attaching SBOMs with cosign attest, and BuildKit vs. SLSA L2.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How does a Cosign attestation differ from a bare Cosign image signature?",
+      "options": [
+        { "id": "a", "text": "Attestations do not use Fulcio or Rekor" },
+        { "id": "b", "text": "A signature signs the image bytes; an attestation signs a structured claim (predicateType + predicate) about the image digest" },
+        { "id": "c", "text": "Attestations are stored in Git instead of the OCI registry" },
+        { "id": "d", "text": "Attestations can only be verified by Trivy" }
+      ],
+      "answer": ["b"],
+      "explanation": "Both use Fulcio/Rekor and DSSE envelopes, but an attestation wraps a typed claim (SBOM, SLSA provenance, vuln report) about the artifact."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What are the three core fields of an in-toto attestation statement?",
+      "options": [
+        { "id": "a", "text": "namespace, podName, containerPort" },
+        { "id": "b", "text": "subject (artifact digest), predicateType (claim schema URI), and predicate (claim body)" },
+        { "id": "c", "text": "imageTag, registryURL, and dockerVersion" },
+        { "id": "d", "text": "cvssScore, epssScore, and vexStatus" }
+      ],
+      "answer": ["b"],
+      "explanation": "An in-toto statement binds a `subject` digest to a `predicate` body identified by a `predicateType` URI."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which four categories of metadata does a SLSA provenance predicate record?",
+      "options": [
+        { "id": "a", "text": "CPU, RAM, disk IOPS, and network bandwidth" },
+        { "id": "b", "text": "Output digest, source repo + commit SHA, builder identity + invocation, and build timestamps" },
+        { "id": "c", "text": "Kubernetes RBAC roles, Ingress rules, Secrets, and ConfigMaps" },
+        { "id": "d", "text": "License text, README markdown, and developer email addresses" }
+      ],
+      "answer": ["b"],
+      "explanation": "SLSA provenance records what was built, from which source inputs/commit SHA, by which builder/workflow, and when."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why is `cosign verify-attestation --type slsaprovenance` exiting `0` insufficient on its own to trust a build?",
+      "options": [
+        { "id": "a", "text": "It only verifies the attestation's signature, identity, and predicateType—it does not inspect the source repo or branch inside the predicate unless `--policy` is used" },
+        { "id": "b", "text": "It skips checking the Rekor transparency log" },
+        { "id": "c", "text": "It ignores the `--type` flag" },
+        { "id": "d", "text": "It only works for CycloneDX SBOMs" }
+      ],
+      "answer": ["a"],
+      "explanation": "A validly signed attestation can still claim an untrusted fork in `configSource.uri`; Stage-2 policy must inspect the predicate contents."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which `--type` flag value attaches an SPDX JSON SBOM as a signed Cosign attestation?",
+      "options": [
+        { "id": "a", "text": "--type spdxjson" },
+        { "id": "b", "text": "--type slsaprovenance" },
+        { "id": "c", "text": "--type sbom-xml" },
+        { "id": "d", "text": "--type dockerfile" }
+      ],
+      "answer": ["a"],
+      "explanation": "`cosign attest --predicate sbom.json --type spdxjson <img@digest>` attaches an SPDX JSON SBOM attestation."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What SLSA Build Level does `docker buildx build --provenance=mode=max --push` achieve by itself (without hosted CI signing)?",
+      "options": [
+        { "id": "a", "text": "SLSA Build Level 0" },
+        { "id": "b", "text": "SLSA Build Level 1" },
+        { "id": "c", "text": "SLSA Build Level 2" },
+        { "id": "d", "text": "SLSA Build Level 3" }
+      ],
+      "answer": ["b"],
+      "explanation": "Bare BuildKit provenance is unsigned (provenance exists -> Level 1); Level 2 requires signing by a hosted build service."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which Cosign command downloads raw DSSE attestation envelopes from the registry for inspection?",
+      "options": [
+        { "id": "a", "text": "cosign download attestation <image>" },
+        { "id": "b", "text": "cosign fetch-predicate <image>" },
+        { "id": "c", "text": "cosign export-slsa <image>" },
+        { "id": "d", "text": "cosign pull-envelope <image>" }
+      ],
+      "answer": ["a"],
+      "explanation": "`cosign download attestation` fetches the attached `.att` DSSE JSON payloads for decoding and policy inspection."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "True or false: An image with a valid `spdxjson` SBOM attestation automatically passes `cosign verify-attestation --type slsaprovenance`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "`--type slsaprovenance` strictly requires a provenance predicate; an SBOM attestation (`spdxjson`) does not satisfy it."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "True or false: A `pull_request_target` workflow that checks out external fork code and signs provenance with the base repo's OIDC identity can produce a validly signed SLSA attestation for untrusted code.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "This is why OIDC signing/attestation must be restricted to protected branches and why Stage-2 policy must inspect `configSource.uri`."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which supply-chain attack does SLSA provenance defend against that a bare image signature alone cannot detect?",
+      "options": [
+        { "id": "a", "text": "A tampered build step or wrong-commit build (SolarWinds-class)" },
+        { "id": "b", "text": "Plaintext HTTP registry traffic" },
+        { "id": "c", "text": "Missing Pod liveness probes" },
+        { "id": "d", "text": "Weak Kubernetes RBAC" }
+      ],
+      "answer": ["a"],
+      "explanation": "Provenance exposes which builder, workflow, and commit SHA produced the image, revealing subverted builds or unreviewed source inputs."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In a DSSE envelope returned by `cosign download attestation`, how is the in-toto statement `payload` encoded?",
+      "options": [
+        { "id": "a", "text": "Gzipped YAML" },
+        { "id": "b", "text": "Base64-encoded JSON" },
+        { "id": "c", "text": "HEX-encoded Protobuf" },
+        { "id": "d", "text": "Plaintext XML" }
+      ],
+      "answer": ["b"],
+      "explanation": "The DSSE `payload` field is base64-encoded JSON containing the in-toto statement (`_type`, `subject`, `predicateType`, `predicate`)."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which two fields inside a SLSA provenance predicate should a Stage-2 admission policy validate to block untrusted forks?",
+      "options": [
+        { "id": "a", "text": "`builder.id` and `invocation.configSource.uri` (or SLSA v1 workflow repository)" },
+        { "id": "b", "text": "`container.ports` and `env.HOME`" },
+        { "id": "c", "text": "`metadata.labels` and `spec.replicas`" },
+        { "id": "d", "text": "`docker.buildArgs` and `uname.arch`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Checking `builder.id` and `configSource.uri` ensures the build ran on an approved builder from your own repository and branch."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which BuildKit command attaches both maximum-detail provenance and an SPDX SBOM during a registry push?",
+      "options": [
+        { "id": "a", "text": "docker buildx build --provenance=mode=max --sbom=true -t <img> --push ." },
+        { "id": "b", "text": "docker build --attest=all -t <img> ." },
+        { "id": "c", "text": "docker compose up --sbom" },
+        { "id": "d", "text": "docker save --provenance <img>" }
+      ],
+      "answer": ["a"],
+      "explanation": "`--provenance=mode=max --sbom=true --push` instructs BuildKit to attach both attestations as OCI manifests in the registry."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which `cosign attest --type` value represents a timestamped vulnerability scan report attestation?",
+      "options": [
+        { "id": "a", "text": "vuln" },
+        { "id": "b", "text": "cve-list" },
+        { "id": "c", "text": "trivy-txt" },
+        { "id": "d", "text": "sarif-raw" }
+      ],
+      "answer": ["a"],
+      "explanation": "`--type vuln` maps to `https://cosign.sigstore.dev/attestation/vuln/v1` for signed vulnerability scan attestations."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why must `cosign attest` always reference `app@sha256:<digest>` instead of `app:1.0`?",
+      "options": [
+        { "id": "a", "text": "To bind the attestation `subject` to immutable content bytes rather than a mutable tag" },
+        { "id": "b", "text": "Because Cosign cannot parse colon characters in tags" },
+        { "id": "c", "text": "Because Rekor rejects tagged images" },
+        { "id": "d", "text": "To compress the SBOM size by 50%" }
+      ],
+      "answer": ["a"],
+      "explanation": "Attesting by `@sha256:` digest guarantees the claim cannot be silently associated with a different image if a tag is repointed."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Where do `cosign attest` artifacts physically live after running?",
+      "options": [
+        { "id": "a", "text": "In the OCI registry next to the image manifest as `.att` artifacts" },
+        { "id": "b", "text": "In `/var/lib/docker/attestations/` on the CI runner" },
+        { "id": "c", "text": "In GitHub Releases as zip files" },
+        { "id": "d", "text": "In Kubernetes ConfigMaps" }
+      ],
+      "answer": ["a"],
+      "explanation": "Like `.sig` signatures, `.att` attestations are stored directly in the OCI registry linked to the image digest."
+    }
+  ]
+}

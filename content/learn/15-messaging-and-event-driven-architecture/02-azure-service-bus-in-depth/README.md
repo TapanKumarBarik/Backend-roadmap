@@ -1,11 +1,32 @@
 # Azure Service Bus in Depth
 
-> **Prerequisites:** Completion of [01-queues-vs-topics-vs-streams](../01-queues-vs-topics-vs-streams/README.md), Azure CLI authenticated, Terraform CLI available, and `Microsoft.ServiceBus` provider registered.  
-> **Estimated Reading Time:** 40 minutes  
-> **Target Audience:** Backend Engineers, Cloud Developers, Infrastructure/Platform Engineers.
+<!-- hero: hld -->
+**Track 15: Messaging & Event-Driven Architecture · Lesson 3 of 9** · Prerequisites: [01 - Queues vs. Topics vs. Streams](../01-queues-vs-topics-vs-streams/README.md), [06 - Provisioning Azure Infrastructure with Terraform](../../09-terraform-on-azure/06-provisioning-azure-infrastructure/README.md)
+
+> [!sixty]
+> 1. **PeekLock enforces explicit message settlement.** Received messages lock invisibly until you call `Complete`, `Abandon`, `DeadLetter`, or `Defer`—if your worker crashes or exceeds `LockDuration`, the broker redelivers automatically.
+> 2. **Topics and Sessions require Standard tier (never Basic).** Standard bills per operation (cheap for labs), whereas Premium bills per Messaging Unit per hour 24/7.
+> 3. **Delete the implicit `$Default` `TrueFilter` on filtered subscriptions.** Adding a `SqlFilter` or `CorrelationFilter` without removing `$Default` leaves the subscription matching *everything*.
+> 4. **Dead-letter queues (`$DeadLetterQueue`) never drain themselves.** Messages arrive on `MaxDeliveryCount` expiry or explicit `DeadLetter` calls and sit silently until monitored and redriven.
+> 5. **Sessions (`--enable-session true`) lock per-key FIFO ordering at creation time.** You cannot enable sessions retroactively on an existing queue or subscription.
 
 > [!TIP]
 > **The Golden Rule of Azure Service Bus:** Always consume messages in **PeekLock** mode and explicitly settle every delivery (`Complete`, `Abandon`, `DeadLetter`, or `Defer`), always delete the implicit `$Default` `TrueFilter` when creating filtered topic subscriptions, and continuously alert on `deadLetterMessageCount` because dead-letter queues never drain themselves.
+
+## Roadmap
+
+Azure Service Bus is the transactional messaging backbone of this entire track—powering Dapr pub/sub in Module 04, reliability patterns in Module 05, and the filtered topic architecture in the Capstone. Getting fluent with its lock lifecycle, filters, DLQs, and sessions prevents the most common production messaging bugs.
+
+After this lecture you will be able to:
+- Trace the `PeekLock` message state machine (`Complete`, `Abandon`, `DeadLetter`, `Defer`, and `LockDuration` renewal) vs. `ReceiveAndDelete`.
+- Configure `CorrelationFilter` and `SqlFilter` rules on topic subscriptions while removing the implicit `$Default` `TrueFilter`.
+- Provision Service Bus namespaces, topics, subscriptions, and rules declaratively in Terraform.
+- Enable per-key FIFO ordering via `SessionId` and safely redrive messages from `$DeadLetterQueue`.
+
+> [!key]
+> Service Bus turns at-least-once delivery into controllable workflows through `PeekLock` settlement, SQL/Correlation subscription filters, `SessionId` FIFO locks, and `$DeadLetterQueue` isolation.
+
+<!-- play: kafka-partition-lag -->
 
 ---
 
@@ -38,6 +59,12 @@ flowchart TD
     Active -->|MaxDeliveryCount / TTL| DLQ["$DeadLetterQueue"]
     Locked -->|Explicit DeadLetter| DLQ
 ```
+
+> [!model]
+> Think of **PeekLock** like **checking out a library book with a due date**: while you hold the lock nobody else can check it out; returning it (`Complete`) finishes the job, dropping it early (`Abandon`) puts it back on the shelf immediately, missing the due date (`LockDuration`) re-lists it automatically, and `MaxDeliveryCount` moves damaged books to the repair desk (`$DeadLetterQueue`).
+
+> [!pitfall]
+> **Leaving the implicit `$Default` `TrueFilter` on a filtered subscription or processing longer than `LockDuration` without lock renewal.** Leaving `$Default` causes a filtered subscription to still receive every message (`rule OR TrueFilter`), and exceeding `LockDuration` causes `MessageLockLostException` plus duplicate concurrent processing.
 
 ### Core Concepts
 
@@ -583,31 +610,92 @@ Closed-book. Cover the answers and write each one out before checking — this m
 
 </details>
 
-### Checkpoint Quiz
+---
 
-Write down your answer to each question before expanding it — checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+> [!cheatsheet] Azure Service Bus in Depth — Master Cheat Sheet
+> ### 1. PeekLock Settlement & Tiers
+> - **`Complete`** — Removes message (success); **`Abandon`** — Unlocks for immediate redelivery (`DeliveryCount++`)
+> - **`DeadLetter`** — Moves to `<entity>/$DeadLetterQueue`; **`Defer`** — Sets aside by `SequenceNumber`
+> - **Basic** (Queues only) vs. **Standard** (Topics, Filters, Sessions; per-op billing) vs. **Premium** (VNet, 100 MB, MU/hr 24/7)
+>
+> ### 2. Filters & Sessions
+> - **`CorrelationFilter`** — Fast exact-match routing on properties (`region = 'eu'`)
+> - **`SqlFilter`** — Case-sensitive boolean predicates (`amount > 1000 AND region = 'eu'`); delete `$Default` rule!
+> - **Sessions (`--enable-session true`)** — Must be set at creation; guarantees FIFO per `SessionId`
+>
+> ### 3. Operations & Cost Checklist
+> - [ ] Configure `MaxAutoLockRenewalDuration` for jobs exceeding `LockDuration`
+> - [ ] Delete `$Default` `TrueFilter` whenever adding custom subscription filter rules
+> - [ ] Monitor `deadLetterMessageCount` and redrive `$DeadLetterQueue` in PeekLock mode
+> - [ ] Use **Standard** (never Premium) for labs and destroy namespaces promptly
 
-1. Walk the PeekLock lifecycle: what are the four things a consumer can do with a received message, and what happens if it does none of them?
-2. What's the difference between ReceiveAndDelete and PeekLock, and which delivery guarantee does each give?
-3. You want a subscription that only sees orders over \$1000 from the EU. Which filter type, and write the expression. What subtle default must you also remove?
-4. A message ends up in a subscription's dead-letter queue. Give the two distinct routes it could have taken to get there.
-5. What does enabling sessions change about how messages are received, and what ordering guarantee does it provide?
-6. Which Service Bus tier do topics and sessions require, and which tier bills per messaging-unit-hour whether idle or not?
-7. In the Terraform version, which resource represents the subscription filter, and why don't you hard-code the subscription id into it?
-8. Your `deadLetterMessageCount` is 47 and climbing and nobody noticed. What went wrong operationally, and what's the durable fix?
+---
 
-<details><summary>Show answers</summary>
+## Interview questions
 
-1. **Complete** (remove it — success), **Abandon** (unlock for immediate redelivery), **DeadLetter** (route to the DLQ), or **Defer** (set aside by sequence number for later). If it does none, the **lock expires** and the message is **redelivered** (delivery count++), eventually hitting max-delivery-count and being dead-lettered.
-2. **ReceiveAndDelete** removes the message the instant it's received — **at-most-once** (a crash loses it). **PeekLock** locks it until you explicitly resolve it — **at-least-once** (a crash redelivers it).
-3. **SqlFilter**: `amount > 1000 AND region = 'EU'` (match the exact case your publisher uses). You must also **delete the implicit `$Default` rule**, or the subscription still matches everything.
-4. **Automatically** (delivery attempts exceeded MaxDeliveryCount, or the message's TTL expired) or **explicitly** (the consumer called dead-letter on a message it recognized as a poison message).
-5. Receiving requires **accepting a session** (you can't do a plain receive); the broker locks *all messages of one SessionId* to a single consumer and delivers them **in order (FIFO)**, while different sessions run in parallel.
-6. Topics and sessions require **Standard** (Basic is queues-only, no sessions). **Premium** bills per messaging-unit-hour continuously, idle or not.
-7. `azurerm_servicebus_subscription_rule`. You reference `azurerm_servicebus_subscription.<x>.id` so Terraform builds the subscription first and wires the rule to it — a real dependency edge, not a brittle hard-coded string.
-8. Operationally, nobody was **monitoring DLQ depth**, so accumulating failed messages (lost business events) went unseen — the DLQ never drains itself. The durable fix is an **alert on `deadLetterMessageCount`** plus a process to inspect the `DeadLetterReason`, fix root causes, and resubmit or discard (module 07 makes this a first-class metric).
+> [!interview]
+> **What happens if a worker takes 90 seconds to process a Service Bus message when `LockDuration` is 60 seconds and auto-lock renewal is disabled?**  
+> At second 61, the lock expires and Service Bus redelivers the message to a second worker, while the first worker throws `MessageLockLostException` when calling `CompleteMessageAsync`. Fix it by enabling `MaxAutoLockRenewalDuration` (or renewing the lock periodically), raising `LockDuration` up to `PT5M`, and making the worker idempotent.
 
+> [!interview]
+> **You added a `SqlFilter` (`amount > 1000`) to a Service Bus subscription, yet it still receives \$50 orders. Why?**  
+> Every new Service Bus subscription is created with an implicit `$Default` `TrueFilter` (`1=1`) rule. Adding a custom `azurerm_servicebus_subscription_rule` does not remove `$Default`, so the subscription evaluates `$Default OR your_rule` and matches everything until `$Default` is deleted.
+
+> [!interview]
+> **How do you safely redrive 300 messages from `<queue>/$DeadLetterQueue` after fixing a downstream outage?**  
+> Open a PeekLock receiver on `<queue>/$DeadLetterQueue`, inspect and validate each message, republish a clean clone (preserving `SessionId`, `CorrelationId`, and app properties while stripping stale DLQ metadata) to `<queue>`, and only call `CompleteMessageAsync` on the DLQ copy after republishing succeeds.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Azure Service Bus in Depth Quiz](/practice/quiz/learn-msg-02-azure-service-bus/).
+
+<details>
+<summary><strong>1. What are the four settlement actions in PeekLock mode, and what happens if a consumer does none?</strong></summary>
+
+`Complete`, `Abandon`, `DeadLetter`, or `Defer`. If none is called before `LockDuration` expires, Service Bus unlocks and redelivers the message (`DeliveryCount++`).
 </details>
+
+<details>
+<summary><strong>2. Contrast `ReceiveAndDelete` and `PeekLock` delivery guarantees.</strong></summary>
+
+`ReceiveAndDelete` removes the message on receipt (**at-most-once**, lossy on crash); `PeekLock` holds it locked until explicit settlement (**at-least-once**).
+</details>
+
+<details>
+<summary><strong>3. Which filter should you use for `amount > 1000 AND region = 'EU'`, and what default rule must be removed?</strong></summary>
+
+A `SqlFilter`, and you must delete the implicit `$Default` (`TrueFilter`) rule so non-matching messages are excluded.
+</details>
+
+<details>
+<summary><strong>4. Name the two ways a message enters `$DeadLetterQueue`.</strong></summary>
+
+**Automatically** when `DeliveryCount` exceeds `MaxDeliveryCount` or TTL expires, or **explicitly** when a consumer calls `DeadLetter` on a poison message.
+</details>
+
+<details>
+<summary><strong>5. What does enabling `--enable-session true` guarantee, and when must it be configured?</strong></summary>
+
+It locks all messages sharing a `SessionId` to one consumer for strict FIFO ordering while running other sessions in parallel; it must be set at **creation time** on Standard/Premium tiers.
+</details>
+
+<details>
+<summary><strong>6. Which Service Bus tier supports topics and sessions, and which tier bills 24/7 per Messaging Unit?</strong></summary>
+
+**Standard** supports topics and sessions (billed per operation); **Premium** bills per Messaging Unit per hour continuously whether idle or not.
+</details>
+
+---
+
+## Summary
+
+- **PeekLock reliability:** Explicitly `Complete`, `Abandon`, `DeadLetter`, or `Defer` every message and renew locks for long-running work.
+- **Filtered pub/sub:** Use `CorrelationFilter` for exact matches and `SqlFilter` for boolean expressions—always deleting `$Default`.
+- **DLQ discipline:** `$DeadLetterQueue` never drains itself; monitor `deadLetterMessageCount` and redrive safely in PeekLock mode.
+- **Sessions & IaC:** Enable sessions at creation for per-key FIFO, and provision namespaces, topics, and rules with Terraform.
+- **Next:** Move to [03 - Azure Event Grid](../03-azure-event-grid/README.md) to compare push-based resource eventing with poll-based Service Bus.
 
 ---
 

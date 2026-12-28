@@ -1,11 +1,32 @@
 # Tagging Strategy and Resource Organization
 
-> **Prerequisites:** Azure Management Groups and Policy Inheritance (Modules 01–03), Azure Policy effects (`Deny`, `Modify`, `DeployIfNotExists`) (Track 11, Module 05), and Terraform locals/variables (Track 9).  
-> **Estimated Reading Time:** 30 minutes  
-> **Target Audience:** Platform Engineers, FinOps Engineers, Cloud Architects.
+<!-- hero: hld -->
+**Track 17: Governance at Scale · Lesson 7 of 9** · Prerequisites: Azure Management Groups and Policy Inheritance (`learn/17-governance-at-scale/01-management-groups-and-subscription-hierarchy`–`03-azure-policy-at-scale-initiatives-and-exemptions`), Azure Policy effects (`learn/11-security-deep-dive`), Terraform locals/variables (`learn/09-terraform-on-azure`)
+
+> [!sixty]
+> 1. **Azure tags do NOT inherit automatically.** Unlike Policy and RBAC, a tag on a subscription or resource group never lands on child resources unless you set it or run a `Modify` policy.
+> 2. **Consistency is the entire value of a tagging taxonomy.** Standardize four required keys: `CostCenter`, `Environment`, `Owner` (team/DL, never a person), and `DataClassification`.
+> 3. **Enforce at create time with `Deny` and backfill with `Modify`.** Cost Management stamps historical usage with tags present at the time—retroactive tags never fix past bills.
+> 4. **Always pass `--is-incremental` when tagging via CLI.** Omitting `--is-incremental` on `az resource tag` overwrites and wipes every existing tag on the resource.
+> 5. **Embed tagging `Deny` inside your org-root initiative and `locals.common_tags` in Terraform.** That prevents click-ops drift and keeps IaC compliant on day one.
 
 > [!TIP]
 > **The Golden Rule of Azure Tagging:** Tags **do not inherit automatically** from subscriptions or resource groups — enforce required keys at creation time with **`Deny`**, backfill and propagate missing tags from parent resource groups with **`Modify` + Managed Identity + Remediation Tasks**, and always pass `--is-incremental` when modifying CLI tags so you never wipe existing metadata.
+
+## Roadmap
+
+Management groups and subscriptions give coarse billing walls; FinOps, incident paging, and security classification require consistent, policy-enforced metadata on every resource.
+
+After this lecture you will be able to:
+- Define a four-key starter tagging taxonomy (`CostCenter`, `Environment`, `Owner`, `DataClassification`) with allowed values.
+- Explain why Azure tags do not inherit automatically and close that gap using `Deny` + `Modify` policies and Terraform `locals`.
+- Prevent silent metadata loss by using `--is-incremental` on CLI tag updates.
+- Connect create-time tag enforcement to accurate Azure Cost Management showback/chargeback.
+
+> [!key]
+> Tags do not inherit automatically in Azure: enforce your four-key taxonomy at create time with `Deny`, propagate from resource groups with `Modify`, and never omit `--is-incremental` in CLI tag updates.
+
+<!-- play: learn-identity-token-lab -->
 
 ---
 
@@ -63,6 +84,12 @@ The pattern: **`Deny` missing required tags at create time, `Modify`/inherit to 
 ### Tag inheritance is NOT automatic — the mental-model trap
 
 The single biggest tagging misconception: **tags do not inherit down the resource hierarchy by default.** A tag on a subscription does *not* automatically appear on its resource groups, and a tag on a resource group does *not* automatically appear on the resources inside it. (This is the opposite of *policy/RBAC* inheritance from Module 01, which is automatic — so it's an easy mental-model collision.) Cost reports can *group by* a resource's own tags, and some tools can *roll up* by RG, but the *tag value itself* only lands on a resource if it was set there or an **`Inherit a tag`/`Modify` policy** copied it down. Assume nothing inherits; enforce inheritance explicitly with policy. This trap is the module's diagnose-and-fix.
+
+> [!model]
+> Think of **Azure Tags** like **shipping labels on individual boxes inside a warehouse**: putting a `CostCenter` sticker on the warehouse door (Subscription) or pallet (Resource Group) does not magically stamp the boxes inside. You either require a label at the loading dock (`Deny` policy + Terraform `locals.common_tags`) or run an automated labeler (`Modify` policy + Remediation Task).
+
+> [!pitfall]
+> **Running `az resource tag --tags Key=Val` without `--is-incremental` or relying on day-28 tag backfills for billing.** Omitting `--is-incremental` replaces the entire tag JSON object and wipes existing `CostCenter`/`Owner` tags, while backfilling tags late never rewrites historical Cost Management usage records.
 
 ### How tags feed cost management (the Track 21 handoff)
 
@@ -617,35 +644,89 @@ The enforcement has two halves that map to two policy effects you already know f
 
 </details>
 
-### Checkpoint Quiz
+> [!cheatsheet] Tagging Strategy & Resource Organization — Master Cheat Sheet
+> ### 1. Starter Tagging Taxonomy
+> - `CostCenter`: `CC-####` (FinOps showback/chargeback)
+> - `Environment`: `dev` | `test` | `prod` (allowed-values policy)
+> - `Owner`: Team email / DL (never an individual person)
+> - `DataClassification`: `public` | `internal` | `confidential` | `restricted`
+>
+> ### 2. Safe CLI & Remediation Commands
+> - `az resource tag --ids "<res-id>" --tags Key=Val --is-incremental`: Merge tags safely without wiping existing keys.
+> - `az policy remediation create --name "<rem>" --policy-assignment "<assign-id>" --management-group "<mg>"`: Backfill `Modify` tag inheritance on existing resources.
+>
+> ### 3. Tagging Governance Checklist
+> - [ ] `Require a tag` (`Deny`) included in org-root initiative for all 4 mandatory keys
+> - [ ] `Inherit a tag from RG` (`Modify`) wired with Managed Identity + Remediation Task
+> - [ ] Terraform `locals.common_tags` applied to every resource (not just RGs)
+> - [ ] `--is-incremental` (or `az tag update --operation Merge`) used on all CLI tag edits
 
-Write down your answer to each question before expanding it — checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+---
+
+## Interview questions
+
+> [!interview]
+> **Why do Azure Resource Tags fail to show up on VMs or Storage Accounts even when the parent Resource Group is properly tagged?**  
+> Unlike Azure Policy and RBAC, **Azure tags do not inherit automatically** down the hierarchy. Child resources only receive parent tags if explicitly set in IaC (e.g., Terraform `locals.common_tags`) or copied by an Azure Policy **`Modify`** (`Inherit a tag from the resource group`) rule with a Managed Identity and Remediation Task.
+
+> [!interview]
+> **Why must `CostCenter` tags be enforced at creation time (`Deny`) rather than backfilled at the end of the month?**  
+> Azure Cost Management stamps billing usage records with the tags present **at the hour the usage occurred**. Backfilling tags on day 28 only affects future usage meters and leaves the month's historical spend under "Unallocated."
+
+> [!interview]
+> **What happens if an engineer runs `az resource tag --ids <id> --tags Wave=2` without `--is-incremental`?**  
+> Without `--is-incremental`, `az resource tag` **overwrites the entire tag dictionary** on that resource, silently deleting `CostCenter`, `Environment`, `Owner`, and all other existing tags.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Tagging Strategy & Resource Organization Quiz](/practice/quiz/learn-gov-06-tagging-strategy/).
 
 <details>
-<summary>Show questions</summary>
+<summary><strong>1. Name the four required keys of the starter tagging taxonomy and what each drives.</strong></summary>
 
-1. What makes a set of tags valuable — the tags themselves, or something else? Name the four required keys of a starter taxonomy and what each is for.
-2. Do tags inherit down the resource hierarchy by default? How is this different from policy/RBAC inheritance, and how do you actually get inheritance?
-3. Which policy effect enforces a *required* tag at create time, and which *propagates/backfills* a tag — and what does the second one need to work?
-4. Why should `Owner` be a team/DL rather than a person, and why should categorical tags have enforced allowed values?
-5. What does `--is-incremental` do on `az resource tag`, and what goes wrong without it?
-6. Why is enforcing tags *at create time* important for trustworthy cost reporting, rather than backfilling later?
-7. A `Deny` tag policy is blocking a legitimate deployment. What's the usual correct fix, and what's the correct fix if the resource genuinely can't carry the tag — and what should you *not* do?
-
+`CostCenter` (financial allocation), `Environment` (`dev`/`test`/`prod` filtering & automation), `Owner` (team/DL for incident contact), and `DataClassification` (security/compliance handling).
 </details>
 
 <details>
-<summary>Show answers</summary>
+<summary><strong>2. Do Azure tags inherit automatically from Resource Groups to child resources? How do you achieve inheritance?</strong></summary>
 
-1. The **consistency** (the agreed taxonomy), not the tags themselves — inconsistent tags break every query. Four required keys: **`CostCenter`** (financial allocation code, feeds cost management), **`Environment`** (dev/test/prod, drives filtering/automation), **`Owner`** (team/DL for contact/paging), **`DataClassification`** (public→restricted, drives security/compliance handling).
-2. No — tags do **not** inherit down the hierarchy by default (an RG's tag doesn't land on its resources). This is the *opposite* of policy/RBAC inheritance (Module 01), which *is* automatic. To get tag inheritance you set tags explicitly on each resource or use a `Modify`/"Inherit a tag from the resource group" policy.
-3. **`Deny`** ("Require a tag on resources") enforces a required tag at create time; **`Modify`** ("Inherit a tag from the resource group" / set value) propagates or backfills a tag. The `Modify` policy *writes*, so it needs a managed identity with a role and a remediation task to affect existing resources.
-4. `Owner` as a person breaks when they leave or change teams; a team/DL survives churn and stays a valid contact. Categorical tags need enforced allowed values because free-text drift (`Prod`/`production`/`PRD`) breaks grouping and filtering — the whole point of the tag.
-5. `--is-incremental` **merges** the given tags with the resource's existing ones; without it, `az resource tag --tags ...` **replaces the entire tag set**, silently wiping tags you didn't include.
-6. Cost Management allocates historical usage by the tags a resource *had at the time* of that usage; a tag added later doesn't retroactively re-tag past months. Enforcing at create time (a `Deny`) ensures resources are never billed while untagged, keeping per-cost-centre reports complete and trustworthy.
-7. Usual fix: **add the missing tag to the deployment** — the policy is doing its job. If the resource genuinely can't carry the tag, add a **narrow, time-bound exemption** (Module 03) for just that scope. Do **not** delete or loosen the org-wide `Deny`, which would remove the guardrail for everyone.
-
+**No.** Achieve inheritance by setting tags explicitly in IaC (`locals.common_tags`) or assigning a `Modify` ("Inherit a tag from the resource group") policy with a Managed Identity and Remediation Task.
 </details>
+
+<details>
+<summary><strong>3. Why should <code>Owner</code> be a team distribution list rather than an individual user, and why enforce allowed values on categorical tags?</strong></summary>
+
+Individuals change teams or leave; a team/DL persists. Enforcing allowed values prevents free-text drift (`Prod`/`PRD`/`production`) that breaks cost and inventory queries.
+</details>
+
+<details>
+<summary><strong>4. What does <code>--is-incremental</code> do on <code>az resource tag</code>, and what breaks without it?</strong></summary>
+
+It **merges** the new tag(s) with existing ones; without it, `az resource tag` replaces and wipes all existing tags on the resource.
+</details>
+
+<details>
+<summary><strong>5. Why is enforcing tags at creation time (<code>Deny</code>) essential for Cost Management accuracy?</strong></summary>
+
+Cost Management records tags at the time usage occurs—retroactive tag edits do not re-tag historical billing line items.
+</details>
+
+<details>
+<summary><strong>6. A <code>Deny</code> tag policy blocks a deployment. What is the usual fix, and what should you never do?</strong></summary>
+
+Fix the **deployment** by adding the missing tag (or issue a narrow, expiring Policy Exemption if truly impossible). Never disable the org-wide `Deny` policy.
+</details>
+
+---
+
+## Summary
+
+- **Consistent taxonomy:** Standardize `CostCenter`, `Environment`, `Owner` (team/DL), and `DataClassification` with allowed values.
+- **No automatic inheritance:** Enforce at creation with `Deny`, propagate from RGs with `Modify` + Remediation, and apply `locals.common_tags` in Terraform.
+- **Protect existing metadata:** Always pass `--is-incremental` (or `az tag update --operation Merge`) in CLI scripts.
+- **FinOps foundation:** Create-time tag enforcement keeps Cost Management showback/chargeback complete from hour one.
 
 ---
 

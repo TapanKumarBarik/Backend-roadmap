@@ -1,11 +1,32 @@
 # Service Principals in Depth
 
-> **Prerequisites:** Entra ID tenant/app registration vs. service principal mental model (Module 00), Azure CLI authenticated, and basic Azure RBAC familiarity.  
-> **Estimated Reading Time:** 30 minutes  
-> **Target Audience:** Backend Engineers, DevOps Engineers, Platform Engineers, Security Engineers.
+<!-- hero: hld -->
+**Track 16: Identity Deep Dive · Lesson 2 of 9** · Prerequisites: Entra ID tenant and app registration vs. service principal mental model (`learn/16-identity-deep-dive/00-entra-id-and-identity-fundamentals`), Azure CLI authenticated, basic Azure RBAC familiarity
+
+> [!sixty]
+> 1. **`az ad sp create-for-rbac` creates three objects at once.** It provisions an App Registration, a tenant-local Service Principal, and an RBAC role assignment—and prints the client secret (`password`) exactly once.
+> 2. **Always constrain `--role` and `--scopes` on creation.** Never leave a service principal with subscription-wide `Contributor` when a resource-group or single-resource scope suffices.
+> 3. **Client certificates beat client secrets, but both are stored credentials.** A certificate keeps the private key off the wire, yet Managed Identity and OIDC federation eliminate stored credentials altogether.
+> 4. **Rotate secrets via `--append` + cutover, never delete-and-recreate.** Deleting the SP changes its `appId` and `objectId`, breaking every downstream role assignment and reference.
+> 5. **Expired secrets fail at authentication, not authorization.** Expect `AADSTS7000215` / login failures rather than `403 Forbidden` when a credential lapses.
 
 > [!TIP]
 > **The Golden Rule of Service Principals:** Never default `az ad sp create-for-rbac` to subscription-wide `Contributor`—always specify the narrowest `--role` and `--scopes` (resource group or single resource), prefer workload identity federation or managed identity whenever available, and rotate expiring credentials cleanly via `--append` + cutover instead of deleting and recreating the principal.
+
+## Roadmap
+
+When workloads run outside Azure and cannot yet use OIDC federation, a service principal is your machine identity—so you need to know how to scope it tightly and rotate its credentials without downtime.
+
+After this lecture you will be able to:
+- Explain the three resources created atomically by `az ad sp create-for-rbac`.
+- Compare client secrets vs. X.509 certificates and rank all four machine-identity options.
+- Provision a least-privilege service principal scoped to a single resource group.
+- Perform zero-downtime secret rotation using `--append`, cutover, and `keyId` deletion.
+
+> [!key]
+> A service principal with a secret is a standing bearer credential: scope it to the smallest `--role` and `--scopes`, rotate with `--append` before expiry, and replace it with Managed Identity or OIDC federation wherever possible.
+
+<!-- play: learn-identity-token-lab -->
 
 ---
 
@@ -77,6 +98,12 @@ Because a secret is a liability, treat its **expiry** as a feature, not a nuisan
 ### Service principal vs. managed identity, previewed
 
 Hold this comparison; module 02 develops it. A **service principal with a secret** is a credential *you* create, hold, and must protect. A **managed identity** is also a service principal under the hood — but Azure creates and rotates its credential for you and never exposes it, so there is nothing for you to store or leak. The rule of thumb you are building toward: **if the workload runs inside Azure, prefer a managed identity; if it runs outside Azure (like GitHub Actions), prefer workload identity federation; reach for a secret-based service principal only when neither is possible.**
+
+> [!model]
+> Think of a **service principal with a client secret** as a **physical spare key** left under a doormat: anyone who copies it has full access until you change the lock (`credential reset`). A **certificate** is a **hardware keycard** whose private chip never leaves your pocket, while **Managed Identity** and **OIDC federation** eliminate spare keys entirely.
+
+> [!pitfall]
+> **Deleting and recreating a service principal to "rotate" its secret.** Re-running `az ad sp create-for-rbac` with the same `--name` generates a brand-new `appId` and `objectId`, silently severing every RBAC role assignment, Key Vault policy, and CI/CD `AZURE_CLIENT_ID` reference tied to the old principal.
 
 ---
 
@@ -521,29 +548,88 @@ On an external Linux build runner outside Azure that cannot use OIDC federation 
 
 </details>
 
-### Checkpoint quiz
+> [!cheatsheet] Service Principals in Depth — Master Cheat Sheet
+> ### 1. Least-Privilege Provisioning
+> - `az ad sp create-for-rbac --name "<name>" --role "<role>" --scopes "/subscriptions/<sub>/resourceGroups/<rg>" --years 1`: Provision SP with narrow scope and bounded expiry.
+> - `az role assignment list --assignee "<appId>" --all -o table`: Audit exact effective RBAC grants.
+>
+> ### 2. Zero-Downtime Credential Rotation
+> - `az ad app credential list --id "<appId>" -o table`: Inspect active `keyId`s and `endDateTime`s.
+> - `az ad app credential reset --id "<appId>" --append --years 1`: Add Secret v2 without invalidating Secret v1.
+> - `az ad app credential delete --id "<appId>" --key-id "<old-keyId>"`: Remove Secret v1 after all clients cut over.
+>
+> ### 3. Service Principal Hygiene Checklist
+> - [ ] `--role` and `--scopes` restricted to the minimum required resource group or resource
+> - [ ] Secret expiry set explicitly (`--years` or `--end-date`) and tracked in secret manager
+> - [ ] Rotation uses `--append` + cutover + `keyId` delete (never `az ad sp delete`)
+> - [ ] Evaluated whether Managed Identity or OIDC federation can replace the SP
 
-Write down your answer to each question before expanding it — checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+---
 
-1. `az ad sp create-for-rbac` does three distinct things in one command. Name them.
-2. Which three values from its output does a client need to authenticate as the service principal, and which of the three can you never retrieve again?
-3. Give two concrete reasons a client **certificate** is stronger than a client **secret** for an SP.
-4. A service principal that worked yesterday suddenly fails to log in today, with no changes to its role assignments. What is the most likely cause, and is it an authn or authz failure?
-5. Rank these four machine-auth options from least to most secure: managed identity, stored client secret, workload identity federation, certificate.
-6. Why is deleting-and-recreating a service principal the *wrong* way to rotate its secret?
-7. You want an SP that can deploy into `rg-app` but nothing else. What `--role` and `--scopes` shape do you use, and why not subscription scope?
+## Interview questions
 
-<details><summary>Show answers</summary>
+> [!interview]
+> **What three things does `az ad sp create-for-rbac` create, and which output field can never be retrieved again?**  
+> It creates an **App Registration**, a tenant-local **Service Principal**, and an **RBAC role assignment** at the specified `--scopes`. The **`password`** (client secret) is displayed once at creation and cannot be retrieved afterward.
 
-1. It creates an **app registration**, creates the matching **service principal**, and creates a **role assignment** granting that principal a role at the scope you specify.
-2. The **`appId`** (client ID), the **`password`** (client secret), and the **`tenant`** ID. The **`password`** can never be retrieved again — it is shown once at creation.
-3. (any two) The private key never transits the network (only the public key is stored in Entra ID); it is harder to exfiltrate from a keystore than a string from an env var; it maps onto hardware-backed key storage; possession is proven cryptographically rather than by presenting a copyable bearer string.
-4. The **secret expired** (or was reset elsewhere). It is an **authentication** failure — the SP cannot get a token at all, which is different from a `403` that would happen after a successful login.
-5. Least to most secure: **stored client secret → certificate → managed identity → workload identity federation.**
-6. Deleting recreates the principal with a **new `appId`**, which breaks every role assignment and every client that referenced the old one. `credential reset` rotates the secret while keeping the principal and its assignments.
-7. `--role Contributor` (or narrower) with `--scopes /subscriptions/<sub-id>/resourceGroups/rg-app`. Not subscription scope because that would let the SP modify every resource in the subscription — a blast radius far larger than the job requires (least privilege).
+> [!interview]
+> **How do you rotate a production service principal's client secret with zero downtime?**  
+> Run `az ad app credential reset --id <appId> --append` to add a second valid secret alongside the existing one, update all clients/secret stores to the new secret, verify no traffic uses the old `keyId`, and then delete the old secret with `az ad app credential delete --id <appId> --key-id <old-keyId>`.
 
+> [!interview]
+> **Why is a client certificate stronger than a client secret for an external service principal?**  
+> With a client secret, a copyable bearer string travels to Entra ID on every login. With a certificate, the private key never leaves the client host—Entra ID stores only the public key and validates a locally signed JWT assertion.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Service Principals in Depth Quiz](/practice/quiz/learn-id-01-service-principals/).
+
+<details>
+<summary><strong>1. What three distinct actions does <code>az ad sp create-for-rbac</code> perform in one command?</strong></summary>
+
+It creates an **App Registration**, creates the matching **Service Principal**, and creates an **RBAC role assignment** at the specified `--scopes`.
 </details>
+
+<details>
+<summary><strong>2. Which three values does a client need to log in as a service principal with a secret, and which one is shown only once?</strong></summary>
+
+`appId` (client ID), `password` (client secret), and `tenant` ID. The **`password`** is shown only once at creation.
+</details>
+
+<details>
+<summary><strong>3. Give two reasons a client certificate is stronger than a client secret.</strong></summary>
+
+The private key never transits the network (only the public key is uploaded to Entra ID), and it maps cleanly to hardware-backed keystores rather than copyable environment-variable strings.
+</details>
+
+<details>
+<summary><strong>4. A service principal that worked yesterday fails to log in today with no RBAC changes. What likely happened, and is it authn or authz?</strong></summary>
+
+Its **client secret expired** (or was reset). This is an **authentication** failure—no token is issued.
+</details>
+
+<details>
+<summary><strong>5. Rank the four machine-identity mechanisms from least to most secure.</strong></summary>
+
+Stored client secret → client certificate → managed identity → workload identity federation (OIDC).
+</details>
+
+<details>
+<summary><strong>6. Why is deleting and recreating a service principal the wrong way to rotate its secret?</strong></summary>
+
+Recreating generates a new `appId` and `objectId`, breaking every RBAC role assignment and downstream client reference tied to the old GUID.
+</details>
+
+---
+
+## Summary
+
+- **`az ad sp create-for-rbac` provisions three things:** an App Registration, a Service Principal, and an RBAC role assignment—always scope `--role` and `--scopes` narrowly.
+- **Secrets vs. certificates:** Certificates keep the private key local, but both still leave you managing credential storage and expiry.
+- **Zero-downtime rotation:** Use `--append` to overlap Secret v1 and v2, roll clients over, and delete the old `keyId` afterward.
+- **Use SPs as a fallback:** Prefer Managed Identity inside Azure and Workload Identity Federation for external CI/CD like GitHub Actions.
 
 ---
 

@@ -1,11 +1,32 @@
 # 07 - Data Migration and Connection Resilience
 
-> **Prerequisites:** Completed Modules 03–06 (CloudNativePG cluster `pg` in namespace `db`, Azure Database for PostgreSQL Flexible Server from Module 05, `kubectl` and `psql` client tooling).  
-> **Estimated Reading Time:** 40 minutes  
-> **Target Audience:** Backend Engineers, SREs, Database Engineers, Kubernetes Developers.
+<!-- hero: hld -->
+**Track 14: Databases & Stateful Workloads · Lesson 8 of 9** · Prerequisites: [03 - Running a Database with an Operator](../03-running-a-database-with-an-operator/README.md), [04 - Backup & Restore Strategies](../04-backup-and-restore-strategies/README.md), [05 - Azure Managed Database Services](../05-azure-managed-database-services/README.md)
+
+> [!sixty]
+> 1. **Logical dumps and logical replication make databases portable.** `pg_dump -Fc` / `pg_restore` handle small one-shot moves, while native logical replication (or Azure DMS) enables near-zero-downtime cutovers between CNPG and Flexible Server.
+> 2. **Cutover discipline prevents lost writes.** Freeze source writes (or drain replication), advance target `SEQUENCE` objects, verify row counts and checksums, repoint the app, and keep the source read-only for a rollback window.
+> 3. **Retry with exponential backoff + full jitter absorbs failovers.** Bounded retries with randomized jitter turn a 5–15 second primary promotion into a brief pause without causing a synchronized thundering herd.
+> 4. **Classify SQLSTATEs before retrying.** Retry transient failover/network errors (`57P01`, `57P03`, `08006`, `40001`), but fail fast on syntax (`42601`), auth (`28P01`), or constraint (`23505`) errors.
+> 5. **Put PgBouncer between Pod fleets and Postgres.** Multiplexing thousands of app connections onto ~20 backend connections prevents `too many clients already` exhaustion—just disable cross-transaction prepared statements in `transaction` mode.
 
 > [!TIP]
 > **The Golden Rule of Migrations & Connection Resilience:** Copying data is only half the migration—never cut over traffic until source writes are frozen (or drained via logical replication) and target row counts plus deterministic checksums match 100%, keep the source read-only until a rollback window passes, and never point an AKS Pod fleet straight at Postgres without PgBouncer and bounded exponential backoff with jitter.
+
+## Roadmap
+
+Choosing between self-hosted CloudNativePG and Managed Flexible Server only works if you can move data between them safely and your application can ride out primary failovers without paging on-call. This module covers both: zero-loss migration cutovers and client-side resilience (PgBouncer + backoff/jitter).
+
+After this lecture you will be able to:
+- Execute both one-shot (`pg_dump` / `pg_restore`) and low-downtime (logical replication / Azure DMS) migrations between CNPG and Flexible Server.
+- Run a safe cutover checklist: freeze writes, sync sequences, verify row counts + checksums, and retain a read-only rollback source.
+- Implement bounded exponential backoff with full jitter that retries transient failover SQLSTATEs while failing fast on fatal errors.
+- Front Postgres with PgBouncer (`transaction` mode) and configure ORMs/drivers to avoid named prepared-statement errors.
+
+> [!key]
+> High availability at the database layer only becomes high availability for users when paired with PgBouncer pooling, SQLSTATE-aware retry/jitter, and checksum-verified migration cutovers.
+
+<!-- play: learn-backup-rpo-rto-lab -->
 
 ---
 
@@ -35,6 +56,12 @@ flowchart TD
     Sub --> TgtPrimary["Target Primary (PgBouncer :6432)"]
     SrcPrimary -.->|"Shadow Checksum Parity Gate"| TgtPrimary
 ```
+
+> [!model]
+> Think of **PgBouncer + exponential backoff with jitter** like a **highway toll plaza with staggered metering lights**: PgBouncer funnels hundreds of cars into 20 fast-moving lanes so the bridge (`max_connections`) never gridlocks, and if a lane briefly closes during a failover, jittered metering lights stagger cars instead of letting all 500 slam the gate at the exact same millisecond.
+
+> [!pitfall]
+> **Enabling PgBouncer `transaction` mode without disabling named server-side prepared statements, or forgetting to advance `SEQUENCE` objects after logical replication.** In `transaction` mode, consecutive queries can hit different backend connections (causing `prepared statement does not exist`), and logical replication does not sync `SEQUENCE` values (causing `duplicate key` errors on the first post-cutover `INSERT`).
 
 ### Core Concepts
 
@@ -769,32 +796,90 @@ Error classification (distinguishing retryable transient errors from fatal error
 
 ---
 
-## Checkpoint Quiz
+> [!cheatsheet] Data Migration & Connection Resilience — Master Cheat Sheet
+> ### 1. Migration & Cutover Protocol
+> - **`pg_dump -Fc` / `pg_restore`** — Simple, portable, requires write freeze during copy + verify
+> - **Logical Replication / Azure DMS** — Streams live changes; freeze briefly to drain, sync sequences (`setval`), verify counts + checksums
+> - **Rollback Window** — Keep source read-only until target serves real traffic cleanly
+>
+> ### 2. Connection Resilience & Pooling
+> - **Exponential Backoff + Full Jitter + Cap** — Prevents thundering herds during 5–15s failover windows
+> - **Retryable SQLSTATEs** — `57P01`, `57P03`, `08001`, `08006`, `40001` (fail fast on `42601`, `28P01`, `23505`)
+> - **PgBouncer (`transaction` mode)** — Multiplexes 1,000+ Pod connections onto ~20 Postgres backends (port `6432` on Flexible Server)
+>
+> ### 3. Cutover & Pooler Checklist
+> - [ ] Freeze source writes before final dump or replication drain
+> - [ ] Advance all `SEQUENCE` values on target after logical replication cutover
+> - [ ] Disable cross-transaction prepared statements (`prepare_threshold=None` / `SimpleProtocol`) in `transaction` mode
+> - [ ] Decommission the retired database after the rollback window to stop double billing
 
-Write down your answer to each question before expanding it—checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+---
 
-1. Which Module-04 property of logical dumps is what makes them the tool for migrating *between* self-hosted and managed, and why?
-2. What's the trade-off between dump/restore migration and logical-replication migration?
-3. Walk through the safe cutover procedure. Why can't you delete the source the moment the data is copied?
-4. Name the three ingredients of a resilient connection-retry strategy and what each one prevents.
-5. Why does retrying a query without jitter make a recovering database's life *worse* at scale?
-6. In Exercise 6, the database refused new connections even though queries were cheap. What was actually exhausted, and what's the fix—a bigger database or something else?
-7. What does PgBouncer's transaction pool mode buy you, and what does it break?
-8. In Exercise 8, a write was lost during cutover. What in the procedure was skipped, and what are the two ways to prevent it?
+## Interview questions
+
+> [!interview]
+> **Why does retrying failed database queries with a fixed 1-second interval cause an outage during failover recovery?**  
+> Fixed intervals synchronize every Pod's retries into a repeating thundering herd that hammers the newly promoted primary simultaneously, exhausting CPU and connections before it finishes warming up. Exponential backoff with full jitter spreads retry attempts smoothly across time, and a cap/deadline prevents infinite hanging.
+
+> [!interview]
+> **During a logical replication migration, row counts match 100%, yet the very first `INSERT` after cutover fails with `duplicate key value violates unique constraint`. Why?**  
+> PostgreSQL logical replication streams row DML (`INSERT`/`UPDATE`/`DELETE`) but does **not** replicate `SEQUENCE` state. The target sequence stays at its initial value and collides with existing primary keys. You must explicitly advance every sequence (`SELECT setval(..., max(id))`) during the read-only drain window before opening writes.
+
+> [!interview]
+> **What breaks when you switch PgBouncer from `session` mode to `transaction` mode, and how do you fix it in application drivers?**  
+> `transaction` mode returns the backend connection to the pool after every `COMMIT`, so session-scoped state—especially named server-side prepared statements, session `SET` variables, and `LISTEN/NOTIFY`—does not persist across transactions. Disable protocol-level prepared statement caching (e.g., `prepare_threshold=None` in `psycopg`, `QueryExecModeSimpleProtocol` in `pgx`, or `pgbouncer=true`).
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Data Migration & Connection Resilience Quiz](/practice/quiz/learn-db-07-migration-resilience/).
 
 <details>
-<summary>Show answers</summary>
+<summary><strong>1. Which property of logical dumps makes them the universal migration tool between CNPG and Flexible Server?</strong></summary>
 
-1. Portability—a logical dump is engine-level SQL/archive output that restores across versions and clusters, so it moves data both *to* and *from* managed Postgres. A physical/volume backup (Module 04) is tied to the specific storage and can't cross into a managed service you don't control the disks of.
-2. Dump/restore is simple but requires downtime (writes after the dump are lost, so the app is stopped/read-only for the whole copy+verify). Logical replication continuously streams changes so the app stays up, cutting downtime to a brief final-drain window—at the cost of more setup complexity.
-3. Freeze writes on the source (read-only or stop the app) or drain via replication; take the final dump / let replication catch up; verify count+checksum on the target; repoint the app; keep the source read-only as rollback; delete it only after the app is proven on the target. You can't delete the source at "copied" because it's your only rollback if the target turns out wrong.
-4. Retry (survive transient failover windows), exponential backoff (avoid hammering a recovering DB), and jitter (avoid a synchronized thundering herd)—plus a cap/deadline so a truly-down DB eventually errors instead of retrying forever.
-5. Without jitter, thousands of clients retry at the same intervals and synchronize into repeated simultaneous spikes that keep overwhelming the database just as it recovers—the thundering-herd effect; randomized waits spread the load out.
-6. The pool of server-side connections (`max_connections`) was exhausted—a connection limit, not compute. The fix is a connection pooler (PgBouncer) multiplexing many clients onto few server connections, not a bigger database.
-7. Transaction mode returns a server connection to the pool after each transaction, so a few server connections serve many clients (high efficiency). It breaks session-level features that span transactions—cross-transaction prepared statements, `SET`, advisory locks—unless the app is written for it.
-8. Writes weren't frozen on the source before the final dump, so a write after the dump's point-in-time was lost. Prevent it by (a) making the source read-only / stopping the app before the final dump, or (b) using logical replication to drain in-flight writes—and in both cases verify counts match before repointing.
-
+Portability—logical dumps emit engine-level SQL/archive records that restore across Postgres versions and cloud providers, unlike block-level snapshots.
 </details>
+
+<details>
+<summary><strong>2. Walk through the 5-step safe cutover procedure.</strong></summary>
+
+1) Freeze writes on the source; 2) drain replication / take final dump (and sync sequences); 3) verify row counts and checksums on target; 4) repoint the app; 5) keep the source read-only for a rollback window before deleting it.
+</details>
+
+<details>
+<summary><strong>3. What are the three core ingredients of a resilient connection-retry loop?</strong></summary>
+
+Bounded retries, exponential backoff, and randomized jitter (plus error classification so fatal SQLSTATEs fail fast).
+</details>
+
+<details>
+<summary><strong>4. Why did Postgres refuse new connections (`too many clients already`) even when CPU and queries were cheap?</strong></summary>
+
+`max_connections` was exhausted by hundreds of app Pods opening direct pools; the fix is putting PgBouncer in front to multiplex client connections.
+</details>
+
+<details>
+<summary><strong>5. What does PgBouncer `transaction` mode gain, and what does it break?</strong></summary>
+
+It returns server connections after each transaction for high multiplexing efficiency, but breaks cross-transaction prepared statements, session `SET`, and advisory locks.
+</details>
+
+<details>
+<summary><strong>6. Which SQLSTATE errors should be retried vs. failed fast?</strong></summary>
+
+Retry transient failover/network errors (`57P01`, `57P03`, `08006`, `40001`); fail fast on syntax (`42601`), auth (`28P01`), or unique constraint (`23505`) errors.
+</details>
+
+---
+
+## Summary
+
+- **Portable migrations:** Use `pg_dump -Fc` for simple offline moves and logical replication / Azure DMS for near-zero-downtime cutovers.
+- **Zero-loss cutovers:** Freeze source writes, advance sequences, verify counts and checksums, and keep the source read-only during rollback.
+- **Failover-proof clients:** Wrap transient SQLSTATEs in bounded exponential backoff with full jitter; fail fast on syntax/auth errors.
+- **Connection pooling:** Put PgBouncer (`transaction` mode) in front of Postgres and disable named prepared statements in drivers.
+- **Next:** Move to [08 - Capstone Project](../08-capstone-project/README.md) to build both paths end-to-end and write your evidence-backed comparison.
 
 ---
 

@@ -1,0 +1,213 @@
+{
+  "title": "Managed Identity in Depth",
+  "topic": "security",
+  "difficulty": "intermediate",
+  "module": "learn/16-identity-deep-dive/02-managed-identity-in-depth/README.md",
+  "description": "System-assigned vs. user-assigned managed identities, IMDS token acquisition, principalId vs. clientId, and orphaned RBAC cleanup.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is a Managed Identity under the hood in Entra ID?",
+      "options": [
+        { "id": "a", "text": "A special Entra ID Service Principal whose certificate-backed credential Azure creates and auto-rotates for you" },
+        { "id": "b", "text": "A human user account without MFA" },
+        { "id": "c", "text": "A static client secret stored in Azure Storage" },
+        { "id": "d", "text": "A Kubernetes Secret synced by hand" }
+      ],
+      "answer": ["a"],
+      "explanation": "Every Managed Identity is backed by an Entra ID Service Principal whose credential is managed and rotated automatically by Azure (~45 days)."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "When should you choose a user-assigned managed identity over a system-assigned managed identity?",
+      "options": [
+        { "id": "a", "text": "When multiple resources share the same permissions or the identity must outlive its compute resource" },
+        { "id": "b", "text": "When you want the identity deleted automatically with a single Container App" },
+        { "id": "c", "text": "When you need a client secret string to paste into GitHub" },
+        { "id": "d", "text": "When deploying a Key Vault that needs its own identity" }
+      ],
+      "answer": ["a"],
+      "explanation": "User-assigned identities are standalone ARM resources that can be shared across N compute hosts and pre-provisioned with RBAC before compute exists."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which Managed Identity identifier do you pass to `az role assignment create --assignee`?",
+      "options": [
+        { "id": "a", "text": "`clientId`" },
+        { "id": "b", "text": "`principalId` (object ID)" },
+        { "id": "c", "text": "`tenantId`" },
+        { "id": "d", "text": "`subscriptionId`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Remember the rule: grant RBAC permissions with `principalId`, and authenticate/select the identity in SDK code with `clientId`."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which Managed Identity identifier do you pass in `AZURE_CLIENT_ID` when a host has multiple user-assigned identities attached?",
+      "options": [
+        { "id": "a", "text": "`principalId`" },
+        { "id": "b", "text": "`clientId`" },
+        { "id": "c", "text": "`resourceGroup`" },
+        { "id": "d", "text": "`keyId`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`DefaultAzureCredential` and IMDS use `clientId` (`AZURE_CLIENT_ID`) to disambiguate which user-assigned identity to request a token for."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What happens to a system-assigned identity and its RBAC role assignments when its host VM or Container App is deleted?",
+      "options": [
+        { "id": "a", "text": "The identity survives as a standalone user-assigned identity" },
+        { "id": "b", "text": "The identity is deleted with the host, leaving orphaned RBAC assignments pointing to an unresolved GUID" },
+        { "id": "c", "text": "Azure blocks resource deletion until you manually unassign RBAC" },
+        { "id": "d", "text": "The role assignments automatically transfer to your user account" }
+      ],
+      "answer": ["b"],
+      "explanation": "System-assigned identities are tied 1:1 to their host resource; deleting the host removes the SP and leaves orphaned RBAC bindings."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "True or false: Passive target resources like Key Vault and Azure Storage carry their own Managed Identities to receive RBAC permissions.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Compute resources (VMs, AKS, Container Apps, Functions) carry Managed Identities, and passive target resources receive RBAC role assignments for those identities."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which local endpoint do VMs and AKS nodes query to obtain Managed Identity tokens without storing credentials?",
+      "options": [
+        { "id": "a", "text": "IMDS at `169.254.169.254`" },
+        { "id": "b", "text": "Public GitHub OIDC endpoint" },
+        { "id": "c", "text": "Port 22 SSH agent" },
+        { "id": "d", "text": "Azure DNS at `168.63.129.16`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Azure VMs and VMSS/AKS nodes use the non-routable Instance Metadata Service (`169.254.169.254`), while Container Apps/Functions use `IDENTITY_ENDPOINT`."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What happens if you attach a single shared user-assigned identity to three Container Apps and later revoke its Key Vault role?",
+      "options": [
+        { "id": "a", "text": "Only the first Container App loses access" },
+        { "id": "b", "text": "All three Container Apps lose Key Vault access (`403`) once cached tokens expire" },
+        { "id": "c", "text": "Nothing changes because user-assigned identities cache roles permanently" },
+        { "id": "d", "text": "Azure automatically switches them to system-assigned identities" }
+      ],
+      "answer": ["b"],
+      "explanation": "Sharing one user-assigned identity concentrates blast radius—revoking or changing its RBAC grant affects every attached workload."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why does Terraform benefit from user-assigned managed identities when deploying a new Container App that reads Key Vault on first boot?",
+      "options": [
+        { "id": "a", "text": "Terraform can create the identity and grant its Key Vault RBAC role BEFORE the Container App is created, avoiding first-boot `403`s" },
+        { "id": "b", "text": "System-assigned identities are unsupported in Terraform" },
+        { "id": "c", "text": "User-assigned identities skip RBAC propagation" },
+        { "id": "d", "text": "User-assigned identities do not require `principalId`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pre-provisioning the user-assigned identity and its RBAC grants eliminates race conditions when the Container App starts pulling secrets."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which format is expected by `az containerapp identity assign --user-assigned`?",
+      "options": [
+        { "id": "a", "text": "The `clientId` GUID" },
+        { "id": "b", "text": "The full ARM resource ID (`/subscriptions/.../userAssignedIdentities/<name>`)" },
+        { "id": "c", "text": "The `tenantId` GUID" },
+        { "id": "d", "text": "The `keyId` GUID" }
+      ],
+      "answer": ["b"],
+      "explanation": "Attaching a user-assigned identity to a compute resource uses its full ARM resource `id`."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In `az role assignment list --scope <vaultId> --all`, how do you spot an orphaned role assignment?",
+      "options": [
+        { "id": "a", "text": "The role name is `Owner`" },
+        { "id": "b", "text": "`principalName` is blank or shows `Identity not found` with a bare GUID" },
+        { "id": "c", "text": "The scope starts with `/subscriptions/`" },
+        { "id": "d", "text": "The assignment has a `createdOn` timestamp" }
+      ],
+      "answer": ["b"],
+      "explanation": "When the underlying Service Principal or system-assigned identity is deleted, the role assignment remains with an unresolved GUID and empty `principalName`."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "True or false: Revoking an RBAC role assignment on a Managed Identity takes effect instantaneously on every running pod with zero token-cache delay.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Azure SDKs and IMDS cache short-lived access tokens locally, and RBAC changes also propagate asynchronously."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is a common symptom of accidentally granting RBAC to a Managed Identity's `clientId` instead of its `principalId`?",
+      "options": [
+        { "id": "a", "text": "A runtime `403 Forbidden` because the token's `oid` claim (`principalId`) has no matching role assignment" },
+        { "id": "b", "text": "The identity's secret expires in 24 hours" },
+        { "id": "c", "text": "IMDS returns a `clientId` for a different tenant" },
+        { "id": "d", "text": "The resource group is deleted" }
+      ],
+      "answer": ["a"],
+      "explanation": "Azure RBAC matches the token's `oid` (`principalId`), so granting to `clientId` leaves the identity unauthorized at runtime."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which flag should accompany `--assignee-object-id` when creating a role assignment for a newly created Managed Identity in automation?",
+      "options": [
+        { "id": "a", "text": "`--assignee-principal-type ServicePrincipal`" },
+        { "id": "b", "text": "`--assignee-principal-type User`" },
+        { "id": "c", "text": "`--append`" },
+        { "id": "d", "text": "`--years 1`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Passing `--assignee-principal-type ServicePrincipal` with `--assignee-object-id` avoids Entra ID Graph replication race failures."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which Azure CLI command removes an orphaned role assignment by its bare GUID?",
+      "options": [
+        { "id": "a", "text": "az role assignment delete --assignee <guid> --scope <scope>" },
+        { "id": "b", "text": "az identity delete --id <guid>" },
+        { "id": "c", "text": "az ad app credential delete --id <guid>" },
+        { "id": "d", "text": "az group delete --name <guid>" }
+      ],
+      "answer": ["a"],
+      "explanation": "Orphaned RBAC bindings are cleaned up with `az role assignment delete --assignee <guid> --scope <scope>`."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "A `403` appears seconds after creating a valid Managed Identity role assignment, then disappears 60 seconds later with no changes. What occurred?",
+      "options": [
+        { "id": "a", "text": "Normal RBAC propagation lag" },
+        { "id": "b", "text": "The Managed Identity rotated its secret" },
+        { "id": "c", "text": "IMDS switched from user-assigned to system-assigned" },
+        { "id": "d", "text": "The tenant ID changed" }
+      ],
+      "answer": ["a"],
+      "explanation": "Azure RBAC role assignments can take up to a minute or two to propagate across regions and caches."
+    }
+  ]
+}

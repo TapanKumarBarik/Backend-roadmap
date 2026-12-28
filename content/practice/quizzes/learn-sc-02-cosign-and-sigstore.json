@@ -1,0 +1,213 @@
+{
+  "title": "Image Signing with cosign and Sigstore",
+  "topic": "security",
+  "difficulty": "intermediate",
+  "module": "learn/18-supply-chain-security/02-image-signing-with-cosign-and-sigstore/README.md",
+  "description": "Keyless OIDC signing with Cosign, Fulcio, and Rekor, digest-bound signatures, pinning certificate identity and issuer, and avoiding registry GC pitfalls.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In Sigstore's keyless signing architecture, what is the role of Fulcio?",
+      "options": [
+        { "id": "a", "text": "An append-only transparency log storing signature timestamps" },
+        { "id": "b", "text": "A Certificate Authority that verifies an OIDC token and issues a short-lived (~10-minute) code-signing certificate" },
+        { "id": "c", "text": "A Kubernetes admission controller" },
+        { "id": "d", "text": "An SBOM vulnerability scanner" }
+      ],
+      "answer": ["b"],
+      "explanation": "Fulcio acts as the root CA for keyless signing, binding an ephemeral public key to a verified OIDC identity in a short-lived certificate."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "If Fulcio certificates expire after 10 minutes, why does `cosign verify` still succeed on an image signed six months ago?",
+      "options": [
+        { "id": "a", "text": "cosign disables certificate expiration checks by default" },
+        { "id": "b", "text": "Rekor's Signed Entry Timestamp proves the signature was recorded in the transparency log within the certificate's 10-minute validity window" },
+        { "id": "c", "text": "Fulcio automatically renews certificates every 9 minutes" },
+        { "id": "d", "text": "Docker Hub extends the certificate TTL on push" }
+      ],
+      "answer": ["b"],
+      "explanation": "Rekor provides a cryptographic timestamp (`integratedTime`) proving the ephemeral key was valid at the exact moment of signing."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What happens to the ephemeral private key generated during a keyless `cosign sign` execution?",
+      "options": [
+        { "id": "a", "text": "It is uploaded to Rekor in plaintext" },
+        { "id": "b", "text": "It is stored in Azure Key Vault automatically" },
+        { "id": "c", "text": "It is discarded immediately after signing and logging to Rekor" },
+        { "id": "d", "text": "It is committed to `.cosign/key.pem` in the Git repo" }
+      ],
+      "answer": ["c"],
+      "explanation": "Keyless signing discards the ephemeral private key immediately, leaving no long-lived signing key to store, rotate, or leak."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which two flags must BOTH be pinned when verifying a keyless Cosign signature?",
+      "options": [
+        { "id": "a", "text": "--tag and --namespace" },
+        { "id": "b", "text": "--certificate-identity (or -regexp) and --certificate-oidc-issuer" },
+        { "id": "c", "text": "--key and --password" },
+        { "id": "d", "text": "--severity and --ignore-unfixed" }
+      ],
+      "answer": ["b"],
+      "explanation": "Pinning both who signed (`--certificate-identity`) and which identity provider vouched for them (`--certificate-oidc-issuer`) prevents arbitrary Fulcio users from passing verification."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why is using `--certificate-identity-regexp '.*ci\\.yml.*'` dangerous in production verification?",
+      "options": [
+        { "id": "a", "text": "It slows down Rekor lookups" },
+        { "id": "b", "text": "Any external attacker with a `ci.yml` workflow in their own GitHub repo can obtain a valid Fulcio cert and pass verification" },
+        { "id": "c", "text": "Cosign rejects regular expressions containing dots" },
+        { "id": "d", "text": "It disables SHA-256 hashing" }
+      ],
+      "answer": ["b"],
+      "explanation": "Unanchored regular expressions bypass organizational isolation; always anchor the exact org, repo, workflow path, and ref."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Where does `cosign sign` store container image signatures by default?",
+      "options": [
+        { "id": "a", "text": "In a separate centralized PostgreSQL database" },
+        { "id": "b", "text": "Inside the same OCI container registry alongside the image manifest (e.g., `sha256-<hex>.sig`)" },
+        { "id": "c", "text": "Inside `/etc/cosign/` on every Kubernetes node" },
+        { "id": "d", "text": "In the Git repository's `.git/refs/` directory" }
+      ],
+      "answer": ["b"],
+      "explanation": "Cosign stores signatures as OCI artifacts in the registry right next to the image, requiring no separate signature server."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which Cosign command displays all signatures and attestations attached to an image in a tree view?",
+      "options": [
+        { "id": "a", "text": "cosign tree <image>" },
+        { "id": "b", "text": "cosign list-all <image>" },
+        { "id": "c", "text": "cosign inspect <image>" },
+        { "id": "d", "text": "cosign status <image>" }
+      ],
+      "answer": ["a"],
+      "explanation": "`cosign tree` visualizes the image manifest along with attached `.sig` and `.att` OCI artifacts."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "True or false: You should always sign an image's immutable `@sha256:` digest rather than its mutable `:1.0` tag.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Signing the `@sha256:` digest binds the signature to exact immutable content bytes; tags can be repointed."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "True or false: A passing `cosign verify` check proves that the image contains zero known CVEs.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "A signature proves authenticity and integrity, not vulnerability safety; a signed image can still have critical CVEs."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "An attacker steals your container registry push credentials (but not your GitHub OIDC identity) and overwrites `:1.0` with a trojanized image. What happens when `cosign verify` runs?",
+      "options": [
+        { "id": "a", "text": "It passes because the registry credentials are valid" },
+        { "id": "b", "text": "It fails because the attacker cannot produce a valid signature from your pinned CI OIDC identity for the new digest" },
+        { "id": "c", "text": "It automatically rolls back the registry tag" },
+        { "id": "d", "text": "It deletes the image from the registry" }
+      ],
+      "answer": ["b"],
+      "explanation": "Without your CI workflow's OIDC identity, the attacker cannot forge a matching Fulcio signature for the modified image."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is the #1 most common cause of `cosign verify` failing on a validly signed keyless image?",
+      "options": [
+        { "id": "a", "text": "SHA-256 hash collision" },
+        { "id": "b", "text": "A mismatch in the expected `--certificate-identity` (e.g., `master` vs `main`) or `--certificate-oidc-issuer`" },
+        { "id": "c", "text": "Rekor log storage running out of disk" },
+        { "id": "d", "text": "Docker daemon needing a restart" }
+      ],
+      "answer": ["b"],
+      "explanation": "Keyless verification failures are usually caused by policy/flag expectations not matching the exact workflow identity or OIDC issuer that signed."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How can an aggressive registry retention rule ('delete all untagged manifests older than 7 days') break signature verification?",
+      "options": [
+        { "id": "a", "text": "It deletes the Fulcio root CA" },
+        { "id": "b", "text": "It can purge `.sig` and `.att` OCI artifacts, orphaning images from their signatures" },
+        { "id": "c", "text": "It changes the image's SHA-256 digest" },
+        { "id": "d", "text": "It revokes GitHub OIDC tokens" }
+      ],
+      "answer": ["b"],
+      "explanation": "Signatures are stored as OCI artifacts alongside the image; naive cleanup rules must be signature/referrer-aware."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "When key-based signing is required (e.g., regulated or air-gapped environments), what is safer than storing a raw `cosign.key` file in CI secrets?",
+      "options": [
+        { "id": "a", "text": "Using Cloud KMS integration such as `--key azurekms://...` so the private key never leaves the HSM/vault" },
+        { "id": "b", "text": "Base64-encoding `cosign.key` in the Dockerfile" },
+        { "id": "c", "text": "Using an empty password on `cosign.key` in a public repo" },
+        { "id": "d", "text": "Sharing one `cosign.key` across all organizations" }
+      ],
+      "answer": ["a"],
+      "explanation": "KMS-backed signing keeps the standing private key inside a managed vault/HSM rather than exposing it as a downloadable CI secret."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which GitHub Actions OIDC issuer URL should be passed to `--certificate-oidc-issuer` when verifying workflows signed by GitHub Actions?",
+      "options": [
+        { "id": "a", "text": "https://accounts.google.com" },
+        { "id": "b", "text": "https://token.actions.githubusercontent.com" },
+        { "id": "c", "text": "https://rekor.sigstore.dev" },
+        { "id": "d", "text": "https://ghcr.io/oidc" }
+      ],
+      "answer": ["b"],
+      "explanation": "GitHub Actions OIDC tokens are issued by `https://token.actions.githubusercontent.com`."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which Cosign command prints the exact OCI registry reference where an image's signature artifact is stored?",
+      "options": [
+        { "id": "a", "text": "cosign triangulate <image>" },
+        { "id": "b", "text": "cosign locate <image>" },
+        { "id": "c", "text": "cosign digest <image>" },
+        { "id": "d", "text": "cosign where <image>" }
+      ],
+      "answer": ["a"],
+      "explanation": "`cosign triangulate` computes and prints the `.sig` OCI reference derived from the image's digest."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which Cosign command refreshes local Sigstore TUF (The Update Framework) trust roots?",
+      "options": [
+        { "id": "a", "text": "cosign initialize" },
+        { "id": "b", "text": "cosign upgrade-roots" },
+        { "id": "c", "text": "cosign tuf-pull" },
+        { "id": "d", "text": "cosign reset" }
+      ],
+      "answer": ["a"],
+      "explanation": "`cosign initialize` fetches and verifies the latest Sigstore TUF root metadata."
+    }
+  ]
+}

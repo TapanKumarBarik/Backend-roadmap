@@ -1,0 +1,213 @@
+{
+  "title": "Azure Event Grid",
+  "topic": "messaging",
+  "difficulty": "intermediate",
+  "module": "learn/15-messaging-and-event-driven-architecture/03-azure-event-grid/README.md",
+  "description": "Push-based Event Grid vs. poll-based Service Bus, system vs. custom topics, CloudEvents 1.0, subject prefix filtering, opt-in dead-lettering, and the hybrid Service Bus buffer pattern.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the defining delivery difference between Azure Event Grid and Azure Service Bus?",
+      "options": [
+        { "id": "a", "text": "Event Grid is push-based (calls your handler via HTTP POST), whereas Service Bus is poll-based (workers pull messages)" },
+        { "id": "b", "text": "Service Bus pushes HTTP webhooks while Event Grid requires AMQP polling" },
+        { "id": "c", "text": "Event Grid stores messages for 90 days by default" },
+        { "id": "d", "text": "Service Bus only supports Azure resource events" }
+      ],
+      "answer": ["a"],
+      "explanation": "Event Grid initiates HTTP delivery to handlers; Service Bus holds a durable backlog until consumers pull."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the difference between an Event Grid system topic and a custom topic?",
+      "options": [
+        { "id": "a", "text": "System topics are built into Azure resources (like Storage accounts); custom topics are endpoints you create for your own app events" },
+        { "id": "b", "text": "Custom topics cannot use CloudEvents" },
+        { "id": "c", "text": "System topics only work with Kafka" },
+        { "id": "d", "text": "Custom topics are free regardless of volume" }
+      ],
+      "answer": ["a"],
+      "explanation": "System topics emit Azure service events; custom topics let your apps publish domain events."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What happens if an Event Grid webhook handler stays down past the retry window and `--deadletter-endpoint` was NOT configured?",
+      "options": [
+        { "id": "a", "text": "Event Grid creates an automatic $DeadLetterQueue" },
+        { "id": "b", "text": "The event is permanently dropped and lost" },
+        { "id": "c", "text": "Event Grid retries forever for 30 days" },
+        { "id": "d", "text": "The event moves to Azure Key Vault" }
+      ],
+      "answer": ["b"],
+      "explanation": "Event Grid dead-lettering is opt-in via --deadletter-endpoint; without it, exhausted events are dropped."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why does `--subject-begins-with /uploads/` match zero `Microsoft.Storage.BlobCreated` events for blobs in container `uploads`?",
+      "options": [
+        { "id": "a", "text": "Storage subjects use `/blobServices/default/containers/uploads/blobs/<path>`, not `/uploads/`" },
+        { "id": "b", "text": "Event Grid does not support subject prefix filters" },
+        { "id": "c", "text": "BlobCreated events have no subject field" },
+        { "id": "d", "text": "You must use SqlFilter instead" }
+      ],
+      "answer": ["a"],
+      "explanation": "Always inspect a sample Storage event's exact subject path before writing prefix filters."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is the 'Push-Front-Door / Poll-Buffer' hybrid pattern?",
+      "options": [
+        { "id": "a", "text": "Service Bus pushing into Event Grid" },
+        { "id": "b", "text": "Event Grid pushing Azure resource events into a Service Bus queue (`--endpoint-type servicebusqueue`) so workers pull at their own pace" },
+        { "id": "c", "text": "Polling Blob Storage every 100ms in a cron job" },
+        { "id": "d", "text": "Using Event Hubs as an HTTP webhook" }
+      ],
+      "answer": ["b"],
+      "explanation": "Routing Event Grid into Service Bus combines Azure-native eventing with durable load leveling and PeekLock processing."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Your `CloudEventSchemaV1_0` webhook fails provisioning even though your POST handler echoes `validationCode`. Why?",
+      "options": [
+        { "id": "a", "text": "CloudEvents 1.0 uses the HTTP `OPTIONS` Abuse Protection handshake (`WebHook-Request-Origin`), not the native POST validation payload" },
+        { "id": "b", "text": "CloudEvents disables HTTPS" },
+        { "id": "c", "text": "Event Grid does not support CloudEvents 1.0" },
+        { "id": "d", "text": "You must disable TLS 1.2" }
+      ],
+      "answer": ["a"],
+      "explanation": "CloudEvents webhook validation requires handling HTTP OPTIONS and returning WebHook-Allowed-Origin."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why does running a 40-second video transcode synchronously inside an Event Grid webhook cause duplicate deliveries?",
+      "options": [
+        { "id": "a", "text": "Event Grid webhooks time out after 30–60s, treating slow responses as failures and retrying the push" },
+        { "id": "b", "text": "Event Grid only allows 1 KB responses" },
+        { "id": "c", "text": "Video files cannot trigger BlobCreated" },
+        { "id": "d", "text": "Event Grid drops 200 OK responses" }
+      ],
+      "answer": ["a"],
+      "explanation": "Push handlers must return 2xx quickly; offload heavy work to a Service Bus queue buffer."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How can configuring `--deadletter-endpoint` on a `BlobCreated` subscription accidentally cause an infinite loop?",
+      "options": [
+        { "id": "a", "text": "Subscribing unfiltered to `stprod` while dead-lettering into `stprod/deadletter` triggers a new `BlobCreated` on every dead-letter write" },
+        { "id": "b", "text": "Blob containers cannot store JSON" },
+        { "id": "c", "text": "Event Grid deletes the storage account" },
+        { "id": "d", "text": "Service Bus replays dead-letters into Event Grid" }
+      ],
+      "answer": ["a"],
+      "explanation": "Scope --subject-begins-with to the uploads container or put the dead-letter container in a separate storage account."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why is `CloudEventSchemaV1_0` preferred over the native Event Grid schema when integrating with Dapr or external systems?",
+      "options": [
+        { "id": "a", "text": "It is a CNCF vendor-neutral standard natively understood by Dapr pub/sub without envelope translation" },
+        { "id": "b", "text": "It is free of charge on Azure" },
+        { "id": "c", "text": "It removes the need for dead-lettering" },
+        { "id": "d", "text": "It doubles the webhook timeout to 10 minutes" }
+      ],
+      "answer": ["a"],
+      "explanation": "CloudEvents 1.0 provides standardized specversion/type/source/id/data fields across ecosystems."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which three filter mechanisms does an Event Grid subscription support?",
+      "options": [
+        { "id": "a", "text": "Event types (`--included-event-types`), Subject prefix/suffix, and Advanced Filters on `data` fields" },
+        { "id": "b", "text": "SQL-92 joins, regex on binary blobs, and pod labels" },
+        { "id": "c", "text": "IP CIDR only" },
+        { "id": "d", "text": "SessionId only" }
+      ],
+      "answer": ["a"],
+      "explanation": "Subscriptions filter by eventType, subject begins-with/ends-with, and structured advanced data filters."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "True or false: Using `--endpoint-type servicebusqueue` requires handling the HTTP webhook validation handshake.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Native Azure endpoints like Service Bus queues, Functions, and Event Hubs skip the custom webhook validation handshake."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In CloudEvents 1.0, which field corresponds to the native Event Grid schema's `eventType`?",
+      "options": [
+        { "id": "a", "text": "specversion" },
+        { "id": "b", "text": "type" },
+        { "id": "c", "text": "source" },
+        { "id": "d", "text": "dataschema" }
+      ],
+      "answer": ["b"],
+      "explanation": "CloudEvents uses `type` for the event classifier and `source` for the producer origin."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "When passing a Service Bus queue as an Event Grid `--endpoint`, what value must `--endpoint` be set to?",
+      "options": [
+        { "id": "a", "text": "The queue's Azure Resource ID (from `az servicebus queue show --query id -o tsv`)" },
+        { "id": "b", "text": "The SAS connection string" },
+        { "id": "c", "text": "An HTTPS webhook URL" },
+        { "id": "d", "text": "The queue name alone" }
+      ],
+      "answer": ["a"],
+      "explanation": "Event Grid targets Azure resource endpoints by their ARM resource ID."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "True or false: Event Grid retains unconsumed events for 30 days in a durable queue so offline workers can poll them later.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Event Grid only buffers retries for up to 24 hours; durable pollable backlogs require Service Bus."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How does Event Grid bill, and what operational bug can spike its cost?",
+      "options": [
+        { "id": "a", "text": "Per Messaging Unit/hr; idle topics" },
+        { "id": "b", "text": "Per operation (ingress + delivery attempt); unfiltered chatty sources or broken handlers causing retry storms" },
+        { "id": "c", "text": "Flat rate per subscription" },
+        { "id": "d", "text": "Per GB of RAM" }
+      ],
+      "answer": ["b"],
+      "explanation": "Every ingress and retry attempt is a billable operation, so tight filters and healthy handlers control spend."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which Event Grid field provides a hook for tracking payload schema evolution (Module 06)?",
+      "options": [
+        { "id": "a", "text": "dataVersion (or CloudEvents dataschema)" },
+        { "id": "b", "text": "subject" },
+        { "id": "c", "text": "eventTime" },
+        { "id": "d", "text": "id" }
+      ],
+      "answer": ["a"],
+      "explanation": "dataVersion / dataschema lets consumers route or parse payload versions cleanly."
+    }
+  ]
+}

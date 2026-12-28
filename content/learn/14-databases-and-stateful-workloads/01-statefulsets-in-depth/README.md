@@ -1,11 +1,32 @@
 # 01 - StatefulSets in Depth
 
-> **Prerequisites:** Stateful workload fundamentals (Module 00), Kubernetes Services and PersistentVolumeClaims ([03-kubernetes](../../03-kubernetes/README.md) modules 04 and 06), plus a local `kind` cluster with `kubectl` configured.  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** Backend Engineers, DevOps Engineers, Kubernetes Operators.
+<!-- hero: hld -->
+**Track 14: Databases & Stateful Workloads · Lesson 2 of 9** · Prerequisites: [00 - Why Stateful Workloads Are Hard](../00-why-stateful-is-hard/README.md), [03 - Kubernetes Services & Storage](../../03-kubernetes/README.md)
+
+> [!sixty]
+> 1. **StatefulSets bind identity, DNS, and storage per ordinal.** Each Pod `0..N-1` receives a deterministic name (`db-0`), a stable DNS record via a headless Service, and a dedicated PVC (`data-db-0`).
+> 2. **Headless Services (`clusterIP: None`) skip load balancing.** Instead of one virtual IP, CoreDNS returns individual A/AAAA records (`db-0.db.stateful.svc.cluster.local`) so replicas can target a specific peer.
+> 3. **`volumeClaimTemplates` create private per-Pod disks.** Scaling up provisions `data-db-N`; scaling down or deleting the StatefulSet retains those PVCs by default so data is never silently wiped.
+> 4. **Ordered operations are readiness-gated.** Creation runs `0 -> N-1`, deletion/updates run `N-1 -> 0`, and one failing `readinessProbe` freezes the entire StatefulSet rollout.
+> 5. **You can run both a headless and a ClusterIP Service.** Use the headless Service for peer discovery and an ordinal-pinned `ClusterIP` (`statefulset.kubernetes.io/pod-name: db-0`) for primary routing.
 
 > [!TIP]
 > **The Golden Rule of StatefulSets:** Always pair a `StatefulSet` (`spec.serviceName`) with a `clusterIP: None` headless Service so each ordinal Pod gets a stable DNS name, and test every `readinessProbe` rigorously—under `OrderedReady`, a single non-Ready Pod halts all scaling and rolling updates across the entire StatefulSet.
+
+## Roadmap
+
+In Module 00 you saw why `Deployment` rolling updates and shared PVCs break databases. A `StatefulSet` solves both problems by constraining Kubernetes' scheduler—giving every instance a predictable ordinal name, its own private disk, and strictly ordered lifecycle transitions.
+
+After this lecture you will be able to:
+- Wire a `StatefulSet` to a `clusterIP: None` headless Service for deterministic per-Pod DNS resolution.
+- Provision independent per-replica storage using `volumeClaimTemplates` and control lifecycle cleanup with `persistentVolumeClaimRetentionPolicy`.
+- Diagnose readiness-gated rollout deadlocks and immutable `Pending` PVC binding failures.
+- Pin a `ClusterIP` Service to a specific ordinal (`db-0`) while using headless DNS for peer-to-peer communication.
+
+> [!key]
+> A `StatefulSet` is a `Deployment` with the scheduler's freedoms deliberately removed: deterministic ordinal names (`db-0`), private per-Pod PVCs (`data-db-0`), and readiness-gated ordered operations.
+
+<!-- play: learn-backup-rpo-rto-lab -->
 
 ---
 
@@ -48,6 +69,12 @@ flowchart TD
     U2 --> U1["Wait for db-2 Ready or Gone then db-1"]
     U1 --> U0["Finally Update or Delete db-0"]
 ```
+
+> [!model]
+> Think of a `StatefulSet` as **assigned numbered lockers (`0`, `1`, `2`) in a gym**: even if a member leaves and comes back tomorrow, they always get locker `#1` (`db-1`) with their own personal key (`data-db-1`) and the exact mailbox address (`db-1.db...`) printed on the door.
+
+> [!pitfall]
+> **Coupling a `readinessProbe` to remote peer state under `OrderedReady`.** If `db-2` updates first and its readiness probe checks `db-0` (still on the old config), `db-2` never becomes Ready and the controller deadlocks, refusing to update `db-1` or `db-0`. Keep readiness probes scoped to local node health.
 
 ### Core Concepts
 
@@ -797,30 +824,90 @@ The StatefulSet controller automatically labels each Pod with `statefulset.kuber
 
 ---
 
-## Checkpoint quiz
+> [!cheatsheet] StatefulSets in Depth — Master Cheat Sheet
+> ### 1. Core Building Blocks
+> - **Headless Service (`clusterIP: None`)** — Publishes `<pod>.<svc>.<ns>.svc.cluster.local` per-Pod DNS records
+> - **`volumeClaimTemplates`** — Creates `<template>-<sts>-<ordinal>` private RWO PVCs per replica
+> - **`podManagementPolicy`** — `OrderedReady` (serialized `0 -> N-1` / `N-1 -> 0`) vs. `Parallel` (simultaneous)
+>
+> ### 2. Lifecycle & Retention Controls
+> - `updateStrategy.rollingUpdate.partition: N` — Updates only ordinals `>= N` for stateful canary rollouts
+> - `persistentVolumeClaimRetentionPolicy` — `whenScaled` / `whenDeleted` (`Retain` default vs. `Delete`)
+> - `statefulset.kubernetes.io/pod-name: db-0` — Auto-injected Pod label for pinning a primary `ClusterIP` Service
+>
+> ### 3. Operational Hygiene Checklist
+> - [ ] Verify `spec.serviceName` matches the headless Service's `metadata.name`
+> - [ ] Scope `readinessProbe` to local process/disk health, never remote peer dependencies
+> - [ ] Delete stuck `Pending` PVCs explicitly after fixing an invalid `storageClassName`
+> - [ ] Audit retained PVCs after scale-down or `kubectl delete sts` to avoid orphaned cloud disk charges
 
-Write down your answer to each question before expanding it — checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+---
 
-1. Name the three guarantees a StatefulSet adds over a Deployment.
-2. What makes a Service "headless," and what does a headless Service give you that a normal ClusterIP Service can't?
-3. For a StatefulSet named `db` with a `volumeClaimTemplate` named `data` and 3 replicas, what are the exact PVC names created?
-4. In what order are Pods created, deleted, and rolling-updated by default, and what gates each step?
-5. You scale a StatefulSet down by one replica. What happens to that replica's PVC, and why might that surprise you on a cloud cluster?
-6. In exercise 8, why did the whole rollout freeze instead of just marking one Pod unhealthy?
-7. What is `persistentVolumeClaimRetentionPolicy` for, and what is its default?
+## Interview questions
+
+> [!interview]
+> **Why does a StatefulSet require a headless Service (`clusterIP: None`) instead of a standard `ClusterIP` Service?**  
+> A standard `ClusterIP` Service provides a single virtual IP that load-balances across all Ready Pods, making it impossible to address a specific replica. Setting `clusterIP: None` instructs CoreDNS to return individual A/AAAA records for each ordinal (`db-0.db.ns.svc.cluster.local`), allowing replicas and clients to target a specific instance reliably.
+
+> [!interview]
+> **What happens when a Pod in the middle of a `StatefulSet` `RollingUpdate` fails its `readinessProbe`?**  
+> Because `OrderedReady` updates Pods one at a time from highest ordinal down (`N-1 -> 0`) and gates each step on `Ready`, the entire rollout freezes at the failing ordinal. Lower ordinals remain on the old revision until the stuck Pod is fixed and becomes Ready.
+
+> [!interview]
+> **How do you expand disk capacity for a running `StatefulSet` if `volumeClaimTemplates` are immutable?**  
+> You cannot edit `volumeClaimTemplates` in place on an existing `StatefulSet`. Instead, you patch each existing PVC's `spec.resources.requests.storage` individually (provided the `StorageClass` sets `allowVolumeExpansion: true`), and if future replicas also need the larger size, delete the `StatefulSet` with `--cascade=orphan` and recreate it with the updated template.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question StatefulSets in Depth Quiz](/practice/quiz/learn-db-01-statefulsets-in-depth/).
 
 <details>
-<summary>Show answers</summary>
+<summary><strong>1. Name the three guarantees a StatefulSet adds over a Deployment.</strong></summary>
 
-1. Stable/predictable network identity (ordinal Pod names + per-Pod DNS); stable, private per-Pod storage (`volumeClaimTemplates`); and ordered, one-at-a-time create/update/delete operations.
-2. Setting `clusterIP: None`. It publishes a DNS record per Pod so you can resolve and reach a *specific* replica, instead of a single virtual IP that load-balances across all backends (which can't target one instance).
-3. `data-db-0`, `data-db-1`, `data-db-2` — pattern `<template>-<statefulset>-<ordinal>`.
-4. Created `0 → 1 → 2` (each Ready before the next); deleted in reverse `2 → 1 → 0`; rolling-updated highest-ordinal-first, one at a time. Each step is gated on the affected Pod becoming Ready.
-5. The PVC is retained (default `Retain`), not deleted — the data stays. On a cloud cluster that PVC is a real billable managed disk, so a scaled-down (or deleted) StatefulSet can leave orphaned disks quietly costing money.
-6. Ordered updates are readiness-gated and proceed highest-ordinal-first; the top Pod (`db-2`) never became Ready, so the controller never advanced to update the lower ordinals — the entire rollout stalled.
-7. It controls whether the per-Pod PVCs are auto-deleted `whenScaled` and/or `whenDeleted`. The default is `Retain` for both (PVCs survive scale-down and StatefulSet deletion).
-
+Stable ordinal network identity (`db-0`, `db-1`) with per-Pod DNS, private per-Pod storage via `volumeClaimTemplates`, and ordered, readiness-gated create/update/delete operations.
 </details>
+
+<details>
+<summary><strong>2. What DNS record format does a headless Service generate for ordinal `2` of StatefulSet `db` in namespace `stateful`?</strong></summary>
+
+`db-2.db.stateful.svc.cluster.local` (assuming `spec.serviceName: db`).
+</details>
+
+<details>
+<summary><strong>3. For a StatefulSet `pg` with `volumeClaimTemplates` named `wal` and 3 replicas, what are the PVC names?</strong></summary>
+
+`wal-pg-0`, `wal-pg-1`, and `wal-pg-2` (`<template>-<statefulset>-<ordinal>`).
+</details>
+
+<details>
+<summary><strong>4. In what order does a StatefulSet create Pods vs. delete or rolling-update them under `OrderedReady`?</strong></summary>
+
+Creation runs `0 -> 1 -> 2` (waiting for Ready at each step), while deletion and rolling updates run in reverse `2 -> 1 -> 0`.
+</details>
+
+<details>
+<summary><strong>5. What happens to `data-db-2` when you scale a 3-replica StatefulSet down to 2?</strong></summary>
+
+By default (`Retain`), `data-db-2` is kept even though `db-2` is terminated, so scaling back to 3 re-attaches the existing data.
+</details>
+
+<details>
+<summary><strong>6. How can you pin a standard `ClusterIP` Service exclusively to ordinal `0` of a StatefulSet?</strong></summary>
+
+Include `statefulset.kubernetes.io/pod-name: db-0` in the `ClusterIP` Service's `spec.selector`.
+</details>
+
+---
+
+## Summary
+
+- **Ordinal identity & DNS:** `StatefulSet` + `clusterIP: None` headless Service give every Pod a predictable name and dedicated DNS FQDN.
+- **Private per-Pod storage:** `volumeClaimTemplates` provision `<template>-<sts>-<ordinal>` RWO PVCs that survive Pod deletion and scale-down by default.
+- **Ordered lifecycle:** `OrderedReady` enforces `0 -> N-1` creation and `N-1 -> 0` updates/deletion, gated strictly on `readinessProbe`.
+- **Safe operations:** Use `partition` for canary updates, keep probes local, and manage PVC cleanup via `persistentVolumeClaimRetentionPolicy`.
+- **Next:** Move to [02 - StorageClasses & Dynamic Provisioning on Azure](../02-storageclasses-and-dynamic-provisioning-on-azure/README.md) to back `volumeClaimTemplates` with real Azure Disks and Terraform.
 
 ---
 

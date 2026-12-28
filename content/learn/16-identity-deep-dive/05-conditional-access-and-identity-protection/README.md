@@ -1,11 +1,32 @@
 # Conditional Access and Identity Protection
 
-> **Prerequisites:** Entra ID Token Issuance & Authn vs. Authz Split (Module 00), Service Principals, Managed Identities & WIF (Modules 01–03), and Azure RBAC Scope (Module 04).  
-> **Estimated Reading Time:** 30 minutes  
-> **Target Audience:** Backend Engineers, Platform Engineers, Security Engineers, Cloud Architects.
+<!-- hero: hld -->
+**Track 16: Identity Deep Dive · Lesson 6 of 9** · Prerequisites: Entra ID Token Issuance & Authn vs. Authz Split (`learn/16-identity-deep-dive/00-entra-id-and-identity-fundamentals`), Service Principals, Managed Identities & WIF (`01-service-principals-in-depth`–`03-workload-identity-federation`), Azure RBAC Scope (`04-rbac-and-role-assignments`)
+
+> [!sixty]
+> 1. **Conditional Access (CA) enforces policy at the authentication boundary.** It evaluates user, app, location, device, and risk signals *before* minting a token (`AADSTS53003` on block).
+> 2. **CA blocks are authentication failures, not RBAC `403`s.** A CA block aborts sign-in before any Azure resource is called; RBAC `403` happens *after* a valid token is issued.
+> 3. **Interactive MFA challenges human sign-ins, not cryptographic machine auth.** Managed Identity and WIF bypass human MFA prompts, which is why automation must never use human accounts.
+> 4. **Identity Protection scores both sign-in risk and user risk.** Sign-in risk flags anomalous sessions (e.g., Tor/impossible travel); user risk flags likely account compromise.
+> 5. **Always exclude monitored break-glass accounts from CA policies.** Without emergency-access exclusions, a misconfigured CA policy or MFA outage can lock out every tenant admin.
 
 > [!TIP]
 > **The Golden Rule of Conditional Access:** Conditional Access evaluates **who, where, on what device, and at what risk** *at the authentication boundary* before a token is minted (`AADSTS53003`). Never "fix" a broken automation pipeline by exempting a human user from MFA — move the workload to a non-interactive **Managed Identity or Workload Identity Federation** and always keep break-glass emergency accounts excluded from CA policies.
+
+## Roadmap
+
+RBAC controls what an authenticated identity may do; Conditional Access and Identity Protection control whether Entra ID issues a token at all under the current context and risk level.
+
+After this lecture you will be able to:
+- Explain how Conditional Access evaluates signals (user, location, device, risk) before token issuance.
+- Distinguish pre-token Conditional Access blocks (`AADSTS53003`) and CAE claims challenges from post-token RBAC `403`s.
+- Contrast Identity Protection's sign-in risk vs. user risk and their automated remediations.
+- Design automation and break-glass exclusions so security policies never break pipelines or lock out admins.
+
+> [!key]
+> Conditional Access gates token issuance at the authentication boundary (`AADSTS53003`): keep humans protected with MFA and risk policies, keep break-glass accounts excluded, and run automation on Managed Identity or WIF.
+
+<!-- play: learn-identity-token-lab -->
 
 ---
 
@@ -63,6 +84,12 @@ You will mostly *encounter* these policies rather than write them, so know the p
 - **Break-glass / emergency-access accounts** are deliberately *excluded* from CA policies so an over-aggressive policy cannot lock every admin out of the tenant. Knowing they exist explains why "MFA required for all users" usually has a carve-out.
 - **Automation should not depend on interactive human auth.** A pipeline that logs in as a human user will eventually be broken by an MFA or device requirement. This is *another* argument for the machine mechanisms from Modules 01–03 — a service principal, managed identity, or workload identity federation is not subject to interactive MFA, so it keeps working non-interactively (which is exactly why it must be least-privileged, per Module 04).
 - **A CA block looks different from an RBAC `403`.** CA failures happen at *sign-in* ("access has been blocked by conditional access policy" / `AADSTS53003`), before any resource call (or mid-session via Continuous Access Evaluation `claims` challenges). RBAC `403`s happen *after* a successful sign-in, on a specific resource action. Same instinct as every prior module: figure out whether you failed to authenticate or failed to be authorized.
+
+> [!model]
+> Think of **Conditional Access** as the **TSA security checkpoint** before you even reach the airline gate: it inspects your ID, boarding context, device compliance, and risk score before issuing a boarding pass (JWT). **Azure RBAC** is the **gate agent** checking whether your boarding pass grants access to First Class (Key Vault) or Economy.
+
+> [!pitfall]
+> **Exempting a human service account from MFA to "fix" a failing CI script.** Weakening human MFA exposes the entire user account to credential stuffing; the right fix is migrating the automation to Managed Identity or Workload Identity Federation with narrow RBAC.
 
 ---
 
@@ -489,30 +516,88 @@ If a "Require MFA for All Admins" policy has zero exclusions, an MFA outage or m
 
 </details>
 
-### Checkpoint Quiz
+> [!cheatsheet] Conditional Access & Identity Protection — Master Cheat Sheet
+> ### 1. Policy Evaluation & Error Signatures
+> - `AADSTS53003`: Sign-in blocked by Conditional Access policy at the authentication boundary.
+> - `AADSTS50076`: Interactive MFA challenge required before token issuance.
+> - `HTTP 401 WWW-Authenticate: Bearer claims="..."`: Continuous Access Evaluation (CAE) mid-session challenge.
+>
+> ### 2. Sign-in Risk vs. User Risk
+> - **Sign-in Risk:** Anomalous individual login (Tor/anonymous IP, impossible travel) -> Require MFA.
+> - **User Risk:** Compromised account state (leaked credentials) -> Block or require secure password change + revoke sessions.
+>
+> ### 3. Platform & CA Hygiene Checklist
+> - [ ] Zero automation pipelines running under human UPNs
+> - [ ] Two break-glass emergency accounts excluded from all CA policies and alerted on any sign-in
+> - [ ] Legacy authentication protocols blocked across tenant
+> - [ ] CA `AADSTS53003` errors triaged as authn blocks, not RBAC `403`s
 
-Write down your answer to each question before expanding it — checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+---
 
-1. What does MFA add to the authentication step, and does it typically apply to non-interactive service principal / managed identity sign-ins?
-2. State the general form of a conditional access policy, and name three conditions and two controls it can use.
-3. At which stage — authentication or authorization — is conditional access enforced, and how does a CA block therefore differ from an RBAC `403`?
-4. What is the difference between **sign-in risk** and **user risk** in Identity Protection?
-5. A scheduled job that logged in as a human user starts failing after a new MFA policy ships. What is the root cause, and what is the correct fix (and the tempting wrong one)?
-6. Why do "require MFA for all users" policies usually exclude a break-glass account?
-7. Give the practical reason a platform engineer prefers machine identities (SP/managed identity/WIF) for automation, framed in terms of conditional access.
+## Interview questions
+
+> [!interview]
+> **How does a Conditional Access block (`AADSTS53003`) differ from an Azure RBAC `403 Forbidden`?**  
+> A Conditional Access block occurs **at the authentication boundary** before Entra ID issues an access token (based on user, device, location, or risk signals). An Azure RBAC `403` occurs **after** authentication succeeds, when ARM or a data-plane service evaluates role assignments at the target scope.
+
+> [!interview]
+> **What is the difference between Sign-in Risk and User Risk in Entra ID Identity Protection?**  
+> **Sign-in Risk** assesses whether a *specific login event* is suspicious (e.g., anonymous IP or impossible travel) and is often remediated with MFA. **User Risk** assesses whether the *account itself* is compromised (e.g., leaked credentials) and requires stricter remediation like a secure password change and session revocation.
+
+> [!interview]
+> **Why must Conditional Access policies exclude dedicated break-glass accounts, and why should automation never use human accounts?**  
+> Excluding two monitored break-glass accounts prevents a misconfigured CA policy or MFA outage from locking out every administrator. Automation must use Managed Identity or Workload Identity Federation because human accounts are subject to interactive MFA and compliant-device policies that break non-interactive pipelines.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Conditional Access & Identity Protection Quiz](/practice/quiz/learn-id-05-conditional-access/).
 
 <details>
-<summary>Show answers</summary>
+<summary><strong>1. What does MFA add to authentication, and does interactive MFA apply to Managed Identity or WIF?</strong></summary>
 
-1. MFA requires a **second proof of identity** beyond a password, so a stolen password alone yields no token. It typically **does not** apply to non-interactive SP/managed-identity/WIF auth, because those present cryptographic proof rather than an interactive password + factor.
-2. Form: **"if a sign-in matches these conditions, then grant/require/block."** Conditions (any three): users/groups, cloud app, location, device state, client app, sign-in risk. Controls (any two): require MFA, require a compliant device, block access, require password change.
-3. It is enforced at the **authentication** boundary (whether a token is issued at all), *before* RBAC runs. So a CA block appears at **sign-in** (`AADSTS53003`) with no resource call, whereas an RBAC `403` appears **after** a successful sign-in on a specific resource action.
-4. **Sign-in risk** = how suspicious *this particular sign-in* is (impossible travel, anonymous IP, leaked password). **User risk** = how likely *the account overall* is compromised (leaked credentials, pattern of risky activity).
-5. Root cause: the job relies on **interactive human auth**, which the new MFA/CA policy now challenges and a non-interactive job cannot satisfy — an **authentication**-stage failure. Correct fix: move the job to a **machine identity** (SP/managed identity/WIF) with a least-privilege role. Tempting wrong fix: exempt the human user from MFA, weakening a human account's security.
-6. So that a failure or misconfiguration in MFA/CA cannot lock **every** admin out of the tenant — the excluded, closely monitored emergency-access account is the way back in.
-7. Machine identities are **not subject to interactive MFA/device conditional access**, so they keep working non-interactively when human-oriented CA policies ship — which is exactly why their permissions must be tightly scoped (Module 04).
-
+MFA requires a second proof of identity beyond a password. It **does not** apply to non-interactive Managed Identity or WIF sign-ins, which authenticate with cryptographic assertions.
 </details>
+
+<details>
+<summary><strong>2. State the general structure of a Conditional Access policy and name three signals and two controls.</strong></summary>
+
+*"If a sign-in matches these conditions, then grant/require/block."* Signals: users/groups, location, device state, cloud app, sign-in risk. Controls: require MFA, require compliant device, block access.
+</details>
+
+<details>
+<summary><strong>3. At which stage is Conditional Access enforced, and how does it differ from an RBAC <code>403</code>?</strong></summary>
+
+CA is enforced at the **authentication** stage (`AADSTS53003` before a token is issued), whereas RBAC `403` happens at **authorization** after a token is issued.
+</details>
+
+<details>
+<summary><strong>4. What is the difference between sign-in risk and user risk?</strong></summary>
+
+**Sign-in risk** scores a single login attempt (e.g., impossible travel); **user risk** scores whether the account itself is compromised (e.g., leaked credentials).
+</details>
+
+<details>
+<summary><strong>5. A scheduled script using a human account breaks after an MFA policy rolls out. What is the right fix?</strong></summary>
+
+Migrate the script to a **machine identity** (Managed Identity or Workload Identity Federation) with least-privilege RBAC—never exempt the human user from MFA.
+</details>
+
+<details>
+<summary><strong>6. Why do "require MFA for all users" policies exclude break-glass accounts?</strong></summary>
+
+So an MFA service outage or misconfigured CA policy cannot lock every administrator out of the tenant.
+</details>
+
+---
+
+## Summary
+
+- **Pre-token policy gate:** Conditional Access evaluates user, app, location, device, and risk signals before issuing an Entra ID token (`AADSTS53003`).
+- **Authn vs. authz triage:** CA blocks stop token issuance; RBAC `403`s deny actions on a valid token.
+- **Risk-based access:** Identity Protection distinguishes session-level sign-in risk from account-level user risk.
+- **Operational resilience:** Run automation on Managed Identity/WIF (not human accounts) and protect tenant recovery with excluded, monitored break-glass accounts.
 
 ---
 

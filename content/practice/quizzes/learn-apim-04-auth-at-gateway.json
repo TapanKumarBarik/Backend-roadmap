@@ -1,0 +1,211 @@
+{
+  "title": "Authentication & Authorization at the Gateway",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "learn/19-api-management/04-authentication-and-authorization-at-the-gateway/README.md",
+  "description": "Subscription keys vs. OAuth2/JWT, validate-jwt with openid-config, aud/iss 401 vs. required-claims 403 diagnostics, and north-south mTLS client certificates.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How do subscription keys and JWTs differ in an APIM gateway?",
+      "options": [
+        { "id": "a", "text": "Subscription keys identify a consumer plan for metering/throttling; JWTs prove authenticated user/app identity and scopes" },
+        { "id": "b", "text": "Subscription keys carry RSA signatures and user roles; JWTs only carry billing tiers" },
+        { "id": "c", "text": "Subscription keys replace TLS encryption" },
+        { "id": "d", "text": "JWTs can only be validated in <outbound>" }
+      ],
+      "answer": ["a"],
+      "explanation": "Mature APIs separate plan metering (subscription key) from cryptographic user/workload identity and permissions (JWT)."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why should `<validate-jwt>` use `<openid-config url=\".../.well-known/openid-configuration\" />` instead of hardcoded `<issuer-signing-keys>`?",
+      "options": [
+        { "id": "a", "text": "openid-config disables signature verification for faster latency" },
+        { "id": "b", "text": "Entra ID rotates signing keys periodically, and openid-config fetches current JWKS keys automatically" },
+        { "id": "c", "text": "Hardcoded keys are only supported on Consumption tier" },
+        { "id": "d", "text": "openid-config automatically creates Entra app registrations" }
+      ],
+      "answer": ["b"],
+      "explanation": "Static certificates break silently when Entra ID rotates signing keys; openid-config keeps JWKS keys current."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "A caller sends a freshly minted Entra ID JWT and receives `HTTP 401 Unauthorized` from `validate-jwt`. What is the most common cause?",
+      "options": [
+        { "id": "a", "text": "Missing <required-claims> scope" },
+        { "id": "b", "text": "An audience (aud) or issuer (iss) mismatch between the token and the policy" },
+        { "id": "c", "text": "The backend returned 200 OK" },
+        { "id": "d", "text": "The developer portal is unpublished" }
+      ],
+      "answer": ["b"],
+      "explanation": "An aud mismatch (e.g., clientId vs api://<app-id>) or v1/v2 issuer mismatch rejects valid tokens with 401."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What HTTP status code does `validate-jwt` return when a token's signature, `iss`, `aud`, and `exp` are valid, but it lacks a claim listed in `<required-claims>`?",
+      "options": [
+        { "id": "a", "text": "401 Unauthorized" },
+        { "id": "b", "text": "403 Forbidden" },
+        { "id": "c", "text": "404 Not Found" },
+        { "id": "d", "text": "502 Bad Gateway" }
+      ],
+      "answer": ["b"],
+      "explanation": "403 Forbidden indicates the caller is authenticated (valid token for this API) but lacks authorization (missing scp or roles)."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In which APIM policy section does `validate-jwt` execute?",
+      "options": [
+        { "id": "a", "text": "<inbound>" },
+        { "id": "b", "text": "<backend>" },
+        { "id": "c", "text": "<outbound>" },
+        { "id": "d", "text": "<on-error>" }
+      ],
+      "answer": ["a"],
+      "explanation": "validate-jwt runs in <inbound> so unauthenticated or unauthorized requests short-circuit before reaching the backend."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which JWT claim identifies who the token was minted FOR (for example, `api://<app-id>`)?",
+      "options": [
+        { "id": "a", "text": "iss" },
+        { "id": "b", "text": "aud" },
+        { "id": "c", "text": "nbf" },
+        { "id": "d", "text": "kid" }
+      ],
+      "answer": ["b"],
+      "explanation": "aud (audience) specifies the intended target API; iss (issuer) specifies who minted the token."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which CLI command requests a real Entra ID access token targeting your API's App ID URI for testing?",
+      "options": [
+        { "id": "a", "text": "az account get-access-token --resource api://<app-id> --query accessToken -o tsv" },
+        { "id": "b", "text": "az apim subscription show --sid master" },
+        { "id": "c", "text": "az provider show --namespace Microsoft.ApiManagement" },
+        { "id": "d", "text": "az ad app delete --id <app>" }
+      ],
+      "answer": ["a"],
+      "explanation": "az account get-access-token --resource api://<app-id> mints an access token with aud set to your API."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "True or false: If `validate-jwt` rejects a request with `401`, APIM still forwards the request to the backend Container App.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "validate-jwt short-circuits in <inbound>, protecting backends from ever receiving invalid tokens."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In the Hardcoded JWKS Keys war story, what caused the second wave of `401` errors after switching to `v2.0` `openid-config`?",
+      "options": [
+        { "id": "a", "text": "The Entra app registration was still issuing v1 tokens (sts.windows.net issuer / bare app-id audience)" },
+        { "id": "b", "text": "Consumption tier does not support HTTPS" },
+        { "id": "c", "text": "The subscription key header was renamed" },
+        { "id": "d", "text": "The backend Container App crashed" }
+      ],
+      "answer": ["a"],
+      "explanation": "Mixing v2.0 issuer/audience expectations in APIM with v1 tokens from Entra caused aud/iss mismatches until aligned."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which HTTP header does `validate-jwt` inspect by default for the bearer token?",
+      "options": [
+        { "id": "a", "text": "Ocp-Apim-Subscription-Key" },
+        { "id": "b", "text": "Authorization" },
+        { "id": "c", "text": "X-Correlation-ID" },
+        { "id": "d", "text": "Api-Version" }
+      ],
+      "answer": ["b"],
+      "explanation": "By default header-name=\"Authorization\" reads the Bearer JWT from the Authorization header."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "When is client certificate (mTLS) authentication at APIM most appropriate?",
+      "options": [
+        { "id": "a", "text": "For browser-based single-page apps logging in human users" },
+        { "id": "b", "text": "For long-lived machine-to-machine B2B partner integrations without user context" },
+        { "id": "c", "text": "When you want to disable TLS entirely" },
+        { "id": "d", "text": "When you want to bypass rate limiting" }
+      ],
+      "answer": ["b"],
+      "explanation": "Client cert auth (validate-client-certificate) provides north-south X.509 authentication for M2M B2B callers."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "True or false: You can disable the subscription key requirement on a specific API with `az apim api update --subscription-required false` when first-party callers authenticate solely with Entra ID JWTs.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Setting --subscription-required false lets first-party APIs rely solely on validate-jwt without requiring Ocp-Apim-Subscription-Key."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which claim in an Entra ID user access token is commonly checked inside `<required-claims>` to enforce delegated permissions like `Orders.Read`?",
+      "options": [
+        { "id": "a", "text": "scp" },
+        { "id": "b", "text": "iat" },
+        { "id": "c", "text": "jti" },
+        { "id": "d", "text": "azp" }
+      ],
+      "answer": ["a"],
+      "explanation": "scp holds delegated scopes (while roles holds app roles for daemon/service-principal tokens)."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "If you request a token for `https://graph.microsoft.com` and send it to your Orders API protected by `validate-jwt`, what happens?",
+      "options": [
+        { "id": "a", "text": "APIM accepts it because it is signed by Entra ID" },
+        { "id": "b", "text": "APIM rejects it with 401 because its aud claim is Microsoft Graph, not your API" },
+        { "id": "c", "text": "APIM forwards it to Microsoft Graph" },
+        { "id": "d", "text": "APIM returns 503" }
+      ],
+      "answer": ["b"],
+      "explanation": "Even a valid Entra signature fails validate-jwt with 401 if the token's aud does not match <audiences>."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What attribute on `<claim name=\"scp\" match=\"any\">` controls whether one matching scope or all listed scopes are required?",
+      "options": [
+        { "id": "a", "text": "match" },
+        { "id": "b", "text": "exists-action" },
+        { "id": "c", "text": "counter-key" },
+        { "id": "d", "text": "renewal-period" }
+      ],
+      "answer": ["a"],
+      "explanation": "match=\"any\" requires at least one listed value, whereas match=\"all\" requires every listed value."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or false: Cleaning up an Entra ID app registration (`az ad app delete`) after a lab is good security hygiene even though app registrations are free.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Removing temporary lab app registrations prevents orphaned identities from accumulating in your tenant."
+    }
+  ]
+}

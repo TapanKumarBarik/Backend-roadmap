@@ -1,11 +1,32 @@
 # Azure Event Grid
 
-> **Prerequisites:** Completion of [02-azure-service-bus-in-depth](../02-azure-service-bus-in-depth/README.md), Azure CLI authenticated, and `Microsoft.EventGrid` + `Microsoft.Storage` resource providers registered.  
-> **Estimated Reading Time:** 30 minutes  
-> **Target Audience:** Backend Engineers, Serverless Developers, Cloud Integration Architects.
+<!-- hero: hld -->
+**Track 15: Messaging & Event-Driven Architecture · Lesson 4 of 9** · Prerequisites: [02 - Azure Service Bus in Depth](../02-azure-service-bus-in-depth/README.md)
+
+> [!sixty]
+> 1. **Event Grid pushes; Service Bus polls.** Event Grid initiates HTTP POST deliveries to webhooks, Functions, or Azure endpoints when events occur, rather than holding a backlog for workers to pull.
+> 2. **System topics emit Azure resource events; custom topics emit app events.** Subscribe to `Microsoft.Storage.BlobCreated` on a Storage Account or publish domain events to your own custom topic.
+> 3. **CloudEvents 1.0 (`CloudEventSchemaV1_0`) is the interoperable envelope.** Standardizing on CloudEvents avoids translation layers when integrating with Dapr pub/sub or external systems.
+> 4. **Always opt in to `--deadletter-endpoint`.** Unlike Service Bus's automatic `$DeadLetterQueue`, Event Grid silently drops events after retry exhaustion unless a Blob dead-letter container is configured.
+> 5. **Pair Event Grid with Service Bus for load leveling.** Pushing Storage/Azure events into a Service Bus queue combines Azure-native eventing with durable, worker-paced processing.
 
 > [!TIP]
 > **The Golden Rule of Azure Event Grid:** Treat Event Grid as a reactive **push** notification router—verify the exact resource `subject` format before writing prefix filters, always configure an opt-in `--deadletter-endpoint` Storage container so exhausted retries aren't silently dropped, and bridge bursty events into a Service Bus queue whenever downstream workers need durable load leveling.
+
+## Roadmap
+
+While Service Bus is a poll-based broker where your apps send and pull messages, Azure Event Grid is a push-based event router built into Azure itself. Understanding when to push directly to a serverless handler vs. bridging into a Service Bus queue prevents dropped events, webhook timeouts, and silent filter mismatches.
+
+After this lecture you will be able to:
+- Distinguish push-based Event Grid delivery from poll-based Service Bus queues across backlog, timeout, and endpoint requirements.
+- Configure system and custom Event Grid subscriptions using CloudEvents 1.0 (`CloudEventSchemaV1_0`) and exact `subject` filters.
+- Prevent silent event loss by configuring opt-in `--deadletter-endpoint` Blob containers and avoiding recursive `BlobCreated` loops.
+- Implement the Push-Front-Door / Poll-Buffer pattern by routing Event Grid events into a Service Bus queue.
+
+> [!key]
+> Event Grid is Azure's push-based reactive router—opt in to `--deadletter-endpoint` to prevent silent drops, use `CloudEventSchemaV1_0` for portability, and bridge into Service Bus when workers need durable load leveling.
+
+<!-- play: kafka-partition-lag -->
 
 ---
 
@@ -39,6 +60,12 @@ flowchart TD
     DLCheck -->|Yes Opt-In| BlobDLQ["Blob Dead-Letter Container"]
     DLCheck -->|No Default| Drop["Event Permanently Dropped"]
 ```
+
+> [!model]
+> Think of **Event Grid vs. Service Bus** like **a doorbell vs. a mailbox**: Event Grid rings your doorbell (`HTTP POST`) the instant a package arrives, expecting you to answer right now; Service Bus drops the package in a secure locker (`Queue`) so you can pick it up at your own pace.
+
+> [!pitfall]
+> **Guessing `--subject-begins-with /uploads/` on Storage `BlobCreated` events or omitting `--deadletter-endpoint`.** Azure Storage subjects follow `/blobServices/default/containers/<container>/blobs/<path>`, so `/uploads/` silently matches zero events; and without `--deadletter-endpoint`, exhausted push retries are permanently dropped.
 
 ### Core Concepts
 
@@ -526,29 +553,91 @@ The bridge is `--endpoint-type servicebusqueue` with `--endpoint` set to the Ser
 
 </details>
 
-### Checkpoint Quiz
+---
 
-Write down your answer to each question before expanding it — checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+> [!cheatsheet] Azure Event Grid — Master Cheat Sheet
+> ### 1. Core Roles & Schemas
+> - **System Topic** (built into Azure resources) vs. **Custom Topic** (your app publishes via HTTP)
+> - **Event Grid Schema** vs. **CloudEvents 1.0 (`CloudEventSchemaV1_0`)** — Prefer CloudEvents for Dapr/cross-system portability
+> - **Storage Subject Format** — `/blobServices/default/containers/<container>/blobs/<path>`
+>
+> ### 2. Push vs. Poll & Hybrid Pattern
+> - **Pure Event Grid (Push)** — Near-real-time serverless triggers; 30–60s HTTP timeout; `OPTIONS` handshake for CloudEvents webhooks
+> - **Hybrid (Event Grid -> Service Bus Queue)** — Azure-native sources + durable poll-based backlog (`--endpoint-type servicebusqueue`)
+>
+> ### 3. Operations & Cost Checklist
+> - [ ] Always configure `--deadletter-endpoint` on production Event Grid subscriptions
+> - [ ] Scope `BlobCreated` filters tightly when dead-lettering to avoid infinite self-trigger loops
+> - [ ] Offload slow (> 30s) webhook jobs to a Service Bus queue buffer
+> - [ ] Clean up subscriptions and topics promptly so retry storms do not multiply per-op charges
 
-1. Name the four roles in the Event Grid model (source, topic, subscription, handler) and what a *system* topic is vs. a *custom* topic.
-2. State the core difference between Event Grid and Service Bus in terms of who initiates delivery, and give one workload each is better suited to.
-3. Describe the hybrid pattern that uses both, and what each service contributes.
-4. What three things can an Event Grid subscription filter on? Which one trips people up on Storage events, and why?
-5. What does Event Grid do when a handler keeps failing, and what must you configure so failed events aren't lost?
-6. What is CloudEvents and why might you choose it over the native Event Grid schema?
-7. Your subscription's provisioning succeeded but it delivers zero events even though blobs are being uploaded. Give the two most likely causes.
+---
 
-<details><summary>Show answers</summary>
+## Interview questions
 
-1. **Source** (what emits events — an Azure service or your app), **topic** (the publish endpoint), **subscription** (connects topic→handler with a filter), **handler** (the endpoint events are pushed to). A **system topic** is built-in to an Azure service (you subscribe to a resource's events); a **custom topic** is one you create to publish your own events to.
-2. Event Grid **pushes** (it calls your handler); Service Bus is **poll**-based (consumers pull). Event Grid suits reactive event-notification ("run on blob upload"); Service Bus suits durable work queues / load leveling where consumers pull at their own pace.
-3. Event Grid **pushes** an Azure resource event **into a Service Bus queue**; Event Grid provides Azure-native sources and reactive delivery, Service Bus provides the durable, paced, poll-based backlog behind it.
-4. **Event types**, **subject** (begins-with/ends-with), and **advanced filters** on event data. Subject trips people up on Storage because the real subject is `/blobServices/default/containers/<c>/blobs/<path>`, not `/container/path`, so naive prefixes never match.
-5. It **retries with exponential backoff** over a window, then **dead-letters** the event to a **blob storage container** you configured via `--deadletter-endpoint`. Without that endpoint, exhausted events are dropped.
-6. CloudEvents is the CNCF vendor-neutral event envelope (1.0). Choose it for **interoperability** — it's understood by many systems and by Dapr pub/sub, so events crossing boundaries need no translation.
-7. (a) A **filter that can't match** — e.g. a wrong `--subject-begins-with` (the Storage subject format) or an event-type filter excluding the events. (b) The **handler is failing** (returning non-2xx / unreachable) so nothing is accepted — and with no dead-letter, you'd also be losing them.
+> [!interview]
+> **What is the fundamental difference between Azure Event Grid and Azure Service Bus, and when do you combine them?**  
+> Event Grid is **push-based** (it initiates HTTP POST calls to handlers with a short retry buffer), whereas Service Bus is **poll-based** (workers pull from a durable backlog under PeekLock). Combine them by routing Event Grid Azure resource events (`BlobCreated`) into a Service Bus queue so you get Azure-native triggers plus durable load leveling.
 
+> [!interview]
+> **What happens when an Event Grid webhook handler stays down past the retry window if `--deadletter-endpoint` was NOT configured?**  
+> Unlike Service Bus, which automatically moves exhausted messages to `$DeadLetterQueue`, Event Grid's dead-lettering is **opt-in**. Without `--deadletter-endpoint`, exhausted events are **permanently dropped**.
+
+> [!interview]
+> **Your `CloudEventSchemaV1_0` webhook subscription fails provisioning even though your POST route handles `SubscriptionValidationEvent`. Why?**  
+> CloudEvents 1.0 webhooks use the HTTP **Abuse Protection** handshake (`OPTIONS` request with `WebHook-Request-Origin`), not the native Event Grid POST validation event. Your route must respond to `OPTIONS` with `WebHook-Allowed-Origin` and `200 OK`.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Azure Event Grid Quiz](/practice/quiz/learn-msg-03-azure-event-grid/).
+
+<details>
+<summary><strong>1. Name the four roles in Event Grid and distinguish a system topic from a custom topic.</strong></summary>
+
+**Source**, **Topic**, **Subscription**, and **Handler**. A system topic emits built-in Azure resource events (e.g., Storage); a custom topic receives events your own applications publish.
 </details>
+
+<details>
+<summary><strong>2. Why does Event Grid push delivery struggle with slow 40-second jobs?</strong></summary>
+
+Event Grid webhooks enforce a short HTTP timeout (30–60s), treating slow responses as failures and triggering duplicate redeliveries—bridge to a Service Bus queue instead.
+</details>
+
+<details>
+<summary><strong>3. What exact `subject` prefix must you use to filter `BlobCreated` events in container `uploads`?</strong></summary>
+
+`/blobServices/default/containers/uploads/blobs/` (not `/uploads/`).
+</details>
+
+<details>
+<summary><strong>4. Why should you prefer `CloudEventSchemaV1_0` over the proprietary Event Grid schema?</strong></summary>
+
+CloudEvents 1.0 is a CNCF vendor-neutral standard natively understood by Dapr pub/sub and other platforms without envelope translation.
+</details>
+
+<details>
+<summary><strong>5. How do you prevent Event Grid from dropping events when a handler is unreachable?</strong></summary>
+
+Configure `--deadletter-endpoint` pointing to an Azure Blob Storage container so exhausted deliveries are saved for inspection and replay.
+</details>
+
+<details>
+<summary><strong>6. How can dead-lettering Storage events into the same Storage account cause an infinite loop?</strong></summary>
+
+If the `BlobCreated` subscription has no container prefix filter, writing a dead-letter blob triggers another `BlobCreated` event on failure—always scope `--subject-begins-with` or use a separate Storage account.
+</details>
+
+---
+
+## Summary
+
+- **Push vs. poll:** Event Grid pushes HTTP events for reactive triggers; bridge into Service Bus when workers need durable backlogs.
+- **Exact filtering:** Match Storage's `/blobServices/default/containers/<c>/blobs/` subject format and use `CloudEventSchemaV1_0`.
+- **Opt-in reliability:** Always set `--deadletter-endpoint` so retry exhaustion quarantines events instead of dropping them.
+- **Webhook hygiene:** Support the CloudEvents `OPTIONS` validation handshake and keep handlers fast (< 30s).
+- **Next:** Move to [04 - Dapr Pub/Sub in Depth](../04-dapr-pubsub-in-depth/README.md) to back Dapr's portable pub/sub API with Service Bus.
 
 ---
 

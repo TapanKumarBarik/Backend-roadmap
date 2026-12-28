@@ -1,0 +1,213 @@
+{
+  "title": "The Decision Framework: Self-Hosted vs. Managed",
+  "topic": "databases",
+  "difficulty": "advanced",
+  "module": "learn/14-databases-and-stateful-workloads/06-the-decision-framework/README.md",
+  "description": "Evaluating self-hosted CloudNativePG vs. managed Azure Flexible Server across operational burden, fully-loaded TCO, engine control, compliance/portability, and revisit triggers.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What are the four axes of the self-hosted vs. managed database decision framework?",
+      "options": [
+        { "id": "a", "text": "CPU, RAM, Disk IOPS, and Network Bandwidth" },
+        { "id": "b", "text": "Operational burden, fully-loaded cost, engine control, and compliance/data residency" },
+        { "id": "c", "text": "YAML length, Helm chart count, Pod count, and Namespace count" },
+        { "id": "d", "text": "SQL dialect, ORM choice, Git branch, and CI speed" }
+      ],
+      "answer": ["b"],
+      "explanation": "The framework evaluates operational burden, cost, control, and compliance/residency—usually turning on one dominant axis."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which axis should you evaluate FIRST in the decision pipeline, and why?",
+      "options": [
+        { "id": "a", "text": "Cost, because sticker price is all that matters" },
+        { "id": "b", "text": "Compliance, residency, and portability, because a hard regulatory or air-gap requirement can veto everything else immediately" },
+        { "id": "c", "text": "Engine control, because every app needs custom C extensions" },
+        { "id": "d", "text": "Pod startup time" }
+      ],
+      "answer": ["b"],
+      "explanation": "A compliance or air-gapped portability mandate overrides cost and operational convenience, making earlier analysis moot if checked last."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why is 'Pods are free because we already run AKS' a flawed cost argument for self-hosting Postgres?",
+      "options": [
+        { "id": "a", "text": "Kubernetes charges per Pod name" },
+        { "id": "b", "text": "It omits engineer-time (operator upgrades, restore drills, 3am incidents) and dedicated Azure Disk/node headroom" },
+        { "id": "c", "text": "Flexible Server is always free" },
+        { "id": "d", "text": "AKS does not allow Postgres Pods" }
+      ],
+      "answer": ["b"],
+      "explanation": "Engineering labor and incident risk are the largest self-hosted TCO line items, often making managed cheaper for small teams."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "When does 'engine control' legitimately justify choosing self-hosted CloudNativePG over Managed Flexible Server?",
+      "options": [
+        { "id": "a", "text": "When a team thinks they might want custom extensions someday" },
+        { "id": "b", "text": "When there is a concrete, present requirement (e.g., an unsupported C extension or day-zero PG version) that managed cannot meet" },
+        { "id": "c", "text": "Whenever engineers want to practice Kubernetes operators" },
+        { "id": "d", "text": "When the database has fewer than 10 tables" }
+      ],
+      "answer": ["b"],
+      "explanation": "Only a concrete, present capability gap justifies taking on permanent database operational burden."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "For a 4-engineer startup with 1 production Postgres DB, no dedicated DBA, and standard compliance, which path wins and why?",
+      "options": [
+        { "id": "a", "text": "Self-hosted CNPG, because Pods are free" },
+        { "id": "b", "text": "Managed PostgreSQL Flexible Server, because operational burden and fully-loaded TCO strongly favor offloading ops" },
+        { "id": "c", "text": "Postgres in a 1-replica Deployment" },
+        { "id": "d", "text": "SQLite on Azure Files" }
+      ],
+      "answer": ["b"],
+      "explanation": "For a small team without a DBA, engineer time is the scarcest resource and managed operations win."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "For a regulated bank running 200 databases with a dedicated platform team, an in-house C extension, and on-prem + cloud portability, which path wins?",
+      "options": [
+        { "id": "a", "text": "Managed Flexible Server" },
+        { "id": "b", "text": "Self-hosted CloudNativePG on Kubernetes, driven by portability, custom extension control, and fleet-scale economics" },
+        { "id": "c", "text": "Azure SQL Serverless" },
+        { "id": "d", "text": "Cosmos DB" }
+      ],
+      "answer": ["b"],
+      "explanation": "On-prem/air-gap portability, custom C extensions, and 200-DB platform scale all push toward self-hosted CNPG."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "True or false: Scoring all four decision axes with equal 25% weights is the recommended way to make every architecture choice.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Equal-weight scorecards obscure the reality that most decisions turn on one dominant axis or a hard compliance veto."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the risk of making the right architectural choice (e.g. self-hosting) for the wrong reason ('to save money on a small team')?",
+      "options": [
+        { "id": "a", "text": "Terraform refuses to run" },
+        { "id": "b", "text": "The false justification gets cargo-culted onto future workloads where self-hosting is actively harmful" },
+        { "id": "c", "text": "Azure deletes the subscription" },
+        { "id": "d", "text": "PostgreSQL disables indexes" }
+      ],
+      "answer": ["b"],
+      "explanation": "A right decision for a wrong reason becomes an organizational anti-pattern when copied to other projects."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why must a defensible decision memo include explicit revisit triggers?",
+      "options": [
+        { "id": "a", "text": "Because scale, team size, and provider features change over time, and decisions without triggers become permanent inertia" },
+        { "id": "b", "text": "Because Kubernetes expires decisions after 30 days" },
+        { "id": "c", "text": "To satisfy psql syntax" },
+        { "id": "d", "text": "To disable backups" }
+      ],
+      "answer": ["a"],
+      "explanation": "Revisit triggers (e.g., 'revisit at 30+ DBs' or 'if Azure drops extension X') ensure architecture adapts when facts change."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which Azure CLI command checks subscription-level policies (such as allowed locations) that could constrain database placement?",
+      "options": [
+        { "id": "a", "text": "az policy assignment list -o table" },
+        { "id": "b", "text": "kubectl get networkpolicy" },
+        { "id": "c", "text": "az disk list" },
+        { "id": "d", "text": "helm status cnpg" }
+      ],
+      "answer": ["a"],
+      "explanation": "az policy assignment list reveals active Azure Policy guardrails (like allowed-locations) affecting compliance/residency."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How does compliance certification (SOC 2 / HIPAA / PCI) typically affect the managed vs. self-hosted tradeoff?",
+      "options": [
+        { "id": "a", "text": "It favors managed, because the service inherits Azure's audited compliance posture for the database layer" },
+        { "id": "b", "text": "It always forces self-hosting" },
+        { "id": "c", "text": "It only applies to Cosmos DB" },
+        { "id": "d", "text": "It eliminates the need for TLS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Inheriting provider compliance certifications for the database plane is usually faster and cheaper than certifying a custom operator stack."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "When does the fully-loaded cost axis typically flip from favoring Managed to favoring Self-Hosted CNPG?",
+      "options": [
+        { "id": "a", "text": "At 1 database with 0 DBAs" },
+        { "id": "b", "text": "At large fleet scale (e.g., 50–200+ databases) where a dedicated platform team amortizes operator labor across many DBs" },
+        { "id": "c", "text": "Whenever you enable Private Link" },
+        { "id": "d", "text": "Whenever you use Terraform" }
+      ],
+      "answer": ["b"],
+      "explanation": "Amortizing a platform team's fixed operational cost across dozens or hundreds of databases can beat per-instance managed markups."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "True or false: Managed databases completely eliminate operational work even when you need a Postgres extension Azure does not support.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Managed services only remove burden on their paved path; unsupported requirements leave you blocked waiting on the provider."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What makes a decision memo credible rather than a rationalization of a preexisting preference?",
+      "options": [
+        { "id": "a", "text": "Hiding the cost of the rejected option" },
+        { "id": "b", "text": "Using real gathered numbers, naming the dominant axis, stating the strongest honest argument for the rejected option, and defining revisit triggers" },
+        { "id": "c", "text": "Only scoring operational burden" },
+        { "id": "d", "text": "Omitting compliance checks" }
+      ],
+      "answer": ["b"],
+      "explanation": "Steel-manning the rejected option and backing the decision with real numbers and revisit triggers proves objective engineering reasoning."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "If Legal requires your stack to run identically inside an air-gapped customer data center next quarter, what happens to a cost analysis favoring Flexible Server?",
+      "options": [
+        { "id": "a", "text": "You still use Flexible Server" },
+        { "id": "b", "text": "Axis 4 (Compliance/Portability) vetoes Flexible Server and shifts the workload to self-hosted CNPG on Kubernetes" },
+        { "id": "c", "text": "You switch to Cosmos DB" },
+        { "id": "d", "text": "You run Azure SQL Serverless on-prem" }
+      ],
+      "answer": ["b"],
+      "explanation": "Azure managed services cannot run in an air-gapped customer data center, so Kubernetes + CNPG wins by portability veto."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the recommended default starting point for most single-database, small-to-mid-team workloads?",
+      "options": [
+        { "id": "a", "text": "Managed PostgreSQL Flexible Server, unless compliance, portability, or a concrete present control gap pushes you to self-host" },
+        { "id": "b", "text": "Self-hosted Postgres in a Deployment" },
+        { "id": "c", "text": "Hand-scripted StatefulSet without an operator" },
+        { "id": "d", "text": "Cosmos DB for relational joins" }
+      ],
+      "answer": ["a"],
+      "explanation": "Managed Flexible Server minimizes hard-to-sustain operational burden and provides predictable fully-loaded costs for most teams."
+    }
+  ]
+}

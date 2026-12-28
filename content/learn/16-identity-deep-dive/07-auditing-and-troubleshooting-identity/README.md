@@ -1,11 +1,32 @@
 # Auditing and Troubleshooting Identity
 
-> **Prerequisites:** Entra ID Objects & Tokens (Module 00), Managed Identity & WIF (Modules 02–03), Azure RBAC Scope (Module 04), Conditional Access (Module 05), and Cross-Resource Hop Mapping (Module 06).  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** Backend Engineers, Platform Engineers, SREs, Security Analysts.
+<!-- hero: hld -->
+**Track 16: Identity Deep Dive · Lesson 8 of 9** · Prerequisites: Entra ID Objects & Tokens (`learn/16-identity-deep-dive/00-entra-id-and-identity-fundamentals`), Managed Identity & WIF (`02-managed-identity-in-depth`–`03-workload-identity-federation`), Azure RBAC Scope (`04-rbac-and-role-assignments`), Conditional Access (`05-conditional-access-and-identity-protection`), Cross-Resource Hop Mapping (`06-cross-resource-identity-patterns`)
+
+> [!sixty]
+> 1. **Classify the failure before mutating anything.** Determine whether the identity failed authentication (no token issued), authorization (`403` after valid token), or propagation delay.
+> 2. **Sign-in logs tell the authn story; Activity Logs tell the authz story.** Check `AADServicePrincipalSignInLogs` / `SigninLogs` for `AADSTS*` codes, and `AzureActivity` for `AuthorizationFailed`.
+> 3. **One command separates role, scope, and principal `403` causes.** Run `az role assignment list --assignee <principalId> --scope <resourceId> --all` to check for missing grants or `clientId` mix-ups.
+> 4. **Never "fix" propagation delay by widening RBAC.** If a fresh, exact role assignment was created within the last 1–2 minutes, wait and retry instead of granting subscription `Contributor`.
+> 5. **Not every `403` is Azure RBAC.** Key Vault network firewalls (`Client address is not authorized`) also return `403` even when RBAC and tokens are completely valid.
 
 > [!TIP]
 > **The Golden Rule of Identity Troubleshooting:** **Classify before you mutate.** Check Entra ID sign-in logs first to confirm whether a token was minted (`AADSTS70021` / `AADSTS53003` = authentication), then inspect `az role assignment list --assignee <principalId> --scope <resourceId> --all` and Azure Activity Logs (`AuthorizationFailed` = authorization) — and if a fresh, exact grant was created within the last two minutes, **wait and retry** rather than widening scope during propagation lag.
+
+## Roadmap
+
+Every identity outage looks the same on the surface ("access denied"), yet the fix for a bad WIF subject claim, a missing RBAC scope, and a 90-second propagation delay are completely different. This lesson gives you a deterministic triage method.
+
+After this lecture you will be able to:
+- Separate Entra ID sign-in logs (`SigninLogs`, `AADServicePrincipalSignInLogs`), Entra Audit Logs (PIM), and Azure Activity Logs.
+- Classify any failure into authn (`AADSTS*`), authz (`403 AuthorizationFailed`), or propagation lag before touching config.
+- Diagnose WIF mismatches by comparing presented OIDC claims against configured federated credentials.
+- Run proactive two-way RBAC audits ("what can this identity do?" and "who can touch this resource?").
+
+> [!key]
+> Classify before you mutate: check Entra sign-in logs to verify token issuance, inspect `az role assignment list --assignee <principalId> --scope <resourceId> --all` for `403`s, and wait out fresh propagation lag.
+
+<!-- play: learn-identity-token-lab -->
 
 ---
 
@@ -83,6 +104,12 @@ Beyond firefighting, you audit *proactively* — the capstone requires a written
 - **"Who can touch this resource?"** → `az role assignment list --scope <resource-id> --all -o table` (every principal with access to this vault/registry/cluster). Run it to answer "who can read this secret?"
 
 Together with the sign-in logs (who *actually* authenticated) and the activity log (who *actually* did what), these let you reconstruct any identity's story — which is what an audit trail *is*.
+
+> [!model]
+> Think of **identity troubleshooting** like **checking a boarding gate denial**: first check the **ticket counter** (Entra Sign-in Logs) to see if a boarding pass was even printed (`AADSTS*` = authn). If a valid pass was printed, check the **gate manifest** (`az role assignment list` / Activity Log = authz) rather than reprinting the ticket.
+
+> [!pitfall]
+> **Widening RBAC to `Contributor` at subscription scope during a 90-second propagation delay.** A freshly created `Key Vault Secrets User` assignment can take up to two minutes to replicate; panicking and granting broad roles leaves permanent over-permissions behind.
 
 ---
 
@@ -553,30 +580,87 @@ No — authentication succeeded and RBAC role assignment is valid and long past 
 
 </details>
 
-### Checkpoint Quiz
+> [!cheatsheet] Auditing & Troubleshooting Identity — Master Cheat Sheet
+> ### 1. Deterministic Triage Commands
+> - `az role assignment list --assignee "<principalId>" --scope "<resourceId>" --all -o table`: Check role, scope, and principal ID alignment.
+> - `az identity federated-credential list --identity-name "<uami>" -g "<rg>" -o table`: Compare configured `(issuer, subject, audience)` against token claims.
+>
+> ### 2. Proactive Two-Way Audit Queries
+> - **Identity blast radius:** `az role assignment list --assignee "<principalId>" --all -o table`
+> - **Resource exposure:** `az role assignment list --scope "<resourceId>" --all -o table`
+>
+> ### 3. Triage & Audit Checklist
+> - [ ] Checked Entra sign-in logs first (`ResultType == 0` vs. `AADSTS70021`/`53003`)
+> - [ ] Verified `oid` (`principalId`) vs. `appid` (`clientId`) in decoded JWT or assignment list
+> - [ ] Waited 1–2 minutes for propagation on freshly created assignments before mutating
+> - [ ] Checked full `403` error body to rule out Key Vault/Storage network firewall blocks
 
-Write down your answer to each question before expanding it — checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+---
 
-1. Which log records **authentication** events and which records **authorization** / control-plane operations, and which do you check to confirm "did this identity get a token at all"?
-2. Name the three failure classes that most identity problems fall into, and the one-line fix for each.
-3. A `403 AuthorizationFailed` appears on a resource call, but the sign-in succeeded. Which class is it, and which single command narrows role-vs-scope-vs-principal?
-4. A pipeline fails with "no matching federated identity record found." Which class, which log/command do you use, and what are you comparing?
-5. A brand-new, correctly-scoped role assignment fails immediately, then succeeds two minutes later with no changes. What was it, and what is the danger of "fixing" it?
-6. Give the two `az role assignment list` queries that answer "what can this identity do?" and "who can touch this resource?", and say why an audit needs both.
-7. You get a `403` when calling the Microsoft Graph sign-in logs endpoint. What does that tell you, and is it about the resource you were originally debugging?
+## Interview questions
+
+> [!interview]
+> **How do you systematically triage an Azure `403 Forbidden` vs. an `AADSTS70021` error?**  
+> `AADSTS70021` is an **authentication** failure in Entra ID sign-in logs—no token was issued because the OIDC token's `(iss, sub, aud)` did not match any Federated Identity Credential. `403 Forbidden` means authentication succeeded and a token was issued, so you inspect `az role assignment list --assignee <principalId> --scope <resourceId> --all` (or check data-plane network firewalls) rather than touching WIF config.
+
+> [!interview]
+> **Which two `az role assignment list` queries form a complete proactive RBAC audit?**  
+> `az role assignment list --assignee <principalId> --all` answers *"What can this identity do across the tenant?"* while `az role assignment list --scope <resourceId> --all` answers *"Who can access this specific resource?"*
+
+> [!interview]
+> **What happens if a fresh, valid role assignment returns `403` immediately after creation, and what is the worst mistake an engineer can make?**  
+> It is **RBAC propagation lag** (eventual consistency taking 1–2 minutes). The worst mistake is panicking and granting a broader role like `Contributor` at resource-group or subscription scope, leaving an unnecessary over-permission after propagation settles.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Auditing & Troubleshooting Identity Quiz](/practice/quiz/learn-id-07-auditing-troubleshooting-id/).
 
 <details>
-<summary>Show answers</summary>
+<summary><strong>1. Which log records authentication events and which records authorization/control-plane operations?</strong></summary>
 
-1. **Entra ID sign-in logs** record authentication events; the **Azure activity log** records authorization/control-plane operations. Check the **sign-in logs** to confirm whether the identity got a token.
-2. **Missing/mis-scoped role (authz)** → add/scope the role assignment. **Missing/mismatched federated credential (authn)** → fix the credential's issuer/subject/audience. **Propagation delay (not a real failure)** → wait and retry.
-3. **Authz.** `az role assignment list --assignee <principalId> --scope <resource-id> --all` — empty means no role at that scope, present-at-broader scope means check inheritance, present-but-wrong-ID means a principal mismatch.
-4. **Authentication** (federation). Use `az identity federated-credential list` (or the app variant) and/or the sign-in logs, and compare the **subject the workload presented** against the **subject you configured** (plus issuer/audience) — they must match exactly.
-5. **Propagation delay** — the assignment was correct but not yet effective. The danger of "fixing" it is introducing a real misconfiguration (e.g. a broader grant) to solve a problem that never existed.
-6. `az role assignment list --assignee <principalId> --all` ("what can this identity do") and `az role assignment list --scope <resource-id> --all` ("who can touch this resource"). An audit needs both because one proves an identity's total power and the other proves a resource's total exposure.
-7. It tells you **your account lacks the directory role** to read sign-in logs — an authorization answer about *your* permissions on the directory. It is **not** about the resource you were originally debugging.
-
+**Entra ID sign-in logs** record authentication events (`SigninLogs`, `AADServicePrincipalSignInLogs`); **Azure Activity Log** records control-plane operations and `AuthorizationFailed` events.
 </details>
+
+<details>
+<summary><strong>2. Name the three failure classes most identity issues fall into, and the fix for each.</strong></summary>
+
+**Missing/mis-scoped role (authz)** -> fix role or scope; **missing/mismatched federated credential (authn)** -> fix `iss`/`sub`/`aud`; **propagation delay** -> wait 1–2 minutes and retry.
+</details>
+
+<details>
+<summary><strong>3. A <code>403 AuthorizationFailed</code> occurs after a successful sign-in. Which single command narrows role vs. scope vs. principal?</strong></summary>
+
+`az role assignment list --assignee <principalId> --scope <resource-id> --all`.
+</details>
+
+<details>
+<summary><strong>4. A pipeline fails with "no matching federated identity record found." Which class is it and what do you compare?</strong></summary>
+
+**Authentication (federation).** Compare the workload's presented `(iss, sub, aud)` claims against `az identity federated-credential list`.
+</details>
+
+<details>
+<summary><strong>5. A brand-new role assignment fails immediately, then succeeds two minutes later with no changes. What happened?</strong></summary>
+
+**RBAC propagation delay.** Mutating assignments during propagation risks introducing real over-grants.
+</details>
+
+<details>
+<summary><strong>6. You get a <code>403</code> calling Microsoft Graph's sign-in logs endpoint. What does that tell you?</strong></summary>
+
+Your own account lacks the Entra directory role (e.g., Directory Reader / Security Reader) required to read sign-in logs.
+</details>
+
+---
+
+## Summary
+
+- **Log separation:** Entra sign-in logs diagnose token issuance (authn); Activity Logs diagnose ARM denials (authz); Entra Audit Logs track PIM activations.
+- **Triage discipline:** Classify into authn, authz, or propagation lag before editing any configuration.
+- **Three `403` sub-causes:** Missing role, wrong scope, or `clientId` vs. `principalId` mismatch—plus data-plane network firewalls.
+- **Two-way audits:** Combine `--assignee <id> --all` and `--scope <resource> --all` to prove least privilege.
 
 ---
 

@@ -1,0 +1,213 @@
+{
+  "title": "Incident Response for a Supply-Chain Compromise",
+  "topic": "security",
+  "difficulty": "advanced",
+  "module": "learn/18-supply-chain-security/07-incident-response-for-supply-chain-compromise/README.md",
+  "description": "Responding when a signed, attested image contains a compromised upstream dependency: SBOM blast-radius scoping, evidence preservation, policy-layer digest denial, and Rekor forensics.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How can an image that passed Cosign signature verification, SLSA provenance checks, and Kubernetes admission control still contain a backdoor?",
+      "options": [
+        { "id": "a", "text": "The compromise entered upstream (e.g., a hijacked dependency) before CI built the image—integrity controls certified a poisoned input because integrity != safety" },
+        { "id": "b", "text": "SHA-256 signatures expire after 1 hour" },
+        { "id": "c", "text": "Admission webhooks only check Pod names" },
+        { "id": "d", "text": "Rekor strips dependencies from images" }
+      ],
+      "answer": ["a"],
+      "explanation": "Signing proves your CI built the image authentically, not that upstream dependencies are free of malicious code."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In a supply-chain compromise, which Track 18 artifact answers 'which of our images contain the compromised package, and at what version?' in minutes?",
+      "options": [
+        { "id": "a", "text": "The central store of digest-bound SBOMs (Module 01)" },
+        { "id": "b", "text": "Kubernetes HorizontalPodAutoscaler metrics" },
+        { "id": "c", "text": "Dockerfile `.dockerignore` files" },
+        { "id": "d", "text": "Ingress TLS certificates" }
+      ],
+      "answer": ["a"],
+      "explanation": "Querying stored SBOMs by PURL and affected version range scopes blast radius without rebuilding the fleet."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What must incident responders do BEFORE deleting compromised Deployments or purging bad registry tags?",
+      "options": [
+        { "id": "a", "text": "Preserve evidence: archive Pod YAML, SBOMs, `cosign download attestation`, and `rekor-cli` transparency log entries" },
+        { "id": "b", "text": "Run `docker system prune -a`" },
+        { "id": "c", "text": "Disable all admission controllers" },
+        { "id": "d", "text": "Delete the Git repository" }
+      ],
+      "answer": ["a"],
+      "explanation": "Following the preserve-before-eradicate rule keeps the forensic timeline intact before workloads and tags are removed."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does 'revoking' a keyless Cosign signature concretely mean during an incident?",
+      "options": [
+        { "id": "a", "text": "Deleting the entry from Rekor's public append-only log" },
+        { "id": "b", "text": "Updating admission policy to deny the compromised `@sha256:` digests in `Enforce` mode and re-signing the clean replacement" },
+        { "id": "c", "text": "Publishing a CRL to Fulcio" },
+        { "id": "d", "text": "Editing the `.sig` artifact in place" }
+      ],
+      "answer": ["b"],
+      "explanation": "Rekor is append-only and you cannot un-say a true signature; revocation happens at the verifier's policy layer via digest denial."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why must emergency admission containment block `@sha256:` digests rather than mutable tags like `:v2.4.1`?",
+      "options": [
+        { "id": "a", "text": "Tag blocks are bypassed by rollback manifests or direct pulls referencing the compromised `@sha256:` digest" },
+        { "id": "b", "text": "Kubernetes cannot parse colons in Kyverno policies" },
+        { "id": "c", "text": "Tags are automatically deleted by Kubelet" },
+        { "id": "d", "text": "Digests are shorter than tags" }
+      ],
+      "answer": ["a"],
+      "explanation": "Containment must target immutable content (`@sha256:`) so neither tag renames nor direct digest pulls can re-admit the bad image."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why is an emergency digest-denylist policy enforced immediately rather than rolled out in `warn`/`Audit` mode first?",
+      "options": [
+        { "id": "a", "text": "Because you have a confirmed-malicious digest that must be blocked from re-scheduling right away, scoped narrowly to those specific digests" },
+        { "id": "b", "text": "Because `warn` mode does not work on digests" },
+        { "id": "c", "text": "Because Policy Controller lacks `warn` mode" },
+        { "id": "d", "text": "Because `Audit` mode deletes Pods" }
+      ],
+      "answer": ["a"],
+      "explanation": "Audit-first is for measuring uncertain blast radius; known-compromised digests require immediate `Enforce` containment."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How do Rekor and SLSA provenance work together during post-incident forensics?",
+      "options": [
+        { "id": "a", "text": "Rekor provides the immutable signing timestamp and workflow identity, while SLSA provenance pinpoints the exact source commit SHA and CI run" },
+        { "id": "b", "text": "They automatically patch the compromised npm package" },
+        { "id": "c", "text": "They decrypt container memory dumps" },
+        { "id": "d", "text": "They rotate Kubernetes service account tokens" }
+      ],
+      "answer": ["a"],
+      "explanation": "Combined with the SBOM, Rekor and provenance give a complete, tamper-proof timeline of what was affected, how it was built, and when it shipped."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "True or false: If an SBOM contains the package name `libcrypto-helper`, every image containing that package is automatically compromised regardless of version.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Always filter by the exact affected version range (and reachability) so unaffected versions do not trigger unnecessary emergency rollbacks."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "True or false: A leaked static `cosign.key` has a larger remediation blast radius than a compromised dependency in a keyless OIDC pipeline.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "A leaked static key lets attackers forge signatures on arbitrary images, forcing key rotation across all verifiers and re-signing every legitimate image."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which command searches the Sigstore transparency log for entries matching an artifact's SHA-256 digest?",
+      "options": [
+        { "id": "a", "text": "rekor-cli search --sha <digest>" },
+        { "id": "b", "text": "syft search --rekor <digest>" },
+        { "id": "c", "text": "kubectl logs --rekor <digest>" },
+        { "id": "d", "text": "crane rekor <digest>" }
+      ],
+      "answer": ["a"],
+      "explanation": "`rekor-cli search --sha <digest>` retrieves immutable transparency log entries for forensic timeline reconstruction."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is the correct order of phases in the supply-chain incident response runbook?",
+      "options": [
+        { "id": "a", "text": "Detect -> Preserve -> Scope -> Isolate/Contain -> Eradicate -> Recover -> Root-cause" },
+        { "id": "b", "text": "Delete Pods -> Rebuild all repos -> Detect -> Root-cause" },
+        { "id": "c", "text": "Root-cause -> Preserve -> Disable admission -> Recover" },
+        { "id": "d", "text": "Re-sign bad image -> Isolate -> Detect" }
+      ],
+      "answer": ["a"],
+      "explanation": "Preserving evidence and scoping via SBOMs before containment/eradication prevents destroying forensic trails or over-reacting."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which Renovate setting helps protect against freshly published hijacked dependency releases by waiting before auto-merging?",
+      "options": [
+        { "id": "a", "text": "minimumReleaseAge (e.g., \"3 days\")" },
+        { "id": "b", "text": "automerge: true with 0 delay" },
+        { "id": "c", "text": "pinDigests: false" },
+        { "id": "d", "text": "disableLockFileMaintenance" }
+      ],
+      "answer": ["a"],
+      "explanation": "A stability cooldown gives registry security teams and community monitors time to yank compromised releases before routine bots merge them."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "If root-cause analysis reveals the compromise entered via a subverted CI build script rather than an upstream dependency, which framework gap does that represent?",
+      "options": [
+        { "id": "a", "text": "A SLSA build-integrity level gap (e.g., needing SLSA Build Level 3 isolation)" },
+        { "id": "b", "text": "A CycloneDX vs. SPDX formatting error" },
+        { "id": "c", "text": "A Kubernetes DNS timeout" },
+        { "id": "d", "text": "An EPSS threshold miscalculation" }
+      ],
+      "answer": ["a"],
+      "explanation": "Subverted build steps indicate insufficient build isolation, addressed by climbing toward SLSA Build Level 3."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Once a compromised dependency is replaced and pinned to a clean version, how does recovery complete?",
+      "options": [
+        { "id": "a", "text": "Run the full gated pipeline (rebuild -> SBOM -> scan -> keyless re-sign -> re-attest) and shift traffic to the new `@sha256:` digest while keeping the bad digest denied" },
+        { "id": "b", "text": "Exec into running Pods and run `npm update`" },
+        { "id": "c", "text": "Copy the old `.sig` artifact onto the new image" },
+        { "id": "d", "text": "Remove the admission denylist immediately before deploying" }
+      ],
+      "answer": ["a"],
+      "explanation": "Clean images must earn fresh signatures and attestations through the full pipeline while compromised digests remain blocked."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which Kubernetes command drains compromised workloads after evidence has been preserved and admission containment is active?",
+      "options": [
+        { "id": "a", "text": "kubectl scale deploy/<name> --replicas=0" },
+        { "id": "b", "text": "kubectl label ns default policy.sigstore.dev/include=false" },
+        { "id": "c", "text": "kubectl edit clusterimagepolicy" },
+        { "id": "d", "text": "kubectl port-forward" }
+      ],
+      "answer": ["a"],
+      "explanation": "Scaling down affected Deployments (paired with egress-deny NetworkPolicies and admission digest denylists) stops active execution."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why should you cross-reference SBOM query results with live cluster Pod digests (`kubectl get pods -A -o jsonpath='{..image}'`)?",
+      "options": [
+        { "id": "a", "text": "To distinguish historically built images in storage from digests actively running in production" },
+        { "id": "b", "text": "To convert SPDX to CycloneDX" },
+        { "id": "c", "text": "To generate new Fulcio certificates" },
+        { "id": "d", "text": "To delete old ReplicaSets" }
+      ],
+      "answer": ["a"],
+      "explanation": "Correlating SBOM hits against running cluster digests prioritizes immediate containment on live production exposure."
+    }
+  ]
+}

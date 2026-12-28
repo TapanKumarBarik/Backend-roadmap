@@ -1,11 +1,32 @@
 # Dapr Pub/Sub in Depth
 
-> **Prerequisites:** Completion of [03-azure-event-grid](../03-azure-event-grid/README.md), Azure CLI with `containerapp` extension, Dapr fundamentals from Track 6 Module 05, and Secrets management from Track 6 Module 06.  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** Backend Engineers, Microservices Developers, Container Apps / Kubernetes Engineers.
+<!-- hero: hld -->
+**Track 15: Messaging & Event-Driven Architecture · Lesson 5 of 9** · Prerequisites: [02 - Azure Service Bus in Depth](../02-azure-service-bus-in-depth/README.md), [05 - Revisions, Traffic & Dapr](../../06-azure-container-apps/05-revisions-traffic-and-dapr/README.md), [06 - Secrets & Managed Identity](../../06-azure-container-apps/06-secrets-and-managed-identity/README.md)
+
+> [!sixty]
+> 1. **Swap brokers in YAML, never in application code.** Changing `componentType` from Redis to `pubsub.azure.servicebus.topics` switches the underlying broker with zero app-code edits.
+> 2. **Dapr enforces at-least-once delivery via HTTP status.** Returning `200`/`SUCCESS` calls Service Bus `Complete`, `5xx`/`RETRY` calls `Abandon`, and `DROP` routes to `deadLetterTopic` or `$DeadLetterQueue`.
+> 3. **Never return `200 OK` before committing side effects.** Acking early drops messages on crash, while failing after side effects requires consumer idempotency keyed on CloudEvents `id`.
+> 4. **Layer topic ACLs on top of component `scopes`.** Use `allowedTopics`, `publishingScopes`, and `subscriptionScopes` to restrict which `app-id` may publish or subscribe per topic.
+> 5. **`consumerID` controls competing vs. fan-out.** Shared `consumerID` (or `dapr-app-id`) creates one competing-consumers subscription; distinct IDs create independent fan-out copies.
 
 > [!TIP]
 > **The Golden Rule of Dapr Pub/Sub:** Swap brokers exclusively in the component YAML (`componentType`) without touching application code, never hard-code broker credentials (`secretRef` only), lock down `publishingScopes`/`subscriptionScopes` per topic, and return HTTP `200` / `SUCCESS` *only after* your idempotent handler commits its side effect.
+
+## Roadmap
+
+In Track 6 you published Dapr events against a default local component. Now you will wire Dapr's pub/sub building block to a real Azure Service Bus topic—understanding how the sidecar translates HTTP responses into PeekLock settlements, enforces topic-level ACLs, and trades broker-specific features for polyglot portability.
+
+After this lecture you will be able to:
+- Back a Dapr pub/sub component with `pubsub.azure.servicebus.topics` using `secretRef` without modifying application code.
+- Map Dapr's HTTP subscriber contract (`SUCCESS`, `RETRY`, `DROP`) to Service Bus `Complete`, `Abandon`, and `DeadLetter`.
+- Enforce least-privilege topic access using `scopes`, `allowedTopics`, `publishingScopes`, and `subscriptionScopes`.
+- Evaluate when Dapr's common-denominator abstraction wins vs. when Service Bus Sessions or deferral require the direct SDK.
+
+> [!key]
+> Dapr's sidecar decouples application code from broker SDKs through YAML components and an HTTP settlement contract, while preserving at-least-once delivery and topic-level access control.
+
+<!-- play: kafka-partition-lag -->
 
 ---
 
@@ -38,6 +59,12 @@ flowchart TD
     WorkerApp -->|200 SUCCESS| CompleteMsg["Dapr Calls SB Complete"]
     WorkerApp -->|5xx / DROP| Other["Abandon or DeadLetter"]
 ```
+
+> [!model]
+> Think of the **Dapr sidecar** as a **universal power adapter**: your app plugs into the same `localhost:3500` wall socket everywhere, while the component YAML swaps the adapter head from Redis (local dev) to Azure Service Bus (production) without rewiring your appliance.
+
+> [!pitfall]
+> **Returning HTTP `500` for permanent JSON/validation bugs or hard-coding a shared `consumerID` across different services.** Returning `500` triggers `RETRY` loops until `MaxDeliveryCount` expires (return `{"status":"DROP"}` on malformed payloads), and sharing one `consumerID` across distinct services turns fan-out into competing-consumer message stealing.
 
 ### Core Concepts
 
@@ -546,29 +573,92 @@ To prove idempotency without a database, have the worker keep a small in-memory 
 
 </details>
 
-### Checkpoint Quiz
+---
 
-Write down your answer to each question before expanding it — checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+> [!cheatsheet] Dapr Pub/Sub in Depth — Master Cheat Sheet
+> ### 1. Component & Subscription Anatomy
+> - `componentType: pubsub.azure.servicebus.topics` — Swaps broker in YAML; use `secretRef` for `connectionString`
+> - `scopes` (component-level `app-id`s) + `publishingScopes` / `subscriptionScopes` / `allowedTopics` (topic ACLs)
+> - `consumerID` — Same ID = competing consumers; different IDs = independent fan-out subscriptions
+>
+> ### 2. HTTP Settlement Contract
+> - `200 OK` / `{"status": "SUCCESS"}` -> Service Bus `Complete`
+> - `5xx` / `{"status": "RETRY"}` -> Service Bus `Abandon` (redelivers)
+> - `404` / `{"status": "DROP"}` -> Service Bus `DeadLetter` / `deadLetterTopic`
+>
+> ### 3. Architecture & Security Checklist
+> - [ ] Keep app code broker-agnostic; never inline connection strings in component YAML
+> - [ ] Deduplicate on CloudEvents `id` before returning `200 OK`
+> - [ ] Use `DROP` (not `500`) for unrecoverable schema/validation errors
+> - [ ] Drop to the direct Service Bus SDK if you require strict `SessionId` FIFO or message deferral
 
-1. What is the one thing you change to back a Dapr pub/sub topic with Service Bus instead of the default local broker, and what do you *not* change?
-2. Dapr pub/sub gives which delivery guarantee, and how does your subscribe handler tell Dapr to complete vs. retry a message?
-3. Explain the two layers of access control: component `scopes` vs. topic-level publish/subscribe scopes.
-4. How does `consumerID` decide whether two subscribers compete or fan out, and which module 01/02 concepts are those?
-5. Name one Service Bus feature you give up by using the Dapr abstraction, and when that loss would justify using the SDK directly.
-6. A message keeps getting redelivered to your Dapr consumer. In Dapr terms, what did the handler most likely do?
-7. Your consumer double-applied a side effect after a redelivery. What's the root cause and the fix?
+---
 
-<details><summary>Show answers</summary>
+## Interview questions
 
-1. You change the **component** definition (`componentType: pubsub.azure.servicebus.topics` plus its metadata/connection). You do **not** change application code — the publish/subscribe API stays identical.
-2. **At-least-once.** The handler returns a `2xx` / `SUCCESS` to have Dapr **complete** the message, a non-2xx / `RETRY` to have it **redelivered**, or `DROP` to dead-letter/discard it.
-3. Component **`scopes`** restrict which *app-ids* may use the component at all. **Topic-level scopes** (`publishingScopes`/`subscriptionScopes`, `allowedTopics`) restrict, per topic, which app-ids may publish and which may subscribe — a finer, per-topic policy layer on top.
-4. Subscribers sharing a `consumerID` map to **one** Service Bus subscription and **compete** (each message once — competing consumers, module 01/02); different `consumerID`s/app-ids get **separate** subscriptions and each receives its own copy (**fan-out** pub/sub).
-5. E.g. **session-based strict ordering** (also deferral, scheduled enqueue) — the abstraction flattens these away. If your workflow needs guaranteed per-key FIFO, that justifies dropping to the Service Bus SDK directly.
-6. The handler **returned a non-success (or timed out)** on the subscribe route, so Dapr treated it as a failure and, under at-least-once, redelivered.
-7. Root cause: the consumer isn't **idempotent** and delivery is at-least-once, so a redelivery re-ran the side effect. Fix: dedup on the event id (record processed ids, skip if seen) and only then return success, making redelivery a safe no-op.
+> [!interview]
+> **What does Dapr pub/sub give you—and what do you give up—compared to calling the Azure Service Bus SDK directly?**  
+> Dapr gives you broker portability (swap Redis, Service Bus, or Kafka via YAML), polyglot HTTP/gRPC simplicity, built-in mTLS/tracing, and declarative topic ACLs (`publishingScopes`). You give up broker-specific APIs that the common-denominator abstraction flattens—most notably Service Bus `SessionId` strict FIFO ordering, message deferral, and scheduled enqueue control.
 
+> [!interview]
+> **How do `scopes` and `publishingScopes`/`subscriptionScopes` differ in a Dapr pub/sub component?**  
+> Component `scopes` only control which `app-id`s can access the component at all. Topic-level `publishingScopes` and `subscriptionScopes` enforce per-topic least privilege—for example, allowing `reporting-cron` to subscribe to `orders` while blocking it from publishing fake `orders` events.
+
+> [!interview]
+> **Your Dapr `/orders` subscriber receives a malformed payload that will never succeed. Why is returning HTTP `500` an anti-pattern?**  
+> HTTP `500` tells Dapr `RETRY`, causing the broker to redeliver the poison message repeatedly until `MaxDeliveryCount` expires. Catch permanent validation errors and return HTTP `200` with `{"status": "DROP"}` (paired with `deadLetterTopic`) so Dapr quarantines it on attempt 1.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Dapr Pub/Sub in Depth Quiz](/practice/quiz/learn-msg-04-dapr-pubsub/).
+
+<details>
+<summary><strong>1. What do you change to swap a Dapr pub/sub topic from local Redis to Azure Service Bus?</strong></summary>
+
+Only the Dapr component YAML (`componentType: pubsub.azure.servicebus.topics` and `secretRef` metadata)—application code stays untouched.
 </details>
+
+<details>
+<summary><strong>2. How does a Dapr subscriber signal `Complete`, `RETRY`, and `DROP`?</strong></summary>
+
+HTTP `200` / `{"status":"SUCCESS"}` completes the message; `5xx` / `{"status":"RETRY"}` triggers redelivery; `{"status":"DROP"}` dead-letters or discards it.
+</details>
+
+<details>
+<summary><strong>3. Explain component `scopes` vs. topic-level `publishingScopes`/`subscriptionScopes`.</strong></summary>
+
+Component `scopes` govern which `app-id`s can access the component; `publishingScopes`/`subscriptionScopes` restrict which `app-id`s may publish vs. subscribe to each specific topic.
+</details>
+
+<details>
+<summary><strong>4. How does `consumerID` determine competing consumers vs. fan-out?</strong></summary>
+
+Replicas sharing a `consumerID` (or `dapr-app-id`) share one Service Bus subscription and compete; distinct `consumerID`s get separate subscriptions for fan-out.
+</details>
+
+<details>
+<summary><strong>5. Name one Service Bus feature you lose when using Dapr pub/sub instead of the direct SDK.</strong></summary>
+
+Service Bus Sessions (`SessionId` FIFO ordering), message deferral, or direct scheduled enqueue control.
+</details>
+
+<details>
+<summary><strong>6. Your Dapr consumer double-applied a side effect after a redelivery. What went wrong and how do you fix it?</strong></summary>
+
+Because Dapr guarantees at-least-once delivery, a non-idempotent handler re-ran the side effect on retry. Deduplicate on the CloudEvents `id` before committing and returning `200`.
+</details>
+
+---
+
+## Summary
+
+- **Portable building block:** Swap brokers in component YAML using `secretRef` without changing app code.
+- **HTTP settlement:** Return `SUCCESS` only after durable side effects commit; use `DROP` for poison payloads.
+- **Defense in depth:** Combine component `scopes` with `publishingScopes`, `subscriptionScopes`, and `allowedTopics`.
+- **Abstraction trade-off:** Choose Dapr for polyglot portability; choose the direct SDK when you need Service Bus Sessions.
+- **Next:** Move to [05 - Reliability Patterns](../05-reliability-patterns/README.md) to master the Transactional Outbox, backoff with jitter, and poison-message isolation.
 
 ---
 

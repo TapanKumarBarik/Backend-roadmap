@@ -1,11 +1,32 @@
 # Image Signing with cosign and Sigstore
 
-> **Prerequisites:** Supply-chain threat model & digest pinning (Module 00), SBOMs (Module 01), OIDC secretless CI (`10-ci-cd/07`), and secret-liability hygiene (`11-container-security/02`).  
-> **Estimated Reading Time:** 40 minutes  
-> **Target Audience:** Backend Engineers, Platform Engineers, Security Engineers, Kubernetes Cluster Operators.
+<!-- hero: hld -->
+**Track 18: Supply Chain Security · Lesson 3 of 9** · Prerequisites: Supply-chain threat model & digest pinning (Module 00), SBOMs (Module 01), OIDC secretless CI (`10-ci-cd/07`), and secret-liability hygiene (`11-container-security/02`)
+
+> [!sixty]
+> 1. **Signatures bind to immutable `@sha256:` digests, never mutable tags.** Any byte change invalidates the signature, stopping tag-swap and registry-tampering attacks.
+> 2. **Keyless Sigstore removes standing private keys.** CI uses its OIDC token to get a 10-minute Fulcio certificate, signs the digest, logs to Rekor, and discards the ephemeral key.
+> 3. **Rekor makes 10-minute certificates verifiable for years.** Its append-only transparency log issues a Signed Entry Timestamp proving the signature was created while the cert was valid.
+> 4. **In keyless verification, identity is the policy.** Always pin *both* `--certificate-identity` (or `-regexp`) and `--certificate-oidc-issuer`; omitting either allows foreign identities to pass.
+> 5. **Signing proves authenticity, not safety.** A validly signed image can still contain critical CVEs—you need both scanning and signing.
 
 > [!TIP]
 > **The Golden Rule of Image Signing:** Always sign the immutable **`@sha256:` digest** (never a mutable tag), standardize on **keyless Sigstore signing via CI OIDC** so no long-lived private key exists to leak or rotate, and pin **both `--certificate-identity` (or `-regexp`) and `--certificate-oidc-issuer`** at verification time — omitting either allows any valid Fulcio identity to sign your images.
+
+## Roadmap
+
+Long-lived signing keys stored in CI secrets create the exact catastrophic leak and rotation liability that secretless OIDC eliminated for cloud logins.
+
+After this lecture you will be able to:
+- Explain how Cosign, Fulcio, and Rekor work together to enable keyless OIDC signing without standing private keys.
+- Sign and verify container image digests with `cosign` and inspect `.sig` OCI artifacts with `cosign tree`.
+- Pin both `--certificate-identity` (or anchored `-regexp`) and `--certificate-oidc-issuer` to prevent cross-org or cross-issuer bypasses.
+- Diagnose identity/issuer mismatch errors and registry garbage-collection pitfalls.
+
+> [!key]
+> Keyless signing replaces a leak-prone private key with a short-lived Fulcio certificate bound to your CI workflow's OIDC identity and timestamped in Rekor.
+
+<!-- play: learn-supply-chain-slsa-lab -->
 
 ---
 
@@ -94,7 +115,13 @@ For keyless, verification isn't "do I have the right public key?" — there's no
 - `--certificate-identity` (or `--certificate-identity-regexp`) — *who* signed, e.g. the exact GitHub workflow URL/ref, or `you@example.com`.
 - `--certificate-oidc-issuer` — *which issuer* vouched for that identity, e.g. `https://token.actions.githubusercontent.com` for GitHub Actions or `https://accounts.google.com` for a Google login.
 
-Both must be pinned. A signature that's cryptographically valid but was made by the *wrong* identity (or vouched for by the wrong issuer) must be **rejected** — otherwise anyone who can get *any* Fulcio certificate could sign your images. This identity-is-the-policy idea is exactly what module 05's admission controller encodes: "only images signed by *this* workflow identity may run." You'll deliberately trigger an identity-mismatch failure in the exercises, because getting this wrong is the most common keyless-verification bug.
+Both must be pinned. A signature that's cryptographically valid but was made by the *wrong* identity (or vouched for by the wrong issuer) must be **rejected** — otherwise anyone who can get *any* Fulcio certificate could sign your images. This "identity-is-the-policy" idea is exactly what module 05's admission controller encodes: "only images signed by *this* workflow identity may run." You'll deliberately trigger an identity-mismatch failure in the exercises, because getting this wrong is the most common keyless-verification bug.
+
+> [!model]
+> Think of keyless Sigstore signing like **notarizing a document with a single-use stamp**: Fulcio checks your CI passport (OIDC token) and issues a 10-minute notary stamp, Rekor records the timestamp in a public ledger, and you shred the stamp immediately afterward—leaving zero private keys for an attacker to steal.
+
+> [!pitfall]
+> **Using an unanchored `--certificate-identity-regexp` like `.*ci\.yml.*` or omitting `--certificate-oidc-issuer`.** Any public GitHub repository with a `ci.yml` workflow can obtain a valid Fulcio certificate and pass verification unless you anchor the exact organization, repository, workflow path, and OIDC issuer.
 
 ---
 
@@ -621,35 +648,91 @@ Signing goes *after* build/SBOM/scan and against the just-built `@sha256:` diges
 
 ---
 
-## Checkpoint Quiz
+> [!cheatsheet] Cosign & Sigstore Signing — Master Cheat Sheet
+> ### 1. Keyless Signing & Verification (CI / Prod)
+> - `cosign sign --yes <repo>@sha256:<digest>` — Sign digest keyless using CI `id-token: write` OIDC
+> - `cosign verify --certificate-identity <url> --certificate-oidc-issuer https://token.actions.githubusercontent.com <img@digest>` — Verify exact workflow identity & issuer
+> - `cosign tree <image>` — Inspect attached `.sig` and `.att` OCI artifacts
+> - `cosign triangulate <image>` — Print the OCI reference storing the image's signature
+>
+> ### 2. Key-Based / KMS Signing (Air-Gapped or Regulated)
+> - `cosign generate-key-pair` — Generate local `cosign.key` / `cosign.pub`
+> - `cosign sign --key azurekms://<vault>.vault.azure.net/<key> <img@digest>` — Sign via Cloud KMS without exporting private key
+> - `cosign verify --key cosign.pub <image>` — Verify using static public key
+>
+> ### 3. Signing Hygiene Checklist
+> - [ ] Always resolve and sign the immutable `@sha256:` digest, never a mutable tag
+> - [ ] Grant `id-token: write` on the CI signing job instead of storing long-lived private keys
+> - [ ] Pin both `--certificate-identity` (or anchored `-regexp`) and `--certificate-oidc-issuer`
+> - [ ] Configure registry retention rules to preserve `.sig` and `.att` referrers
 
-Write down your answer to each question before expanding it — checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+---
+
+## Interview questions
+
+> [!interview]
+> **If Fulcio certificates expire after 10 minutes, why can `cosign verify` still validate an image signed six months ago?**  
+> When `cosign` signs an image, it records the signature and short-lived Fulcio certificate in **Rekor**, an append-only transparency log, which issues a cryptographically signed timestamp (`integratedTime` / SET). During verification, `cosign` verifies that the Rekor timestamp falls inside the Fulcio certificate's `[NotBefore, NotAfter]` validity window, proving the certificate was valid at the exact moment of signing.
+
+> [!interview]
+> **Why is keyless OIDC signing preferred over storing a `cosign.key` in GitHub Actions secrets?**  
+> A long-lived private key in CI secrets creates high operational risk: if leaked, an attacker can forge valid signatures on malicious images until every verifier rotates keys and every image is re-signed. Keyless signing uses an ephemeral keypair bound to a 10-minute Fulcio certificate for the CI workflow's OIDC identity, then discards the private key immediately.
+
+> [!interview]
+> **An attacker compromises your container registry credentials (but not your GitHub OIDC identity) and overwrites `:1.0` with a malicious image. What stops them?**  
+> Without access to your CI workflow's OIDC identity, the attacker cannot produce a valid Fulcio signature matching your pinned `--certificate-identity` and `--certificate-oidc-issuer`. Any `cosign verify` check or cluster admission policy (Module 05) immediately rejects the swapped image.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Image Signing with cosign & Sigstore Quiz](/practice/quiz/learn-sc-02-cosign-and-sigstore/).
 
 <details>
-<summary>Show questions</summary>
+<summary><strong>1. What are the roles of cosign, Fulcio, and Rekor in keyless signing?</strong></summary>
 
-1. What two things does verifying a signature prove, and what does it deliberately *not* tell you?
-2. What are cosign, Fulcio, and Rekor, and what does each contribute to keyless signing?
-3. Walk through the four steps of keyless signing from a CI job, and say what happens to the private key at the end.
-4. Why is a long-lived signing key a liability, and how does keyless remove it? Tie it to a concept from track 10 or 11.
-5. In keyless verification, what do `--certificate-identity` and `--certificate-oidc-issuer` assert, and why must both be pinned?
-6. Why do you sign an image's digest rather than its tag?
-7. An attacker compromises your registry but not your CI's OIDC identity. What can't they achieve, and which control stops them?
-
+`cosign` is the CLI that signs/verifies and stores `.sig` OCI artifacts; **Fulcio** is the CA that issues 10-minute certificates bound to an OIDC identity; **Rekor** is the append-only transparency log that timestamps signatures so they remain verifiable after the cert expires.
 </details>
 
 <details>
-<summary>Show answers</summary>
+<summary><strong>2. What happens to the ephemeral private key at the end of a keyless `cosign sign` run?</strong></summary>
 
-1. It proves **integrity** (the image content is exactly what was signed — any byte change breaks it) and **authenticity** (a specific trusted identity signed it). It does *not* tell you the image is **safe/free of CVEs** — that's scanning's job (track 11), a separate axis.
-2. **cosign** is the CLI that signs/verifies and stores signatures in the registry beside the image. **Fulcio** is a CA that issues short-lived certs binding an ephemeral key to a verified OIDC identity. **Rekor** is a public append-only transparency log recording every signature so it's verifiable after the cert expires.
-3. (1) cosign gets an OIDC identity token (the CI workflow token); (2) sends it to Fulcio, which issues a ~10-minute cert binding an ephemeral key to that identity; (3) cosign signs the image digest and records signature+cert in Rekor; (4) the ephemeral private key is **discarded** — there's no key to store, rotate, or leak.
-4. A long-lived key must be stored, rotated, and protected, and a leak lets an attacker sign malicious images that pass verification — the same long-lived-credential liability track 10 module 07 / track 11 module 02 flagged. Keyless removes it by using a per-run ephemeral key tied to a short-lived, identity-bound Fulcio cert, discarded after signing — mirroring OIDC secretless CI.
-5. `--certificate-identity` asserts *who* signed (the exact workflow/ref or email); `--certificate-oidc-issuer` asserts *which issuer* vouched for that identity. Both must be pinned because a cryptographically valid signature from the wrong identity or issuer must be rejected — otherwise anyone who can obtain any Fulcio cert could sign your images.
-6. Because a signature binds to immutable content, and only the `sha256:` digest names exact bytes; a tag is mutable (module 00) and can be repointed after signing, so a tag-bound signature is ambiguous/forgeable-by-repoint.
-7. They can't produce a **valid signature for the swapped image** without your CI OIDC identity, so `cosign verify` (and module 05's admission gate) rejects the tampered image. The signature is the control that limits a registry-only attacker.
-
+It is discarded from memory immediately after signing and logging to Rekor—no standing private key is stored or rotated.
 </details>
+
+<details>
+<summary><strong>3. Why must both `--certificate-identity` and `--certificate-oidc-issuer` be pinned during verification?</strong></summary>
+
+To ensure only a specific workflow identity vouched for by the expected OIDC provider (e.g., GitHub Actions) is trusted; otherwise any valid Fulcio user could sign images that pass verification.
+</details>
+
+<details>
+<summary><strong>4. Why should you always sign `app@sha256:...` rather than `app:1.0`?</strong></summary>
+
+Tags are mutable and can be repointed after signing; digests are content-addressed so the signature binds to exact immutable bytes.
+</details>
+
+<details>
+<summary><strong>5. Does a valid `cosign verify` result mean an image has no CVEs?</strong></summary>
+
+No. Signing proves **authenticity and integrity**, not absence of vulnerabilities; you still need CVE scanning (Track 11 / Module 04).
+</details>
+
+<details>
+<summary><strong>6. How can an overly aggressive registry cleanup policy break `cosign verify`?</strong></summary>
+
+Rules that delete "untagged" manifests can purge `sha256-<hex>.sig` OCI artifacts, orphaning images from their signatures.
+</details>
+
+---
+
+## Summary
+
+- **Authenticity & integrity:** Signing binds a cryptographic proof to an immutable `@sha256:` digest, stopping tag-swap and registry-tampering attacks.
+- **Keyless via OIDC:** Fulcio issues a 10-minute cert to your CI OIDC identity, Rekor timestamps it, and the ephemeral key is discarded—zero standing keys to leak.
+- **Identity is the policy:** Always pin both `--certificate-identity` (or anchored `-regexp`) and `--certificate-oidc-issuer`.
+- **Separate axes:** Signatures prove authenticity, not safety; pair them with SBOMs and CVE scanning.
+- **Next:** Move to [03 · Provenance and Build Attestations](../03-provenance-and-build-attestations/README.md) to prove *how* and *from what commit* an image was built.
 
 ---
 

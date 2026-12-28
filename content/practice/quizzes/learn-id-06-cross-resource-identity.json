@@ -1,0 +1,213 @@
+{
+  "title": "Cross-Resource Identity Patterns",
+  "topic": "security",
+  "difficulty": "advanced",
+  "module": "learn/16-identity-deep-dive/06-cross-resource-identity-patterns/README.md",
+  "description": "Multi-hop identity mapping across GitHub Actions, Terraform, AKS pods, Container Apps, and middle-tier OBO delegation.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which three questions must you answer independently at every hop in a cross-resource identity architecture?",
+      "options": [
+        { "id": "a", "text": "What identity is it? How does it authenticate? What is it authorized to do?" },
+        { "id": "b", "text": "What region is it in? What SKU is it? What is its tag?" },
+        { "id": "c", "text": "What password does it use? What port is open? What DNS name does it have?" },
+        { "id": "d", "text": "What is the tenant domain? What is the billing ID? What is the pod IP?" }
+      ],
+      "answer": ["a"],
+      "explanation": "Every boundary hop decomposes into identity, authentication mechanism, and authorization grant."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which authentication mechanism should you pick for a Container App running inside Azure that calls Azure SQL as itself?",
+      "options": [
+        { "id": "a", "text": "Workload Identity Federation" },
+        { "id": "b", "text": "Plain Managed Identity (system- or user-assigned)" },
+        { "id": "c", "text": "A Service Principal with a client secret" },
+        { "id": "d", "text": "On-Behalf-Of (OBO) delegation" }
+      ],
+      "answer": ["b"],
+      "explanation": "Workloads running inside Azure calling other Azure services as themselves should use plain Managed Identity."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Where does authorization to `SELECT` from a table in Azure SQL live when a Container App authenticates via Managed Identity?",
+      "options": [
+        { "id": "a", "text": "Only in Azure RBAC `Contributor`" },
+        { "id": "b", "text": "Inside the database engine itself (a contained DB user mapped to the Managed Identity with `GRANT`ed table rights)" },
+        { "id": "c", "text": "In the GitHub Actions workflow YAML" },
+        { "id": "d", "text": "In the Kubernetes `ClusterRoleBinding`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Entra ID authenticates the Managed Identity, but table-level data authorization lives inside the database's own permission system."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "When is OAuth 2.0 On-Behalf-Of (OBO) token delegation the right pattern?",
+      "options": [
+        { "id": "a", "text": "When a nightly batch job runs with no human user" },
+        { "id": "b", "text": "When a middle-tier API must call a downstream API preserving the original caller's user identity and permissions" },
+        { "id": "c", "text": "When Terraform provisions an AKS cluster" },
+        { "id": "d", "text": "When rotating a client secret" }
+      ],
+      "answer": ["b"],
+      "explanation": "OBO (`jwt-bearer` with `requested_token_use=on_behalf_of`) prevents confused-deputy escalation by passing the caller's identity downstream."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why is per-pod AKS Workload Identity Federation strictly better than the cluster-wide Key Vault CSI identity?",
+      "options": [
+        { "id": "a", "text": "Only the specific pod's ServiceAccount identity receives the Key Vault role, rather than exposing secrets to the entire cluster" },
+        { "id": "b", "text": "It eliminates the need for Key Vault RBAC" },
+        { "id": "c", "text": "It stores the secret in a ConfigMap" },
+        { "id": "d", "text": "It uses a static client secret" }
+      ],
+      "answer": ["a"],
+      "explanation": "Binding a UAMI to one ServiceAccount isolates secret access to that specific pod."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "True or false: In Pattern A (GitHub Actions -> Terraform), `Contributor` scoped to the single target resource group is safer than `Contributor` at subscription scope.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Scoping to the single resource group limits blast radius to only the resources Terraform manages."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A pipeline creates a User-Assigned Managed Identity and immediately runs `az role assignment create`, which fails with \"principal does not exist.\" What is happening?",
+      "options": [
+        { "id": "a", "text": "A Microsoft Graph name-resolution race; pass `--assignee-object-id <principalId> --assignee-principal-type ServicePrincipal`" },
+        { "id": "b", "text": "The subscription is out of vCPU quota" },
+        { "id": "c", "text": "The OIDC token expired" },
+        { "id": "d", "text": "Conditional Access blocked the CLI" }
+      ],
+      "answer": ["a"],
+      "explanation": "Skipping the Graph lookup with `--assignee-object-id` and `--assignee-principal-type ServicePrincipal` avoids directory replication races."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In a 3-hop chain (GitHub WIF -> Terraform -> AKS Pod -> Key Vault), steps 1 and 2 succeed, and the AKS pod logs `403 Caller is not authorized`. Which hop and layer failed?",
+      "options": [
+        { "id": "a", "text": "Hop 1 authn" },
+        { "id": "b", "text": "Hop 3 (AKS Pod -> Key Vault) authorization (`authz`)" },
+        { "id": "c", "text": "Hop 2 Terraform state lock" },
+        { "id": "d", "text": "Hop 1 authz" }
+      ],
+      "answer": ["b"],
+      "explanation": "The pod reached Key Vault and got `403`, isolating the failure to Hop 3's Key Vault RBAC grant (e.g., `principalId` vs. `clientId` or missing role)."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In Pattern D (OBO), what security vulnerability does OBO prevent compared to having the middle-tier API query downstream data with its own Managed Identity?",
+      "options": [
+        { "id": "a", "text": "The confused-deputy escalation where a low-privilege user tricks the middle tier into reading data only the service can access" },
+        { "id": "b", "text": "DNS cache poisoning" },
+        { "id": "c", "text": "TLS certificate expiration" },
+        { "id": "d", "text": "Container image tampering" }
+      ],
+      "answer": ["a"],
+      "explanation": "OBO ensures the downstream API evaluates the caller's own `oid` and `scp` claims rather than a broad service identity."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How can a middle-tier API authenticate itself to Entra ID during an OBO exchange without storing a client secret?",
+      "options": [
+        { "id": "a", "text": "Use a Managed Identity or Federated Identity Credential as a `ClientAssertion`" },
+        { "id": "b", "text": "Hardcode the secret in `appsettings.json`" },
+        { "id": "c", "text": "Disable OAuth2 audience checks" },
+        { "id": "d", "text": "Use HTTP basic auth" }
+      ],
+      "answer": ["a"],
+      "explanation": "Confidential clients can use a Managed Identity or Federated Identity Credential (`ClientAssertion`) instead of a static secret for OBO."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which Terraform `azurerm_role_assignment` attribute prevents the Graph-lookup race when assigning a role to a newly created UAMI?",
+      "options": [
+        { "id": "a", "text": "`principal_type = \"ServicePrincipal\"` alongside `principal_id`" },
+        { "id": "b", "text": "`skip_service_principal_aad_check = false`" },
+        { "id": "c", "text": "`role_definition_name = \"Owner\"`" },
+        { "id": "d", "text": "`depends_on = []`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Setting `principal_id` and `principal_type = \"ServicePrincipal\"` (or `skip_service_principal_aad_check = true`) avoids Graph lookup delays."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "True or false: Using a single Managed Identity with both a GitHub WIF credential and an AKS WIF credential is mandatory; you cannot use two separate identities.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Using two separate identities (`uami-pipeline` and `uami-workload`) is cleaner and enforces strict least privilege between CI/CD and runtime."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which auth mechanism is the fallback when a workload runs on-prem outside Azure and the host lacks OIDC federation support?",
+      "options": [
+        { "id": "a", "text": "A Service Principal with an X.509 certificate (or client secret only as last resort)" },
+        { "id": "b", "text": "IMDS at `169.254.169.254`" },
+        { "id": "c", "text": "AKS Workload Identity webhook" },
+        { "id": "d", "text": "GitHub `id-token: write`" }
+      ],
+      "answer": ["a"],
+      "explanation": "When neither Managed Identity nor OIDC federation is available, use a certificate-backed Service Principal."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "An AKS pod has a valid role assignment on a Key Vault, yet receives `403 Forbidden`. Which two identity-related causes should you check?",
+      "options": [
+        { "id": "a", "text": "Whether the grant used `clientId` instead of `principalId`, or whether RBAC propagation lag is still settling" },
+        { "id": "b", "text": "Whether `id-token: write` is in the Pod spec" },
+        { "id": "c", "text": "Whether the subscription ID is in the Pod label" },
+        { "id": "d", "text": "Whether Terraform state is locked" }
+      ],
+      "answer": ["a"],
+      "explanation": "Check `az role assignment list --assignee <principalId> --scope <vaultId>` to distinguish a `clientId` mistake from normal propagation lag."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which three artifacts must align for an AKS pod to authenticate as `uami-workload` via Pattern B?",
+      "options": [
+        { "id": "a", "text": "Cluster OIDC issuer + UAMI federated credential (`system:serviceaccount:<ns>:<sa>`), annotated ServiceAccount, and Pod label `azure.workload.identity/use: \"true\"`" },
+        { "id": "b", "text": "Client secret in `.env`, `Owner` at subscription scope, and `hostNetwork: true`" },
+        { "id": "c", "text": "IMDS proxy, `Contributor` on RG, and `id-token: write` in Pod" },
+        { "id": "d", "text": "OBO flow, break-glass account, and SQL contained user" }
+      ],
+      "answer": ["a"],
+      "explanation": "All three pieces—cluster OIDC/FIC, SA annotation, and Pod label—must align for projected token exchange."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the primary diagnostic advantage of decomposing a multi-hop system into `(identity, authn, authz)` per hop?",
+      "options": [
+        { "id": "a", "text": "Any failure is isolated to a single hop and classified immediately as either token acquisition (authn) or permission evaluation (authz)" },
+        { "id": "b", "text": "It eliminates the need for Azure RBAC" },
+        { "id": "c", "text": "It shares one `Owner` token across all tiers" },
+        { "id": "d", "text": "It disables Conditional Access" }
+      ],
+      "answer": ["a"],
+      "explanation": "Per-hop decomposition prevents guessing and pinpoints the exact boundary and layer that broke."
+    }
+  ]
+}

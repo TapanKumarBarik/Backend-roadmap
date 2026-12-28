@@ -1,17 +1,32 @@
 # Authentication & Authorization at the Gateway
 
-> **Prerequisites:** APIM Policy XML pipeline (Module 03), Entra ID app registrations, audiences, scopes, and JWT claims (Track 16).  
-> **Estimated Reading Time:** 40 minutes  
-> **Target Audience:** Backend Engineers, Platform Engineers, Security & Cloud Architects.
+<!-- hero: hld -->
+**Track 19: API Management · Lesson 5 of 10** · Prerequisites: APIM Policy XML Pipeline (`learn/19-api-management/03-policies-in-depth`), Entra ID App Registrations, Audiences, Scopes, and JWT Claims (`learn/16-identity-deep-dive`)
+
+> [!sixty]
+> 1. **Subscription keys identify a plan; JWTs prove identity.** Use `Ocp-Apim-Subscription-Key` for metering and quotas, and `validate-jwt` for cryptographic user/app authentication and scope enforcement.
+> 2. **Always use `<openid-config>` instead of static signing keys.** Pointing `validate-jwt` at Entra's `.well-known/openid-configuration` URL automatically refreshes JWKS keys across rotations.
+> 3. **`401` vs. `403` isolates the exact failure stage.** `401` means the token is missing, expired, malformed, or failed `aud`/`iss`/signature; `403` means the token is valid but lacks a `<required-claims>` scope or role.
+> 4. **Audience mismatch is the #1 valid-token bug.** When a real Entra token returns `401`, decode it immediately and compare its `aud` and `iss` claims against your policy's `<audiences>` and `<issuers>`.
+> 5. **Client certificates (mTLS) cover secretless B2B machine callers.** APIM can verify caller X.509 certificates at the north-south edge using `validate-client-certificate`.
 
 > [!TIP]
 > **The Golden Rule of Gateway Auth:** Separate **identification** (`Ocp-Apim-Subscription-Key` for metering/plans) from **authentication & authorization** (`validate-jwt` in inbound policies for user/app identity and scopes), always discover signing keys dynamically via **`openid-config`** rather than hardcoding certificates, and when a valid Entra token returns **`401`**, decode it immediately to verify **`aud`** and **`iss`** against your policy before blaming the token.
 
----
+## Roadmap
 
-## Why This Matters
+In Lesson 03 you mastered the four-stage XML policy pipeline. Now you will layer Entra ID JWT validation (`validate-jwt`) and client-certificate concepts onto that inbound pipeline so backends behind APIM never have to reimplement edge authentication.
 
-A subscription key answers "which consumer is this?" but not "is this a real, authenticated user/app allowed to do this?" For that you validate a **token** — and doing it at the gateway means every backend behind APIM is protected without each one reimplementing auth. This is where the identity work from track 16 pays off directly: the same Entra ID token you learned to reason about (issuer, audience, scopes, signature) gets validated by a single APIM policy before any request touches your Container App. Get the audience/issuer right and the gateway is your auth chokepoint; get them wrong and you either reject valid callers or wave through invalid ones.
+After this lecture you will be able to:
+- Separate consumer identification (subscription keys) from user/app authentication and authorization (`validate-jwt` + `scp`/`roles`).
+- Configure `validate-jwt` with `<openid-config>`, `<audiences>`, `<issuers>`, and `<required-claims>`.
+- Triage `401 Unauthorized` (token/signature/`aud`/`iss`) separately from `403 Forbidden` (missing scope/role).
+- Explain when mutual TLS (`validate-client-certificate`) fits north-south B2B integrations.
+
+> [!key]
+> Use subscription keys for plan metering and `validate-jwt` with `<openid-config>` for Entra ID identity—diagnosing `401` as an `aud`/`iss`/signature mismatch and `403` as missing `scp`/`roles` claims.
+
+<!-- play: token-bucket -->
 
 ---
 
@@ -79,6 +94,12 @@ The single most common real bug: you configure `<audience>` with the wrong value
 ### Client certificate authentication (mutual TLS)
 
 For machine-to-machine callers where you'd rather not manage tokens, APIM supports **client certificate (mTLS)** auth: the caller presents a client cert during the TLS handshake, and a `validate-client-certificate` policy (or context checks on `context.Request.Certificate`) verifies its thumbprint, issuer, or subject against values you trust. This is the same "prove identity with a certificate rather than a bearer secret" idea behind mesh mTLS (track 13), but here it's *north-south* at the product edge rather than *east-west* between services. It's common for partner integrations and is a survey-level topic here — know it exists, know when you'd reach for it (long-lived B2B callers, no user context), and know it's configured at the gateway, not the backend.
+
+> [!model]
+> Think of the **subscription key** as a **toll-road transponder** (identifies which account gets metered and rate-limited) and the **Entra JWT** as a **driver's license + visa** checked by `validate-jwt` (proves *who* is driving and which lanes `scp`/`roles` they are authorized to enter).
+
+> [!pitfall]
+> **Hardcoding public certificates in `<issuer-signing-keys>` instead of `<openid-config>`.** Entra ID rotates signing keys periodically; a hardcoded certificate works during testing and then causes a 100% `401` outage months later when Entra rolls its `kid`. Always point `validate-jwt` at `<openid-config url="https://login.microsoftonline.com/<tenant>/v2.0/.well-known/openid-configuration" />`.
 
 ---
 
@@ -503,9 +524,7 @@ Decode every token at jwt.ms before you blame the policy. Line up three things: 
 
 ---
 
-## 7. Operational Validation Checkpoints & Checkpoint Quiz
-
-### Operational Validation Checkpoints
+## 7. Operational Validation Checkpoints
 
 <details><summary><strong>Checkpoint 1: Rapid `401` vs. `403` Triage on Valid Entra Tokens</strong></summary>
 
@@ -525,31 +544,91 @@ Keep subscription keys enabled (`--subscription-required true`) alongside `valid
 
 </details>
 
-### Checkpoint Quiz
+---
 
-Write down your answer to each question before expanding it — checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+> [!cheatsheet] Gateway Authentication & Authorization — Master Cheat Sheet
+> ### 1. Identification vs. Authentication
+> - **Subscription Key (`Ocp-Apim-Subscription-Key`):** Identifies consumer plan/tier for metering & rate limits.
+> - **`validate-jwt` (`Authorization: Bearer`):** Verifies user/app identity, signature, `iss`, `aud`, `exp`, and `scp`/`roles`.
+> - **mTLS (`validate-client-certificate`):** North-south X.509 client cert check for secretless B2B callers.
+>
+> ### 2. `validate-jwt` Anatomy & Status Codes
+> - `<openid-config url=".../.well-known/openid-configuration" />`: Auto-discovers rotating JWKS signing keys.
+> - **`401 Unauthorized`:** Missing/malformed/expired token, bad signature, or `aud`/`iss` mismatch.
+> - **`403 Forbidden`:** Valid token, but missing a required `scp` or `roles` claim in `<required-claims>`.
+>
+> ### 3. Auth Verification Checklist
+> - [ ] `<openid-config>` used instead of hardcoded `<issuer-signing-keys>`
+> - [ ] Decoded live token `aud` and `iss` match `<audiences>` and `<issuers>`
+> - [ ] `<required-claims>` asserts least-privilege `scp` or `roles`
+> - [ ] Tested all 4 paths: valid (200), no token (401), wrong `aud` (401), missing scope (403)
 
-1. What does a subscription key prove vs. what does a JWT prove? Why use both?
-2. Which JWT claim is the audience, and why is it the most common source of a valid-token-rejected bug?
-3. In `validate-jwt`, what is `<openid-config>` for, and why is it better than listing signing keys?
-4. Distinguish the conditions that yield 401 vs. 403 from `validate-jwt`.
-5. You have a token you *know* is valid but APIM returns 401. What's the first thing to check?
-6. Where in the policy pipeline does `validate-jwt` run, and what does that mean for the backend?
-7. When would you reach for client-certificate auth instead of JWT, and which prior track is it conceptually related to?
-8. How do you get a real Entra ID token targeting your API's audience from the CLI, and how do you inspect its claims?
+---
 
-<details><summary>Show answers</summary>
+## Interview questions
 
-1. A subscription key proves *which consumer/plan* is calling (metering/throttling); a JWT proves the *authenticated identity* of a user/app and, via scopes/roles, what they may do. Use both to separate the product/metering layer from the identity/authorization layer.
-2. **`aud`**. A token minted for a different audience is otherwise valid but not for your API; if the policy's `<audience>` doesn't match the token's `aud`, every valid token is rejected with 401.
-3. It points at the tenant's OpenID metadata so APIM fetches current signing keys (JWKS) and the issuer. Better than hardcoded keys because Entra rotates keys — hardcoded ones break silently.
-4. **401**: missing/malformed/expired token, bad signature, or audience/issuer mismatch. **403**: valid token but missing a required scope/role.
-5. The **audience** (and issuer) in the policy vs. the token's actual `aud`/`iss` — decode the token (jwt.ms) and compare. It's almost always a policy/config mismatch, not a bad token.
-6. In **`<inbound>`**, before the backend call. The backend can therefore trust that anything it receives already passed token validation at the edge.
-7. For machine-to-machine/partner callers with no user context where you'd rather present a certificate than manage bearer tokens. Conceptually related to **track 13**'s mesh mTLS (proving identity with a cert), but north-south at the product edge.
-8. `az account get-access-token --resource api://<app-id> --query accessToken -o tsv`; inspect it by decoding at jwt.ms (or any JWT decoder) and reading `aud`, `iss`, `scp`, `exp`.
+> [!interview]
+> **Why do production APIs often use both a subscription key and `validate-jwt` at APIM?**  
+> They answer different questions: a **subscription key** identifies which consumer plan or partner is calling so APIM can apply product-level `rate-limit-by-key` and `quota-by-key` metering, whereas **`validate-jwt`** cryptographically authenticates the user or workload and authorizes specific `scp` scopes or `roles` claims before forwarding to the backend.
 
+> [!interview]
+> **A developer sends a freshly minted Entra ID token to APIM and gets `401 Unauthorized`. How do you diagnose it?**  
+> Decode the JWT (for example at jwt.ms) and compare its `aud` (audience) and `iss` (issuer) claims against `<audiences>` and `<issuers>` in `validate-jwt`. The most common cause is an `aud` mismatch (`api://<app-id>` vs bare `<app-id>`) or a `v1` (`sts.windows.net`) vs `v2` (`login.microsoftonline.com/.../v2.0`) issuer mismatch. Also confirm `<openid-config>` is used rather than a stale hardcoded key.
+
+> [!interview]
+> **What is the difference between `401` and `403` from APIM's `validate-jwt` policy?**  
+> **`401 Unauthorized`** means the token itself is unacceptable for this API (missing, expired, bad signature, or wrong `aud`/`iss`). **`403 Forbidden`** means the token is cryptographically valid and intended for this API, but it lacks a required `scp` or `roles` claim declared in `<required-claims>`.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Authentication & Authorization at the Gateway Quiz](/practice/quiz/learn-apim-04-auth-at-gateway/).
+
+<details>
+<summary><strong>1. What does a subscription key prove versus what does a JWT prove?</strong></summary>
+
+A subscription key proves *which consumer subscription/plan* is calling for metering and throttling; a JWT proves *authenticated user/app identity* and carries `scp`/`roles` claims for authorization.
 </details>
+
+<details>
+<summary><strong>2. Why should <code>validate-jwt</code> use <code>&lt;openid-config&gt;</code> rather than hardcoded signing keys?</strong></summary>
+
+Entra ID rotates its signing keys (`kid`) periodically; `<openid-config>` lets APIM fetch and refresh the JWKS public keys automatically without manual policy updates.
+</details>
+
+<details>
+<summary><strong>3. Distinguish <code>401</code> from <code>403</code> in <code>validate-jwt</code>.</strong></summary>
+
+`401` = missing, malformed, expired, bad signature, or `aud`/`iss` mismatch. `403` = valid token for this API, but missing a required `scp` or `roles` claim.
+</details>
+
+<details>
+<summary><strong>4. You have a valid Entra ID token, yet APIM returns <code>401</code>. What is the first thing to check?</strong></summary>
+
+Decode the token and compare its `aud` and `iss` claims against the `<audiences>` and `<issuers>` elements in your `validate-jwt` policy.
+</details>
+
+<details>
+<summary><strong>5. Where in the policy pipeline does <code>validate-jwt</code> run?</strong></summary>
+
+In `<inbound>`, before `<backend>` forwards the request to the origin service.
+</details>
+
+<details>
+<summary><strong>6. When is client certificate (mTLS) authentication preferred over JWTs at APIM?</strong></summary>
+
+For long-lived machine-to-machine B2B partner integrations with no interactive user context where presenting an X.509 certificate during TLS is preferred over managing bearer tokens.
+</details>
+
+---
+
+## Summary
+
+- **Separate identification from authentication:** subscription keys meter plans; `validate-jwt` verifies user/app identity and scopes at the edge.
+- **Dynamic JWKS discovery:** `<openid-config>` prevents silent `401` outages during Entra ID key rotations.
+- **Crisp error semantics:** `401` points to token validity, `aud`, or `iss`; `403` points to missing `<required-claims>` (`scp`/`roles`).
+- **mTLS at the edge:** `validate-client-certificate` provides north-south X.509 authentication for B2B machine-to-machine callers.
 
 ---
 

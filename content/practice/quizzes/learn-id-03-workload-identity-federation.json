@@ -1,0 +1,213 @@
+{
+  "title": "Workload Identity Federation",
+  "topic": "security",
+  "difficulty": "intermediate",
+  "module": "learn/16-identity-deep-dive/03-workload-identity-federation/README.md",
+  "description": "Secretless OIDC token exchange, Federated Identity Credentials (issuer, subject, audience), GitHub Actions, and AKS pod workload identity.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does Workload Identity Federation store in Entra ID instead of a client secret?",
+      "options": [
+        { "id": "a", "text": "An encrypted password synced from GitHub" },
+        { "id": "b", "text": "A Federated Identity Credential describing the trusted issuer, exact subject, and audience" },
+        { "id": "c", "text": "A 10-year X.509 private key" },
+        { "id": "d", "text": "A Kubernetes Secret manifest" }
+      ],
+      "answer": ["b"],
+      "explanation": "WIF stores only a trust rule (Federated Identity Credential) matching `(issuer, subject, audience)` with zero long-lived secrets."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which four fields define a Federated Identity Credential on an App Registration or User-Assigned Managed Identity?",
+      "options": [
+        { "id": "a", "text": "Issuer, Subject, Audience, and Name" },
+        { "id": "b", "text": "TenantId, SubscriptionId, Password, and Scope" },
+        { "id": "c", "text": "PrincipalId, KeyId, Role, and Region" },
+        { "id": "d", "text": "Namespace, Deployment, Ingress, and Port" }
+      ],
+      "answer": ["a"],
+      "explanation": "Every Federated Identity Credential specifies `issuer`, `subject`, `audiences` (`api://AzureADTokenExchange`), and a `name`."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the standard `audience` (`aud`) value expected by Entra ID for Workload Identity Federation?",
+      "options": [
+        { "id": "a", "text": "`https://management.azure.com`" },
+        { "id": "b", "text": "`api://AzureADTokenExchange`" },
+        { "id": "c", "text": "`https://token.actions.githubusercontent.com`" },
+        { "id": "d", "text": "`system:serviceaccount:default:default`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Entra ID requires the OIDC token's `aud` claim to match `api://AzureADTokenExchange`."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What `sub` claim does GitHub Actions mint for a push workflow running on the `main` branch (without a GitHub Environment)?",
+      "options": [
+        { "id": "a", "text": "`repo:<org>/<repo>:ref:refs/heads/main`" },
+        { "id": "b", "text": "`system:serviceaccount:default:main`" },
+        { "id": "c", "text": "`github:<org>/<repo>:main`" },
+        { "id": "d", "text": "`repo:<org>/<repo>:environment:main`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Branch-triggered GitHub Actions jobs without an Environment emit `repo:<org>/<repo>:ref:refs/heads/<branch>`."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "You add `environment: production` to a GitHub Actions job on `main`, and `azure/login@v2` fails with `AADSTS70021`. Why?",
+      "options": [
+        { "id": "a", "text": "The service principal lacks RBAC permissions" },
+        { "id": "b", "text": "GitHub changed the `sub` claim to `repo:<org>/<repo>:environment:production`, which no longer matches `:ref:refs/heads/main`" },
+        { "id": "c", "text": "GitHub Environments disable OIDC tokens" },
+        { "id": "d", "text": "The client secret expired" }
+      ],
+      "answer": ["b"],
+      "explanation": "Targeting a GitHub Environment changes the OIDC `sub` claim format, causing an authentication mismatch (`AADSTS70021`)."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "True or false: Entra ID Federated Identity Credentials support `*` wildcards in the `subject` (`sub`) field to match any branch.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Entra ID requires exact string equality on `sub`; wildcards are not supported in Federated Identity Credentials."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which GitHub Actions workflow permission is required so the runner can request an OIDC JWT?",
+      "options": [
+        { "id": "a", "text": "`contents: write`" },
+        { "id": "b", "text": "`id-token: write`" },
+        { "id": "c", "text": "`packages: read`" },
+        { "id": "d", "text": "`actions: write`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`permissions: id-token: write` authorizes the workflow job to mint an OIDC ID token from GitHub's issuer."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the exact `sub` claim format for an AKS pod using Kubernetes ServiceAccount `ledger-sa` in namespace `payments`?",
+      "options": [
+        { "id": "a", "text": "`aks:payments:ledger-sa`" },
+        { "id": "b", "text": "`system:serviceaccount:payments:ledger-sa`" },
+        { "id": "c", "text": "`repo:payments/ledger-sa:ref:refs/heads/main`" },
+        { "id": "d", "text": "`pod/payments/ledger-sa`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Kubernetes OIDC tokens format ServiceAccount subjects as `system:serviceaccount:<namespace>:<serviceaccount-name>`."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which AKS cluster flags must be enabled before pod Workload Identity Federation can work?",
+      "options": [
+        { "id": "a", "text": "`--enable-oidc-issuer --enable-workload-identity`" },
+        { "id": "b", "text": "`--enable-managed-identity --enable-secret-store`" },
+        { "id": "c", "text": "`--enable-pod-identity-v1`" },
+        { "id": "d", "text": "`--attach-acr --enable-private-cluster`" }
+      ],
+      "answer": ["a"],
+      "explanation": "The AKS cluster must expose its OIDC issuer URL and run the Workload Identity mutating admission webhook."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "An AKS pod uses an annotated ServiceAccount (`azure.workload.identity/client-id`), yet Entra logs show the node kubelet identity hitting Key Vault with `403`. What is missing?",
+      "options": [
+        { "id": "a", "text": "The Pod label `azure.workload.identity/use: \"true\"`" },
+        { "id": "b", "text": "A client secret in Kubernetes" },
+        { "id": "c", "text": "`id-token: write` in the Pod spec" },
+        { "id": "d", "text": "A public IP on the AKS node" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without `azure.workload.identity/use: \"true\"` on the Pod, the webhook does not inject `AZURE_FEDERATED_TOKEN_FILE`, so the SDK falls back to node IMDS."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why does rebuilding an AKS cluster with the exact same namespace and ServiceAccount name break existing pod WIF with `AADSTS70021`?",
+      "options": [
+        { "id": "a", "text": "The new cluster has a new `oidcIssuerProfile.issuerUrl`, so `iss` no longer matches the federated credential" },
+        { "id": "b", "text": "The ServiceAccount `sub` format changes on every cluster" },
+        { "id": "c", "text": "Key Vault deletes RBAC roles when AKS is rebuilt" },
+        { "id": "d", "text": "User-assigned identities are tied to a single AKS cluster" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each AKS cluster generates a unique OIDC issuer URL; the federated credential's `--issuer` must be updated to the new cluster's URL."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "True or false: Adding a `:pull_request` federated credential to a `Contributor`-privileged deployment identity is safe for public or fork PRs.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Allowing untrusted PR workflows to mint write-privileged Azure tokens lets unreviewed PR changes modify infrastructure."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "After `azure/login@v2` succeeds via OIDC, the next Azure CLI step returns `403 AuthorizationFailed`. What is missing?",
+      "options": [
+        { "id": "a", "text": "An RBAC role assignment on the federated identity at the target scope" },
+        { "id": "b", "text": "A `client-secret` in GitHub Secrets" },
+        { "id": "c", "text": "A different `aud` claim" },
+        { "id": "d", "text": "An `id-token: write` permission" }
+      ],
+      "answer": ["a"],
+      "explanation": "WIF handles authentication (token issuance) only; the identity still needs an RBAC role assignment for authorization."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why is it safe to pass `client-id`, `tenant-id`, and `subscription-id` into `azure/login@v2` without a `client-secret`?",
+      "options": [
+        { "id": "a", "text": "They are public identifiers, not credentials; impersonation still requires a valid signed OIDC token from the trusted issuer" },
+        { "id": "b", "text": "GitHub encrypts them into an X.509 private key" },
+        { "id": "c", "text": "They expire every 60 seconds" },
+        { "id": "d", "text": "Entra ID ignores them during login" }
+      ],
+      "answer": ["a"],
+      "explanation": "Knowing those three GUIDs does not grant access without a valid OIDC assertion matching the configured federated credential."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Where does the AKS Workload Identity webhook mount the projected OIDC token inside a labeled pod?",
+      "options": [
+        { "id": "a", "text": "`/var/run/secrets/azure/tokens/azure-identity-token` (referenced by `AZURE_FEDERATED_TOKEN_FILE`)" },
+        { "id": "b", "text": "`/etc/passwd`" },
+        { "id": "c", "text": "`http://169.254.169.254/metadata/identity`" },
+        { "id": "d", "text": "`~/.azure/accessTokens.json`" }
+      ],
+      "answer": ["a"],
+      "explanation": "The webhook mounts the projected ServiceAccount token at `/var/run/secrets/azure/tokens/azure-identity-token` and sets `AZURE_FEDERATED_TOKEN_FILE`."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "How many Federated Identity Credentials can a single User-Assigned Managed Identity hold in Entra ID?",
+      "options": [
+        { "id": "a", "text": "1" },
+        { "id": "b", "text": "Up to 20" },
+        { "id": "c", "text": "Up to 2" },
+        { "id": "d", "text": "Unlimited" }
+      ],
+      "answer": ["b"],
+      "explanation": "A User-Assigned Managed Identity supports up to 20 Federated Identity Credentials, allowing separate trust rules per branch, environment, or ServiceAccount."
+    }
+  ]
+}

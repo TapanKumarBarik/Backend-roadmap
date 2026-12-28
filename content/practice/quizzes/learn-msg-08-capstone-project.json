@@ -1,0 +1,213 @@
+{
+  "title": "Track 15 Capstone: Event-Driven Architecture",
+  "topic": "messaging",
+  "difficulty": "advanced",
+  "module": "learn/15-messaging-and-event-driven-architecture/08-capstone-project/README.md",
+  "description": "End-to-end composition of filtered Service Bus topics ($Default removed), Event Grid BlobCreated + DLQ, secret-backed Dapr pub/sub consumers, poison DLQ proof, idempotency, and zero-bill teardown.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In what order should you build and verify the Track 15 capstone components?",
+      "options": [
+        { "id": "a", "text": "Deploy everything at once and debug end-to-end" },
+        { "id": "b", "text": "Build in dependency order: Service Bus topic + filters -> Dapr secretRef consumer -> Event Grid BlobCreated -> poison DLQ + alerts" },
+        { "id": "c", "text": "Create alerts first, then delete the topic" },
+        { "id": "d", "text": "Start with Premium Service Bus and no filters" }
+      ],
+      "answer": ["b"],
+      "explanation": "Verifying each hop in dependency order isolates routing, auth, and reliability issues cleanly."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the capstone, how do you prove the implicit `$Default` `TrueFilter` was genuinely removed from `high-value` (`amount > 1000`) and `eu-orders` (`region = 'eu'`)?",
+      "options": [
+        { "id": "a", "text": "Publish `{amount: 200, region: \"us\"}` and confirm it lands in NEITHER subscription (while `{amount: 1500, region: \"eu\"}` lands in both)" },
+        { "id": "b", "text": "Publish only `{amount: 1500, region: \"eu\"}`" },
+        { "id": "c", "text": "Check that the topic exists" },
+        { "id": "d", "text": "Restart the Container App" }
+      ],
+      "answer": ["a"],
+      "explanation": "Testing an excluded message is the only empirical proof that `$Default` is gone."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What exact Event Grid `--subject-begins-with` prefix matches blobs uploaded to the `orders-docs` container?",
+      "options": [
+        { "id": "a", "text": "/orders-docs/" },
+        { "id": "b", "text": "/blobServices/default/containers/orders-docs/blobs/" },
+        { "id": "c", "text": "orders-docs/*" },
+        { "id": "d", "text": "/storage/orders-docs" }
+      ],
+      "answer": ["b"],
+      "explanation": "Azure Storage subjects always follow /blobServices/default/containers/<container>/blobs/<path>."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How do you prove Event Grid dead-lettering works in the capstone?",
+      "options": [
+        { "id": "a", "text": "Check that Event Grid is enabled" },
+        { "id": "b", "text": "Configure `--deadletter-endpoint` to `eg-deadletter`, force delivery failure, and confirm exhausted events appear as JSON blobs there" },
+        { "id": "c", "text": "Set MaxDeliveryCount to 100" },
+        { "id": "d", "text": "Use ReceiveAndDelete" }
+      ],
+      "answer": ["b"],
+      "explanation": "Without opt-in dead-lettering, Event Grid drops exhausted events silently; forcing a failure proves the container captures them."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How must the Dapr `orders-pubsub` component reference the Service Bus connection string in the capstone?",
+      "options": [
+        { "id": "a", "text": "Inline plaintext `value:` in YAML" },
+        { "id": "b", "text": "Via `secretRef: sb-conn` backed by a Container Apps secret" },
+        { "id": "c", "text": "In an environment variable printed at startup" },
+        { "id": "d", "text": "Hard-coded in application source code" }
+      ],
+      "answer": ["b"],
+      "explanation": "secretRef keeps broker credentials out of component YAML and version control."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How do you prove your Dapr consumer's dead-letter handling works?",
+      "options": [
+        { "id": "a", "text": "Send a malformed/poison payload, confirm `deadLetterMessageCount >= 1` with a meaningful `DeadLetterReason`, and verify the `DeadletteredMessages > 0` alert fires" },
+        { "id": "b", "text": "Send 10 valid messages" },
+        { "id": "c", "text": "Delete the subscription" },
+        { "id": "d", "text": "Scale replicas to 0" }
+      ],
+      "answer": ["a"],
+      "explanation": "Forcing a real poison message and verifying both DLQ depth and alert firing proves end-to-end reliability."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How do you prove consumer idempotency in the capstone?",
+      "options": [
+        { "id": "a", "text": "Deliver the exact same `OrderPlaced` CloudEvent (identical envelope `id`) twice and confirm the side effect executes once while both return `SUCCESS`" },
+        { "id": "b", "text": "Send two different orders with different IDs" },
+        { "id": "c", "text": "Disable PeekLock" },
+        { "id": "d", "text": "Set max_delivery_count to 1" }
+      ],
+      "answer": ["a"],
+      "explanation": "Idempotency requires the same logical event ID delivered twice to produce the side effect once."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "True or false: Running `terraform destroy` alone guarantees that all Log Analytics / Application Insights diagnostic ingestion has stopped.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Diagnostic settings and workspaces outside Terraform can keep ingesting; explicitly disable diagnostic settings and delete the resource group."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In the war story, why did `high-value` VIP workers process 14,900 `$5` US orders?",
+      "options": [
+        { "id": "a", "text": "The implicit `$Default` `TrueFilter` rule was never deleted from the `high-value` subscription" },
+        { "id": "b", "text": "SqlFilter treats 5 as greater than 1000" },
+        { "id": "c", "text": "Dapr bypassed Service Bus" },
+        { "id": "d", "text": "Event Grid overwrote the orders" }
+      ],
+      "answer": ["a"],
+      "explanation": "Leftover $Default TrueFilter rules cause filtered subscriptions to match every message."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which Service Bus tier should you use for the capstone, and why NOT Premium?",
+      "options": [
+        { "id": "a", "text": "Standard (supports topics/filters and bills per operation), whereas Premium bills per Messaging Unit per hour 24/7" },
+        { "id": "b", "text": "Basic (supports topics and sessions)" },
+        { "id": "c", "text": "Premium (it is free for labs)" },
+        { "id": "d", "text": "Standard has no DLQs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Standard supports topics and filters at negligible lab cost; Premium incurs continuous hourly MU charges."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which Terraform resources provision the capstone's filtered fan-out topic declaratively?",
+      "options": [
+        { "id": "a", "text": "azurerm_servicebus_namespace, azurerm_servicebus_topic, azurerm_servicebus_subscription, and azurerm_servicebus_subscription_rule" },
+        { "id": "b", "text": "azurerm_kubernetes_cluster only" },
+        { "id": "c", "text": "azurerm_storage_queue" },
+        { "id": "d", "text": "azurerm_eventhub_cluster" }
+      ],
+      "answer": ["a"],
+      "explanation": "Terraform models the namespace, topic, subscriptions, and filter rules as linked resources."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why does the capstone bridge Event Grid `BlobCreated` events into a Service Bus queue rather than a slow synchronous webhook?",
+      "options": [
+        { "id": "a", "text": "Event Grid has a short 30–60s HTTP timeout and no durable worker-paced backlog, whereas Service Bus provides PeekLock durability and load leveling" },
+        { "id": "b", "text": "Event Grid cannot emit BlobCreated" },
+        { "id": "c", "text": "Service Bus cannot receive HTTP" },
+        { "id": "d", "text": "Storage accounts require Service Bus" }
+      ],
+      "answer": ["a"],
+      "explanation": "Push-front-door / poll-buffer combines Azure-native triggers with durable worker pacing."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which CLI sweep confirms no lingering messaging resources remain after capstone teardown?",
+      "options": [
+        { "id": "a", "text": "az servicebus namespace list -o table, az eventgrid event-subscription list -o table, and az group list -o table" },
+        { "id": "b", "text": "kubectl get pods" },
+        { "id": "c", "text": "curl localhost:3500" },
+        { "id": "d", "text": "terraform init" }
+      ],
+      "answer": ["a"],
+      "explanation": "Verifying empty namespaces, Event Grid subscriptions, and capstone resource groups confirms zero ongoing charges."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "True or false: Using Dapr pub/sub with `secretRef` eliminates all shared secrets—so Track 16 (Identity Deep Dive) is unnecessary.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "A connection string in secretRef is still a shared key; Track 16 replaces shared keys with Managed Identity / Workload Identity."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What should the capstone's written idempotency design document explicitly explain?",
+      "options": [
+        { "id": "a", "text": "What the dedup key is (envelope `id`), where it is stored, and why at-least-once delivery makes it mandatory" },
+        { "id": "b", "text": "How to disable retries" },
+        { "id": "c", "text": "Why Basic tier has no topics" },
+        { "id": "d", "text": "How to turn off CloudEvents" }
+      ],
+      "answer": ["a"],
+      "explanation": "Documenting the dedup key, storage location, and at-least-once rationale proves architectural understanding."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which follow-on track builds directly on replacing the capstone's Service Bus connection string secrets with Entra ID and Managed Identity?",
+      "options": [
+        { "id": "a", "text": "Track 01 (Linux)" },
+        { "id": "b", "text": "Track 16 (Identity Deep Dive)" },
+        { "id": "c", "text": "Track 02 (Git)" },
+        { "id": "d", "text": "Track 03 (Docker)" }
+      ],
+      "answer": ["b"],
+      "explanation": "Track 16 replaces shared connection-string secrets with Entra ID, Managed Identity, and Workload Identity."
+    }
+  ]
+}

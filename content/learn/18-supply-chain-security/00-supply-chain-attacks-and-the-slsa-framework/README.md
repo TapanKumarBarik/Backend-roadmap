@@ -1,11 +1,32 @@
 # Supply Chain Attacks and the SLSA Framework
 
-> **Prerequisites:** Container builds (Track 02), CI/CD pipelines (Track 10), STRIDE threat modeling (`11-container-security/00`), and vulnerability scanning (`11-container-security/01`).  
-> **Estimated Reading Time:** 30 minutes  
-> **Target Audience:** Backend Engineers, Platform Engineers, Security Engineers, DevSecOps Practitioners.
+<!-- hero: hld -->
+**Track 18: Supply Chain Security · Lesson 1 of 9** · Prerequisites: Container builds (Track 02), CI/CD pipelines (Track 10), STRIDE threat modeling (`11-container-security/00`), and vulnerability scanning (`11-container-security/01`)
+
+> [!sixty]
+> 1. **Supply-chain attacks strike before runtime.** Compromised dependencies, poisoned base-image tags, and tampered CI steps embed payloads inside the image you scan, sign, and trust.
+> 2. **Vulnerability scanning is not provenance.** CVE scanners only detect *known, published* vulnerabilities; freshly planted backdoors scan clean.
+> 3. **Every image must answer three questions.** *What is in it?* (SBOM), *is it authentic?* (signature), and *how was it built?* (provenance attestation).
+> 4. **SLSA v1.0 is a build-integrity maturity ladder, not a tool.** Level 1 makes provenance exist, Level 2 signs it via a hosted builder, and Level 3 isolates the build so scripts cannot forge it.
+> 5. **Pin external artifacts by `@sha256:` digest, never by mutable tag.** Tags can be silently repointed overnight; content-addressed digests cannot.
 
 > [!TIP]
 > **The Golden Rule of Supply-Chain Security:** Never confuse **vulnerability scanning** ("does it contain known CVEs?") with **provenance and integrity** ("was it built from reviewed source by a trusted builder without tampering?"); pin external artifacts by immutable `sha256:` digest rather than mutable tag, and climb the SLSA v1.0 maturity ladder (`L1` provenance exists -> `L2` hosted-signed -> `L3` isolated) one verifiable control at a time.
+
+## Roadmap
+
+A container image can pass `trivy image --exit-code 1` with zero CVEs and still ship a backdoor if an upstream base tag was repointed or a CI runner was subverted.
+
+After this lecture you will be able to:
+- Classify the three canonical supply-chain attack vectors (compromised dependency, poisoned base image, tampered build step) using STRIDE.
+- Explain why CVE scanning and cryptographic provenance/signing are orthogonal axes that must both be enforced.
+- Map each of the three supply-chain questions (SBOM, signature, provenance) to its artifact and Track 18 module.
+- Evaluate a build pipeline against SLSA v1.0 Build Levels 0 through 3 and identify the highest-leverage step to advance.
+
+> [!key]
+> Scanning answers "does it have known CVEs?"; supply-chain security answers "is this the exact, untampered artifact built by our trusted pipeline from reviewed source?"
+
+<!-- play: learn-supply-chain-slsa-lab -->
 
 ---
 
@@ -94,6 +115,12 @@ SLSA is the *why*; cosign, Syft, and admission control are the *how*. The map:
 - Keeping the whole thing *honest over time* — dependencies drift, CVEs land in already-signed images — is modules 04 (ongoing vuln management), 06 (dependency/base hygiene at scale), and 07 (what to do when a signed image turns out to be compromised anyway).
 
 You are, in effect, building a SLSA-graded pipeline across this track and then enforcing it at the cluster door.
+
+> [!model]
+> Think of your software delivery pipeline as an **armored courier**: an **SBOM** is the sealed manifest of every item inside the crate, a **Cosign signature** is the tamper-evident wax seal proving nobody opened it in transit, and **SLSA provenance** is the notarized factory log proving which assembly line and blueprint built it.
+
+> [!pitfall]
+> **Assuming `FROM python:3.12-slim` is "pinned" and `trivy` passing means "safe."** A mutable tag like `:3.12-slim` can be silently repointed upstream, and a freshly planted backdoor has no CVE ID yet—so a clean Trivy gate will happily promote a poisoned image to production.
 
 ---
 
@@ -551,35 +578,91 @@ Draw the pipeline as a left-to-right line: `source → deps → base image → b
 
 ---
 
-## Checkpoint Quiz
+> [!cheatsheet] Supply Chain Threats & SLSA v1.0 — Master Cheat Sheet
+> ### 1. Surface Inspection Commands
+> - `docker history <image> --no-trunc` — Inspect inherited base layers and build commands
+> - `docker inspect --format '{{index .RepoDigests 0}}' <image>` — Resolve a tag to its immutable `sha256:` digest
+> - `crane digest <ref>` — Resolve a remote registry tag to its digest without pulling
+> - `docker buildx imagetools inspect <ref> --format '{{json .}}'` — Check remote manifest for attached SBOM/SLSA attestations
+>
+> ### 2. The Three Supply-Chain Questions
+> - **What is in it?** -> SBOM (Module 01)
+> - **Is it authentic and unmodified?** -> Cosign signature + Admission Policy (Modules 02, 05)
+> - **How was it built?** -> SLSA Provenance attestation (Module 03)
+>
+> ### 3. SLSA v1.0 Readiness Checklist
+> - [ ] Pin every `FROM` base image by `@sha256:` digest, never by bare mutable tag
+> - [ ] Pair CVE scanning (safety) with cryptographic signing and provenance (integrity)
+> - [ ] Climb SLSA incrementally: L1 (provenance exists) -> L2 (hosted-signed) -> L3 (isolated builder)
+> - [ ] Enforce verified digests at Kubernetes admission so unverified artifacts cannot run
 
-Write down your answer to each question before expanding it — checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+---
+
+## Interview questions
+
+> [!interview]
+> **Why can a container image pass a Trivy `HIGH,CRITICAL` scan with zero findings and still be compromised?**  
+> CVE scanners only match installed packages against *known, published* vulnerability databases. A supply-chain attack—such as a hijacked dependency, repointed base tag, or subverted CI build—plants a fresh payload that has no CVE assigned yet, so scanning returns clean. You need cryptographic signing and build provenance (the integrity axis) alongside scanning.
+
+> [!interview]
+> **What is the difference between SLSA Build Level 1, Level 2, and Level 3?**  
+> Level 1 requires machine-readable provenance to *exist*, making build inputs inspectable. Level 2 requires a *hosted build service* to generate and sign the provenance so developers or downstream actors cannot forge it off-platform. Level 3 requires an *isolated, hardened build environment* so even the build's own scripts cannot access signing keys or falsify provenance (defending against SolarWinds-class CI tampering).
+
+> [!interview]
+> **Why is `FROM nginx:1.27` weaker than `FROM nginx:1.27@sha256:...` from a supply-chain perspective?**  
+> `:1.27` is a mutable pointer that whoever controls the upstream repository can silently overwrite with different layers. A `sha256:` digest is content-addressed—any change to a single byte changes the digest—guaranteeing every build consumes the exact bytes you reviewed.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Supply Chain Attacks & SLSA Quiz](/practice/quiz/learn-sc-00-attacks-and-slsa/).
 
 <details>
-<summary>Show questions</summary>
+<summary><strong>1. Name the three canonical shapes of a supply-chain attack from this module.</strong></summary>
 
-1. Name the three canonical shapes of a supply-chain attack from this module, with a one-line example of each.
-2. Why can an image that passes a Trivy scan clean still be the product of a supply-chain compromise?
-3. State the three questions an image should be able to answer for itself, and which artifact answers each.
-4. What does SLSA measure, and is it a tool you install? Explain in one sentence.
-5. Describe SLSA Levels 1, 2, and 3 in terms of *provenance*, and which class of attack each additional level defends against.
-6. Why is `FROM base@sha256:...` a stronger supply-chain statement than `FROM base:1.4`?
-7. Which STRIDE category (track 11 module 00) does this entire track primarily address, and why doesn't scanning cover it?
-
+A **compromised dependency** (e.g., `event-stream`, `xz-utils`), a **poisoned base image** (a repointed or malicious `FROM` tag), and a **tampered build step** (code injected during CI, e.g., SolarWinds).
 </details>
 
 <details>
-<summary>Show answers</summary>
+<summary><strong>2. Why does a clean vulnerability scan not rule out a supply-chain compromise?</strong></summary>
 
-1. A **compromised dependency** (a malicious `npm`/`pip` package, e.g. `event-stream`/`xz-utils`); a **poisoned base image** (a repointed or malicious `FROM` base); and a **tampered build step** (code injected during CI, e.g. SolarWinds). All three land inside the image before it runs.
-2. Because scanning detects only *known, published* CVEs by cross-referencing the SBOM against vulnerability feeds. A supply-chain compromise plants *new*, unpublished malicious code, which no feed lists yet — so the scan reports clean.
-3. **What is in it?** → the SBOM (module 01). **Is it authentic/unmodified?** → the signature (modules 02/05). **How was it built?** → the provenance attestation (module 03).
-4. SLSA measures the *integrity of an artifact's build process* on a maturity ladder (Levels 0–3); it is **not** a tool you install — it's a framework and vocabulary you reach by adopting practices like provenance and signing.
-5. **L1:** provenance *exists* (build describes how it was made) — makes a tampered build *visible*. **L2:** provenance is *signed by a hosted build service* — makes it *unforgeable* by whoever ran the build. **L3:** the build is *isolated/hardened* so even its own scripts can't falsify provenance — defends against a subverted build (SolarWinds class).
-6. Because a tag is mutable — whoever controls the repo can silently repoint `:1.4` to a malicious layer (the poisoned-base attack) — while a `sha256:` digest is content-addressed and cannot change without changing the digest, so it names the *exact* bytes you reviewed.
-7. **Tampering** (integrity/provenance). Scanning only inspects *contents* for known CVEs; it cannot tell you whether the artifact is the authentic, unmodified output of a build process you trust — which is precisely what signing and provenance provide.
-
+Scanners only detect *known, published* CVEs by matching components against vulnerability feeds; newly planted malicious code has no CVE yet.
 </details>
+
+<details>
+<summary><strong>3. What are the three questions an image should answer for itself, and which artifact answers each?</strong></summary>
+
+**What is in it?** -> SBOM (Module 01). **Is it authentic and unmodified?** -> Signature (Modules 02/05). **How was it built?** -> Provenance attestation (Module 03).
+</details>
+
+<details>
+<summary><strong>4. What distinguishes SLSA Build Level 2 from SLSA Build Level 1?</strong></summary>
+
+At Level 1 provenance merely exists (and could be self-signed locally); at Level 2 provenance is generated and **signed by a hosted build service**, preventing off-platform forgery.
+</details>
+
+<details>
+<summary><strong>5. Which STRIDE category does supply-chain signing and provenance primarily address?</strong></summary>
+
+**Tampering**—ensuring the artifact is the authentic, unmodified output of a trusted build process.
+</details>
+
+<details>
+<summary><strong>6. Why must base images be pinned by `@sha256:` digest rather than by version tag?</strong></summary>
+
+Version tags are mutable and can be silently repointed upstream, whereas `sha256:` digests are content-addressed and immutable.
+</details>
+
+---
+
+## Summary
+
+- **Supply-chain attacks target pre-runtime:** Compromised dependencies, poisoned base images, and tampered CI steps embed payloads before the container ever starts.
+- **Scanning and integrity are orthogonal:** Vulnerability scanning checks for known CVEs; SBOMs, signatures, and provenance prove contents, authenticity, and build origin.
+- **Three core proofs:** Every production image needs an SBOM (what's in it), a signature (authenticity), and provenance (how it was built).
+- **SLSA v1.0 maturity ladder:** Climb incrementally from L1 (provenance exists) to L2 (hosted-signed provenance) to L3 (isolated, non-falsifiable builder).
+- **Next:** Move to [01 · Software Bills of Materials (SBOMs)](../01-software-bills-of-materials-sboms/README.md) to generate digest-bound SBOMs with Syft.
 
 ---
 

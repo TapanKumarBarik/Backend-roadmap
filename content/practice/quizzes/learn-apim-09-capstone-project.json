@@ -1,0 +1,213 @@
+{
+  "title": "APIM Capstone Project",
+  "topic": "backend",
+  "difficulty": "advanced",
+  "module": "learn/19-api-management/09-capstone-project/README.md",
+  "description": "End-to-end governed API product build order, VNet + Private DNS + named backend verification, <base /> & JWT alignment, five-status triage, KQL latency split, and zero-straggler teardown.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why should `az apim create --sku-name Developer --no-wait` be the very first step in the APIM Capstone build order?",
+      "options": [
+        { "id": "a", "text": "Developer-tier provisioning takes 30–45 minutes, so running --no-wait lets you build the VNet, internal backend, and Entra app in parallel" },
+        { "id": "b", "text": "Developer tier is free if created first" },
+        { "id": "c", "text": "VNet creation fails unless APIM finishes first" },
+        { "id": "d", "text": "Consumption tier does not support --no-wait" }
+      ],
+      "answer": ["a"],
+      "explanation": "Starting the 30–45 minute Developer APIM deployment asynchronously avoids idle waiting while you build the VNet and backend."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why does the capstone require the Developer tier (instead of Consumption) for the end-to-end architecture?",
+      "options": [
+        { "id": "a", "text": "Consumption does not support subscription keys" },
+        { "id": "b", "text": "Developer tier supports VNet integration to reach the internal-only Container Apps backend and the managed Developer Portal" },
+        { "id": "c", "text": "Consumption does not support validate-jwt" },
+        { "id": "d", "text": "Developer tier never bills" }
+      ],
+      "answer": ["b"],
+      "explanation": "Consumption cannot join a VNet or host the managed Developer Portal, both of which are part of the full private-backend product topology."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What should you verify FIRST before layering version sets, `rate-limit-by-key`, `validate-jwt`, and Products?",
+      "options": [
+        { "id": "a", "text": "One authenticated 200 through APIM to the private named backend over VNet + Private DNS" },
+        { "id": "b", "text": "Custom CSS on the Developer Portal" },
+        { "id": "c", "text": "Sunset headers on v1" },
+        { "id": "d", "text": "5% App Insights sampling" }
+      ],
+      "answer": ["a"],
+      "explanation": "Proving VNet + Private DNS + named backend reachability first isolates network issues from auth, path, and policy bugs."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In the Capstone War Story, why did promoting Revision 2 of `v2` silently disable the Product-scope quota?",
+      "options": [
+        { "id": "a", "text": "Revision 2's API-level <inbound> policy omitted <base />" },
+        { "id": "b", "text": "Product quotas only apply to v1" },
+        { "id": "c", "text": "validate-jwt deletes quota counters" },
+        { "id": "d", "text": "Log Analytics paused ingestion" }
+      ],
+      "answer": ["a"],
+      "explanation": "Omitting <base /> in a narrower scope drops all inherited parent-scope policies (Global and Product) without throwing an error."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "During capstone smoke testing, a valid Entra token returns `401 Unauthorized`. What was the mismatch in the War Story?",
+      "options": [
+        { "id": "a", "text": "The token's aud claim was api://<appId> while validate-jwt checked only the bare GUID <appId>" },
+        { "id": "b", "text": "The Private DNS zone was unlinked" },
+        { "id": "c", "text": "The subscription key belonged to the Partner product" },
+        { "id": "d", "text": "The backend Container App was internal-only" }
+      ],
+      "answer": ["a"],
+      "explanation": "Always decode the issued JWT and match <audiences> and <issuers> verbatim to the token's aud and iss claims."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How do you prove from your laptop that the internal Container App cannot bypass APIM?",
+      "options": [
+        { "id": "a", "text": "curl directly to the internal FQDN times out from your laptop, while calling via APIM's gatewayUrl returns 200" },
+        { "id": "b", "text": "Both direct curl and APIM return 200" },
+        { "id": "c", "text": "Direct curl returns 401 Subscription Key missing" },
+        { "id": "d", "text": "az apim list shows the Container App" }
+      ],
+      "answer": ["a"],
+      "explanation": "An internal-only Container Apps Environment resolves only to a private VNet IP, unreachable from the public internet."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In the Five-Status Triage Matrix, what does `403` after `validate-jwt` indicate when `401` did not occur?",
+      "options": [
+        { "id": "a", "text": "The token signature, aud, and iss passed, but it lacks a required scp or roles claim" },
+        { "id": "b", "text": "The Private DNS zone is unlinked" },
+        { "id": "c", "text": "The consumer exceeded rate-limit-by-key" },
+        { "id": "d", "text": "The API version path is wrong" }
+      ],
+      "answer": ["a"],
+      "explanation": "401 = missing/invalid token or aud/iss mismatch; 403 = valid token missing a required <required-claims> scope/role."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "If Consumer A exhausts `rate-limit-by-key` (`counter-key=\"@(context.Subscription.Id)\"`) and gets `429`, what status should Consumer B receive with their own subscription key?",
+      "options": [
+        { "id": "a", "text": "429 Too Many Requests" },
+        { "id": "b", "text": "200 OK (independent per-consumer bucket)" },
+        { "id": "c", "text": "503 Service Unavailable" },
+        { "id": "d", "text": "401 Unauthorized" }
+      ],
+      "answer": ["b"],
+      "explanation": "Keying rate-limit-by-key on context.Subscription.Id isolates each consumer's burst budget."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which status code in the capstone points specifically to an unlinked Private DNS zone or blocked VNet subnet routing?",
+      "options": [
+        { "id": "a", "text": "401" },
+        { "id": "b", "text": "403" },
+        { "id": "c", "text": "429" },
+        { "id": "d", "text": "503" }
+      ],
+      "answer": ["d"],
+      "explanation": "503 after passing key/JWT checks and route matching isolates the failure to backend reachability."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which KQL expression in `ApiManagementGatewayLogs` proves how much latency came from APIM policies vs. the internal Container App?",
+      "options": [
+        { "id": "a", "text": "GatewayTime = TotalTime - BackendTime" },
+        { "id": "b", "text": "GatewayTime = ResponseCode * 10" },
+        { "id": "c", "text": "GatewayTime = BackendTime + 100" },
+        { "id": "d", "text": "GatewayTime = OperationId" }
+      ],
+      "answer": ["a"],
+      "explanation": "Subtracting BackendTime from TotalTime (DurationMs) isolates APIM gateway/policy processing time."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "True or false: Running `az group delete --name rg-apim-capstone --yes --no-wait` automatically deletes the Entra ID app registration you created for JWT validation.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Entra ID app registrations live at the tenant level outside any resource group and must be deleted separately via az ad app delete."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which command confirms that your continuously billing Developer-tier APIM instance is truly gone after cleanup?",
+      "options": [
+        { "id": "a", "text": "az apim list -o table" },
+        { "id": "b", "text": "az extension list" },
+        { "id": "c", "text": "az account show" },
+        { "id": "d", "text": "az group create" }
+      ],
+      "answer": ["a"],
+      "explanation": "Developer APIM deletions are slow and bill until complete; confirm az apim list -o table no longer shows the instance."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why does the capstone require a named backend (`az apim backend create`) rather than an inline `serviceUrl`?",
+      "options": [
+        { "id": "a", "text": "Named backends are reusable objects required for set-backend-service, pools, circuit breakers, and Managed Identity auth" },
+        { "id": "b", "text": "Inline serviceUrl cannot use HTTPS" },
+        { "id": "c", "text": "Named backends make Developer tier free" },
+        { "id": "d", "text": "Version sets reject inline serviceUrl" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pools, circuit breakers, and per-backend credentials hang off named backends rather than inline URL strings."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What header does APIM propagate in the capstone to link gateway telemetry with backend OpenTelemetry / App Insights spans?",
+      "options": [
+        { "id": "a", "text": "traceparent (W3C Trace Context)" },
+        { "id": "b", "text": "Server" },
+        { "id": "c", "text": "Sunset" },
+        { "id": "d", "text": "Retry-After" }
+      ],
+      "answer": ["a"],
+      "explanation": "Propagating traceparent / Request-Id stitches gateway and backend spans into one end-to-end transaction."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How do the APIM metrics lit up in this capstone connect to Track 20 (SRE Practices)?",
+      "options": [
+        { "id": "a", "text": "5xx rates, p95 latency, and auth failures become the raw SLIs for defining SLOs and error budgets" },
+        { "id": "b", "text": "They replace Kubernetes deployments" },
+        { "id": "c", "text": "They automatically delete resource groups" },
+        { "id": "d", "text": "They convert XML policies into YAML" }
+      ],
+      "answer": ["a"],
+      "explanation": "APIM availability and latency metrics serve directly as the SLIs that Track 20 turns into SLOs and error budgets."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or false: Using a product-scoped subscription key is preferred over the built-in `master` key in the capstone because it proves per-product access control and quota isolation.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Product-scoped keys validate that your Product, quota, and subscription boundaries actually enforce access."
+    }
+  ]
+}

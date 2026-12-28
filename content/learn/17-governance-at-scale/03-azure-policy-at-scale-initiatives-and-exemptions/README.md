@@ -1,11 +1,32 @@
 # Azure Policy at Scale: Initiatives and Exemptions
 
-> **Prerequisites:** Azure Policy definitions, effects, and DINE remediation (`11/05`), plus management-group inheritance (Modules 01–02).  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** Backend Engineers, Platform Engineers, Cloud Architects.
+<!-- hero: hld -->
+**Track 17: Governance at Scale · Lesson 4 of 9** · Prerequisites: Azure Policy definitions, effects, and DINE remediation (`learn/11-security-deep-dive`), Management-group inheritance (`learn/17-governance-at-scale/01-management-groups-and-subscription-hierarchy`–`02-cloud-adoption-framework-and-landing-zones`)
+
+> [!sixty]
+> 1. **Initiatives bundle many policy definitions into one assignable unit.** Use `--policy-set-definition` with shared parameters (like `allowedLocations`) to keep baselines consistent across every subscription.
+> 2. **Create custom initiatives at or above the assignment scope.** An initiative saved in a subscription is invisible to parent Management Groups (`PolicySetDefinitionNotFound`).
+> 3. **DINE and Modify initiatives require a Managed Identity plus RBAC.** Pass `--mi-system-assigned --location` on the assignment and grant the identity permissions at the assignment scope.
+> 4. **Policy Exemptions are the auditable escape hatch.** Use `Waiver` or `Mitigated` with an explicit `expiresOn` date rather than weakening a baseline for everyone.
+> 5. **Scope exemptions surgically.** Always target the lowest scope (resource or RG) and specific `policyDefinitionReferenceIds`—never exempt an entire subscription from an entire initiative.
 
 > [!TIP]
 > **The Golden Rule of Policy at Scale:** Bundle related rules into a **policy initiative (`--policy-set-definition`)** assigned high at management-group scope with shared parameters, and whenever a genuine exception is needed, issue a **time-bound exemption** at the **lowest scope** targeting only the **specific `policyDefinitionReferenceIds`**—never exempt an entire subscription from an entire bundle.
+
+## Roadmap
+
+Assigning one Azure Policy at a time to individual resource groups collapses at organizational scale. Initiatives bundle dozens of rules behind shared parameters, Management Groups inherit them everywhere, and Exemptions carve out surgical, auditable exceptions.
+
+After this lecture you will be able to:
+- Bundle multiple policy definitions into a custom initiative (`policySetDefinitions`) with shared parameters.
+- Assign built-in and custom initiatives at Management Group scope, including Managed Identity wiring for `DeployIfNotExists` / `Modify`.
+- Create surgical, time-bound Policy Exemptions (`Waiver` vs. `Mitigated`) targeting exact `policyDefinitionReferenceIds`.
+- Avoid common scope-visibility and blanket-exemption footguns.
+
+> [!key]
+> Bundle house rules into a custom initiative saved at your org-root Management Group, assign it once for downward inheritance, and handle legitimate exceptions with surgical, expiring Policy Exemptions.
+
+<!-- play: learn-identity-token-lab -->
 
 ---
 
@@ -65,6 +86,12 @@ Inevitably, one resource legitimately can't comply — a legacy app that must li
 ### Exemption scope is the whole game (the footgun preview)
 
 The single most common exemption mistake — which you'll deliberately create and fix in the exercises — is making the exemption **too broad**. An exemption at *subscription* scope for the *whole initiative* exempts *everything* in that subscription from *every* policy in the bundle, quietly gutting the baseline for that entire subscription. The discipline mirrors module 01's inheritance rule in reverse: **exempt at the *lowest* scope that covers exactly the resource(s) that need it, and for the *specific* policy definitions within the initiative that they violate — never the whole initiative at a high scope.** A good exemption is surgical; a bad one is a hole you forgot you cut.
+
+> [!model]
+> Think of an **Azure Policy Initiative** like a **building safety code**: instead of taping 30 individual fire, electrical, and plumbing notices to every apartment door, the city bundles them into one Municipal Code (the Initiative) with a shared city-wide parameter (`allowedLocations`), and issues a **time-limited variance permit** (Policy Exemption) only for one specific historic boiler room (`policyDefinitionReferenceIds` at RG/resource scope).
+
+> [!pitfall]
+> **Creating a subscription-wide Policy Exemption without `--policy-definition-reference-ids` or `--expires-on`.** Omitting reference IDs exempts the entire subscription from *every* policy in the initiative simultaneously, and omitting an expiration date turns a temporary exception into a permanent shadow bypass.
 
 ---
 
@@ -682,37 +709,86 @@ The member-definitions JSON is the part people get wrong: it's an array of objec
 
 </details>
 
-### Checkpoint Quiz (Self-Check)
+> [!cheatsheet] Azure Policy at Scale — Master Cheat Sheet
+> ### 1. Initiatives & MG Assignments
+> - `az policy set-definition create --name "<init>" --management-group "<mg-org>" --definitions @members.json --params @params.json`: Save custom initiative at MG scope.
+> - `az policy assignment create --policy-set-definition "<init-id>" --scope "/providers/Microsoft.Management/managementGroups/<mg-org>" --mi-system-assigned --location "<region>"`: Assign initiative with MI for DINE/Modify.
+>
+> ### 2. Surgical Policy Exemptions
+> - `az policy exemption create --name "<ex>" --scope "<rg-or-resource-id>" --policy-assignment "<assign-id>" --policy-definition-reference-ids "<ref-id>" --exemption-category "Mitigated" --expires-on "2026-12-31T00:00:00Z"`: Carve out one rule cleanly.
+>
+> ### 3. Policy-at-Scale Checklist
+> - [ ] Initiative definition saved at or above the highest Management Group that assigns it
+> - [ ] Shared parameters wired once at the initiative level (e.g., `allowedLocations`)
+> - [ ] Assignment includes Managed Identity + RBAC if any member uses `DeployIfNotExists` or `Modify`
+> - [ ] Every exemption has narrow scope, explicit `policyDefinitionReferenceIds`, category, ticket description, and `expiresOn`
 
-Write down your answer to each question before expanding it — checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+---
+
+## Interview questions
+
+> [!interview]
+> **Why do platform teams bundle Azure Policies into Initiatives (`policySetDefinitions`) instead of assigning definitions individually?**  
+> An initiative turns dozens of separate rules into one assignable standard, guarantees every subscription receives the exact same rule set, lets you wire shared parameters (like `allowedLocations`) once, and automatically propagates newly added member definitions to all existing assignments.
+
+> [!interview]
+> **What happens if you assign an initiative containing `DeployIfNotExists` at Management Group scope without `--mi-system-assigned`?**  
+> Azure Policy still evaluates resources and flags them `NonCompliant`, but remediation tasks silently fail to deploy the missing sub-resources because the assignment lacks a Managed Identity and RBAC permissions at the target scope.
+
+> [!interview]
+> **How do you design a safe Policy Exemption for a legacy workload that cannot yet comply with one rule in an org-wide initiative?**  
+> Scope the exemption to the lowest possible boundary (the single resource or its Resource Group), specify `--policy-definition-reference-ids` so only that one rule is exempted, choose `Waiver` or `Mitigated` accurately, document the justification/ticket, and set a hard `--expires-on` timestamp.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Azure Policy at Scale Quiz](/practice/quiz/learn-gov-03-azure-policy-scale/).
 
 <details>
-<summary>Show questions</summary>
+<summary><strong>1. Distinguish a Policy Definition, an Initiative (Policy Set), and a Policy Assignment.</strong></summary>
 
-1. Define, in one line each, a policy *definition*, an *initiative* (policy set), and an *assignment*. Which one did you not need in track 11 module 05?
-2. Give three concrete advantages of assigning an initiative over assigning its member policies individually.
-3. What does assigning an initiative at a *management-group* scope buy you that assigning at a subscription doesn't?
-4. What is a policy exemption, and why is it preferable to loosening the policy or the initiative for a legitimate one-off exception?
-5. Name the two exemption categories and what each communicates.
-6. What are the three properties of a *good* (surgical) exemption, and what does a too-broad one look like?
-7. Your initiative contains a `DeployIfNotExists` member and remediation isn't happening. What did you likely forget?
-8. Where must an initiative *definition* be created if you want to assign it at the org-root management group, and why?
-
+A **definition** is a single reusable `if`/`then` rule; an **initiative** bundles multiple definitions behind shared parameters; an **assignment** binds a definition or initiative to a scope with parameter values.
 </details>
 
 <details>
-<summary>Show answers</summary>
+<summary><strong>2. Give three advantages of assigning an initiative over assigning member policies individually.</strong></summary>
 
-1. **Definition** = one reusable rule (`if`/`then` + effect). **Initiative / policy set** = a bundle of many definitions with shared parameters, assignable as one. **Assignment** = a definition or initiative applied to a scope with parameters. Track 11 module 05 used definitions and assignments but you didn't *build* an initiative there — that's new here.
-2. One assignment applies many rules (and new members are picked up automatically); consistency (every scope gets the same named standard, none missing a rule); shared parameters (set e.g. allowed locations once for the whole bundle instead of per policy).
-3. Inheritance to *every* subscription beneath the MG — present and future — from a single assignment, versus a subscription assignment that only covers that one subscription and its resource groups.
-4. A scoped, categorized, documented, optionally time-bound carve-out exempting a specific scope from a specific assignment (or specific member policies). It's preferable because it keeps the baseline intact for everyone else and is auditable ("we know, here's why, until when"), whereas loosening the policy removes the guardrail for all and can't even override an inherited `Deny`.
-5. **Waiver** — accept the non-compliance as-is; **Mitigated** — the risk is handled by other means. Both make the *intent* of the exception explicit and auditable.
-6. Good: (a) the *lowest* scope that covers exactly the resource(s) needing it, (b) targeting the *specific* member policy via its reference id (not the whole initiative), (c) a real `expiresOn` forcing re-review. Too-broad: a subscription- (or MG-) scoped exemption for the *whole* initiative with no member targeting and no expiry — it silently disables the entire baseline for that scope.
-7. The assignment's managed identity — a DINE/Modify member *writes* resources, so the assignment needs `--mi-system-assigned --location <region>` and the identity must be granted the right role, or remediation fails silently.
-8. At a scope **at or above** every scope that will assign it — for org-root assignment, at the org-root management group (or the tenant root). A definition created lower (e.g. in a subscription) isn't visible to assign at a higher MG scope.
-
+Single assignment for many rules (new members propagate automatically), guaranteed consistency across scopes, and shared parameters set once for the bundle.
 </details>
+
+<details>
+<summary><strong>3. What are the two Policy Exemption categories and what does each communicate?</strong></summary>
+
+**Waiver** (accepting the non-compliance as-is) and **Mitigated** (compensating controls reduce the risk elsewhere).
+</details>
+
+<details>
+<summary><strong>4. Name the three properties of a surgical exemption versus a blanket footgun exemption.</strong></summary>
+
+Lowest scope (resource or RG, not subscription), explicit `policyDefinitionReferenceIds` (not the whole initiative), and a hard `expiresOn` date (plus clear ticket justification).
+</details>
+
+<details>
+<summary><strong>5. Your initiative includes a <code>DeployIfNotExists</code> member and remediation isn't running. What is likely missing?</strong></summary>
+
+A Managed Identity on the assignment (`--mi-system-assigned --location <region>`) and an RBAC role grant for that identity's `principalId` at the assignment scope.
+</details>
+
+<details>
+<summary><strong>6. Where must a custom initiative definition be saved if you want to assign it at <code>mg-org</code>?</strong></summary>
+
+At **`mg-org`** (or the Tenant Root)—saving it inside a child subscription hides it from parent Management Groups (`PolicySetDefinitionNotFound`).
+</details>
+
+---
+
+## Summary
+
+- **Initiatives standardize baselines:** Bundle definitions with shared parameters and assign once at Management Group scope.
+- **Scope visibility rule:** Always save custom definitions and initiatives at or above the highest scope that will assign them.
+- **Remediation needs identity:** Assignments with `DeployIfNotExists` or `Modify` members require `--mi-system-assigned` plus RBAC.
+- **Surgical exemptions only:** Exempt at the lowest scope, target exact `policyDefinitionReferenceIds`, pick `Waiver` or `Mitigated`, and enforce an `expiresOn` date.
 
 ---
 

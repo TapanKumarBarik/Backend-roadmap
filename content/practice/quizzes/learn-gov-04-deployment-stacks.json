@@ -1,0 +1,213 @@
+{
+  "title": "Deployment Stacks & Template Specs",
+  "topic": "azure",
+  "difficulty": "intermediate",
+  "module": "learn/17-governance-at-scale/04-repeatable-environments-deployment-stacks-and-template-specs/README.md",
+  "description": "Template Specs for versioned templates, Deployment Stacks for whole-unit lifecycle and denySettings locks, and Azure Blueprints migration.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which provisioning requirement does an Azure Template Spec primarily satisfy?",
+      "options": [
+        { "id": "a", "text": "Versioned and governed template distribution (immutable, RBAC-controlled template versions stored as Azure resources)" },
+        { "id": "b", "text": "Out-of-band deletion locking on deployed VMs" },
+        { "id": "c", "text": "Multi-cloud Terraform state locking" },
+        { "id": "d", "text": "Kubernetes pod autoscaling" }
+      ],
+      "answer": ["a"],
+      "explanation": "Template Specs store versioned, immutable ARM/Bicep templates as first-class Azure resources."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What two headline capabilities does a Deployment Stack provide that a plain ARM/Bicep deployment does not?",
+      "options": [
+        { "id": "a", "text": "Whole-unit lifecycle management (reconciliation/pruning) and control-plane tamper protection (`denySettings`)" },
+        { "id": "b", "text": "Free Azure compute and automatic DNS registration" },
+        { "id": "c", "text": "Entra ID user creation and MFA" },
+        { "id": "d", "text": "Terraform state encryption" }
+      ],
+      "answer": ["a"],
+      "explanation": "Deployment Stacks track managed resources as one unit and optionally lock them with `denySettings`."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What native guarantee do Deployment Stacks' `denySettings` provide that Terraform state cannot?",
+      "options": [
+        { "id": "a", "text": "Control-plane blocking (`denyDelete` / `denyWriteAndDelete`) that stops even `Contributor`/`Owner` users from deleting resources out of band" },
+        { "id": "b", "text": "Version pinning of modules" },
+        { "id": "c", "text": "Declarative plan previews" },
+        { "id": "d", "text": "Remote state storage" }
+      ],
+      "answer": ["a"],
+      "explanation": "Terraform state only detects drift on the next `plan`; `denySettings` actively blocks out-of-band portal/CLI mutations."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the default `--deny-settings-mode` on a Deployment Stack if you forget to specify it, and what happens?",
+      "options": [
+        { "id": "a", "text": "`none` — the stack tracks resources as a unit, but users can still delete or modify them out of band" },
+        { "id": "b", "text": "`denyWriteAndDelete`" },
+        { "id": "c", "text": "`denyDelete`" },
+        { "id": "d", "text": "`readOnly`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Protection is opt-in; always set `denyDelete` or `denyWriteAndDelete` explicitly."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "You remove a live production Azure SQL block from `main.bicep` while updating a stack configured with `--action-on-unmanage deleteAll`. What happens?",
+      "options": [
+        { "id": "a", "text": "Deployment Stacks deletes the SQL database immediately; use `--action-on-unmanage detachAll` to unmanage it safely without deletion" },
+        { "id": "b", "text": "Deployment Stacks detaches the database automatically" },
+        { "id": "c", "text": "Deployment Stacks refuses to run" },
+        { "id": "d", "text": "Deployment Stacks backs it up to GitHub" }
+      ],
+      "answer": ["a"],
+      "explanation": "`deleteAll`/`deleteResources` destroys resources removed from the template; switch to `detachAll` when transferring ownership."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "True or false: Azure Blueprints is the recommended GA service for new landing-zone designs.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Azure Blueprints is deprecated (retiring July 2026) and replaced by Template Specs, Deployment Stacks, and native Policy/RBAC."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How do the three capabilities of deprecated Azure Blueprints map onto current GA Azure services?",
+      "options": [
+        { "id": "a", "text": "Versioned templates -> Template Specs; locked unit lifecycle -> Deployment Stacks; policy/RBAC -> Policy Initiatives + MG RBAC" },
+        { "id": "b", "text": "Everything moves into Azure DevOps Wikis" },
+        { "id": "c", "text": "Everything moves into Kubernetes ConfigMaps" },
+        { "id": "d", "text": "Everything moves into Entra ID Conditional Access" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each Blueprints capability has a clean native GA replacement."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Your team publishes Template Spec `env-baseline` v`2.0.0`, yet three existing landing zones deployed from `1.0.0` do not change. Why?",
+      "options": [
+        { "id": "a", "text": "Template Spec versions are immutable; existing stacks stay pinned to `1.0.0` until explicitly redeployed against `2.0.0`" },
+        { "id": "b", "text": "Template Specs take 72 hours to auto-update stacks" },
+        { "id": "c", "text": "Version `2.0.0` is invalid semver" },
+        { "id": "d", "text": "Deployment Stacks ignore Template Specs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Immutable versions prevent surprise rollouts; you control when each stack upgrades to `2.0.0`."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "At which Azure scopes can a Deployment Stack be deployed?",
+      "options": [
+        { "id": "a", "text": "Resource Group, Subscription, and Management Group" },
+        { "id": "b", "text": "Resource Group only" },
+        { "id": "c", "text": "Individual VM only" },
+        { "id": "d", "text": "Entra ID user only" }
+      ],
+      "answer": ["a"],
+      "explanation": "Deployment Stacks support RG, Subscription, and Management Group scopes."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does `--action-on-unmanage detachAll` do when a resource is removed from a stack's template?",
+      "options": [
+        { "id": "a", "text": "Leaves the resource running in Azure while removing it from stack management" },
+        { "id": "b", "text": "Deletes the resource and its Resource Group" },
+        { "id": "c", "text": "Applies `denyWriteAndDelete`" },
+        { "id": "d", "text": "Converts the resource to a Template Spec" }
+      ],
+      "answer": ["a"],
+      "explanation": "`detachAll` orphans the resource cleanly without deleting it."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why should an organization avoid managing the exact same resources with both Deployment Stacks and Terraform?",
+      "options": [
+        { "id": "a", "text": "They are overlapping lifecycle tools and create two competing sources of truth that fight over drift and locks" },
+        { "id": "b", "text": "Terraform cannot read Azure subscriptions" },
+        { "id": "c", "text": "Deployment Stacks only support AWS" },
+        { "id": "d", "text": "Azure forbids Terraform if stacks exist anywhere in the tenant" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pick one primary provisioning mechanism per resource set (Terraform or Bicep/Deployment Stacks)."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "True or false: A Template Spec alone tracks deployed resources and deletes them when removed from the template.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Template Specs version the *template artifact*; Deployment Stacks track and manage the *deployed resources*."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which `--deny-settings-mode` blocks both out-of-band modifications and out-of-band deletions on stack-managed resources?",
+      "options": [
+        { "id": "a", "text": "`denyWriteAndDelete`" },
+        { "id": "b", "text": "`denyDelete`" },
+        { "id": "c", "text": "`none`" },
+        { "id": "d", "text": "`detachAll`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`denyWriteAndDelete` blocks both writes and deletes outside stack updates."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which Azure CLI command publishes a Bicep file as a versioned Template Spec?",
+      "options": [
+        { "id": "a", "text": "az ts create --name <spec> -g <rg> --version 1.0.0 --template-file main.bicep" },
+        { "id": "b", "text": "az stack group create" },
+        { "id": "c", "text": "az policy set-definition create" },
+        { "id": "d", "text": "az blueprint publish" }
+      ],
+      "answer": ["a"],
+      "explanation": "`az ts create` creates or adds an immutable version to a Template Spec."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "When is Azure Blueprints retiring?",
+      "options": [
+        { "id": "a", "text": "July 2026" },
+        { "id": "b", "text": "It is not deprecated" },
+        { "id": "c", "text": "January 2035" },
+        { "id": "d", "text": "It retired in 2018" }
+      ],
+      "answer": ["a"],
+      "explanation": "Microsoft scheduled Azure Blueprints retirement for July 2026."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why do Template Specs support Azure RBAC on the spec resource itself?",
+      "options": [
+        { "id": "a", "text": "Platform teams can control who is allowed to read/deploy blessed template versions without sharing loose files" },
+        { "id": "b", "text": "To bypass Management Group policies" },
+        { "id": "c", "text": "To store Kubernetes Secrets" },
+        { "id": "d", "text": "To disable Entra ID" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because Template Specs are Azure resources, RBAC governs who can publish or deploy them."
+    }
+  ]
+}

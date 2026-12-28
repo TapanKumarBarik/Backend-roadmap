@@ -1,11 +1,32 @@
 # 06 - The Decision Framework: Self-Hosted vs. Managed
 
-> **Prerequisites:** Completed Modules 00–05 (experience operating CloudNativePG + Azure Disks + PITR on AKS and provisioning/connecting passwordlessly to Azure Database for PostgreSQL Flexible Server).  
-> **Estimated Reading Time:** 25 minutes  
-> **Target Audience:** Backend Engineers, Staff/Principal Engineers, Engineering Managers, Platform Architects.
+<!-- hero: hld -->
+**Track 14: Databases & Stateful Workloads · Lesson 7 of 9** · Prerequisites: [03 - Running a Database with an Operator](../03-running-a-database-with-an-operator/README.md), [05 - Azure Managed Database Services](../05-azure-managed-database-services/README.md)
+
+> [!sixty]
+> 1. **Evaluate four axes, not one preference.** Decisions turn on operational burden, fully-loaded cost, engine control, and compliance/residency—and usually one dominant axis decides the workload.
+> 2. **Check compliance and residency first.** Air-gapped, on-prem, or multi-cloud mandates veto managed cloud databases immediately, saving wasted cost analysis.
+> 3. **"Pods are free" is a cost illusion.** Self-hosted TCO must include engineer hours for operator upgrades, restore drills, and 3am incidents—which usually makes managed cheaper for small teams.
+> 4. **Control only counts when concrete and present.** Don't self-host for hypothetical future extensions; choose an operator only when a current extension, version, or tuning knob is missing in managed.
+> 5. **Every decision needs a revisit trigger.** Scale (e.g., 50+ DBs with a platform team) or provider changes flip the answer—write down what fact would change your mind.
 
 > [!TIP]
 > **The Golden Rule of Infrastructure Trade-Offs:** Never score all four decision axes equally or compare Pod sticker prices against managed database tiers—check **Compliance & Data Residency** first because it can veto everything else, compute **fully-loaded TCO** by adding engineer-hours and incident risk to self-hosted disk/node spend, and default to Managed Flexible Server unless a concrete, present control, portability, or multi-hundred-database platform scale need proves otherwise.
+
+## Roadmap
+
+You have now operated both paths first-hand: self-hosted CloudNativePG on Kubernetes (Modules 00–04) and passwordless Azure Database for PostgreSQL Flexible Server (Module 05). The architectural skill is defending *which* path fits a given workload using real economics and constraints rather than habit.
+
+After this lecture you will be able to:
+- Evaluate database placement across four axes: operational burden, fully-loaded cost, engine control, and compliance/residency.
+- Identify the dominant axis and apply compliance/portability vetoes before running TCO comparisons.
+- Calculate fully-loaded TCO including engineer-hours and incident risk rather than naive Pod vs. managed sticker prices.
+- Write a defensible architecture decision memo with explicit revisit triggers and the strongest counter-argument.
+
+> [!key]
+> Default to Managed Flexible Server for small/mid teams unless compliance/portability vetoes cloud lock-in, a concrete present engine gap requires self-hosting, or fleet scale justifies a dedicated platform team.
+
+<!-- play: learn-backup-rpo-rto-lab -->
 
 ---
 
@@ -34,6 +55,12 @@ flowchart TD
     Scale{"Axes 1 & 2: >=50 DBs + DBA?"} -->|No| Managed["Azure Flexible Server + Trigger"]
     Scale -->|Yes| TCO["Compare TCO: CNPG vs Managed"]
 ```
+
+> [!model]
+> Think of this framework like **buying vs. chartering a delivery fleet**: chartering (Managed) costs more per trip on paper, but includes drivers, insurance, and repairs; owning your own trucks (Self-Hosted CNPG) only wins when you have a specialized cargo requirement or enough daily routes to keep a full-time mechanic crew busy.
+
+> [!pitfall]
+> **Justifying self-hosting on AKS with "we already pay for the cluster so the Pods are free."** Ignoring engineer hours for operator upgrades, WAL monitoring, restore drills, and incident response hides the single largest self-hosted cost item and leads small teams into avoidable operational toil.
 
 ### Core Concepts
 
@@ -668,30 +695,90 @@ A concrete **revisit trigger** and the **strongest honest counter-argument**. Wi
 
 ---
 
-## Checkpoint Quiz
+> [!cheatsheet] The Decision Framework — Master Cheat Sheet
+> ### 1. The Four Evaluation Axes
+> - **Axis 4: Compliance & Portability (Check First)** — Air-gapped/multi-cloud/on-prem vetoes managed; SOC 2/HIPAA inheritance favors managed
+> - **Axis 3: Engine Control** — Custom C extensions or day-zero PG versions favor CNPG (only if concrete and present)
+> - **Axis 1: Operational Burden** — Patching, failover, and restore drills behind an SLA favor managed
+> - **Axis 2: Fully-Loaded Cost (TCO)** — Disks + compute + **engineer hours + incident risk** vs. predictable managed tier
+>
+> ### 2. Default Heuristics
+> - **Small/Mid Team (< 20 DBs, no dedicated DBA)** -> Managed Flexible Server
+> - **200+ DB Fleet + Platform Team / Multi-Cloud** -> Self-Hosted CloudNativePG
+>
+> ### 3. Decision Memo Checklist
+> - [ ] Check `az policy assignment list` and residency rules before TCO math
+> - [ ] Include loaded engineering hours in self-hosted cost estimates
+> - [ ] State the strongest honest argument for the rejected option
+> - [ ] Document explicit revisit triggers (fleet size, extension support, team growth)
 
-Write down your answer to each question before expanding it—checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+---
 
-1. Name the four axes of the framework, and explain why scoring them equally every time is a mistake.
-2. On the cost axis, what is the largest self-hosted line item that teams most often omit, and why does it flip the naive comparison?
-3. Control is a real advantage—but under exactly what condition does it actually decide the outcome, versus being a distraction?
-4. Give one scenario where the framework points to *managed* and one where it points to *self-hosted*, each on its dominant axis.
-5. Why should you check the compliance/residency axis *first*?
-6. In Exercise 7, the reasoning "self-host to save money, the Pods are free" was wrong. What was omitted, and what are the two valid ways to fix a decision justified on a wrong axis?
-7. What makes a decision memo defensible rather than a rationalization of a preexisting preference?
+## Interview questions
+
+> [!interview]
+> **Why is comparing Kubernetes Pod/disk cost directly against a Managed Flexible Server price a flawed TCO analysis?**  
+> It omits the largest self-hosted line item: ongoing engineering labor and incident risk (operator upgrades, WAL monitoring, automated restore drills, and 3am failover debugging). A managed tier price already bundles that operational labor behind a provider SLA.
+
+> [!interview]
+> **When does engine control legitimately justify self-hosting PostgreSQL with CloudNativePG instead of using Flexible Server?**  
+> Only when there is a *concrete, present* requirement that the managed service cannot satisfy—such as an unsupported custom C extension, a day-zero Postgres major version, or a custom replication/sidecar topology. Hypothetical future flexibility does not justify permanent operational toil.
+
+> [!interview]
+> **Why should Compliance & Data Residency be evaluated first in the decision pipeline?**  
+> Regulatory, sovereignty, or air-gapped/on-prem portability requirements can act as a hard veto over both cost and operational burden—evaluating them first prevents wasting weeks optimizing TCO for an option that is legally or contractually disqualified.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question The Decision Framework Quiz](/practice/quiz/learn-db-06-decision-framework/).
 
 <details>
-<summary>Show answers</summary>
+<summary><strong>1. Name the four axes of the decision framework, and explain why weighting them equally is a mistake.</strong></summary>
 
-1. Operational burden, cost, control, and compliance/residency. Scoring them equally hides the reality that most decisions turn on a single dominant axis for that workload—a balanced scorecard obscures which fact actually decides it.
-2. Engineer-time (plus incident-risk)—the ongoing operational labor of Modules 03–04. It flips the naive "Pods are cheaper than a managed tier" comparison because that labor is usually the largest fully-loaded cost, often making managed cheaper in total for a small team despite the bigger line item.
-3. Only when there's a *concrete, present* requirement the managed service can't meet (a specific extension/version/tuning knob). Wanting control in the abstract ("we might need it someday") is a distraction that talks teams into unnecessary operational burden.
-4. Managed: a small startup, one DB, no DBA, no special needs—operational burden and fully-loaded cost dominate. Self-hosted: a regulated enterprise that must run identical DBs on-prem/multi-cloud with a custom extension—portability and control dominate.
-5. Because a residency or certification requirement can override the other three axes entirely; discovering it late means potentially redoing a whole cost/control analysis that a compliance rule made moot.
-6. It omitted engineer-time and incident-risk, so "Pods are free / saves money" was likely false for a small team. Fix by either (a) replacing the justification with a real reason self-hosting wins here (a concrete control/portability need), or (b) changing the decision to managed if no such reason exists.
-7. It scores the axes with real gathered numbers, names the dominant axis, states a revisit trigger, and includes the strongest honest argument for the option *not* chosen with a specific reason it loses for this workload—rather than dismissing the alternative to protect a habit or preference.
-
+Operational burden, cost, control, and compliance/residency. Most real workloads turn on a single dominant axis (or a hard compliance veto), which an unweighted scorecard obscures.
 </details>
+
+<details>
+<summary><strong>2. What is the largest self-hosted cost item teams typically omit when claiming "Pods are free"?</strong></summary>
+
+Engineer-time (building, patching, monitoring, restore-testing) and incident-risk—which usually dwarfs the monthly managed tier price for small teams.
+</details>
+
+<details>
+<summary><strong>3. Under what exact condition should "control" decide the outcome in favor of self-hosting?</strong></summary>
+
+When there is a concrete, present requirement (e.g., an unsupported extension or custom `postgresql.conf` knob) that the managed service cannot meet today.
+</details>
+
+<details>
+<summary><strong>4. Why should you check compliance/residency first?</strong></summary>
+
+Because an air-gap, multi-cloud, or data-residency rule can immediately veto one option and make the remaining cost/control analysis moot.
+</details>
+
+<details>
+<summary><strong>5. How do you fix a design doc that chose self-hosted Postgres "to save money" on a 4-person team?</strong></summary>
+
+Either replace the false cost claim with a genuine present control/portability reason if one exists, or switch the recommendation to Managed Flexible Server once engineer-time is included.
+</details>
+
+<details>
+<summary><strong>6. Why must every architecture decision memo include a revisit trigger?</strong></summary>
+
+Because scale, team size, and cloud provider support evolve—without explicit triggers (e.g., "revisit at 30+ DBs"), decisions harden into permanent inertia.
+</details>
+
+---
+
+## Summary
+
+- **Ordered evaluation:** Check compliance/portability vetoes first, then concrete engine control gaps, then fully-loaded TCO.
+- **Honest TCO:** Always include engineer hours and incident risk alongside disk and compute spend.
+- **Right-sized defaults:** Small/mid teams default to Managed Flexible Server; large platform teams or multi-cloud workloads justify CloudNativePG.
+- **Living decisions:** Document the strongest counter-argument and concrete revisit triggers in every decision memo.
+- **Next:** Move to [07 - Data Migration & Connection Resilience](../07-data-migration-and-connection-resilience/README.md) to move data between paths and harden app connection pools.
 
 ---
 

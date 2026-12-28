@@ -1,17 +1,32 @@
 # Policies in Depth
 
-> **Prerequisites:** APIM APIs, version sets, and revision scopes (Modules 01–02), basic HTTP headers and CIDR IP ranges.  
-> **Estimated Reading Time:** 40 minutes  
-> **Target Audience:** Backend Engineers, Platform Engineers, Cloud Architects.
+<!-- hero: hld -->
+**Track 19: API Management · Lesson 4 of 10** · Prerequisites: APIM APIs, Version Sets, and Revision Scopes (`learn/19-api-management/01-provisioning-apim-and-importing-a-first-api`, `learn/19-api-management/02-api-versioning-and-revisions`), HTTP Headers and CIDR IP Ranges
+
+> [!sixty]
+> 1. **Every request traverses four XML sections.** Policies execute `inbound` → `backend` → `outbound`, jumping to `on-error` if any upstream policy or backend call throws.
+> 2. **`<base />` controls scope inheritance.** Policies compose outside-in across Global (All APIs) → Product → API → Operation; omitting `<base />` silently drops parent policies.
+> 3. **Rate limits and quotas solve different problems.** `rate-limit` caps short-window bursts (`calls` per seconds), whereas `quota` enforces long-window plan volume (calls per day/month).
+> 4. **Always use `-by-key` for per-consumer throttling.** Plain `rate-limit` pools all callers at the attached scope into one counter; `rate-limit-by-key` with `counter-key="@(context.Subscription.Id)"` isolates tenants.
+> 5. **`ip-filter action="allow"` is deny-by-default.** Forgetting your own egress IP or CI runner CIDR returns `403 Forbidden` immediately at the gateway.
 
 > [!TIP]
 > **The Golden Rule of APIM Policies:** Every request executes **inbound -> backend -> outbound** (jumping to **on-error** on exception), **`<base />`** explicitly positions inherited Global/Product/API policies relative to narrower scopes, and per-consumer throttling **always** requires **`rate-limit-by-key`** or **`quota-by-key`** keyed by `@(context.Subscription.Id)` rather than plain pooled limits.
 
----
+## Roadmap
 
-## Why This Matters
+In Lesson 02 you learned how versions and revisions isolate API scopes. Now you will master APIM's XML policy engine—the core mechanism behind rate limiting, quotas, IP allow-listing, expression branching, and header transformation.
 
-Policies are what make APIM more than a reverse proxy. Everything you'd otherwise scatter across backend code or nginx configs — rate limiting, quotas, IP filtering, header rewriting, response shaping — lives in one declarative XML pipeline the gateway runs on every request. This is the single most important module in the track: modules 04 (JWT validation) and 05 (backend routing) are *specific policies*, and the capstone is mostly "write the right policies at the right scope." Learn the pipeline shape here and the rest is vocabulary.
+After this lecture you will be able to:
+- Structure policies across `<inbound>`, `<backend>`, `<outbound>`, and `<on-error>` with explicit `<base />` placement.
+- Write C# policy expressions (`@(...)`) to read `context.Subscription.Id`, `context.Request`, and `context.Variables`.
+- Distinguish short-window `rate-limit-by-key` burst protection from long-window `quota-by-key` plan limits.
+- Diagnose silently dropped parent policies (missing `<base />`), pooled `429` contention, and self-inflicted `403` IP lockouts.
+
+> [!key]
+> Use `<base />` in every policy section to preserve parent-scope inheritance, and always pair `rate-limit-by-key` / `quota-by-key` with `@(context.Subscription.Id)` for per-consumer isolation.
+
+<!-- play: token-bucket -->
 
 ---
 
@@ -84,6 +99,12 @@ A handful of policies cover most real needs:
 - **`cache-lookup`/`cache-store`** — response caching (not on Consumption's internal cache; needs an external cache there).
 
 These are the building blocks; module 04 adds `validate-jwt` and module 05 adds `set-backend-service`/load balancing.
+
+> [!model]
+> Think of **`<base />`** like calling `super()` inside an overridden method: Global → Product → API → Operation wrap around each other like nested middleware, and if an operation omits `<base />`, it never calls `super()`, silently skipping Product rate limits and Global security headers.
+
+> [!pitfall]
+> **Using plain `<rate-limit>` at API or Product scope.** Plain `rate-limit` maintains a single shared counter for the entire scope—one noisy partner burns through the shared budget and triggers `429`s for every other tenant. Always use `rate-limit-by-key` keyed by `@(context.Subscription.Id)`.
 
 ---
 
@@ -509,9 +530,7 @@ Put request-side controls (`ip-filter`, `rate-limit-by-key`, `quota-by-key`) in 
 
 ---
 
-## 7. Operational Validation Checkpoints & Checkpoint Quiz
-
-### Operational Validation Checkpoints
+## 7. Operational Validation Checkpoints
 
 <details><summary><strong>Checkpoint 1: Recovering Silently Dropped Product Policies (`<base />`)</strong></summary>
 
@@ -531,31 +550,92 @@ Because `<ip-filter action="allow">` denies any address not explicitly listed, c
 
 </details>
 
-### Checkpoint Quiz
+---
 
-Write down your answer to each question before expanding it — checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+> [!cheatsheet] APIM Policies in Depth — Master Cheat Sheet
+> ### 1. Pipeline & Inheritance
+> - **Execution order:** `<inbound>` → `<backend>` → `<outbound>` (or `<on-error>` on fault).
+> - **Scope order:** All APIs (Global) → Product → API → Operation.
+> - **`<base />`:** Runs parent-scope policies at that exact position; omitting it drops inherited rules.
+>
+> ### 2. Essential Workhorse Policies
+> - `rate-limit-by-key`: Short-window burst cap (`counter-key="@(context.Subscription.Id)"`).
+> - `quota-by-key`: Long-window plan volume cap (e.g. `2592000` seconds = 30 days).
+> - `ip-filter`: `action="allow"` or `action="forbid"` by IP/CIDR.
+> - `set-header` / `rewrite-uri` / `choose`: Dynamic header, path, and conditional branching via `@(...)`.
+>
+> ### 3. Policy Verification Checklist
+> - [ ] `<base />` present in `<inbound>`, `<backend>`, `<outbound>`, and `<on-error>`
+> - [ ] Per-consumer limits use `-by-key` with `@(context.Subscription.Id)`
+> - [ ] Internal `Server` / `X-Powered-By` headers stripped in `<outbound>`
+> - [ ] Caller egress IP verified before enabling `ip-filter action="allow"`
 
-1. Name the four policy sections in execution order and what each is for.
-2. What does `<base />` do, and what breaks if you omit it in a narrower scope?
-3. List the four policy scopes from broadest to narrowest.
-4. Distinguish `rate-limit` from `quota`, and the plain form from the `-by-key` form.
-5. Legitimate consumers are getting 429s even though none is abusive. What's the likely cause and the fix?
-6. Where would you put a policy that strips a backend `Server` header, and where would you put JWT validation (previewing module 04)?
-7. Write the counter-key expression that makes a rate limit per-consumer.
-8. Your `ip-filter action="allow"` returns 403 to you. Why, and how do you confirm it?
+---
 
-<details><summary>Show answers</summary>
+## Interview questions
 
-1. **inbound** (request, pre-backend: auth, throttle, rewrite) → **backend** (the forward call: timeouts, backend selection) → **outbound** (response rewrite) → **on-error** (runs only if something threw).
-2. `<base />` runs the inherited policy from the parent scope at that point. Omit it and inherited policies (e.g. product/global auth and limits) are dropped for that section.
-3. All APIs (global) → Product → API → Operation.
-4. `rate-limit` = short-window burst (calls per seconds); `quota` = long-window volume (calls per day/month). Plain forms count per the attached scope (shared across consumers); `-by-key` forms count per your key expression (per consumer/IP).
-5. A **plain** `rate-limit` at a scope that pools all consumers into one counter. Fix: use `rate-limit-by-key` keyed by `@(context.Subscription.Id)` so each consumer gets an independent budget.
-6. `Server`-header strip goes in **`<outbound>`** (`set-header exists-action="delete"`); JWT validation goes in **`<inbound>`** (`validate-jwt`), before the backend call.
-7. `counter-key="@(context.Subscription.Id)"` (or `@(context.Request.IpAddress)` to key by IP).
-8. `ip-filter action="allow"` is deny-by-default; your egress IP isn't on the list. Confirm by comparing the policy's addresses to `curl https://api.ipify.org`.
+> [!interview]
+> **What does `<base />` do in an APIM policy XML document, and what happens if you omit it?**  
+> `<base />` tells APIM where to execute the inherited policy from parent scopes (Global → Product → API → Operation). Placing `<base />` before your local rules runs parent policies first; placing it after runs your local rules first; omitting `<base />` completely drops inherited policies for that section, which can silently disable Product rate limits or Global auth.
 
+> [!interview]
+> **Why did our legitimate Partner B start getting `429 Too Many Requests` when Partner A ran a batch job, even though we configured `<rate-limit calls="50" renewal-period="60" />`?**  
+> Plain `<rate-limit>` shares a single counter across the entire attached scope (all consumers of that API). Partner A's burst exhausted the shared 50-call budget. Switching to `<rate-limit-by-key calls="50" renewal-period="60" counter-key="@(context.Subscription.Id)" />` gives every consumer an isolated counter.
+
+> [!interview]
+> **How do `rate-limit-by-key` and `quota-by-key` complement each other in an API product?**  
+> `rate-limit-by-key` protects backend capacity against short-term bursts (e.g. 10 calls per 60 seconds, returning `429`), whereas `quota-by-key` enforces a long-term commercial or plan volume cap (e.g. 10,000 calls per 30 days). Production products typically combine both.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Policies in Depth Quiz](/practice/quiz/learn-apim-03-policies-in-depth/).
+
+<details>
+<summary><strong>1. Name the four policy sections in execution order.</strong></summary>
+
+`<inbound>` (pre-backend) → `<backend>` (forward call) → `<outbound>` (post-backend response), with `<on-error>` executing if any section throws.
 </details>
+
+<details>
+<summary><strong>2. List the four policy scopes from broadest to narrowest.</strong></summary>
+
+All APIs (Global) → Product → API → Operation.
+</details>
+
+<details>
+<summary><strong>3. Distinguish <code>rate-limit</code> from <code>quota</code>.</strong></summary>
+
+`rate-limit` is a short-window burst control (calls per seconds) to protect backend stability; `quota` is a long-window volume cap (calls per day/month) to enforce a plan limit.
+</details>
+
+<details>
+<summary><strong>4. Write the <code>counter-key</code> expression that isolates a rate limit per subscription.</strong></summary>
+
+`counter-key="@(context.Subscription.Id)"`
+</details>
+
+<details>
+<summary><strong>5. Which section should strip a backend's <code>Server</code> header or add a <code>Sunset</code> header?</strong></summary>
+
+`<outbound>`, using `<set-header name="Server" exists-action="delete" />` and `<set-header name="Sunset" exists-action="override">`.
+</details>
+
+<details>
+<summary><strong>6. Why does <code>&lt;ip-filter action="allow"&gt;</code> sometimes return <code>403</code> to the engineer testing it?</strong></summary>
+
+`action="allow"` is deny-by-default; if your current egress IP (check `curl https://api.ipify.org`) is not listed in `<address>` or `<address-range>`, APIM blocks you with `403 Forbidden`.
+</details>
+
+---
+
+## Summary
+
+- **Four-stage XML pipeline:** `<inbound>`, `<backend>`, `<outbound>`, and `<on-error>` govern every request and response.
+- **Explicit inheritance via `<base />`:** parent scopes (Global → Product → API → Operation) only execute if `<base />` is present.
+- **Keyed throttling prevents noisy neighbors:** use `rate-limit-by-key` and `quota-by-key` with `@(context.Subscription.Id)` instead of plain pooled limits.
+- **Transformation and filtering at the edge:** `ip-filter`, `set-header`, `rewrite-uri`, and `<choose>` keep cross-cutting logic out of backend services.
 
 ---
 

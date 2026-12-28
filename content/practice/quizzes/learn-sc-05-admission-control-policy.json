@@ -1,0 +1,213 @@
+{
+  "title": "Admission Control Enforcement of Supply-Chain Policy",
+  "topic": "security",
+  "difficulty": "intermediate",
+  "module": "learn/18-supply-chain-security/05-admission-control-enforcement-of-supply-chain-policy/README.md",
+  "description": "Enforcing Cosign signatures and SLSA provenance at Kubernetes admission with Sigstore Policy Controller, Kyverno, and Ratify, plus audit-first rollout and mutateDigest.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why is running `cosign verify` in CI insufficient without a Kubernetes admission controller?",
+      "options": [
+        { "id": "a", "text": "CI checks are advisory and bypassable—anyone with cluster access can deploy an unsigned image directly via `kubectl` or GitOps" },
+        { "id": "b", "text": "cosign cannot verify signatures inside GitHub Actions" },
+        { "id": "c", "text": "Kubernetes deletes signatures on pod startup" },
+        { "id": "d", "text": "Admission controllers speed up container image pulls" }
+      ],
+      "answer": ["a"],
+      "explanation": "The Kubernetes API server is the true runtime trust boundary; admission webhooks make signature verification unavoidable."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What security gap does `mutateDigest: true` (or Policy Controller digest resolution) close?",
+      "options": [
+        { "id": "a", "text": "The Time-of-Check to Time-of-Use (TOCTOU) window where a mutable tag could be overwritten between admission verification and Kubelet pull" },
+        { "id": "b", "text": "Missing container CPU limits" },
+        { "id": "c", "text": "Unencrypted etcd backups" },
+        { "id": "d", "text": "Expired kubelet TLS certificates" }
+      ],
+      "answer": ["a"],
+      "explanation": "Mutating the PodSpec image reference to the verified `@sha256:` digest guarantees Kubelet runs the exact bytes that passed verification."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which Kubernetes CRD does Sigstore Policy Controller use to define allowed image registries, OIDC identities, and required attestations?",
+      "options": [
+        { "id": "a", "text": "ClusterImagePolicy" },
+        { "id": "b", "text": "NetworkPolicy" },
+        { "id": "c", "text": "PodDisruptionBudget" },
+        { "id": "d", "text": "StorageClass" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sigstore Policy Controller uses `ClusterImagePolicy` (`cip`) resources to encode signature and attestation verification rules."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which namespace label opts a namespace into Sigstore Policy Controller enforcement?",
+      "options": [
+        { "id": "a", "text": "policy.sigstore.dev/include=true" },
+        { "id": "b", "text": "cosign.io/enforce=yes" },
+        { "id": "c", "text": "kubernetes.io/metadata.name=signed" },
+        { "id": "d", "text": "kyverno.io/verify=true" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sigstore Policy Controller evaluates Pods in namespaces labeled `policy.sigstore.dev/include=true`."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is the recommended safe rollout sequence for a new supply-chain admission policy?",
+      "options": [
+        { "id": "a", "text": "Enable `Enforce` with `imageReferences: [\"*\"]` across all namespaces immediately" },
+        { "id": "b", "text": "Exclude infra namespaces, roll out in `warn`/`Audit` mode first to measure blast radius, fix/exempt, then switch to `Enforce`" },
+        { "id": "c", "text": "Set `failurePolicy: Ignore` permanently in production" },
+        { "id": "d", "text": "Skip testing unsigned images" }
+      ],
+      "answer": ["b"],
+      "explanation": "Audit-first rollout prevents locking out CoreDNS, CNI, or existing workloads before legitimate gaps are resolved."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "You deploy a `ClusterImagePolicy` in `Enforce` mode, and a signed Pod reaches `Running`. Why is that NOT enough to prove the gate works?",
+      "options": [
+        { "id": "a", "text": "The policy could be failing open (e.g., missing namespace opt-in label or wrong glob); you must also test that an unsigned Pod is rejected" },
+        { "id": "b", "text": "Running Pods expire after 5 minutes" },
+        { "id": "c", "text": "Kubelet ignores `Enforce` mode" },
+        { "id": "d", "text": "Signed Pods bypass Rekor" }
+      ],
+      "answer": ["a"],
+      "explanation": "Always verify the negative path (unsigned or wrong-identity Pod returns `403 Forbidden`) to prove the gate is not failing open."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which engine integrates with OPA Gatekeeper as an `externaldata` provider and supports both Cosign and Notation (Notary v2) artifacts?",
+      "options": [
+        { "id": "a", "text": "Ratify" },
+        { "id": "b", "text": "Syft" },
+        { "id": "c", "text": "Grype" },
+        { "id": "d", "text": "BuildKit" }
+      ],
+      "answer": ["a"],
+      "explanation": "Ratify acts as a Gatekeeper external data provider (and powers Azure Policy's AKS Image Integrity) for Cosign and Notation verification."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "True or false: Supply-chain admission control replaces Pod Security Admission (PSA) and Gatekeeper structural rules.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "It is an additive layer covering cryptographic supply-chain authenticity; PSA (pod hardening) and Gatekeeper (structural rules) remain required."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "True or false: Pinning `subject` to `@refs/heads/main` in a `ClusterImagePolicy` will reject valid tag releases built by the same workflow on `@refs/tags/v1.8.0`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Fulcio embeds the triggering Git ref in the certificate SAN; supporting both branch and tag releases requires `subjectRegExp` matching both."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What happens if an operator applies `Enforce` with `imageReferences: [\"*\"]` without excluding `kube-system`?",
+      "options": [
+        { "id": "a", "text": "CoreDNS, kube-proxy, and CNI Pods can be rejected during scale-out because upstream infra images lack your CI signature" },
+        { "id": "b", "text": "Kubernetes automatically signs CoreDNS with Fulcio" },
+        { "id": "c", "text": "Nodes gain extra CPU" },
+        { "id": "d", "text": "Kyverno switches back to Audit mode automatically" }
+      ],
+      "answer": ["a"],
+      "explanation": "Always scope registry globs narrowly and exclude `kube-system`, `kube-public`, `cosign-system`, and `kyverno` namespaces."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In Kyverno, which rule section performs Cosign signature and attestation verification?",
+      "options": [
+        { "id": "a", "text": "verifyImages" },
+        { "id": "b", "text": "mutatePod" },
+        { "id": "c", "text": "generateSecret" },
+        { "id": "d", "text": "validateLabels" }
+      ],
+      "answer": ["a"],
+      "explanation": "Kyverno `ClusterPolicy` rules use `verifyImages` with `attestors` and `mutateDigest: true`."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "A validly signed image is rejected at admission with `none of the expected identities matched`. What is the right fix?",
+      "options": [
+        { "id": "a", "text": "Delete the `ClusterImagePolicy` completely" },
+        { "id": "b", "text": "Inspect the actual signer SAN/issuer and align the policy's `subject`/`issuer` pins to the real CI identity" },
+        { "id": "c", "text": "Set `failurePolicy: Ignore`" },
+        { "id": "d", "text": "Switch to unsigned `:latest` tags" }
+      ],
+      "answer": ["b"],
+      "explanation": "Identity/issuer mismatch is the most common rejection cause; fix the policy pin rather than disabling protection."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How should a legitimate third-party image that you cannot sign be handled under an enforcing policy?",
+      "options": [
+        { "id": "a", "text": "Turn off enforcement for the entire cluster" },
+        { "id": "b", "text": "Grant a narrow, explicit, reviewable exemption (scoped by image glob or namespace) or pin/verify its upstream authority" },
+        { "id": "c", "text": "Disable TLS on the API server" },
+        { "id": "d", "text": "Run it in `kube-system`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Narrow, visible exemptions keep enforcement intact for all internal workloads while accommodating specific third-party images."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In Sigstore Policy Controller, which `spec.mode` value logs warnings for non-compliant images without blocking Pod creation?",
+      "options": [
+        { "id": "a", "text": "warn" },
+        { "id": "b", "text": "enforce" },
+        { "id": "c", "text": "block" },
+        { "id": "d", "text": "silent" }
+      ],
+      "answer": ["a"],
+      "explanation": "`spec.mode: warn` emits admission warnings while allowing Pods, enabling safe blast-radius measurement."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which webhook setting ensures that validating webhooks re-run after a mutating webhook rewrites a tag to `@sha256:`?",
+      "options": [
+        { "id": "a", "text": "reinvocationPolicy: IfNeeded" },
+        { "id": "b", "text": "timeoutSeconds: 1" },
+        { "id": "c", "text": "sideEffects: NoneOnDryRun" },
+        { "id": "d", "text": "failurePolicy: Ignore" }
+      ],
+      "answer": ["a"],
+      "explanation": "`reinvocationPolicy: IfNeeded` allows validating checks (like Gatekeeper digest-only rules) to see the mutated `@sha256:` reference."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why should `failurePolicy: Fail` be paired with `namespaceSelector` exclusions and multi-replica webhook Pods?",
+      "options": [
+        { "id": "a", "text": "To prevent a single webhook Pod restart or node reboot from deadlocking control-plane and webhook Pod scheduling" },
+        { "id": "b", "text": "To allow unsigned images when the webhook is busy" },
+        { "id": "c", "text": "To disable Rekor verification" },
+        { "id": "d", "text": "To skip `etcd` persistence" }
+      ],
+      "answer": ["a"],
+      "explanation": "Fail-closed webhooks need high availability and system namespace exclusions so the cluster can always bootstrap and recover."
+    }
+  ]
+}

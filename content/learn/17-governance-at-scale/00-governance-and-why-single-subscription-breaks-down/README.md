@@ -1,11 +1,32 @@
 # Governance, and Why Single-Subscription Thinking Breaks Down
 
-> **Prerequisites:** Azure Policy (`11/05`), Azure RBAC and Entra ID fundamentals (`16`), and Terraform modules (`09/04`).  
-> **Estimated Reading Time:** 25 minutes  
-> **Target Audience:** Backend Engineers, Platform Engineers, Cloud Architects.
+<!-- hero: hld -->
+**Track 17: Governance at Scale · Lesson 1 of 9** · Prerequisites: Azure Policy (`learn/11-security-deep-dive`), Azure RBAC and Entra ID fundamentals (`learn/16-identity-deep-dive`), Terraform modules (`learn/09-terraform-on-azure`)
+
+> [!sixty]
+> 1. **Subscriptions—not resource groups—are Azure's true isolation boundary.** Billing, regional vCPU quotas, and hard RBAC/policy blast-radius walls live at the subscription level.
+> 2. **Four organizational forces break single-subscription setups.** Multiple teams, multiple environments, multiple cost centres, and compliance boundaries (e.g., PCI) each push toward separate subscriptions.
+> 3. **Downward inheritance is both the power and the hazard.** Assign broad guardrails high in the tree and specific restrictions low so every new subscription arrives pre-governed.
+> 4. **RBAC does not solve cost allocation.** Permissions govern who can touch resources; subscriptions and tags govern whose budget pays for them.
+> 5. **Governance is a platform-team product, not a one-time audit.** Teams consume pre-governed subscriptions on a paved road rather than hardening resources by hand.
 
 > [!TIP]
 > **The Golden Rule of Governance at Scale:** Treat the **subscription**—never the resource group—as Azure's true boundary for **billing, quota, and blast-radius isolation**, and apply guardrails **centrally via downward inheritance** so every new environment arrives pre-governed as a platform product rather than hardened by hand.
+
+## Roadmap
+
+For sixteen tracks you worked inside one subscription. The moment multiple teams, environments, cost centres, and compliance auditors arrive, single-subscription thinking collapses. This lesson establishes the architectural forces that drive multi-subscription governance.
+
+After this lecture you will be able to:
+- Explain why multiple teams, environments, cost centres, and compliance boundaries break a single subscription.
+- Contrast Resource Groups, Subscriptions, and Management Groups across billing, quota, RBAC, and policy inheritance.
+- Apply the "broad high, specific low" inheritance discipline to prevent org-wide policy outages.
+- Frame governance as an ongoing platform-team product rather than a one-time hardening pass.
+
+> [!key]
+> A subscription is Azure's unit of billing, quota, and isolation: place broad guardrails high in a management-group tree and specific restrictions low so every new subscription arrives pre-governed.
+
+<!-- play: learn-identity-token-lab -->
 
 ---
 
@@ -67,6 +88,12 @@ The reason a structure *above* subscriptions is powerful is **inheritance**: app
 ### Governance is a platform-team product, not a one-time setup
 
 The last mental shift: at scale, governance is **owned by a platform team** and consumed by application teams as a *product*. The platform team defines the hierarchy, the baseline policies, the landing-zone template a new team gets, and the tagging rules — then application teams request a subscription and receive it *already governed*. This is the Cloud Adoption Framework's central idea (module 02) and it reframes everything in this track: you're not securing resources one at a time, you're building the **paved road** every future team drives on. The rest of the curriculum's platform-engineering tracks (24 especially) assume this framing.
+
+> [!model]
+> Think of **Resource Groups, Subscriptions, and Management Groups** like **apartments, buildings, and municipal zoning**: an apartment (Resource Group) groups rooms for one tenant's lifecycle, a building (Subscription) has its own electric meter (billing), water pressure limit (quota), and locked lobby (RBAC wall), while zoning laws (Management Groups) enforce fire codes across every building in the district.
+
+> [!pitfall]
+> **Assigning strict environment-specific `Deny` policies at the Tenant Root Management Group.** Because inheritance flows downward to every current and future subscription, a `Deny` intended for Production placed at the root immediately blocks Sandbox and Platform deployments across the entire company.
 
 ---
 
@@ -616,33 +643,88 @@ Start from the compliance force because it's the hardest constraint: PCI "provab
 
 </details>
 
-### Checkpoint Quiz (Self-Check)
+> [!cheatsheet] Governance & Multi-Subscription Foundations — Master Cheat Sheet
+> ### 1. Scope Boundaries at a Glance
+> - **Resource Group:** Lifecycle grouping within one subscription (no billing or quota isolation).
+> - **Subscription:** Hard RBAC wall, dedicated regional vCPU quota pool, and invoice boundary.
+> - **Management Group:** Hierarchical policy and RBAC inheritance container above subscriptions.
+>
+> ### 2. Tenant & Subscription Discovery
+> - `az account list --query "[].{name:name, id:id, state:state}" -o table`: Audit active subscriptions in your tenant.
+> - `az account management-group list -o table`: Inspect existing management groups beneath the Tenant Root Group.
+>
+> ### 3. Multi-Subscription Design Checklist
+> - [ ] Regulated workloads (e.g., PCI/HIPAA) isolated in dedicated subscriptions
+> - [ ] Dev/Non-Prod and Prod separated into distinct subscriptions for quota and policy isolation
+> - [ ] Universal baselines placed high; strict environment rules placed low
+> - [ ] Cost allocation backed by subscription boundaries + mandatory tags (not RBAC alone)
 
-Write down your answer to each question before expanding it — checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+---
+
+## Interview questions
+
+> [!interview]
+> **Why can't Resource Groups replace Subscriptions for isolating teams, environments, and compliance workloads?**  
+> Resource Groups are purely lifecycle containers within a single subscription: they share one regional vCPU quota pool, one blended billing invoice, and can still be reached by subscription-level `Owner`s or policies. Subscriptions provide hard quota, billing, and RBAC/audit boundaries.
+
+> [!interview]
+> **What four organizational forces drive an Azure footprint from one subscription to many?**  
+> **Multiple teams** (blast-radius isolation), **multiple environments** (dev load tests must not exhaust prod quotas or share prod's strictness), **multiple cost centres** (clean invoice allocation), and **compliance boundaries** (provable isolation for PCI/HIPAA auditors).
+
+> [!interview]
+> **Why is governance inheritance described as both the primary leverage and the primary danger of Management Groups?**  
+> One policy or RBAC assignment at a high-level Management Group automatically governs every current and future subscription beneath it ("broad high, specific low"). However, a mistaken `Deny` or over-broad `Owner` grant at the top inherits everywhere with the same blast radius.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Governance & Multi-Subscription Quiz](/practice/quiz/learn-gov-00-governance-multi-sub/).
 
 <details>
-<summary>Show questions</summary>
+<summary><strong>1. Name the four organizational forces that break a single-subscription setup.</strong></summary>
 
-1. Name the four organizational forces that make a single subscription stop working, and give a one-line reason each pushes toward more subscriptions.
-2. Why is a subscription — not a resource group — the natural unit of billing, quota, and isolation?
-3. What is "inheritance" in this context, and why is it described as both the whole point and the whole danger of a hierarchy?
-4. You already built individual guardrails in earlier tracks. In one sentence, what does "governance at scale" change about *how* those guardrails are applied?
-5. Why can't RBAC alone solve the cost-centre problem?
-6. What does it mean to say governance is "a platform-team product, not a one-time setup"?
-
+**Multiple teams** (blast radius), **multiple environments** (quota/policy differences), **multiple cost centres** (billing attribution), and **compliance boundaries** (provable isolation for auditors).
 </details>
 
 <details>
-<summary>Show answers</summary>
+<summary><strong>2. Why is a subscription—not a resource group—Azure's natural unit of billing, quota, and isolation?</strong></summary>
 
-1. **Multiple teams** (blast-radius/isolation between teams within one subscription is weak); **multiple environments** (dev and prod want different policy/access/quota and shouldn't share a failure domain); **multiple cost centres** (a subscription is one invoice, so shared subscriptions blur who spent what); **compliance boundaries** (regulated workloads need a provable, isolated boundary an auditor can point at). Each pushes toward separate subscriptions.
-2. Azure itself uses the subscription as the boundary for billing (one invoice/line item), quota/limits (many limits are per-subscription), and isolation (RBAC/policy don't cross subscriptions by default). A resource group is only a lifecycle/organizational grouping *within* a subscription and shares all of those.
-3. Inheritance = a policy or role assignment applied high in the tree flows down to everything beneath it. It's the whole point because it lets you govern every current *and future* subscription with one assignment; it's the whole danger because a mistake high in the tree inherits everywhere too.
-4. It applies them **centrally and by default** (via inheritance from above the subscription) so every team gets them automatically and provably, rather than each subscription being hardened by hand.
-5. RBAC governs *who can do what*, not *whose budget paid for it*. Cost allocation needs billing boundaries (subscriptions) and tags, which is an orthogonal axis to permissions.
-6. It means the platform team defines and owns the hierarchy, baseline policies, landing-zone templates, and tagging rules as an ongoing offering, and application teams *consume* a pre-governed subscription — versus a one-and-done hardening that new teams and subscriptions would immediately escape.
-
+Each subscription has its own invoice section, dedicated regional quota pool, and hard RBAC/policy wall, whereas resource groups share all three.
 </details>
+
+<details>
+<summary><strong>3. Why is downward inheritance both the whole point and the whole danger of a hierarchy?</strong></summary>
+
+It lets you govern every current and future subscription with one assignment, but any mistake placed high in the tree inherits everywhere too.
+</details>
+
+<details>
+<summary><strong>4. Why can't Azure RBAC alone solve the cost-centre allocation problem?</strong></summary>
+
+RBAC controls *who can do what*, not *whose budget paid for it*; cost allocation requires subscription boundaries and tags.
+</details>
+
+<details>
+<summary><strong>5. What does "broad high, specific low" mean when placing Azure Policies?</strong></summary>
+
+Place universal baselines (e.g., allowed regions) high in the tree and workload- or environment-specific restrictions (e.g., PCI controls) low on dedicated branches.
+</details>
+
+<details>
+<summary><strong>6. What does it mean to treat governance as a platform-team product?</strong></summary>
+
+The platform team owns the hierarchy, baseline policies, landing-zone templates, and tagging rules so app teams receive pre-governed subscriptions automatically.
+</details>
+
+---
+
+## Summary
+
+- **Subscriptions are the real wall:** Billing, regional quotas, and hard RBAC/compliance isolation happen at the subscription boundary, not the resource group.
+- **Four forces drive scale:** Teams, environments, cost centres, and compliance each push toward dedicated subscriptions.
+- **Broad high, specific low:** Use downward inheritance deliberately so universal baselines apply everywhere without breaking sandboxes.
+- **Governance as a product:** Platform teams deliver pre-governed subscriptions rather than hardening workloads by hand.
 
 ---
 

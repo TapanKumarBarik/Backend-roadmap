@@ -1,0 +1,213 @@
+{
+  "title": "StorageClasses & Dynamic Provisioning on Azure",
+  "topic": "databases",
+  "difficulty": "intermediate",
+  "module": "learn/14-databases-and-stateful-workloads/02-storageclasses-and-dynamic-provisioning-on-azure/README.md",
+  "description": "Azure Disk vs. Azure Files CSI drivers, StorageClass parameters (skuName, reclaimPolicy, WaitForFirstConsumer, allowVolumeExpansion), Terraform provisioning, and orphaned disk audits.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which AKS CSI driver and access mode should you use for a transactional PostgreSQL data volume?",
+      "options": [
+        { "id": "a", "text": "file.csi.azure.com with ReadWriteMany" },
+        { "id": "b", "text": "disk.csi.azure.com with ReadWriteOnce" },
+        { "id": "c", "text": "emptyDir with ReadOnlyMany" },
+        { "id": "d", "text": "hostPath with ReadWriteMany" }
+      ],
+      "answer": ["b"],
+      "explanation": "Azure Disk (disk.csi.azure.com) provides low-latency RWO block storage for single-writer database instances."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "When is Azure Files (file.csi.azure.com, ReadWriteMany) the right choice on AKS?",
+      "options": [
+        { "id": "a", "text": "For scaling a single Postgres primary across multiple nodes" },
+        { "id": "b", "text": "When multiple Pods on different nodes need concurrent shared file access (e.g., uploads or shared scratch)" },
+        { "id": "c", "text": "Whenever you want lower I/O latency than Premium_LRS block disks" },
+        { "id": "d", "text": "For storing pg_wal transaction logs" }
+      ],
+      "answer": ["b"],
+      "explanation": "Azure Files provides SMB/NFS RWX shares for shared-file workloads, not transactional database directories."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why should a zonal Azure Disk StorageClass set `volumeBindingMode: WaitForFirstConsumer`?",
+      "options": [
+        { "id": "a", "text": "It reduces the disk SKU price by 50%" },
+        { "id": "b", "text": "It delays disk creation until the Pod is scheduled so the disk is provisioned in the Pod's exact Availability Zone" },
+        { "id": "c", "text": "It converts RWO disks into RWX shares" },
+        { "id": "d", "text": "It automatically deletes disks on scale-down" }
+      ],
+      "answer": ["b"],
+      "explanation": "WaitForFirstConsumer prevents creating a zonal disk in Zone 1 when the Pod gets scheduled to Zone 2."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A PVC using `managed-csi` sits in `Pending` with event `waiting for first consumer to be created before binding`. What should you do?",
+      "options": [
+        { "id": "a", "text": "Switch the StorageClass to Immediate" },
+        { "id": "b", "text": "Nothing—schedule the Pod/StatefulSet that mounts the PVC so binding completes in that Pod's zone" },
+        { "id": "c", "text": "Restart the kube-controller-manager" },
+        { "id": "d", "text": "Change accessModes to ReadWriteMany" }
+      ],
+      "answer": ["b"],
+      "explanation": "Waiting for first consumer is normal WaitForFirstConsumer behavior until a Pod references the PVC."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What causes `0/3 nodes are available: 3 node(s) had volume node affinity conflict` on AKS?",
+      "options": [
+        { "id": "a", "text": "The StorageClass has allowVolumeExpansion: false" },
+        { "id": "b", "text": "A locally-redundant zonal disk (e.g., Premium_LRS) exists in one Availability Zone while available nodes are in different zones" },
+        { "id": "c", "text": "The PVC requested more than 10Gi" },
+        { "id": "d", "text": "The node pool ran out of ephemeral OS disk space" }
+      ],
+      "answer": ["b"],
+      "explanation": "LRS Managed Disks are pinned to a single Availability Zone and cannot attach to nodes in other zones."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What happens in Azure when you delete a PVC bound to a StorageClass with `reclaimPolicy: Retain`?",
+      "options": [
+        { "id": "a", "text": "The Azure Managed Disk is deleted and billing stops immediately" },
+        { "id": "b", "text": "The PV moves to Released and the Azure Managed Disk stays in Azure, continuing to bill until manually deleted" },
+        { "id": "c", "text": "The disk is moved into Azure Blob Archive tier automatically" },
+        { "id": "d", "text": "Kubernetes rebinds the disk to a random Pod" }
+      ],
+      "answer": ["b"],
+      "explanation": "Retain preserves the underlying Azure Managed Disk after PVC deletion, requiring manual cleanup to stop billing."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "True or false: Running `terraform destroy` on an AKS cluster automatically deletes orphaned Azure Disks left behind by `reclaimPolicy: Retain` PVCs.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Dynamically provisioned Retained disks are not in Terraform state and survive cluster destruction until removed with az disk delete."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which command finds unattached Azure Managed Disks that may be billing silently after cluster or PVC teardowns?",
+      "options": [
+        { "id": "a", "text": "kubectl get pvc --all-namespaces" },
+        { "id": "b", "text": "az disk list --query \"[?diskState=='Unattached']\" -o table" },
+        { "id": "c", "text": "az aks nodepool list" },
+        { "id": "d", "text": "kubectl get storageclass" }
+      ],
+      "answer": ["b"],
+      "explanation": "az disk list queries the Azure control plane directly for unattached managed disks that kubectl no longer tracks."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which StorageClass field must be `true` so you can grow a live database PVC's capacity without recreating it?",
+      "options": [
+        { "id": "a", "text": "allowVolumeExpansion: true" },
+        { "id": "b", "text": "mountOptions: [expand]" },
+        { "id": "c", "text": "reclaimPolicy: Expand" },
+        { "id": "d", "text": "volumeBindingMode: Immediate" }
+      ],
+      "answer": ["a"],
+      "explanation": "allowVolumeExpansion: true permits patching spec.resources.requests.storage upward on bound PVCs."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which `parameters.skuName` value gives zone-redundant SSD storage capable of attaching across Availability Zones on AKS?",
+      "options": [
+        { "id": "a", "text": "Standard_LRS" },
+        { "id": "b", "text": "Premium_LRS" },
+        { "id": "c", "text": "Premium_ZRS" },
+        { "id": "d", "text": "StandardSSD_LRS" }
+      ],
+      "answer": ["c"],
+      "explanation": "ZRS (Zone-Redundant Storage) replicates synchronously across zones, unlike LRS which is bound to one zone."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How do you provision a custom database StorageClass declaratively in the same Terraform codebase as your AKS cluster?",
+      "options": [
+        { "id": "a", "text": "Use azurerm_managed_disk_class" },
+        { "id": "b", "text": "Configure the `kubernetes` provider from `azurerm_kubernetes_cluster.aks.kube_config[0]` and create a `kubernetes_storage_class` resource" },
+        { "id": "c", "text": "Run local-exec with kubectl delete" },
+        { "id": "d", "text": "Use azurerm_storage_account_class" }
+      ],
+      "answer": ["b"],
+      "explanation": "The Terraform kubernetes provider consumes the AKS cluster's kube_config outputs to manage StorageClasses as code."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which two StorageClass fields directly govern Azure disk cost and billing longevity?",
+      "options": [
+        { "id": "a", "text": "metadata.name and provisioner" },
+        { "id": "b", "text": "parameters.skuName and reclaimPolicy" },
+        { "id": "c", "text": "allowVolumeExpansion and selector" },
+        { "id": "d", "text": "mountOptions and annotations" }
+      ],
+      "answer": ["b"],
+      "explanation": "skuName sets the per-GB/IOPS disk tier price, while reclaimPolicy determines whether the disk is deleted or keeps billing when the PVC is removed."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "True or false: Moving from `kind` to AKS requires rewriting the `volumeClaimTemplates` access mode from `ReadWriteOnce` to `ReadWriteMany`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "The PVC abstraction stays ReadWriteOnce; only the StorageClass changes from local-path to Azure Disk CSI."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is the default `reclaimPolicy` on AKS built-in StorageClasses like `managed-csi`?",
+      "options": [
+        { "id": "a", "text": "Retain" },
+        { "id": "b", "text": "Delete" },
+        { "id": "c", "text": "Recycle" },
+        { "id": "d", "text": "Archive" }
+      ],
+      "answer": ["b"],
+      "explanation": "Built-in dynamic StorageClasses default to Delete so deleting a PVC cleans up the underlying disk unless you explicitly choose Retain."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why is `Standard_LRS` usually a poor choice for production transactional databases compared to `Premium_LRS`?",
+      "options": [
+        { "id": "a", "text": "Standard_LRS is HDD-backed with higher latency and lower IOPS" },
+        { "id": "b", "text": "Standard_LRS cannot be formatted with ext4" },
+        { "id": "c", "text": "Standard_LRS only works with Azure Files" },
+        { "id": "d", "text": "Standard_LRS is read-only" }
+      ],
+      "answer": ["a"],
+      "explanation": "Standard_LRS uses spinning HDDs, whereas Premium_LRS provides SSD-backed low-latency IOPS needed for WAL and heap writes."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "How do you expand a bound PVC `data-db-0` from 10Gi to 20Gi once `allowVolumeExpansion: true` is enabled?",
+      "options": [
+        { "id": "a", "text": "Edit the StatefulSet volumeClaimTemplates" },
+        { "id": "b", "text": "Patch the PVC's spec.resources.requests.storage to 20Gi via kubectl patch pvc" },
+        { "id": "c", "text": "Delete the PV and recreate it" },
+        { "id": "d", "text": "Change reclaimPolicy to Expand" }
+      ],
+      "answer": ["b"],
+      "explanation": "volumeClaimTemplates are immutable on existing StatefulSets, so you patch each bound PVC directly."
+    }
+  ]
+}

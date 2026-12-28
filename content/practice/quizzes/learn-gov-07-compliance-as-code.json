@@ -1,0 +1,213 @@
+{
+  "title": "Compliance & Regulatory as Code",
+  "topic": "azure",
+  "difficulty": "intermediate",
+  "module": "learn/17-governance-at-scale/07-compliance-and-regulatory-as-code/README.md",
+  "description": "Built-in regulatory compliance initiatives (MCSB, PCI-DSS, ISO 27001), layering baselines, dashboard evidence limits, and manual attestations.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What three benefits does \"compliance as code\" provide over prose compliance wikis?",
+      "options": [
+        { "id": "a", "text": "Prevention (`Deny`), continuous assurance (ongoing evaluation), and exportable evidence (compliance dashboard)" },
+        { "id": "b", "text": "Automatic legal certification, zero audits, and free Azure credits" },
+        { "id": "c", "text": "Disabling RBAC, skipping backups, and hiding logs" },
+        { "id": "d", "text": "Replacing Terraform with spreadsheets" }
+      ],
+      "answer": ["a"],
+      "explanation": "Compliance as code enforces technical controls continuously and generates exportable evidence on demand."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How are member policies organized inside Azure's built-in regulatory compliance initiatives (such as PCI-DSS or ISO 27001)?",
+      "options": [
+        { "id": "a", "text": "Grouped by the standard's named control domains (e.g., PCI requirement numbers or ISO Annex A controls)" },
+        { "id": "b", "text": "Sorted alphabetically by resource SKU" },
+        { "id": "c", "text": "Grouped by developer username" },
+        { "id": "d", "text": "Stored only as PDFs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Built-in regulatory initiatives map Azure Policy definitions directly to each framework's control structure."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "True or false: Seeing 100% compliance across all 146 controls in the Azure Regulatory Compliance dashboard for ISO 27001 means your organization is certified compliant.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "The dashboard evaluates only technically-assessable Azure control-plane settings; procedural controls still require manual attestation and external auditor certification."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which category of regulatory controls can Azure Policy NOT evaluate automatically?",
+      "options": [
+        { "id": "a", "text": "Procedural and organizational controls (staff training, background checks, physical facility locks, change approvals)" },
+        { "id": "b", "text": "Storage account encryption at rest" },
+        { "id": "c", "text": "Minimum TLS version on web/data services" },
+        { "id": "d", "text": "Diagnostic settings enabled on Key Vault" }
+      ],
+      "answer": ["a"],
+      "explanation": "Azure Policy inspects ARM control-plane state only; human/procedural controls require manual attestation."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How should you layer Microsoft Cloud Security Benchmark (MCSB) and PCI-DSS across a Management Group hierarchy?",
+      "options": [
+        { "id": "a", "text": "Assign MCSB broadly at `mg-org` (\"broad high\") and assign PCI-DSS strictly on the regulated boundary (`mg-payments`/`mg-online`, \"specific low\")" },
+        { "id": "b", "text": "Assign PCI-DSS at the Tenant Root Group so Sandbox VMs are included" },
+        { "id": "c", "text": "Assign neither and rely on screenshots" },
+        { "id": "d", "text": "Assign MCSB only to `Decommissioned`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Layering keeps universal security telemetry everywhere while keeping regulatory audit scope accurate."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "During pre-audit review, PCI-DSS `az policy state list` surfaces failing VMs from internal R&D sandboxes. What went wrong?",
+      "options": [
+        { "id": "a", "text": "The PCI-DSS initiative was assigned too high (e.g., `mg-org`); move the assignment down to the regulated MG/subscription only" },
+        { "id": "b", "text": "Sandbox VMs cannot run Linux" },
+        { "id": "c", "text": "PCI-DSS ignores Management Groups" },
+        { "id": "d", "text": "MCSB deleted the sandbox" }
+      ],
+      "answer": ["a"],
+      "explanation": "Over-broad regulatory assignments pollute compliance scope and create false findings."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "You assign NIST SP 800-53 at `mg-online`, wait 10 minutes, and `az policy state summarize` returns empty results. What should you do?",
+      "options": [
+        { "id": "a", "text": "Verify the assignment exists and wait for the ~30-minute initial evaluation cycle (or run `az policy state trigger-scan` on a scoped RG) rather than deleting/recreating it" },
+        { "id": "b", "text": "Delete and recreate the assignment every 5 minutes" },
+        { "id": "c", "text": "Exempt the entire Management Group" },
+        { "id": "d", "text": "Switch to Azure Blueprints" }
+      ],
+      "answer": ["a"],
+      "explanation": "Large regulatory initiatives need time for initial evaluation; recreating the assignment resets the timer."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do Policy Exemptions (`Waiver` / `Mitigated`) contribute to audit readiness?",
+      "options": [
+        { "id": "a", "text": "They convert unavoidable gaps into documented, ticket-backed, expiring audit records showing intentional risk acceptance or mitigation" },
+        { "id": "b", "text": "They hide non-compliant resources from auditors permanently" },
+        { "id": "c", "text": "They replace manual attestations for staff training" },
+        { "id": "d", "text": "They disable Defender for Cloud" }
+      ],
+      "answer": ["a"],
+      "explanation": "Auditors expect explicit, time-bound, documented exceptions rather than silent gaps."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why should regulatory compliance initiatives be assigned in `Audit` mode first before enabling `Deny`?",
+      "options": [
+        { "id": "a", "text": "To measure existing drift and avoid unexpectedly blocking legitimate workloads across the scope" },
+        { "id": "b", "text": "Because `Deny` is unsupported on regulatory initiatives" },
+        { "id": "c", "text": "Because `Audit` deletes non-compliant resources" },
+        { "id": "d", "text": "To bypass Management Group inheritance" }
+      ],
+      "answer": ["a"],
+      "explanation": "The audit-then-enforce discipline prevents surprise deployment outages."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which mechanism fixes drift at scale for regulatory controls backed by `DeployIfNotExists` or `Modify` policies?",
+      "options": [
+        { "id": "a", "text": "Remediation tasks using the policy assignment's Managed Identity" },
+        { "id": "b", "text": "Manual SSH into every VM" },
+        { "id": "c", "text": "Deleting the subscription" },
+        { "id": "d", "text": "Turning off diagnostic settings" }
+      ],
+      "answer": ["a"],
+      "explanation": "DINE/Modify policies remediate missing configurations (e.g., diagnostic logs, TLS) across resources automatically."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which Azure CLI command summarizes compliance state for a Management Group?",
+      "options": [
+        { "id": "a", "text": "az policy state summarize --management-group <mg-id>" },
+        { "id": "b", "text": "az account show" },
+        { "id": "c", "text": "az ad sp list" },
+        { "id": "d", "text": "az stack group delete" }
+      ],
+      "answer": ["a"],
+      "explanation": "`az policy state summarize` aggregates compliant vs. non-compliant counts across scopes and assignments."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "True or false: You should author your own PCI-DSS policy set from scratch rather than assigning Azure's built-in PCI-DSS regulatory initiative.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Governance is assembly, not authoring: assign Azure's built-in regulatory initiatives maintained by Microsoft."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which universal security baseline initiative is enabled by default in Microsoft Defender for Cloud?",
+      "options": [
+        { "id": "a", "text": "Microsoft Cloud Security Benchmark (MCSB)" },
+        { "id": "b", "text": "Contoso-Sandbox-Only" },
+        { "id": "c", "text": "Kubernetes `ClusterRole`" },
+        { "id": "d", "text": "Azure Blueprints v1" }
+      ],
+      "answer": ["a"],
+      "explanation": "MCSB serves as the universal security baseline across Azure subscriptions."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What artifact from the Regulatory Compliance dashboard do platform teams hand to external auditors as technical evidence?",
+      "options": [
+        { "id": "a", "text": "Exported compliance reports / `az policy state` outputs paired with manual procedural attestations" },
+        { "id": "b", "text": "Raw Entra ID client secrets" },
+        { "id": "c", "text": "Local `.terraform` cache folders" },
+        { "id": "d", "text": "Deleted resource group logs only" }
+      ],
+      "answer": ["a"],
+      "explanation": "Exportable compliance state provides continuous, auditable technical evidence."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why does isolating a regulated workload in its own subscription (Lesson 1) make Compliance as Code much cleaner?",
+      "options": [
+        { "id": "a", "text": "It gives the regulatory initiative and external auditor a crisp, provable boundary free of unrelated dev resources" },
+        { "id": "b", "text": "It disables all Azure Policies" },
+        { "id": "c", "text": "It removes the need for encryption" },
+        { "id": "d", "text": "It merges billing across all teams" }
+      ],
+      "answer": ["a"],
+      "explanation": "Dedicated subscriptions and Management Groups keep regulated scope clean and auditable."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which flag on `az policy assignment list --scope /subscriptions/<sub-id>` reveals assignments inherited from parent Management Groups?",
+      "options": [
+        { "id": "a", "text": "`--disable-scope-strict-match`" },
+        { "id": "b", "text": "`--is-incremental`" },
+        { "id": "c", "text": "`--append`" },
+        { "id": "d", "text": "`--years 1`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`--disable-scope-strict-match` includes inherited assignments from ancestor Management Groups."
+    }
+  ]
+}

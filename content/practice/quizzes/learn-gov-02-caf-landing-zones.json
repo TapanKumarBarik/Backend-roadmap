@@ -1,0 +1,213 @@
+{
+  "title": "CAF & Azure Landing Zones",
+  "topic": "azure",
+  "difficulty": "intermediate",
+  "module": "learn/17-governance-at-scale/02-cloud-adoption-framework-and-landing-zones/README.md",
+  "description": "Cloud Adoption Framework reference hierarchy, Platform vs. Application landing zones, Corp vs. Online splits, and tenant default Management Groups.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In concrete Azure terms, what is an Azure Landing Zone?",
+      "options": [
+        { "id": "a", "text": "A pre-provisioned, pre-governed subscription placed under the right Management Group with networking, identity, policy, RBAC, and monitoring wired up" },
+        { "id": "b", "text": "A single Azure VM running Nginx" },
+        { "id": "c", "text": "An Entra ID user account" },
+        { "id": "d", "text": "A Terraform state file" }
+      ],
+      "answer": ["a"],
+      "explanation": "A landing zone is a governed environment ready for workloads to land in by default."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which three sub-groups sit under `Platform` in the CAF reference Management Group hierarchy?",
+      "options": [
+        { "id": "a", "text": "`Connectivity`, `Identity`, and `Management`" },
+        { "id": "b", "text": "`Corp`, `Online`, and `Sandbox`" },
+        { "id": "c", "text": "`Dev`, `Test`, and `Prod`" },
+        { "id": "d", "text": "`Compute`, `Storage`, and `Database`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Platform Landing Zones host shared Connectivity (hub VNet/firewall), Identity, and Management (Log Analytics/backup) services."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How do `Landing Zones / Corp` and `Landing Zones / Online` differ in CAF?",
+      "options": [
+        { "id": "a", "text": "`Corp` hosts internal workloads peered to the hub without public inbound exposure; `Online` hosts internet-facing workloads" },
+        { "id": "b", "text": "`Corp` is for production and `Online` is for sandbox" },
+        { "id": "c", "text": "`Online` disables all Azure Policies" },
+        { "id": "d", "text": "`Corp` is only for Microsoft employees" }
+      ],
+      "answer": ["a"],
+      "explanation": "CAF splits Application Landing Zones by network exposure (`Corp` private vs. `Online` internet-facing)."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Who owns Platform Landing Zones versus Application Landing Zones?",
+      "options": [
+        { "id": "a", "text": "The platform team owns Platform Landing Zones; application/product teams own workloads inside Application Landing Zones" },
+        { "id": "b", "text": "Application teams manage the shared corporate Azure Firewall" },
+        { "id": "c", "text": "Microsoft Support owns all Application Landing Zones" },
+        { "id": "d", "text": "Nobody owns `Platform`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Separating shared foundation ownership from workload ownership lets platform teams scale to many app teams."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What guardrail posture characterizes `Sandbox` versus `Decommissioned` in CAF?",
+      "options": [
+        { "id": "a", "text": "`Sandbox` has loose guardrails for experimentation; `Decommissioned` has a near-total `Deny` to freeze retiring subscriptions" },
+        { "id": "b", "text": "`Decommissioned` has no policies at all" },
+        { "id": "c", "text": "`Sandbox` peers directly to production databases" },
+        { "id": "d", "text": "Both have identical PCI policies" }
+      ],
+      "answer": ["a"],
+      "explanation": "`Sandbox` enables fast POCs (isolated from Corp VNet), while `Decommissioned` blocks new resource creation before deletion."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "True or false: If a tenant does not configure a default Management Group, brand-new subscriptions automatically land under `Landing Zones / Corp`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Without a configured default MG, new subscriptions land directly under the Tenant Root Group, bypassing your org-root policies."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A newly provisioned app subscription is missing the `Online` baseline policy. What is the most likely cause and fix?",
+      "options": [
+        { "id": "a", "text": "The subscription sits in the wrong Management Group (e.g., `Sandbox` or Root); move it into `Landing Zones / Online`" },
+        { "id": "b", "text": "Reinstall Azure CLI" },
+        { "id": "c", "text": "Delete the Tenant Root Group" },
+        { "id": "d", "text": "Assign `Owner` to all developers" }
+      ],
+      "answer": ["a"],
+      "explanation": "A landing zone's governance comes entirely from where its subscription sits in the Management Group tree."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Where does the central Log Analytics workspace typically live in a CAF topology?",
+      "options": [
+        { "id": "a", "text": "`Platform / Management`" },
+        { "id": "b", "text": "`Sandbox`" },
+        { "id": "c", "text": "`Decommissioned`" },
+        { "id": "d", "text": "Inside every individual developer's laptop" }
+      ],
+      "answer": ["a"],
+      "explanation": "Central observability, Log Analytics, Automation, and Backup live in `Platform / Management`."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Where do the Hub VNet, Azure Firewall, and Private DNS Zones live in CAF?",
+      "options": [
+        { "id": "a", "text": "`Platform / Connectivity`" },
+        { "id": "b", "text": "`Landing Zones / Online`" },
+        { "id": "c", "text": "`Platform / Identity`" },
+        { "id": "d", "text": "`Decommissioned`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Shared networking infrastructure lives in `Platform / Connectivity`."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why should a small team avoid deploying the full Azure Landing Zones (ALZ) enterprise accelerator on day one?",
+      "options": [
+        { "id": "a", "text": "The full accelerator is heavy and assumes dedicated Connectivity, Identity, and Management teams; starting with the MG skeleton and incremental policies is simpler" },
+        { "id": "b", "text": "ALZ accelerators only work on AWS" },
+        { "id": "c", "text": "ALZ accelerators prohibit Terraform" },
+        { "id": "d", "text": "ALZ accelerators delete existing subscriptions" }
+      ],
+      "answer": ["a"],
+      "explanation": "Adopt CAF concepts incrementally—build the MG skeleton and baseline policies first, adding platform subscriptions as needed."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In CAF, where should broad universal guardrails like \"allowed regions\" and \"no public blob storage\" be assigned?",
+      "options": [
+        { "id": "a", "text": "At the Org Root MG (e.g., `Contoso`), so every child branch inherits them" },
+        { "id": "b", "text": "Only inside `Sandbox`" },
+        { "id": "c", "text": "Only on individual VMs" },
+        { "id": "d", "text": "Only inside `Decommissioned`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Universal guardrails belong high on the org-root MG beneath the Tenant Root."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "True or false: In Terraform, `parent_management_group_id` on a child MG should reference the parent resource's `.id` attribute rather than a hardcoded string.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Referencing `azurerm_management_group.parent.id` establishes an implicit dependency so Terraform creates parents before children."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why is `Sandbox` kept isolated from `Platform / Connectivity`'s Hub VNet?",
+      "options": [
+        { "id": "a", "text": "So loose experimentation in `Sandbox` cannot reach internal corporate networks or production workloads" },
+        { "id": "b", "text": "Because `Sandbox` subscriptions cannot create VNets" },
+        { "id": "c", "text": "Because Azure Firewall blocks `Sandbox` logins" },
+        { "id": "d", "text": "To save on Entra ID licenses" }
+      ],
+      "answer": ["a"],
+      "explanation": "Network isolation lets `Sandbox` stay permissive without endangering `Corp` workloads."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does setting `az account management-group hierarchy-settings update --default-management-group <mg-id>` achieve?",
+      "options": [
+        { "id": "a", "text": "Routes every newly created subscription automatically into `<mg-id>` instead of the Tenant Root Group" },
+        { "id": "b", "text": "Deletes all subscriptions in the tenant" },
+        { "id": "c", "text": "Grants `Owner` to all users" },
+        { "id": "d", "text": "Disables Azure Policy" }
+      ],
+      "answer": ["a"],
+      "explanation": "Hierarchy settings define the default landing Management Group for new subscriptions."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Is the Cloud Adoption Framework (CAF) an installable Azure service or an architectural blueprint?",
+      "options": [
+        { "id": "a", "text": "An architectural blueprint assembled from Management Groups, Policy, RBAC, and IaC" },
+        { "id": "b", "text": "A paid Kubernetes operator" },
+        { "id": "c", "text": "A managed SQL database SKU" },
+        { "id": "d", "text": "A CLI plugin" }
+      ],
+      "answer": ["a"],
+      "explanation": "CAF is prescriptive guidance implemented using the standard Azure governance primitives."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which policy effect on `Decommissioned` ensures retiring subscriptions cannot grow new billable resources while awaiting deletion?",
+      "options": [
+        { "id": "a", "text": "Near-total `Deny` on new resource creation" },
+        { "id": "b", "text": "`Audit` only" },
+        { "id": "c", "text": "`Disabled`" },
+        { "id": "d", "text": "`Append` tags only" }
+      ],
+      "answer": ["a"],
+      "explanation": "A near-total `Deny` freezes the subscription's footprint safely before final cancellation."
+    }
+  ]
+}

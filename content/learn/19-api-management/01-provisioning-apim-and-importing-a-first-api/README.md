@@ -1,17 +1,32 @@
 # Provisioning APIM & Importing a First API
 
-> **Prerequisites:** API Gateway mental model and `Microsoft.ApiManagement` provider registration (Module 00), Container Apps external ingress (Track 06), or AKS Ingress (Track 07).  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** Backend Engineers, Platform Engineers, Cloud Architects.
+<!-- hero: hld -->
+**Track 19: API Management · Lesson 2 of 10** · Prerequisites: API Gateway Mental Model (`learn/19-api-management/00-api-gateway-concepts-and-where-apim-fits`), Container Apps External Ingress (`learn/06-azure-container-apps`), or AKS Ingress (`learn/07-aks`)
+
+> [!sixty]
+> 1. **Consumption is the learner's default SKU.** It provisions in minutes and bills per call (idling near zero), whereas Developer, Basic, Standard, and Premium bill continuously per hour and take 30–45+ minutes to create.
+> 2. **Canceling a slow ARM create does not stop billing.** Aborting `az apim create` locally leaves the server-side deployment running; always use `--no-wait` and poll `provisioningState`.
+> 3. **OpenAPI import auto-generates your API contract.** Importing an OpenAPI/Swagger spec creates the API facade, every method + URL-template operation, and the backend linkage in one step.
+> 4. **`--path` and `--service-url` are unrelated strings.** APIM strips the gateway host and `--path` suffix, then appends the remaining operation path onto `--service-url`; extra subpaths on `serviceUrl` cause backend `404`s.
+> 5. **Status codes separate gateway errors from backend errors.** A `401 Access Denied` means APIM rejected the missing/invalid subscription key; a `404` or `502` after key validation points to `serviceUrl` or backend routing.
 
 > [!TIP]
 > **The Golden Rule of Provisioning & Importing APIM:** Use the **Consumption** tier by default for learning and spiky workloads (delete any Developer/classic tier the same day), onboard routes via **OpenAPI** so operations match your backend contract, and keep **`--path` (consumer suffix)** strictly separate from **`--service-url` (backend origin)** so gateway `401`s and backend `404`s never get confused.
 
----
+## Roadmap
 
-## Why This Matters
+In Lesson 00 you verified your subscription and mapped where APIM sits. Now you will provision a real APIM instance, import an API both from an OpenAPI specification and by hand, and learn to diagnose gateway `401`s versus backend `404`s immediately.
 
-This is where APIM stops being a diagram and becomes a real resource with a gateway URL. The two decisions you make here — **which tier** and **how you import the API** — set both your bill and your workflow for the rest of the track. Tier choice is the single biggest cost lever in APIM (classic tiers bill continuously; Consumption is pay-per-call), and importing an OpenAPI spec is how a backend you built in track 06/07 becomes a set of real operations you can govern. Get comfortable here and every later module is "add one more thing to an instance that already exists."
+After this lecture you will be able to:
+- Choose the right APIM tier (Consumption vs. Developer vs. Basic/Standard/Premium) based on billing shape, provisioning time, and required features.
+- Provision a Consumption APIM instance and import an API using `az apim api import` or `az apim api create`.
+- Predict the exact forwarded backend URL from `--path`, operation `url-template`, and `--service-url`.
+- Diagnose `401 Access Denied` (gateway auth) separately from `404`/`502` (backend mapping or origin health).
+
+> [!key]
+> Default to `--sku-name Consumption` for fast, pay-per-call gateways, import contracts via OpenAPI, and keep `--path` (consumer suffix) separate from `--service-url` (backend origin).
+
+<!-- play: token-bucket -->
 
 ---
 
@@ -72,6 +87,12 @@ A constant source of confusion: the URL a consumer calls and the URL APIM forwar
 ### Fronting a track-06/07 backend
 
 The backend can be any HTTP endpoint APIM can reach. For now, the simplest is a Container App with **external** ingress (track 06) — its public FQDN is directly reachable, so APIM forwards to it with no networking setup. An AKS Service behind an **Ingress controller** (track 07) works identically: point the backend at the Ingress's public address (and set the `Host` header if the Ingress routes by host). This module keeps the backend **public** for simplicity; making it **internal-only** and reaching it privately over VNet integration is module 05's job — the more secure end state, but one thing at a time.
+
+> [!model]
+> Think of `--path` as the **storefront sign** on your gateway (`apim.azure-api.net/orders`) and `--service-url` as the **warehouse street address** (`https://orders.aca.io`). APIM strips the storefront sign (`/orders`) and hands the remaining room number (`/42`) to the warehouse—if you accidentally write `/orders` onto the warehouse street address too, the courier walks into a nonexistent `/orders/42` room (`404`).
+
+> [!pitfall]
+> **Ctrl-C on `az apim create` does not cancel Azure provisioning.** A Developer or Standard APIM create runs for 30–45 minutes server-side; pressing Ctrl-C locally only detaches your terminal while the instance finishes creating and starts billing continuously. Always use `--no-wait` and poll `provisioningState`.
 
 ---
 
@@ -537,9 +558,7 @@ The two failure modes to distinguish are (a) a **401 from APIM** (missing/invali
 
 ---
 
-## 7. Operational Validation Checkpoints & Checkpoint Quiz
-
-### Operational Validation Checkpoints
+## 7. Operational Validation Checkpoints
 
 <details><summary><strong>Checkpoint 1: Handling Long-Running Classic APIM Provisioning</strong></summary>
 
@@ -559,29 +578,92 @@ Only provision Developer or Standard/Premium tiers when explicitly validating VN
 
 </details>
 
-### Checkpoint Quiz
+---
 
-Write down your answer to each question before expanding it — checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+> [!cheatsheet] Provisioning APIM & Importing a First API — Master Cheat Sheet
+> ### 1. SKU Selection & Provisioning
+> - **Consumption:** Pay-per-call, provisions in minutes, idles near zero (default for learning).
+> - **Developer:** No SLA, continuous hourly billing, 30–45 min create (use only for VNet/Portal labs, delete same day).
+> - `az apim create --sku-name Consumption --no-wait`: Start provisioning without blocking.
+>
+> ### 2. API Onboarding & Path Mapping
+> - `az apim api import --specification-format OpenApi`: Auto-create API + all operations from spec.
+> - **Forwarded URL rule:** `serviceUrl` + (`requestPath` minus `--path`).
+> - `401 Access Denied` = missing/invalid `Ocp-Apim-Subscription-Key` at gateway.
+> - `404` / `502` after key passes = check `serviceUrl` and backend route mapping.
+>
+> ### 3. Provisioning & Verification Checklist
+> - [ ] Instance `name` is globally unique (`<name>.azure-api.net`)
+> - [ ] `provisioningState` confirmed `Succeeded` before importing APIs
+> - [ ] Unauthenticated request verified to return `401` at gateway
+> - [ ] Authenticated request verified to return `200` with clean `serviceUrl`
 
-1. Contrast the billing shape of the Consumption tier vs. the Developer/classic tiers, and which prior-track trade-off it mirrors.
-2. Roughly how long does a Developer/classic APIM instance take to provision, and why does that matter operationally?
-3. What three objects does importing an OpenAPI spec create, and what does one operation correspond to?
-4. Distinguish an API's `--path` from its `--service-url` with a concrete example of the resulting forwarded request.
-5. You call through the gateway and get a `401 Access Denied`. What's almost certainly missing, and is that a gateway problem or a backend problem?
-6. You call through the gateway, the key is accepted, but you get a `404` — where do you look?
-7. Why is Consumption the recommended tier for this track, and when would you deliberately switch to Developer?
+---
 
-<details><summary>Show answers</summary>
+## Interview questions
 
-1. Consumption is **pay-per-call** and idles at ~zero (function-app-shaped bill); Developer/classic **bill continuously** for the provisioned capacity (VM-shaped bill). Mirrors Container Apps scale-to-zero (track 06) vs. an AKS node pool that bills while idle (track 07).
-2. Roughly **30-45 minutes**. It matters because you must not assume the command hung and cancel/retry it — you'll just start another slow create.
-3. An **API** (with a path + backend), its **operations**, and the backend linkage. One operation = one method + URL-template entry (e.g. `GET /pets/{id}`).
-4. `--path orders` is the consumer suffix (`<gw>/orders/...`); `--service-url https://orders.<env>...` is the backend. So `GET <gw>/orders/42` forwards to `https://orders.<env>.../42`.
-5. The `Ocp-Apim-Subscription-Key` header (a valid subscription key). It's a **gateway** problem — the request never reached the backend.
-6. At the **path/backend mapping** (`--path` vs `--service-url`) — the key passed, so the request reached the backend but hit a path that doesn't exist there.
-7. It's pay-per-call, idles free, and provisions in minutes — cheap and fast for learning. Switch to Developer only when you need a feature Consumption lacks: VNet integration (module 05) or the developer portal (module 06).
+> [!interview]
+> **When should you choose APIM Consumption tier versus Developer or Standard/Premium tiers?**  
+> Choose **Consumption** for spiky, low-volume, or serverless APIs where pay-per-call billing and fast provisioning matter and you don't need VNet injection or the built-in developer portal. Choose **Developer** for non-production validation of VNet integration, caching, or the developer portal (remembering it bills continuously), and **Standard/Premium** for production SLAs, dedicated capacity units, or multi-region/VNet injection.
 
+> [!interview]
+> **An API consumer calls `GET https://my-apim.azure-api.net/orders/42` and receives `404 Not Found` even though their subscription key is valid. Where is the bug?**  
+> Because the subscription key passed, APIM did not reject the call with `401`; the `404` came from the backend or path mapping. The most common cause is putting `/orders` on both `--path` and `--service-url` (so APIM strips `/orders` and forwards `/42` to `https://backend/orders/42`), or an operation `url-template` that doesn't match the backend's actual route.
+
+> [!interview]
+> **Why is importing an OpenAPI specification preferred over manually creating APIM operations?**  
+> `az apim api import` parses the OpenAPI contract and atomically generates the API facade and every method + URL-template operation, keeping the gateway contract synchronized with backend code and preventing manual typos in path parameters or HTTP verbs.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Provisioning APIM & Importing a First API Quiz](/practice/quiz/learn-apim-01-provisioning-importing/).
+
+<details>
+<summary><strong>1. Contrast the billing shape of the Consumption tier vs. Developer/classic tiers.</strong></summary>
+
+Consumption is **pay-per-call** and idles near zero (function-app-shaped billing), whereas Developer, Basic, Standard, and Premium **bill continuously** per hour for provisioned capacity (VM-shaped billing).
 </details>
+
+<details>
+<summary><strong>2. Roughly how long does a Developer or classic APIM instance take to provision, and what happens if you press Ctrl-C?</strong></summary>
+
+30–45 minutes. Pressing Ctrl-C only detaches your local CLI; the server-side ARM deployment continues running and will start billing once complete.
+</details>
+
+<details>
+<summary><strong>3. What three objects does importing an OpenAPI spec create in APIM?</strong></summary>
+
+An **API** facade (with `--path`), its **operations** (one per method + URL template), and the **backend** linkage (`serviceUrl`).
+</details>
+
+<details>
+<summary><strong>4. If <code>--path</code> is <code>orders</code> and <code>--service-url</code> is <code>https://orders.aca.io</code>, what URL does the backend receive for <code>GET /orders/42</code>?</strong></summary>
+
+`https://orders.aca.io/42` — APIM strips the gateway host and `/orders` prefix, then appends `/42` onto `serviceUrl`.
+</details>
+
+<details>
+<summary><strong>5. You call through the gateway and receive <code>401 Access Denied</code>. Is that a gateway or backend issue?</strong></summary>
+
+A **gateway** issue — the request was missing a valid `Ocp-Apim-Subscription-Key` header and never reached the backend.
+</details>
+
+<details>
+<summary><strong>6. Why should you test a Developer-tier APIM instance only when needed and delete it the same day?</strong></summary>
+
+Because Developer tier bills continuously at a fixed hourly rate regardless of whether any traffic flows through it.
+</details>
+
+---
+
+## Summary
+
+- **SKU choice controls cost and speed:** Consumption provisions in minutes and bills per call; Developer/classic tiers take 30–45 minutes and bill continuously.
+- **OpenAPI import is the fastest onboarding path:** it creates the API and all operations directly from your contract.
+- **Path stripping is predictable:** APIM removes `--path` and appends the remaining operation path to `--service-url`.
+- **Error codes isolate planes:** `401` indicates gateway subscription-key rejection, while `404`/`502` after key validation points to backend mapping or origin reachability.
 
 ---
 

@@ -1,11 +1,32 @@
 # Managed Identity in Depth
 
-> **Prerequisites:** Service Principal and Entra ID object fundamentals (Modules 00–01), Azure Container Apps (`06/06`), and AKS ACR integration (`07-aks/03`).  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** Backend Engineers, Platform Engineers, Cloud Architects.
+<!-- hero: hld -->
+**Track 16: Identity Deep Dive · Lesson 3 of 9** · Prerequisites: Service Principal and Entra ID object fundamentals (`learn/16-identity-deep-dive/00-entra-id-and-identity-fundamentals`, `01-service-principals-in-depth`), Azure Container Apps (`learn/06-azure-container-apps/06-secrets-managed-identity-and-config`), AKS ACR integration (`learn/07-aks/03-acr-integration-with-aks`)
+
+> [!sixty]
+> 1. **A Managed Identity is a Service Principal whose credential Azure manages.** Azure creates and auto-rotates its underlying certificate (~45 days) and never exposes a secret you can leak.
+> 2. **System-assigned vs. user-assigned is a lifecycle decision.** Use system-assigned for 1:1 compute-bound identities; use user-assigned when sharing across workloads or pre-provisioning RBAC before compute exists.
+> 3. **Grant with `principalId`, authenticate/select with `clientId`.** Pass `principalId` to `az role assignment create --assignee`, and pass `clientId` (`AZURE_CLIENT_ID`) to `DefaultAzureCredential`.
+> 4. **Compute carries the identity; passive targets receive grants.** VMs, AKS, and Container Apps hold identities; Key Vault, Storage, and ACR receive RBAC grants.
+> 5. **Deleting a system-assigned host leaves orphaned RBAC assignments.** Audit and clean up bare-GUID assignments to keep least-privilege hygiene intact.
 
 > [!TIP]
 > **The Golden Rule of Managed Identity:** Remember **grant with `principalId`, authenticate/select with `clientId`**, choose **user-assigned** whenever an identity must be shared across workloads or outlive its compute resource, and always pass `AZURE_CLIENT_ID` (or explicit `clientId`) to `DefaultAzureCredential` / `ManagedIdentityCredential` whenever multiple user-assigned identities are attached to the same host.
+
+## Roadmap
+
+Storing client secrets in CI or app config is a liability; inside Azure, Managed Identity removes the secret completely—provided you pick the right assignment model and wire `principalId` vs. `clientId` correctly.
+
+After this lecture you will be able to:
+- Explain how IMDS (`169.254.169.254`) and `IDENTITY_ENDPOINT` issue Entra tokens without stored credentials.
+- Choose between system-assigned and user-assigned managed identities based on sharing and lifecycle needs.
+- Grant RBAC roles using `principalId` and disambiguate user-assigned identities in SDKs using `clientId`.
+- Identify and clean up orphaned RBAC role assignments left behind by deleted system-assigned resources.
+
+> [!key]
+> Managed Identity eliminates stored credentials for Azure-hosted compute: grant RBAC permissions to `principalId`, select the identity at runtime with `clientId`, and use user-assigned identities when sharing or pre-provisioning.
+
+<!-- play: learn-identity-token-lab -->
 
 ---
 
@@ -64,6 +85,12 @@ Rule of thumb: **grant with `principalId`, authenticate/select with `clientId`.*
 ### Lifecycle and the orphaned-assignment trap
 
 Because a **system-assigned** identity dies with its resource, any role assignment you made to it becomes an **orphaned assignment** — it still exists, pointing at a principal GUID that no longer resolves to anything (`az role assignment list` shows an "Identity not found" / bare GUID). These are harmless but messy, and they are a classic audit finding. A **user-assigned** identity avoids this by surviving independently — but then *you* are responsible for deleting it when it is truly unused, or it lingers (free, but clutter). The capstone's audit trail requirement exists precisely so that every identity and grant has a known owner and reason, so cleanup is a checklist rather than archaeology — the same discipline the AKS capstone asked for with resource names.
+
+> [!model]
+> Think of a **system-assigned identity** as a **hotel keycard coded to your room**: convenient while you stay, automatically deactivated at checkout. A **user-assigned identity** is a **company badge**: you can carry it across multiple buildings (Container Apps, VMs) and even configure door permissions before your office (compute) is built.
+
+> [!pitfall]
+> **Swapping `principalId` and `clientId`.** Passing `clientId` to `az role assignment create --assignee` (or `principalId` to `AZURE_CLIENT_ID`) either fails validation or creates a valid-looking grant that never matches the runtime token's `oid` claim—resulting in a stubborn `403 Forbidden`.
 
 ---
 
@@ -477,29 +504,89 @@ When `az role assignment list --scope <vaultId> --all` displays rows with `princ
 
 </details>
 
-### Checkpoint quiz
+> [!cheatsheet] Managed Identity in Depth — Master Cheat Sheet
+> ### 1. User-Assigned Identity & Attachment
+> - `az identity create -n "<uami>" -g "<rg>" --query "{id:id, principalId:principalId, clientId:clientId}" -o jsonc`: Create a standalone UAMI.
+> - `az containerapp identity assign -n "<app>" -g "<rg>" --user-assigned "<uami-arm-id>"`: Attach UAMI to a Container App using its ARM resource ID.
+>
+> ### 2. RBAC Granting & Orphan Cleanup
+> - `az role assignment create --assignee-object-id "<principalId>" --assignee-principal-type ServicePrincipal --role "<role>" --scope "<target-id>"`: Grant RBAC using `principalId`.
+> - `az role assignment list --scope "<target-id>" --all -o table`: Detect orphaned assignments (blank `principalName`).
+>
+> ### 3. Managed Identity Checklist
+> - [ ] `principalId` used for all RBAC `--assignee` grants
+> - [ ] `clientId` (`AZURE_CLIENT_ID`) configured in runtime when multiple UAMIs exist
+> - [ ] User-assigned chosen for shared or pre-provisioned RBAC topologies
+> - [ ] Orphaned assignments audited after deleting system-assigned resources
 
-Write down your answer to each question before expanding it — checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+---
 
-1. In what sense is a managed identity "just a service principal," and what is the one thing that is different from the module-01 SP?
-2. Give the one-question test for choosing user-assigned over system-assigned.
-3. What happens to a **system-assigned** identity — and to its role assignments — when its resource is deleted?
-4. Which ID do you pass to `az role assignment create --assignee`, and which ID does workload code use to *select* a specific user-assigned identity?
-5. Can a Key Vault have a managed identity of its own? Frame your answer in terms of "compute carries the identity, targets receive the grant."
-6. You attach one user-assigned identity to three apps and later revoke its one role assignment. What happens to all three apps, and what property does that demonstrate?
-7. A role assignment in `az role assignment list` shows an unresolved GUID principal. What is it, how did it get there, and how do you clean it up?
+## Interview questions
 
-<details><summary>Show answers</summary>
+> [!interview]
+> **When do you choose a user-assigned managed identity over a system-assigned managed identity?**  
+> Choose **user-assigned** when multiple compute resources share the same permission set, when the identity must outlive compute replacements, or when you need to pre-provision RBAC role assignments in Terraform/Bicep before the compute resource starts. Choose **system-assigned** for simple 1:1 compute-bound lifecycles.
 
-1. A managed identity **is** an Entra ID service principal — it gets role assignments and tokens exactly like the module-01 SP. The one difference: **Azure creates, stores, and auto-rotates its credential**, so there is no secret for you to hold, protect, or rotate.
-2. **"Does more than one resource need this identity, or should the identity outlive its resource?"** If yes to either → user-assigned. Otherwise system-assigned.
-3. Both are **deleted with the resource**. The identity vanishes, and every role assignment to it becomes an **orphaned assignment** pointing at a no-longer-resolving GUID.
-4. Grant with the **`principalId`** (object ID); code selects a specific user-assigned identity with its **`clientId`**.
-5. **No.** A Key Vault is a *target* resource — compute resources carry the identity, and you grant that identity a role *on* the vault. (Grant with `principalId`, scope to the vault's resource ID.)
-6. **All three fail with `403`/Forbidden** (once cached tokens expire). It demonstrates that a shared user-assigned identity concentrates blast radius — one change affects every attached workload at once.
-7. It is an **orphaned role assignment** — the identity it referenced (usually a system-assigned one) was deleted with its resource. Clean it up with `az role assignment delete --assignee <guid> --scope <scope>`.
+> [!interview]
+> **What is the difference between `principalId` and `clientId` on a Managed Identity?**  
+> `principalId` is the Entra ID Service Principal object ID used for Azure RBAC (`az role assignment create --assignee`), while `clientId` is the Application ID used by workload SDKs (`AZURE_CLIENT_ID`) to select which identity to request a token for from IMDS.
 
+> [!interview]
+> **What happens to RBAC role assignments when a VM or Container App with a system-assigned identity is deleted?**  
+> The underlying Service Principal is deleted with the resource, leaving its RBAC role assignments behind as **orphaned assignments** pointing to an unresolved GUID until explicitly cleaned up.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Managed Identity in Depth Quiz](/practice/quiz/learn-id-02-managed-identity/).
+
+<details>
+<summary><strong>1. In what sense is a managed identity "just a service principal," and what is different from a manual SP?</strong></summary>
+
+A managed identity **is** an Entra ID service principal under the hood, but **Azure creates, stores, and auto-rotates its credential**, so you never hold or rotate a secret.
 </details>
+
+<details>
+<summary><strong>2. Give the one-question test for choosing user-assigned over system-assigned.</strong></summary>
+
+*"Does more than one resource need this identity, or should the identity outlive its resource?"* If yes to either, use **user-assigned**.
+</details>
+
+<details>
+<summary><strong>3. What happens to a system-assigned identity and its role assignments when its host resource is deleted?</strong></summary>
+
+The identity is deleted automatically, and its role assignments become **orphaned assignments** pointing at a bare GUID.
+</details>
+
+<details>
+<summary><strong>4. Which ID do you pass to <code>az role assignment create --assignee</code>, and which ID selects the identity in SDK code?</strong></summary>
+
+Grant with **`principalId`**; select in code (`AZURE_CLIENT_ID`) with **`clientId`**.
+</details>
+
+<details>
+<summary><strong>5. Can a Key Vault have a managed identity of its own to access data?</strong></summary>
+
+**No** in the standard compute-to-target pattern: compute resources carry the identity, and target resources like Key Vault receive RBAC grants for that identity's `principalId`.
+</details>
+
+<details>
+<summary><strong>6. A role assignment in <code>az role assignment list</code> shows an unresolved GUID principal. How did it get there and how do you fix it?</strong></summary>
+
+It is an **orphaned assignment** from a deleted system-assigned identity or SP. Clean it up with `az role assignment delete --assignee <guid> --scope <scope>`.
+</details>
+
+---
+
+## Summary
+
+- **Zero stored credentials:** Managed Identity backs compute resources with an Azure-managed Service Principal and automatic certificate rotation.
+- **System-assigned vs. user-assigned:** Match 1:1 ephemeral lifecycles to system-assigned; match shared or pre-provisioned topologies to user-assigned.
+- **Two GUIDs, two jobs:** Grant RBAC with `principalId`; disambiguate runtime tokens with `clientId` (`AZURE_CLIENT_ID`).
+- **Lifecycle hygiene:** Deleting system-assigned compute leaves orphaned RBAC bindings that should be audited and removed.
+
+---
 
 ### Cumulative review
 

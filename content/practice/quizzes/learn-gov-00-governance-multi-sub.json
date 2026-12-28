@@ -1,0 +1,213 @@
+{
+  "title": "Governance & Multi-Subscription Foundations",
+  "topic": "azure",
+  "difficulty": "beginner",
+  "module": "learn/17-governance-at-scale/00-governance-and-why-single-subscription-breaks-down/README.md",
+  "description": "Why single-subscription setups break down across teams, environments, cost centres, and compliance, and how inheritance turns governance into a platform product.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which Azure resource boundary serves as the true wall for billing, regional vCPU quotas, and hard RBAC isolation?",
+      "options": [
+        { "id": "a", "text": "Resource Group" },
+        { "id": "b", "text": "Subscription" },
+        { "id": "c", "text": "Availability Zone" },
+        { "id": "d", "text": "Virtual Network Subnet" }
+      ],
+      "answer": ["b"],
+      "explanation": "Each Azure Subscription has its own invoice boundary, dedicated regional quota pool, and hard RBAC/policy wall."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which four organizational forces push a growing company from one subscription to many?",
+      "options": [
+        { "id": "a", "text": "Multiple teams, multiple environments, multiple cost centres, and compliance boundaries" },
+        { "id": "b", "text": "DNS zones, TLS certs, SSH keys, and Docker images" },
+        { "id": "c", "text": "CPU cores, RAM size, disk IOPS, and NIC speed" },
+        { "id": "d", "text": "Git branches, PR reviewers, CI runners, and Helm charts" }
+      ],
+      "answer": ["a"],
+      "explanation": "Teams, environments, cost centres, and compliance boundaries each independently require subscription-level separation."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "A dev load test in `rg-ml-dev` exhausts `westus2` vCPU quota, blocking production AKS autoscaling in `rg-payments-prod` inside the same subscription. Why didn't RG-scoped RBAC stop this?",
+      "options": [
+        { "id": "a", "text": "RG RBAC only governs ARM permissions, whereas regional vCPU quotas are pooled at the subscription level" },
+        { "id": "b", "text": "AKS ignores RBAC" },
+        { "id": "c", "text": "Resource groups do not support `westus2`" },
+        { "id": "d", "text": "Load tests bypass Azure quotas" }
+      ],
+      "answer": ["a"],
+      "explanation": "Separating Dev and Prod into distinct subscriptions isolates their regional quota pools and failure domains."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why will a PCI auditor reject `rg-cde-prod` sharing a subscription with `rg-marketing-dev` where platform engineers hold subscription-level `Owner`?",
+      "options": [
+        { "id": "a", "text": "Subscription `Owner` inherits down to every RG, blurring the provable isolation boundary for regulated workloads" },
+        { "id": "b", "text": "Azure forbids two resource groups in one subscription" },
+        { "id": "c", "text": "PCI requires disabling Entra ID" },
+        { "id": "d", "text": "Marketing workloads cannot run in Azure" }
+      ],
+      "answer": ["a"],
+      "explanation": "Regulated workloads need a dedicated subscription so auditors can verify a clean RBAC, policy, and network boundary."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What rule prevents an org-wide outage when assigning Azure Policy `Deny` rules in a hierarchy?",
+      "options": [
+        { "id": "a", "text": "Broad high, specific low — place universal baselines at the top and workload-specific `Deny` rules on lower branches" },
+        { "id": "b", "text": "Assign every production `Deny` at the Tenant Root Group" },
+        { "id": "c", "text": "Never use Management Groups" },
+        { "id": "d", "text": "Only apply policies after an outage" }
+      ],
+      "answer": ["a"],
+      "explanation": "Strict production `Deny` policies placed at the root inherit down into Sandbox and Platform subscriptions indiscriminately."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "True or false: Azure RBAC alone is sufficient to allocate cloud spend accurately to different business-unit cost centres inside one shared subscription.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "RBAC governs who can act on resources, not whose budget pays for them; cost allocation relies on subscription boundaries and tags."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What does a Resource Group provide that a Subscription does not?",
+      "options": [
+        { "id": "a", "text": "A lifecycle grouping within a subscription so an app's resources can be deployed or deleted together" },
+        { "id": "b", "text": "A separate Azure invoice" },
+        { "id": "c", "text": "An independent regional vCPU quota pool" },
+        { "id": "d", "text": "A hard wall against subscription-level `Owner`s" }
+      ],
+      "answer": ["a"],
+      "explanation": "Resource Groups organize related resources for lifecycle management inside one subscription."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why is governance inheritance described as both the primary leverage and primary danger of a Management Group tree?",
+      "options": [
+        { "id": "a", "text": "A single assignment governs all current and future child subscriptions, but a mistake high in the tree also inherits everywhere" },
+        { "id": "b", "text": "Inheritance randomly deletes subscriptions" },
+        { "id": "c", "text": "Inheritance only works on Tuesdays" },
+        { "id": "d", "text": "Inheritance disables Azure Monitor" }
+      ],
+      "answer": ["a"],
+      "explanation": "Downward inheritance multiplies the reach of both good baselines and misconfigured `Deny` policies."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does it mean to say governance is \"a platform-team product, not a one-time setup\"?",
+      "options": [
+        { "id": "a", "text": "The platform team maintains the hierarchy, baseline policies, and landing-zone templates so every new team receives a pre-governed subscription" },
+        { "id": "b", "text": "App teams harden their own subscriptions manually once a year" },
+        { "id": "c", "text": "Governance is a third-party SaaS license" },
+        { "id": "d", "text": "Only one subscription is ever created" }
+      ],
+      "answer": ["a"],
+      "explanation": "Platform teams build the paved road so governance happens by default for every new workload."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In a company with 3 product teams (Payments, Web, Data) each needing dev and prod, with Payments-prod under PCI, roughly how many workload subscriptions are justified?",
+      "options": [
+        { "id": "a", "text": "1 shared subscription" },
+        { "id": "b", "text": "Roughly 6 workload subscriptions (one per team x environment) plus shared platform subscriptions" },
+        { "id": "c", "text": "100 subscriptions per team" },
+        { "id": "d", "text": "0 subscriptions" }
+      ],
+      "answer": ["b"],
+      "explanation": "Separating by team and environment isolates blast radius, quotas, and PCI compliance cleanly."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which Azure CLI command lists all subscriptions currently accessible in your active context?",
+      "options": [
+        { "id": "a", "text": "az account list --query \"[].{name:name, id:id, state:state}\" -o table" },
+        { "id": "b", "text": "az group delete" },
+        { "id": "c", "text": "az ad sp create-for-rbac" },
+        { "id": "d", "text": "az policy exemption create" }
+      ],
+      "answer": ["a"],
+      "explanation": "`az account list` shows every subscription in your current tenant view."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "True or false: Every Azure subscription already hangs off the Tenant Root Management Group even before you create custom Management Groups.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "The Tenant Root Management Group exists automatically in every Entra ID tenant."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Where do Management Groups sit in relation to Subscriptions?",
+      "options": [
+        { "id": "a", "text": "Above subscriptions, aggregating policy and RBAC inheritance downward across multiple subscriptions" },
+        { "id": "b", "text": "Inside a Resource Group" },
+        { "id": "c", "text": "Inside an AKS cluster" },
+        { "id": "d", "text": "Below a storage account" }
+      ],
+      "answer": ["a"],
+      "explanation": "Management Groups sit above subscriptions to govern sets of subscriptions uniformly."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Do Management Groups hold their own regional vCPU quotas?",
+      "options": [
+        { "id": "a", "text": "No—quotas are owned per Subscription; Management Groups govern policy and RBAC above them" },
+        { "id": "b", "text": "Yes, all vCPU quotas live on the Tenant Root Group" },
+        { "id": "c", "text": "Yes, Management Groups double vCPU limits" },
+        { "id": "d", "text": "Only in `eastus`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Subscriptions own regional quota pools; Management Groups are purely governance containers."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why should you understand organizational forces BEFORE designing a Management Group tree?",
+      "options": [
+        { "id": "a", "text": "A tree that does not reflect real team, environment, and compliance boundaries will create constant policy friction" },
+        { "id": "b", "text": "Azure requires 10 levels of Management Groups" },
+        { "id": "c", "text": "Management Groups cannot be renamed or restructured later" },
+        { "id": "d", "text": "Forces determine your DNS domain name" }
+      ],
+      "answer": ["a"],
+      "explanation": "Designing from real isolation, billing, and compliance forces ensures the hierarchy matches how the org actually operates."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "If an `Owner` on Subscription A tries to view or delete resources in Subscription B, what happens by default?",
+      "options": [
+        { "id": "a", "text": "Access is denied—Subscription A `Owner` has zero inherent access to Subscription B" },
+        { "id": "b", "text": "Subscription A `Owner` can delete Subscription B" },
+        { "id": "c", "text": "Both subscriptions merge automatically" },
+        { "id": "d", "text": "Resource Group RBAC overrides both" }
+      ],
+      "answer": ["a"],
+      "explanation": "Subscriptions are hard RBAC isolation walls unless access is granted at a shared parent Management Group or directly on Subscription B."
+    }
+  ]
+}

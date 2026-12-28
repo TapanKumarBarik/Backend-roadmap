@@ -1,0 +1,213 @@
+{
+  "title": "Software Bills of Materials (SBOMs)",
+  "topic": "security",
+  "difficulty": "beginner",
+  "module": "learn/18-supply-chain-security/01-software-bills-of-materials-sboms/README.md",
+  "description": "Digest-bound SBOM generation with Syft, SPDX vs. CycloneDX interoperability, layer scopes, PURL identifiers, and preventing stale-SBOM drift.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In the noun-vs-verb mental model of supply-chain security, what is an SBOM?",
+      "options": [
+        { "id": "a", "text": "A real-time runtime intrusion alert" },
+        { "id": "b", "text": "The durable component inventory (noun) computed once per digest, which scanners (verb) join against CVE feeds" },
+        { "id": "c", "text": "A list of fixed CVEs already patched in production" },
+        { "id": "d", "text": "A cryptographic signature over a Dockerfile" }
+      ],
+      "answer": ["b"],
+      "explanation": "An SBOM is the static, machine-readable inventory of components inside an immutable artifact; scanning evaluates that inventory against changing CVE databases."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which identifier inside an SBOM serves as the standardized join key for matching packages against vulnerability databases?",
+      "options": [
+        { "id": "a", "text": "Container PID" },
+        { "id": "b", "text": "PURL (Package URL, e.g., pkg:npm/express@4.18.2) or CPE" },
+        { "id": "c", "text": "Docker bridge MAC address" },
+        { "id": "d", "text": "Kubernetes Pod UID" }
+      ],
+      "answer": ["b"],
+      "explanation": "PURLs and CPEs uniquely identify ecosystem, package name, and version so scanners and incident queries match accurately."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What are the two dominant industry-standard SBOM formats?",
+      "options": [
+        { "id": "a", "text": "YAML-BOM and ProtoBOM" },
+        { "id": "b", "text": "SPDX (ISO/Linux Foundation) and CycloneDX (OWASP)" },
+        { "id": "c", "text": "SARIF and Rego" },
+        { "id": "d", "text": "OCI-Index and Helm-Chart" }
+      ],
+      "answer": ["b"],
+      "explanation": "SPDX (ISO/IEC 5962) and CycloneDX (OWASP/ECMA-424) are the two standard SBOM schemas."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Your BuildKit pipeline emits SPDX JSON, but OWASP Dependency-Track expects CycloneDX JSON. What is the cleanest fix?",
+      "options": [
+        { "id": "a", "text": "Rebuild every container image from scratch with a different base OS" },
+        { "id": "b", "text": "Convert the existing SBOM using `syft convert sbom.spdx.json -o cyclonedx-json`" },
+        { "id": "c", "text": "Disable SBOM generation altogether" },
+        { "id": "d", "text": "Rename the file extension from .spdx.json to .cdx.json" }
+      ],
+      "answer": ["b"],
+      "explanation": "SPDX vs. CycloneDX is an interoperability detail; `syft convert` translates between formats without re-scanning the image."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "When should an SBOM be generated to prevent stale-SBOM drift?",
+      "options": [
+        { "id": "a", "text": "Once a month by a cron job pulling the :prod tag" },
+        { "id": "b", "text": "In CI immediately after the build, bound to the exact immutable `@sha256:` image digest" },
+        { "id": "c", "text": "Manually on a developer laptop after an incident occurs" },
+        { "id": "d", "text": "Before running `docker build`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Generating the SBOM in CI against the exact `@sha256:` digest guarantees the inventory matches the exact bytes shipped."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the difference between Syft's `--scope squashed` (default) and `--scope all-layers`?",
+      "options": [
+        { "id": "a", "text": "`squashed` scans only the final merged filesystem; `all-layers` catalogs every OCI layer including packages deleted in later layers" },
+        { "id": "b", "text": "`all-layers` only scans Python pip packages" },
+        { "id": "c", "text": "`squashed` automatically fixes CVEs" },
+        { "id": "d", "text": "`all-layers` skips OS packages" }
+      ],
+      "answer": ["a"],
+      "explanation": "Using `--scope all-layers` reveals build-time packages (like `gcc`) that were installed and purged in intermediate layers."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which command scans a stored SBOM file offline with Grype without pulling the container image?",
+      "options": [
+        { "id": "a", "text": "grype sbom:app-sbom.json" },
+        { "id": "b", "text": "grype pull app-sbom.json" },
+        { "id": "c", "text": "syft grype app-sbom.json" },
+        { "id": "d", "text": "docker scan --sbom app-sbom.json" }
+      ],
+      "answer": ["a"],
+      "explanation": "Passing the `sbom:` prefix tells Grype to evaluate vulnerabilities directly against the stored SBOM inventory."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "True or false: An SBOM with zero CVEs listed inside it proves the container image has no vulnerabilities.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "A standard SBOM is an inventory of components, not a vulnerability scan report; you must join it against CVE feeds using a scanner like Grype."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "True or false: An accurate CycloneDX SBOM proves that the container image was built by your trusted CI pipeline and has not been tampered with.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "An SBOM alone is an unverified claim of contents; authenticity requires cryptographic signing and attestation (Modules 02–03)."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which BuildKit flag generates and attaches an SPDX SBOM directly during `docker buildx build --push`?",
+      "options": [
+        { "id": "a", "text": "--sbom=true" },
+        { "id": "b", "text": "--no-cache" },
+        { "id": "c", "text": "--squash" },
+        { "id": "d", "text": "--rm" }
+      ],
+      "answer": ["a"],
+      "explanation": "`docker buildx build --sbom=true --push` instructs BuildKit to generate an SPDX SBOM and attach it as an OCI attestation."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which Syft command scans a local source directory rather than a container image?",
+      "options": [
+        { "id": "a", "text": "syft dir:." },
+        { "id": "b", "text": "syft kube:." },
+        { "id": "c", "text": "syft registry:." },
+        { "id": "d", "text": "syft proc:." }
+      ],
+      "answer": ["a"],
+      "explanation": "The `dir:.` source prefix tells Syft to catalog dependencies in the local filesystem directory."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What happens in the 'stale-SBOM' failure mode?",
+      "options": [
+        { "id": "a", "text": "The SBOM file expires after 24 hours and deletes itself" },
+        { "id": "b", "text": "The image is rebuilt with new dependencies, but the old SBOM is kept, causing scanners to miss newly added packages" },
+        { "id": "c", "text": "Syft refuses to run on Debian images" },
+        { "id": "d", "text": "CycloneDX converts automatically to YAML" }
+      ],
+      "answer": ["b"],
+      "explanation": "If an image changes without regenerating its digest-bound SBOM, the stale SBOM under-reports packages and blinds vulnerability triage."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which three downstream Track 18 capabilities are unlocked by storing digest-bound SBOMs?",
+      "options": [
+        { "id": "a", "text": "DNS caching, TLS termination, and pod autoscaling" },
+        { "id": "b", "text": "Signed SBOM attestations (03), fast continuous re-scanning (04), and rapid incident blast-radius queries (07)" },
+        { "id": "c", "text": "Container layer compression, SSH access, and kernel live-patching" },
+        { "id": "d", "text": "Git commit squashing, Terraform state locking, and log rotation" }
+      ],
+      "answer": ["b"],
+      "explanation": "Stored SBOMs become signed attestations, power nightly CVE sweeps without image pulls, and answer fleet exposure queries in minutes."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which Syft flag writes an SPDX JSON SBOM directly to `app.spdx.json`?",
+      "options": [
+        { "id": "a", "text": "-o spdx-json=app.spdx.json" },
+        { "id": "b", "text": "--export-spdx app.spdx.json" },
+        { "id": "c", "text": "--output-file=app.spdx.json --format=xml" },
+        { "id": "d", "text": "--write-bom app.spdx.json" }
+      ],
+      "answer": ["a"],
+      "explanation": "Syft uses `-o <format>=<path>` (e.g., `-o spdx-json=app.spdx.json`) to select both format and output file."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which standard is stewarded by the Linux Foundation / ISO (ISO/IEC 5962) and is the default for GitHub Dependency Graph and `docker buildx`?",
+      "options": [
+        { "id": "a", "text": "SPDX" },
+        { "id": "b", "text": "CycloneDX" },
+        { "id": "c", "text": "CVSS" },
+        { "id": "d", "text": "Rekor" }
+      ],
+      "answer": ["a"],
+      "explanation": "SPDX (Software Package Data Exchange) is the ISO/IEC 5962 standard stewarded by the Linux Foundation."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "During a critical OpenSSL advisory, why can a team with stored digest-bound SBOMs scope exposure in minutes?",
+      "options": [
+        { "id": "a", "text": "Because SBOMs automatically patch running pods" },
+        { "id": "b", "text": "Because they can query stored SBOMs by PURL/package name and version without pulling or rebuilding images" },
+        { "id": "c", "text": "Because SBOMs block egress traffic at the firewall" },
+        { "id": "d", "text": "Because Syft deletes vulnerable layers from the registry" }
+      ],
+      "answer": ["b"],
+      "explanation": "Querying pre-computed SBOMs by PURL/package version immediately reveals which digests contain the vulnerable component."
+    }
+  ]
+}

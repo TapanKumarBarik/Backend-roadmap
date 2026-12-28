@@ -1,0 +1,213 @@
+{
+  "title": "Azure Service Bus in Depth",
+  "topic": "messaging",
+  "difficulty": "intermediate",
+  "module": "learn/15-messaging-and-event-driven-architecture/02-azure-service-bus-in-depth/README.md",
+  "description": "PeekLock settlement lifecycle, ReceiveAndDelete vs. PeekLock, CorrelationFilter vs. SqlFilter, removing $Default TrueFilter, $DeadLetterQueue redrive, Sessions, and Standard vs. Premium tiers.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What are the four settlement actions a consumer can perform on a message received in `PeekLock` mode?",
+      "options": [
+        { "id": "a", "text": "Commit, Rollback, Truncate, Drop" },
+        { "id": "b", "text": "Complete, Abandon, DeadLetter, Defer" },
+        { "id": "c", "text": "Ack, Nack, Rewind, Purge" },
+        { "id": "d", "text": "Lock, Unlock, Copy, Delete" }
+      ],
+      "answer": ["b"],
+      "explanation": "PeekLock messages must be explicitly settled via Complete, Abandon, DeadLetter, or Defer."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What happens if a consumer receives a message in `PeekLock` mode and crashes before calling any settlement method?",
+      "options": [
+        { "id": "a", "text": "The message is deleted immediately" },
+        { "id": "b", "text": "When LockDuration expires, the broker unlocks and redelivers the message with DeliveryCount incremented" },
+        { "id": "c", "text": "The queue pauses all other messages forever" },
+        { "id": "d", "text": "The namespace shuts down" }
+      ],
+      "answer": ["b"],
+      "explanation": "Lock expiration triggers automatic redelivery, implementing at-least-once delivery."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What delivery guarantee does `ReceiveAndDelete` mode provide compared to `PeekLock`?",
+      "options": [
+        { "id": "a", "text": "Effectively-once" },
+        { "id": "b", "text": "At-most-once (the broker deletes the message upon delivery, so a consumer crash loses it)" },
+        { "id": "c", "text": "At-least-once" },
+        { "id": "d", "text": "Ordered FIFO across all replicas" }
+      ],
+      "answer": ["b"],
+      "explanation": "ReceiveAndDelete removes the message as soon as it is sent over the wire."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A worker takes 90 seconds to generate a PDF while `LockDuration` is 60 seconds and auto-lock renewal is off. What happens?",
+      "options": [
+        { "id": "a", "text": "CompleteMessageAsync throws `MessageLockLostException` at 90s, and a second worker already received the redelivered message at 61s" },
+        { "id": "b", "text": "Service Bus extends LockDuration to 10 minutes automatically" },
+        { "id": "c", "text": "The message is silently ignored" },
+        { "id": "d", "text": "The worker Pod is killed by Azure" }
+      ],
+      "answer": ["a"],
+      "explanation": "Exceeding LockDuration without MaxAutoLockRenewalDuration or RenewMessageLock causes lock loss and duplicate processing."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "You add a `SqlFilter` (`amount > 1000 AND region = 'eu'`) to a Service Bus subscription, yet it still receives $50 US orders. Why?",
+      "options": [
+        { "id": "a", "text": "SqlFilters are ignored on Standard tier" },
+        { "id": "b", "text": "The implicit `$Default` `TrueFilter` rule is still present, so the subscription matches `$Default OR your_rule`" },
+        { "id": "c", "text": "Service Bus only filters XML messages" },
+        { "id": "d", "text": "amount must be a string" }
+      ],
+      "answer": ["b"],
+      "explanation": "Subscriptions ship with an implicit $Default TrueFilter that must be explicitly deleted when adding custom filters."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "When should you prefer `CorrelationFilter` over `SqlFilter` on a Service Bus subscription?",
+      "options": [
+        { "id": "a", "text": "When you need `>` or `LIKE` range predicates" },
+        { "id": "b", "text": "When routing on exact property equality (e.g., `region = 'eu'`), because CorrelationFilter evaluates at fast hash-lookup speed" },
+        { "id": "c", "text": "When you want to match every message" },
+        { "id": "d", "text": "On Basic tier queues" }
+      ],
+      "answer": ["b"],
+      "explanation": "CorrelationFilter is faster and cheaper than SqlFilter for exact property matching."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What are the two ways a message lands in `<queue>/$DeadLetterQueue`?",
+      "options": [
+        { "id": "a", "text": "Automatically (exceeding MaxDeliveryCount or TTL) or explicitly (consumer calls DeadLetter)" },
+        { "id": "b", "text": "When Complete is called twice" },
+        { "id": "c", "text": "When a SqlFilter matches" },
+        { "id": "d", "text": "When Basic tier is full" }
+      ],
+      "answer": ["a"],
+      "explanation": "Messages are dead-lettered automatically on retry/TTL exhaustion or explicitly by consumers rejecting poison payloads."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "True or false: Messages in a Service Bus `$DeadLetterQueue` automatically expire and retry the main queue after 1 hour.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "DLQ messages never drain or retry on their own; you must monitor deadLetterMessageCount and redrive them explicitly."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How do you safely redrive 300 messages from `invoices/$DeadLetterQueue` after fixing a downstream outage?",
+      "options": [
+        { "id": "a", "text": "Run az servicebus queue purge" },
+        { "id": "b", "text": "Receive from $DeadLetterQueue in PeekLock mode, republish clean clones to `invoices`, and Complete the DLQ copy only after republish succeeds" },
+        { "id": "c", "text": "Increase MaxDeliveryCount to 1000 on the DLQ" },
+        { "id": "d", "text": "Rename $DeadLetterQueue to invoices" }
+      ],
+      "answer": ["b"],
+      "explanation": "PeekLock redrive ensures no DLQ message is completed until its replacement is safely enqueued."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "True or false: You can enable `requiresSession` (`--enable-session true`) on an existing production Service Bus queue without recreating it.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Sessions must be enabled at entity creation time; retrofitting requires creating a new session-enabled entity."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does stamping `SessionId = accountId` on a session-enabled queue guarantee?",
+      "options": [
+        { "id": "a", "text": "Messages for the same accountId are locked to one consumer and delivered FIFO, while different accountIds run in parallel" },
+        { "id": "b", "text": "Only 1 message per hour is allowed" },
+        { "id": "c", "text": "All messages are encrypted with RSA" },
+        { "id": "d", "text": "Basic tier is supported" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sessions provide per-key FIFO ordering without sacrificing parallelism across distinct keys."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which Service Bus tier bills 24/7 per Messaging Unit per hour even when zero messages are flowing?",
+      "options": [
+        { "id": "a", "text": "Basic" },
+        { "id": "b", "text": "Standard" },
+        { "id": "c", "text": "Premium" },
+        { "id": "d", "text": "Consumption" }
+      ],
+      "answer": ["c"],
+      "explanation": "Premium provisions dedicated Messaging Units billed hourly 24/7; use Standard for labs."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In Terraform, which resource defines a `SqlFilter` or `CorrelationFilter` on a Service Bus subscription?",
+      "options": [
+        { "id": "a", "text": "azurerm_servicebus_topic_filter" },
+        { "id": "b", "text": "azurerm_servicebus_subscription_rule" },
+        { "id": "c", "text": "azurerm_servicebus_queue_rule" },
+        { "id": "d", "text": "azurerm_eventgrid_filter" }
+      ],
+      "answer": ["b"],
+      "explanation": "azurerm_servicebus_subscription_rule attaches filter rules to a subscription_id."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why might a `SqlFilter` like `region = 'EU'` match zero messages when publishers send `region: 'eu'`?",
+      "options": [
+        { "id": "a", "text": "SqlFilter string comparisons are case-sensitive" },
+        { "id": "b", "text": "SqlFilter only supports integers" },
+        { "id": "c", "text": "Service Bus converts all properties to uppercase" },
+        { "id": "d", "text": "region is a reserved keyword" }
+      ],
+      "answer": ["a"],
+      "explanation": "SqlFilter string predicates are case-sensitive and type-sensitive."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is the maximum `LockDuration` you can configure on an Azure Service Bus queue or subscription?",
+      "options": [
+        { "id": "a", "text": "30 seconds" },
+        { "id": "b", "text": "5 minutes (PT5M)" },
+        { "id": "c", "text": "24 hours" },
+        { "id": "d", "text": "Unlimited" }
+      ],
+      "answer": ["b"],
+      "explanation": "Service Bus LockDuration caps at 5 minutes (PT5M); longer jobs must use auto-lock renewal."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which metric should every production Service Bus queue or subscription alert on?",
+      "options": [
+        { "id": "a", "text": "deadLetterMessageCount" },
+        { "id": "b", "text": "namespaceNameLength" },
+        { "id": "c", "text": "subscriptionRuleCount" },
+        { "id": "d", "text": "sdkVersion" }
+      ],
+      "answer": ["a"],
+      "explanation": "Alerting on deadLetterMessageCount catches poison messages and broken consumers before business events silently pile up."
+    }
+  ]
+}
