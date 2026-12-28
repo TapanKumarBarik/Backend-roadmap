@@ -1,0 +1,129 @@
+/* Four pieces of the AI Agents track (group "genaip": lib/play/widgets/genaiAgent{Cost,ReactLoop,SchemaCheck,Ledger}.js: workflow against agent cost, the ReAct loop and its growing prompt, a tool-argument
+   validator, a message ledger with a trim window). The frame, buttons and the step bar are in play.css and play-pieces.css; the classes here start with gp__ so they do not depend on any other genai sheet. */
+
+#content .lec-play { --gp-a: #1d4ed8; --gp-b: #a8400a; --gp-bad: #b3261e; --gp-ok: #1a7f37; --gp-warn: #946200; }
+html[data-theme="dark"] #content .lec-play { --gp-a: #7aa2ff; --gp-b: #f0a35e; --gp-bad: #ff8a80; --gp-ok: #56d364; --gp-warn: #e8bd55; }
+@media (prefers-color-scheme: dark) {
+  html[data-theme="auto"] #content .lec-play { --gp-a: #7aa2ff; --gp-b: #f0a35e; --gp-bad: #ff8a80; --gp-ok: #56d364; --gp-warn: #e8bd55; }
+}
+
+#content .lec-play .gp__toy { margin: 0 0 10px; padding: 8px 12px; background: var(--bg-sunken); border-left: 4px solid var(--border-strong); font-size: 13.5px; line-height: 1.5; color: var(--fg-muted); }
+#content .lec-play .gp__toy b { color: var(--fg); }
+#content .lec-play .gp__hint { margin: 6px 0; font-size: 13px; line-height: 1.5; color: var(--fg-muted); overflow-wrap: anywhere; }
+#content .lec-play .gp__mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+#content .lec-play .gp__h { margin: 22px 0 8px; font: 800 13px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--fg-muted); }
+#content .lec-play .lec-field, #content .lec-play .lec-seg { max-width: 100%; min-width: 0; }
+#content .lec-play .lec-seg .ui-btn, #content .lec-play .gp__btnrow .ui-btn { max-width: 100%; white-space: normal; text-align: left; }
+#content .lec-play .lec-seg.gp__segwrap { flex-wrap: wrap; }
+#content .lec-play .gp__btnrow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0; }
+#content .lec-play .gp__sliders { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px 22px; margin: 4px 0 10px; }
+#content .lec-play .gp__slide { display: grid; gap: 4px; margin: 0; }
+#content .lec-play .gp__slide > span { font: 700 12px var(--mono); color: var(--fg-muted); }
+#content .lec-play .gp__slide b { color: var(--fg); }
+#content .lec-play .gp__slide input { width: 100%; height: 28px; margin: 0; accent-color: var(--area); }
+#content .lec-play .gp__check { display: flex; align-items: flex-start; gap: 6px; margin: 8px 0; font-size: 13.5px; line-height: 1.4; color: var(--fg); }
+#content .lec-play .gp__check input { margin: 3px 0 0; flex: none; }
+#content .lec-play .gp__field { display: grid; gap: 4px; margin: 8px 0; }
+#content .lec-play .gp__field > span { font: 700 12px var(--mono); color: var(--fg-muted); }
+#content .lec-play .gp__select { width: 100%; min-width: 0; max-width: 100%; font-size: 14px; }
+
+/* facts: a label, a number and how it was made */
+#content .lec-play .gp__facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; margin: 8px 0; }
+#content .lec-play .gp__fact { display: grid; gap: 2px; margin: 0; padding: 8px 10px; background: var(--bg-sunken); border: 1px solid var(--border); border-left: 4px solid var(--border-strong); min-width: 0; }
+#content .lec-play .gp__fact--win { border-left-color: var(--gp-ok); background: color-mix(in srgb, var(--gp-ok) 10%, transparent); }
+#content .lec-play .gp__factlabel { font: 700 11.5px var(--mono); color: var(--fg-muted); }
+#content .lec-play .gp__fact b { font: 800 17px var(--mono); color: var(--fg); overflow-wrap: anywhere; }
+#content .lec-play .gp__fact small { font-size: 12px; line-height: 1.4; color: var(--fg-muted); overflow-wrap: anywhere; }
+
+/* the cost chart: the workflow solid, the agent dashed, the coverage you chose dotted */
+#content .lec-play .gp__chart { max-width: 100%; }
+#content .lec-play .gp__svg { display: block; width: 100%; height: auto; max-height: 220px; overflow: visible; }
+#content .lec-play .gp__axis { stroke: var(--fg-muted); stroke-width: 1; }
+#content .lec-play .gp__tick { font: 600 10px var(--mono); fill: var(--fg-muted); }
+#content .lec-play .gp__tick--w { fill: var(--gp-a); font-weight: 800; }
+#content .lec-play .gp__tick--a { fill: var(--gp-b); font-weight: 800; }
+#content .lec-play .gp__curve { stroke-width: 2.5; stroke-linecap: round; }
+#content .lec-play .gp__curve--w { stroke: var(--gp-a); }
+#content .lec-play .gp__curve--a { stroke: var(--gp-b); stroke-dasharray: 7 4; }
+#content .lec-play .gp__mark { stroke: var(--fg); stroke-width: 1; stroke-dasharray: 2 3; }
+#content .lec-play .gp__mark--be { stroke: var(--gp-warn); stroke-width: 1.5; stroke-dasharray: none; }
+
+/* the ReAct text: one row per line of the finished run, tagged with what happened to it in the current call */
+#content .lec-play .gp__lines { margin: 8px 0; padding: 0; list-style: none; display: grid; gap: 3px; }
+#content .lec-play .gp__line { display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 8px; margin: 0; padding: 4px 8px; border: 1px solid var(--border); border-left: 4px solid var(--border-strong); background: var(--bg-sunken); font: 500 12px/1.45 var(--mono); }
+#content .lec-play .gp__tag { font: 800 10.5px var(--mono); color: var(--fg-muted); text-transform: uppercase; letter-spacing: .02em; }
+#content .lec-play .gp__text { min-width: 0; overflow-wrap: anywhere; color: var(--fg); }
+#content .lec-play .gp__line.is-new { border-left-color: var(--gp-b); background: color-mix(in srgb, var(--gp-b) 12%, transparent); }
+#content .lec-play .gp__line.is-new .gp__tag { color: var(--gp-b); }
+#content .lec-play .gp__line.is-future { border-style: dashed; border-left-style: dashed; background: transparent; opacity: .45; padding-block: 2px; }
+#content .lec-play .gp__line.is-future .gp__text { max-height: 1.45em; overflow: hidden; }
+#content .lec-play .gp__line.is-future .gp__text, #content .lec-play .gp__line.is-future .gp__tag { visibility: hidden; }
+
+/* bars: characters sent to each call (a hatch per kind of line, so the kind is not told by colour alone) and the tokens of Program 3 */
+#content .lec-play .gp__metertitle { margin: 10px 0 4px; font: 700 12px var(--mono); color: var(--fg-muted); }
+#content .lec-play .gp__bill { display: grid; grid-template-columns: 18px minmax(0, 1fr) 52px; align-items: center; gap: 6px; margin: 3px 0; }
+#content .lec-play .gp__bill.is-off { opacity: .5; }
+#content .lec-play .gp__bill.is-now .gp__billbar { outline: 2px solid var(--fg); outline-offset: 1px; }
+#content .lec-play .gp__billn { font: 800 12px var(--mono); color: var(--fg-muted); }
+#content .lec-play .gp__billbar { display: flex; height: 18px; border: 1px solid var(--border-strong); background: transparent; overflow: hidden; }
+#content .lec-play .gp__billv { font: 700 12px var(--mono); text-align: right; font-variant-numeric: tabular-nums; color: var(--fg); }
+#content .lec-play .gp__seg { display: block; height: 100%; flex: none; font-style: normal; }
+#content .lec-play .gp__seg--Question { background: color-mix(in srgb, var(--fg) 16%, var(--bg)); }
+#content .lec-play .gp__seg--Thought { background: color-mix(in srgb, var(--gp-a) 30%, var(--bg)); }
+#content .lec-play .gp__seg--Action { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--gp-a) 45%, var(--bg)) 0 3px, color-mix(in srgb, var(--gp-a) 15%, var(--bg)) 3px 6px); }
+#content .lec-play .gp__seg--Observation { background: repeating-linear-gradient(45deg, color-mix(in srgb, var(--gp-b) 50%, var(--bg)) 0 5px, color-mix(in srgb, var(--gp-b) 25%, var(--bg)) 5px 7px); }
+#content .lec-play .gp__legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 6px 0 0; padding: 0; list-style: none; font: 700 12px var(--sans); color: var(--fg); }
+#content .lec-play .gp__legend li { display: inline-flex; align-items: center; gap: 6px; margin: 0; }
+#content .lec-play .gp__sw { display: inline-block; width: 18px; height: 12px; border: 1px solid var(--border-strong); }
+
+/* the argument validator */
+#content .lec-play .gp__area { width: 100%; box-sizing: border-box; min-height: 110px; padding: 8px 10px; font: 500 13px/1.5 var(--mono); color: var(--fg); background: var(--bg); border: 1px solid var(--border-strong); resize: vertical; }
+#content .lec-play .gp__details { margin: 8px 0; font-size: 13px; color: var(--fg-muted); }
+#content .lec-play .gp__details summary { cursor: pointer; font-weight: 700; }
+#content .lec-play .gp__code { contain: inline-size; margin: 6px 0 0; padding: 8px 10px; max-width: 100%; overflow-x: auto; font: 500 12px/1.45 var(--mono); background: var(--bg-sunken); border: 1px solid var(--border); }
+#content .lec-play .gp__verdict { margin: 8px 0; padding: 8px 12px; font: 700 13.5px/1.45 var(--sans); border-left: 4px solid var(--border-strong); background: var(--bg-sunken); color: var(--fg); overflow-wrap: anywhere; }
+#content .lec-play .gp__verdict--ok { border-left-color: var(--gp-ok); }
+#content .lec-play .gp__verdict--bad { border-left-color: var(--gp-bad); }
+#content .lec-play .gp__msgs { margin: 6px 0; padding-left: 18px; font: 500 12.5px/1.5 var(--mono); color: var(--fg); }
+#content .lec-play .gp__msgs li { margin: 0 0 6px; overflow-wrap: anywhere; }
+#content .lec-play .gp__path { font-weight: 800; color: var(--gp-bad); }
+
+/* the ledger */
+#content .lec-play .gp__strip { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; }
+#content .lec-play .gp__chip { display: grid; gap: 0; justify-items: center; min-width: 40px; padding: 3px 4px; font: 700 12px var(--mono); color: var(--fg); background: var(--bg-sunken); border: 1px solid var(--border-strong); border-radius: 0; cursor: pointer; }
+#content .lec-play .gp__chip small { font: 600 10px var(--mono); color: var(--fg-muted); }
+#content .lec-play .gp__chip.is-bad { border-style: dashed; border-color: var(--gp-bad); }
+#content .lec-play .gp__chip.is-bad small { color: var(--gp-bad); font-weight: 800; }
+#content .lec-play .gp__chip[aria-pressed="true"] { outline: 2px solid var(--fg); outline-offset: 1px; background: var(--area-tint); }
+#content .lec-play .gp__ledger { margin: 8px 0; padding: 0; list-style: none; display: grid; gap: 3px; }
+#content .lec-play .gp__msg { display: grid; grid-template-columns: 22px 74px minmax(0, 1fr); gap: 2px 8px; margin: 0; padding: 4px 8px; border: 1px solid var(--border); border-left: 4px solid var(--area); background: var(--bg-sunken); font: 500 12px/1.45 var(--mono); }
+#content .lec-play .gp__idx { color: var(--fg-muted); font-weight: 800; }
+#content .lec-play .gp__role { font-weight: 800; color: var(--fg); }
+#content .lec-play .gp__what { min-width: 0; overflow-wrap: anywhere; color: var(--fg); }
+#content .lec-play .gp__status { grid-column: 3; font: 800 10.5px var(--mono); color: var(--fg-muted); text-transform: uppercase; letter-spacing: .02em; overflow-wrap: anywhere; }
+#content .lec-play .gp__msg.is-cut { border-style: dashed; border-left-style: dashed; border-left-color: var(--border-strong); background: transparent; opacity: .55; }
+#content .lec-play .gp__msg.is-cut .gp__what { text-decoration: line-through; }
+#content .lec-play .gp__msg.is-orphan, #content .lec-play .gp__msg.is-unanswered, #content .lec-play .gp__msg.is-stray { border-left-color: var(--gp-bad); background: color-mix(in srgb, var(--gp-bad) 10%, transparent); }
+#content .lec-play .gp__msg.is-orphan .gp__status, #content .lec-play .gp__msg.is-unanswered .gp__status, #content .lec-play .gp__msg.is-stray .gp__status { color: var(--gp-bad); }
+
+/* tables */
+#content .lec-play .gp__tablewrap { max-width: 100%; margin: 6px 0 10px; overflow-x: auto; contain: inline-size; }
+#content .lec-play .gp__table { display: table; width: 100%; min-width: 440px; margin: 6px 0 8px; border-collapse: collapse; font: 600 12.5px var(--mono); font-variant-numeric: tabular-nums; }
+#content .lec-play .gp__table th, #content .lec-play .gp__table td { white-space: normal; padding: 5px 8px; border: 1px solid var(--border); text-align: right; background: transparent; color: var(--fg); text-transform: none; letter-spacing: 0; }
+#content .lec-play .gp__table thead th:first-child, #content .lec-play .gp__table tbody th { text-align: left; }
+#content .lec-play .gp__table thead th { font: 700 11px var(--mono); color: var(--fg-muted); border-bottom: 2px solid var(--fg); vertical-align: bottom; }
+#content .lec-play .gp__table tbody th { font-weight: 700; }
+#content .lec-play .gp__table--num td { white-space: nowrap; }
+#content .lec-play .gp__table tr.is-now th, #content .lec-play .gp__table tr.is-now td { background: var(--area-tint); }
+#content .lec-play .gp__list { margin: 6px 0; padding-left: 18px; font-size: 13.5px; line-height: 1.5; color: var(--fg); }
+#content .lec-play .gp__list li { margin: 0 0 6px; overflow-wrap: anywhere; }
+
+#content .lec-play .gp__hint, #content .lec-play .gp__fact, #content .lec-play .gp__table, #content .lec-play .gp__msgs, #content .lec-play .gp__msg, #content .lec-play .gp__line, #content .lec-play .lec-step__caption { font-variant-ligatures: none; font-feature-settings: "liga" 0, "calt" 0; }
+
+@media (max-width: 560px) {
+  #content .lec-play .gp__table { font-size: 11.5px; }
+  #content .lec-play .gp__table th, #content .lec-play .gp__table td { padding: 4px 3px; }
+  #content .lec-play .gp__table thead th { font-size: 10px; }
+  #content .lec-play .gp__line { grid-template-columns: 1fr; gap: 0; }
+  #content .lec-play .gp__msg { grid-template-columns: 22px 70px minmax(0, 1fr); gap: 2px 6px; }
+}

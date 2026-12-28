@@ -422,6 +422,8 @@ kept 6 of 11 messages; first kept: user Compare orders B77 and C9001 (turn 2).
 
 Case 1, the complete two-turn history, is accepted. Case 2 removes the tool message for `call_2b`, and both the host's check and the stand-in report that the call at `messages[7]` has no answer. Case 3 keeps only the last three messages, which begin with the two tool messages of the second turn, and both report that the tool message `call_2a` does not follow an assistant message with that call. The host's check names both orphans where the stand-in names the first. Case 4 shows the fix: `trim_by_turns` cuts the history into whole turns (each starts at a user message), keeps the most recent turns that fit, and so never separates a call from its answers. It kept 6 of the 11 messages, starting with the user message of turn 2, and the stand-in accepted them.
 
+<!-- play: genai-agent-ledger -->
+
 ### Program 4: what tool_choice, parallel_tool_calls and strict put on the wire
 
 ```python
