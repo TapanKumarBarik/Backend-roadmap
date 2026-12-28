@@ -203594,7 +203594,7 @@
      "options": [
       {
        "id": "a",
-       "text": "0.915"
+       "text": "0.917"
       },
       {
        "id": "b",
@@ -203602,17 +203602,17 @@
       },
       {
        "id": "c",
-       "text": "0.993"
+       "text": "0.994"
       },
       {
        "id": "d",
-       "text": "0.962"
+       "text": "0.959"
       }
      ],
      "answer": [
       "d"
      ],
-     "explanation": "The simulated accuracies were 0.805 (1 vote), 0.915 (3), 0.962 (5) and 0.993 (9). The result depends on the assumption that each vote's error is independent."
+     "explanation": "The simulated accuracies were 0.805 (1 vote), 0.917 (3), 0.959 (5) and 0.994 (9). The result depends on the assumption that each vote's error is independent."
     },
     {
      "id": "q7",
