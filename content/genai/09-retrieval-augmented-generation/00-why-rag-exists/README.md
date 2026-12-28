@@ -10,6 +10,58 @@
 
 After this lesson you can say what problem RAG solves and what it does not, tell the two memories of a RAG system apart (the weights and the index), compute what it costs to answer a question by putting a whole knowledge base in the prompt against retrieving four chunks, read the 2020 paper that named the idea and check its two formulas on numbers, and run a 0.5B-parameter model on a made-up company's documents with and without retrieval to see the difference in your own terminal. Every document, product and price in the lesson is **constructed**. The company, "Brindle Cloud", does not exist, which is the point: a model cannot have seen its facts, so any right answer has to come from the text we hand it.
 
+## Video workshop · Can Maya return her headphones?
+
+Maya received her standard headphones 18 days ago and opened the box. She wants to return them because she changed her mind. A support bot points to a real sentence in Northstar’s handbook and says she has 30 days. **Which word did the bot miss?**
+
+In this fictional July case, treat delivery as day zero. The time limit includes the last day. The exercise measures time since delivery, regardless of when Maya opened the box.
+
+| Card | Policy evidence | When it applies |
+| --- | --- | --- |
+| A | 30 days from delivery | Unopened standard headphones, change of mind |
+| B | 14 days from delivery | Opened standard headphones, change of mind |
+| C | Issue a refund within five business days of approval | Refund timing after approval |
+
+Try **Run the case** above. The search words control retrieval. The verified condition and elapsed days determine whether a returned passage applies. The writer uses a local template, so you can inspect every step without a model or an API key.
+
+| Pause at | Change one thing | What should happen? |
+| --- | --- | --- |
+| 04:08 | In **Paper**, move the weight of A to 100%. | Both formulas on [page 3 of the paper](https://arxiv.org/pdf/2005.11401#page=3) now use only A. The numbers here are illustrative. |
+| 18:54 | In **Words**, enable substring matching. | The letters “opened” appear inside “unopened”. Both cards match even though their conditions are opposites. |
+| 27:23 | In **Fusion**, remove B from both ranked lists. | The combined list cannot recover a missing candidate. |
+| 44:34 | In **Run the case**, compare days 14 and 15. | The decision changes. The citation stays B. |
+| 48:49 | Search for `refund` alone. Then enable the timing question. | C can support a statement about issue timing. It cannot establish the return window. |
+| 57:22 | In **Trace**, switch from a cutoff to a wrong citation. | Check whether B disappeared before writing or survived until the final citation. |
+| 1:03:49 | In **Latency**, halve search from 30 ms to 15 ms. | The first token arrives 15 ms sooner in an 800 ms example. |
+
+<details>
+<summary>What should Maya hear on day 18?</summary>
+
+“Your opened headphones are outside the 14-day change-of-mind window [B].” If she also asks about timing, add “Northstar issues an approved refund within five business days after approval [C].” The evidence says nothing about a bank posting date. A different reason, such as a fault, needs a different policy check.
+
+</details>
+
+<details>
+<summary>When should the system ask a question instead of declining to answer?</summary>
+
+If the condition is unknown, ask whether Maya opened the headphones. If the condition is verified but card B is missing, say the applicable window could not be verified. Neither situation justifies substituting the unopened policy.
+
+</details>
+
+Download **Python code** above and run the following commands with Python 3.9 or newer. The last command checks eleven cases and prints their traces.
+
+```bash
+python rag.py --days 14 --timing
+python rag.py --query refund
+python rag.py --remove
+python rag.py --condition unknown
+python rag.py --json
+```
+
+The **offline labs** include all 16 activities, the guide, code, captions and transcript. The video streams separately. The rest of this lesson uses a different fictional company, **Brindle Cloud**, to study knowledge updates and try a local language model.
+
+---
+
 ## 1. The question this lesson answers
 
 A language model answers from what it absorbed in training. Ask it about your refund policy, your error codes or last month's price change and it will answer anyway, fluently, from patterns in text that was not about your company. The question for this track is: **when the facts a system needs are private, recent, changing, per-user or must be cited, where should they live, and what is the smallest machinery that puts them in front of the model at the moment it answers?**
@@ -561,5 +613,7 @@ All of these were opened for this lesson (arXiv pages read on 2026-12-26; the Le
 ---
 
 ## Next
+
+For the video series, continue with [HNSW explained](../../08-embeddings-and-vector-databases/14-hnsw-explained/README.md). How can you find promising passages without comparing a query against every vector?
 
 Continue to **[01-naive-rag-end-to-end](../01-naive-rag-end-to-end/README.md)** to build the whole loop (load, split, embed, retrieve, prompt, answer) and measure where it breaks.
