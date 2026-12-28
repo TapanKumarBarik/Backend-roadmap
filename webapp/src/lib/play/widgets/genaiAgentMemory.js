@@ -50,11 +50,11 @@ export function mount(body) {
     const top = Math.max(...ranked.map((r) => r.score), 1e-9);
     const rows = [];
     ranked.forEach((r, i) => {
-      const parts = [['R', state.weights[0] * r.rel], ['T', state.weights[1] * r.rec], ['I', state.weights[2] * r.imp]].filter(([, v]) => v > 0);
+      const parts = [{ k: 'R', v: state.weights[0] * r.rel }, { k: 'T', v: state.weights[1] * r.rec }, { k: 'I', v: state.weights[2] * r.imp }].filter((x) => x.v > 0);
       rows.push(h('tr', { class: `gq__rank${r.index === state.q.needed ? ' gq__rank--needed' : ''}${i < 3 ? ' gq__rank--top' : ''}` },
         h('th', { scope: 'row' }, String(i + 1)),
-        h('td', { class: 'gq__what' }, h('span', {}, r.memory.text), h('small', {}, T.owner(r.memory.user, r.memory.age)),
-          h('span', { class: 'gq__mix', 'aria-hidden': 'true' }, ...parts.map(([k, v]) => h('i', { class: `gq__mixseg gq__mixseg--${k}`, style: `width: ${(v / top) * 100}%` }, k)))),
+        h('td', { class: 'gq__what' }, h('div', { class: 'gq__whatbox' }, h('span', {}, r.memory.text), h('small', {}, T.owner(r.memory.user, r.memory.age)),
+          h('span', { class: 'gq__mix', 'aria-hidden': 'true' }, ...parts.map((x) => h('i', { class: `gq__mixseg gq__mixseg--${x.k}`, style: `width: ${(x.v / top) * 100}%` }, x.k))))),
         h('td', {}, r.cos.toFixed(2)), h('td', {}, r.rel.toFixed(2)), h('td', {}, r.rec.toFixed(2)), h('td', {}, r.imp.toFixed(1)), h('td', { class: 'gq__score' }, r.score.toFixed(2))));
       if (i === 2 && ranked.length > 3) rows.push(h('tr', { class: 'gq__cutrow' }, h('td', { colspan: String(T.head.length) }, T.cut)));
     });
