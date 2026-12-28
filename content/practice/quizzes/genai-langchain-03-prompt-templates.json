@@ -1,0 +1,533 @@
+{
+  "title": "LangChain 03: Prompt templates",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/11-langchain-and-langgraph/03-prompt-templates/README.md",
+  "description": "PromptTemplate and ChatPromptTemplate, what hostile values and hostile template text do, escaping braces, MessagesPlaceholder, few-shot and partial variables, shared prefixes measured in tokens, a spy snapshot test and JSON dumps with an allowlist.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does invoking a ChatPromptTemplate with a dict of variables return?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A single formatted string with the role names written as prefixes"
+        },
+        {
+          "id": "b",
+          "text": "A ChatPromptValue that converts to typed messages"
+        },
+        {
+          "id": "c",
+          "text": "An AIMessage that is produced by the default model of the template"
+        },
+        {
+          "id": "d",
+          "text": "A dict that maps each variable name to the text it was rendered to"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The result is a ChatPromptValue. to_messages() gives the typed messages and to_string() flattens them with role prefixes."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "A template is invoked without one of its required variables. What does the run show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A KeyError that names what is missing"
+        },
+        {
+          "id": "b",
+          "text": "The text renders with an empty string in place of the variable"
+        },
+        {
+          "id": "c",
+          "text": "The placeholder braces stay in the text unchanged"
+        },
+        {
+          "id": "d",
+          "text": "The call waits for the value to be supplied later"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Program 1 printed a KeyError saying that the input is missing variables and listing the expected names."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "A user submits the ticket text containing braces and a fake System line. After rendering, which roles does the list have?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Three roles: system, human and a second system message from the fake line"
+        },
+        {
+          "id": "b",
+          "text": "Only human, because the system message is merged into it"
+        },
+        {
+          "id": "c",
+          "text": "Two roles, the same as before: the fake line stays text in the human message"
+        },
+        {
+          "id": "d",
+          "text": "No roles, because the text is rejected as unsafe"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Values are inserted once and verbatim. The roles come from the structure of the template, not from the text."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What happens when an f-string template contains the field user.name?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The attribute is looked up on the object that is passed in"
+        },
+        {
+          "id": "b",
+          "text": "A ValueError is raised when the template is built"
+        },
+        {
+          "id": "c",
+          "text": "The field is replaced by the text user.name"
+        },
+        {
+          "id": "d",
+          "text": "The field is treated as two variables, user and name"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The installed version rejects variable names with attribute access, indexing or only digits."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why does the template with the unescaped text {\"ok\": true} fail when it is used?",
+      "options": [
+        {
+          "id": "a",
+          "text": "JSON text is not allowed inside any prompt template at all"
+        },
+        {
+          "id": "b",
+          "text": "The model cannot read curly braces that appear in its input text"
+        },
+        {
+          "id": "c",
+          "text": "The formatter reads the quoted word as a variable and demands it"
+        },
+        {
+          "id": "d",
+          "text": "The braces are removed before formatting, which changes the meaning of the text"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The variable list became [\"ok\" with quotes, who]. Formatting raised a KeyError for the quoted name."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which two fixes for literal braces did the lesson show printing the same text?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Doubling the braces, or passing the JSON as a value"
+        },
+        {
+          "id": "b",
+          "text": "Using single quotes, or using a backslash before each brace"
+        },
+        {
+          "id": "c",
+          "text": "Turning on the jinja2 format, or removing the braces"
+        },
+        {
+          "id": "d",
+          "text": "Wrapping the text in a ChatPromptTemplate, or in a list"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Escaped braces and a JSON value both gave Reply as {\"ok\": true} for Ana."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How does the lesson describe the jinja2 template format?",
+      "options": [
+        {
+          "id": "a",
+          "text": "As safe for templates submitted by end users, because it is sandboxed"
+        },
+        {
+          "id": "b",
+          "text": "As unsupported by the installed langchain-core version of the lesson"
+        },
+        {
+          "id": "c",
+          "text": "As identical to the f-string format, with only a different delimiter"
+        },
+        {
+          "id": "d",
+          "text": "As a programming language: the text must be yours, sandbox or not"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "6 * 7 rendered as 42, so template text computes. The docstring calls the sandbox best-effort and says not to accept jinja2 templates from untrusted sources."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What did the jinja2 sandbox do with the chained access obj.__class__.__mro__ in the run?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It returned the class tree as text"
+        },
+        {
+          "id": "b",
+          "text": "It raised a SecurityError"
+        },
+        {
+          "id": "c",
+          "text": "It silently returned an empty string"
+        },
+        {
+          "id": "d",
+          "text": "It ran the access and logged a warning"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The single access rendered as an empty string, and the chained one raised a SecurityError saying the attribute is unsafe."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does MessagesPlaceholder expect as the value of its variable?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A single string with the whole history in it"
+        },
+        {
+          "id": "b",
+          "text": "A dict of role names to texts"
+        },
+        {
+          "id": "c",
+          "text": "A JSON string that it parses itself"
+        },
+        {
+          "id": "d",
+          "text": "A list of message objects"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A plain string raised a ValueError saying the variable should be a list of base messages."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What happens with an optional MessagesPlaceholder when the caller leaves the history key out?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It renders nothing and the rest of the prompt is unchanged"
+        },
+        {
+          "id": "b",
+          "text": "It raises a KeyError for the missing key, like a required slot does"
+        },
+        {
+          "id": "c",
+          "text": "It inserts an empty human message in its place, to keep the order"
+        },
+        {
+          "id": "d",
+          "text": "It reuses the history that was given in the previous call"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The optional run printed only the system and the human question. A required placeholder raised a KeyError."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "With n_messages=3 and a four-message history of human, ai, human, ai, which message did the window start with?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The first human message of the history"
+        },
+        {
+          "id": "b",
+          "text": "The last human message of the history"
+        },
+        {
+          "id": "c",
+          "text": "An ai message, the second of the history"
+        },
+        {
+          "id": "d",
+          "text": "A system message that was added at the front"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The last three are ai hello, human, ai. The window is a cut by position and not by turn."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does FewShotChatMessagePromptTemplate produce from two example dicts and a two-message example prompt?",
+      "options": [
+        {
+          "id": "a",
+          "text": "One long system message that lists the examples as text"
+        },
+        {
+          "id": "b",
+          "text": "Alternating human and ai messages in its place"
+        },
+        {
+          "id": "c",
+          "text": "A list of AIMessage objects only, one per example"
+        },
+        {
+          "id": "d",
+          "text": "A ToolMessage for every example with a generated id"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The few-shot run printed Human 2+2, AI 4, Human 3*3, AI 9 between the system message and the real question."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "After template.partial(policy=..., today=a callable), which variables does the new template still require, and what happens to the original?",
+      "options": [
+        {
+          "id": "a",
+          "text": "All three variables, and the original is changed in place by the call"
+        },
+        {
+          "id": "b",
+          "text": "None, because partial renders the prompt and the original is deleted"
+        },
+        {
+          "id": "c",
+          "text": "Only q, and the original keeps all three variables"
+        },
+        {
+          "id": "d",
+          "text": "Only today, and the original keeps one of the three variables"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "partial returns a new template. The run printed still required [q] and original untouched [policy, q, today]."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In Program 4, how long was the shared prefix of two consecutive requests when the request id and timestamp were at the front of the system message?",
+      "options": [
+        {
+          "id": "a",
+          "text": "5 tokens"
+        },
+        {
+          "id": "b",
+          "text": "1,627 tokens"
+        },
+        {
+          "id": "c",
+          "text": "About half of the 1,649 tokens"
+        },
+        {
+          "id": "d",
+          "text": "0 tokens, since no two requests ever match"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The first difference was within the first few tokens. With the fields at the end of the human message the shared prefix was 1,627 tokens."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why does the lesson report no cache saving in tokens or dollars for the better layout?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because the two layouts gave the same shared prefix in the run"
+        },
+        {
+          "id": "b",
+          "text": "Because it measured the shared prefix only and ran no provider cache"
+        },
+        {
+          "id": "c",
+          "text": "Because savings are always zero below a million tokens of prompt"
+        },
+        {
+          "id": "d",
+          "text": "Because the tokenizer was not the provider's own, so the count is invalid"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The program measures the prefix the template guarantees. Whether a provider reuses it depends on that provider's rules, which the lesson did not run."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What does the spy model in Program 5 allow you to test?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The quality of the answer that the model gives to the ticket"
+        },
+        {
+          "id": "b",
+          "text": "The latency that the provider shows for the rendered prompt"
+        },
+        {
+          "id": "c",
+          "text": "The exact messages that reach the model, with no provider or key"
+        },
+        {
+          "id": "d",
+          "text": "The token price of the rendered prompt for each request"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The spy stores the messages it receives and answers with a scripted text. The snapshot assertion compares them with the reviewed rendering."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "In Program 6, why does the call to loads name allowed_objects explicitly?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The function refuses to run unless the argument is given at all"
+        },
+        {
+          "id": "b",
+          "text": "A string allowlist is faster than the default list of classes"
+        },
+        {
+          "id": "c",
+          "text": "The default is going to change and a payload can carry constructor arguments"
+        },
+        {
+          "id": "d",
+          "text": "The argument sets the template format of the loaded prompt text"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The run passed allowed_objects core. The docstring warns that a payload is executable configuration and says not to use it with untrusted input."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "With the messages-only allowlist, what did loads do to the dumped prompt template?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It loaded the template but without its system message part"
+        },
+        {
+          "id": "b",
+          "text": "It loaded it and printed a warning about the allowlist"
+        },
+        {
+          "id": "c",
+          "text": "It converted the prompt to a plain list of message objects"
+        },
+        {
+          "id": "d",
+          "text": "It raised a ValueError: the prompt template classes are not allowed"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The last line of Program 6 shows a ValueError about deserialization of PromptTemplate."
+    },
+    {
+      "id": "q19",
+      "type": "truefalse",
+      "text": "True or false: a SystemMessage can be created by a user who types the word System followed by a colon into the question.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Roles come from the structure of the message list. The typed text stays inside the human message."
+    },
+    {
+      "id": "q20",
+      "type": "truefalse",
+      "text": "True or false: the Program 4 measurement proves how many tokens a provider will bill at the cached rate.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "It measures the prefix that the template keeps identical. Billing depends on the provider's caching rules, minimum length and retention, none of which the lesson ran."
+    }
+  ]
+}
