@@ -1,0 +1,542 @@
+{
+  "title": "LangChain 16: Human in the loop",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/11-langchain-and-langgraph/16-human-in-the-loop-with-langgraph/README.md",
+  "description": "Pausing a LangGraph graph with interrupt and resuming with Command(resume), an approve, edit or reject gate in front of a fake tool, the rules that break a pause, parallel questions and static breakpoints, run on langgraph 1.3.6.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does the first call return when a node calls interrupt() inside a graph that has a checkpointer?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It raises GraphInterrupt out of invoke straight to the caller"
+        },
+        {
+          "id": "b",
+          "text": "It blocks until a person has typed an answer into the terminal window"
+        },
+        {
+          "id": "c",
+          "text": "The state with the question under the key __interrupt__"
+        },
+        {
+          "id": "d",
+          "text": "It returns None and writes the question to a log file on disk"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Program 1: the first call returned the state with an extra key __interrupt__ holding an Interrupt whose value is the payload."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What becomes the return value of interrupt() when the graph is resumed?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The state of the graph at the moment of the pause"
+        },
+        {
+          "id": "b",
+          "text": "The value passed in Command(resume=...)"
+        },
+        {
+          "id": "c",
+          "text": "The payload that was given to interrupt() in the first call"
+        },
+        {
+          "id": "d",
+          "text": "The result of the previous node of the graph"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The resume value is returned by the paused interrupt() call; in Program 1 it was the string approved."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In Program 1, how many times did the body of the review node start for one pause and one resume?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Once, because the pause saved the node's position"
+        },
+        {
+          "id": "b",
+          "text": "Twice: once for the pause and once for the resume"
+        },
+        {
+          "id": "c",
+          "text": "Three times, since each call also runs it once at the end"
+        },
+        {
+          "id": "d",
+          "text": "Zero times on the resume, because only the answer is applied"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The counter above interrupt() read 2. The node restarts from its first line."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A node asks two questions with interrupt(). It is started and resumed twice. How many times has its body started in total?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Two starts in total, one for each of the two questions"
+        },
+        {
+          "id": "b",
+          "text": "Four starts in total, two for each of the two questions"
+        },
+        {
+          "id": "c",
+          "text": "Three starts in total: one more than the number of questions"
+        },
+        {
+          "id": "d",
+          "text": "One start in total, because the node is only entered once"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Lab step 4: starts equal 1, 2 and 3 after the three calls. A node with N questions starts N + 1 times."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In Lab step 1 the draft is written above interrupt() in the same node. What did the human see, and what did the state hold at the end?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Draft 1 on screen, draft 2 in the final state"
+        },
+        {
+          "id": "b",
+          "text": "Draft 2 on screen, draft 1 in the final state"
+        },
+        {
+          "id": "c",
+          "text": "Draft 1 on screen and draft 1 in the final state"
+        },
+        {
+          "id": "d",
+          "text": "No draft on screen, because the node was restarted"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The model call ran twice. The question showed draft number 1 and the state ended with draft number 2: not what the person approved."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the fix for the draft problem of Lab step 1?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Write the draft in its own node, so it is saved before the node that asks"
+        },
+        {
+          "id": "b",
+          "text": "Call the model with temperature zero in the same node"
+        },
+        {
+          "id": "c",
+          "text": "Catch the exception raised by interrupt() and retry the draft"
+        },
+        {
+          "id": "d",
+          "text": "Add a second interrupt() so the person approves twice"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "With two nodes the call ran once, and the state ended with the draft the person saw."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In Program 2, what was in the OUTBOX while the run was paused at the gate?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The proposed email, marked as pending until the human answers"
+        },
+        {
+          "id": "b",
+          "text": "The edited email, once the human had typed the new arguments"
+        },
+        {
+          "id": "c",
+          "text": "Nothing at all: the list was empty"
+        },
+        {
+          "id": "d",
+          "text": "Every email that the scripted model had proposed up to that point"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The tool only runs after the gate, so the outbox was empty while paused in all three cases."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the edit case of Program 2, why does the gate return an AIMessage with the same message id as the proposal?",
+      "options": [
+        {
+          "id": "a",
+          "text": "So that the tool call id changes to a new random value of the same length"
+        },
+        {
+          "id": "b",
+          "text": "The message list replaces the old proposal instead of adding a second one"
+        },
+        {
+          "id": "c",
+          "text": "So that the checkpointer stores a new thread for the edited call and keeps both"
+        },
+        {
+          "id": "d",
+          "text": "So that the model is asked to propose the call again after the edit"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The message list merges by id: the edited message replaces the original, and the tool then runs with the human's arguments."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In the reject case, what goes back to the agent?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nothing, and the run ends with an error"
+        },
+        {
+          "id": "b",
+          "text": "The original proposal, so the model can retry it unchanged"
+        },
+        {
+          "id": "c",
+          "text": "An edited tool call with empty arguments"
+        },
+        {
+          "id": "d",
+          "text": "A tool message that carries the reason"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The gate returns a ToolMessage with the reason and goes to the agent, so the conversation stays valid and the model can answer."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Program 3, case 1: a graph with no checkpointer calls interrupt(). What happens on the resume?",
+      "options": [
+        {
+          "id": "a",
+          "text": "RuntimeError: Cannot use Command(resume=...) without checkpointer"
+        },
+        {
+          "id": "b",
+          "text": "The graph restarts from START and asks the same question once more"
+        },
+        {
+          "id": "c",
+          "text": "The resume value is stored and then used on the next run of the graph"
+        },
+        {
+          "id": "d",
+          "text": "A warning is printed and the answer is applied to the node anyway"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The first call returned an interrupt as if all was well, but the resume raised RuntimeError."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why did the try/except Exception around interrupt() in Program 3 stop the pause from happening?",
+      "options": [
+        {
+          "id": "a",
+          "text": "interrupt() returns an error code that the except block then read and used"
+        },
+        {
+          "id": "b",
+          "text": "except blocks always cancel the checkpointer's write for that super-step"
+        },
+        {
+          "id": "c",
+          "text": "The pause is an exception, GraphInterrupt, which derives from Exception"
+        },
+        {
+          "id": "d",
+          "text": "The handler only ran after the graph had already finished for good"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "GraphInterrupt derives from Exception, so the handler caught the pause and its text became the answer."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In Program 3, case 3, a flag that skips the first question changed between the first run and the resume. Where did the resume value Asha go?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To the first question, which was asked again at the resume"
+        },
+        {
+          "id": "b",
+          "text": "It was dropped, and the run paused again with the same question"
+        },
+        {
+          "id": "c",
+          "text": "To the city question, as values match calls by order"
+        },
+        {
+          "id": "d",
+          "text": "It raised an error that names the question that went missing"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Resume values are matched to interrupt() calls by their order in the node. The name went to the city question."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Program 3, case 4: a function is placed in the interrupt payload. What happens?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The payload is sent to the caller as text, with the function's name"
+        },
+        {
+          "id": "b",
+          "text": "The function is pickled and sent to the caller together with the question"
+        },
+        {
+          "id": "c",
+          "text": "The function is silently dropped from the payload before the pause"
+        },
+        {
+          "id": "d",
+          "text": "A TypeError: the checkpointer cannot store it"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The interrupt is part of what the checkpointer writes, and a function is not msgpack serializable."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In Program 4, a second answer no was sent to a thread that had already finished. What happened?",
+      "options": [
+        {
+          "id": "a",
+          "text": "An error said that the thread was not waiting for an answer"
+        },
+        {
+          "id": "b",
+          "text": "Ignored without an error: the old result came back"
+        },
+        {
+          "id": "c",
+          "text": "The refund was refused, and the new result replaced the earlier one"
+        },
+        {
+          "id": "d",
+          "text": "The graph started a new run with the answer as its input"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The process saw next equal to an empty tuple and returned the saved result. A handler must check that the thread is waiting."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which two checks tell a web handler that a thread is waiting for an answer?",
+      "options": [
+        {
+          "id": "a",
+          "text": "thread_id is set and the payload is a dictionary of strings"
+        },
+        {
+          "id": "b",
+          "text": "next is not empty and interrupts is not empty"
+        },
+        {
+          "id": "c",
+          "text": "values is empty and created_at is recent enough to count"
+        },
+        {
+          "id": "d",
+          "text": "metadata source is input and the step number is still zero"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A paused thread had next equal to a node name and one stored question; a finished or unknown thread had neither."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Two parallel branches both call interrupt() in the same super-step. How can they be resumed?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only together, with one answer for both"
+        },
+        {
+          "id": "b",
+          "text": "Only one at a time, in the order the branches were declared"
+        },
+        {
+          "id": "c",
+          "text": "Together or one at a time, with a dictionary of question id to value"
+        },
+        {
+          "id": "d",
+          "text": "Only after the join node has run"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Program 5 answered both with a dictionary of ids, and also answered one first and the other later."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "How does the lesson describe static interrupts, interrupt_before and interrupt_after, compared with interrupt()?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They are the recommended way to build human-in-the-loop in LangGraph"
+        },
+        {
+          "id": "b",
+          "text": "They are faster because they skip the checkpointer for the pause"
+        },
+        {
+          "id": "c",
+          "text": "They are required before the resume value can reach the node"
+        },
+        {
+          "id": "d",
+          "text": "Pause without payload or answer; a debugging tool"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Program 6 and the docs: static interrupts pause before or after a node and resume with invoke(None); the docs say they are not recommended for human-in-the-loop."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "In the validating gate of Lab step 2, what happens when the person answers maybe?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The same question again, with an error text in the new payload"
+        },
+        {
+          "id": "b",
+          "text": "The run raises ValueError and stops at the node for good"
+        },
+        {
+          "id": "c",
+          "text": "The answer is stored as no, which is treated as the safe default"
+        },
+        {
+          "id": "d",
+          "text": "The run ends with the answer unchecked, as in Program 2"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A conditional edge sent the run back to the node, which interrupted again with the error text. Answering yes then finished the run."
+    },
+    {
+      "id": "q19",
+      "type": "multiple",
+      "text": "Which statements about the approval gate of Program 2 are supported by the lesson? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "The model was a scripted GenericFakeChatModel and the tool a fake that appends to a list"
+        },
+        {
+          "id": "b",
+          "text": "An approved call and an edited call both reached the tools node"
+        },
+        {
+          "id": "c",
+          "text": "A rejected call reached the tools node with an empty body"
+        },
+        {
+          "id": "d",
+          "text": "A real email was sent in the approve case"
+        }
+      ],
+      "answer": [
+        "a",
+        "b"
+      ],
+      "explanation": "The model and the tool were stand-ins, and approve and edit both went to tools. Reject never reached it, and nothing real was sent."
+    },
+    {
+      "id": "q20",
+      "type": "truefalse",
+      "text": "True or false: interrupt() keeps the Python process waiting until the person answers, so the node never runs twice.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "interrupt() ends the call and saves the thread. The node starts again from its first line on resume, so Program 1 counted two starts."
+    }
+  ]
+}
