@@ -262,6 +262,8 @@ The stable prefix reads 79.7% of its input tokens from the cache. The first thre
 
 Two caveats. The numbers 1,024, 0.1 and 1.25 are parameters in this stand-in. Section 6 gives what the two provider pages said when they were opened, and those pages change. And this program measures the bookkeeping, not a provider's behaviour: the only way to know your hit rate is to read the usage fields your provider returns, which is what the CLI step below does with a file in the same shape.
 
+<!-- play: genai-agent-cache -->
+
 ### Program 4: a cascade with a check
 
 A cascade sends every task to a cheap model first, runs a cheap check on the answer and escalates to the large model only if the check rejects. The formulas are short, and the program runs both the formulas and a simulation of the same rule.
