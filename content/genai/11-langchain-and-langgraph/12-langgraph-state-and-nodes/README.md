@@ -1,837 +1,745 @@
 # LangGraph: State and Nodes
 
-> **Prerequisites:** [Why LangGraph: The Limits of Chains](../11-why-langgraph-the-limits-of-chains/README.md), [Models and Messages](../02-models-and-messages/README.md), and [Output Parsers](../04-output-parsers/README.md).  
-> **Estimated Reading Time:** 40 minutes  
-> **Target Audience:** AI Backend Engineers, Agentic Platform Developers, Typed Systems Architects
+> **Prerequisites:** [Why LangGraph: The Limits of Chains](../11-why-langgraph-the-limits-of-chains/README.md), [Models and Messages](../02-models-and-messages/README.md), and [Output Parsers](../04-output-parsers/README.md).
+> **Difficulty**: Intermediate | **Estimated Time**: 80m | **Hands-On**: Mandatory
 
 > [!TIP]
-> **The Golden Rule of LangGraph State & Nodes:** Treat graph state strictly as an **immutable, channel-typed message bus**, never as a mutable Python dictionary: annotate every accumulated or concurrently written field with an **associative reducer** (`add_messages`, custom bounded deduplicators), isolate caller inputs and API responses via **`input_schema` / `output_schema`**, write every node as a **pure function returning only partial deltas** (`{"key": delta}`), and pass runtime credentials, DB pools, and budgets exclusively through **`RunnableConfig`**—never serialized state.
+> **The Golden Rule of State and Nodes:**
+> **A node does not change the state, it proposes a change, and the reducer of each key decides what the change means.** So return only the keys you change, give every key that can be written twice a reducer you have read, put the types where they are checked (the edges of the graph, not the middle), and never mutate the state you were handed. Each of these is a one-line rule and each has a measured failure in this lesson: a list that grows to 1,023 entries in ten hops, a type that is never checked, a key that is silently dropped, and a change that appears in the result and vanishes from the saved state.
 
 ---
 
-## Why This Matters
+After this lesson you can write a LangGraph state in three ways (`TypedDict`, dataclass, Pydantic model) and say what each one checks (measured), write and read reducers (overwrite, `operator.add`, your own function, `add_messages`) and say what happens to a key that has none, see why a node that returns the whole state through an appending reducer grows its list as `2^t - 1` (1,023 entries after ten hops, 1,048,575 after twenty) and fix it two ways, use message ids to edit, append and remove messages in the state, give a graph an input schema, an output schema and a private channel between two nodes, and know the one place where the output schema does **not** hide a field (the stream). You can write nodes with `(state)`, `(state, config)` and `(state, runtime)` signatures, an async node and a node that streams progress, and you know the trap of changing the state in place: it showed in the return value and was **missing from the saved state**. A real local model runs inside a node on a `MessagesState`. The code runs on **langgraph 1.3.6, langgraph-prebuilt 1.2.0, langchain-core 1.9.7, pydantic 2.14.4, Python 3.12.14, on 2026-12-28**. There is no key and no hosted model; where a model is used it is a local Qwen2.5 (Program 6) or a scripted stand-in (said each time).
 
-Once you move from linear chains into LangGraph, the single biggest source of subtle production outages is misunderstanding how **state schemas**, **channel reducers**, and **node return values** interact across Pregel supersteps.
+## 1. The question this lesson answers
 
-Engineers coming from imperative Python routinely write `state["logs"].append("step done")` and `return state` at the end of a node. Inside an `Annotated[list[str], operator.add]` channel, returning the full state re-feeds every historical log entry back through the reducer—causing **exponential $2^t - 1$ list duplication** that OOM-kills pods within a dozen hops. Elsewhere, two parallel branches write to an un-annotated field and crash with `InvalidUpdateError`, API keys stored in `state` leak into Postgres checkpoints, and debug scratchpads spill into public JSON responses because `StateGraph` exposed the entire internal schema directly to HTTP clients. Mastering **state channels, algebraic reducers, `RemoveMessage` pruning, schema boundaries, and `RunnableConfig`** makes your graphs concurrent-safe, memory-bounded, and leak-proof.
+The last lesson showed what a graph gives you that a chain does not, and used `StateGraph` as plain wiring. This lesson opens it. A graph has two things: the **state**, a set of named keys (channels) with a rule for each about how new values combine with old ones, and the **nodes**, ordinary functions that read the state and return updates. Almost every bug in a first LangGraph program is in one of those two: a node returned something other than a partial update, a key had no reducer when it needed one (or had the wrong one), or a schema was trusted to check something it does not check.
+
+The question is: **what exactly happens between "a node returns a dictionary" and "the next node sees the state", and what can you rely on?** The documentation page on the graph API, opened for this lesson on 2026-12-28, states the contract in short sentences. State is defined "with a TypedDict, a dataclass (for defaults), or a Pydantic BaseModel when you need validation", with the note that "create_agent state schemas must be TypedDict" and that TypedDict or dataclass are preferred for performance. "Each key has its own reducer", and with no reducer an update overwrites the previous value. Nodes "are sync or async functions that implement a step of the graph" and "return partial updates, not the full state". A node may take `state`, `config` and `runtime`. "Input and output schemas constrain what invoke accepts and returns" and "do not hide channels from streaming by default". `add_messages` is "a reducer that appends new messages and updates existing ones by ID", and `MessagesState` is a prebuilt state with a single `messages` key that uses it.
+
+Those sentences are the specification, and this lesson tests each of them on the installed version, because several behaviours that matter in practice are **not** in the page: what a Pydantic state validates (only the input), what happens to a returned key the schema does not know (it is dropped, without an error), and what a reducer starts from (the default value of the type, which makes a `min` reducer give 0). Each of these is a measured result below.
+
+Two things have changed since many tutorials on this topic were written. `MessagesState` and `add_messages` are the standard way to hold a conversation, and the older `ConversationBufferMemory` family is deprecated (memory lesson). And `create_agent` is built on a graph whose state schema must be a `TypedDict`: the graph you write by hand and the one the agent factory builds share these mechanics.
+
+The examples are **constructed by me for this lesson**: small states with a few keys, a scripted chat node, a conversation about a person named Mira, and made-up question and answer text. Nothing in them comes from a real system.
 
 ---
 
-## 1. State Schemas, Reducers, Schema Isolation & Pure Node Contracts
+## 2. Visual Mental Models
 
-### Architectural Mental Model: Channels, Reducers & Schema Projection
-
-In LangGraph, a `StateGraph` defines a collection of typed **state channels** alongside optional **input/output schema projections**. Every node executes against a read-only snapshot of the graph's channels plus runtime `RunnableConfig`, and emits only **partial delta dictionaries** to the superstep synchronization barrier:
-
-**Step 1: Input Projection & Parallel Node Execution**
-
-```mermaid
-flowchart LR
-    In["InputState"] -->|"Validates"| Overall["OverallState"]
-    Overall -->|"Snapshot"| NodeA["Node A"]
-    Overall -->|"Snapshot"| NodeB["Node B"]
-    Cfg["RunnableConfig"] -.->|"Injected"| NodeA
-    Cfg -.->|"Injected"| NodeB
-```
-
-**Step 2: Barrier Reducers & Output Projection**
+### One step: a node proposes, a reducer decides
 
 ```mermaid
 flowchart TD
-    NodeA["Node A (Delta)"] --> Barrier{"Channel Reducers<br/>(add_messages / LWW)<br/>-> OutputState"}
-    NodeB["Node B (Delta)"] --> Barrier
+    S["State: the current value of every key"] --> N["Node: reads the state, returns a partial update"]
+    N --> R["Reducer per key: old value and new value become one value"]
+    R --> S2["New state, saved as a checkpoint"]
 ```
 
-### Choosing a State Schema: `TypedDict` vs. Pydantic v2 `BaseModel` vs. `dataclass`
+The node never writes into the state. It returns a dictionary of the keys it wants to change, and for each key the reducer combines the old value and the new one: the default is "the new value replaces the old", `operator.add` on a list appends, and `add_messages` appends or replaces by message id. If you hold this picture, every behaviour in Programs 1 to 3 is a consequence.
 
-| Schema Construct | Runtime Validation | Serialization Overhead | When to Use in Production |
-| :--- | :--- | :--- | :--- |
-| **`typing.TypedDict`** | Static type checking (`mypy`/`pyright`) only | **Lowest** (zero object instantiation overhead per delta) | **Default production choice** for high-throughput graphs where LLM outputs are already validated by Pydantic inside nodes |
-| **Pydantic v2 `BaseModel`** | Validates fields and runs `@field_validator` / coercion at graph input and state transitions | Moderate (model validation per state update; note partial deltas validate against full schema defaults) | External webhook boundaries, strict invariant coercion (`score` clamped `[0, 1]`), nested sub-objects |
-| **`@dataclass`** | Default value factories, lightweight attribute syntax | Low | Clean attribute access (`state.query`) when you don't need full Pydantic validator trees |
-
-### Reducers: Overwrite vs. `operator.add` vs. `add_messages` vs. Custom Associative Reducers
-
-Every key in `State` backs a **channel**. If a key has **no `Annotated` reducer**, LangGraph assigns a **Last-Write-Wins (Overwrite)** channel—which forbids two parallel nodes from updating that key in the same superstep (`InvalidUpdateError`). Attaching `Annotated[Type, reducer_fn]` converts that channel into a **BinaryOperatorAggregate** channel executing `new_val = reducer_fn(current_val, delta_val)`:
-
-1. **`operator.add` (Unbounded List Concatenation):** Appends `left + right`, safe for short single-run lists (`errors`, `tool_trace`), **dangerous** for long conversations or when nodes accidentally return full lists (`2^t - 1` explosion) or expect deduplication.
-2. **`add_messages` (ID-Indexed Upsert + Tombstones):** LangGraph's canonical message reducer (`from langgraph.graph.message import add_messages`, or `messagesStateReducer` in LangGraph.js):
-   - **Append:** Messages with new `id` values are appended to history.
-   - **In-Place Upsert:** Returning a message with an *existing* `id` overwrites that exact message instead of duplicating it (essential for updating tool statuses or correcting streamed outputs).
-   - **Surgical Deletion (`RemoveMessage`):** Returning `RemoveMessage(id=msg.id)` deletes that specific message by ID.
-   - **Full History Reset (`REMOVE_ALL_MESSAGES`):** Returning `RemoveMessage(id=REMOVE_ALL_MESSAGES)` (from `langgraph.graph.message`) clears all prior messages cleanly before injecting a condensed conversation summary!
-3. **Algebraic Properties of Parallel-Safe Custom Reducers:** Whenever two or more parallel nodes (or `Send` workers) write to the same channel in a single superstep, the runtime applies your reducer sequentially across worker outputs. To remain immune to network jitter and parallel completion order:
-   - **Associativity:** $R(R(a, b), c) = R(a, R(b, c))$
-   - **Commutativity (or Canonical Sorting):** $R(a, b) = R(b, a)$ — e.g., merging citations via `sorted(set(left) | set(right))` or bounding a sliding window (`(left + right)[-max_items:]` with deterministic keys) guarantees identical output regardless of whether `worker_a` or `worker_b` finishes first.
-
-### Schema Isolation (`input_schema`, `output_schema`) & Private Node State
-
-Never expose internal scratchpads (`raw_chunks`, `sql_tracebacks`, `internal_confidence`, `pii_redaction_debug`) to external API callers or allow callers to spoof internal flags (`is_admin_approved: True`) in the initial request payload:
-
-- **`input_schema`:** Restricts accepted keys entering `START` (e.g., `query`, `tenant_id`).
-- **`output_schema`:** Filters final serialized output leaving `END` (e.g., `answer`, `citations`).
-- **Overall / Private State:** Stores all intermediate channels cleanly inside the graph while projecting only `OutputState` to callers.
-
-### Pure Node Contracts & `RunnableConfig` Injection
-
-A graph node has signature `def my_node(state: OverallState, config: RunnableConfig) -> dict[str, Any]`:
-
-- **Never mutate `state` in place** (`state["items"].append(x)` mutates the caller snapshot and fails silently or breaks replay).
-- **Return ONLY changed keys (`{"items": [x]}`)**, NEVER `{**state, "items": state["items"] + [x]}`.
-- **Put non-serializable or sensitive runtime handles in `RunnableConfig["configurable"]`** (`db_pool`, `http_client`, `api_key`, `max_budget_usd`, `thread_id`). State is checkpointed to Postgres/Redis and traced to LangSmith; `RunnableConfig` is injected per invocation without bloating checkpoints or leaking secrets!
-
-### Quantitative Mechanics: Duplication Explosion & Quadratic History Cost
-
-1. **The Full-State Return `operator.add` Bug:** Suppose a node mistakenly returns `{"logs": state["logs"] + [entry]}` into an `Annotated[list[str], operator.add]` channel. At step $t$, `reducer(L_{t-1}, L_{t-1} + [entry])` produces length:
-
-$$L_t = 2 L_{t-1} + 1 \implies L_t = 2^t - 1$$
-
-At `t = 12` steps, `12` individual log lines explode into **`4,095`** duplicated strings! Returning only the delta `{"logs": [entry]}` keeps length strictly linear ($L_t = t = 12$).
-
-2. **Quadratic Context Cost Without `RemoveMessage` Pruning:** Across $T$ conversational turns starting at system prompt size $S_0$ and adding $\Delta m$ tokens per turn without history trimming, every LLM call re-reads all prior turns:
-
-$$\text{Cumulative Input Tokens}(T) = \sum_{t=1}^{T} (S_0 + t \cdot \Delta m) = T \cdot S_0 + \Delta m \cdot \frac{T(T+1)}{2}$$
-
-At $S_0 = 800$, $\Delta m = 600$, and $T = 30$ turns, an unpruned `add_messages` channel feeds **`303,000`** input tokens, whereas summarizing and clearing stale turns via `RemoveMessage` to cap a `k = 6`-turn window drops cumulative input tokens to **`123,000`**—a **`59.4%` token and cost reduction**.
-
----
-
-## 2. Systematic Comparison Matrix: Channel Reducers & State Patterns
-
-| Channel Mechanism | Merge Semantics | Supports Deletion / Upsert? | Parallel Branch Safe? | Memory Bound | Ideal Use Case |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **Default (No Reducer)** | Overwrites existing value (`new_val`) | Replace only | **No** (`InvalidUpdateError` on concurrent writes) | $O(1)$ | Scalar flags (`approved`), single-writer `final_answer`, `draft_sql` |
-| **`Annotated[list, operator.add]`** | Concatenates `left + right` | **No** (append-only) | Yes (order follows barrier deterministic ordering) | Unbounded $O(T)$ | Short per-run lists where nodes strictly emit `[new_item]` deltas |
-| **`Annotated[list, add_messages]`** | ID-keyed append or in-place replacement | **Yes** (`RemoveMessage`, `REMOVE_ALL_MESSAGES`) | Yes (ID-safe merge) | Needs explicit pruning node | Conversational `messages` history & agent tool-call logs |
-| **Custom Associative Dedupe Reducer** | Set/ID union + deterministic sort (`sorted(set(a) \| set(b))`) | Custom tombstone / `None` check | **Yes** (order-independent / commutative) | Bounded by unique keys | `citations`, `visited_urls`, `discovered_entities` across parallel `Send` branches |
-| **Custom Bounded Window Reducer** | `(left + right)[-N:]` or overwrite cap | Drops oldest beyond `N` | Caution (keep deterministic order) | Strictly **$O(N)$** | Rolling audit logs, latest `k` tool error tracebacks (`N <= 10`) |
-
----
-
-## 3. Production War Story Post-Mortem: The \$19,000 Exponential `operator.add` OOM & Internal PII Leak
-
-| Field | Incident Details |
-| :--- | :--- |
-| **Severity** | **SEV-1** (Worker Pod OOM Crash Loop + Internal Debug/PII Schema Exposure in HTTP Responses) |
-| **Detection / Resolution Time** | Detected 45 minutes post-deploy via Kubernetes `OOMKilled` alerts and partner API payload audit / Mitigated in 55 minutes |
-| **Impact** | `18%` of long multi-step triage workflows OOM-killed (`1.8 GB` serialized state snapshots); internal `redaction_debug_log` lines containing partial SSN strings leaked into `412` public webhook payloads |
-
-### What Happened
-
-A support-triage team defined an agent state with `trace_logs: Annotated[list[str], operator.add]` and `messages: Annotated[list[AnyMessage], add_messages]`. Two mistakes shipped in the same release:
-
-1. **Full-State Return Inside a `10`-Hop Retry Loop:** Inside `validate_ticket_node`, a developer wrote `logs = list(state["trace_logs"]); logs.append(f"raw_payload={raw_ticket}"); return {**state, "trace_logs": logs}` instead of returning a partial delta. Every step through the validation loop doubled `trace_logs` ($2^t - 1$ growth). When a complex ticket looped `11` times across nested retries, `trace_logs` swelled to `2,047` copies of raw ticket payloads (`~140 MB` per thread), causing Postgres checkpointer serialization and worker pods to `OOMKill` at `2 GB` RAM.
-2. **Missing `output_schema` Boundary:** Because `StateGraph(TriageState)` omitted `output_schema=PublicTriageResponse`, `graph.invoke(...)` returned the entire `OverallState` dictionary directly to FastAPI's JSON responder—exposing `trace_logs` and raw internal PII-masking diagnostics to external partner webhooks.
-
-**Step 1: Full-State Return Causes $2^t$ State Explosion**
+### Three schemas around one graph
 
 ```mermaid
-sequenceDiagram
-    autonumber
-    participant API as FastAPI + StateGraph
-    participant Node as validate_ticket_node
-    participant Red as operator.add Channel
-
-    loop 11 Retry Supersteps
-        API->>Node: Snapshot (trace_logs length 2^t - 1)
-        Node->>Red: Return {**state, trace_logs: state.trace_logs + [raw]}
-        Red-->>API: Doubles trace_logs (up to 2047 copies)
-    end
+flowchart TD
+    I["Input schema: the keys a caller may send"] --> O["Overall schema: every key the graph keeps"]
+    O --> P["Private schema: keys two nodes share"]
+    O --> U["Output schema: the keys a caller gets back"]
 ```
 
-**Step 2: OOM Crash & Unprojected PII Leak to Partner**
+The overall state can hold more than the caller sends and more than the caller gets back. Program 4 shows each edge: an extra key the caller sends is dropped, a node can be given a narrower view of the state, and the result of `invoke` is filtered to the output schema. The fourth box has a caveat that is easy to miss: the stream still shows every update.
+
+### Why returning the whole state doubles the list
 
 ```mermaid
-sequenceDiagram
-    autonumber
-    actor Partner as Partner Webhook
-    participant API as FastAPI (No output_schema)
-
-    Partner->>API: POST /triage (complex multi-retry ticket)
-    Note over API: Multi-MB state triggers Pod OOMKilled under load
-    API-->>Partner: 200 OK leaks unprojected trace_logs + PII debug
+flowchart TD
+    A["State has a list of length n"] --> B["Node returns the whole state, with one entry added"]
+    B --> C["Reducer appends the returned list to the old one"]
+    C --> D["New length: n plus n plus 1, about twice as long"]
 ```
 
-### Root Cause Analysis
-
-- Returning `{**state, ...}` into an `operator.add` reducer violated LangGraph's **partial delta node contract**, causing geometric $O(2^t)$ state duplication instead of $O(t)$ growth.
-- Neither a sliding-window cap nor `RemoveMessage` pruning existed to bound channel size in long runs.
-- `StateGraph` lacked `input_schema` and `output_schema` separation, coupling internal agent scratchpads directly to the public HTTP response contract.
-
-### The Fix & Architectural Hardening
-
-- **Enforced Partial-Delta Returns + Custom Bounded Reducer:** Changed nodes to return `{"trace_logs": [short_event_id]}` exclusively, backed by a custom bounded deduplicating reducer capped at `last 25` entries (`O(1)` memory ceiling).
-- **Added Explicit `InputState` / `OutputState` Projections:** Compiled `StateGraph(OverallState, input_schema=TriageInput, output_schema=TriageOutput)` so FastAPI physically cannot receive internal scratchpad keys or debug logs.
-- **Moved Runtime Secrets & Redaction Salt to `RunnableConfig`:** Stripped sensitive config handles out of state and passed them through `config={"configurable": {"pii_salt": ..., "db_pool": ...}}`.
+This is the loop behind Program 2's table. The returned list already contains the old entries, and the appending reducer adds it **to** the old entries. Each hop roughly doubles the list: 1, 3, 7, 15 and so on, which is `2^t - 1`.
 
 ---
 
-## 4. Multi-Language Production Implementation: Typed State, Reducers, Pruning & Schema Isolation
+## 3. Worked Example: Three Hops, Counted by Hand
 
-Below is a production-hardened implementation demonstrating **`InputState` / `OutputState` isolation**, **`add_messages` ID upsert + `RemoveMessage` pruning**, **associative deduplicating reducers**, **partial delta node returns**, and **`RunnableConfig` injection** across **Go**, **TypeScript** (`@langchain/langgraph`), **Python** (`langgraph`), and **C#**.
+This is a constructed example, and Program 2 prints its numbers. A graph has one key, `log`, with the reducer `operator.add`, and three nodes in a row. Each node wants to add one line.
 
-````carousel
+**If each node returns only what it adds.** Node 1 returns `{"log": ["step 0"]}`. The old value is the empty list, so the new value is `["step 0"]`: one entry. Node 2 returns `["step 1"]`, and the reducer appends: two entries. Node 3: three entries. The list grows by one per hop.
 
-```go
-package stategraph
+**If each node returns the whole state with its line appended.** Node 1 reads an empty list and returns `["step 0"]`. The reducer appends it to the empty list: one entry. Node 2 reads `["step 0"]`, and returns `["step 0", "step 1"]`. The reducer appends **that** to the existing `["step 0"]`, giving `["step 0", "step 0", "step 1"]`: three entries. Node 3 reads those three and returns four; the reducer appends four to three: seven. The sequence is 1, 3, 7: each hop is the previous length times two, plus one. After ten hops the program prints 1,023 entries, after twenty 1,048,575, and the entries are mostly copies.
 
-import (
-	"context"
-	"sort"
-)
+The fix is one sentence of the contract: **return partial updates**. The second fix is a reducer that bounds the damage, such as keeping only the last few entries, and the lab measures both. The rest of the lesson is the same idea applied to messages, to schemas and to the shape of a node.
 
-const RemoveAllMessages = "__remove_all__"
+---
 
-type Message struct {
-	ID      string
-	Role    string // "user" | "assistant" | "system" | "remove"
-	Content string
-}
+## 4. Runnable Python Example: Six Programs on State and Nodes
 
-// InputState restricts what external callers can inject at START.
-type InputState struct {
-	Query    string
-	TenantID string
-}
+Setup: a virtual environment with `langgraph`, `langchain-core`, `pydantic`, `tiktoken`, and for Program 6 `transformers` and `torch` (CPU).
 
-// OutputState projects only safe public fields back from END.
-type OutputState struct {
-	Answer    string
-	Citations []string
-}
+### Program 1: what a schema is, and what the graph checks
 
-// OverallState retains internal scratchpad channels isolated from HTTP callers.
-type OverallState struct {
-	Query         string
-	TenantID      string
-	Messages      []Message
-	Citations     []string
-	InternalScore float64
-	Answer        string
-}
-
-// StateDelta ensures nodes return partial updates rather than mutating full state.
-type StateDelta struct {
-	Messages      []Message
-	Citations     []string
-	InternalScore *float64
-	Answer        *string
-}
-
-// RuntimeConfig is passed via context.Context and never serialized into checkpoints.
-type RuntimeConfig struct {
-	ThreadID      string
-	MaxHistoryLen int
-	AuthToken     string
-}
-
-// AddMessages performs ID-indexed upsert, surgical deletion, and REMOVE_ALL reset.
-func AddMessages(existing, updates []Message) []Message {
-	for _, u := range updates {
-		if u.Role == "remove" && u.ID == RemoveAllMessages {
-			var fresh []Message
-			for _, keep := range updates {
-				if keep.Role != "remove" {
-					fresh = append(fresh, keep)
-				}
-			}
-			return fresh
-		}
-	}
-
-	out := append([]Message(nil), existing...)
-	idxByID := make(map[string]int, len(out))
-	for i, m := range out {
-		idxByID[m.ID] = i
-	}
-
-	tombstones := make(map[string]bool)
-	for _, u := range updates {
-		if u.Role == "remove" {
-			tombstones[u.ID] = true
-			continue
-		}
-		if pos, exists := idxByID[u.ID]; exists {
-			out[pos] = u // Upsert in place
-		} else {
-			idxByID[u.ID] = len(out)
-			out = append(out, u)
-		}
-	}
-
-	var compacted []Message
-	for _, m := range out {
-		if !tombstones[m.ID] {
-			compacted = append(compacted, m)
-		}
-	}
-	return compacted
-}
-
-// MergeCitationsAssociative is associative and commutative (safe across parallel branches).
-func MergeCitationsAssociative(left, right []string) []string {
-	seen := make(map[string]struct{}, len(left)+len(right))
-	for _, s := range left {
-		seen[s] = struct{}{}
-	}
-	for _, s := range right {
-		seen[s] = struct{}{}
-	}
-	merged := make([]string, 0, len(seen))
-	for s := range seen {
-		merged = append(merged, s)
-	}
-	sort.Strings(merged)
-	return merged
-}
-
-func ApplyDelta(s OverallState, d StateDelta) OverallState {
-	next := s
-	if len(d.Messages) > 0 {
-		next.Messages = AddMessages(s.Messages, d.Messages)
-	}
-	if len(d.Citations) > 0 {
-		next.Citations = MergeCitationsAssociative(s.Citations, d.Citations)
-	}
-	if d.InternalScore != nil {
-		next.InternalScore = *d.InternalScore
-	}
-	if d.Answer != nil {
-		next.Answer = *d.Answer
-	}
-	return next
-}
-
-func ProjectOutput(s OverallState) OutputState {
-	return OutputState{Answer: s.Answer, Citations: append([]string(nil), s.Citations...)}
-}
-
-func PruneNode(_ context.Context, s OverallState, cfg RuntimeConfig) StateDelta {
-	if len(s.Messages) <= cfg.MaxHistoryLen {
-		return StateDelta{}
-	}
-	cutoff := len(s.Messages) - cfg.MaxHistoryLen
-	var removals []Message
-	for _, m := range s.Messages[:cutoff] {
-		removals = append(removals, Message{ID: m.ID, Role: "remove"})
-	}
-	return StateDelta{Messages: removals}
-}
-```
-
-<!-- slide -->
-
-```typescript
-import { AIMessage, BaseMessage, RemoveMessage } from "@langchain/core/messages";
-import { RunnableConfig } from "@langchain/core/runnables";
-import { Annotation, END, START, StateGraph, messagesStateReducer } from "@langchain/langgraph";
-
-// 1. Separate Input, Output, and Private/Overall schemas cleanly
-const InputAnnotation = Annotation.Root({
-  query: Annotation<string>(),
-  tenantId: Annotation<string>(),
-});
-
-const OutputAnnotation = Annotation.Root({
-  answer: Annotation<string>(),
-  citations: Annotation<string[]>({
-    reducer: (left, right) => Array.from(new Set([...left, ...right])).sort(),
-    default: () => [],
-  }),
-});
-
-const OverallAnnotation = Annotation.Root({
-  ...InputAnnotation.spec,
-  ...OutputAnnotation.spec,
-  messages: Annotation<BaseMessage[]>({
-    reducer: messagesStateReducer, // ID upsert + RemoveMessage support
-    default: () => [],
-  }),
-  internalConfidence: Annotation<number>({
-    reducer: (_prev, next) => next,
-    default: () => 0,
-  }),
-});
-
-type OverallState = typeof OverallAnnotation.State;
-
-// 2. Pure node reading runtime secrets/caps from RunnableConfig, returning ONLY delta keys
-async function retrieveAndDraftNode(
-  state: OverallState,
-  config: RunnableConfig,
-): Promise<Partial<OverallState>> {
-  const maxCitations = Number(config.configurable?.maxCitations ?? 5);
-  const docs = ["doc_04", "doc_12"].slice(0, maxCitations);
-  return {
-    citations: docs,
-    internalConfidence: 0.91,
-    messages: [new AIMessage({ id: `ai-${state.messages.length + 1}`, content: `Synthesized for ${state.query}` })],
-    answer: `Grounded response for tenant ${state.tenantId}.`,
-  };
-}
-
-// 3. Sliding-window history pruning node using RemoveMessage
-async function pruneMessagesNode(
-  state: OverallState,
-  config: RunnableConfig,
-): Promise<Partial<OverallState>> {
-  const keepLast = Number(config.configurable?.keepLastMessages ?? 6);
-  if (state.messages.length <= keepLast) return {};
-
-  const stale = state.messages
-    .slice(0, state.messages.length - keepLast)
-    .filter((m): m is BaseMessage & { id: string } => Boolean(m.id))
-    .map((m) => new RemoveMessage({ id: m.id }));
-
-  return { messages: stale };
-}
-
-export function buildIsolatedStateGraph() {
-  return new StateGraph({
-    input: InputAnnotation,
-    output: OutputAnnotation,
-    stateSchema: OverallAnnotation,
-  })
-    .addNode("draft", retrieveAndDraftNode)
-    .addNode("prune", pruneMessagesNode)
-    .addEdge(START, "draft")
-    .addEdge("draft", "prune")
-    .addEdge("prune", END)
-    .compile();
-}
-```
-
-<!-- slide -->
+The program prints the installed versions and the constructor signatures, then builds the same one-node graph with a `TypedDict`, a dataclass and a Pydantic model, and tries eight small things that might or might not be checked.
 
 ```python
-"""
-state_and_nodes.py
-Production LangGraph schema design: Input/Output schema isolation, associative custom
-reducers, add_messages + RemoveMessage pruning, pure partial deltas, and RunnableConfig.
-"""
-from __future__ import annotations
-
-from typing import Annotated, TypedDict
-
-from langchain_core.messages import AIMessage, AnyMessage, RemoveMessage
-from langchain_core.runnables import RunnableConfig
-from langgraph.graph import END, START, StateGraph
-from langgraph.graph.message import add_messages
-
-
-def merge_citations_associative(left: list[str], right: list[str]) -> list[str]:
-    """Associative, commutative deduplicating reducer safe for parallel branches."""
-    return sorted(set(left) | set(right))
-
-
-def bounded_audit_log(left: list[str], right: list[str]) -> list[str]:
-    """Caps rolling audit events to the most recent 20 entries (prevents OOM bloat)."""
-    return (left + right)[-20:]
-
-
-class InputState(TypedDict):
-    query: str
-    tenant_id: str
-
-
-class OutputState(TypedDict):
-    answer: str
-    citations: Annotated[list[str], merge_citations_associative]
-
-
-class OverallState(InputState, OutputState):
-    messages: Annotated[list[AnyMessage], add_messages]
-    internal_confidence: float
-    audit_events: Annotated[list[str], bounded_audit_log]
-
-
-def parallel_search_a(state: OverallState, config: RunnableConfig) -> dict:
-    # Runtime configuration comes from RunnableConfig, NEVER persisted in state
-    top_k = config.get("configurable", {}).get("top_k", 3)
-    return {
-        "citations": ["doc_12", "doc_04"][:top_k],
-        "audit_events": ["search_a_ok"],
-    }
-
-
-def parallel_search_b(state: OverallState, config: RunnableConfig) -> dict:
-    return {
-        "citations": ["doc_04", "doc_09"],
-        "audit_events": ["search_b_ok"],
-    }
-
-
-def synthesize_node(state: OverallState) -> dict:
-    cites = ", ".join(state["citations"])
-    return {
-        "internal_confidence": 0.94,
-        "answer": f"Answered '{state['query']}' using [{cites}].",
-        "messages": [AIMessage(id="ans-latest", content=f"Citations: {cites}")],
-        "audit_events": ["synthesized"],
-    }
-
-
-def prune_history_node(state: OverallState, config: RunnableConfig) -> dict:
-    window = config.get("configurable", {}).get("message_window", 6)
-    msgs = state.get("messages", [])
-    if len(msgs) <= window:
-        return {}
-    removals = [RemoveMessage(id=m.id) for m in msgs[:-window] if m.id is not None]
-    return {"messages": removals, "audit_events": [f"pruned_{len(removals)}"]}
-
-
-def compile_isolated_graph():
-    builder = StateGraph(
-        OverallState,
-        input_schema=InputState,
-        output_schema=OutputState,
-    )
-    builder.add_node("search_a", parallel_search_a)
-    builder.add_node("search_b", parallel_search_b)
-    builder.add_node("synthesize", synthesize_node)
-    builder.add_node("prune", prune_history_node)
-
-    builder.add_edge(START, "search_a")
-    builder.add_edge(START, "search_b")
-    builder.add_edge(["search_a", "search_b"], "synthesize")
-    builder.add_edge("synthesize", "prune")
-    builder.add_edge("prune", END)
-    return builder.compile()
-```
-
-<!-- slide -->
-
-```csharp
-using System;
-using System.Collections.Generic;
-using System.Collections.Immutable;
-using System.Linq;
-
-namespace GenAI.LangGraphState;
-
-public sealed record ChatMessage(string Id, string Role, string Content, bool IsRemoval = false);
-
-public sealed record InputSchema(string Query, string TenantId);
-
-public sealed record OutputSchema(string Answer, ImmutableSortedSet<string> Citations);
-
-public sealed record OverallState(
-    string Query,
-    string TenantId,
-    ImmutableList<ChatMessage> Messages,
-    ImmutableSortedSet<string> Citations,
-    ImmutableList<string> AuditEvents,
-    double InternalConfidence,
-    string Answer);
-
-public sealed record StateDelta(
-    IReadOnlyList<ChatMessage>? Messages = null,
-    IReadOnlyList<string>? Citations = null,
-    IReadOnlyList<string>? AuditEvents = null,
-    double? InternalConfidence = null,
-    string? Answer = null);
-
-public sealed record RunnableConfig(string ThreadId, int MessageWindow = 6, int TopK = 3);
-
-public static class StateReducers
-{
-    public const string RemoveAllMessagesId = "__remove_all__";
-
-    public static ImmutableList<ChatMessage> AddMessages(
-        ImmutableList<ChatMessage> existing,
-        IReadOnlyList<ChatMessage> delta)
-    {
-        if (delta.Any(m => m.IsRemoval && m.Id == RemoveAllMessagesId))
-        {
-            return delta.Where(m => !m.IsRemoval).ToImmutableList();
-        }
-
-        var working = existing.ToList();
-        var indexById = new Dictionary<string, int>(StringComparer.Ordinal);
-        for (int i = 0; i < working.Count; i++) indexById[working[i].Id] = i;
-
-        var tombstones = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var msg in delta)
-        {
-            if (msg.IsRemoval)
-            {
-                tombstones.Add(msg.Id);
-                continue;
-            }
-            if (indexById.TryGetValue(msg.Id, out int idx))
-            {
-                working[idx] = msg; // ID-indexed upsert
-            }
-            else
-            {
-                indexById[msg.Id] = working.Count;
-                working.Add(msg);
-            }
-        }
-
-        return working.Where(m => !tombstones.Contains(m.Id)).ToImmutableList();
-    }
-
-    public static ImmutableList<string> BoundedAppend(
-        ImmutableList<string> existing,
-        IReadOnlyList<string> delta,
-        int maxItems = 20)
-    {
-        var combined = existing.AddRange(delta);
-        return combined.Count <= maxItems
-            ? combined
-            : combined.Skip(combined.Count - maxItems).ToImmutableList();
-    }
-
-    public static OverallState Reduce(OverallState current, StateDelta delta) => current with
-    {
-        Messages = delta.Messages is null ? current.Messages : AddMessages(current.Messages, delta.Messages),
-        Citations = delta.Citations is null ? current.Citations : current.Citations.Union(delta.Citations),
-        AuditEvents = delta.AuditEvents is null ? current.AuditEvents : BoundedAppend(current.AuditEvents, delta.AuditEvents),
-        InternalConfidence = delta.InternalConfidence ?? current.InternalConfidence,
-        Answer = delta.Answer ?? current.Answer
-    };
-
-    public static OutputSchema ProjectOutput(OverallState state) => new(state.Answer, state.Citations);
-}
-```
-
-````
-
----
-
-## 5. Practical Hands-On Verification CLI Workflows
-
-Run these deterministic Python 3.13 verification scripts offline—zero third-party packages or API keys required.
-
-### Workflow 1: Reproduce the Full-State Return $2^t - 1$ Duplication Bug vs. Partial Delta Return
-
-Verify why returning `state["logs"] + [new_entry]` into an `operator.add` reducer blows up exponentially while pure partial deltas grow strictly linearly:
-
-```bash
-python -c '
-def apply_add_reducer(existing, update):
-    return existing + update
-
-def run_simulation(steps=12, return_full_state=True):
-    state = {"logs": []}
-    for step in range(1, steps + 1):
-        new_entry = f"step_{step}"
-        if return_full_state:
-            # ANTI-PATTERN: returning state["logs"] + [new_entry] into operator.add
-            delta = {"logs": state["logs"] + [new_entry]}
-        else:
-            # CORRECT PURE NODE: return only the incremental delta
-            delta = {"logs": [new_entry]}
-        state["logs"] = apply_add_reducer(state["logs"], delta["logs"])
-    return len(state["logs"])
-
-for s in [1, 4, 8, 12]:
-    bad_len = run_simulation(steps=s, return_full_state=True)
-    good_len = run_simulation(steps=s, return_full_state=False)
-    print(f"steps={s:2d} | full_state_return_len={bad_len:5d} (2^{s}-1) | partial_delta_len={good_len:2d}")
-'
-```
-
-**Expected Output:**
-
-```text
-steps= 1 | full_state_return_len=    1 (2^1-1) | partial_delta_len= 1
-steps= 4 | full_state_return_len=   15 (2^4-1) | partial_delta_len= 4
-steps= 8 | full_state_return_len=  255 (2^8-1) | partial_delta_len= 8
-steps=12 | full_state_return_len= 4095 (2^12-1) | partial_delta_len=12
-```
-
-### Workflow 2: ID-Indexed `add_messages` Upsert, `RemoveMessage` Pruning & Token Cost Audit
-
-Verify how `add_messages` upserts by ID, deletes via `RemoveMessage`, resets via `REMOVE_ALL_MESSAGES`, and cuts 30-turn cumulative input token cost by `59.4%`:
-
-```bash
-python -c '
+# Program 1: what a state schema is, three ways to write one, and what the graph checks (and does not check) at the edges of a node.
+import importlib.metadata as md, inspect, sys, warnings; warnings.simplefilter("ignore")
 from dataclasses import dataclass
+from typing import TypedDict
+from pydantic import BaseModel
+from langgraph.graph import StateGraph, START, END
+for p in ["langgraph", "langgraph-prebuilt", "langchain-core", "pydantic"]: print(f"{p:<20}{md.version(p)}")
+print("Python", sys.version.split()[0])
+print("StateGraph(...)  :", str(inspect.signature(StateGraph.__init__)).replace("'", "").replace("self, ", "")[:200])
+print("add_node(...)    :", [p for p in inspect.signature(StateGraph.add_node).parameters if p != "self"])
 
-REMOVE_ALL = "__remove_all__"
-
-@dataclass(frozen=True)
-class Msg:
-    id: str
-    role: str
-    content: str
-
-@dataclass(frozen=True)
-class RemoveMessage:
-    id: str
-
-def add_messages(left, right):
-    if any(isinstance(m, RemoveMessage) and m.id == REMOVE_ALL for m in right):
-        kept = [m for m in right if not isinstance(m, RemoveMessage)]
-        return kept
-    merged = list(left)
-    idx_by_id = {m.id: i for i, m in enumerate(merged)}
-    for item in right:
-        if isinstance(item, RemoveMessage):
-            if item.id in idx_by_id:
-                merged[idx_by_id[item.id]] = None
-            continue
-        if item.id in idx_by_id and merged[idx_by_id[item.id]] is not None:
-            merged[idx_by_id[item.id]] = item  # In-place upsert by message ID
-        else:
-            idx_by_id[item.id] = len(merged)
-            merged.append(item)
-    return [m for m in merged if m is not None]
-
-history = []
-history = add_messages(history, [Msg("m1", "user", "Check invoice 42"), Msg("m2", "ai", "Drafting...")])
-history = add_messages(history, [Msg("m2", "ai", "Invoice 42 is PAID ($190)."), Msg("m3", "user", "Email receipt")])
-history = add_messages(history, [RemoveMessage("m1"), Msg("m4", "ai", "Receipt queued.")])
-print("After upsert + RemoveMessage(m1):", [(m.id, m.content) for m in history])
-
-history = add_messages(history, [RemoveMessage(REMOVE_ALL), Msg("m5", "system", "Summary: INV-42 paid & emailed.")])
-print("After REMOVE_ALL + summary      :", [(m.id, m.content) for m in history])
-
-# Token accumulation across 30 turns (S0=800, delta=600)
-turns, s0, delta_tok, window_k = 30, 800, 600, 6
-unpruned_tokens = sum(s0 + t * delta_tok for t in range(1, turns + 1))
-pruned_tokens = sum(s0 + min(t, window_k) * delta_tok for t in range(1, turns + 1))
-print(f"30-turn cumulative tokens | Unpruned={unpruned_tokens:,} | Windowed(k={window_k})={pruned_tokens:,} | Saved={(1 - pruned_tokens/unpruned_tokens)*100:.1f}%")
-'
+class T(TypedDict): n: int
+@dataclass
+class D: n: int = 0
+class P(BaseModel): n: int = 0
+def one_node(schema, fn):
+    g = StateGraph(schema); g.add_node("a", fn); g.add_edge(START, "a"); g.add_edge("a", END); return g.compile()
+get = lambda s: s["n"] if isinstance(s, dict) else s.n
+print("--- 1. same node, three schemas")
+for sch in (T, D, P):
+    seen = []
+    r = one_node(sch, lambda s: (seen.append(type(s).__name__), {"n": get(s) + 1})[1]).invoke({"n": 1})
+    print(f"{sch.__name__:<2} node received a {seen[0]:<4} | invoke returned a {type(r).__name__}: {r}")
+print("--- 2. what is checked")
+def attempt(label, fn):
+    try: print(f"{label:<44}", fn())
+    except Exception as e: print(f"{label:<44} RAISED {type(e).__name__}: {str(e).splitlines()[0][:70]}")
+attempt("TypedDict, node returns a string for an int", lambda: one_node(T, lambda s: {"n": "text"}).invoke({"n": 1}))
+attempt("Pydantic, node returns a string for an int", lambda: one_node(P, lambda s: {"n": "text"}).invoke({"n": 1}))
+attempt("Pydantic, the INPUT is a string", lambda: one_node(P, lambda s: {"n": s.n + 1}).invoke({"n": "x"}))
+attempt("TypedDict, node returns a key not in the schema", lambda: one_node(T, lambda s: {"n": 5, "zzz": 1}).invoke({"n": 1}))
+attempt("node returns None", lambda: one_node(T, lambda s: None).invoke({"n": 1}))
+attempt("TypedDict, node reads a key never set", lambda: one_node(T, lambda s: {"n": s["missing"]}).invoke({"n": 1}))
+attempt("TypedDict, input without the key n", lambda: one_node(T, lambda s: {"n": s.get("n", -1)}).invoke({}))
+attempt("input has a key the schema does not know", lambda: one_node(T, lambda s: {"n": s["n"]}).invoke({"n": 1, "extra": 2}))
 ```
-
-**Expected Output:**
 
 ```text
-After upsert + RemoveMessage(m1): [('m2', 'Invoice 42 is PAID ($190).'), ('m3', 'Email receipt'), ('m4', 'Receipt queued.')]
-After REMOVE_ALL + summary      : [('m5', 'Summary: INV-42 paid & emailed.')]
-30-turn cumulative tokens | Unpruned=303,000 | Windowed(k=6)=123,000 | Saved=59.4%
+langgraph           1.3.6
+langgraph-prebuilt  1.2.0
+langchain-core      1.9.7
+pydantic            2.14.4
+Python 3.12.14
+StateGraph(...)  : (state_schema: type[StateT], context_schema: type[ContextT] | None = None, *, input_schema: type[InputT] | None = None, output_schema: type[OutputT] | None = None, **kwargs: Unpack[DeprecatedKwargs]) 
+add_node(...)    : ['node', 'action', 'defer', 'metadata', 'input_schema', 'retry_policy', 'cache_policy', 'error_handler', 'destinations', 'timeout', 'trace_policy', 'kwargs']
+--- 1. same node, three schemas
+T  node received a dict | invoke returned a dict: {'n': 2}
+D  node received a D    | invoke returned a dict: {'n': 2}
+P  node received a P    | invoke returned a dict: {'n': 2}
+--- 2. what is checked
+TypedDict, node returns a string for an int  {'n': 'text'}
+Pydantic, node returns a string for an int   {'n': 'text'}
+Pydantic, the INPUT is a string              RAISED ValidationError: 1 validation error for P
+TypedDict, node returns a key not in the schema {'n': 5}
+node returns None                            {'n': 1}
+TypedDict, node reads a key never set        RAISED KeyError: 'missing'
+TypedDict, input without the key n           {'n': -1}
+input has a key the schema does not know     {'n': 1}
 ```
 
-### Workflow 3: Parallel Branch Determinism (LWW Crash vs. Naive Add vs. Associative Dedupe)
+**Reading the output.**
 
-Verify how parallel worker completion order (`A -> B` vs. `B -> A`) crashes un-annotated channels, introduces duplicates and order drift under naive `operator.add`, and becomes `100%` deterministic under an associative, commutative deduplicating reducer:
+- **What a node receives depends on the schema.** With a `TypedDict` it gets a plain `dict`; with a dataclass or a Pydantic model it gets an instance of that class (so `s.n`, not `s["n"]`). **`invoke` returns a plain `dict` in all three cases**, not an instance.
+- **Types are checked at the edge, not in the middle.** With a Pydantic state, a string for the integer field in the **input** raised `ValidationError`. A node that **returns** a string for the integer field was accepted, and the final state held `'text'`. With a `TypedDict` nothing is checked in either place. So a Pydantic schema protects the graph from a bad caller, and does not protect the state from a bad node. If you need the second, validate in the node or add a validating node.
+- **A returned key the schema does not know was dropped**: the node returned `{"n": 5, "zzz": 1}` and the result was `{'n': 5}`, with no error and no warning. A typo in a key name (`"mesages"` for `"messages"`) is therefore **silent**: the update does not happen and nothing tells you. Check your keys in a test that asserts the state after each node.
+- **A node that returns `None` changes nothing**: the state was the same afterwards.
+- **Reading a key that was never set raised `KeyError`** with a `TypedDict`, so use `s.get("key")` for keys that may be missing, or declare defaults with a dataclass.
+- **An input without the key was fine, and an input with an unknown key was accepted and ignored.** The graph does not demand every key at the start.
+- **The `add_node` signature shows what else a node can carry**: `defer`, `metadata`, `input_schema`, `retry_policy`, `cache_policy`, `error_handler`, `destinations`, `timeout`, `trace_policy` (the names printed on this install). I use `input_schema` below and did not run the others; they are the hooks for retries and timeouts, which the persistence and human-in-the-loop lessons need.
 
-```bash
-python -c '
-def run_parallel_merge(order, mode):
-    updates = {
-        "worker_a": {"citations": ["doc_12", "doc_04"], "answer_draft": "Draft A"},
-        "worker_b": {"citations": ["doc_04", "doc_09"], "answer_draft": "Draft B"},
-    }
-    state = {"citations": [], "answer_draft": ""}
-    for name in order:
-        delta = updates[name]
-        if mode == "lww_unannotated":
-            if state["answer_draft"] != "":
-                raise ValueError("InvalidUpdateError: concurrent overwrite on unannotated key answer_draft")
-            state["answer_draft"] = delta["answer_draft"]
-        elif mode == "naive_add":
-            state["citations"] = state["citations"] + delta["citations"]
-        elif mode == "associative_dedup":
-            state["citations"] = sorted(set(state["citations"]) | set(delta["citations"]))
-    return state["citations"]
+### Program 2: reducers, and the cost of returning the whole state
 
-for mode in ["lww_unannotated", "naive_add", "associative_dedup"]:
+Part 1 runs five nodes in a row that each write the value `i` to four keys with four different reducers (none, `operator.add` on a list, a custom function that keeps the last three, `operator.add` on an integer). Part 2 builds a chain of `t` nodes that append one line, in two versions: returning only the update, and returning the whole state with the line appended.
+
+```python
+# Program 2: reducers. Overwrite, operator.add, a custom reducer, and the cost of returning the whole state through an appending reducer.
+import operator, warnings; warnings.simplefilter("ignore")
+from typing import Annotated, TypedDict
+from langgraph.graph import StateGraph, START, END
+
+def last_three(old, new): return ((old or []) + new)[-3:]          # a custom reducer: append, then keep only the last three
+class S(TypedDict, total=False):
+    plain: list                                       # no reducer: a write replaces the value
+    added: Annotated[list, operator.add]              # reducer: lists are concatenated
+    recent: Annotated[list, last_three]               # reducer: our own function of (old, new)
+    total: Annotated[int, operator.add]               # reducer on numbers
+def node(i): return lambda s: {"plain": [i], "added": [i], "recent": [i], "total": i}
+b = StateGraph(S)
+for i in range(1, 6): b.add_node(f"n{i}", node(i))
+b.add_edge(START, "n1")
+for i in range(1, 5): b.add_edge(f"n{i}", f"n{i+1}")
+b.add_edge("n5", END)
+print("--- 1. five nodes in a row, each writes the value i to all four keys")
+print(b.compile().invoke({}))
+
+print("--- 2. the same append, returned as a partial update or as the whole state")
+class L(TypedDict, total=False):
+    log: Annotated[list, operator.add]
+def chain_of(t, whole):
+    b = StateGraph(L)
+    for i in range(t):
+        if whole: b.add_node(f"n{i}", lambda s, i=i: {**s, "log": s.get("log", []) + [f"step {i}"]})      # returns the whole state, appended to
+        else:     b.add_node(f"n{i}", lambda s, i=i: {"log": [f"step {i}"]})                                   # returns only what it adds
+    b.add_edge(START, "n0")
+    for i in range(t - 1): b.add_edge(f"n{i}", f"n{i+1}")
+    b.add_edge(f"n{t-1}", END)
+    return b.compile().invoke({})
+print(f"{'hops':>5} {'partial update: list length':>28} {'whole state returned: list length':>34}")
+for t in range(1, 11): print(f"{t:>5} {len(chain_of(t, False)['log']):>28} {len(chain_of(t, True)['log']):>34}")
+```
+
+```text
+--- 1. five nodes in a row, each writes the value i to all four keys
+{'plain': [5], 'added': [1, 2, 3, 4, 5], 'recent': [3, 4, 5], 'total': 15}
+--- 2. the same append, returned as a partial update or as the whole state
+ hops  partial update: list length  whole state returned: list length
+    1                            1                                  1
+    2                            2                                  3
+    3                            3                                  7
+    4                            4                                 15
+    5                            5                                 31
+    6                            6                                 63
+    7                            7                                127
+    8                            8                                255
+    9                            9                                511
+   10                           10                               1023
+```
+
+**Reading the output.**
+
+- **No reducer: the last write wins.** `plain` ended as `[5]`. (When two nodes write it in the *same* step the graph raises an error instead, as the last lesson showed.)
+- **`operator.add` on lists appends**: `[1, 2, 3, 4, 5]`. **On integers it adds**: 15. **A custom function** gets `(old, new)` and returns the new value: `last_three` kept `[3, 4, 5]`. A reducer is just a function of two arguments.
+- **Partial updates grow by one per hop** (1, 2, 3, ... 10), as the worked example said.
+- **Returning the whole state through `operator.add` doubles the list each hop**: 1, 3, 7, 15, 31, 63, 127, 255, 511, 1,023. The formula is `2^t - 1`, and the table matches it for every row. At 20 hops the lab prints 1,048,575 entries. This is the most common first bug with reducers, and it is invisible in a short test: three hops give seven entries and look plausible.
+- **The cause is in the contract, not in `operator.add`**: a node returns a *proposed change*, and the reducer applies it. The state you were given already contains the old entries; handing them back as a "change" adds them a second time.
+
+### Program 3: the messages reducer
+
+`add_messages` is a function you can call by itself, which makes it easy to learn. Part 1 calls it directly. Part 2 runs a graph on `MessagesState` with a scripted chat node and a checkpointer, for 12 turns, with and without a pruning node that removes all but the last four messages by id.
+
+```python
+# Program 3: the messages reducer. Append, coerce, upsert by id, remove by id, and the cost of a history that a graph keeps.
+import warnings; warnings.simplefilter("ignore")
+import tiktoken
+from langchain_core.messages import AIMessage, HumanMessage, RemoveMessage
+from langgraph.graph import StateGraph, START, END, MessagesState, add_messages
+from langgraph.graph.message import REMOVE_ALL_MESSAGES
+from langgraph.checkpoint.memory import InMemorySaver
+show = lambda ms: [(m.type, m.id, m.content[:18]) for m in ms]
+print("--- 1. add_messages as a plain function")
+a = add_messages([], [("user", "hello"), {"role": "assistant", "content": "hi there"}])
+print("tuple and dict coerced:", [(type(m).__name__, m.content, bool(m.id)) for m in a])
+b = add_messages(a, [HumanMessage("my name is Mira", id="m3")]); print("append with an id    :", [(m.type, m.id if m.id == 'm3' else '...', m.content[:16]) for m in b])
+c = add_messages(b, [HumanMessage("my name is Mira Jones", id="m3")]); print("same id again        :", len(b), "->", len(c), "messages |", c[-1].content)
+d = add_messages(c, [RemoveMessage(id="m3")]); print("RemoveMessage id m3  :", len(c), "->", len(d), "messages |", [m.content[:12] for m in d])
+e = add_messages(d, [RemoveMessage(id=REMOVE_ALL_MESSAGES), HumanMessage("fresh start")]); print("REMOVE_ALL + new msg :", [m.content for m in e])
+try: add_messages(d, [RemoveMessage(id="nope")])
+except Exception as ex: print("remove an unknown id :", type(ex).__name__, str(ex)[:70])
+
+print("--- 2. a graph on MessagesState: a scripted chat node and a pruning node")
+ENC = tiktoken.get_encoding("cl100k_base"); tok = lambda ms: sum(len(ENC.encode(m.content)) for m in ms)
+SENT = []
+def chat(s):                                   # the stand-in for the model: it records what it was sent and answers with a fixed-length sentence
+    SENT.append(tok(s["messages"])); return {"messages": [AIMessage("Noted. " + "Here is a fairly long reply about the topic. " * 2)]}
+def prune(s):                                  # keep the last 4 messages, remove the others by id
+    return {"messages": [RemoveMessage(id=m.id) for m in s["messages"][:-4]]}
+def build(with_prune):
+    g = StateGraph(MessagesState); g.add_node("chat", chat); g.add_edge(START, "chat")
+    if with_prune: g.add_node("prune", prune); g.add_edge("chat", "prune"); g.add_edge("prune", END)
+    else: g.add_edge("chat", END)
+    return g.compile(checkpointer=InMemorySaver())
+for with_prune in (False, True):
+    SENT.clear(); g = build(with_prune); cfg = {"configurable": {"thread_id": "t"}}
+    for turn in range(1, 13):                  # each call sends only the NEW message: the thread's state holds the rest
+        out = g.invoke({"messages": [HumanMessage(f"Turn {turn}: tell me one more thing about the project.")]}, cfg)
+    print(f"prune={with_prune!s:<5} messages kept at the end: {len(out['messages']):>2} | tokens sent at calls 1, 6, 12: {SENT[0]}, {SENT[5]}, {SENT[11]} | all 12 calls: {sum(SENT):,}")
+```
+
+```text
+--- 1. add_messages as a plain function
+tuple and dict coerced: [('HumanMessage', 'hello', True), ('AIMessage', 'hi there', True)]
+append with an id    : [('human', '...', 'hello'), ('ai', '...', 'hi there'), ('human', 'm3', 'my name is Mira')]
+same id again        : 3 -> 3 messages | my name is Mira Jones
+RemoveMessage id m3  : 3 -> 2 messages | ['hello', 'hi there']
+REMOVE_ALL + new msg : ['fresh start']
+remove an unknown id : ValueError Attempting to delete a message with an ID that doesn't exist ('nope')
+--- 2. a graph on MessagesState: a scripted chat node and a pruning node
+prune=False messages kept at the end: 24 | tokens sent at calls 1, 6, 12: 13, 198, 420 | all 12 calls: 2,598
+prune=True  messages kept at the end:  4 | tokens sent at calls 1, 6, 12: 13, 87, 87 | all 12 calls: 933
+```
+
+**Reading the output.**
+
+- **Tuples and dicts are turned into message objects, and every message gets an id** (the program prints `True` for each). The second argument of `add_messages` can therefore be written the short way: `("user", "hello")`.
+- **Appending a message with a new id grows the list. A message whose id is already in the list replaces it**: sending `m3` again with different text left the count at 3 and the last message now read "my name is Mira Jones". That is the "updates existing ones by ID" of the docs, and it is how a node edits an earlier message (a human correcting a draft) instead of adding a second copy.
+- **`RemoveMessage(id=...)` deletes by id**: 3 messages became 2. **`REMOVE_ALL_MESSAGES` with a new message** replaced the whole list with one message. **Removing an id that does not exist raised `ValueError`**: "Attempting to delete a message with an ID that doesn't exist". A pruning node must work from ids it has just read from the state.
+- **A thread keeps growing unless you prune.** After 12 turns the unpruned thread held 24 messages and the model call at turn 12 was sent 420 tokens (13 at turn 1, 198 at turn 6), 2,598 tokens over all 12 calls. With a pruning node that keeps the last four messages the thread held 4 messages, calls 6 and 12 were sent 87 tokens each, and the total was 933. (Tokens are counted with the `cl100k_base` encoding on message text only, a rough meter.) The history grows linearly and the cost of the loop with the square, which the memory lesson measured for chat; `trim_messages` or `RemoveMessage` is how you stop it.
+- **What pruning costs**: the model no longer sees the removed messages. A fact stated in turn 1 is gone from the prompt at turn 6. Pruning belongs with a summary or a long-term store (memory lesson) when facts must survive.
+
+### Program 4: three schemas for one graph, and a private channel
+
+The graph accepts `{question}`, keeps `question`, `answer`, a made-up `api_key_hint` and a scratch note, and returns only `answer`. Node `write` reads a private view with only the scratch note. The program then streams the same graph.
+
+```python
+# Program 4: three schemas for one graph. What the caller may send, what the graph keeps, what the caller gets back, and a private channel between two nodes.
+import warnings; warnings.simplefilter("ignore")
+from typing import TypedDict
+from langgraph.graph import StateGraph, START, END
+
+class In(TypedDict):          # what the caller may send
+    question: str
+class Out(TypedDict):         # what the caller gets back
+    answer: str
+class Overall(TypedDict, total=False):      # everything the graph keeps, including fields the caller never sees
+    question: str
+    answer: str
+    api_key_hint: str
+    scratch: str
+class Private(TypedDict):     # a channel that only two nodes use
+    scratch: str
+
+def lookup(s) -> Private:     return {"scratch": f"notes about: {s['question']}"}
+def write(s: Private) -> Overall:
+    return {"answer": f"answer built from [{s['scratch']}]", "api_key_hint": "sk-...redacted (kept in state, not returned)"}
+g = StateGraph(Overall, input_schema=In, output_schema=Out)
+g.add_node("lookup", lookup); g.add_node("write", write, input_schema=Private)
+g.add_edge(START, "lookup"); g.add_edge("lookup", "write"); g.add_edge("write", END)
+app = g.compile()
+print("1. invoke returns only the output schema:", app.invoke({"question": "what is a reducer?"}))
+first = []
+g1 = StateGraph(Overall, input_schema=In, output_schema=Out)
+g1.add_node("lookup", lambda s: (first.append(sorted(s.keys())), lookup(s))[1]); g1.add_node("write", write, input_schema=Private)
+g1.add_edge(START, "lookup"); g1.add_edge("lookup", "write"); g1.add_edge("write", END)
+g1.compile().invoke({"question": "q", "api_key_hint": "caller-supplied"})
+print("2. caller also sends api_key_hint; the first node received keys:", first[0])
+seen = []
+g2 = StateGraph(Overall, input_schema=In, output_schema=Out)
+g2.add_node("lookup", lookup); g2.add_node("write", lambda s: (seen.append(sorted(s.keys())), write(s))[1])
+g2.add_edge(START, "lookup"); g2.add_edge("lookup", "write"); g2.add_edge("write", END)
+g2.compile().invoke({"question": "q"})
+print("3. without input_schema on the node, `write` received these keys:", seen[0])
+seen2 = []
+g3 = StateGraph(Overall, input_schema=In, output_schema=Out)
+g3.add_node("lookup", lookup); g3.add_node("write", lambda s: (seen2.append(sorted(s.keys())), write(s))[1], input_schema=Private)
+g3.add_edge(START, "lookup"); g3.add_edge("lookup", "write"); g3.add_edge("write", END)
+g3.compile().invoke({"question": "q"})
+print("4. with input_schema=Private on the node, `write` received:", seen2[0])
+print("5. the compiled graph's own schemas:", {"input": sorted(app.get_input_jsonschema()["properties"]), "output": sorted(app.get_output_jsonschema()["properties"])})
+print("6. stream_mode='updates' on the same graph:")
+for chunk in app.stream({"question": "q"}, stream_mode="updates"): print("   ", chunk)
+```
+
+```text
+1. invoke returns only the output schema: {'answer': 'answer built from [notes about: what is a reducer?]'}
+2. caller also sends api_key_hint; the first node received keys: ['question']
+3. without input_schema on the node, `write` received these keys: ['question', 'scratch']
+4. with input_schema=Private on the node, `write` received: ['scratch']
+5. the compiled graph's own schemas: {'input': ['question'], 'output': ['answer']}
+6. stream_mode='updates' on the same graph:
+    {'lookup': {'scratch': 'notes about: q'}}
+    {'write': {'answer': 'answer built from [notes about: q]', 'api_key_hint': 'sk-...redacted (kept in state, not returned)'}}
+```
+
+**Reading the output.**
+
+1. **`invoke` returned only the output schema**: `{'answer': ...}`. The `api_key_hint` that `write` put in the state is not in the result.
+2. **Extra keys from the caller never reached the first node**: the caller sent `api_key_hint` and the first node received only `['question']`. The input schema is a filter for what a caller can write into the graph.
+3. **Without a node-level `input_schema`, `write` received every key set so far** (`question` and `scratch`).
+4. **With `input_schema=Private` on the node, `write` received only `scratch`.** A node can be given the narrowest view it needs, so it cannot read, by accident, what it should not.
+5. **The compiled graph reports its own schemas**: input `question`, output `answer` (`get_input_jsonschema`, `get_output_jsonschema`). That is useful for generating an API contract.
+6. **The stream shows the hidden field.** `stream_mode="updates"` printed the update of `write` with `api_key_hint` in it, although `invoke` did not return it. This is what the docs say ("they do not hide channels from streaming by default"), and it is a leak if you think of the output schema as a redaction layer. **The output schema is a view of the final result, not an access control.** The key is also in the state, so it is in every checkpoint that a checkpointer saves. Keep secrets out of the state (take them from the runtime context or the environment inside the node), and filter what you stream.
+
+### Program 5: what a node may be
+
+The program tries the node signatures `(state, config)` and `(state, runtime)`, a node that streams progress through a writer, the way names are chosen, async nodes, and what happens when a node changes the state in place instead of returning an update, first without and then with a checkpointer.
+
+```python
+# Program 5: what a node may be. Signatures (state, config, runtime), a streamed side channel, names, async, and in-place mutation of the state.
+import asyncio, warnings; warnings.simplefilter("ignore")
+from dataclasses import dataclass
+from typing import TypedDict
+from langgraph.graph import StateGraph, START, END
+from langgraph.runtime import Runtime
+from langgraph.config import get_stream_writer
+
+@dataclass
+class Ctx: user: str
+class S(TypedDict, total=False):
+    items: list
+    who: str
+    who2: str
+def single(schema, name, fn, **kw):
+    g = StateGraph(schema, **kw); g.add_node(name, fn); g.add_edge(START, name); g.add_edge(name, END); return g.compile()
+
+print("--- 1. signatures")
+print("(state, config)  :", single(S, "a", lambda s, config: {"who": config["configurable"]["user"]}).invoke({}, {"configurable": {"user": "ana"}}))
+def with_runtime(s, runtime: Runtime[Ctx]): return {"who": runtime.context.user}
+print("(state, runtime) :", single(S, "a", with_runtime, context_schema=Ctx).invoke({}, context=Ctx(user="ben")))
+def noisy(s):
+    w = get_stream_writer(); w({"progress": "half way"}); w({"progress": "done"}); return {"who": "x"}
+print("stream_mode custom:", list(single(S, "a", noisy).stream({}, stream_mode="custom")))
+
+print("--- 2. names and the function name")
+def my_node(s): return {"who": "named by the function"}
+g = StateGraph(S); g.add_node(my_node); g.add_edge(START, "my_node"); g.add_edge("my_node", END); print("add_node(fn) registered as:", list(g.nodes))
+lg = StateGraph(S); lg.add_node(lambda s: {}); print("add_node(lambda) registered as:", list(lg.nodes))
+
+print("--- 3. async")
+async def anode(s): await asyncio.sleep(0); return {"who": "async node"}
+ag = single(S, "a", anode)
+print("ainvoke:", asyncio.run(ag.ainvoke({})))
+try: ag.invoke({})
+except Exception as e: print("invoke on an async-only node:", type(e).__name__, str(e)[:90])
+
+print("--- 4. a node that changes the state in place instead of returning an update")
+def mutate(s): s["items"].append("added in place")           # no return value
+out = single(S, "a", mutate).invoke({"items": ["first"]}); print("returned state:", out)
+def mutate_then_return(s): s["items"].append("in place"); return {"who": "returned"}
+print("mutate and return another key:", single(S, "a", mutate_then_return).invoke({"items": ["first"]}))
+
+from langgraph.checkpoint.memory import InMemorySaver
+g = StateGraph(S); g.add_node("a", mutate); g.add_edge(START, "a"); g.add_edge("a", END); cg = g.compile(checkpointer=InMemorySaver()); cfg = {"configurable": {"thread_id": "t"}}
+print("with a checkpointer, invoke returns:", cg.invoke({"items": ["first"]}, cfg), "| saved state:", cg.get_state(cfg).values)
+```
+
+```text
+--- 1. signatures
+(state, config)  : {'who': 'ana'}
+(state, runtime) : {'who': 'ben'}
+stream_mode custom: [{'progress': 'half way'}, {'progress': 'done'}]
+--- 2. names and the function name
+add_node(fn) registered as: ['my_node']
+add_node(lambda) registered as: ['<lambda>']
+--- 3. async
+ainvoke: {'who': 'async node'}
+invoke on an async-only node: TypeError No synchronous function provided to "a".
+Either initialize with a synchronous function or 
+--- 4. a node that changes the state in place instead of returning an update
+returned state: {'items': ['first', 'added in place']}
+mutate and return another key: {'items': ['first', 'in place'], 'who': 'returned'}
+with a checkpointer, invoke returns: {'items': ['first', 'added in place']} | saved state: {'items': ['first']}
+```
+
+**Reading the output.**
+
+- **`config` and `runtime` are injected by name.** A second parameter called `config` received the `RunnableConfig` (`config["configurable"]["user"]` was `ana`), and a second parameter `runtime: Runtime[Ctx]` received the typed run context (`runtime.context.user` was `ben`) when the graph was built with `context_schema=Ctx` and invoked with `context=Ctx(...)`. The runtime is the documented way to pass per-run values (the user, a database handle) that should not live in the state. This is the same mechanism as `ToolRuntime` in the tools lesson.
+- **`get_stream_writer()` sends custom events**: with `stream_mode="custom"` the two progress dictionaries came out as they were written, which is how a long node can report progress.
+- **A node is registered under its function name** (`my_node`), and a lambda under the name `<lambda>`, so use explicit names for anything you will route to or read in a trace.
+- **An async node works with `ainvoke`. `invoke` on an async-only node raised `TypeError`**: "No synchronous function provided". Write a sync twin or call the async API from the start.
+- **Mutating the state in place is a trap.** Without a checkpointer, a node that did `s["items"].append(...)` and returned nothing still changed the result: `['first', 'added in place']`. With a checkpointer, `invoke` **returned** the same list, but the **saved state** was `['first']`: the in-place change was not recorded. A resume, a replay or a second reader sees the state without it. The node must **return** `{"items": [...]}` (and with a reducer, only the new items). The rule "never mutate the state you were handed" has a measured reason.
+
+### Program 6: a chat node with a real model on MessagesState
+
+The node turns the messages of the state into the chat format of Qwen2.5-1.5B-Instruct, generates greedily and returns one `AIMessage`. A checkpointer keeps two threads. The program takes the model name as its argument.
+
+```python
+# Program 6: a chat node with a real local model (Qwen2.5 Instruct) on MessagesState. The checkpointer keeps the thread; the reducer appends.
+# usage: python p6.py MODEL
+import sys, time, torch, warnings; warnings.simplefilter("ignore")
+from transformers import AutoTokenizer, AutoModelForCausalLM
+from langchain_core.messages import AIMessage, HumanMessage
+from langgraph.graph import StateGraph, START, END, MessagesState
+from langgraph.checkpoint.memory import InMemorySaver
+NAME = sys.argv[1]
+tok = AutoTokenizer.from_pretrained(NAME); lm = AutoModelForCausalLM.from_pretrained(NAME, dtype=torch.float32).eval()
+SENT = []
+ROLE = {"human": "user", "ai": "assistant", "system": "system"}
+def chat(state):
+    msgs = [{"role": ROLE[m.type], "content": m.content} for m in state["messages"]]
+    ids = tok.apply_chat_template(msgs, add_generation_prompt=True, return_tensors="pt", return_dict=True)
+    SENT.append(ids["input_ids"].shape[1])
+    with torch.no_grad(): out = lm.generate(**ids, max_new_tokens=40, do_sample=False)
+    return {"messages": [AIMessage(tok.decode(out[0, ids["input_ids"].shape[1]:], skip_special_tokens=True).strip())]}
+g = StateGraph(MessagesState); g.add_node("chat", chat); g.add_edge(START, "chat"); g.add_edge("chat", END)
+app = g.compile(checkpointer=InMemorySaver())
+def turn(thread, text):
+    t0 = time.time(); out = app.invoke({"messages": [HumanMessage(text)]}, {"configurable": {"thread_id": thread}})
+    print(f"[{thread}] user: {text!r}\n        model: {out['messages'][-1].content[:100]!r} | messages in state {len(out['messages'])} | prompt tokens {SENT[-1]} ({time.time()-t0:.0f}s)")
+turn("A", "My name is Mira and I run a bakery.")
+turn("A", "What is my name?")
+turn("B", "What is my name?")
+st = app.get_state({"configurable": {"thread_id": "A"}})
+print("thread A state:", [(m.type, m.content[:22], m.id[:8]) for m in st.values["messages"]])
+```
+
+```text
+[A] user: 'My name is Mira and I run a bakery.'
+        model: "Hello Mira! It's great to meet you. Running a bakery can be both rewarding and challenging. What kin" | messages in state 2 | prompt tokens 40 (7s)
+[A] user: 'What is my name?'
+        model: 'Your name is Mira.' | messages in state 4 | prompt tokens 95 (2s)
+[B] user: 'What is my name?'
+        model: "I'm sorry, but as an AI language model, I don't have access to your personal information or details " | messages in state 2 | prompt tokens 34 (7s)
+thread A state: [('human', 'My name is Mira and I ', 'lc_6c343'), ('ai', "Hello Mira! It's great", 'lc_5e402'), ('human', 'What is my name?', 'lc_0c663'), ('ai', 'Your name is Mira.', 'lc_18a18')]
+```
+
+**Reading the output.**
+
+- **Thread A remembers, thread B does not.** In A, the second question "What is my name?" was answered "Your name is Mira." because the state held the first exchange. In B, the same question was answered with an apology that the model has no access to personal information, since B's state held only that one message.
+- **Each call carried the whole thread.** The prompt was 40 tokens at turn 1 and 95 at turn 2 in thread A (the template adds a default system message to each prompt), and 34 in thread B. The model has no memory of its own: the state **is** the memory, which is why the reducer and the pruning policy are design decisions and not details.
+- **The state held four messages**, human, AI, human, AI, each with an id the reducer assigned (the `lc_` prefix in the printout is from the library). The graph did the bookkeeping, and the node was five lines.
+- **The first answer ran on to a question** ("What kin..." was cut by my print limit): `max_new_tokens=40` also bounds the reply, so a real node sets it on purpose.
+- **Timing**: 2 to 7 seconds per turn on this CPU. It says nothing about hosted models.
+
+---
+
+## 5. Practical CLI Workflows: Checking State Design Without a Model
+
+### Step 1: assert the state after every node
+
+```text
+$ python -c "from myapp import graph; [print(c) for c in graph.stream({'question': 'q'}, stream_mode='updates')]"
+```
+
+`myapp` and `graph` are yours. `stream_mode="updates"` prints one dictionary per node: the node's name and exactly the keys it proposed. Program 4's last step is the same call. Read the keys: if a key you expected is missing, the node returned a name the schema does not know (Program 1 showed it is dropped silently). If a key is in the stream that should not be there, the node leaked it.
+
+### Step 2: print the reducer of every key
+
+The compiled graph holds one channel object per state key, and the class of each tells you what rule applies. This program lists them for a state with a messages key, a plain key and two appending keys:
+
+```python
+# List the channel class of every key of a compiled graph (the rule that decides how writes combine).
+import operator, warnings; warnings.simplefilter("ignore")
+from typing import Annotated, TypedDict
+from langgraph.graph import StateGraph, START, END, MessagesState
+class S(MessagesState):
+    plain: str
+    log: Annotated[list, operator.add]
+    total: Annotated[int, operator.add]
+g = StateGraph(S); g.add_node("a", lambda s: {}); g.add_edge(START, "a"); g.add_edge("a", END)
+app = g.compile()
+print({k: type(v).__name__ for k, v in app.channels.items()})
+```
+
+```text
+{'messages': 'BinaryOperatorAggregate', 'plain': 'LastValue', 'log': 'BinaryOperatorAggregate', 'total': 'BinaryOperatorAggregate', '__start__': 'EphemeralValue', '__pregel_tasks': 'Topic', 'branch:to:a': 'EphemeralValue'}
+```
+
+`LastValue` is the overwrite rule and `BinaryOperatorAggregate` is a reducer (here `add_messages` for `messages` and `operator.add` for the other two). The other names are the graph's own bookkeeping channels (the start, a task topic and the branch to node `a`). Use it in a review to list the rule per key. Any key that two nodes can write in one step needs a reducer (the last lesson's Program 4).
+
+### Step 3: write the list-growth test
+
+For every key with an appending reducer, a test that runs the graph for `t` hops and asserts `len(state[key]) == t`. It would have caught Program 2's doubling at three hops, with seven entries instead of three. Add a bounded reducer when the key can grow without limit.
+
+### Step 4: print the schemas as JSON
+
+`graph.get_input_jsonschema()` and `graph.get_output_jsonschema()` (Program 4, line 5) print what a caller may send and what comes back. Check them into a test, so a change that widens the output (a key added) is a visible diff in review and not a silent leak.
+
+---
+
+## 6. Going Deeper
+
+**TypedDict, dataclass or Pydantic.** The docs prefer `TypedDict` and dataclass for performance, say that `create_agent` needs a `TypedDict`, and recommend Pydantic "when you need validation". The measurement says what that validation covers: the input of the graph and not the updates that nodes return. If a Pydantic state is chosen for safety, test the second case. A dataclass gives defaults (`n: int = 0`), which a `TypedDict` does not, and nodes then read attributes instead of keys. I did not measure the speed difference the docs mention.
+
+**Reducers must be written with the initial value in mind.** Lab step 3 shows a trap: a `min` reducer over two parallel writes of 3 and 5 gave **0**, not 3, because the integer channel starts at 0 and the reducer is applied to that start too. A `max` reducer happens to work (5) because the start is smaller. Passing the builtin `max` or `min` directly raised `ValueError` (the library reads the reducer's signature, and builtins have none), so wrap them in a lambda. For a list the start is the empty list, and a custom reducer should accept `old` being empty. For a key where "no value yet" matters, use `None` as the default and handle it in the reducer.
+
+**Associative and idempotent reducers.** When two nodes write one key in one step, the framework merges the writes in a stable order (the last lesson's thirty runs), and a reducer that is associative gives the same result for any grouping. An appending reducer is associative and not idempotent: applying the same update twice gives two copies. Programs that resume after a failure can apply an update twice if a node is not careful, so put an identifier in the entries and drop duplicates in a custom reducer when that matters. I did not test a duplicate-dropping reducer here.
+
+**What `add_messages` does not do.** It appends, replaces by id and removes by id. It does not trim by token count, it does not summarise, and it does not stop a tool message from being left without the AI message that asked for it (the memory lesson showed that orphan failing). A pruning node must remove messages in pairs where tool calls are involved.
+
+**State is not a database.** Every step of a checkpointed run writes the state, so large values (documents, images) in the state are written again at each step, as the last lesson's file saver timings suggested. Put references in the state (an id, a path) and keep the bytes elsewhere. The persistence lesson looks at what is stored and what it costs.
+
+**Node granularity.** One node per model call or tool call is the usual unit, because the checkpoint after the node is then the resume point. A node that makes three paid calls in a row repeats all three on a retry (last lesson's Program 2 logic); split it. The opposite mistake is one node per line of Python, which makes the stream and the checkpoints noisy and costs framework time per step (last lesson, Program 5).
+
+**What I did not test.** I did not run `Command` returns (a node that also picks the next node), which belong to the next lesson. I did not run the node `retry_policy`, `cache_policy`, `error_handler` or `timeout` that the `add_node` signature shows. I did not run subgraphs with their own state, nor the `Send` fan-out API. I did not benchmark TypedDict against Pydantic. I tested one Pydantic version (2.14.4) and one LangGraph version, and the checking behaviour in Program 1 is that of this combination.
+
+---
+
+## 7. Hands-On Lab: Bound the List, Edit by Id, Predict the Reducer
+
+**Goal.** Measure two fixes for the doubling list, see message ids edit, append and remove, and predict what four reducers do to two parallel writes. Outputs below are from the lab code, run on this machine.
+
+### Step 1: three reducers for the same buggy node
+
+Every node returns the whole state, as in Program 2's bad case. The program runs 4 to 20 hops with `operator.add`, with a reducer that keeps the last 20 entries, and with one that keeps the last 5.
+
+```python
+# Lab step 1: the whole-state return with a bounded reducer, against the unbounded one of Program 2.
+import operator, warnings; warnings.simplefilter("ignore")
+from typing import Annotated, TypedDict
+from langgraph.graph import StateGraph, START, END
+def last_n(n): return lambda old, new: ((old or []) + new)[-n:]
+def run(t, reducer):
+    class L(TypedDict, total=False):
+        log: Annotated[list, reducer]
+    b = StateGraph(L)
+    for i in range(t): b.add_node(f"n{i}", lambda s, i=i: {**s, "log": s.get("log", []) + [f"step {i}"]})     # the same bug as Program 2: the whole state is returned
+    b.add_edge(START, "n0")
+    for i in range(t - 1): b.add_edge(f"n{i}", f"n{i+1}")
+    b.add_edge(f"n{t-1}", END)
+    return len(b.compile().invoke({})["log"])
+print(f"{'hops':>5} {'operator.add':>13} {'keep last 20':>13} {'keep last 5':>12}")
+for t in (4, 8, 12, 16, 20): print(f"{t:>5} {run(t, operator.add):>13} {run(t, last_n(20)):>13} {run(t, last_n(5)):>12}")
+```
+
+```text
+ hops  operator.add  keep last 20  keep last 5
+    4            15            15            5
+    8           255            20            5
+   12          4095            20            5
+   16         65535            20            5
+   20       1048575            20            5
+```
+
+**Reading.** With `operator.add` the lengths are 15, 255, 4,095, 65,535 and 1,048,575: `2^t - 1` again, and the last row is a list of a million entries from twenty one-line nodes. A reducer that keeps the last 20 stops the growth at 20, and one that keeps the last 5 holds at 5 from the fourth hop on. **The bounded reducers hide the bug**: the program gives a plausible result, and the node is still wrong. At 4 hops the "keep 20" column shows 15, which is also the unbounded number, so a short test cannot tell the two apart. Use a bounded reducer as a safety net and the partial update as the fix, and test the length after each hop.
+
+### Step 2: edit, append, remove
+
+A first node writes an AI message with the id `a1`. A second node (a) writes a message with the same id, (b) writes a message with no id, or (c) removes the last message by its id.
+
+```python
+# Lab step 2: message ids. A node that edits the last AI message, a node that appends a copy, a node that removes it.
+import warnings; warnings.simplefilter("ignore")
+from langchain_core.messages import AIMessage, HumanMessage, RemoveMessage
+from langgraph.graph import StateGraph, START, END, MessagesState
+from langgraph.checkpoint.memory import InMemorySaver
+def ask(s): return {"messages": [AIMessage("draft answer", id="a1")]}
+def edit(s): return {"messages": [AIMessage("final answer", id=s["messages"][-1].id)]}                # same id: replaces
+def append_copy(s): return {"messages": [AIMessage("final answer")]}                                  # no id: a new message
+def remove(s): return {"messages": [RemoveMessage(id=s["messages"][-1].id)]}
+for label, second in (("edit (same id)", edit), ("append (new id)", append_copy), ("remove last", remove)):
+    g = StateGraph(MessagesState); g.add_node("ask", ask); g.add_node("second", second)
+    g.add_edge(START, "ask"); g.add_edge("ask", "second"); g.add_edge("second", END)
+    out = g.compile().invoke({"messages": [HumanMessage("question", id="h1")]})
+    print(f"{label:<16} -> {len(out['messages'])} messages: {[(m.type, m.content) for m in out['messages']]}")
+```
+
+```text
+edit (same id)   -> 2 messages: [('human', 'question'), ('ai', 'final answer')]
+append (new id)  -> 3 messages: [('human', 'question'), ('ai', 'draft answer'), ('ai', 'final answer')]
+remove last      -> 1 messages: [('human', 'question')]
+```
+
+**Reading.** The same id **replaced** the draft (2 messages, the answer now "final answer"), no id **appended** a second AI message (3 messages, and the user would see both), and `RemoveMessage` left only the question (1 message). The choice between editing and appending is the choice of whether you give the new message the old one's id. A node that "revises" an answer but forgets the id leaves the draft in the thread, and the model sees both on the next turn.
+
+### Step 3: your own state
+
+Take a graph you plan to write and list its keys. For each key write down: who writes it, whether two nodes can write it in one step, what the reducer is, what its starting value is, whether it can grow without limit, and whether it holds anything that must not be streamed or saved. A key you cannot answer these for is a bug you have not met yet.
+
+### Change one thing and predict
+
+Two parallel nodes write 3 and 5 to the same integer key. **Predict** the final value for each of these reducers: `operator.add`, the builtin `max`, `lambda old, new: max(old, new)`, `lambda old, new: min(old, new)` and `lambda old, new: new`.
+
+<details>
+<summary>Answer</summary>
+
+The lab code and its output are real:
+
+```python
+# Lab, change one thing: two parallel nodes write 3 and 5 to the same integer key. Which reducer gives which total?
+import operator, warnings; warnings.simplefilter("ignore")
+from typing import Annotated, TypedDict
+from langgraph.graph import StateGraph, START, END
+for name, red in (("operator.add", operator.add), ("builtin max", max), ("lambda old, new: max(old, new)", lambda old, new: max(old, new)), ("lambda old, new: min(old, new)", lambda old, new: min(old, new)), ("lambda old, new: new", lambda old, new: new)):
     try:
-        r_ab = run_parallel_merge(["worker_a", "worker_b"], mode)
-        r_ba = run_parallel_merge(["worker_b", "worker_a"], mode)
-        print(f"{mode:<18} | A->B={r_ab} | B->A={r_ba} | deterministic={r_ab == r_ba}")
-    except ValueError as err:
-        print(f"{mode:<18} | CRASHED -> {err}")
-'
+        class S(TypedDict, total=False):
+            total: Annotated[int, red]
+        b = StateGraph(S); b.add_node("a", lambda s: {"total": 3}); b.add_node("b", lambda s: {"total": 5})
+        b.add_edge(START, "a"); b.add_edge(START, "b"); b.add_edge("a", END); b.add_edge("b", END)
+        print(f"{name:<32} -> {b.compile().invoke({})}")
+    except Exception as e: print(f"{name:<32} -> RAISED {type(e).__name__}: {str(e)[:60]}")
 ```
-
-**Expected Output:**
 
 ```text
-lww_unannotated    | CRASHED -> InvalidUpdateError: concurrent overwrite on unannotated key answer_draft
-naive_add          | A->B=['doc_12', 'doc_04', 'doc_04', 'doc_09'] | B->A=['doc_04', 'doc_09', 'doc_12', 'doc_04'] | deterministic=False
-associative_dedup  | A->B=['doc_04', 'doc_09', 'doc_12'] | B->A=['doc_04', 'doc_09', 'doc_12'] | deterministic=True
+operator.add                     -> {'total': 8}
+builtin max                      -> RAISED ValueError: no signature found for builtin <built-in function max>
+lambda old, new: max(old, new)   -> {'total': 5}
+lambda old, new: min(old, new)   -> {'total': 0}
+lambda old, new: new             -> {'total': 5}
 ```
 
-### Hands-On Exercises
+`operator.add` gave 8 (3 + 5, on top of the starting 0). The builtin `max` **raised `ValueError`** when the schema was built: "no signature found for builtin", so a reducer has to be a Python function (wrap it in a lambda). The `max` lambda gave 5. The `min` lambda gave **0**, not 3: the integer channel starts at 0 and the reducer is applied to that start as well as to the two writes, and 0 is the smallest. The "take the new value" lambda gave 5, which is the second node's write (the merge applied `a` then `b`, as the last lesson's thirty runs showed): relying on that order is relying on an implementation detail, so do not write a reducer whose result depends on which node ran last.
+</details>
 
-1. **Build a Bounded Priority-Score Custom Reducer:** Write a Python custom reducer `merge_findings(left: list[dict], right: list[dict]) -> list[dict]` that deduplicates findings by `finding_id`, keeps the higher `confidence` on conflict, sorts descending by `confidence`, and caps at top `10` findings. Verify commutativity (`R(A, B) == R(B, A)`).
-2. **Test `RemoveMessage` Orphan Tool-Call Safety:** Extend Workflow 2 so deleting an `AIMessage` that triggered a `ToolMessage` also deletes its paired `ToolMessage` (OpenAI/Anthropic APIs reject orphaned `tool` messages missing their preceding `tool_calls` message with `400 BadRequest`).
-3. **Optional Live LangGraph Schema Probe (Requires `langgraph`):** Invoke the Python slide's `compile_isolated_graph()` with `{"query": "SLA", "tenant_id": "t1", "internal_confidence": 0.99}` and confirm `internal_confidence` is stripped from both `input_schema` and final `output_schema` response keys.
+### Stretch
 
-### Independent Challenge
+Write a reducer for a `seen` key that appends only entries that are not already in the list, and test it by returning the **whole** state from a node (as in the buggy version). Does the list still double? What does it hide? No solution is given.
 
-A team builds a parallel competitive-intelligence graph: three nodes (`scrape_pricing`, `scrape_news`, `scrape_docs`) run simultaneously from `START` and return `{"findings": [...], "last_updated_by": "node_name", "api_key": config_key}`. Within two days in production: (1) every run throws `InvalidUpdateError` on `last_updated_by`, (2) `findings` duplicates entries whenever two scrapers find the same pricing page, and (3) security audits flag plaintext third-party scraper API keys persisted inside Postgres checkpoint rows. Diagnose all three bugs and design the exact state schema, reducers, and config separation to eliminate them.
+### What you should have noticed
 
-<details><summary>Architectural Discussion</summary>
+The state is a set of channels with rules, and the nodes only propose. The rules decide whether the program is right, and the common failures are all silent: a key name that is dropped, a type that is not checked, a list that doubles, a change that is not saved, a field that streams although the output hides it. The way to catch them is to look at the updates and the state after each node, in a test, with numbers.
 
-1. **`InvalidUpdateError` on `last_updated_by`:** Un-annotated fields use Last-Write-Wins, which rejects concurrent writes from `scrape_pricing`, `scrape_news`, and `scrape_docs` within the same superstep. Either drop `last_updated_by` into an `Annotated[list[str], merge_contributors]` reducer (e.g., `sorted(set(left) | set(right))`) or replace it with a per-source dictionary reducer `{**left, **right}`.
-2. **Duplicate `findings` across parallel scrapers:** `operator.add` blindly concatenates overlapping results (`len = A + B`). Replace it with an associative, commutative deduplicating reducer keyed by canonical URL/finding ID (`{item["url"]: item for item in left + right}`).
-3. **API Keys in Checkpoints:** Credentials must NEVER live inside `OverallState`. Remove `api_key` from the state schema entirely and read it at node execution time from `config["configurable"]["scraper_api_key"]` (or inject an HTTP client singleton via `RunnableConfig`), keeping checkpoints credential-free and exposing only safe fields via `output_schema`.
+---
 
+## 8. Operational Validation Checkpoints
+
+Three situations a practitioner meets, with the check to run. None is an incident report.
+
+<details>
+<summary><b>Checkpoint 1: A graph's memory use and checkpoint size grow much faster than the conversation.</b></summary>
+
+**Situation.** A graph with a `log` or `messages` key uses an appending reducer. After a few dozen hops, runs get slow and the checkpoint file is far larger than expected.
+
+**Question.** What do you check?
+
+**Answer.** Print the length of each appending key after every node (Step 1 of section 5) and compare it with the number of hops. If it follows `2^t - 1` (1, 3, 7, 15, ...), some node returns the whole state (or the whole list) instead of the new entries (Program 2). Fix the node to return only the new entries, add a test that asserts `len(state[key]) == hops`, and bound the key with a reducer as a safety net. For messages, add a pruning step with `RemoveMessage` (Program 3) so the thread does not grow without limit.
+</details>
+
+<details>
+<summary><b>Checkpoint 2: A field that the API should not return shows up in a streaming response.</b></summary>
+
+**Situation.** The graph has an output schema that omits an internal field. The JSON from `invoke` is clean, but the server-sent events of the streaming endpoint contain the field.
+
+**Question.** Why, and what is the fix?
+
+**Answer.** The output schema filters the final result and, as the docs say, does not hide channels from streaming by default (Program 4, line 6). The field is also in the state, so it is in every saved checkpoint. Do not keep secrets or internal fields in the state: read them from the runtime context or the environment inside the node, or keep them in a separate private key that you strip. Filter the stream on the server (send only chosen nodes or keys), and test the streaming endpoint with a canary value to confirm that nothing sensitive is emitted.
+</details>
+
+<details>
+<summary><b>Checkpoint 3: A node's change disappears after a restart.</b></summary>
+
+**Situation.** A node appends to a list in the state and returns nothing. The result looks right in the response. After a crash and a resume from the checkpoint, the item is missing.
+
+**Question.** Why, and how do you check the fix?
+
+**Answer.** The node changed the state in place. The return value of the run showed the change, and the checkpoint did not record it (Program 5, last line: the saved state was `['first']`). The node must return the update (`{"items": ["new"]}`, with a reducer on `items`). To check, write a test that runs the node with a checkpointer and compares `get_state(config).values` with the result of `invoke`, for every node that touches a list or a dict, and fails if they differ.
 </details>
 
 ---
 
-## 6. Common Mistakes & Troubleshooting
+## Key takeaways
 
-- **Returning `{**state, ...}` from a node with `Annotated` reducers:** Returning full state lists into `operator.add` multiplies list length exponentially ($2^t - 1$) across loops. Always return minimal partial deltas containing *only* new items (`{"logs": ["step_x"]}`).
-- **Mutating `state["items"].append(...)` in place:** In-place mutation corrupts the superstep snapshot across concurrent sibling nodes, fails to trigger channel updates reliably, and breaks time-travel checkpoint replay. Treat `state` inputs as strictly read-only.
-- **Forgetting orphaned `ToolMessage` pairs when pruning with `RemoveMessage`:** Deleting an `AIMessage` (`tool_calls=[...]`) while leaving its child `ToolMessage` in history causes LLM provider `400` errors on the next turn. Always prune complete `AIMessage + ToolMessage` interaction blocks atomically.
-- **Putting DB connections, clients, or API keys in `State`:** Anything in `State` must survive JSON/msgpack checkpoint serialization and gets logged to tracing dashboards. Inject non-serializable or secret dependencies through `RunnableConfig["configurable"]`.
-- **Omission of `input_schema` / `output_schema` on public API graphs:** Exposing `OverallState` directly lets untrusted callers inject private internal flags (`approved=True`) and leaks internal chain-of-thought or debug channels into HTTP responses.
+- **What does a node return?** A partial update: only the keys it changes. The reducer of each key combines it with the old value, and a key with no reducer takes the new value (two writes in one step is an error).
+- **What happens when a node returns the whole state through `operator.add`?** The list roughly doubles each hop: 1, 3, 7, ... 1,023 after ten hops and 1,048,575 after twenty. Return only the new entries.
+- **Does a Pydantic state validate the updates of nodes?** No. It rejected a bad input and accepted a node that returned a string for an integer. Check updates in the node or in a test.
+- **What happens to a key the schema does not know?** It is dropped without an error: `{"n": 5, "zzz": 1}` gave `{'n': 5}`. A typo in a key name is silent.
+- **How do message ids work?** A message with an existing id replaces it, a message with a new id is appended, and `RemoveMessage` deletes by id (an unknown id raises `ValueError`). A thread grows without limit unless you prune: 24 messages and 2,598 tokens sent over 12 turns against 4 messages and 933.
+- **Does the output schema hide a field?** From the result of `invoke`, yes. From `stream_mode="updates"`, no, and the field is still in the state and in every checkpoint. Keep secrets out of the state.
+- **Can a node change the state in place?** It looks as if it works, and with a checkpointer the saved state did not contain the change. Always return an update.
+- **What does a reducer start from?** The default of the type, so a `min` reducer over writes of 3 and 5 gave 0 on an integer key. Builtins like `max` cannot be used directly and need a lambda.
 
 ---
 
-## 7. Operational Validation Checkpoints & Checkpoint Quiz
+## Glossary: terms in one line
 
-### Operational Validation Checkpoints
-
-<details><summary><strong>Checkpoint 1: Diagnosing sudden state explosion inside a 10-step agent loop</strong></summary>
-
-A `10`-iteration research loop tracks `visited_urls: Annotated[list[str], operator.add]`. Each iteration visits `1` new URL, yet at step `10` the checkpoint contains `1,023` URLs and crashes Postgres serialization. Identify the exact bug in the node code and its one-line fix.
-
-**Validation:** $1,023 = 2^{10} - 1$, the exact signature of **returning full state (`visited_urls = state["visited_urls"] + [new_url]`) into an `operator.add` channel**. Because `operator.add` concatenates `existing + returned`, each node return doubles existing entries plus `1`. Fix the node to return **only the incremental delta** `{"visited_urls": [new_url]}` (and upgrade the reducer to `lambda l, r: sorted(set(l) | set(r))` for deduplication).
-
-</details>
-
-<details><summary><strong>Checkpoint 2: Resolving InvalidUpdateError when fanning out two parallel nodes</strong></summary>
-
-After adding a second parallel retrieval edge from `START` (`START -> vector_search` and `START -> bm25_search`), the graph crashes at runtime with `InvalidUpdateError: At key 'status', can receive only one value per step`. Why did it pass sequentially before, and what are the two valid architectural fixes?
-
-**Validation:** Previously, `vector_search` and `bm25_search` ran in separate supersteps, so the un-annotated Last-Write-Wins `status` key received one write per superstep. Running them in parallel places both writes inside the **same superstep synchronization barrier**, which forbids ambiguous simultaneous LWW overwrites. Fix by either (1) attaching an explicit associative reducer (`Annotated[list[str], operator.add]` or dict merge) to `status`, or (2) splitting into distinct channel keys (`vector_status`, `bm25_status`) if both nodes shouldn't share one channel.
-
-</details>
-
-<details><summary><strong>Checkpoint 3: Preventing PII & secret leakage at graph API boundaries</strong></summary>
-
-Security testing reveals that sending `{"query": "reset password", "bypass_auth": true}` in the API payload sets `state["bypass_auth"] = True` inside a `StateGraph(AgentState)`, and the final HTTP response leaks `state["internal_sql_rows"]`. Explain how LangGraph schema isolation blocks both vulnerabilities without rewriting node logic.
-
-**Validation:** Define a minimal `InputState(TypedDict)` containing only `{"query": str}` and an `OutputState(TypedDict)` containing only `{"answer": str}`, then pass `StateGraph(OverallState, input_schema=InputState, output_schema=OutputState)`. LangGraph strips unpermitted keys like `bypass_auth` before entering `START`, keeps `internal_sql_rows` strictly inside `OverallState` during execution, and projects only `OutputState` keys at `END`.
-
-</details>
-
-### Checkpoint Quiz
-
-1. Why do `TypedDict` state schemas outperform Pydantic `BaseModel` schemas in high-throughput inner graph loops, and when is Pydantic still preferred?
-2. What distinguishes `add_messages` from `operator.add` when managing message lists?
-3. What happens when a node emits `RemoveMessage(id=REMOVE_ALL_MESSAGES)` alongside a new `SystemMessage` summary?
-4. Name the two algebraic properties that make a custom reducer immune to parallel worker completion order.
-5. Where should database connection pools, tenant credentials, and per-request rate limits live instead of `OverallState`?
-
-<details><summary>Answers</summary>
-
-1. `TypedDict` creates zero runtime instantiation or field-validation overhead on every partial node delta (`dict` merges directly at C-speed), making it ideal for hot inner loops; Pydantic `BaseModel` is preferred when strict runtime coercion or field validators are needed at external schema boundaries.
-2. `operator.add` blindly appends `left + right` and cannot modify or remove existing entries; `add_messages` performs **ID-indexed upserts** (replacing matching `id` messages in place) and supports **surgical deletion (`RemoveMessage`)** and full resets (`REMOVE_ALL_MESSAGES`).
-3. `add_messages` clears all previously accumulated messages in the channel and keeps only the newly provided summary message(s), preventing quadratic token growth across long conversations.
-4. **Associativity** ($R(R(a, b), c) = R(a, R(b, c))$) and **commutativity** ($R(a, b) = R(b, a)$, e.g., set union or deterministic ID-keyed sorting).
-5. Inside **`RunnableConfig["configurable"]`**, which is injected as the second node parameter (`config: RunnableConfig`) at runtime without ever serializing secrets or live sockets into persistent checkpoints.
-
-</details>
+- **state schema**: the type that names the keys of a graph's state, written as a TypedDict, a dataclass or a Pydantic model.
+- **channel**: one key of the state together with the rule that combines its writes.
+- **reducer**: a function of the old value and the new value that returns the value to keep.
+- **partial update**: the dictionary of only the changed keys that a node returns.
+- **MessagesState**: a prebuilt state with one key, `messages`, that uses the `add_messages` reducer.
+- **message id**: the identifier that lets a new message replace or remove an existing one.
+- **input schema and output schema**: the narrower types of what a caller may send to the graph and what `invoke` returns from it.
+- **private schema**: the narrower view of the state given to one node through its own `input_schema`.
+- **runtime context**: per-run values passed with `context=` and read in a node through a `Runtime` parameter.
+- **stream writer**: a function that a node uses to emit custom events in the `custom` stream mode.
 
 ---
 
 ## Further Reading & Sources
 
-- [LangGraph Low-Level Concepts: State, Schemas, Reducers & Private State](https://langchain-ai.github.io/langgraph/concepts/low_level/) — official reference for `StateGraph`, `Annotated` reducers, `input_schema`/`output_schema`, and `RunnableConfig`.
-- [LangGraph How-To: Manage Conversation History & RemoveMessage](https://langchain-ai.github.io/langgraph/how-tos/memory/delete-messages/) — official guide for `add_messages`, `RemoveMessage`, and `REMOVE_ALL_MESSAGES`.
-- [LangGraph.js Annotation & Reducers Guide](https://langchain-ai.github.io/langgraphjs/concepts/low_level/) — TypeScript `Annotation.Root`, `messagesStateReducer`, and schema separation.
-- [Why LangGraph: The Limits of Chains](../11-why-langgraph-the-limits-of-chains/README.md) — Pregel BSP superstep barrier mechanics underlying state merging.
-- [LangGraph: Edges and Conditional Routing](../13-langgraph-edges-and-conditional-routing/README.md) — combining dynamic routing (`Command`, `Send`) cleanly with state updates.
+Opened for this lesson on 2026-12-28:
+
+- [LangGraph graph API](https://docs.langchain.com/oss/python/langgraph/graph-api) - state schemas, reducers, messages, input and output schemas, nodes, super-steps and the recursion limit.
+- [LangGraph overview](https://docs.langchain.com/oss/python/langgraph/overview) - what the runtime is for and when to use it rather than LangChain agents.
+- [LangGraph persistence](https://docs.langchain.com/oss/python/langgraph/persistence) - checkpoints and threads, which the saved-state measurements rely on.
+- [LangChain docs: agents](https://docs.langchain.com/oss/python/langchain/agents) - `create_agent` and its graph, whose state must be a TypedDict.
+- Source of the installed `langgraph` package, consulted while writing, for the recursion limit default only.
+- Every state, node, message and number in the programs: this lesson. Nothing in it comes from a real incident or a real company.
 
 ## Next
 
