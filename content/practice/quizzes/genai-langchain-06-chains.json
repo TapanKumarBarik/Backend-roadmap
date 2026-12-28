@@ -1,0 +1,535 @@
+{
+  "title": "LangChain 06: Chains",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/11-langchain-and-langgraph/06-chains/README.md",
+  "description": "Chains on the current packages: where the legacy chain classes went, prompt | model | parser and its relatives, the four ways to combine documents measured in calls and tokens, retries and fallbacks, and when a chain is no longer enough.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "On a fresh install of langchain 1.7.1, what happens when you run the import statement for langchain.chains?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It works, but prints a deprecation warning about the class"
+        },
+        {
+          "id": "b",
+          "text": "It fails: the module is not in the package any more"
+        },
+        {
+          "id": "c",
+          "text": "It works and loads the chain classes lazily on first use"
+        },
+        {
+          "id": "d",
+          "text": "It fails only on Windows, where the module path is different"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "ModuleNotFoundError: No module named 'langchain.chains'. The legacy chains moved to the separate langchain-classic package."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which import works for the old LLMChain class in this lesson's environment?",
+      "options": [
+        {
+          "id": "a",
+          "text": "from langchain_classic.chains import LLMChain"
+        },
+        {
+          "id": "b",
+          "text": "from langchain_core.chains.base import LLMChain"
+        },
+        {
+          "id": "c",
+          "text": "from langgraph.prebuilt.chains import LLMChain"
+        },
+        {
+          "id": "d",
+          "text": "from langchain.legacy.chains import LLMChain"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "langchain-classic 1.1.0 holds LLMChain, SequentialChain, RetrievalQA and the document chains, and they still run with a deprecation warning."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In Program 1, the legacy LLMChain and the LCEL chain got the same prompt and model. How did their results differ?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The legacy chain gave a dict with a text key, the LCEL chain gave a string"
+        },
+        {
+          "id": "b",
+          "text": "The legacy chain gave a string, the LCEL chain gave a dict with an output key"
+        },
+        {
+          "id": "c",
+          "text": "Both gave the same dict, only the LCEL chain could be streamed"
+        },
+        {
+          "id": "d",
+          "text": "The legacy chain called the model twice, while the LCEL chain called it just once"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The legacy result was {'topic': 'caching', 'text': 'CACHING IS USEFUL'} and the LCEL result was the string. Code that reads result['text'] must change when migrating."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does RunnablePassthrough.assign(answer=chain) return for the input dict {'topic': 'caching'}?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only the new answer key without the input"
+        },
+        {
+          "id": "b",
+          "text": "The input dict plus a new answer key"
+        },
+        {
+          "id": "c",
+          "text": "A list holding the input and the answer"
+        },
+        {
+          "id": "d",
+          "text": "A string with the answer"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "assign keeps every key it received and adds one, which is why it is the idiom for carrying earlier values through a pipeline, and also why payloads grow."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Twelve chunks of 139 to 146 tokens totalled 1,675 tokens. With the constructed 1,500-token window, what happened to the stuff chain over all twelve?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It truncated the last chunks silently and then ran fine"
+        },
+        {
+          "id": "b",
+          "text": "It split itself into a map-reduce chain automatically"
+        },
+        {
+          "id": "c",
+          "text": "The stand-in raised an error for a prompt of 1,682 tokens"
+        },
+        {
+          "id": "d",
+          "text": "It ran without any error, because 1,675 is under 1,500"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Instructions and separators raised the prompt to 1,682 tokens, 182 over the window, so the stand-in refused it."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In Program 2, how many calls did map-reduce make on twelve chunks, and what was its largest prompt?",
+      "options": [
+        {
+          "id": "a",
+          "text": "12 calls and 191 tokens"
+        },
+        {
+          "id": "b",
+          "text": "13 calls and 201 tokens"
+        },
+        {
+          "id": "c",
+          "text": "13 calls and 1,682 tokens"
+        },
+        {
+          "id": "d",
+          "text": "24 calls and 201 tokens"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Twelve map calls plus one reduce call is 13, and the largest prompt was 201 tokens, about 8.4 times smaller than the 1,682-token stuff prompt."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which strategy had the longest critical path in Program 2, and why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Map-reduce, because the reduce call has to wait for every map call to finish"
+        },
+        {
+          "id": "b",
+          "text": "Stuff, because one very large prompt always takes the longest to process"
+        },
+        {
+          "id": "c",
+          "text": "Map-rerank, because scoring needs a second full pass over all of the chunks"
+        },
+        {
+          "id": "d",
+          "text": "Refine, because each call needs the summary from the call before it"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Refine makes 12 calls in strict order, so its critical path is 12 and its wall time was 0.69 s against 0.22 s for map-reduce."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which of these changes the number of model calls in the map-reduce chain of Program 2?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Raising max_concurrency from 4 to 12"
+        },
+        {
+          "id": "b",
+          "text": "Lowering max_concurrency from 4 to 1"
+        },
+        {
+          "id": "c",
+          "text": "Adding or removing chunks from the document list"
+        },
+        {
+          "id": "d",
+          "text": "Raising the constructed window from 1,500 to 3,000"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Calls follow the number of chunks (N map calls plus one reduce). Concurrency changes only the wall time: 0.68 s, 0.22 s and 0.12 s at 1, 4 and 12."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why did the map-rerank run pick chunk 2 in Program 2?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It was the longest chunk of all twelve in the list"
+        },
+        {
+          "id": "b",
+          "text": "It was the first chunk that the batch call returned"
+        },
+        {
+          "id": "c",
+          "text": "Only that chunk contained billing, so it scored 2"
+        },
+        {
+          "id": "d",
+          "text": "A model summarised every chunk and ranked them by length"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The scores were all 1 except chunk 2, which matched the question's word billing as well as the common words. The scores came from a word-overlap function, not a model."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What are the three keys of the dict that create_retrieval_chain returned in Program 3?",
+      "options": [
+        {
+          "id": "a",
+          "text": "query, documents and result"
+        },
+        {
+          "id": "b",
+          "text": "question, context and output"
+        },
+        {
+          "id": "c",
+          "text": "input, sources and text"
+        },
+        {
+          "id": "d",
+          "text": "input, context and answer"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The output keys were input, context (the retrieved Document objects) and answer."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In Program 3, the dict grew from 4,321 to 8,730 characters over three assign stages. What brought the result down to 83 characters?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Ending the chain by projecting one key with itemgetter"
+        },
+        {
+          "id": "b",
+          "text": "Calling batch on the chain instead of calling invoke on it"
+        },
+        {
+          "id": "c",
+          "text": "Setting max_concurrency to 1 for the whole chain run"
+        },
+        {
+          "id": "d",
+          "text": "Replacing every assign stage with a RunnableParallel step"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Projecting one key at the end of the chain (itemgetter('summary')) returned only the 83-character summary. Doing it where the bulk stops being needed is better still."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "A model that fails with TimeoutError twice is wrapped with with_retry(stop_after_attempt=3). What did Program 3 print, and what does a model that fails five times do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "ok after 3 attempts, then the other model re-raises its last error after 3"
+        },
+        {
+          "id": "b",
+          "text": "ok after 2 attempts, then the other model returns an empty string at the end"
+        },
+        {
+          "id": "c",
+          "text": "ok after 3 attempts, then the other model keeps retrying until it succeeds"
+        },
+        {
+          "id": "d",
+          "text": "ok after 3 attempts, then the other model is silently skipped by the chain"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Retry is a bound: three attempts, then the last error is re-raised (giveup: upstream timeout (attempt 3), attempts 3)."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is a fair warning about with_fallbacks([backup]) placed around a model?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It makes retries unnecessary, because the backup model always works"
+        },
+        {
+          "id": "b",
+          "text": "It doubles the token cost of every request that goes through the chain"
+        },
+        {
+          "id": "c",
+          "text": "It can change answer quality with no error, so log which branch answered"
+        },
+        {
+          "id": "d",
+          "text": "It only works for models that run on the same machine as the chain"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A fallback hides the failure. The answer may come from a different model with no error raised, so record which branch produced it."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Program 4 routed three questions with both Qwen models. What did the router step produce?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A free-text paragraph that the branch step then had to parse"
+        },
+        {
+          "id": "b",
+          "text": "One-word labels that sent each question to the intended branch"
+        },
+        {
+          "id": "c",
+          "text": "An error from the branch for the capital-of-France question"
+        },
+        {
+          "id": "d",
+          "text": "The same label, billing, for all three of the questions asked"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A router has a three-word output space, which small models handled in this run. The answers behind the router were less reliable."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In the 1.5B model's map-reduce run, where did the word Google first appear?",
+      "options": [
+        {
+          "id": "a",
+          "text": "In the reduce step, which added it to the final sentence on its own"
+        },
+        {
+          "id": "b",
+          "text": "In the map summary of the search paragraph, then the reduce step kept it"
+        },
+        {
+          "id": "c",
+          "text": "In the input paragraph about the search results and their cache"
+        },
+        {
+          "id": "d",
+          "text": "In the system prompt of the reduce chain, as an example of a product"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The map summary of the search paragraph said Google caches search results. The word is not in the input; the reduce call kept it."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What did Program 5 show about the legacy load_summarize_chain?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It no longer runs at all in langchain-classic 1.1.0 and raises"
+        },
+        {
+          "id": "b",
+          "text": "It makes more calls than the hand-built chains: 25 for map-reduce"
+        },
+        {
+          "id": "c",
+          "text": "The same call counts as Program 2 (1, 13, 12), returned in a dict"
+        },
+        {
+          "id": "d",
+          "text": "It returns a plain string, exactly like an LCEL chain does"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "stuff made 1 call, map_reduce 13 and refine 12. The map_reduce chain also warned that it was using a fallback GPT-2 tokenizer for token counting."
+    },
+    {
+      "id": "q17",
+      "type": "truefalse",
+      "text": "Python code that calls a chain and reads result['text'] keeps working unchanged after replacing LLMChain with prompt | model | StrOutputParser().",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "The LCEL chain returns the string itself, not a dict with a text key. Every caller of the old result has to change."
+    },
+    {
+      "id": "q18",
+      "type": "truefalse",
+      "text": "Whether a chain runs its twelve map calls four at a time or one at a time changes the number of tokens sent.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Both settings made 13 calls and sent 1,984 prompt tokens. Only the wall time changed, from 0.68 s to 0.22 s."
+    },
+    {
+      "id": "q19",
+      "type": "multiple",
+      "text": "Which of these were measured or shown in this lesson's runs? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Refine in reverse chunk order sent the same 2,169 prompt tokens as in forward order"
+        },
+        {
+          "id": "b",
+          "text": "Map-reduce sent fewer total prompt tokens than stuff"
+        },
+        {
+          "id": "c",
+          "text": "A merge step in a map-reduce run dropped a fact that the map outputs contained"
+        },
+        {
+          "id": "d",
+          "text": "A projected chain output of 83 characters instead of 8,730"
+        }
+      ],
+      "answer": [
+        "a",
+        "c",
+        "d"
+      ],
+      "explanation": "Map-reduce sent 1,984 tokens against 1,682 for stuff, so b is false. The reverse refine run, the dropped facts in the reduce step and the projection were all measured."
+    },
+    {
+      "id": "q20",
+      "type": "single",
+      "text": "According to the LangGraph docs page opened for this lesson, what is the difference between a workflow and an agent?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Workflows follow set code paths, while agents define their own steps"
+        },
+        {
+          "id": "b",
+          "text": "Workflows use models, while agents use only plain code with no model"
+        },
+        {
+          "id": "c",
+          "text": "Workflows are always asynchronous, while agents are always synchronous"
+        },
+        {
+          "id": "d",
+          "text": "Workflows need a checkpointer to run, while agents never need one"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The page describes workflows as following predetermined code paths and agents as dynamic. A chain is a workflow in that sense."
+    }
+  ]
+}
