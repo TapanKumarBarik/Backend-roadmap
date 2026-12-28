@@ -53,7 +53,7 @@ test('agent loop: the huge-observations run stops on token_budget after 4 calls 
   assert.match(await figure.locator('.lec-step__caption').innerText(), /^Before the first turn\./);
   await figure.getByRole('button', { name: 'Huge observations' }).click();
   assert.match(await figure.locator('p[role="status"]').innerText(), /Stop reason: token_budget after 4 tool calls; 2,454 estimated tokens sent in total; 4\.0 s on the fake clock; no answer\./);
-  assert.equal(await figure.getByLabel('Token budget').inputValue(), '1500');
+  assert.equal(await figure.getByLabel('Token budget', { exact: true }).inputValue(), '1500');
   await figure.locator('.lec-step__range').fill('4');
   assert.match(await figure.locator('.lec-step__caption').innerText(), /Turn 4 of 4\..*The run ends here with the stop reason token_budget\./);
   assert.match(clean(await figure.locator('tr[data-guard="token_budget"]').innerText()), /FIRES: the run ends$/);
