@@ -1,5 +1,14 @@
 # Graph Convolutional Networks (GCN) and GraphSAGE
 
+<!-- hero: hld -->
+**Track 05: Graph Neural Networks & Vision Transformers · Lesson 3 of 9** · Prerequisites: Module 00 (Graphs as ML Data), Module 01 (MPNN), and Track 02 (CNNs & Vision)
+
+> [!sixty]
+> 1. **Kipf-Welling GCN is a 1st-order spectral approximation.** Truncating Chebyshev polynomials at $K=1$ collapses $\mathcal{O}(N^3)$ spectral eigendecomposition into localized $\mathcal{O}(M)$ message passing.
+> 2. **Self-loops + symmetric normalization stabilize depth.** $\tilde{\mathbf{A}} = \mathbf{A} + \mathbf{I}_N$ and $\tilde{\mathbf{D}}^{-1/2}\tilde{\mathbf{A}}\tilde{\mathbf{D}}^{-1/2}$ include self-features and attenuate hub dominance.
+> 3. **Full-batch GCN is transductive and memory-bound.** It requires the entire graph's $\hat{\mathbf{A}}$ at once and cannot embed brand-new unseen nodes without recomputing the graph matrix.
+> 4. **GraphSAGE enables inductive mini-batching.** Sampling a fixed fanout $S_l$ per hop bounds compute to $\mathcal{O}(B \prod S_l)$ and generalizes to unseen nodes via learned aggregators.
+> 5. **Concatenation acts as a learned skip connection.** Combining $[\mathbf{h}_v^{(l-1)} \parallel \mathbf{h}_{\mathcal{N}(v)}^{(l)}]$ lets GraphSAGE separate self-identity from neighbor context.
 > **Prerequisites:** [Module 00: Graphs as ML Data](../00-graphs-as-ml-data-molecules-social-and-fraud-nets/README.md), [Module 01: Message Passing Neural Networks](../01-message-passing-neural-networks-mpnn/README.md), [Track 02: Convolutional Neural Networks & Vision](../../02-convolutional-neural-networks-and-vision/README.md).  
 > **Estimated Reading Time:** 50-60 minutes  
 > **Target Audience:** Principal AI Engineers, Large-Scale Recommender Systems Architects, and Graph Systems Developers scaling deep learning across billion-scale topologies.
@@ -8,7 +17,25 @@ This module is part of [Track 05: Graph Neural Networks & Vision Transformers](.
 
 ---
 
+## Roadmap
+
+Spectral graph convolutions solved convolution without grid coordinates, but $\mathcal{O}(N^3)$ eigendecomposition made them unusable beyond small graphs. GCN collapsed them to linear-time spatial filters, and GraphSAGE unlocked billion-node inductive training.
+
+After this lecture you will be able to:
+- Derive the Kipf-Welling GCN layer from first-order Chebyshev polynomials and explain the renormalization trick.
+- Contrast transductive full-batch GCN training against inductive mini-batch GraphSAGE training.
+- Bound the neighborhood explosion problem ($\mathcal{O}(d_{\text{avg}}^L)$) using fixed-fanout neighbor sampling and bipartite Message Flow Graphs (MFGs).
+- Compare Mean, LSTM, and Max-Pooling GraphSAGE aggregators and implement both GCN and GraphSAGE in PyTorch.
+
+> [!key]
+> GCN trades spectral generality for $\mathcal{O}(M)$ localized efficiency via $\tilde{\mathbf{D}}^{-1/2}\tilde{\mathbf{A}}\tilde{\mathbf{D}}^{-1/2}$, while GraphSAGE trades exact full-neighborhood aggregation for bounded-memory inductive mini-batching.
+
+<!-- play: nn-gnn-vit-lab -->
+
 ## Executive Overview & Industry Context
+
+> [!model]
+> Think of **GCN vs. GraphSAGE** like **a full-company all-hands vs. stratified random polling**: GCN polls every single connection of every employee simultaneously (exact, but impossible at 100M users), while GraphSAGE polls a fixed sample of $S_l$ neighbors per hop so you can estimate any node's embedding—even a brand-new user—in constant batch memory.
 
 The transition from classical Euclidean convolutions to graph convolutions historically faced a profound mathematical barrier: in Euclidean domains (such as 2D images or 1D audio), convolution is defined via spatial translation:
 
@@ -617,6 +644,9 @@ if __name__ == "__main__":
 
 ## 6. Failure Modes, Edge Cases & Antipatterns
 
+> [!pitfall]
+> **Running multi-layer mini-batch GNNs without neighbor fanout caps triggers neighborhood explosion.** With average degree $d = 50$ and $L = 4$ layers, a single seed node expands to $50^4 = 6.25\text{ million}$ receptive-field nodes, pulling the entire graph into GPU memory and causing immediate OOM.
+
 ### 6.1 The Transductive Evaluation Leak
 - **Antipattern:** Including validation or test nodes in the adjacency matrix during degree normalization calculation ($\tilde{\mathbf{D}}^{-1/2} \tilde{\mathbf{A}} \tilde{\mathbf{D}}^{-1/2}$) in an inductive task.
 - **Root Cause:** Even if test node *labels* and *features* are masked, their topological links propagate information into training node representations during message passing, leaking test structure into model weights.
@@ -720,5 +750,108 @@ $$\hat{\mathbf{A}} = \tilde{\mathbf{D}}^{-1/2} \tilde{\mathbf{A}} \tilde{\mathbf
 </details>
 
 ---
+
+> [!cheatsheet] GCN & GraphSAGE — Master Cheat Sheet
+> ### 1. Kipf-Welling GCN
+> - **Propagation Rule:** $\mathbf{H}^{(l+1)} = \sigma\!\left(\tilde{\mathbf{D}}^{-1/2}\tilde{\mathbf{A}}\tilde{\mathbf{D}}^{-1/2}\mathbf{H}^{(l)}\mathbf{W}^{(l)}\right)$, where $\tilde{\mathbf{A}} = \mathbf{A} + \mathbf{I}_N$.
+> - **Edge Weight:** Each edge $(i, j)$ is scaled by $1 / \sqrt{\tilde{d}_i \tilde{d}_j}$, attenuating hub nodes.
+>
+> ### 2. GraphSAGE (Inductive)
+> - **Update:** $\mathbf{h}_v^{(l)} = \sigma\!\left(\mathbf{W}^{(l)} \cdot [\mathbf{h}_v^{(l-1)} \parallel \operatorname{AGG}(\{\mathbf{h}_u^{(l-1)}, \forall u \in \mathcal{S}_l(v)\})]\right)$.
+> - **Batch Cost:** Fanout $[S_1, \dots, S_L]$ bounds support nodes to $\mathcal{O}(B \prod_{l=1}^L S_l)$.
+>
+> ### 3. Production Checklist
+> - [ ] Apply the renormalization trick ($\tilde{\mathbf{A}} = \mathbf{A} + \mathbf{I}_N$) to prevent eigenvalue $>1$ explosion
+> - [ ] Cap per-layer neighbor fanout (e.g., `[25, 10]`) in `NeighborLoader` to prevent $\mathcal{O}(d^L)$ explosion
+> - [ ] Use GraphSAGE (not full-batch GCN) when new nodes arrive at inference time
+
+### Try It Live (Browser Python)
+
+Run this pure-Python simulation comparing Kipf-Welling symmetric normalization against GraphSAGE fixed-fanout sampling on a 4-node hub graph:
+
+```python
+import math, random
+
+adj = [[0, 1, 1, 1], [1, 0, 0, 0], [1, 0, 0, 0], [1, 0, 0, 0]]
+A_tilde = [[adj[i][j] + (1 if i == j else 0) for j in range(4)] for i in range(4)]
+deg_tilde = [sum(row) for row in A_tilde]
+A_hat = [
+    [A_tilde[i][j] / math.sqrt(deg_tilde[i] * deg_tilde[j]) for j in range(4)]
+    for i in range(4)
+]
+feats = [1.0, 2.0, 4.0, 6.0]
+gcn_out = [sum(A_hat[i][j] * feats[j] for j in range(4)) for i in range(4)]
+
+random.seed(42)
+sampled = random.sample([1, 2, 3], k=2)
+sage_0 = 0.5 * feats[0] + 0.5 * (sum(feats[u] for u in sampled) / len(sampled))
+print(f"GCN out: {[round(v, 4) for v in gcn_out]}")
+print(f"GraphSAGE node 0 (sampled {sampled}): {sage_0:.4f}")
+```
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why did Kipf & Welling introduce the renormalization trick $\tilde{\mathbf{A}} = \mathbf{A} + \mathbf{I}_N$?**  
+> The raw first-order Chebyshev operator $\mathbf{I}_N + \mathbf{D}^{-1/2}\mathbf{A}\mathbf{D}^{-1/2}$ has eigenvalues in $[0, 2]$, which causes activations and gradients to explode when stacked across layers. Replacing it with $\tilde{\mathbf{D}}^{-1/2}\tilde{\mathbf{A}}\tilde{\mathbf{D}}^{-1/2}$ keeps the spectral radius bounded and injects self-loops.
+
+> [!interview]
+> **When must you choose GraphSAGE over standard GCN?**  
+> Whenever the graph is too large to fit full-batch $\hat{\mathbf{A}}$ in GPU memory, or when the workload is inductive (new nodes/edges continuously appear in production and must be embedded without retraining).
+
+> [!interview]
+> **How do bipartite Message Flow Graphs (MFGs) speed up GraphSAGE?**  
+> Instead of running convolutions on all nodes at every layer, MFGs store only the sampled source-to-target bipartite edges needed at each hop, shrinking intermediate activation tensors layer by layer toward the target seed batch.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question GCN & GraphSAGE Quiz](/practice/quiz/nn05-02-gcn-and-graphsage/).
+
+<details>
+<summary><strong>1. What is the time complexity bottleneck of early Spectral CNNs (Bruna et al.)?</strong></summary>
+
+$\mathcal{O}(N^3)$ for computing the full eigendecomposition of the Graph Laplacian $\mathbf{L}$.
+</details>
+
+<details>
+<summary><strong>2. In GCN, what edge weight multiplies the message between node $i$ and neighbor $j$?</strong></summary>
+
+$1 / \sqrt{\tilde{d}_i \tilde{d}_j}$, where $\tilde{d}_i = d_i + 1$ includes the self-loop.
+</details>
+
+<details>
+<summary><strong>3. Why does GraphSAGE concatenate $\mathbf{h}_v^{(l-1)}$ with $\mathbf{h}_{\mathcal{N}(v)}^{(l)}$?</strong></summary>
+
+It acts as a learned skip connection, preserving the node's own features separately from its aggregated neighborhood.
+</details>
+
+<details>
+<summary><strong>4. With fanout $[25, 10]$ and batch size $512$, what is the worst-case 2-hop neighbor expansion?</strong></summary>
+
+$512 \times 25 \times 10 = 128{,}000$ 2-hop node fetches (before deduplication).
+</details>
+
+<details>
+<summary><strong>5. Why does an LSTM aggregator in GraphSAGE require random neighbor permutations?</strong></summary>
+
+Because LSTMs are order-sensitive sequence models, whereas graph neighborhoods are unordered sets.
+</details>
+
+<details>
+<summary><strong>6. True or False: Full-batch GCN can embed a brand-new unseen node without updating the global normalized adjacency matrix.</strong></summary>
+
+False: full-batch GCN is transductive over a fixed adjacency matrix.
+</details>
+
+## Summary
+
+- **From Spectral to Spatial:** First-order Chebyshev approximation turns $\mathcal{O}(N^3)$ spectral filtering into $\mathcal{O}(M)$ localized GCN message passing.
+- **Symmetric Normalization:** $\tilde{\mathbf{D}}^{-1/2}\tilde{\mathbf{A}}\tilde{\mathbf{D}}^{-1/2}$ bounds the spectrum and prevents high-degree hubs from overwhelming neighbors.
+- **Inductive Scaling:** GraphSAGE replaces full-neighborhood aggregation with fixed-fanout sampling and learned aggregators, bounding memory to $\mathcal{O}(B \prod S_l)$.
+- **Self-Feature Preservation:** Concatenating $\mathbf{h}_v^{(l-1)}$ with $\mathbf{h}_{\mathcal{N}(v)}^{(l)}$ protects node identity during aggregation.
 
 [$\leftarrow$ Previous Module: Message Passing Neural Networks](../01-message-passing-neural-networks-mpnn/README.md) | [Track Overview](../README.md) | [Next Module: Graph Attention Networks (GAT) $\rightarrow$](../03-graph-attention-networks-gat/README.md)

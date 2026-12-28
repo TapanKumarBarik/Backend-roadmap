@@ -1,0 +1,211 @@
+{
+  "title": "GAN stability: WGAN-GP, DCGAN and StyleGAN",
+  "topic": "ml",
+  "difficulty": "advanced",
+  "module": "neural-networks/04-autoencoders-vaes-gans-and-diffusion/05-gan-training-stability-wgan-dcgan-stylegan/README.md",
+  "description": "Disjoint support pathology, Wasserstein-1 distance, Kantorovich-Rubinstein duality, WGAN-GP gradient penalty, DCGAN rules, and StyleGAN AdaIN.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "According to the Arjovsky-Bottou theorem, why do vanilla GAN gradients vanish in high-dimensional image spaces?",
+      "options": [
+        { "id": "a", "text": "Real and generated distributions lie on low-dimensional manifolds with disjoint support, making D_JS = log(2) constant" },
+        { "id": "b", "text": "Convolutional layers cannot backpropagate" },
+        { "id": "c", "text": "Real images have zero variance" },
+        { "id": "d", "text": "Batch size is always too large" }
+      ],
+      "answer": ["a"],
+      "explanation": "On disjoint manifolds, a discriminator can separate real and fake with 100% accuracy, causing JSD to saturate at log(2) with zero gradient."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "For two 1D point masses at 0 and theta != 0, what are D_JS and Wasserstein-1 distance W_1?",
+      "options": [
+        { "id": "a", "text": "D_JS = log(2) (zero gradient wrt theta), while W_1 = |theta| (unit gradient everywhere)" },
+        { "id": "b", "text": "Both equal 0" },
+        { "id": "c", "text": "D_JS = |theta|, while W_1 = log(2)" },
+        { "id": "d", "text": "Both diverge to infinity" }
+      ],
+      "answer": ["a"],
+      "explanation": "JSD is blind to metric distance when supports do not overlap, whereas W_1 = |theta| provides a clean gradient of sign(theta)."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What mathematical constraint must the WGAN Critic f(x) satisfy under Kantorovich-Rubinstein duality?",
+      "options": [
+        { "id": "a", "text": "1-Lipschitz continuity: ||f(x1) - f(x2)|| <= ||x1 - x2||" },
+        { "id": "b", "text": "f(x) must lie strictly in [0, 1]" },
+        { "id": "c", "text": "f(x) must be linear" },
+        { "id": "d", "text": "f(x) must have zero Hessian" }
+      ],
+      "answer": ["a"],
+      "explanation": "Kantorovich-Rubinstein duality requires the critic f to be 1-Lipschitz (||grad_x f(x)||_2 <= 1 almost everywhere)."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why does a WGAN Critic remove the final Sigmoid activation used in standard GAN Discriminators?",
+      "options": [
+        { "id": "a", "text": "The Critic outputs unbounded real-valued Kantorovich potentials f(x) in R, not probabilities" },
+        { "id": "b", "text": "Sigmoid is not differentiable" },
+        { "id": "c", "text": "Sigmoid forces 1-Lipschitz continuity automatically" },
+        { "id": "d", "text": "PyTorch does not support Sigmoid with Conv2d" }
+      ],
+      "answer": ["a"],
+      "explanation": "W_1 = sup (E_real[f(x)] - E_fake[f(x_tilde)]) optimizes unbounded scalar scores; clamping outputs to [0, 1] would break the dual."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why did original WGAN weight clipping [-c, c] perform poorly in practice?",
+      "options": [
+        { "id": "a", "text": "Weights pile up at -c and +c, starving critic capacity and causing vanishing or exploding gradients" },
+        { "id": "b", "text": "It violates 1-Lipschitz continuity completely" },
+        { "id": "c", "text": "It makes the generator output NaNs" },
+        { "id": "d", "text": "It requires BatchNorm in the critic" }
+      ],
+      "answer": ["a"],
+      "explanation": "Weight clipping is a crude proxy for Lipschitzness that forces weights to extreme corners and reduces the critic to near-linear functions."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How does WGAN-GP enforce the 1-Lipschitz constraint?",
+      "options": [
+        { "id": "a", "text": "By penalizing lambda * E[(||grad_{x_hat} f(x_hat)||_2 - 1)^2] on interpolated points x_hat = eps*x + (1-eps)*x_tilde" },
+        { "id": "b", "text": "By clipping weights to [-0.01, 0.01]" },
+        { "id": "c", "text": "By adding L1 sparsity to the generator" },
+        { "id": "d", "text": "By freezing the critic after step 1" }
+      ],
+      "answer": ["a"],
+      "explanation": "Optimal WGAN critics have unit gradient norm almost everywhere along straight lines between coupled real and fake samples."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "Batch Normalization should NEVER be used inside a WGAN-GP Critic.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "WGAN-GP penalizes each sample's gradient norm independently; BatchNorm couples samples across the batch, breaking the per-sample penalty."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which normalization layers are safe replacements for BatchNorm in a WGAN-GP Critic?",
+      "options": [
+        { "id": "a", "text": "LayerNorm or InstanceNorm (which normalize per sample without batch coupling)" },
+        { "id": "b", "text": "SyncBatchNorm" },
+        { "id": "c", "text": "Global batch-time BatchNorm" },
+        { "id": "d", "text": "Dropout with p = 0.99" }
+      ],
+      "answer": ["a"],
+      "explanation": "LayerNorm and InstanceNorm operate independently on each sample, preserving exact per-sample gradient norm computation."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why must `create_graph=True` be passed to `torch.autograd.grad` when computing the WGAN-GP gradient penalty?",
+      "options": [
+        { "id": "a", "text": "So backpropagation can differentiate through the gradient norm penalty to update the Critic's weights" },
+        { "id": "b", "text": "To save a PNG of the computation graph" },
+        { "id": "c", "text": "To detach the Critic from the Generator" },
+        { "id": "d", "text": "To disable second-order derivatives" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without create_graph=True, the gradient wrt x_hat is detached from the Critic's parameters and produces zero update for the penalty."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is the standard DCGAN architectural rule for spatial downsampling and upsampling?",
+      "options": [
+        { "id": "a", "text": "Replace pooling layers with strided convolutions in D and fractional-strided (transposed) convolutions in G" },
+        { "id": "b", "text": "Use max pooling everywhere" },
+        { "id": "c", "text": "Use fully connected MLPs only" },
+        { "id": "d", "text": "Remove all activations" }
+      ],
+      "answer": ["a"],
+      "explanation": "DCGAN lets the network learn its own spatial downsampling/upsampling via strided convolutions, pairing them with LeakyReLU in D."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why does StyleGAN map Gaussian noise z in Z through an 8-layer MLP into an intermediate space W?",
+      "options": [
+        { "id": "a", "text": "To unwarp curved, entangled factor boundaries in Z into a linearly disentangled latent space W" },
+        { "id": "b", "text": "To reduce latent dimension to 1" },
+        { "id": "c", "text": "To replace the Discriminator" },
+        { "id": "d", "text": "To quantize latents into discrete tokens" }
+      ],
+      "answer": ["a"],
+      "explanation": "Isotropic Gaussian Z must warp to match correlated real-world attributes; the Z -> W mapping network untangles factors into linear directions."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How does Adaptive Instance Normalization (AdaIN) inject style w in StyleGAN?",
+      "options": [
+        { "id": "a", "text": "Normalizes each channel per sample to zero mean and unit variance, then applies learned scale y_s and bias y_b from w" },
+        { "id": "b", "text": "Concatenates w to every pixel of the input image" },
+        { "id": "c", "text": "Normalizes across the batch dimension like BatchNorm" },
+        { "id": "d", "text": "Replaces convolutions with self-attention" }
+      ],
+      "answer": ["a"],
+      "explanation": "AdaIN(x_i, y) = y_{s,i} * ((x_i - mu(x_i)) / sigma(x_i)) + y_{b,i}, modulating feature statistics at each resolution."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "In StyleGAN, injecting different w vectors into coarse (4x4-8x8) vs. fine (64x64+) AdaIN layers enables style mixing of pose/shape independently from lighting/texture.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Coarse resolutions control global geometry and pose, middle resolutions control facial features, and fine resolutions control color and micro-texture."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does Spectral Normalization do to stabilize GAN discriminators?",
+      "options": [
+        { "id": "a", "text": "Divides each weight matrix W by its largest singular value sigma_max(W) so the layer's Lipschitz constant is at most 1" },
+        { "id": "b", "text": "Clips weights to [-0.01, 0.01]" },
+        { "id": "c", "text": "Adds Gaussian noise to labels" },
+        { "id": "d", "text": "Forces orthogonal latent vectors" }
+      ],
+      "answer": ["a"],
+      "explanation": "Normalizing by the spectral norm (largest singular value via power iteration) enforces a global 1-Lipschitz bound per layer."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is mode collapse in GAN training?",
+      "options": [
+        { "id": "a", "text": "The generator produces only a narrow subset of outputs with little diversity regardless of latent input z" },
+        { "id": "b", "text": "The critic outputs NaN" },
+        { "id": "c", "text": "The generator learns every mode equally" },
+        { "id": "d", "text": "The ELBO exceeds log p(x)" }
+      ],
+      "answer": ["a"],
+      "explanation": "The generator exploits a single blind spot of the discriminator repeatedly instead of covering the full multimodal data distribution."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "In WGAN-GP, the Critic loss E_fake[f(x_tilde)] - E_real[f(x)] correlates meaningfully with sample quality as training progresses.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Unlike vanilla GAN cross-entropy loss which oscillates, the negative Critic loss approximates W_1(p_r, p_g) and tracks convergence."
+    }
+  ]
+}

@@ -1,5 +1,14 @@
 # Vision Transformers (ViT): Patch Embeddings and Self-Attention
 
+<!-- hero: hld -->
+**Track 05: Graph Neural Networks & Vision Transformers · Lesson 6 of 9** · Prerequisites: Track 02 (CNNs & Vision) and Track 03 (Attention Mechanisms & Transformers)
+
+> [!sixty]
+> 1. **ViT treats an image as a sequence of $P \times P$ patches.** A $224 \times 224$ RGB image with $P=16$ becomes $N = 196$ flattened patches of dim $768$, projected in one fused `Conv2d(3, D, kernel_size=P, stride=P)`.
+> 2. **Positional embeddings break attention's permutation symmetry.** Without $\mathbf{E}_{\text{pos}}$, bidirectional self-attention treats patches as an unordered bag of tiles.
+> 3. **Pre-LN stabilizes deep Vision Transformers.** Applying `LayerNorm` before Attention and MLP (`x + F(LN(x))`) preserves an unobstructed identity residual path.
+> 4. **ViTs trade CNN inductive bias for global Layer-1 receptive fields.** Lacking built-in translation equivariance and 2D locality, ViTs need larger pretraining datasets or strong augmentation—but scale better with data.
+> 5. **Resolution fine-tuning requires 2D bicubic positional interpolation.** Detach the `[CLS]` token first, reshape the $N$ patch embeddings into a 2D grid $(H_p, W_p)$, and bicubically interpolate to the new grid.
 > **Prerequisites:** [Track 02: Convolutional Neural Networks & Vision](../../02-convolutional-neural-networks-and-vision/README.md), [Track 03: Attention Mechanisms and Transformers](../../03-recurrent-networks-and-sequence-models/README.md).  
 > **Estimated Reading Time:** 50-60 minutes  
 > **Target Audience:** Principal Computer Vision Engineers, Autonomous Perception Architects, and Deep Learning Infrastructure Engineers scaling visual foundation backbones.
@@ -8,7 +17,25 @@ This module is part of [Track 05: Graph Neural Networks & Vision Transformers](.
 
 ---
 
+## Roadmap
+
+For a decade, 2D spatial convolutions were considered indispensable for computer vision. Vision Transformers (ViT) proved that standard sequence Transformers can match or beat CNNs—provided you tokenize images cleanly and understand the inductive-bias and quadratic-attention trade-offs.
+
+After this lecture you will be able to:
+- Derive the ViT patchification pipeline, tensor shapes, and `Conv2d` fused patch-projection kernel.
+- Implement Pre-LN Multi-Head Self-Attention and MLP blocks with `[CLS]` token aggregation.
+- Compare CNNs vs. Vision Transformers across inductive bias, receptive fields, and $\mathcal{O}(N^2)$ scaling when halving patch size $P$.
+- Interpolate 2D positional embeddings cleanly when fine-tuning at higher image resolutions.
+
+> [!key]
+> By flattening $P \times P$ patches into tokens and adding 2D positional embeddings, ViT replaces local convolutional inductive bias with global all-to-all self-attention from Layer 1.
+
+<!-- play: nn-gnn-vit-lab -->
+
 ## Executive Overview & Industry Context
+
+> [!model]
+> Think of **ViT vs. a CNN** like **reading a whole storyboard grid on a wall vs. scanning with a magnifying glass**: a CNN slides a $3 \times 3$ magnifying glass locally and only sees the full scene after many layers, whereas ViT cuts the image into $16 \times 16$ puzzle tiles, numbers their positions, and lets every tile talk directly to every other tile in Layer 1.
 
 For nearly a decade following AlexNet (2012), Convolutional Neural Networks (CNNs) were the undisputed sovereign architecture of computer vision. The foundational assumption was that the physical structure of images—spatial 2D locality and translation equivariance—demanded localized sliding kernels.
 
@@ -680,6 +707,9 @@ if __name__ == "__main__":
 
 ## 7. Failure Modes, Edge Cases & Antipatterns
 
+> [!pitfall]
+> **Halving patch size $P$ silently multiplies attention cost by $16\times$, and interpolating positional embeddings without detaching `[CLS]` corrupts the 2D spatial grid.** Decreasing $P$ from $16$ to $8$ quadruples $N$ ($4\times$) and explodes $\mathcal{O}(N^2)$ attention FLOPs/memory by $16\times$; meanwhile, reshaping $N+1$ tokens (with `[CLS]`) into a 2D grid fails or scrambles spatial coordinates.
+
 ### 7.1 ImageNet-1K Training Collapse Without Augmentation
 - **Antipattern:** Training a vanilla ViT-Base model from scratch on ImageNet-1K using standard CNN hyperparameters (SGD with momentum, no heavy data augmentation).
 - **Root Cause:** Due to zero hard-coded translation equivariance and zero locality bias, ViT easily overfits to high-frequency training noise, stalling at $62\%$ top-1 accuracy (compared to ResNet-50's $76\%$).
@@ -788,5 +818,106 @@ The position embedding tensor $\mathbf{E}_{\text{pos}}$ also has shape $(257, 38
 </details>
 
 ---
+
+> [!cheatsheet] Vision Transformers (ViT) — Master Cheat Sheet
+> ### 1. Patchification & Shapes
+> - **Patch Count:** $N = \frac{H \cdot W}{P^2}$; flattened patch dim $= P^2 \cdot C$.
+> - **Fused Projection:** `nn.Conv2d(C, D, kernel_size=P, stride=P)` $\to$ flatten $\to$ prepend `[CLS]` $\to$ add $\mathbf{E}_{\text{pos}} \in \mathbb{R}^{(N+1)\times D}$.
+>
+> ### 2. Encoder & Resolution Scaling
+> - **Pre-LN Block:** $\mathbf{z}' = \mathbf{z} + \operatorname{MSA}(\operatorname{LN}(\mathbf{z}))$, $\mathbf{z}_{\text{out}} = \mathbf{z}' + \operatorname{MLP}(\operatorname{LN}(\mathbf{z}'))$ ($4\times$ GELU MLP).
+> - **Patch Size Scaling:** Halving $P$ $\implies 4\times$ tokens $N \implies 16\times$ self-attention cost.
+>
+> ### 3. Production Checklist
+> - [ ] Use bidirectional (unmasked) self-attention—all image patches are visible simultaneously
+> - [ ] Detach `[CLS]` before reshaping $\mathbf{E}_{\text{pos}}$ to $(H_p, W_p)$ for bicubic resolution interpolation
+> - [ ] Use strong augmentation (Mixup/CutMix/RandAugment) or pretrained weights on small datasets
+
+### Try It Live (Browser Python)
+
+Run this pure-Python ViT patch-count calculator and 3-token (`[CLS]` + 2 patches) scaled dot-product self-attention pass:
+
+```python
+import math
+
+H, W, C, P, D = 224, 224, 3, 16, 4
+num_patches = (H * W) // (P * P)
+patch_dim = P * P * C
+print(f"ViT-B/16: {num_patches} patches, patch_dim={patch_dim}, tokens_with_cls={num_patches + 1}")
+
+tokens = [[1.0, 0.0, 0.5, 0.0], [0.0, 1.0, 0.0, 0.5], [1.0, 1.0, 0.0, 0.0]]
+scale = 1.0 / math.sqrt(D)
+scores = [sum(tokens[0][k] * tokens[j][k] for k in range(D)) * scale for j in range(3)]
+m = max(scores)
+exps = [math.exp(s - m) for s in scores]
+attn = [e / sum(exps) for e in exps]
+cls_out = [sum(attn[j] * tokens[j][k] for j in range(3)) for k in range(D)]
+print(f"CLS attention weights: {[round(a, 4) for a in attn]}, CLS out: {[round(v, 4) for v in cls_out]}")
+```
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why does a ViT typically lose to a ResNet when trained from scratch on a small dataset (e.g., 10k images), and how does it win at scale?**  
+> ResNets hard-code 2D locality and translation equivariance in their $3 \times 3$ convolutions, giving strong sample efficiency on small datasets. ViTs lack these spatial inductive biases and must learn spatial structure from data, which underfits on small sets unless heavily regularized/augmented—but enables superior scaling on large pretraining corpora.
+
+> [!interview]
+> **How do you adapt a ViT pretrained at $224 \times 224$ to fine-tune at $384 \times 384$ without retraining from scratch?**  
+> Split $\mathbf{E}_{\text{pos}}$ into the `[CLS]` embedding and the $N$ patch embeddings, reshape the patch embeddings into a 2D spatial grid $(H_p, W_p, D)$, apply 2D bicubic interpolation to the new grid size $(H'_p, W'_p, D)$, flatten, and re-concatenate `[CLS]`.
+
+> [!interview]
+> **Why is `nn.Conv2d(3, D, kernel_size=P, stride=P)` used for ViT patch embeddings instead of manual tensor slicing?**  
+> Non-overlapping strided convolution with `kernel_size=P, stride=P` is mathematically identical to flattening each $P \times P \times C$ patch and multiplying by a linear projection matrix $\mathbf{E}$, while executing in a single fused cuDNN kernel.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Vision Transformers Quiz](/practice/quiz/nn05-05-vision-transformers-vit/).
+
+<details>
+<summary><strong>1. How many patch tokens does a $224 \times 224$ image produce with patch size $P = 16$?</strong></summary>
+
+$(224/16)^2 = 14 \times 14 = 196$ patch tokens ($197$ total tokens including `[CLS]`).
+</details>
+
+<details>
+<summary><strong>2. What happens to $\mathcal{O}(N^2)$ attention FLOPs if you halve patch size $P$ from $16$ to $8$?</strong></summary>
+
+Patch count $N$ increases by $4\times$, so quadratic self-attention cost increases by $4^2 = 16\times$.
+</details>
+
+<details>
+<summary><strong>3. Why does ViT use Pre-LayerNorm instead of Post-LayerNorm?</strong></summary>
+
+Pre-LN keeps an uninterrupted identity residual path across blocks, stabilizing gradient flow without fragile warmup tuning.
+</details>
+
+<details>
+<summary><strong>4. Why must `[CLS]` be excluded before 2D bicubic interpolation of positional embeddings?</strong></summary>
+
+Because `[CLS]` is non-spatial; the remaining $N = H_p \times W_p$ embeddings form the 2D grid to be interpolated.
+</details>
+
+<details>
+<summary><strong>5. Why does ViT use bidirectional rather than causal attention?</strong></summary>
+
+All image patches are available simultaneously, so every patch should attend to full 2D context in all directions.
+</details>
+
+<details>
+<summary><strong>6. True or False: Without positional embeddings, ViT self-attention cannot tell where in the image any patch came from.</strong></summary>
+
+True: self-attention is permutation equivariant over unordered token sets.
+</details>
+
+## Summary
+
+- **Image-to-Token Pipeline:** `Conv2d(C, D, P, stride=P)` projects $P \times P$ patches into $N$ tokens, prepends `[CLS]`, and adds $\mathbf{E}_{\text{pos}}$.
+- **Global Layer-1 Attention:** Bidirectional Pre-LN Transformer blocks give every patch a global receptive field from the first layer.
+- **Inductive Bias Trade-off:** Fewer built-in spatial priors mean higher data/augmentation needs on small datasets, but stronger scaling on large corpora.
+- **Resolution & Compute Scaling:** Fine-tuning at higher resolution uses 2D bicubic interpolation on patch positions, while smaller $P$ incurs $16\times$ attention cost per $2\times$ resolution step.
 
 [$\leftarrow$ Previous Module: Over-Smoothing, Heterophily, and Link Prediction](../04-over-smoothing-heterophily-and-link-prediction/README.md) | [Track Overview](../README.md) | [Next Module: Multimodal Contrastive Learning: CLIP and SigLIP $\rightarrow$](../06-multimodal-contrastive-learning-clip-and-siglip/README.md)

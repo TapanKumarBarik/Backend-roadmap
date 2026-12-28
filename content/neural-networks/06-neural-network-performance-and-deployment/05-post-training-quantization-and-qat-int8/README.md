@@ -1,11 +1,36 @@
 # Module 05: Post-Training Quantization (PTQ) and Quantization-Aware Training (QAT) in INT8
 
+<!-- hero: hld -->
+**Track 06: Neural Network Performance & Deployment · Lesson 6 of 9** · Prerequisites: [Track 06 Overview](../README.md), [Module 00: Mixed Precision Training](../00-mixed-precision-amp-fp16-bf16-and-grad-scaling/README.md), and numerical linear algebra
+
+> [!sixty]
+> 1. **INT8 cuts weight/activation memory $4\times$ vs. FP32 and $2\times$ vs. FP16.** It unlocks $2\times$–$4\times$ faster INT8 Tensor Core and AVX-512 VNNI/AMX instructions while slashing DRAM energy.
+> 2. **Affine quantization maps $[\alpha, \beta]$ to $[-128, 127]$ via scale $S$ and zero-point $Z$.** Symmetric quantization sets $Z = 0$; asymmetric uses $Z \neq 0$ to fit skewed activations like ReLU.
+> 3. **Symmetric weights ($Z_W = 0$) are the hardware standard.** Setting $Z_W = 0$ eliminates costly runtime cross-term correction in INT8 GEMMs ($W \cdot X$).
+> 4. **Min-Max calibration is fragile to outliers.** A single extreme activation stretches $S$, crushing normal values to zero; Percentile or KL-divergence (Entropy) calibration prevents collapse.
+> 5. **QAT uses FakeQuantize + Straight-Through Estimator (STE).** Forward pass simulates INT8 rounding noise; backward pass passes gradients straight through ($\frac{\partial \hat{x}}{\partial x} = 1$) within the clip range.
+
 > **Prerequisites:** [Track 06 Overview](../README.md), [Module 00: Mixed Precision Training](../00-mixed-precision-amp-fp16-bf16-and-grad-scaling/README.md), and numerical linear algebra (fixed-point arithmetic, histograms, information divergence).  
 > **Estimated Reading Time:** 50-60 minutes  
 > **Target Audience:** Principal Systems Engineers, Low-Precision Kernel Authors, and Inference Optimization Specialists targeting peak INT8 Tensor Core and VNNI hardware throughput.
 >
 > [!TIP]
 > **The Golden Law of INT8 Quantization:** Rounding maps a continuous continuum into discrete integers; the Straight-Through Estimator (STE) substitutes the discontinuous Dirac-comb derivative with an identity pass-through, enabling backpropagation through non-differentiable quantization operations during Quantization-Aware Training.
+
+## Roadmap
+
+Compressing 4.29 billion FP32 values into just 256 INT8 levels delivers $2\times$–$4\times$ hardware speedups—unless a single outlier activation stretches your quantization scale and wipes out model accuracy.
+
+After this lecture you will be able to:
+- Derive affine symmetric and asymmetric quantization ($S$, $Z$) and integer-only GEMM accumulation.
+- Compare Min-Max, Percentile, and KL-divergence (TensorRT Entropy) PTQ calibration strategies.
+- Implement `FakeQuantize` with the Straight-Through Estimator (STE) for Quantization-Aware Training.
+- Decide when to keep sensitive layers (`Softmax`, `LayerNorm`, attention projections) in FP16/FP32.
+
+> [!key]
+> Use symmetric per-channel weights ($Z_W = 0$) for fast INT8 GEMMs, protect activations against outliers with KL/Percentile calibration, and use QAT with STE whenever PTQ degrades accuracy.
+
+<!-- play: nn-quant-amp-lab -->
 
 ---
 
@@ -89,6 +114,9 @@ sequenceDiagram
 ---
 
 ## Deep Mathematical Mental Model & Theoretical Foundations
+
+> [!model]
+> Think of **INT8 quantization like digitizing an audio track onto an 8-bit ruler with only 256 tick marks**: if one thunderclap (an activation outlier) forces you to zoom the ruler out to $\pm 50$, quiet speech between $\pm 1$ falls between tick marks and turns into static; clipping the thunderclap or training the voice to stay in bounds (QAT) keeps the signal crisp.
 
 ### 1. Mathematical Formulation of Affine Quantization
 
@@ -284,6 +312,9 @@ Values within the active quantization range pass gradients through unmodified; v
 ---
 
 ## Production-Grade Implementation from Scratch
+
+> [!pitfall]
+> **Calibrating static INT8 PTQ with Min-Max on a tiny or synthetic dataset lets a single outlier activation destroy normal resolution.** Conversely, quantizing `Softmax` or `LayerNorm` to INT8 accumulates severe rounding error; always calibrate on $\ge 1{,}000$ representative samples with KL/Percentile observers and keep normalizations in FP16/FP32.
 
 The following complete module implements:
 1. Pure Python/PyTorch **Symmetric and Asymmetric Quantizers**.
@@ -664,3 +695,112 @@ if __name__ == "__main__":
 - [ ] **Representative Calibration Set:** In static PTQ, calibrate using at least 1,000 diverse production domain inputs, avoiding synthetic or single-token samples.
 - [ ] **Activation Outlier Isolation:** Check attention projections and LayerNorm outputs for channel-specific outliers; keep Softmax and normalizations in FP16/FP32.
 - [ ] **QAT Gradient Flow Validation:** Verify that parameters receive non-zero gradients under `FakeQuantize` by testing with `param.grad.abs().sum() > 0`.
+
+---
+
+> [!cheatsheet] INT8 Quantization (PTQ & QAT) — Master Cheat Sheet
+> ### 1. Affine Quantization Equations
+> - **Quantize:** $q = \operatorname{clamp}\!\left(\operatorname{round}(r / S) + Z,\, q_{\min},\, q_{\max}\right)$; **Dequantize:** $\hat{r} = S(q - Z)$.
+> - **Symmetric ($Z = 0$):** $S = \frac{\max(|\alpha|, |\beta|)}{127}$, $q \in [-127, 127]$ — standard for weights.
+> - **Asymmetric ($Z \neq 0$):** $S = \frac{\beta - \alpha}{255}$, $Z = \operatorname{round}(-\alpha / S) - 128$ — fits skewed ReLU activations.
+>
+> ### 2. Calibration & QAT
+> - **PTQ Observers:** Min-Max (outlier-sensitive), Percentile ($99.9\%$), KL Divergence / Entropy (minimizes $D_{\text{KL}}(P_{\text{FP32}} \parallel P_{\text{INT8}})$).
+> - **STE Backward:** $\frac{\partial \hat{x}}{\partial x} = \mathbb{I}(\alpha \le x \le \beta)$ (1 inside clip range, 0 outside).
+>
+> ### 3. INT8 Deployment Checklist
+> - [ ] Enforce symmetric weights ($Z_W = 0$) and per-channel weight scales for Conv/Linear
+> - [ ] Calibrate static PTQ on $\ge 1{,}000$ real production inputs (not random noise)
+> - [ ] Keep `Softmax`, `LayerNorm`, and final regression heads in FP16/FP32
+> - [ ] Validate `param.grad.abs().sum() > 0` during QAT to confirm STE gradient flow
+
+### Try It Live (Browser Python)
+
+Run this pure-Python experiment to see how a single `40.0` activation outlier inflates Min-Max quantization error on normal values by $>800\times$ compared to Percentile clipping:
+
+```python
+def calibrate_and_eval(xs, eval_xs, clip_max=None):
+    amax = max(abs(min(xs)), abs(max(xs))) if clip_max is None else clip_max
+    scale = amax / 127.0
+    errs = []
+    for x in eval_xs:
+        q = max(-127, min(127, round(x / scale)))
+        errs.append((x - q * scale) ** 2)
+    return scale, sum(errs) / len(errs)
+
+acts = [-0.9, -0.4, -0.1, 0.05, 0.2, 0.6, 0.95, 40.0]
+normal_acts = acts[:-1]
+
+for label, clip in [("Min-Max (with 40.0 outlier)", None), ("Percentile Clip (max=1.0)", 1.0)]:
+    s, mse_norm = calibrate_and_eval(acts, normal_acts, clip_max=clip)
+    print(f"{label:28s} | scale={s:.5f} | normal_MSE={mse_norm:.6f}")
+```
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why do production inference engines enforce symmetric quantization ($Z_W = 0$) for weights while allowing asymmetric quantization for activations?**  
+> Expanding $(q_W - Z_W)(q_X - Z_X)$ produces four terms: $q_W q_X - q_W Z_X - Z_W q_X + Z_W Z_X$. Because weights are static at inference time, $Z_W q_X$ would still depend on runtime activations $q_X$ and require extra dynamic integer reductions. Setting $Z_W = 0$ eliminates the $Z_W q_X$ and $Z_W Z_X$ terms completely, leaving only the precomputable bias $-Z_X \sum q_W$.
+
+> [!interview]
+> **How does the Straight-Through Estimator (STE) allow QAT to train through `round()`, whose true derivative is zero almost everywhere?**  
+> During the forward pass, `FakeQuantize` applies $\operatorname{clamp}(\operatorname{round}(x/S) + Z)$ and dequantizes back to FP32 so the loss sees real quantization noise. During the backward pass, STE replaces $\frac{d}{dx}\operatorname{round}(x)$ with $1$ inside $[\alpha, \beta]$ and $0$ outside, letting gradients update the underlying FP32 weights.
+
+> [!interview]
+> **Why does KL-divergence (Entropy) calibration outperform Min-Max calibration on Transformer and CNN activations?**  
+> Min-Max stretches $S$ to accommodate rare extreme outliers, collapsing the majority of normal activations into a handful of INT8 bins. KL-divergence calibration searches for a clipping threshold that minimizes information loss $D_{\text{KL}}(P_{\text{FP32}} \parallel P_{\text{INT8}})$, sacrificing a few tail outliers to preserve high resolution in the dense core.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question PTQ & QAT INT8 Quiz](/practice/quiz/nn06-05-ptq-and-qat-int8/).
+
+<details>
+<summary><strong>1. How many discrete values can a signed INT8 tensor represent?</strong></summary>
+
+$2^8 = \mathbf{256}$ discrete levels ($[-128, 127]$, or $[-127, 127]$ in symmetric mode).
+</details>
+
+<details>
+<summary><strong>2. In affine quantization, what is the dequantization formula given integer $q$, scale $S$, and zero-point $Z$?</strong></summary>
+
+$\hat{r} = S \cdot (q - Z)$.
+</details>
+
+<details>
+<summary><strong>3. Why is asymmetric quantization ($Z \neq 0$) useful for post-ReLU activations?</strong></summary>
+
+ReLU outputs are strictly non-negative ($[0, \beta]$). Symmetric quantization would waste half of the 256 INT8 levels on negative numbers, whereas asymmetric quantization maps $0$ near $-128$ to use all 256 levels.
+</details>
+
+<details>
+<summary><strong>4. What is the difference between dynamic PTQ and static PTQ for activations?</strong></summary>
+
+Dynamic PTQ computes activation min/max and scale $S_X$ on the fly per input at runtime (adding overhead); static PTQ pre-computes fixed $S_X, Z_X$ offline using a calibration dataset.
+</details>
+
+<details>
+<summary><strong>5. In `FakeQuantize` with STE, what is the backward gradient for an input $x$ that lies outside the clipping bounds $[\alpha, \beta]$?</strong></summary>
+
+**$0$** (the gradient is zeroed outside $[\alpha, \beta]$ and passed through with slope $1$ inside $[\alpha, \beta]$).
+</details>
+
+<details>
+<summary><strong>6. True or False: INT8 matrix multiplication accumulates products directly into an INT8 register to save space.</strong></summary>
+
+False: multiplying two 8-bit integers can reach $128 \times 128 = 16{,}384$, so hardware accumulates dot products into **INT32** registers before requantizing back to INT8.
+</details>
+
+## Summary
+
+- **4x Compression & VNNI/Tensor Core Speedup:** INT8 shrinks memory $4\times$ over FP32 and unlocks hardware integer MMA units with INT32 accumulation.
+- **Symmetric Weights, Flexible Activations:** Keeping $Z_W = 0$ eliminates runtime activation-dependent zero-point overhead in INT8 GEMMs.
+- **Outlier-Safe Calibration:** Prefer Percentile or KL-divergence calibration over Min-Max on at least 1,000 representative samples, and keep `Softmax`/`LayerNorm` in FP16/FP32.
+- **QAT via STE:** Fake quantization models rounding noise in forward while passing gradients straight through inside $[\alpha, \beta]$ in backward.
+
+---
+
+This module is part of [Track 06: Neural Network Performance & Deployment](../README.md).

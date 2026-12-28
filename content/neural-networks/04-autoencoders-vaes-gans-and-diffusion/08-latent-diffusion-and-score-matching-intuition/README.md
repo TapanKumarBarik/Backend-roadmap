@@ -1,5 +1,15 @@
 # Module 08: Latent Diffusion Architecture and Score-Matching Intuition
 
+<!-- hero: hld -->
+**Track 04: Autoencoders, VAEs, GANs & Diffusion · Lesson 9 of 10** · Prerequisites: [Module 00: Representation Learning & Latent Spaces](../00-representation-learning-and-latent-spaces/README.md), [Module 02: Variational Autoencoders & ELBO](../02-variational-autoencoders-elbo-and-reparameterization/README.md), [Module 06: Diffusion Models: Forward Noise Schedules](../06-diffusion-models-forward-noise-and-reverse-denoising/README.md), [Module 07: DDPM, Fast DDIM, and CFG](../07-ddpm-ddim-and-classifier-free-guidance/README.md)
+
+> [!sixty]
+> 1. **Latent Diffusion (LDM) separates perception from semantics.** A frozen VAE compresses $512\times 512\times 3$ pixels into $64\times 64\times 4$ latents ($64\times$ spatial reduction), so the U-Net only models semantic structure.
+> 2. **The latent scaling constant ($c_{\text{scale}} \approx 0.18215$) is non-negotiable.** Scaling raw VAE latents so $\text{Var}(z) \approx 1.0$ matches the unit-variance $\mathcal{N}(0, I)$ diffusion assumption; omitting it causes a $\sim 30\times$ variance explosion.
+> 3. **Spatial Cross-Attention injects text and multimodal conditioning.** Flattened U-Net spatial features act as Queries ($Q$), while frozen text encoder tokens (e.g., CLIP/T5) supply Keys ($K$) and Values ($V$).
+> 4. **Score-Based Modeling estimates $\nabla_x \log p(x)$ directly.** Annealed Langevin Dynamics walks up the log-density gradient across decreasing noise scales to sample from multimodal distributions.
+> 5. **DDPM noise prediction and Score Matching are mathematically equivalent.** By Tweedie's formula, $s_\theta(x_t, t) = -\frac{\epsilon_\theta(x_t, t)}{\sqrt{1 - \bar{\alpha}_t}}$, unifying DDPMs, Score-Based models, and Continuous SDEs.
+
 > **Prerequisites:** [Module 00: Representation Learning & Latent Spaces](../00-representation-learning-and-latent-spaces/README.md), [Module 02: Variational Autoencoders & ELBO](../02-variational-autoencoders-elbo-and-reparameterization/README.md), [Module 06: Diffusion Models: Forward Noise Schedules](../06-diffusion-models-forward-noise-and-reverse-denoising/README.md), and [Module 07: DDPM, Fast DDIM, and CFG](../07-ddpm-ddim-and-classifier-free-guidance/README.md).  
 > **Estimated Reading Time:** 50 minutes  
 > **Target Audience:** Principal Systems Engineers, Generative AI Platform Architects, and Deep Learning Infrastructure Leaders deploying industrial high-resolution image and video generation pipelines (Stable Diffusion, SDXL, Flux).
@@ -8,6 +18,21 @@
 > **The Two-Stage Perceptual Separation:** Directly diffusing raw pixels in $\mathbb{R}^{512 \times 512 \times 3}$ spends 99% of GPU floating-point operations modeling imperceptible high-frequency sub-pixel noise. **Latent Diffusion Models (LDMs)** decouple generation into two stages:
 > 1. **Perceptual Compression:** A pre-trained autoencoder maps ambient images into a low-dimensional latent space $z = \mathcal{E}(x) \in \mathbb{R}^{64 \times 64 \times 4}$ with downsampling factor $f = 8$, reducing spatial dimensionality by $f^2 = 64\times$.
 > 2. **Semantic Generation:** Diffusion U-Nets operate strictly in the compact latent manifold $\mathcal{Z}$, guided by multimodal text prompts via Cross-Attention layers.
+
+## Roadmap
+
+Diffusing directly in pixel space wastes 99% of compute on imperceptible sub-pixel noise, while the connection between DDPM noise prediction and continuous score-based SDEs often remains opaque.
+
+After this lecture you will be able to:
+- Architect the two-stage Latent Diffusion (Stable Diffusion) pipeline and compute its $f^2 = 64\times$ spatial speedup.
+- Explain why the latent scaling factor $c_{\text{scale}} \approx 0.18215$ is required to preserve unit-variance diffusion dynamics.
+- Implement Spatial Cross-Attention ($Q$ from U-Net features, $K/V$ from text embeddings) and Annealed Langevin Dynamics.
+- Prove the formal equivalence $s_\theta(x_t, t) = -\epsilon_\theta(x_t, t) / \sqrt{1 - \bar{\alpha}_t}$ between DDPM and Score Matching.
+
+> [!key]
+> Latent Diffusion runs DDIM/CFG inside a unit-variance compressed VAE manifold guided by Spatial Cross-Attention, while Score Matching reveals that predicting noise $\epsilon_\theta$ is identical to estimating $-\sqrt{1-\bar{\alpha}_t}\,\nabla_{x_t}\log p(x_t)$.
+
+<!-- play: nn-vae-elbo-lab -->
 
 ---
 
@@ -48,6 +73,9 @@ By shifting the diffusion process from raw pixel space to a perceptually compres
 ---
 
 ## 1. Architectural Mental Model: Stable Diffusion Pipeline
+
+> [!model]
+> Think of Latent Diffusion as writing and editing a crisp 64×64 architectural blueprint ($z$) guided by text notes (Cross-Attention), then handing the finished blueprint to a master painter (VAE Decoder) to render the full 512×512 canvas.
 
 
 
@@ -357,6 +385,35 @@ By compressing to the latent manifold, cross-attention memory drops by $64\times
 
 ## 5. From-Scratch Production Implementation
 
+### Try It Live (Browser Python)
+
+Run this pure-Python demonstration (standard library only) to verify the LDM latent variance scaling factor and simulate 1D Annealed Langevin Dynamics toward $\mathcal{N}(0, 1)$ where $\nabla_x \log p(x) = -x$:
+
+```python
+import math, random
+
+random.seed(11)
+raw_std = 5.49
+c_scale = 0.18215
+scaled_std = raw_std * c_scale
+print(f"Raw VAE std={raw_std:.2f} -> Scaled LDM std={scaled_std:.4f} (target ~1.0)")
+
+x = 4.0
+for step, alpha in enumerate([0.2, 0.1, 0.05], start=1):
+    score = -x
+    noise = random.gauss(0.0, 1.0)
+    x = x + 0.5 * alpha * score + math.sqrt(alpha) * noise
+    print(f"Langevin step {step} (alpha={alpha:.2f}) -> x={x:.4f}")
+```
+
+**Expected output:**
+```text
+Raw VAE std=5.49 -> Scaled LDM std=1.0000 (target ~1.0)
+Langevin step 1 (alpha=0.20) -> x=3.0526
+Langevin step 2 (alpha=0.10) -> x=3.0194
+Langevin step 3 (alpha=0.05) -> x=3.1664
+```
+
 Below is a complete, runnable PyTorch implementation demonstrating:
 1. **Spatial Cross-Attention Block** projecting spatial image latents against conditioning text tokens.
 2. **Score-Matching and Annealed Langevin Dynamics Simulator** on a 2D multimodal distribution.
@@ -521,6 +578,9 @@ if __name__ == "__main__":
 ---
 
 ## 6. Failure Modes, Edge Cases & Antipatterns
+
+> [!pitfall]
+> Forgetting to multiply encoded VAE latents by $c_{\text{scale}} \approx 0.18215$ before diffusion—or forgetting to divide by $c_{\text{scale}}$ before decoding—causes a $\sim 30\times$ variance mismatch that collapses generated outputs into high-frequency noise or blown-out colors.
 
 ### 6.1 Spatial Dimension Non-Divisibility in VAE Downsampling
 
@@ -705,6 +765,111 @@ def verify_gaussian_score():
 
 verify_gaussian_score()
 ```
+
+---
+
+## Master Cheat Sheet
+
+> [!cheatsheet] Latent Diffusion & Score Matching — Master Cheat Sheet
+> ### 1. Latent Diffusion Architecture (LDM)
+> - **Compression Factor $f=8$:** $512\times 512\times 3 \to 64\times 64\times 4$ ($64\times$ spatial reduction, $\sim 48\times$ total elements).
+> - **Scaling Constant:** $z_{\text{scaled}} = c_{\text{scale}} \cdot \mathcal{E}(x)$ ($c_{\text{scale}} \approx 0.18215$) enforces $\text{Var}(z) \approx 1.0$; divide by $c_{\text{scale}}$ before $\mathcal{D}(z)$.
+> - **Spatial Cross-Attention:** $Q = W_Q \phi(z_t)$ (spatial tokens), $K = W_K \tau_\theta(y), V = W_V \tau_\theta(y)$ (text tokens).
+>
+> ### 2. Score Matching & Continuous SDEs
+> - **Stein Score Function:** $s_\theta(x) \approx \nabla_x \log p(x)$ (independent of intractable partition function $Z$).
+> - **DDPM-Score Equivalence:** $s_\theta(x_t, t) = -\frac{\epsilon_\theta(x_t, t)}{\sqrt{1 - \bar{\alpha}_t}}$.
+> - **Annealed Langevin Dynamics:** $x_{k+1} = x_k + \frac{\alpha_i}{2} s_\theta(x_k, \sigma_i) + \sqrt{\alpha_i}\,\zeta_k$ across decreasing $\sigma_i$.
+>
+> ### 3. Production Checklist
+> - [ ] Encapsulate `encode_scaled()` and `decode_scaled()` inside the VAE wrapper so $c_{\text{scale}}$ can never be omitted.
+> - [ ] Run VAE decode in FP32 (or BF16) if FP16 causes overflow/black-box NaN tiles in high-contrast latents.
+> - [ ] Cache text-encoder embeddings $\tau_\theta(y)$ across all DDIM sampling steps rather than recomputing per step.
+
+---
+
+## Interview questions
+
+> [!interview]
+> Why do Latent Diffusion Models compress images with a VAE before running diffusion, and what is the role of the $0.18215$ scaling factor?
+
+<details><summary>What a strong answer covers</summary>
+
+- Pixel-space diffusion wastes most FLOPs on imperceptible high-frequency noise; compressing $512\times 512\times 3$ to $64\times 64\times 4$ cuts spatial resolution $64\times$ while preserving perceptual semantics.
+- The VAE'sKL weight is tiny, so raw latents have $\text{std} \approx 5.49$ ($\text{var} \approx 30$); multiplying by $c_{\text{scale}} = 0.18215$ normalizes $\text{Var}(z) \approx 1.0$ to match the $\mathcal{N}(0, I)$ diffusion prior.
+
+</details>
+
+> [!interview]
+> How does Spatial Cross-Attention condition a 2D U-Net on a 1D sequence of text embeddings?
+
+<details><summary>What a strong answer covers</summary>
+
+- The 2D spatial feature map $(B, C, H, W)$ is flattened to $(B, H \cdot W, C)$ and projected to Queries $Q$.
+- The text encoder's token sequence $(B, L, D_{\text{text}})$ is projected to Keys $K$ and Values $V$, letting every spatial patch attend selectively to relevant prompt words.
+
+</details>
+
+> [!interview]
+> What is the mathematical relationship between DDPM noise prediction $\epsilon_\theta(x_t, t)$ and the score function $\nabla_{x_t} \log p(x_t)$?
+
+<details><summary>What a strong answer covers</summary>
+
+- By Tweedie's formula on $q(x_t \mid x_0) = \mathcal{N}(\sqrt{\bar{\alpha}_t} x_0, (1 - \bar{\alpha}_t)I)$, $\nabla_{x_t} \log p(x_t) = -\frac{\mathbb{E}[\epsilon \mid x_t]}{\sqrt{1 - \bar{\alpha}_t}}$.
+- Therefore, training a DDPM to predict $\epsilon$ is mathematically identical to score matching up to the scale factor $-\sqrt{1 - \bar{\alpha}_t}$.
+
+</details>
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Latent Diffusion & Score Matching Quiz](/practice/quiz/nn04-08-latent-diffusion-score-matching/).
+
+<details>
+<summary><strong>1. By what factor does an $f = 8$ LDM autoencoder reduce spatial resolution ($H \times W$)?</strong></summary>
+
+$f^2 = 8^2 = 64\times$ reduction (e.g., $512 \times 512 \to 64 \times 64$).
+</details>
+
+<details>
+<summary><strong>2. What happens if you omit the $0.18215$ scaling constant when feeding VAE latents into the LDM U-Net?</strong></summary>
+
+Raw VAE latents have variance $\approx 30$ instead of $1.0$, violating the unit-variance forward noise schedule and corrupting generation.
+</details>
+
+<details>
+<summary><strong>3. In LDM Spatial Cross-Attention, which tensors provide $Q$, $K$, and $V$?</strong></summary>
+
+Queries $Q$ come from flattened U-Net spatial feature maps; Keys $K$ and Values $V$ come from the conditioning text/multimodal encoder tokens.
+</details>
+
+<details>
+<summary><strong>4. Why does Score Matching avoid the intractable partition function $Z = \int \tilde{p}(x) dx$?</strong></summary>
+
+Because $\nabla_x \log p(x) = \nabla_x \log \tilde{p}(x) - \nabla_x \log Z$, and $\nabla_x \log Z = 0$ since $Z$ is a constant independent of $x$.
+</details>
+
+<details>
+<summary><strong>5. How do you convert a DDPM noise prediction $\epsilon_\theta(x_t, t)$ into a Stein score estimate $s_\theta(x_t, t)$?</strong></summary>
+
+$s_\theta(x_t, t) = -\frac{\epsilon_\theta(x_t, t)}{\sqrt{1 - \bar{\alpha}_t}}$.
+</details>
+
+<details>
+<summary><strong>6. Why does Annealed Langevin Dynamics evaluate scores across multiple decreasing noise levels $\sigma_1 > \dots > \sigma_L$?</strong></summary>
+
+In low-density regions between disconnected modes, the clean data score is ill-defined; large $\sigma_i$ fills the space with smooth gradients to guide samples toward modes, while small $\sigma_i$ sharpens details.
+</details>
+
+---
+
+## Summary
+
+- Latent Diffusion Models run diffusion inside a $64\times$ spatially compressed VAE latent space, slashing compute while preserving perceptual quality.
+- Enforcing $c_{\text{scale}} \approx 0.18215$ normalizes latent variance to $1.0$, and Spatial Cross-Attention injects text conditioning into U-Net feature maps.
+- Score Matching bypasses intractable partition functions by learning $\nabla_x \log p(x)$ directly.
+- Tweedie's formula proves $s_\theta(x_t, t) = -\epsilon_\theta(x_t, t)/\sqrt{1 - \bar{\alpha}_t}$, unifying DDPMs, Score-Based models, and continuous SDEs.
 
 ---
 

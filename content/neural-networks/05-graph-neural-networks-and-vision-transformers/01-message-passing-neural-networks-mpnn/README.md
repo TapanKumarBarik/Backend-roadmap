@@ -1,5 +1,14 @@
 # Message Passing Neural Networks (MPNN)
 
+<!-- hero: hld -->
+**Track 05: Graph Neural Networks & Vision Transformers · Lesson 2 of 9** · Prerequisites: Module 00 (Graphs as ML Data) and Track 00 (Perceptrons, MLPs & Backpropagation)
+
+> [!sixty]
+> 1. **MPNNs unify spatial GNNs into three steps.** Every layer executes directional **Message** generation ($M_t$), permutation-invariant **Aggregation** ($\bigoplus$), and node **Update** ($U_t$), followed by global **Readout** ($R$).
+> 2. **Sum aggregation is strictly more expressive than mean or max.** Sum preserves both multiset element identity and node degree, matching 1-WL expressive power when paired with an MLP (GIN).
+> 3. **Edge features belong inside the message function.** Molecules and payment graphs rely on bond types or transaction amounts; fusing $\mathbf{e}_{uv}$ into $M_t(\mathbf{h}_v, \mathbf{h}_u, \mathbf{e}_{uv})$ distinguishes identical-atom neighborhoods.
+> 4. **Full edge-conditioned $D \times D$ weight matrices cause OOM.** Generating a $D \times D$ matrix per edge scales memory as $\mathcal{O}(M \cdot D^2)$; use concatenation MLPs or low-rank gating instead.
+> 5. **Sparse scatter-add runs in $\mathcal{O}(M \cdot D)$.** Gathering source nodes via `edge_index[0]` and scatter-adding onto `edge_index[1]` scales linearly with edge count.
 > **Prerequisites:** [Module 00: Graphs as ML Data: Representations, Laplacians, and Symmetries](../00-graphs-as-ml-data-molecules-social-and-fraud-nets/README.md), [Track 00: Perceptrons, MLPs & Backpropagation](../../00-perceptrons-mlps-and-backpropagation/README.md).  
 > **Estimated Reading Time:** 45-55 minutes  
 > **Target Audience:** Principal Machine Learning Engineers, Drug Discovery Platform Architects, and Graph Systems Engineers designing scalable message passing backbones.
@@ -8,7 +17,25 @@ This module is part of [Track 05: Graph Neural Networks & Vision Transformers](.
 
 ---
 
+## Roadmap
+
+Before 2017, molecular and relational graph models used incompatible formulations. Gilmer et al. unified spatial graph learning into a single four-phase abstraction: Message, Aggregate, Update, and Readout.
+
+After this lecture you will be able to:
+- Write the generalized MPNN equations for message generation, permutation-invariant aggregation, node state update, and graph readout.
+- Prove why `sum` aggregation is strictly more expressive over multisets than `mean` or `max` under the 1-WL hierarchy.
+- Incorporate edge attributes $\mathbf{e}_{uv}$ into messages without triggering $\mathcal{O}(M \cdot D^2)$ memory explosions.
+- Implement sparse `edge_index` gather-and-scatter message passing in PyTorch.
+
+> [!key]
+> An MPNN layer is a differentiable, permutation-equivariant multiset processor: edges compute directional messages, `scatter_add` pools them invariantly, and each node updates its state across $T$ hops.
+
+<!-- play: nn-gnn-vit-lab -->
+
 ## Executive Overview & Industry Context
+
+> [!model]
+> Think of an MPNN like **a distributed gossip protocol across routers**: in each round, every router sends a custom packet $M_t$ along each cable (weighted by link metadata $\mathbf{e}_{uv}$), merges all incoming packets into one summary $\bigoplus$ without caring about arrival order, and updates its local routing table via $U_t$.
 
 Prior to 2017, the literature on graph representation learning was fractured into isolated, ad-hoc formulations: spectral convolutions, gated graph neural networks, molecular fingerprints, interaction networks, and diffusion kernels. Each architecture came with specialized notation, bespoke software abstractions, and divergent theoretical justifications.
 
@@ -586,6 +613,9 @@ if __name__ == "__main__":
 
 ## 6. Failure Modes, Edge Cases & Antipatterns
 
+> [!pitfall]
+> **Materializing per-edge $D \times D$ weight matrices or using unnormalized `sum` on power-law hubs destabilizes training.** On $M = 10^6$ edges with $D = 256$, per-edge $D \times D$ matrices consume $>260\text{ GB}$; meanwhile, unnormalized `sum` on degree-$100{,}000$ hubs causes massive activation spikes unless stabilized with LayerNorm or residual scaling.
+
 ### 6.1 The Intermediate Message Memory Explosion ($O(M \cdot D)$)
 - **Antipattern:** In dense or hub-dominated graphs, materializing full message tensors $\mathbf{m}_{uv}$ for all $M$ edges before aggregation.
 - **Root Cause:** A graph with 50,000,000 edges and hidden dimension $D = 256$ in FP32 requires $50 \times 10^6 \times 256 \times 4\text{ bytes} \approx 51.2\text{ GB}$ of GPU memory solely to store edge activations in a single layer.
@@ -700,5 +730,106 @@ Consider a 3-node directed graph: $v_1 \to v_2 \leftarrow v_3$.
 </details>
 
 ---
+
+> [!cheatsheet] Message Passing Neural Networks — Master Cheat Sheet
+> ### 1. Core Equations
+> - **Message:** $\mathbf{m}_{vu}^{(t)} = M_t(\mathbf{h}_v^{(t-1)}, \mathbf{h}_u^{(t-1)}, \mathbf{e}_{vu})$
+> - **Aggregate & Update:** $\mathbf{m}_v^{(t)} = \bigoplus_{u \in \mathcal{N}(v)} \mathbf{m}_{vu}^{(t)}$, $\mathbf{h}_v^{(t)} = U_t(\mathbf{h}_v^{(t-1)}, \mathbf{m}_v^{(t)})$
+> - **GIN Update:** $\mathbf{h}_v^{(t)} = \operatorname{MLP}\!\left((1 + \epsilon)\mathbf{h}_v^{(t-1)} + \sum_{u \in \mathcal{N}(v)} \mathbf{h}_u^{(t-1)}\right)$
+>
+> ### 2. Aggregator Expressivity
+> - **`sum`:** Injective on countable multisets (preserves multiplicity + degree).
+> - **`mean`:** Captures distribution, loses neighborhood size/cardinality.
+> - **`max`:** Captures distinct element set, loses multiplicity.
+>
+> ### 3. Production Checklist
+> - [ ] Use sparse `edge_index` gather + `scatter_add_` ($\mathcal{O}(M \cdot D)$ memory)
+> - [ ] Avoid per-edge $D \times D$ matrix generation; use concatenation MLP or FiLM/gating
+> - [ ] Include self-state $\mathbf{h}_v^{(t-1)}$ in $U_t$ (or residual/GRU) so isolated nodes retain features
+
+### Try It Live (Browser Python)
+
+Run this pure-Python 1-step MPNN forward pass comparing `sum` vs. `mean` aggregation with edge weights:
+
+```python
+import math
+
+h = [1.0, 0.0, 2.0, -1.0]
+edges = [(0, 1, 0.5), (2, 1, 1.5), (3, 1, 0.5), (1, 2, 0.8)]
+msgs = {v: [] for v in range(4)}
+for u, v, e_uv in edges:
+    msgs[v].append(h[u] * e_uv)
+
+for v in range(4):
+    agg_sum = sum(msgs[v])
+    agg_mean = agg_sum / len(msgs[v]) if msgs[v] else 0.0
+    h_new = math.tanh(h[v] + agg_sum)
+    print(f"Node {v}: sum_msg={agg_sum:.2f}, mean_msg={agg_mean:.2f}, h_new={h_new:.4f}")
+```
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why is `sum` aggregation theoretically more expressive than `mean` or `max` in MPNNs?**  
+> `mean` cannot distinguish a node with 1 neighbor of feature $\mathbf{x}$ from a node with 100 neighbors all having feature $\mathbf{x}$, and `max` collapses duplicate neighbor features into one. `sum` followed by an MLP can represent injective functions over countable multisets, matching the 1-WL isomorphism test.
+
+> [!interview]
+> **How do you fuse edge features $\mathbf{e}_{uv}$ in a memory-efficient MPNN?**  
+> Instead of generating a full $D \times D$ matrix per edge ($\mathcal{O}(M D^2)$ memory), concatenate $[\mathbf{h}_u \parallel \mathbf{h}_v \parallel \mathbf{e}_{uv}]$ into a lightweight edge MLP or use element-wise gating/FiLM scaling in $\mathcal{O}(M D)$ memory.
+
+> [!interview]
+> **What is the 1-WL expressivity ceiling of standard 1-hop MPNNs?**  
+> Standard MPNNs cannot distinguish non-isomorphic regular graphs of the same degree with identical node features (such as a 6-cycle $C_6$ vs. two disconnected triangles $C_3 + C_3$), because every node's local computation tree is identical.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question MPNN Quiz](/practice/quiz/nn05-01-message-passing-mpnn/).
+
+<details>
+<summary><strong>1. What are the three per-layer phases of an MPNN?</strong></summary>
+
+Message generation $M_t$, permutation-invariant neighborhood aggregation $\bigoplus$, and node state update $U_t$.
+</details>
+
+<details>
+<summary><strong>2. Which aggregator preserves both multiset element multiplicity and neighborhood cardinality?</strong></summary>
+
+Sum aggregation (`sum`).
+</details>
+
+<details>
+<summary><strong>3. Why is global sum readout preferred over global mean readout for molecular mass or extensive energy prediction?</strong></summary>
+
+Global mean pooling divides out the atom count $N$, whereas global sum pooling preserves extensive quantities that scale with molecule size.
+</details>
+
+<details>
+<summary><strong>4. What memory complexity makes full edge-conditioned $D 	imes D$ convolutions (NNConv) fail on large graphs?</strong></summary>
+
+$\mathcal{O}(M \cdot D^2)$, because a separate $D 	imes D$ weight matrix is materialized for each of the $M$ edges.
+</details>
+
+<details>
+<summary><strong>5. How does PyTorch Geometric/DGL batch variable-size graphs without zero-padding?</strong></summary>
+
+By packing them as disconnected components into a single block-diagonal sparse graph with a `batch` node-to-graph index vector.
+</details>
+
+<details>
+<summary><strong>6. True or False: Stacking $T$ 1-hop MPNN layers expands each node's receptive field to its $T$-hop neighborhood.</strong></summary>
+
+True.
+</details>
+
+## Summary
+
+- **Unified Abstraction:** MPNNs generalize spatial graph networks into Message ($M_t$), Aggregate ($\bigoplus$), Update ($U_t$), and Readout ($R$).
+- **Expressivity Hierarchy:** `sum` + MLP (GIN) achieves 1-WL injective multiset expressivity, outperforming `mean` and `max` on structural tasks.
+- **Scalable Edge Fusion:** Sparse `edge_index` gather + `scatter_add_` with concatenation or gated edge MLPs keeps memory at $\mathcal{O}(M D)$.
+- **State Retention:** Residual or GRU updates preserve each node's own features across $T$ hops, even for low-degree or isolated nodes.
 
 [$\leftarrow$ Previous Module: Graphs as ML Data](../00-graphs-as-ml-data-molecules-social-and-fraud-nets/README.md) | [Track Overview](../README.md) | [Next Module: Graph Convolutional Networks & GraphSAGE $\rightarrow$](../02-graph-convolutional-networks-gcn-and-graphsage/README.md)

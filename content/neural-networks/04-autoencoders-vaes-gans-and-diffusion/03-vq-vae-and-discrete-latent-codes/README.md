@@ -1,11 +1,36 @@
 # Module 03: VQ-VAE and Discrete Latent Codebook Representations
 
+<!-- hero: hld -->
+**Track 04: Autoencoders, VAEs, GANs & Diffusion · Lesson 4 of 10** · Prerequisites: [Module 00: Representation Learning & Latent Spaces](../00-representation-learning-and-latent-spaces/README.md), [Module 02: Variational Autoencoders & ELBO](../02-variational-autoencoders-elbo-and-reparameterization/README.md), [Track 02: CNNs & Spatial Convolutions](../../02-convolutional-neural-networks-and-vision/00-images-as-tensors-convolutions-and-kernels/README.md)
+
+> [!sixty]
+> 1. **VQ-VAE replaces continuous Gaussian latents with a discrete codebook.** Each spatial encoder vector $z_e(x)$ snaps to its nearest neighbor $e_k$ in a learned dictionary $\mathcal{E} = \{e_1, \dots, e_K\}$, eliminating posterior collapse and Gaussian blurriness.
+> 2. **The Straight-Through Estimator (STE) bypasses $\arg\min$.** Because nearest-neighbor lookup has zero gradient almost everywhere, STE passes $\nabla_{z_q} \mathcal{L}$ verbatim from decoder input $z_q$ back to encoder output $z_e$ via $z_q = z_e + \text{sg}[e_k - z_e]$.
+> 3. **Training balances three loss terms.** Total loss combines reconstruction $\mathcal{L}_{\text{recon}}$, codebook alignment $\|\text{sg}[z_e] - e_k\|_2^2$, and commitment loss $\beta \|z_e - \text{sg}[e_k]\|_2^2$ so $z_e$ does not drift unboundedly.
+> 4. **EMA updates stabilize codebook learning.** Updating centroids via Exponential Moving Averages of assigned encoder vectors (plus dormant-codebook re-seeding) prevents codebook collapse.
+> 5. **Generation happens in two stages.** First train the VQ-VAE tokenizer, then train an autoregressive Transformer or PixelCNN over the discrete index grid $k \in \{1, \dots, K\}$.
+
 > **Prerequisites:** [Module 00: Representation Learning & Latent Spaces](../00-representation-learning-and-latent-spaces/README.md), [Module 02: Variational Autoencoders & ELBO](../02-variational-autoencoders-elbo-and-reparameterization/README.md), and [Track 02: CNNs & Spatial Convolutions](../../02-convolutional-neural-networks-and-vision/00-images-as-tensors-convolutions-and-kernels/README.md).  
 > **Estimated Reading Time:** 45 minutes  
 > **Target Audience:** Principal Deep Learning Engineers, Generative Audio/Vision Architects, and Applied AI Researchers building discrete neural tokenizers (e.g., DALL-E, SoundStream, EnCodec, VideoGPT).
 >
 > [!IMPORTANT]
 > **The Discrete Tokenization Paradigm:** Natural signals like language are natively discrete, but high-dimensional sensory inputs (vision, speech) are continuous. Vector Quantized Variational Autoencoders (**VQ-VAE**, van den Oord et al., 2017) bridge this chasm: the encoder maps continuous inputs to a grid of discrete codebook indices using nearest-neighbor lookup, completely eliminating posterior collapse while enabling autoregressive Transformers to model complex images and audio as sequences of discrete tokens.
+
+## Roadmap
+
+Continuous Gaussian VAEs blur sharp multimodal details and risk posterior collapse—yet discrete nearest-neighbor quantization breaks standard backpropagation.
+
+After this lecture you will be able to:
+- Formulate nearest-neighbor vector quantization and explain why $\arg\min$ has zero gradients.
+- Implement the Straight-Through Estimator (STE) with stop-gradient (`detach`) operators in PyTorch.
+- Derive the three-part VQ-VAE loss (Reconstruction, Codebook, Commitment) and EMA centroid updates.
+- Diagnose and cure codebook collapse using perplexity telemetry and dormant centroid re-seeding.
+
+> [!key]
+> VQ-VAE turns continuous images and audio into discrete token grids using nearest-neighbor codebook lookup, Straight-Through gradient copying, and commitment regularization.
+
+<!-- play: nn-vae-elbo-lab -->
 
 ---
 
@@ -16,6 +41,9 @@ Continuous Variational Autoencoders suffer from an inherent tension: they assume
 2. **Posterior Collapse:** When coupled with an expressive decoder, the continuous KL divergence penalty over-regularizes the latent space, driving latent codes to zero information content.
 
 **VQ-VAE** resolves both failure modes by replacing continuous latent distributions with an explicit **Vector Quantization (VQ)** codebook. The encoder produces continuous embeddings, but every spatial location is snapped to its nearest neighbor in a learned discrete dictionary $\mathcal{E} = \{e_1, e_2, \dots, e_K\} \subset \mathbb{R}^D$.
+
+> [!model]
+> Think of the codebook as a fixed palette of $K$ Pantone paint swatches: the encoder mixes a continuous color $z_e$, snaps it to the closest swatch $e_k$ for the decoder, and tells the encoder how to nudge its mix during backprop via the Straight-Through Estimator.
 
 ```
 Continuous VAE Latent:
@@ -419,6 +447,37 @@ By stacking $M = 8$ quantizers each of size $K = 1024$, RVQ achieves an effectiv
 
 ## 5. From-Scratch Production Implementation
 
+### Try It Live (Browser Python)
+
+Run this pure-Python VQ codebook quantizer (standard library only) to compute nearest-neighbor assignments, commitment MSE, and codebook perplexity:
+
+```python
+import math
+
+codebook = [[0.0, 0.0], [1.0, 1.0], [-1.0, 1.0], [1.0, -1.0]]
+z_e = [[0.9, 0.8], [-0.8, 1.1], [0.7, 0.9], [0.1, -0.1]]
+
+counts = [0] * len(codebook)
+commit_loss = 0.0
+for z in z_e:
+    dists = [sum((z[d] - e[d]) ** 2 for d in range(2)) for e in codebook]
+    k = min(range(len(codebook)), key=lambda i: dists[i])
+    counts[k] += 1
+    commit_loss += dists[k]
+
+total = sum(counts)
+probs = [c / total for c in counts if c > 0]
+perplexity = math.exp(-sum(p * math.log(p) for p in probs))
+print(f"Codebook usage counts: {counts}")
+print(f"Commitment MSE: {commit_loss / total:.4f} | Perplexity: {perplexity:.2f} / {len(codebook)}")
+```
+
+**Expected output:**
+```text
+Codebook usage counts: [1, 2, 1, 0]
+Commitment MSE: 0.0550 | Perplexity: 2.83 / 4
+```
+
 Below is a complete, runnable PyTorch implementation of a 2D Convolutional VQ-VAE with Straight-Through Estimator, EMA codebook updates, and codebook utilization evaluation.
 
 ```python
@@ -614,6 +673,9 @@ if __name__ == "__main__":
 
 ## 6. Failure Modes, Edge Cases & Antipatterns
 
+> [!pitfall]
+> Initializing codebook vectors on a different scale from encoder outputs—or omitting commitment loss $\beta \|z_e - \text{sg}[e_k]\|_2^2$—triggers **codebook collapse**, where $>90\%$ of tokens route to just a few centroids and perplexity plummets.
+
 ### 6.1 Codebook Collapse: Dormant Centroids
 
 When training with gradient descent without active re-seeding, embeddings initialized outside the distribution of encoder outputs never get selected. Because their distance gradient is zero, they never receive updates, permanently reducing the model's effective vocabulary.
@@ -808,6 +870,111 @@ def verify_ste_gradient():
 
 verify_ste_gradient()
 ```
+
+---
+
+## Master Cheat Sheet
+
+> [!cheatsheet] VQ-VAE & Discrete Latent Codes — Master Cheat Sheet
+> ### 1. Quantization & Gradient Flow
+> - **Nearest-Neighbor Lookup:** $k = \arg\min_j \|z_e(x) - e_j\|_2$, $z_q(x) = e_k$.
+> - **Straight-Through Estimator:** `z_q = z_e + (z_q - z_e).detach()` copies $\nabla_{z_q} \mathcal{L}$ directly to $z_e$.
+> - **Three-Part Loss:** $\mathcal{L}_{\text{recon}} + \|\text{sg}[z_e] - e_k\|_2^2 + \beta \|z_e - \text{sg}[e_k]\|_2^2$ ($\beta \in [0.1, 2.0]$, typically $0.25$).
+>
+> ### 2. Codebook Stability & Scaling
+> - **EMA Updates:** Replace codebook gradient descent with moving-average cluster counts $N_k$ and sums $m_k$.
+> - **Perplexity Metric:** $\exp(-\sum_k p_k \log p_k) \in [1, K]$ measures effective active codebook size.
+> - **Residual VQ (RVQ):** Stacks $M$ residual quantizers for high-bitrate audio/video codecs (SoundStream, EnCodec).
+>
+> ### 3. Production Checklist
+> - [ ] Monitor codebook perplexity every epoch; re-seed dead centroids from active encoder vectors.
+> - [ ] Normalize or initialize codebook embeddings to match $z_e$ scale before training.
+> - [ ] Train a separate autoregressive prior (Transformer/PixelCNN) over indices $k$ for novel generation.
+
+---
+
+## Interview questions
+
+> [!interview]
+> How does VQ-VAE backpropagate gradients through the non-differentiable $\arg\min$ codebook lookup?
+
+<details><summary>What a strong answer covers</summary>
+
+- It uses the **Straight-Through Estimator (STE)**: in the forward pass it outputs the quantized vector $z_q = e_k$, while in the backward pass it copies $\nabla_{z_q} \mathcal{L}$ unchanged to $z_e$ via `z_q = z_e + (e_k - z_e).detach()`.
+- Because `e_k` is detached in that path, the codebook itself is updated separately via $\|\text{sg}[z_e] - e_k\|_2^2$ or EMA cluster updates.
+
+</details>
+
+> [!interview]
+> Why is the commitment loss $\beta \|z_e(x) - \text{sg}[e_k]\|_2^2$ essential in VQ-VAE?
+
+<details><summary>What a strong answer covers</summary>
+
+- The codebook loss only moves $e_k$ toward $z_e$, while the reconstruction gradient through STE moves $z_e$ without bounding its distance from $e_k$.
+- Without commitment loss, encoder outputs $z_e$ can grow arbitrarily large and drift far from codebook entries, destabilizing quantization and hurting reconstruction.
+
+</details>
+
+> [!interview]
+> What is codebook collapse, and how do you detect and fix it in production?
+
+<details><summary>What a strong answer covers</summary>
+
+- Codebook collapse happens when only a tiny subset of codebook entries receive assignments while the rest become dormant ("dead codes").
+- Detect it via **codebook perplexity** $\exp(-\sum p_k \log p_k) \ll K$; fix it using EMA codebook updates, k-means initialization, and periodic re-seeding of unused centroids to randomly sampled active $z_e$ vectors.
+
+</details>
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question VQ-VAE & Discrete Latent Codes Quiz](/practice/quiz/nn04-03-vq-vae-discrete-latents/).
+
+<details>
+<summary><strong>1. Why does VQ-VAE eliminate posterior collapse compared to continuous Gaussian VAEs?</strong></summary>
+
+Its discrete uniform prior over $K$ codebook entries yields a constant KL term $\log K$, so the encoder is never penalized toward a single collapsed origin.
+</details>
+
+<details>
+<summary><strong>2. In `z_q = z_e + (quantized - z_e).detach()`, what is the forward value and what is the backward gradient with respect to `z_e`?</strong></summary>
+
+Forward value equals `quantized` ($e_k$); backward gradient $\partial z_q / \partial z_e$ equals the identity $I$, passing $\nabla_{z_q} \mathcal{L}$ directly to `z_e`.
+</details>
+
+<details>
+<summary><strong>3. What does codebook perplexity equal if all $K = 512$ codes are used uniformly?</strong></summary>
+
+$\exp(-\sum_{k=1}^{512} \frac{1}{512} \log \frac{1}{512}) = 512.0$, the maximum possible perplexity.
+</details>
+
+<details>
+<summary><strong>4. Why does Residual Vector Quantization (RVQ) cascade multiple codebooks?</strong></summary>
+
+Each stage quantizes the residual error left by the previous stage, exponentially increasing representational resolution without an exponentially large single codebook.
+</details>
+
+<details>
+<summary><strong>5. How do you sample brand-new images or audio from a trained VQ-VAE?</strong></summary>
+
+You train a second-stage autoregressive prior (e.g., a Transformer) over the discrete codebook index sequences and sample new index grids to pass into the VQ-VAE decoder.
+</details>
+
+<details>
+<summary><strong>6. What does EMA codebook updating replace?</strong></summary>
+
+It replaces gradient-descent updates on the codebook loss $\|\text{sg}[z_e] - e_k\|_2^2$ with exponential moving averages of cluster counts and assigned encoder sums.
+</details>
+
+---
+
+## Summary
+
+- VQ-VAE maps continuous encoder outputs $z_e(x)$ to discrete codebook vectors $e_k$ via nearest-neighbor lookup, eliminating posterior collapse and Gaussian blur.
+- The Straight-Through Estimator (`z_e + (e_k - z_e).detach()`) routes decoder gradients back to the encoder despite non-differentiable $\arg\min$.
+- Commitment loss $\beta \|z_e - \text{sg}[e_k]\|_2^2$ binds encoder outputs to the codebook, while EMA updates and dormant re-seeding prevent codebook collapse.
+- Discrete token grids enable two-stage generation with autoregressive Transformers (DALL-E, EnCodec, VideoGPT).
 
 ---
 

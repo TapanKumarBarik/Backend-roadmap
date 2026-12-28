@@ -289,5 +289,8 @@ export const PIECES = {
   'ml-causal-confounder-lab': () => import('./widgets/mlCausalConfounderLab.js'),
   'nn-init-gradient-lab': () => import('./widgets/nnInitGradientLab.js'),
   'nn-conv-shape-lab': () => import('./widgets/nnConvShapeLab.js'),
-  'nn-rnn-gate-lab': () => import('./widgets/nnRnnGateLab.js')
+  'nn-rnn-gate-lab': () => import('./widgets/nnRnnGateLab.js'),
+  'nn-vae-elbo-lab': () => import('./widgets/nnVaeElboLab.js'),
+  'nn-gnn-vit-lab': () => import('./widgets/nnGnnVitLab.js'),
+  'nn-quant-amp-lab': () => import('./widgets/nnQuantAmpLab.js')
 };

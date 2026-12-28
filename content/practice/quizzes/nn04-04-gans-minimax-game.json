@@ -1,0 +1,211 @@
+{
+  "title": "Generative adversarial networks and the minimax game",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "neural-networks/04-autoencoders-vaes-gans-and-diffusion/04-generative-adversarial-networks-minimax-game/README.md",
+  "description": "Two-player minimax objective, Bayes-optimal discriminator D*(x), reduction to Jensen-Shannon Divergence, Nash equilibrium, and non-saturating generator loss.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In Goodfellow's minimax GAN objective min_G max_D V(D, G), what does the Discriminator D(x) output?",
+      "options": [
+        { "id": "a", "text": "A latent code z in R^d" },
+        { "id": "b", "text": "The probability in [0, 1] that sample x came from the real data distribution p_data rather than G" },
+        { "id": "c", "text": "The reconstruction MSE of x" },
+        { "id": "d", "text": "The Earth Mover's distance" }
+      ],
+      "answer": ["b"],
+      "explanation": "D(x) is a binary classifier trained to assign 1 to real samples x ~ p_data and 0 to generated samples G(z)."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "For a fixed Generator G, what is the closed-form Bayes-optimal Discriminator D*(x)?",
+      "options": [
+        { "id": "a", "text": "p_data(x) / (p_data(x) + p_g(x))" },
+        { "id": "b", "text": "p_g(x) / p_data(x)" },
+        { "id": "c", "text": "log(p_data(x)) - log(p_g(x))" },
+        { "id": "d", "text": "0.5 * (p_data(x) + p_g(x))" }
+      ],
+      "answer": ["a"],
+      "explanation": "Maximizing a*log(y) + b*log(1-y) yields y* = a / (a + b), so D*(x) = p_data(x) / (p_data(x) + p_g(x))."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "At a point x where p_data(x) = 0.8 and p_g(x) = 0.2, what value does the optimal discriminator D*(x) output?",
+      "options": [
+        { "id": "a", "text": "0.20" },
+        { "id": "b", "text": "0.50" },
+        { "id": "c", "text": "0.80" },
+        { "id": "d", "text": "1.00" }
+      ],
+      "answer": ["c"],
+      "explanation": "D*(x) = 0.8 / (0.8 + 0.2) = 0.80."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does D*(x) equal everywhere at the global Nash equilibrium where p_g = p_data?",
+      "options": [
+        { "id": "a", "text": "0.0" },
+        { "id": "b", "text": "0.5" },
+        { "id": "c", "text": "1.0" },
+        { "id": "d", "text": "log(2)" }
+      ],
+      "answer": ["b"],
+      "explanation": "When p_g(x) = p_data(x), D*(x) = p_data(x) / (2 * p_data(x)) = 0.5, meaning D cannot distinguish real from fake."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "When D = D* is plugged into V(D*, G), what divergence does the minimax game minimize?",
+      "options": [
+        { "id": "a", "text": "Jensen-Shannon Divergence: V(D*, G) = -log(4) + 2 * D_JS(p_data || p_g)" },
+        { "id": "b", "text": "Wasserstein-1 Distance" },
+        { "id": "c", "text": "Frobenius norm" },
+        { "id": "d", "text": "Cosine similarity" }
+      ],
+      "answer": ["a"],
+      "explanation": "Substituting D* into V(D, G) and factoring M = (p_data + p_g)/2 gives -log(4) + 2 * D_JS(p_data || p_g)."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the unique global minimum value of V(D*, G) achieved when p_g = p_data?",
+      "options": [
+        { "id": "a", "text": "0" },
+        { "id": "b", "text": "-log(4) (approximately -1.3863)" },
+        { "id": "c", "text": "+log(2)" },
+        { "id": "d", "text": "-infinity" }
+      ],
+      "answer": ["b"],
+      "explanation": "Since D_JS >= 0 and equals 0 iff p_g = p_data, the global minimum of -log(4) + 2*D_JS is -log(4)."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "Jensen-Shannon Divergence is symmetric: D_JS(P || Q) = D_JS(Q || P).",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "D_JS(P || Q) = 0.5 * KL(P || M) + 0.5 * KL(Q || M) with M = 0.5*(P + Q), which is symmetric and bounded in [0, log 2]."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why does the original minimax generator loss E_z[log(1 - D(G(z)))] suffer from vanishing gradients early in training?",
+      "options": [
+        { "id": "a", "text": "Early fake samples are obvious, so D(G(z)) -> 0 and both log(1 - D) and the sigmoid derivative flatten to zero" },
+        { "id": "b", "text": "Early fake samples have D(G(z)) = 0.5" },
+        { "id": "c", "text": "The generator has no learnable parameters" },
+        { "id": "d", "text": "The learning rate automatically drops to zero" }
+      ],
+      "answer": ["a"],
+      "explanation": "When D easily rejects G(z), D(G(z)) = sigmoid(logit) -> 0, so d/d(logit) log(1 - sigmoid(logit)) = -sigmoid(logit) -> 0."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is Goodfellow's non-saturating generator loss that fixes early gradient starvation?",
+      "options": [
+        { "id": "a", "text": "Minimize E_z[-log D(G(z))] (equivalently maximize log D(G(z)))" },
+        { "id": "b", "text": "Minimize E_z[D(G(z))^2]" },
+        { "id": "c", "text": "Maximize E_z[log(1 - D(G(z)))]" },
+        { "id": "d", "text": "Minimize ||G(z)||_1" }
+      ],
+      "answer": ["a"],
+      "explanation": "Minimizing -log D(G(z)) yields logit gradient -(1 - D(G(z))), which approaches -1 (strong signal) when D(G(z)) -> 0."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "If D(G(z)) = sigmoid(ell) = 0.02, what is the gradient of the non-saturating loss -log(sigmoid(ell)) with respect to the logit ell?",
+      "options": [
+        { "id": "a", "text": "-0.02" },
+        { "id": "b", "text": "-0.98" },
+        { "id": "c", "text": "0.00" },
+        { "id": "d", "text": "-50.0" }
+      ],
+      "answer": ["b"],
+      "explanation": "d/d(ell) [-log(sigmoid(ell))] = -(1 - sigmoid(ell)) = -(1 - 0.02) = -0.98, whereas minimax gives -0.02."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "Why is it best practice to pass raw discriminator logits to BCEWithLogitsLoss instead of computing torch.log(torch.sigmoid(logits)) manually?",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "BCEWithLogitsLoss uses the log-sum-exp trick to remain numerically stable for extreme logits, avoiding log(0) = -inf NaNs."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why do GANs avoid the blurry averaged images produced by pixel-wise MSE VAEs?",
+      "options": [
+        { "id": "a", "text": "A learned discriminator rejects averaged blurry composites as unlike any real sample, forcing G onto sharp modes" },
+        { "id": "b", "text": "GANs use discrete VQ codebooks" },
+        { "id": "c", "text": "GANs maximize pixel-wise MSE" },
+        { "id": "d", "text": "GANs have no latent space" }
+      ],
+      "answer": ["a"],
+      "explanation": "Unlike pixel-MSE which averages uncertain modes, the adversarial discriminator penalizes any off-manifold blur."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In a PyTorch GAN training loop, why must you call `.detach()` on `G(z)` when updating the Discriminator?",
+      "options": [
+        { "id": "a", "text": "To avoid computing and storing unnecessary gradients through G during the D update step" },
+        { "id": "b", "text": "To zero out D's weights" },
+        { "id": "c", "text": "Because PyTorch cannot differentiate G(z)" },
+        { "id": "d", "text": "To convert float32 to int8" }
+      ],
+      "answer": ["a"],
+      "explanation": "Detaching fake = G(z).detach() during D's step saves memory and compute and prevents accidental graph retention."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does it indicate if D's loss drops to near zero while G's loss explodes or flatlines?",
+      "options": [
+        { "id": "a", "text": "Discriminator dominance: D is separating real and fake with near-100% confidence, starving G" },
+        { "id": "b", "text": "The GAN has reached Nash equilibrium" },
+        { "id": "c", "text": "p_g equals p_data" },
+        { "id": "d", "text": "Codebook perplexity is maximized" }
+      ],
+      "answer": ["a"],
+      "explanation": "At Nash equilibrium, D(x) and D(G(z)) hover near 0.5 (D loss near log 4). Near-zero D loss means D has overpowered G."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "The non-saturating generator objective -log D(G(z)) shares the same optimal fixed point p_g = p_data as the original minimax objective.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Both objectives drive p_g toward p_data where D*(x) = 0.5, but -log D(G(z)) provides stronger early gradients."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What fundamental limitation still affects non-saturating GANs when real and generated manifolds have disjoint support in high dimensions?",
+      "options": [
+        { "id": "a", "text": "Jensen-Shannon divergence saturates at log(2) with zero gradient, motivating Wasserstein-1 distance" },
+        { "id": "b", "text": "D*(x) becomes 0.5 everywhere" },
+        { "id": "c", "text": "The generator learns an identity mapping" },
+        { "id": "d", "text": "KL divergence becomes negative" }
+      ],
+      "answer": ["a"],
+      "explanation": "When supports are disjoint, an optimal discriminator separates them perfectly and JSD-based gradients vanish—solved by WGAN."
+    }
+  ]
+}

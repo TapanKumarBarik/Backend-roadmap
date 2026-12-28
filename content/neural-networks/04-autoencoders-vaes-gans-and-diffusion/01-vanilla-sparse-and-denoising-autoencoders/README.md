@@ -1,5 +1,15 @@
 # Module 01: Vanilla, Sparse, and Denoising Autoencoders
 
+<!-- hero: hld -->
+**Track 04: Autoencoders, VAEs, GANs & Diffusion · Lesson 2 of 10** · Prerequisites: [Module 00: Representation Learning, Manifolds, and Latent Spaces](../00-representation-learning-and-latent-spaces/README.md), [Track 00: Backpropagation Step-by-Step](../../00-perceptrons-mlps-and-backpropagation/06-backpropagation-step-by-step-derivation/README.md), [Track 01: Regularization & Optimization](../../01-optimization-regularization-and-pytorch/README.md)
+
+> [!sixty]
+> 1. **Undercomplete bottlenecks are not the only way to prevent identity memorization.** Regularized autoencoders allow overcomplete ($d > D$) or high-capacity latents while constraining *how* capacity is used.
+> 2. **Sparse Autoencoders (SAEs) learn overcomplete dictionaries.** Penalizing the Bernoulli KL divergence $\text{KL}(\rho \| \hat{\rho}_j)$ between target firing rate $\rho \ll 1$ and mean batch activation $\hat{\rho}_j$ forces specialized, monosemantic features.
+> 3. **Denoising Autoencoders (DAEs) learn a manifold-restoring vector field.** Corrupting $x \to \tilde{x}$ and reconstructing clean $x$ forces $g_\phi(f_\theta(\tilde{x})) - \tilde{x}$ to point orthogonally back onto the data manifold $\mathcal{M}$.
+> 4. **DAEs implicitly estimate the data score function.** By Alain & Bengio's theorem, under Gaussian noise $\sigma^2$, the denoising displacement equals $\sigma^2 \nabla_{\tilde{x}} \log p(\tilde{x}) + \mathcal{O}(\sigma^4)$, connecting DAEs directly to score-based diffusion.
+> 5. **Corruption distribution must match production noise.** Training a DAE solely on isotropic Gaussian noise fails catastrophically under impulsive burst noise or sensor dropout.
+
 > **Prerequisites:** [Module 00: Representation Learning, Manifolds, and Latent Spaces](../00-representation-learning-and-latent-spaces/README.md), [Track 00: Backpropagation Step-by-Step](../../00-perceptrons-mlps-and-backpropagation/06-backpropagation-step-by-step-derivation/README.md), and [Track 01: Regularization & Optimization](../../01-optimization-regularization-and-pytorch/README.md).  
 > **Estimated Reading Time:** 45 minutes  
 > **Target Audience:** Senior ML Engineers, Computer Vision Architects, and Quantitative Researchers engineering feature extractors, anomaly detection engines, and self-supervised pretraining pipelines.
@@ -8,6 +18,21 @@
 > **The Manifold Projection Theorem (Alain & Bengio, 2014):** A Denoising Autoencoder (DAE) trained with infinitesimal Gaussian corruption does not merely memorize or denoise; it estimates the **score function** (the gradient of the data log-density) of the underlying data distribution:
 > $$g_\phi(f_\theta(\tilde{x})) - \tilde{x} = \sigma^2 \nabla_{\tilde{x}} \log p(\tilde{x}) + \mathcal{O}(\sigma^4)$$
 > The vector pointing from corrupted input $\tilde{x}$ to reconstruction $\hat{x}$ defines an orthogonal projection vector field returning off-manifold perturbations directly back onto the true data manifold $\mathcal{M}$.
+
+## Roadmap
+
+Constraining latent width ($d \ll D$) is too rigid when real-world signals decompose into many sparse, overlapping primitives—and vanilla autoencoders still break the moment inputs are noisy.
+
+After this lecture you will be able to:
+- Contrast undercomplete, sparse (overcomplete), and denoising autoencoders by how they prevent the identity shortcut.
+- Derive and implement the Bernoulli KL sparsity penalty $\text{KL}(\rho \| \hat{\rho}_j)$ for Sparse Autoencoders.
+- Prove via Tweedie's formula and Alain & Bengio's theorem how a Denoising Autoencoder estimates $\nabla_{\tilde{x}} \log p(\tilde{x})$.
+- Design composite corruption schedules (Gaussian, masking, salt-and-pepper) that survive production sensor faults.
+
+> [!key]
+> Regularized autoencoders trade rigid dimensional bottlenecks for structural constraints—sparse activation firing in SAEs and score-matching manifold projection in DAEs.
+
+<!-- play: nn-vae-elbo-lab -->
 
 ---
 
@@ -19,6 +44,9 @@ In classical unsupervised learning, autoencoders were originally viewed simply a
 3. **Fragility to Off-Manifold Perturbations:** A vanilla autoencoder only learns how to reconstruct points already residing on the training distribution manifold. When exposed to test observations perturbed by sensor noise, channel dropout, or adversarial fuzzing, its reconstructions diverge wildly because its behavior off the manifold is unconstrained.
 
 To resolve these limitations, modern neural architecture engineering introduces **regularized autoencoders**:
+
+> [!model]
+> Think of an SAE as a huge library where each book is a specialized feature and any single input may only check out 5% of the books, whereas a DAE is a magnetic field pulling noisy points back onto the manifold surface.
 - **Sparse Autoencoders (SAE):** Permit high-dimensional, overcomplete latent spaces ($d > D$) while penalizing neuron activation frequency, forcing the network to represent each observation using a minimal subset of specialized features.
 - **Denoising Autoencoders (DAE):** Intentionally corrupt inputs before feeding them to the encoder, forcing the network to learn a vector field that projects corrupted points back onto the data manifold.
 
@@ -406,6 +434,35 @@ class HardenedCompositeDAE(nn.Module):
 
 ## 5. From-Scratch Production Implementation
 
+### Try It Live (Browser Python)
+
+Run this pure-Python demonstration (standard library only) to compute the Bernoulli KL sparsity penalty and verify Tweedie's exact 1D score-matching equivalence:
+
+```python
+import math
+
+rho = 0.05
+for rh in [0.05, 0.25, 0.80]:
+    kl = rho * math.log(rho / rh) + (1 - rho) * math.log((1 - rho) / (1 - rh))
+    print(f"rho_hat={rh:.2f} -> Bernoulli KL={kl:.4f}")
+
+mu_true, std_true, sigma = 2.0, 1.5, 0.4
+var_total = std_true ** 2 + sigma ** 2
+x_tilde = 3.2
+true_score = -(x_tilde - mu_true) / var_total
+e_x = mu_true + (std_true ** 2 / var_total) * (x_tilde - mu_true)
+tweedie_score = (e_x - x_tilde) / (sigma ** 2)
+print(f"True score: {true_score:.6f} | Tweedie score: {tweedie_score:.6f} | Diff: {abs(true_score - tweedie_score):.2e}")
+```
+
+**Expected output:**
+```text
+rho_hat=0.05 -> Bernoulli KL=0.0000
+rho_hat=0.25 -> Bernoulli KL=0.1441
+rho_hat=0.80 -> Bernoulli KL=1.3416
+True score: -0.497925 | Tweedie score: -0.497925 | Diff: 8.33e-16
+```
+
 Below is a complete, runnable PyTorch implementation featuring:
 1. **Undercomplete Autoencoder** with bottleneck geometry verification.
 2. **Sparse Autoencoder** with exact Bernoulli KL divergence penalty and moving-average batch tracking.
@@ -604,6 +661,9 @@ if __name__ == "__main__":
 
 ## 6. Failure Modes, Edge Cases & Antipatterns
 
+> [!pitfall]
+> Computing SAE batch firing rates $\hat{\rho}_j$ over tiny mini-batches yields high-variance gradient spikes and dead neurons, while training a DAE exclusively on Gaussian noise leaves it defenseless against impulsive spikes or missing-channel dropouts.
+
 ### 6.1 Target Sparsity Underflow: Dead Neurons
 
 Setting the target sparsity $\rho$ too aggressively low (e.g., $\rho = 10^{-4}$) or applying a massive penalty coefficient $\beta > 100$ causes the gradients to push all pre-activations into the extreme negative saturation regime of the sigmoid ($\sigma(z) < 10^{-6}$). The local derivative $\sigma'(z) \approx 0$ vanishes, killing the neurons permanently.
@@ -782,6 +842,111 @@ def verify_tweedie_1d(n_samples: int = 100_000, sigma: float = 0.2):
 
 verify_tweedie_1d()
 ```
+
+---
+
+## Master Cheat Sheet
+
+> [!cheatsheet] Vanilla, Sparse & Denoising Autoencoders — Master Cheat Sheet
+> ### 1. Autoencoder Variants
+> - **Undercomplete AE:** $d \ll D$; forces compression via narrow bottleneck width.
+> - **Sparse AE (SAE):** $d > D$ overcomplete dictionary + $\lambda \sum_j \text{KL}(\rho \| \hat{\rho}_j)$ sparsity penalty.
+> - **Denoising AE (DAE):** Trains $g_\phi(f_\theta(\tilde{x})) \to x$ under corruption $q(\tilde{x} \mid x)$.
+>
+> ### 2. Score Matching & Regularization
+> - **Alain & Bengio Theorem:** $r(\tilde{x}) - \tilde{x} = \sigma^2 \nabla_{\tilde{x}} \log p(\tilde{x}) + \mathcal{O}(\sigma^4)$.
+> - **Tweedie's Formula:** Optimal Gaussian denoiser $E[x \mid \tilde{x}] = \tilde{x} + \sigma^2 \nabla_{\tilde{x}} \log p(\tilde{x})$.
+> - **Corruption Design:** Combine Gaussian jitter, Bernoulli masking, and salt-and-pepper impulses for robust anomaly detectors.
+>
+> ### 3. Production Checklist
+> - [ ] Track EMA of hidden firing rates $\hat{\rho}_j$ in SAEs to stabilize small-batch KL gradients.
+> - [ ] Clamp $\hat{\rho}_j \in [\epsilon, 1-\epsilon]$ before $\log$ to avoid `NaN` gradients on dead neurons.
+> - [ ] Match DAE training corruption to real sensor failure modes (bursts, dropouts, saturation).
+
+---
+
+## Interview questions
+
+> [!interview]
+> How does an overcomplete Sparse Autoencoder ($d > D$) avoid learning the identity function?
+
+<details><summary>What a strong answer covers</summary>
+
+- It adds a sparsity penalty (L1 or Bernoulli KL divergence $\text{KL}(\rho \| \hat{\rho}_j)$ with $\rho \approx 0.05$) on hidden activations.
+- Because only a small fraction of neurons may fire per input, the network cannot simply pass raw coordinates through and must learn a dictionary of reusable, localized primitives.
+
+</details>
+
+> [!interview]
+> Explain the mathematical connection between Denoising Autoencoders and Score-Based Diffusion Models.
+
+<details><summary>What a strong answer covers</summary>
+
+- By Tweedie's formula and Alain & Bengio (2014), the optimal MSE denoiser under $\tilde{x} = x + \sigma\epsilon$ satisfies $g_\phi(f_\theta(\tilde{x})) - \tilde{x} \approx \sigma^2 \nabla_{\tilde{x}} \log p(\tilde{x})$.
+- Thus, the denoising residual vector is directly proportional to the Stein score function, which is the exact quantity learned across noise scales in diffusion models.
+
+</details>
+
+> [!interview]
+> Why can a DAE trained only with Gaussian noise fail in industrial anomaly detection?
+
+<details><summary>What a strong answer covers</summary>
+
+- Gaussian noise models small, isotropic fluctuations, whereas real sensors suffer impulsive spikes, flat-line ground faults, and packet dropouts.
+- Without masking or impulse corruption during training, the DAE's vector field outside the Gaussian shell is unconstrained and misclassifies benign glitches or misses true faults.
+
+</details>
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Vanilla, Sparse & Denoising Autoencoders Quiz](/practice/quiz/nn04-01-vanilla-sparse-denoising-ae/).
+
+<details>
+<summary><strong>1. Why does a vanilla overcomplete autoencoder ($d \ge D$) fail to learn meaningful representations?</strong></summary>
+
+Without sparsity or noise regularization, it can minimize MSE to zero by learning a trivial identity mapping $g_\phi(f_\theta(x)) = x$.
+</details>
+
+<details>
+<summary><strong>2. What does $\rho$ represent in the Sparse Autoencoder Bernoulli KL penalty $\text{KL}(\rho \| \hat{\rho}_j)$?</strong></summary>
+
+The target average activation (firing) probability—typically a small constant like $0.05$—that each hidden unit should match across the dataset.
+</details>
+
+<details>
+<summary><strong>3. According to Alain & Bengio (2014), what does $g_\phi(f_\theta(\tilde{x})) - \tilde{x}$ approximate for small Gaussian noise $\sigma$?</strong></summary>
+
+$\sigma^2 \nabla_{\tilde{x}} \log p(\tilde{x})$, which is proportional to the score function (gradient of the log-density) pointing back toward the data manifold.
+</details>
+
+<details>
+<summary><strong>4. Why should $\hat{\rho}_j$ be tracked with an exponential moving average (EMA) or clamped in an SAE?</strong></summary>
+
+Small mini-batches cause noisy firing-rate estimates, and $\hat{\rho}_j = 0$ or $1$ causes $\log(0)$ NaNs in the Bernoulli KL term.
+</details>
+
+<details>
+<summary><strong>5. How does a Masked Autoencoder (MAE) relate to a Denoising Autoencoder?</strong></summary>
+
+MAE is a DAE whose corruption distribution $q(\tilde{x} \mid x)$ randomly masks out a large fraction (e.g., 75%) of input patches and reconstructs the missing content.
+</details>
+
+<details>
+<summary><strong>6. What is the key geometric difference between a vanilla AE and a DAE off the data manifold?</strong></summary>
+
+A vanilla AE's behavior off-manifold is unconstrained, whereas a DAE learns a contractive projection vector field pointing from corrupted off-manifold points back onto $\mathcal{M}$.
+</details>
+
+---
+
+## Summary
+
+- Regularized autoencoders prevent identity memorization without shrinking latent width $d < D$.
+- Sparse Autoencoders learn overcomplete, monosemantic feature dictionaries via Bernoulli KL or L1 activation penalties.
+- Denoising Autoencoders learn a contractive vector field that projects corrupted inputs back onto the data manifold.
+- By Tweedie's formula and Alain & Bengio's theorem, Gaussian DAEs directly estimate the data score function $\nabla_{\tilde{x}} \log p(\tilde{x})$.
 
 ---
 

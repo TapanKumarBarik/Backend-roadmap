@@ -1,0 +1,211 @@
+{
+  "title": "Latent diffusion and score-matching intuition",
+  "topic": "ml",
+  "difficulty": "advanced",
+  "module": "neural-networks/04-autoencoders-vaes-gans-and-diffusion/08-latent-diffusion-and-score-matching-intuition/README.md",
+  "description": "Two-stage Latent Diffusion (Stable Diffusion), 64x spatial compression, latent scaling constant 0.18215, Spatial Cross-Attention, Annealed Langevin Dynamics, and DDPM-Score equivalence.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What are the two stages of a Latent Diffusion Model (LDM) such as Stable Diffusion?",
+      "options": [
+        { "id": "a", "text": "Stage 1: Perceptual compression via a VAE (x -> z); Stage 2: Semantic diffusion in the compact latent space z" },
+        { "id": "b", "text": "Stage 1: WGAN-GP; Stage 2: PCA" },
+        { "id": "c", "text": "Stage 1: TwoNN; Stage 2: Pixel-space DDPM" },
+        { "id": "d", "text": "Stage 1: Text tokenization; Stage 2: k-NN lookup" }
+      ],
+      "answer": ["a"],
+      "explanation": "LDMs separate perceptual compression (handled once by a frozen VAE) from semantic generation (handled by a latent U-Net)."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "For a 512x512x3 RGB image compressed by an LDM autoencoder with spatial downsampling factor f = 8 to 4 latent channels, what is the latent tensor shape?",
+      "options": [
+        { "id": "a", "text": "64 x 64 x 4 (64x spatial area reduction)" },
+        { "id": "b", "text": "128 x 128 x 3" },
+        { "id": "c", "text": "32 x 32 x 16" },
+        { "id": "d", "text": "512 x 512 x 4" }
+      ],
+      "answer": ["a"],
+      "explanation": "512 / 8 = 64 along both height and width, reducing spatial H*W tokens by f^2 = 64x."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why must raw VAE latents in Stable Diffusion be multiplied by c_scale (approx 0.18215) before entering the diffusion U-Net?",
+      "options": [
+        { "id": "a", "text": "Raw VAE latents have std ~5.49 (var ~30); scaling by 0.18215 normalizes Var(z) ~ 1.0 to match the N(0, I) diffusion prior" },
+        { "id": "b", "text": "To convert FP32 to INT8" },
+        { "id": "c", "text": "To make the VAE decoder deterministic" },
+        { "id": "d", "text": "To zero out the text embeddings" }
+      ],
+      "answer": ["a"],
+      "explanation": "Forward diffusion assumes unit-variance data; omitting 0.18215 causes a ~30x variance mismatch and destroys generation."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What happens if you forget to divide generated latents by c_scale (0.18215) right before passing them to the VAE Decoder?",
+      "options": [
+        { "id": "a", "text": "The decoder receives latents ~5.5x too small in magnitude, producing washed-out or corrupted images" },
+        { "id": "b", "text": "The image doubles in resolution" },
+        { "id": "c", "text": "Nothing, because VAE decoders ignore scale" },
+        { "id": "d", "text": "Cross-attention weights become orthogonal" }
+      ],
+      "answer": ["a"],
+      "explanation": "The VAE decoder expects the original unscaled latent distribution, so you must divide by c_scale before decoding."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In LDM Spatial Cross-Attention, which tensors form the Queries (Q), Keys (K), and Values (V)?",
+      "options": [
+        { "id": "a", "text": "Q from flattened U-Net spatial features; K and V from text/conditioning encoder tokens" },
+        { "id": "b", "text": "Q from text tokens; K and V from U-Net spatial features" },
+        { "id": "c", "text": "Q, K, and V all from the timestep t" },
+        { "id": "d", "text": "Q, K, and V all from raw RGB pixels" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each spatial latent patch (Q) queries the text token sequence (K, V) to pull relevant semantic conditioning."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "In Spatial Cross-Attention, the text encoder embeddings tau_theta(y) are independent of timestep t and can be cached once before the sampling loop.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Computing text embeddings once and reusing them across all 20-50 DDIM steps saves significant inference latency."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the Stein Score Function s(x) of a probability density p(x)?",
+      "options": [
+        { "id": "a", "text": "grad_x log p(x), the gradient of the log-density with respect to the data x" },
+        { "id": "b", "text": "grad_theta log p(x), the gradient with respect to weights" },
+        { "id": "c", "text": "The normalizing partition function Z" },
+        { "id": "d", "text": "The Wasserstein-1 distance" }
+      ],
+      "answer": ["a"],
+      "explanation": "The score function points in the direction of steepest ascent of log p(x) in data space."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why does Score Matching avoid the intractable partition function Z = int p_tilde(x) dx?",
+      "options": [
+        { "id": "a", "text": "Because grad_x log(p_tilde(x) / Z) = grad_x log p_tilde(x) - grad_x log Z, and grad_x log Z = 0" },
+        { "id": "b", "text": "Because Z always equals 1" },
+        { "id": "c", "text": "Because Z is learned by a discriminator" },
+        { "id": "d", "text": "Because score models only work in 1D" }
+      ],
+      "answer": ["a"],
+      "explanation": "Z is a constant independent of x, so taking the spatial gradient wrt x annihilates log Z completely."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "For a standard Gaussian p(x) = N(0, 1), what is the exact analytical score function grad_x log p(x)?",
+      "options": [
+        { "id": "a", "text": "-x" },
+        { "id": "b", "text": "+x" },
+        { "id": "c", "text": "exp(-x^2 / 2)" },
+        { "id": "d", "text": "0" }
+      ],
+      "answer": ["a"],
+      "explanation": "log p(x) = -0.5 * x^2 + const, so d/dx log p(x) = -x, pulling samples toward the origin."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is the exact mathematical relationship between DDPM noise prediction eps_theta(x_t, t) and the score estimate s_theta(x_t, t)?",
+      "options": [
+        { "id": "a", "text": "s_theta(x_t, t) = -eps_theta(x_t, t) / sqrt(1 - alpha_bar_t)" },
+        { "id": "b", "text": "s_theta(x_t, t) = eps_theta(x_t, t) * alpha_bar_t" },
+        { "id": "c", "text": "s_theta(x_t, t) = eps_theta(x_t, t)^2" },
+        { "id": "d", "text": "They are unrelated" }
+      ],
+      "answer": ["a"],
+      "explanation": "By Tweedie's formula on q(x_t | x_0), predicting noise eps is proportional to predicting the negative score scaled by sqrt(1 - alpha_bar_t)."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why does Song & Ermon's Annealed Langevin Dynamics perturb data across multiple decreasing noise levels sigma_1 > ... > sigma_L?",
+      "options": [
+        { "id": "a", "text": "In low-density voids between modes, clean scores are inaccurate; large noise fills the space with smooth gradients to guide samples" },
+        { "id": "b", "text": "To make the U-Net smaller" },
+        { "id": "c", "text": "To replace Cross-Attention" },
+        { "id": "d", "text": "Because Langevin dynamics cannot run in float32" }
+      ],
+      "answer": ["a"],
+      "explanation": "Large sigma blurs disconnected modes together so the score vector field points toward data from anywhere in ambient space."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "In Langevin Dynamics, the stochastic noise term sqrt(alpha_i) * z prevents all samples from collapsing to a single mode peak.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Pure gradient ascent on log p(x) collapses to local maxima (modes); injecting calibrated Gaussian noise ensures sampling from the full distribution."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why does pixel-space diffusion waste most of its compute compared to Latent Diffusion?",
+      "options": [
+        { "id": "a", "text": "It spends ~99% of FLOPs modeling imperceptible high-frequency sub-pixel details rather than semantic structure" },
+        { "id": "b", "text": "Pixels cannot be normalized to [-1, 1]" },
+        { "id": "c", "text": "Convolutions do not work on RGB images" },
+        { "id": "d", "text": "Pixel diffusion cannot use CFG" }
+      ],
+      "answer": ["a"],
+      "explanation": "The LDM VAE handles high-frequency perceptual compression once, freeing the U-Net to focus purely on semantic composition."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In production LDM inference, why is the VAE decode step often run in FP32 or BF16 instead of FP16?",
+      "options": [
+        { "id": "a", "text": "FP16 activations in deep VAE decoder residual blocks can overflow 65,504, producing black-box NaN image tiles" },
+        { "id": "b", "text": "FP16 does not support transposed convolutions" },
+        { "id": "c", "text": "FP32 reduces VRAM usage" },
+        { "id": "d", "text": "FP16 cannot multiply by 0.18215" }
+      ],
+      "answer": ["a"],
+      "explanation": "High-contrast latent values can trigger FP16 overflow in the VAE decoder's attention/normalization layers."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Encapsulating `encode_scaled()` and `decode_scaled()` inside the VAE wrapper class prevents silent omission of the 0.18215 scaling factor.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Centralizing the scaling contract inside the VAE interface eliminates human error across training and inference scripts."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which framework unifies DDPMs and Score-Based Annealed Langevin Dynamics into a single continuous-time formulation?",
+      "options": [
+        { "id": "a", "text": "Reverse-Time Stochastic Differential Equations (Score SDEs, Song et al., 2020)" },
+        { "id": "b", "text": "Kantorovich-Rubinstein WGAN duality" },
+        { "id": "c", "text": "Baldi-Hornik linear autoencoders" },
+        { "id": "d", "text": "TwoNN Pareto regression" }
+      ],
+      "answer": ["a"],
+      "explanation": "Score SDEs generalize discrete diffusion steps into continuous forward/reverse SDEs and probability flow ODEs."
+    }
+  ]
+}

@@ -1,0 +1,417 @@
+{
+  "title": "Multimodal Contrastive Learning: CLIP and SigLIP",
+  "topic": "ml",
+  "difficulty": "advanced",
+  "module": "neural-networks/05-graph-neural-networks-and-vision-transformers/06-multimodal-contrastive-learning-clip-and-siglip/README.md",
+  "description": "Dual-encoder contrastive alignment, symmetric InfoNCE loss, learnable temperature scaling, distributed all-gather softmax bottlenecks, SigLIP pairwise sigmoid loss, and zero-shot classification.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In CLIP's dual-encoder architecture, why are image and text embeddings L2-normalized before computing the similarity matrix S = I_e T_e^T?",
+      "options": [
+        {
+          "id": "a",
+          "text": "L2 normalization projects embeddings onto the unit hypersphere so dot products equal cosine similarity in [-1, 1] and magnitude cannot artificially inflate logits"
+        },
+        {
+          "id": "b",
+          "text": "L2 normalization converts float32 tensors to int8"
+        },
+        {
+          "id": "c",
+          "text": "Softmax only accepts unit-norm inputs"
+        },
+        {
+          "id": "d",
+          "text": "It eliminates the need for a text encoder"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Without L2 normalization, the model can minimize loss simply by growing embedding norms ||v|| -> infinity; unit-norm projection restricts similarity to cosine angle in [-1, 1]."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What role does the learnable temperature parameter t = exp(tau) play in CLIP's InfoNCE loss?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It rescales cosine similarities from [-1, 1] to a wider logit range so softmax can achieve sharp probability distributions"
+        },
+        {
+          "id": "b",
+          "text": "It drops out random negative pairs"
+        },
+        {
+          "id": "c",
+          "text": "It controls image patch size P"
+        },
+        {
+          "id": "d",
+          "text": "It enforces orthogonality between images"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Because cosine similarity is bounded in [-1, 1], softmax without temperature scaling has maximum probability ratio e^1 / e^-1 ≈ 7.4; multiplying by t (clamped up to 100) sharpens the distribution."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why does CLIP clamp the temperature scalar t (typically t <= 100.0)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Unbounded temperature growth causes softmax logits to explode, leading to gradient spikes and NaN instability"
+        },
+        {
+          "id": "b",
+          "text": "Clamping forces all cosine similarities to 0"
+        },
+        {
+          "id": "c",
+          "text": "PyTorch exp() cannot exceed 100"
+        },
+        {
+          "id": "d",
+          "text": "To keep batch size fixed at 100"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "If exp(tau) grows unchecked, tiny similarity differences create extreme logits, collapsing softmax entropy and causing training instability."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "In CLIP, InfoNCE loss is symmetric: it averages the image-to-text cross-entropy (over rows of S) and the text-to-image cross-entropy (over columns of S).",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "L_CLIP = 0.5 * (L_I2T + L_T2I), ensuring both modalities align bidirectionally across the B x B similarity matrix."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What distributed training bottleneck does CLIP's InfoNCE loss face at global batch size B = 32,768 across K GPUs?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Row/column softmax normalization requires global all-gather of embeddings and materializing a B x B similarity matrix across devices"
+        },
+        {
+          "id": "b",
+          "text": "Images cannot be loaded in parallel across GPUs"
+        },
+        {
+          "id": "c",
+          "text": "Text encoders cannot run with AdamW"
+        },
+        {
+          "id": "d",
+          "text": "InfoNCE only works with batch size B = 1"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Computing the softmax denominator sum_{j=1}^B exp(t S_ij) requires every GPU to see all B embeddings from every other GPU, creating heavy all-gather communication and O(B^2) memory."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How does SigLIP (Sigmoid Loss for Language Image Pre-Training) eliminate the global softmax synchronization bottleneck?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It replaces row/column softmax with an independent pairwise binary sigmoid loss log(1 + exp(-y_ij (t S_ij + b))) over each (image_i, text_j) pair"
+        },
+        {
+          "id": "b",
+          "text": "It uses a single GPU for all 32,768 samples"
+        },
+        {
+          "id": "c",
+          "text": "It removes negative pairs completely"
+        },
+        {
+          "id": "d",
+          "text": "It replaces the vision encoder with a linear layer"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Pairwise sigmoid loss evaluates each (i, j) pair independently without a global partition-function sum across the batch, enabling chunked/ring communication and smaller-batch efficiency."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why does SigLIP include a learnable negative bias term b (initialized around -10) inside t * S_ij + b?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because in a B x B matrix, there are B positives and B^2 - B negatives; a negative bias prevents initial gradients from being overwhelmed by the huge class imbalance"
+        },
+        {
+          "id": "b",
+          "text": "To force all embeddings to be negative"
+        },
+        {
+          "id": "c",
+          "text": "Because sigmoid(0) is undefined"
+        },
+        {
+          "id": "d",
+          "text": "To make InfoNCE and SigLIP mathematically identical"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "With B - 1 negatives per positive in every row, initializing b < 0 pushes initial pair probabilities toward the prior (~1/B), preventing early optimization collapse."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How does CLIP perform zero-shot image classification on unseen class names at inference time?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It encodes text prompts like 'a photo of a {class}' through the text encoder to form class weight vectors, then picks the class with highest cosine similarity to the image embedding"
+        },
+        {
+          "id": "b",
+          "text": "It fine-tunes a new linear head on 1,000 labeled images per class"
+        },
+        {
+          "id": "c",
+          "text": "It runs K-means clustering on raw pixels"
+        },
+        {
+          "id": "d",
+          "text": "It generates synthetic images using a GAN"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Prompt-engineered class text embeddings act as a zero-shot linear classifier weight matrix W_text, scored against the L2-normalized image embedding."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "In distributed CLIP training, if you gather embeddings across GPUs with torch.distributed.all_gather without restoring gradients for the local GPU's slice, the effective negative contrast collapses.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Standard all_gather detaches tensors from the autograd graph; you must either use differentiable all_gather (like torch.distributed.nn.all_gather) or overwrite the local slice with the local autograd-tracked tensor."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In a batch of B = 4 image-text pairs, how many positive pairs and how many negative pairs exist in the B x B similarity matrix?",
+      "options": [
+        {
+          "id": "a",
+          "text": "4 positive pairs and 12 negative pairs"
+        },
+        {
+          "id": "b",
+          "text": "4 positive pairs and 4 negative pairs"
+        },
+        {
+          "id": "c",
+          "text": "1 positive pair and 15 negative pairs"
+        },
+        {
+          "id": "d",
+          "text": "8 positive pairs and 8 negative pairs"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The B = 4 diagonal entries (i == j) are positive pairs, and the remaining B^2 - B = 16 - 4 = 12 off-diagonal entries are in-batch negative pairs."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why do false negatives (e.g., two different photos of golden retrievers in the same batch) hurt CLIP/SigLIP if batch composition is noisy?",
+      "options": [
+        {
+          "id": "a",
+          "text": "In-batch contrastive loss treats every off-diagonal pair (i != j) as a negative, pushing semantically matching pairs apart"
+        },
+        {
+          "id": "b",
+          "text": "False negatives cause division by zero in L2 normalization"
+        },
+        {
+          "id": "c",
+          "text": "False negatives delete images from the dataloader"
+        },
+        {
+          "id": "d",
+          "text": "They increase image resolution"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Because only diagonal pairs (i, i) are labeled positive, duplicate or near-duplicate captions/concepts in the same batch are penalized as negatives."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why can CLIP/SigLIP serve image-text retrieval in milliseconds across millions of images in production?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Dual encoders decouple image and text inference: millions of image embeddings can be precomputed offline and indexed in an ANN vector DB (FAISS/HNSW)"
+        },
+        {
+          "id": "b",
+          "text": "Because CLIP runs cross-attention between every query word and every image pixel at search time"
+        },
+        {
+          "id": "c",
+          "text": "Because embeddings are 1-dimensional scalars"
+        },
+        {
+          "id": "d",
+          "text": "Because CLIP caches every possible text prompt"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Late-interaction dual encoders require only a single text encoder forward pass at query time followed by fast Approximate Nearest Neighbor (ANN) dot-product search."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Prompt engineering (e.g., using 'a photo of a {label}, a type of pet' or ensembling 80 ImageNet templates) measurably improves CLIP zero-shot accuracy.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Pretraining captions are full sentences rather than bare single words; wrapping labels in descriptive templates bridges the distribution gap and reduces polysemy."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is 'modality gap' in CLIP embedding spaces?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Image embeddings and text embeddings cluster in two distinct, separated cones on the hypersphere rather than overlapping identically"
+        },
+        {
+          "id": "b",
+          "text": "Images always have 3 channels while text has 1"
+        },
+        {
+          "id": "c",
+          "text": "The difference in parameter count between ViT and Transformer"
+        },
+        {
+          "id": "d",
+          "text": "Missing text tokens in UTF-8"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Liang et al. (2022) showed that contrastive dual encoders naturally occupy separated regions on the hypersphere (modality gap), which affects cross-modal arithmetic and temperature tuning."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In SigLIP, what is the loss value for a positive pair (y_ij = +1) when t * S_ij + b = 0.6?",
+      "options": [
+        {
+          "id": "a",
+          "text": "log(1 + exp(-0.6)) ≈ 0.4375"
+        },
+        {
+          "id": "b",
+          "text": "log(1 + exp(0.6)) ≈ 1.0375"
+        },
+        {
+          "id": "c",
+          "text": "-log(0.6) ≈ 0.5108"
+        },
+        {
+          "id": "d",
+          "text": "0.6"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "SigLIP's pairwise loss is log(1 + exp(-y_ij * (t * S_ij + b))) = log(1 + exp(-0.6)) ≈ 0.4375."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Compared to InfoNCE (CLIP), at what batch-size regime does SigLIP show especially strong advantages?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Both memory-constrained small/medium batches and ultra-large distributed batches (by avoiding global softmax all-gather)"
+        },
+        {
+          "id": "b",
+          "text": "Only when batch size B = 1"
+        },
+        {
+          "id": "c",
+          "text": "Only on tabular datasets"
+        },
+        {
+          "id": "d",
+          "text": "SigLIP cannot scale past B = 64"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Decoupling from the global softmax partition function lets SigLIP train stably at moderate batch sizes and scale cleanly across distributed shards via chunked pairwise passes."
+    }
+  ]
+}

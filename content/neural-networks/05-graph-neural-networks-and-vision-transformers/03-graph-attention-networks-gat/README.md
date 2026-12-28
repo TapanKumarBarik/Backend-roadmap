@@ -1,5 +1,14 @@
 # Graph Attention Networks (GAT) and GATv2
 
+<!-- hero: hld -->
+**Track 05: Graph Neural Networks & Vision Transformers · Lesson 4 of 9** · Prerequisites: Module 00 (Graphs as ML Data), Module 02 (GCN & GraphSAGE), and Track 03 (Attention Mechanisms)
+
+> [!sixty]
+> 1. **GAT replaces static degree weights with anisotropic learned attention.** Instead of $1/\sqrt{d_i d_j}$, each neighbor $j \in \mathcal{N}(i)$ receives a feature-conditioned coefficient $\alpha_{ij}$ via edge-masked softmax.
+> 2. **Original GAT suffers from static attention collapse.** Because $\mathbf{a}_{\text{src}}^T \mathbf{W}\mathbf{h}_i + \mathbf{a}_{\text{dst}}^T \mathbf{W}\mathbf{h}_j$ separates query and key before `LeakyReLU`, every query node ranks neighbor keys in the exact same order.
+> 3. **GATv2 restores universal dynamic attention.** Moving $\mathbf{a}^T$ *after* `LeakyReLU` ($e_{ij} = \mathbf{a}^T \operatorname{LeakyReLU}(\mathbf{W}[\mathbf{h}_i \parallel \mathbf{h}_j])$) couples query and key non-linearly so attention rankings depend on the query.
+> 4. **Multi-head attention stabilizes graph learning.** Intermediate layers concatenate $K$ heads ($K \cdot D_{\text{head}}$), while final prediction layers average them.
+> 5. **Sparse `scatter_softmax` needs log-sum-exp stabilization.** Subtracting the per-target-node max logit prevents FP16/FP32 `exp()` overflow without materializing $\mathcal{O}(N^2)$ attention matrices.
 > **Prerequisites:** [Module 00: Graphs as ML Data](../00-graphs-as-ml-data-molecules-social-and-fraud-nets/README.md), [Module 02: Graph Convolutional Networks & GraphSAGE](../02-graph-convolutional-networks-gcn-and-graphsage/README.md), [Track 03: Attention Mechanisms and Transformers](../../03-recurrent-networks-and-sequence-models/README.md).  
 > **Estimated Reading Time:** 50-60 minutes  
 > **Target Audience:** Principal Deep Learning Engineers, Anti-Money Laundering (AML) AI Architects, and Graph Systems Engineers deploying attention over sparse relational topologies.
@@ -8,7 +17,25 @@ This module is part of [Track 05: Graph Neural Networks & Vision Transformers](.
 
 ---
 
+## Roadmap
+
+Uniform or degree-based graph convolutions treat every neighbor as equally informative given its degree. Real-world fraud rings and molecular bonds require anisotropic weighting—and knowing why original GAT secretly collapses to static attention is essential for building expressive graph models.
+
+After this lecture you will be able to:
+- Formulate edge-masked graph attention and multi-head concatenation vs. averaging.
+- Prove why original GAT computes only static attention and how GATv2 fixes it with a single operation-order swap.
+- Implement numerically stable sparse `scatter_softmax` in $\mathcal{O}(M \cdot D)$ without dense $N \times N$ matrices.
+- Apply attention dropout as stochastic edge regularization during training.
+
+> [!key]
+> Swapping the order of the attention vector $\mathbf{a}^T$ and `LeakyReLU` transforms GAT from a static global key ranker into GATv2, a universal dynamic graph attention operator.
+
+<!-- play: nn-gnn-vit-lab -->
+
 ## Executive Overview & Industry Context
+
+> [!model]
+> Think of **GAT vs. GATv2** like **a fixed restaurant leaderboard vs. a personalized recommender**: original GAT scores every neighbor independently of who is asking (so every user sees the exact same #1 neighbor), whereas GATv2 mixes the user's query with each neighbor's features *before* scoring, allowing different nodes to prioritize different neighbors.
 
 In both Kipf-Welling Graph Convolutional Networks (GCN) and GraphSAGE's mean aggregator, the weight assigned to an edge $(u, v)$ is fixed strictly by topological degree:
 
@@ -539,6 +566,9 @@ if __name__ == "__main__":
 
 ## 6. Failure Modes, Edge Cases & Antipatterns
 
+> [!pitfall]
+> **Materializing a dense $N \times N$ attention mask or omitting max-logit subtraction in `scatter_softmax` causes immediate OOM or `NaN` divergence.** On $N = 100{,}000$ nodes, a dense attention tensor allocates $10^{10}$ floats per head (~40 GB), while unshifted `exp(e_ij)` overflows FP16/FP32 on sharp attention logits.
+
 ### 6.1 Softmax Overflow in Extreme Degrees
 - **Antipattern:** Computing unnormalized neighborhood softmax directly without subtracting local neighborhood maxima:
   $$\alpha_{ij} = \frac{\exp(e_{ij})}{\sum_k \exp(e_{ik})}$$
@@ -654,5 +684,114 @@ $$\alpha_{13} = \frac{\exp(3.5)}{\exp(2.5) + \exp(3.5)} = \frac{33.1155}{45.2980
 </details>
 
 ---
+
+> [!cheatsheet] Graph Attention Networks (GAT & GATv2) — Master Cheat Sheet
+> ### 1. Attention Equations
+> - **GAT (Static):** $e_{ij} = \operatorname{LeakyReLU}(\mathbf{a}_{\text{src}}^T \mathbf{W}\mathbf{h}_i + \mathbf{a}_{\text{dst}}^T \mathbf{W}\mathbf{h}_j)$
+> - **GATv2 (Dynamic):** $e_{ij} = \mathbf{a}^T \operatorname{LeakyReLU}(\mathbf{W}_l \mathbf{h}_i + \mathbf{W}_r \mathbf{h}_j)$
+> - **Edge-Masked Softmax:** $\alpha_{ij} = \frac{\exp(e_{ij} - m_i)}{\sum_{k \in \mathcal{N}(i)} \exp(e_{ik} - m_i)}$, where $m_i = \max_{k \in \mathcal{N}(i)} e_{ik}$.
+>
+> ### 2. Multi-Head & Complexity
+> - **Hidden Layers:** $\mathbf{h}_i' = \|_{k=1}^K \sigma\left(\sum_{j \in \mathcal{N}(i)} \alpha_{ij}^{(k)} \mathbf{W}^{(k)} \mathbf{h}_j\right)$
+> - **Output Layer:** Average heads instead of concatenating.
+> - **Sparse Complexity:** $\mathcal{O}(N D^2 + M D)$ time/memory.
+>
+> ### 3. Production Checklist
+> - [ ] Prefer `GATv2Conv` over `GATConv` for query-dependent or heterophilic tasks
+> - [ ] Always use `scatter_softmax` with per-node max subtraction; never dense $N \times N$ masks
+> - [ ] Include self-loops in `edge_index` so nodes can attend to their own features
+
+### Try It Live (Browser Python)
+
+Run this pure-Python experiment comparing GAT's static key ranking against GATv2's query-dependent dynamic attention:
+
+```python
+import math
+
+def leaky_relu(z, neg_slope=0.2):
+    return z if z >= 0 else neg_slope * z
+
+def softmax(vals):
+    m = max(vals)
+    exps = [math.exp(v - m) for v in vals]
+    s = sum(exps)
+    return [e / s for e in exps]
+
+Wh = [[1.0, 0.0], [0.0, 2.0], [1.5, 1.0]]
+a_src, a_dst = [0.5, -0.5], [0.3, 0.8]
+for q_idx in [0, 1]:
+    gat_scores = [leaky_relu(sum(a_src[d]*Wh[q_idx][d] for d in range(2)) + sum(a_dst[d]*Wh[j][d] for d in range(2))) for j in range(3)]
+    print(f"GAT query {q_idx} attn: {[round(p, 4) for p in softmax(gat_scores)]}")
+
+a_v2 = [1.0, -1.0]
+for q_idx, q_vec in enumerate([[2.0, -2.0], [-2.0, 2.0]]):
+    v2_scores = [sum(a_v2[d] * leaky_relu(q_vec[d] + Wh[j][d]) for d in range(2)) for j in range(3)]
+    print(f"GATv2 query {q_idx} attn: {[round(p, 4) for p in softmax(v2_scores)]}")
+```
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why does original GAT compute only "static attention", and how does GATv2 solve it?**  
+> In original GAT, $\mathbf{a}^T [\mathbf{W}\mathbf{h}_i \parallel \mathbf{W}\mathbf{h}_j]$ splits into a sum $s_i + k_j$ before `LeakyReLU`. Because `LeakyReLU` and `softmax` are monotonic, the argmax neighbor key $j$ is identical for every query $i$. GATv2 moves $\mathbf{a}^T$ outside `LeakyReLU`, coupling $\mathbf{h}_i$ and $\mathbf{h}_j$ non-linearly so different queries can select different keys.
+
+> [!interview]
+> **How do you implement multi-head GAT in $\mathcal{O}(M)$ memory without an $N \times N$ mask?**  
+> Compute node projections $\mathbf{W}\mathbf{h}_i$ once in $\mathcal{O}(N D)$, gather source/target representations along `edge_index` ($[2, M]$), evaluate attention logits on the $M$ edges, and normalize per target node via `scatter_softmax` with max-logit subtraction.
+
+> [!interview]
+> **Why are attention heads concatenated in hidden GAT layers but averaged in the output layer?**  
+> Concatenating $K$ heads preserves distinct learned relational subspaces for downstream layers, whereas averaging in the final layer collapses the output to the target class dimension without inflating parameter count.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Graph Attention Networks Quiz](/practice/quiz/nn05-03-graph-attention-gat/).
+
+<details>
+<summary><strong>1. How does GAT differ from GCN in aggregating neighbor features?</strong></summary>
+
+GAT learns feature-dependent anisotropic weights $\alpha_{ij}$ via attention, whereas GCN uses fixed topological weights $1/\sqrt{\tilde{d}_i\tilde{d}_j}$.
+</details>
+
+<details>
+<summary><strong>2. What makes original GAT "static"?</strong></summary>
+
+Its attention ranking over neighbor keys $j$ is independent of the query node $\mathbf{h}_i$.
+</details>
+
+<details>
+<summary><strong>3. What is the GATv2 attention equation?</strong></summary>
+
+$e_{ij} = \mathbf{a}^T \operatorname{LeakyReLU}(\mathbf{W}[\mathbf{h}_i \parallel \mathbf{h}_j])$.
+</details>
+
+<details>
+<summary><strong>4. Why must `scatter_softmax` subtract the per-node maximum logit $m_i$?</strong></summary>
+
+To prevent floating-point overflow in $\exp(e_{ij})$ while leaving the normalized probabilities mathematically unchanged.
+</details>
+
+<details>
+<summary><strong>5. How does attention dropout regularize a GAT?</strong></summary>
+
+Dropping normalized $\alpha_{ij}$ coefficients during training acts like stochastic DropEdge, preventing over-reliance on single noisy edges.
+</details>
+
+<details>
+<summary><strong>6. True or False: GATv2 requires $\mathcal{O}(N^2)$ memory even on sparse graphs.</strong></summary>
+
+False: GATv2 runs in $\mathcal{O}(N D^2 + M D)$ sparse memory using `edge_index`.
+</details>
+
+## Summary
+
+- **Anisotropic Attention:** GAT replaces fixed degree normalization with learned, edge-masked softmax weights $\alpha_{ij}$.
+- **Static vs. Dynamic:** Original GAT suffers from static key ranking; GATv2 moves $\mathbf{a}^T$ after `LeakyReLU` to achieve universal dynamic attention.
+- **Multi-Head Stability:** Concatenating $K$ heads in hidden layers and averaging at the output balances expressivity and output dimensionality.
+- **Sparse Numerical Safety:** Edge-indexed `scatter_softmax` with max-logit subtraction scales as $\mathcal{O}(M D)$ without overflow.
 
 [$\leftarrow$ Previous Module: GCN and GraphSAGE](../02-graph-convolutional-networks-gcn-and-graphsage/README.md) | [Track Overview](../README.md) | [Next Module: Over-Smoothing, Heterophily, and Link Prediction $\rightarrow$](../04-over-smoothing-heterophily-and-link-prediction/README.md)

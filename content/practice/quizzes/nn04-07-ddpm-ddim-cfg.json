@@ -1,0 +1,211 @@
+{
+  "title": "DDPM, fast DDIM sampling and classifier-free guidance",
+  "topic": "ml",
+  "difficulty": "advanced",
+  "module": "neural-networks/04-autoencoders-vaes-gans-and-diffusion/07-ddpm-ddim-and-classifier-free-guidance/README.md",
+  "description": "DDPM simplified L2 objective, sinusoidal timestep embeddings, DDIM deterministic ODE sampling and inversion, Classifier-Free Guidance (CFG), and dynamic thresholding.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does the DDPM simplified objective L_simple train the network eps_theta(x_t, t) to predict?",
+      "options": [
+        { "id": "a", "text": "The Gaussian noise eps that was added to x_0 to create x_t" },
+        { "id": "b", "text": "The scalar timestep t" },
+        { "id": "c", "text": "The discriminator probability D(x)" },
+        { "id": "d", "text": "The codebook index k" }
+      ],
+      "answer": ["a"],
+      "explanation": "L_simple = E_{t, x_0, eps}[||eps - eps_theta(x_t, t)||_2^2] predicts the injected standard normal noise eps."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why did Ho et al. (2020) drop the exact ELBO timestep weighting factors in L_simple?",
+      "options": [
+        { "id": "a", "text": "Exact ELBO weights tiny t (imperceptible pixel noise) too heavily; unweighted MSE improves perceptual image quality" },
+        { "id": "b", "text": "Because ELBO weights are negative" },
+        { "id": "c", "text": "Because PyTorch cannot multiply by scalars" },
+        { "id": "d", "text": "To make DDPM deterministic" }
+      ],
+      "answer": ["a"],
+      "explanation": "Down-weighting the smallest noise levels focuses U-Net capacity on intermediate timesteps where global structure and semantics are formed."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How does a single shared DDPM U-Net know which noise level t it is currently denoising?",
+      "options": [
+        { "id": "a", "text": "Via sinusoidal timestep embeddings projected through an MLP and added/modulated into every ResNet block" },
+        { "id": "b", "text": "By training 1,000 separate U-Net models" },
+        { "id": "c", "text": "By appending t as an extra RGB color channel" },
+        { "id": "d", "text": "It does not need to know t" }
+      ],
+      "answer": ["a"],
+      "explanation": "Multi-frequency sin/cos embeddings encode t uniquely and condition intermediate U-Net feature maps via scale/shift or addition."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How does DDIM accelerate sampling from 1,000 steps down to 20-50 steps without retraining?",
+      "options": [
+        { "id": "a", "text": "It uses a non-Markovian formulation sharing the same marginals q(x_t | x_0), allowing strided deterministic ODE steps (sigma_t = 0)" },
+        { "id": "b", "text": "It removes the U-Net decoder" },
+        { "id": "c", "text": "It quantizes weights to 1 bit" },
+        { "id": "d", "text": "It trains a GAN discriminator" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because L_simple only depends on the marginals q(x_t | x_0), the pre-trained eps_theta remains exact under DDIM's non-Markovian ODE."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "Setting sigma_t = 0 in DDIM makes the sampling trajectory completely deterministic given initial noise x_T.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "With sigma_t = 0, no fresh random noise is injected during reverse steps, turning DDIM into a deterministic ODE integrator."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What unique capability does deterministic DDIM (sigma_t = 0) enable that stochastic DDPM cannot do?",
+      "options": [
+        { "id": "a", "text": "DDIM Inversion: running the ODE forward to map a real image x_0 back to its latent noise x_T for editing" },
+        { "id": "b", "text": "Eliminating the need for text prompts" },
+        { "id": "c", "text": "Training without x_0" },
+        { "id": "d", "text": "Infinite batch sizes" }
+      ],
+      "answer": ["a"],
+      "explanation": "A deterministic ODE is reversible in small steps, letting you invert a real image x_0 -> x_T and re-sample with a modified prompt."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the Classifier-Free Guidance (CFG) extrapolated noise formula?",
+      "options": [
+        { "id": "a", "text": "eps_tilde = eps_theta(x_t, null) + s * (eps_theta(x_t, c) - eps_theta(x_t, null))" },
+        { "id": "b", "text": "eps_tilde = s * eps_theta(x_t, null)" },
+        { "id": "c", "text": "eps_tilde = eps_theta(x_t, c) / s" },
+        { "id": "d", "text": "eps_tilde = eps_theta(x_t, c) + eps_theta(x_t, null)" }
+      ],
+      "answer": ["a"],
+      "explanation": "CFG extrapolates from the unconditional prediction toward the conditional prediction by guidance scale s."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Given eps_uncond = 0.2, eps_cond = 0.8, and CFG scale s = 7.5, what is eps_tilde?",
+      "options": [
+        { "id": "a", "text": "0.80" },
+        { "id": "b", "text": "4.70" },
+        { "id": "c", "text": "6.00" },
+        { "id": "d", "text": "7.50" }
+      ],
+      "answer": ["b"],
+      "explanation": "eps_tilde = 0.2 + 7.5 * (0.8 - 0.2) = 0.2 + 7.5 * 0.6 = 0.2 + 4.5 = 4.70."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How is a single U-Net trained to support both conditional eps_theta(x_t, c) and unconditional eps_theta(x_t, null) in CFG?",
+      "options": [
+        { "id": "a", "text": "By randomly dropping the condition c and replacing it with a null token (e.g., 10-20% of steps) during training" },
+        { "id": "b", "text": "By training a separate ResNet classifier on noisy images" },
+        { "id": "c", "text": "By zeroing out x_t" },
+        { "id": "d", "text": "By setting s = 0 during training" }
+      ],
+      "answer": ["a"],
+      "explanation": "Conditioning dropout lets one model jointly learn both p(x_t | c) and p(x_t) without an external classifier."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What happens when the CFG guidance scale s is set far too high (e.g., s = 25.0)?",
+      "options": [
+        { "id": "a", "text": "Predicted x0_hat overshoots [-1, 1], causing severe color clipping, contrast blowup, and neon oversaturation" },
+        { "id": "b", "text": "Images become completely black" },
+        { "id": "c", "text": "Sampling becomes 10x faster" },
+        { "id": "d", "text": "Diversity increases infinitely" }
+      ],
+      "answer": ["a"],
+      "explanation": "Aggressive extrapolation amplifies the score magnitude beyond the valid pixel/latent range, saturating colors."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How does Dynamic Thresholding mitigate high-CFG oversaturation?",
+      "options": [
+        { "id": "a", "text": "Clips x0_hat to a high percentile p (e.g., 99.5%) and rescales by 1/p when p > 1" },
+        { "id": "b", "text": "Sets s = 0 on the final step" },
+        { "id": "c", "text": "Converts RGB to grayscale" },
+        { "id": "d", "text": "Doubles the number of DDPM steps" }
+      ],
+      "answer": ["a"],
+      "explanation": "Percentile rescaling pulls outlier pixels back into [-1, 1] smoothly without flat hard-clipping artifacts."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "To run Classifier-Free Guidance efficiently on a GPU, you should concatenate [x_t, x_t] and [c, null] along the batch dimension into a single U-Net forward pass.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Batching conditional and unconditional inputs together saturates GPU Tensor Cores in one kernel launch instead of two serial passes."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does CFG produce when guidance scale s = 1.0?",
+      "options": [
+        { "id": "a", "text": "Standard conditional prediction eps_theta(x_t, c) with no extrapolation" },
+        { "id": "b", "text": "Purely unconditional prediction eps_theta(x_t, null)" },
+        { "id": "c", "text": "Zero noise" },
+        { "id": "d", "text": "Pure random noise" }
+      ],
+      "answer": ["a"],
+      "explanation": "At s = 1.0, eps_null + 1.0 * (eps_c - eps_null) simplifies identically to eps_c."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why do U-Nets use skip connections between encoder and decoder blocks at matching spatial resolutions?",
+      "options": [
+        { "id": "a", "text": "To preserve fine high-frequency spatial detail that would otherwise be lost through bottleneck downsampling" },
+        { "id": "b", "text": "To eliminate the need for timestep embeddings" },
+        { "id": "c", "text": "To convert 2D images into 1D sequences" },
+        { "id": "d", "text": "To enforce 1-Lipschitz continuity" }
+      ],
+      "answer": ["a"],
+      "explanation": "Noise prediction eps_theta(x_t, t) has the exact same spatial resolution as x_t; skip connections route local edges directly to the output."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "DDPM requires an external noisy-image classifier network at inference time to perform Classifier-Free Guidance.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "That was Classifier Guidance (Dhariwal & Nichol); Classifier-Free Guidance eliminates the external classifier entirely."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In a DDIM step from t to t_prev, what are the two components combined to form x_{t_prev} when sigma_t = 0?",
+      "options": [
+        { "id": "a", "text": "Predicted clean image sqrt(alpha_bar_{t_prev}) * x0_hat plus direction pointing to x_t: sqrt(1 - alpha_bar_{t_prev}) * eps_theta" },
+        { "id": "b", "text": "Random Gaussian noise plus x_t" },
+        { "id": "c", "text": "x_t minus beta_t" },
+        { "id": "d", "text": "Two independent encoder latents" }
+      ],
+      "answer": ["a"],
+      "explanation": "DDIM jumps directly to the t_prev noise level along the deterministic line connecting x0_hat and eps_theta."
+    }
+  ]
+}

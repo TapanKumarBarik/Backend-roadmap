@@ -1,5 +1,15 @@
 # Module 05: GAN Stability: Mode Collapse, Wasserstein Loss, and StyleGAN
 
+<!-- hero: hld -->
+**Track 04: Autoencoders, VAEs, GANs & Diffusion · Lesson 6 of 10** · Prerequisites: [Module 00: Representation Learning & Latent Spaces](../00-representation-learning-and-latent-spaces/README.md), [Module 04: Generative Adversarial Networks & Minimax Games](../04-generative-adversarial-networks-minimax-game/README.md), [Track 02: Classic CNNs & ResNet](../../02-convolutional-neural-networks-and-vision/02-classic-cnns-lenet-alexnet-vgg/README.md)
+
+> [!sixty]
+> 1. **Disjoint manifolds break Jensen-Shannon Divergence.** By the Arjovsky-Bottou theorem, real and generated distributions lie on low-dimensional manifolds with zero overlap, so $D_{\text{JS}} = \log 2$ constantly with zero gradient.
+> 2. **Wasserstein-1 (Earth Mover's) Distance stays smooth everywhere.** Even on disjoint supports, $W(p_r, p_g)$ scales linearly with geometric separation and provides informative gradients.
+> 3. **Kantorovich-Rubinstein duality turns $W_1$ into a 1-Lipschitz Critic game.** Maximizing $\mathbb{E}_{p_r}[f(x)] - \mathbb{E}_{p_g}[f(\tilde{x})]$ requires $\|f\|_L \le 1$, meaning $\|\nabla_{\hat{x}} f(\hat{x})\|_2 \le 1$.
+> 4. **WGAN-GP replaces weight clipping with a Gradient Penalty.** Weight clipping forces critic weights to $\pm c$ and destroys capacity; penalizing $(\|\nabla_{\hat{x}} f(\hat{x})\|_2 - 1)^2$ along interpolated lines enforces 1-Lipschitz smoothness cleanly.
+> 5. **StyleGAN disentangles synthesis via $\mathcal{Z} \to \mathcal{W}$ and AdaIN.** Mapping latent $z$ through an 8-layer MLP into $\mathcal{W}$ and injecting style via Adaptive Instance Normalization enables scale-specific attribute control.
+
 > **Prerequisites:** [Module 00: Representation Learning & Latent Spaces](../00-representation-learning-and-latent-spaces/README.md), [Module 04: Generative Adversarial Networks & Minimax Games](../04-generative-adversarial-networks-minimax-game/README.md), and [Track 02: Classic CNNs & ResNet](../../02-convolutional-neural-networks-and-vision/02-classic-cnns-lenet-alexnet-vgg/README.md).  
 > **Estimated Reading Time:** 50 minutes  
 > **Target Audience:** Staff ML Infrastructure Engineers, Generative Vision Researchers, and Autonomous Systems Architects stabilizing adversarial games, preventing mode collapse, and deploying high-resolution generative synthesis pipelines.
@@ -9,6 +19,21 @@
 > $$W(p_r, p_g) = \sup_{\|f\|_L \le 1} \left( \mathbb{E}_{x \sim p_r}[f(x)] - \mathbb{E}_{\tilde{x} \sim p_g}[f(\tilde{x})] \right)$$
 > Enforcing the 1-Lipschitz continuity constraint via the **Gradient Penalty (WGAN-GP)** guarantees smooth, non-saturating gradients everywhere in ambient space.
 
+## Roadmap
+
+Vanilla minimax GANs fail silently in high dimensions: real and fake manifolds do not overlap, causing Jensen-Shannon divergence to flatline at $\log 2$ and triggering mode collapse.
+
+After this lecture you will be able to:
+- Explain the Arjovsky-Bottou disjoint-support pathology and why Wasserstein-1 distance resolves it.
+- Formulate Kantorovich-Rubinstein duality and implement the WGAN-GP gradient penalty along interpolated points $\hat{x}$.
+- Diagnose why WGAN weight clipping fails and why BatchNorm breaks the per-sample WGAN-GP penalty.
+- Architect StyleGAN's $\mathcal{Z} \to \mathcal{W}$ mapping network and Adaptive Instance Normalization (AdaIN) modulation.
+
+> [!key]
+> WGAN-GP replaces saturating Jensen-Shannon divergence with 1-Lipschitz Earth Mover's distance, while StyleGAN unfolds latent entanglement using a $\mathcal{Z} \to \mathcal{W}$ mapping network and AdaIN.
+
+<!-- play: nn-vae-elbo-lab -->
+
 ---
 
 ## Executive Overview & Industry Context
@@ -17,6 +42,9 @@ While Ian Goodfellow's original 2014 formulation established generative adversar
 1. **Mode Collapse:** The generator discovers a single realistic output (or a small handful of samples) that fools the discriminator, completely ignoring the remaining diversity of the dataset.
 2. **Discriminator Dominance & Vanishing Gradients:** Because real and fake manifolds rarely overlap in ambient pixel space, the discriminator quickly achieves near-perfect classification accuracy, extinguishing gradient flow back to the generator.
 3. **Non-Convergence & Limit Cycles:** Simultaneous gradient descent in non-convex, non-concave games often circles around saddle points without settling into a stable Nash equilibrium.
+
+> [!model]
+> Think of Jensen-Shannon divergence as a binary alarm that screams "100% apart" whether two piles of dirt are 1 meter or 100 kilometers apart, whereas Wasserstein-1 measures the exact work (mass × distance) needed to shovel one pile onto the other.
 
 ```
 +-----------------------------------------------------------------------------------+
@@ -412,6 +440,35 @@ By decoupling the content (spatial feature maps $x_i$) from the style (scale $y_
 
 ## 5. From-Scratch Production Implementation
 
+### Try It Live (Browser Python)
+
+Run this pure-Python simulation (standard library only) to compare Jensen-Shannon divergence vs. Wasserstein-1 distance on disjoint point masses, and compute 1D StyleGAN AdaIN modulation:
+
+```python
+import math
+
+for theta in [2.0, 0.5, 0.1, 0.0]:
+    jsd = 0.0 if theta == 0.0 else math.log(2.0)
+    w1 = abs(theta)
+    print(f"theta={theta:.1f} -> JSD={jsd:.4f} (grad=0 if theta!=0) | W1={w1:.4f} (grad=1)")
+
+x = [1.0, 2.0, 3.0, 4.0]
+mu = sum(x) / len(x)
+sigma = math.sqrt(sum((v - mu) ** 2 for v in x) / len(x) + 1e-8)
+gamma, beta = 2.0, 0.5
+y = [round(gamma * (v - mu) / sigma + beta, 3) for v in x]
+print(f"AdaIN output (gamma=2.0, beta=0.5): {y}")
+```
+
+**Expected output:**
+```text
+theta=2.0 -> JSD=0.6931 (grad=0 if theta!=0) | W1=2.0000 (grad=1)
+theta=0.5 -> JSD=0.6931 (grad=0 if theta!=0) | W1=0.5000 (grad=1)
+theta=0.1 -> JSD=0.6931 (grad=0 if theta!=0) | W1=0.1000 (grad=1)
+theta=0.0 -> JSD=0.0000 (grad=0 if theta!=0) | W1=0.0000 (grad=1)
+AdaIN output (gamma=2.0, beta=0.5): [-2.183, -0.394, 1.394, 3.183]
+```
+
 Below is a complete, runnable PyTorch implementation of a **WGAN-GP (Wasserstein GAN with Gradient Penalty)** system with convolutional generator and critic, complete with exact gradient penalty autograd calculation and convergence metrics.
 
 ```python
@@ -600,6 +657,9 @@ if __name__ == "__main__":
 ---
 
 ## 6. Failure Modes, Edge Cases & Antipatterns
+
+> [!pitfall]
+> Using Batch Normalization inside a WGAN-GP Critic introduces cross-sample dependencies across the mini-batch, invalidating the per-sample gradient penalty $\|\nabla_{\hat{x}} f(\hat{x})\|_2$—always use LayerNorm or InstanceNorm in the Critic.
 
 ### 6.1 Using Batch Normalization in the Critic of WGAN-GP
 
@@ -808,6 +868,111 @@ def verify_gradient_penalty():
 
 verify_gradient_penalty()
 ```
+
+---
+
+## Master Cheat Sheet
+
+> [!cheatsheet] GAN Stability, WGAN-GP & StyleGAN — Master Cheat Sheet
+> ### 1. Wasserstein-1 & Gradient Penalty
+> - **Disjoint Support:** $D_{\text{JS}} = \log 2$ everywhere with zero gradient; $W_1$ scales linearly with distance.
+> - **WGAN-GP Objective:** $\mathbb{E}_{\tilde{x}}[f(\tilde{x})] - \mathbb{E}_x[f(x)] + \lambda \mathbb{E}_{\hat{x}}[(\|\nabla_{\hat{x}} f(\hat{x})\|_2 - 1)^2]$ ($\lambda = 10$).
+> - **Interpolated Samples:** $\hat{x} = \epsilon x + (1 - \epsilon)\tilde{x}$ with $\epsilon \sim \text{Uniform}(0, 1)$, `create_graph=True`.
+>
+> ### 2. DCGAN & StyleGAN Architecture
+> - **DCGAN Rules:** Strided convs (no pooling), LeakyReLU in D, ReLU/Tanh in G.
+> - **StyleGAN Mapping ($\mathcal{Z} \to \mathcal{W}$):** 8-layer MLP unwarps Gaussian $\mathcal{Z}$ into disentangled $\mathcal{W}$.
+> - **AdaIN:** $\text{AdaIN}(x_i, y) = y_{s,i} \frac{x_i - \mu(x_i)}{\sigma(x_i)} + y_{b,i}$ controls coarse-to-fine styles per resolution.
+>
+> ### 3. Production Checklist
+> - [ ] Never use `BatchNorm` in a WGAN-GP Critic; use `LayerNorm` or `InstanceNorm`.
+> - [ ] Remove the final `Sigmoid` from a WGAN Critic (outputs are unbounded real scores).
+> - [ ] Call `torch.autograd.grad(..., create_graph=True)` so second-order gradients flow through the penalty.
+
+---
+
+## Interview questions
+
+> [!interview]
+> Why does Wasserstein-1 distance solve the vanishing gradient problem of Jensen-Shannon divergence on disjoint manifolds?
+
+<details><summary>What a strong answer covers</summary>
+
+- When $p_r$ and $p_g$ sit on low-dimensional manifolds with disjoint support, $D_{\text{JS}}(p_r \| p_g) = \log 2$ everywhere, yielding zero gradient wrt $G$.
+- Wasserstein-1 measures optimal transport work across ambient space, so $W(p_r, p_g)$ changes smoothly and linearly with manifold distance even when supports do not overlap.
+
+</details>
+
+> [!interview]
+> Why does WGAN-GP outperform weight clipping, and why must you avoid BatchNorm in a WGAN-GP Critic?
+
+<details><summary>What a strong answer covers</summary>
+
+- Weight clipping forces weights to the extremes $\pm c$, reducing critic capacity to overly simple functions and causing gradient explosion/vanishing.
+- WGAN-GP penalizes $(\|\nabla_{\hat{x}} f(\hat{x})\|_2 - 1)^2$ independently per sample $\hat{x}$; BatchNorm couples samples across the batch, breaking the per-sample 1-Lipschitz constraint.
+
+</details>
+
+> [!interview]
+> What is the role of the $\mathcal{Z} \to \mathcal{W}$ mapping network and AdaIN in StyleGAN?
+
+<details><summary>What a strong answer covers</summary>
+
+- A standard Gaussian $\mathcal{Z}$ forces curved, entangled attribute boundaries to match real-world correlations; the 8-layer MLP maps $\mathcal{Z} \to \mathcal{W}$ to un-warp and disentangle factors linearly.
+- AdaIN injects learned affine scale/bias styles from $w \in \mathcal{W}$ into normalized feature maps at each resolution, enabling coarse-to-fine style mixing.
+
+</details>
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question GAN Stability, WGAN-GP & StyleGAN Quiz](/practice/quiz/nn04-05-gan-stability-wgan-stylegan/).
+
+<details>
+<summary><strong>1. Why does the WGAN Critic omit the final Sigmoid activation used in vanilla GAN Discriminators?</strong></summary>
+
+Because the Critic estimates unbounded Kantorovich-Rubinstein potentials $f(x) \in \mathbb{R}$ rather than probabilities in $[0, 1]$.
+</details>
+
+<details>
+<summary><strong>2. What is the target gradient norm $\|\nabla_{\hat{x}} f(\hat{x})\|_2$ enforced by WGAN-GP?</strong></summary>
+
+$1.0$, which enforces the 1-Lipschitz continuity constraint along straight-line interpolations between real and generated samples.
+</details>
+
+<details>
+<summary><strong>3. Why must `create_graph=True` be passed to `torch.autograd.grad` when computing the WGAN-GP penalty?</strong></summary>
+
+So PyTorch builds a computation graph for the gradient norm itself, allowing `loss.backward()` to differentiate through the penalty into the Critic's weights.
+</details>
+
+<details>
+<summary><strong>4. What pathology does WGAN weight clipping cause?</strong></summary>
+
+Weights pile up at the clipping boundaries $\pm c$, severely limiting the Critic's representational capacity and causing vanishing or exploding gradients.
+</details>
+
+<details>
+<summary><strong>5. How does Adaptive Instance Normalization (AdaIN) inject style in StyleGAN?</strong></summary>
+
+It normalizes each feature map channel to zero mean and unit variance per instance, then applies learned scale $\gamma$ and shift $\beta$ derived from $w \in \mathcal{W}$.
+</details>
+
+<details>
+<summary><strong>6. What is mode collapse in GANs?</strong></summary>
+
+The Generator maps many different latent inputs $z$ to one or a few high-scoring outputs, sacrificing dataset diversity.
+</details>
+
+---
+
+## Summary
+
+- Disjoint manifold support causes Jensen-Shannon divergence to saturate at $\log 2$, whereas Wasserstein-1 distance provides smooth gradients everywhere.
+- WGAN-GP enforces 1-Lipschitz continuity via $(\|\nabla_{\hat{x}} f(\hat{x})\|_2 - 1)^2$ along interpolated samples, avoiding the capacity collapse of weight clipping.
+- WGAN-GP Critics must output unbounded scalars (no Sigmoid) and use LayerNorm/InstanceNorm instead of BatchNorm.
+- StyleGAN's $\mathcal{Z} \to \mathcal{W}$ mapping network and AdaIN modulation disentangle latent attributes across spatial scales.
 
 ---
 

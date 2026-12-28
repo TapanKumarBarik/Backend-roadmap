@@ -1,0 +1,417 @@
+{
+  "title": "Capstone: Multi-Relational Fraud Graph & Document ViT Classifier",
+  "topic": "ml",
+  "difficulty": "advanced",
+  "module": "neural-networks/05-graph-neural-networks-and-vision-transformers/08-capstone-fraud-graph-and-vit-classifier/README.md",
+  "description": "End-to-end multimodal fraud architecture combining Relational Graph Attention (RGAT), Document Vision Transformer (ViT), gated cross-modal fusion, missing-modality resilience, and temporal split hygiene.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why does a multi-relational fraud graph (with edge types like TransfersTo, SharesDevice, SharesIP) require relation-specific projections (RGAT) instead of a homogeneous GAT?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Different edge types carry distinct semantics and node schemas, so relation-specific W_r and attention vectors a_r are needed to weigh each relation appropriately"
+        },
+        {
+          "id": "b",
+          "text": "Homogeneous GAT cannot run on graphs with more than 100 nodes"
+        },
+        {
+          "id": "c",
+          "text": "RGAT eliminates the need for softmax"
+        },
+        {
+          "id": "d",
+          "text": "TransfersTo edges are always undirected"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A SharedDevice edge between a device and a user means something completely different from a TransfersTo edge between two accounts; relation-specific projections W_r model each edge semantics cleanly."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the capstone fraud platform, what is the role of the Document Vision Transformer (ViT) branch?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To inspect KYC identity documents or receipts as patch sequences, detecting visual tampering, synthetic fonts, or layout inconsistencies"
+        },
+        {
+          "id": "b",
+          "text": "To compute the Graph Laplacian of transaction edges"
+        },
+        {
+          "id": "c",
+          "text": "To replace the database index"
+        },
+        {
+          "id": "d",
+          "text": "To sample 2-hop neighbors"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "ViT's global self-attention across image patches captures long-range visual inconsistencies (e.g., mismatched fonts or spliced regions) across KYC documents."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why is Gated Multimodal Fusion preferred over naive concatenation [h_graph || h_doc] in production fraud systems?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A learned sigmoid gate g dynamically down-weights noisy, missing, or low-confidence modalities per sample instead of trusting both equally"
+        },
+        {
+          "id": "b",
+          "text": "Concatenation cannot be differentiated by PyTorch"
+        },
+        {
+          "id": "c",
+          "text": "Gating reduces parameter count to zero"
+        },
+        {
+          "id": "d",
+          "text": "Concatenation always causes NaN"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "When a user has no KYC document uploaded (or is a cold-start account with sparse graph edges), a learned gate g = sigmoid(W_g [h_graph || h_doc]) shifts reliance to the informative modality."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "Randomly splitting financial transactions into train/val/test sets (ignoring timestamps) causes severe temporal data leakage in fraud detection.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Random splits let future chargebacks and future fraud ring edges appear in the training neighborhood of past transactions; production fraud models must use strict chronological time-based splits."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How should missing document images (when a transaction has no uploaded KYC image) be handled in the Document ViT branch?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Substitute a learned missing-modality embedding (or zero tensor + modality-present flag) and train with stochastic modality dropout so the gate learns fallback behavior"
+        },
+        {
+          "id": "b",
+          "text": "Drop the transaction from production scoring completely"
+        },
+        {
+          "id": "c",
+          "text": "Pass NaN pixels into the ViT"
+        },
+        {
+          "id": "d",
+          "text": "Always predict 100% fraud when no image is present"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Modality dropout during training teaches the gated fusion layer to rely cleanly on the RGAT graph branch whenever the document modality is absent."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In the RGAT worked example where Edge 1 (SharesDevice) has raw logit e_1 = 1.0 and Edge 2 (TransfersTo) has raw logit e_2 = 2.0, what are the normalized attention weights?",
+      "options": [
+        {
+          "id": "a",
+          "text": "alpha_1 ≈ 0.2689, alpha_2 ≈ 0.7311"
+        },
+        {
+          "id": "b",
+          "text": "alpha_1 = 0.3333, alpha_2 = 0.6667"
+        },
+        {
+          "id": "c",
+          "text": "alpha_1 = 0.5000, alpha_2 = 0.5000"
+        },
+        {
+          "id": "d",
+          "text": "alpha_1 = 0.1000, alpha_2 = 0.9000"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "exp(1) / (exp(1) + exp(2)) = 1 / (1 + e) ≈ 0.2689, and exp(2) / (exp(1) + exp(2)) ≈ 0.7311."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why does severe class imbalance (e.g., 0.1% fraud rate) require Focal Loss or class-weighted BCE plus PR-AUC evaluation instead of plain accuracy?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A trivial all-zero classifier gets 99.9% accuracy; Focal Loss down-weights easy legitimate examples and PR-AUC measures precision-recall trade-offs on the rare fraud class"
+        },
+        {
+          "id": "b",
+          "text": "Accuracy cannot be computed on binary labels"
+        },
+        {
+          "id": "c",
+          "text": "Focal Loss removes the need for a sigmoid head"
+        },
+        {
+          "id": "d",
+          "text": "PR-AUC is always equal to 1.0"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Under extreme class imbalance, accuracy and even ROC-AUC can look deceptively high while precision at operational recall collapses; PR-AUC and Recall@FPR=0.1% are the right metrics."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What causes 'neighborhood staleness' or 'future neighbor leakage' in a real-time fraud GNN serving pipeline?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Computing node embeddings using edges created AFTER the transaction timestamp T_tx during training, or serving stale precomputed embeddings that miss a 5-second burst of fraud edges"
+        },
+        {
+          "id": "b",
+          "text": "Using float32 instead of float64"
+        },
+        {
+          "id": "c",
+          "text": "Using LayerNorm in the ViT branch"
+        },
+        {
+          "id": "d",
+          "text": "Having more than 2 attention heads"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Point-in-time temporal filtering (only edges with t_edge <= T_tx) prevents future leakage in training, while bounded-fanout incremental subgraph fetching avoids stale embeddings in serving."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "A fraud ring where compromised accounts transfer money to clean merchant accounts exhibits heterophily on those transaction edges, whereas device-sharing edges among fraudsters exhibit homophily.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Fraud graphs are mixed homophily/heterophily across relation types, which is another key reason why relation-specific RGAT/GATv2 projections outperform uniform homogeneous GCN."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why should the Document ViT backbone typically be run in FP16/BF16 with frozen or lower-LR early blocks when fine-tuning jointly with an RGAT?",
+      "options": [
+        {
+          "id": "a",
+          "text": "ViT has much higher parameter count and memory footprint than a 2-layer RGAT, and lower LR/mixed precision prevents catastrophic forgetting of pretrained visual features"
+        },
+        {
+          "id": "b",
+          "text": "RGAT cannot backpropagate in FP32"
+        },
+        {
+          "id": "c",
+          "text": "ViT cannot accept batch sizes larger than 1 in FP32"
+        },
+        {
+          "id": "d",
+          "text": "BF16 increases the image resolution"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Differential learning rates (smaller LR for pretrained ViT, larger LR for randomly initialized RGAT and fusion head) plus AMP prevent the noisy initial graph gradients from destabilizing ViT."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How does gated cross-modal fusion prevent a 'lazy modality' where the model ignores the ViT branch completely?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Combining modality dropout during training with auxiliary per-modality supervision losses forces both RGAT and ViT branches to remain discriminative"
+        },
+        {
+          "id": "b",
+          "text": "Setting the gate g = 1.0 permanently"
+        },
+        {
+          "id": "c",
+          "text": "Deleting the graph edges during validation"
+        },
+        {
+          "id": "d",
+          "text": "Using a single linear layer without activations"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Without modality dropout or auxiliary unimodal losses, joint training often converges to whichever modality learns faster (usually tabular/graph), starving the ViT branch of gradient."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In the RGAT layer, why do we project each relation type r with its own weight matrix W_r before computing attention?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Source nodes of different types (e.g., Device vs. Account) may live in different feature spaces and must be mapped into a shared hidden space"
+        },
+        {
+          "id": "b",
+          "text": "To guarantee that all relations have identical attention weights"
+        },
+        {
+          "id": "c",
+          "text": "To convert directed edges to self-loops"
+        },
+        {
+          "id": "d",
+          "text": "To eliminate the need for edge indices"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Heterogeneous nodes (devices, IPs, accounts) have different input schemas; relation/node-type projections align them into a common D-dimensional space."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "In a latency-constrained payment gateway (e.g., 50ms SLA), running full-graph RGAT over millions of nodes per transaction is feasible without neighborhood sampling.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Real-time fraud scoring must bound neighborhood expansion (e.g., 2-hop capped fanout) or combine cached historical embeddings with lightweight 1-hop real-time updates to meet strict p99 latency SLAs."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is the purpose of L2-normalizing or LayerNorm-ing h_graph and h_doc right before the gated fusion module?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To align the activation scales of the RGAT and ViT branches so neither modality overwhelms the gate or risk head purely by vector magnitude"
+        },
+        {
+          "id": "b",
+          "text": "To convert both embeddings into probability distributions"
+        },
+        {
+          "id": "c",
+          "text": "To make both vectors orthogonal"
+        },
+        {
+          "id": "d",
+          "text": "To reduce hidden dimension D to 1"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "GNN and ViT outputs can differ by orders of magnitude in norm; LayerNorm before fusion ensures balanced gradient flow and stable gating."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "If the sigmoid gate produces g = 0.87 for a transaction, what does that indicate?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The fused representation weights the RGAT graph branch at 87% and the Document ViT branch at 13%"
+        },
+        {
+          "id": "b",
+          "text": "There is an 87% probability of fraud"
+        },
+        {
+          "id": "c",
+          "text": "87% of graph edges were dropped"
+        },
+        {
+          "id": "d",
+          "text": "The ViT used 87 patches"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "In h_fused = g * h_graph + (1 - g) * h_doc, g in (0, 1) directly controls the convex weighting between the graph and document modalities."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why is explainability (such as per-edge attention weights alpha_ij and ViT patch attention maps) valuable in production fraud defense?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Fraud analysts and compliance teams can inspect which suspicious device/transfer edge or tampered document region triggered an alert"
+        },
+        {
+          "id": "b",
+          "text": "Attention weights automatically encrypt user data"
+        },
+        {
+          "id": "c",
+          "text": "It eliminates the need for ground-truth chargeback labels"
+        },
+        {
+          "id": "d",
+          "text": "It halves GPU VRAM usage"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "High-stakes financial decisions require auditable rationales; RGAT edge weights and ViT patch saliency maps highlight the exact relational and visual evidence behind a block."
+    }
+  ]
+}

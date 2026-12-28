@@ -1,11 +1,36 @@
 # Module 08: Capstone: End-to-End Profiled, Distilled, Quantized ONNX Inference Service
 
+<!-- hero: hld -->
+**Track 06: Neural Network Performance & Deployment · Lesson 9 of 9** · Prerequisites: [Track 06 Overview](../README.md), Modules 00–07, and AsyncIO/FastAPI serving basics
+
+> [!sixty]
+> 1. **Production optimization is a multiplicative stack.** Knowledge distillation ($8\times$–$10\times$ fewer FLOPs) $\times$ INT8 quantization ($4\times$ smaller memory) $\times$ ONNX Runtime graph fusion compounds into $>10\times$ end-to-end speedup.
+> 2. **Never run blocking C++/ONNX inference inside the AsyncIO event loop.** Offload `session.run()` via `await asyncio.to_thread(...)` so health checks and concurrent HTTP requests never stall.
+> 3. **Pre-warm the runtime before marking `/ready`.** Cold-start ONNX/TensorRT allocations and thread-pool initialization cause $100\text{ ms}+$ first-request spikes if not warmed during startup.
+> 4. **Verify numerical parity across every compression stage.** Run differential fuzzing between the FP32 teacher, distilled student, and quantized ONNX engine (`>98%` top-1 agreement, zero `NaN`s).
+> 5. **Benchmark P99 under real concurrent load, not single-threaded loops.** Only concurrent load testing exposes event-loop blocking, dynamic-batching timeouts, and memory fragmentation.
+
 > **Prerequisites:** [Track 06 Overview](../README.md), Modules 00 through 07 in this track, and production web systems engineering (AsyncIO, ASGI, FastAPI, HTTP connection pooling).  
 > **Estimated Reading Time:** 55-65 minutes  
 > **Target Audience:** Principal Systems Engineers, ML Infrastructure Directors, and Production Serving Architects delivering mission-critical deep learning services with sub-5ms P99 latency SLAs.
 >
 > [!TIP]
 > **The Capstone Architecture Invariant:** High-performance model deployment is a multiplicative pipeline: architectural compaction (knowledge distillation) $\times$ numerical representation (INT8 quantization) $\times$ runtime graph compilation (ONNX Runtime fusion) $\times$ non-blocking asynchronous serving (FastAPI with pre-allocated zero-copy buffers). Each stage addresses a distinct physical bottleneck.
+
+## Roadmap
+
+Individual optimizations only take you so far—meeting a sub-5ms P99 SLA at tens of thousands of QPS requires composing distillation, INT8 quantization, ONNX graph fusion, and non-blocking AsyncIO serving into one verified pipeline.
+
+After this lecture you will be able to:
+- Compose a multi-stage compression pipeline: Teacher $\to$ Distilled Student $\to$ INT8 Quantized $\to$ ONNX Runtime.
+- Design a non-blocking FastAPI/AsyncIO inference service using `asyncio.to_thread` and startup warmup probes.
+- Run differential parity and fuzzing checks across FP32 PyTorch and quantized ONNX Runtime outputs.
+- Audit end-to-end compression ratios, throughput, and empirical P50/P99 latency under concurrent load.
+
+> [!key]
+> True production readiness requires both multiplicative model compression (distillation + INT8 + ONNX fusion) and non-blocking AsyncIO serving with startup warmup and differential parity gates.
+
+<!-- play: nn-quant-amp-lab -->
 
 ---
 
@@ -115,6 +140,9 @@ sequenceDiagram
 
 ## Deep Mathematical Mental Model & Theoretical Foundations
 
+> [!model]
+> Think of **the end-to-end serving pipeline like an express airport security lane**: distillation shrinks each passenger's luggage from a steamer trunk to a carry-on, INT8 quantization packs it into uniform bins, ONNX fusion merges three checkpoints into one scanner, and `asyncio.to_thread` keeps the ticket counter open while bags are scanned in parallel.
+
 ### 1. Cumulative Optimization Multiplier Formulation
 
 The end-to-end performance improvement achieved by the capstone pipeline is multiplicative across four distinct architectural axes:
@@ -202,6 +230,9 @@ AsyncIO Event Loop vs Worker Thread Pool:
 ---
 
 ## Production-Grade Implementation: The Complete End-to-End Pipeline
+
+> [!pitfall]
+> **Calling synchronous `ort_session.run()` directly inside an `async def` FastAPI endpoint blocks the entire AsyncIO event loop, serializing all concurrent requests and causing P99 latency cascades.** Always offload inference to a worker thread (`await asyncio.to_thread`) and execute synthetic warmup passes before Kubernetes readiness probes pass.
 
 Below is the complete, self-contained capstone implementation. It executes the entire production lifecycle in a single script:
 1. Defines and trains a heavy **Teacher Transformer/MLP** model.
@@ -703,3 +734,115 @@ if __name__ == "__main__":
 - [ ] **Readiness Probe Pre-Warming:** Execute synthetic warmup inference cycles on service startup before accepting ingress network traffic.
 - [ ] **Differential Parity Assertion:** Validate that the distilled, quantized ONNX engine maintains top-1 prediction agreement $> 98\%$ against the original teacher model across adversarial test distributions.
 - [ ] **Empirical SLA Verification:** Benchmark P99 latency under concurrent multi-client load testing, confirming compliance with contractual latency thresholds ($< 5\text{ ms}$).
+
+---
+
+> [!cheatsheet] End-to-End Distilled & Quantized ONNX Service — Master Cheat Sheet
+> ### 1. Multiplicative Optimization Stack
+> - **Stage 1 (Distillation):** Shrinks architecture ($N_{\text{teacher}} \to N_{\text{student}}$) using $T^2$-scaled KL divergence + FitNets.
+> - **Stage 2 (INT8 PTQ/QAT):** Shrinks weights/activations $4\times$ vs. FP32 and enables VNNI / INT8 Tensor Cores.
+> - **Stage 3 (ONNX Runtime):** Constant folding, operator fusion, and C++/ORT thread-pool execution free of Python's GIL.
+>
+> ### 2. AsyncIO Serving & Reliability
+> - **Non-Blocking Inference:** `await asyncio.to_thread(session.run, ...)` keeps the ASGI event loop responsive.
+> - **Cold-Start Mitigation:** Run dummy warmup batches during FastAPI `lifespan` startup before `/ready` returns `200 OK`.
+> - **Parity Gate:** Assert $>98\%$ top-1 agreement and zero `NaN`s between teacher and quantized ONNX engine.
+>
+> ### 3. Capstone Launch Checklist
+> - [ ] Log parameter, disk-size, and latency multipliers across every pipeline stage
+> - [ ] Offload `session.run()` from the AsyncIO loop via `asyncio.to_thread`
+> - [ ] Pre-warm ONNX Runtime memory arenas on startup
+> - [ ] Load-test P99 latency under realistic concurrent QPS, not single-client loops
+
+### Try It Live (Browser Python)
+
+Run this pure-Python capstone budget simulator to compute cumulative memory reduction, end-to-end speedup, and SLA compliance across Distillation + INT8 + ONNX fusion:
+
+```python
+teacher_params = 120_000_000
+teacher_bytes = 4
+teacher_latency_ms = 42.0
+
+student_params = 15_000_000
+quant_bytes = 1
+student_fp32_ms = teacher_latency_ms * (student_params / teacher_params) * 1.4
+student_int8_onnx_ms = student_fp32_ms / 2.2  # ONNX Runtime fusion + INT8 VNNI speedup
+
+teacher_mb = (teacher_params * teacher_bytes) / 1e6
+student_mb = (student_params * quant_bytes) / 1e6
+total_speedup = teacher_latency_ms / student_int8_onnx_ms
+
+print(f"Teacher (FP32):       {teacher_mb:6.1f} MB | Latency={teacher_latency_ms:5.2f} ms")
+print(f"Student (Dist+INT8):  {student_mb:6.1f} MB | Latency={student_int8_onnx_ms:5.2f} ms")
+print(f"Memory Reduction:     {teacher_mb / student_mb:5.1f}x")
+print(f"End-to-End Speedup:   {total_speedup:5.1f}x (SLA <= 5.0 ms: {student_int8_onnx_ms <= 5.0})")
+```
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why does calling `ort_session.run()` directly inside an `async def` FastAPI route destroy P99 latency even though ONNX Runtime releases the GIL?**  
+> Although C++ `session.run()` releases the GIL, a synchronous call inside an `async def` coroutine blocks the single-threaded AsyncIO event loop until inference finishes. No other HTTP requests, health checks, or responses can be processed during that window. Offloading with `await asyncio.to_thread(session.run, ...)` lets the event loop multiplex concurrently.
+
+> [!interview]
+> **How do you eliminate 100ms+ cold-start P99 spikes right after a Kubernetes pod scales up?**  
+> Execute 5–10 synthetic warmup passes covering representative batch sizes inside the FastAPI `lifespan` startup hook *before* the `/ready` readiness probe returns `200 OK`, ensuring ONNX Runtime thread pools, memory arenas, and JIT caches are initialized before live traffic arrives.
+
+> [!interview]
+> **What is differential parity fuzzing, and why is it essential after combining distillation, INT8 quantization, and ONNX export?**  
+> Each transformation introduces numerical approximation. Differential fuzzing feeds thousands of normal and edge-case inputs (zeros, extreme magnitudes, boundary shapes) through both the original FP32 teacher and the final quantized ONNX engine, asserting top-1 agreement ($>98\%$), bounded logit drift, and zero `NaN`s before production rollout.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Capstone Quantized ONNX Service Quiz](/practice/quiz/nn06-08-capstone-quantized-onnx-service/).
+
+<details>
+<summary><strong>1. Why are Knowledge Distillation, INT8 Quantization, and ONNX Graph Fusion multiplicative rather than redundant?</strong></summary>
+
+Distillation shrinks the parameter/FLOP topology, INT8 shrinks byte width and unlocks integer vector instructions, and ONNX fusion eliminates kernel launch and memory round-trip overhead—each targets a different bottleneck.
+</details>
+
+<details>
+<summary><strong>2. What happens if a FastAPI `async def predict()` endpoint calls `session.run()` without `asyncio.to_thread`?</strong></summary>
+
+The AsyncIO event loop blocks for the entire duration of each C++ inference call, serializing all concurrent requests and stalling health/readiness probes.
+</details>
+
+<details>
+<summary><strong>3. Why should synthetic warmup runs execute before the Kubernetes `/ready` probe returns `200 OK`?</strong></summary>
+
+First-run memory arena allocations, thread-pool creation, and kernel selection in ONNX Runtime/TensorRT add large one-time latency spikes that would otherwise hit live user requests.
+</details>
+
+<details>
+<summary><strong>4. In an end-to-end compression audit, which three metrics should be tracked at every stage?</strong></summary>
+
+**Parameter/FLOP reduction**, **model memory/disk footprint (MB)**, and **end-to-end P50/P99 latency & task accuracy parity** against the original teacher.
+</details>
+
+<details>
+<summary><strong>5. Why is `ort.SessionOptions()` `intra_op_num_threads` tuned carefully when running multiple worker threads via `asyncio.to_thread`?</strong></summary>
+
+If $W$ worker threads each spawn $N_{\text{cores}}$ OpenMP/ORT threads, $W \times N_{\text{cores}}$ threads oversubscribe CPU cores, causing severe context-switching and cache thrashing.
+</details>
+
+<details>
+<summary><strong>6. True or False: Single-threaded sequential benchmarking of `session.run()` is sufficient to guarantee P99 latency compliance under 5,000 QPS production traffic.</strong></summary>
+
+False: single-threaded loops miss queueing delays ($\rho$), AsyncIO event-loop contention, thread-pool saturation, and memory allocator fragmentation under concurrency.
+</details>
+
+## Summary
+
+- **Multiplicative Pipeline:** Combining distillation, INT8 quantization, and ONNX Runtime fusion compounds architectural, numerical, and compiler speedups into $>10\times$ latency reduction.
+- **Non-Blocking Serving:** Always offload `session.run()` with `await asyncio.to_thread(...)` and tune `intra_op_num_threads` to avoid CPU oversubscription.
+- **Warmup & Parity Gates:** Pre-warm runtimes before `/ready` passes and run differential fuzzing against the teacher to catch `NaN`s or outlier clipping.
+- **Concurrency-First Verification:** Validate P99 latency under realistic concurrent load, not just isolated single-request microbenchmarks.
+
+---
+
+This module is part of [Track 06: Neural Network Performance & Deployment](../README.md).

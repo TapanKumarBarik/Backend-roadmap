@@ -1,5 +1,14 @@
 # Multimodal Contrastive Learning: CLIP and SigLIP
 
+<!-- hero: hld -->
+**Track 05: Graph Neural Networks & Vision Transformers · Lesson 7 of 9** · Prerequisites: Module 05 (ViT), Track 03 (Attention & Transformers), and Track 01 (Optimization & Loss Functions)
+
+> [!sixty]
+> 1. **CLIP aligns vision and language on a unit hypersphere.** Dual encoders project images and captions to L2-normalized vectors so dot products equal cosine similarity in $[-1, 1]$.
+> 2. **Temperature scaling $t = \exp(\tau)$ is essential—and dangerous if unclamped.** Cosine similarities in $[-1, 1]$ need $t$ (clamped $\le 100$) to sharpen softmax; unclamped $t$ explodes logits to `NaN`.
+> 3. **InfoNCE requires a global $B \times B$ softmax synchronization.** At $B = 32{,}768$, every GPU must `all_gather` embeddings with autograd preservation to compute row/column denominators.
+> 4. **SigLIP replaces global softmax with pairwise sigmoid loss.** Evaluating $\log(1 + \exp(-y_{ij}(t S_{ij} + b)))$ per pair eliminates the global partition function and scales cleanly across shards.
+> 5. **Zero-shot classification turns prompts into classifier weights.** Encoding `"a photo of a {class}"` creates a linear head over unseen categories, serving retrieval in milliseconds via ANN search.
 > **Prerequisites:** [Module 05: Vision Transformers (ViT)](../05-vision-transformers-vit-patch-embeddings/README.md), [Track 03: Attention Mechanisms and Transformers](../../03-recurrent-networks-and-sequence-models/README.md), [Track 01: Optimization & Loss Functions](../../01-optimization-regularization-and-pytorch/README.md).  
 > **Estimated Reading Time:** 50-60 minutes  
 > **Target Audience:** Principal Multimodal AI Engineers, Foundation Model Infrastructure Architects, and Search & Retrieval Systems Specialists scaling dual-encoder pretraining.
@@ -8,7 +17,25 @@ This module is part of [Track 05: Graph Neural Networks & Vision Transformers](.
 
 ---
 
+## Roadmap
+
+Supervised vision models are trapped behind fixed label vocabularies. Contrastive multimodal models—CLIP and SigLIP—learn open-vocabulary visual-semantic alignment from raw web-scale `(image, text)` pairs without manual class annotation.
+
+After this lecture you will be able to:
+- Formulate dual-encoder L2-normalized cosine alignment and symmetric InfoNCE loss.
+- Explain why learnable temperature clamping and differentiable `all_gather` are critical in distributed CLIP training.
+- Derive SigLIP's decoupled pairwise sigmoid loss and negative bias initialization ($b \approx -10$).
+- Build zero-shot prompt-ensemble classifiers and fast ANN image-text retrieval pipelines.
+
+> [!key]
+> CLIP aligns images and text via global batch-wise softmax (InfoNCE), whereas SigLIP decouples every pair into an independent binary sigmoid problem—removing global synchronization bottlenecks and unlocking small- and mega-batch scaling.
+
+<!-- play: nn-gnn-vit-lab -->
+
 ## Executive Overview & Industry Context
+
+> [!model]
+> Think of **CLIP vs. SigLIP** like **grading on a relative curve vs. grading pass/fail**: CLIP forces every image to compete against all $B-1$ other captions in the global batch via softmax normalization, whereas SigLIP grades every `(image, caption)` pair independently on a binary scale with a strict negative-prior bias $b$.
 
 Traditional computer vision architectures were constrained by **closed-set classification**: a model trained on ImageNet could only predict fixed categorical labels from a predefined vocabulary of 1,000 discrete integer IDs ($\{0, \dots, 999\}$). Classifying an unseen concept required collecting thousands of new annotated images, modifying the final classification layer, and fine-tuning the entire network.
 
@@ -587,6 +614,9 @@ if __name__ == "__main__":
 
 ## 7. Failure Modes, Edge Cases & Antipatterns
 
+> [!pitfall]
+> **Using standard `dist.all_gather` without restoring local gradients or leaving temperature $t$ unclamped breaks distributed contrastive training.** Standard `all_gather` detaches gradients across devices, collapsing contrastive learning; meanwhile, unclamped $\exp(\tau) > 100$ drives softmax into numerical overflow and `NaN` loss.
+
 ### 7.1 False Negatives in Massive Web-Scraped Batches
 - **Antipattern:** Training CLIP on massive internet scrapes without deduplicating captions.
 - **Root Cause:** At $B = 32,768$, multiple images in the exact same batch often possess near-identical captions (e.g., two different images captioned "sunset on the beach"). InfoNCE treats the second image as an **extreme negative**, actively penalizing the vision encoder for projecting the second sunset near the "sunset" text embedding.
@@ -704,5 +734,118 @@ Recall: $\mathcal{L}_{ij} = \log\left( 1 + \exp(-y_{ij}(t \cdot S_{ij} + b)) \ri
 </details>
 
 ---
+
+> [!cheatsheet] Multimodal Contrastive Learning (CLIP & SigLIP) — Master Cheat Sheet
+> ### 1. Loss Formulations
+> - **CLIP InfoNCE:** $\mathcal{L}_{\text{CLIP}} = \frac{1}{2}(\mathcal{L}_{\text{I2T}} + \mathcal{L}_{\text{T2I}})$ over logits $t \cdot (\hat{\mathbf{I}}\hat{\mathbf{T}}^T)$, with $t = \min(\exp(\tau), 100)$.
+> - **SigLIP Pairwise:** $\mathcal{L}_{\text{SigLIP}} = \frac{1}{B^2}\sum_{i,j} \log\!\left(1 + \exp(-y_{ij}(t S_{ij} + b))\right)$, $y_{ij} \in \{+1, -1\}$, $b_{\text{init}} \approx -10$.
+>
+> ### 2. Zero-Shot & Retrieval
+> - **Zero-Shot Classifier:** Encode prompt templates per class, L2-normalize, and take $\arg\max_c \mathbf{i}_e^T \mathbf{t}_c$.
+> - **Serving:** Precompute image embeddings offline into FAISS/HNSW; run only the text encoder per query.
+>
+> ### 3. Production Checklist
+> - [ ] L2-normalize both image and text embeddings before computing $S = \hat{\mathbf{I}}\hat{\mathbf{T}}^T$
+> - [ ] Clamp learnable temperature $\exp(\tau) \le 100.0$
+> - [ ] Preserve autograd on the local rank's slice when gathering negatives across DDP GPUs
+
+### Try It Live (Browser Python)
+
+Run this pure-Python simulation computing L2-normalized cosine similarity, CLIP InfoNCE I2T loss, and SigLIP pairwise loss on a $3 \times 3$ batch:
+
+```python
+import math
+
+def l2_norm(v):
+    n = math.sqrt(sum(x * x for x in v))
+    return [x / n for x in v]
+
+imgs = [l2_norm([1.0, 0.2]), l2_norm([0.1, 1.0]), l2_norm([-0.8, 0.6])]
+txts = [l2_norm([0.9, 0.3]), l2_norm([0.2, 0.9]), l2_norm([-0.7, 0.7])]
+t = 2.0
+S = [[sum(imgs[i][k] * txts[j][k] for k in range(2)) for j in range(3)] for i in range(3)]
+
+infonce = 0.0
+for i in range(3):
+    logits = [t * S[i][j] for j in range(3)]
+    m = max(logits)
+    log_denom = m + math.log(sum(math.exp(l - m) for l in logits))
+    infonce += -(logits[i] - log_denom) / 3.0
+
+b = -1.0
+siglip = 0.0
+for i in range(3):
+    for j in range(3):
+        y = 1.0 if i == j else -1.0
+        z = y * (t * S[i][j] + b)
+        siglip += math.log(1.0 + math.exp(-z)) / 9.0
+
+print(f"CLIP InfoNCE I2T loss: {infonce:.4f} | SigLIP pairwise loss: {siglip:.4f}")
+```
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why does SigLIP scale better across distributed GPUs than CLIP's InfoNCE loss?**  
+> InfoNCE requires a global softmax denominator across all $B$ samples in the batch, forcing all-gather synchronization and $\mathcal{O}(B^2)$ global memory. SigLIP replaces softmax with independent pairwise binary sigmoid losses, eliminating the global partition function and allowing chunked or ring-style computation.
+
+> [!interview]
+> **Why is the learnable bias $b$ initialized to a large negative value (e.g., $-10$) in SigLIP?**  
+> In a $B \times B$ batch, there are $B$ positive pairs and $B^2 - B$ negative pairs. Initializing $b \approx -10$ aligns initial sigmoid predictions with the low positive prior, preventing early gradients from being overwhelmed by negatives.
+
+> [!interview]
+> **Why must CLIP clamp its learnable temperature $t = \exp(\tau)$ and L2-normalize embeddings?**  
+> L2 normalization prevents the model from inflating vector norms to cheat softmax confidence; clamping $t \le 100$ prevents $\exp(\tau)$ from growing unboundedly and causing logit/gradient explosion.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Multimodal CLIP & SigLIP Quiz](/practice/quiz/nn05-06-multimodal-clip-siglip/).
+
+<details>
+<summary><strong>1. Why are CLIP embeddings L2-normalized before computing the similarity matrix?</strong></summary>
+
+To restrict dot products to cosine similarity in $[-1, 1]$ so the network cannot minimize loss simply by growing embedding norms.
+</details>
+
+<details>
+<summary><strong>2. In a batch of $B = 4$ pairs, how many positive and negative pairs exist in the $B \times B$ similarity matrix?</strong></summary>
+
+$4$ positive diagonal pairs and $4^2 - 4 = 12$ off-diagonal negative pairs.
+</details>
+
+<details>
+<summary><strong>3. What does SigLIP's pairwise loss replace InfoNCE's global softmax with?</strong></summary>
+
+Independent binary sigmoid cross-entropy $\log(1 + \exp(-y_{ij}(t S_{ij} + b)))$ over each pair $(i, j)$.
+</details>
+
+<details>
+<summary><strong>4. Why does prompt ensembling (e.g., `"a photo of a {class}"`) improve CLIP zero-shot accuracy?</strong></summary>
+
+Pretraining captions are full descriptive sentences; wrapping bare labels in templates aligns the text encoder's input distribution with pretraining.
+</details>
+
+<details>
+<summary><strong>5. Why is CLIP/SigLIP fast for production image search over millions of images?</strong></summary>
+
+Dual encoders decouple image and text passes, letting you index precomputed image vectors in FAISS/HNSW and run only the text encoder at query time.
+</details>
+
+<details>
+<summary><strong>6. True or False: Standard `torch.distributed.all_gather` preserves autograd gradients from remote GPUs automatically.</strong></summary>
+
+False: standard `all_gather` detaches tensors, so the local slice must retain its autograd graph or use differentiable `all_gather`.
+</details>
+
+## Summary
+
+- **Dual-Encoder Alignment:** L2-normalized image and text encoders meet in a shared hypersphere scored by temperature-scaled cosine similarity.
+- **InfoNCE vs. SigLIP:** Symmetric InfoNCE requires global batch softmax synchronization; SigLIP evaluates pairs independently via sigmoid + bias $b$.
+- **Numerical & Distributed Hygiene:** Clamp $t \le 100$ and preserve local gradients across DDP `all_gather`.
+- **Open-Vocabulary Serving:** Zero-shot prompt embeddings and offline ANN vector indexing turn multimodal encoders into low-latency classifiers and search engines.
 
 [$\leftarrow$ Previous Module: Vision Transformers (ViT)](../05-vision-transformers-vit-patch-embeddings/README.md) | [Track Overview](../README.md) | [Next Module: Tabular Deep Learning: Entity Embeddings and FT-Transformer $\rightarrow$](../07-tabular-deep-learning-entity-embeddings-and-ft-transformer/README.md)

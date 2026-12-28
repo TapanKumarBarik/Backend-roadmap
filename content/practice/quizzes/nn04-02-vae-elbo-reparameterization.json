@@ -1,0 +1,211 @@
+{
+  "title": "Variational autoencoders, ELBO and reparameterization",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "neural-networks/04-autoencoders-vaes-gans-and-diffusion/02-variational-autoencoders-elbo-and-reparameterization/README.md",
+  "description": "Variational inference, the Evidence Lower Bound (ELBO), analytical Gaussian KL divergence, the Reparameterization Trick, REINFORCE variance, and posterior collapse.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why can't we maximize the exact marginal log-likelihood log p_theta(x) = log int p_theta(x|z) p(z) dz directly in deep latent-variable models?",
+      "options": [
+        { "id": "a", "text": "Because p(z) has no known PDF" },
+        { "id": "b", "text": "Because integrating over all high-dimensional latent codes z has no closed form and is computationally intractable" },
+        { "id": "c", "text": "Because logarithms are not differentiable" },
+        { "id": "d", "text": "Because neural networks cannot output scalars" }
+      ],
+      "answer": ["b"],
+      "explanation": "Evaluating the integral over continuous z in R^d for a non-linear neural decoder p_theta(x|z) is intractable, motivating the variational ELBO."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What are the two terms of the VAE Evidence Lower Bound (ELBO)?",
+      "options": [
+        { "id": "a", "text": "Expected reconstruction log-likelihood E_q[log p_theta(x|z)] minus KL(q_phi(z|x) || p(z))" },
+        { "id": "b", "text": "MSE loss plus L1 weight decay" },
+        { "id": "c", "text": "Discriminator loss minus Generator loss" },
+        { "id": "d", "text": "Cross-entropy plus TwoNN intrinsic dimension" }
+      ],
+      "answer": ["a"],
+      "explanation": "ELBO = E_{q_phi(z|x)}[log p_theta(x|z)] - D_KL(q_phi(z|x) || p(z)), balancing reconstruction fidelity against closeness to the prior."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the exact gap log p_theta(x) - ELBO?",
+      "options": [
+        { "id": "a", "text": "D_KL(q_phi(z|x) || p_theta(z|x)), the KL divergence between the approximate and true posterior" },
+        { "id": "b", "text": "Always equal to zero" },
+        { "id": "c", "text": "The batch variance of the decoder" },
+        { "id": "d", "text": "The Wasserstein-1 distance between x and x_hat" }
+      ],
+      "answer": ["a"],
+      "explanation": "By Bayes' rule and Jensen's inequality, log p_theta(x) = ELBO + D_KL(q_phi(z|x) || p_theta(z|x)) >= ELBO."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "For a 1D diagonal Gaussian posterior with mu = 0.0 and log_var = 0.0 against prior N(0, 1), what is the analytical KL divergence?",
+      "options": [
+        { "id": "a", "text": "0.0" },
+        { "id": "b", "text": "0.5" },
+        { "id": "c", "text": "1.0" },
+        { "id": "d", "text": "-0.5" }
+      ],
+      "answer": ["a"],
+      "explanation": "KL = -0.5 * (1 + 0 - 0^2 - exp(0)) = -0.5 * (1 - 1) = 0.0, because q(z|x) equals N(0, 1)."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How does the Reparameterization Trick express a sample z ~ N(mu, sigma^2 I)?",
+      "options": [
+        { "id": "a", "text": "z = mu + sigma * eps, where eps ~ N(0, I)" },
+        { "id": "b", "text": "z = eps * log(mu / sigma)" },
+        { "id": "c", "text": "z = argmax(mu + sigma)" },
+        { "id": "d", "text": "z = mu / eps" }
+      ],
+      "answer": ["a"],
+      "explanation": "Isolating the stochasticity in eps ~ N(0, I) makes z a deterministic, differentiable function of mu and sigma."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "The Reparameterization Trick typically produces much lower-variance gradient estimates than the REINFORCE score-function estimator.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Pathwise derivatives exploit the gradient of the loss with respect to z directly, avoiding the high-variance Monte Carlo weighting of REINFORCE."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why do VAE encoders output log(sigma^2) (`log_var`) instead of `sigma` directly?",
+      "options": [
+        { "id": "a", "text": "log_var is unconstrained in (-inf, +inf), whereas sigma must be strictly positive" },
+        { "id": "b", "text": "PyTorch cannot differentiate square roots" },
+        { "id": "c", "text": "log_var eliminates the KL term" },
+        { "id": "d", "text": "log_var forces posterior collapse" }
+      ],
+      "answer": ["a"],
+      "explanation": "Linear layers produce unbounded real numbers; predicting log_var and computing sigma = exp(0.5 * log_var) guarantees sigma > 0."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is posterior collapse in a VAE?",
+      "options": [
+        { "id": "a", "text": "The encoder ignores x and sets q_phi(z|x) = N(0, I) (KL -> 0), while a strong decoder models x without z" },
+        { "id": "b", "text": "The decoder weights become NaN due to ReLU" },
+        { "id": "c", "text": "The latent dimension exceeds the batch size" },
+        { "id": "d", "text": "The reconstruction loss reaches zero on step 1" }
+      ],
+      "answer": ["a"],
+      "explanation": "When KL is penalized too strongly early on or the decoder is autoregressive, the model achieves an easy local optimum by ignoring z completely."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which technique mitigates posterior collapse by ramping the KL weight beta from 0 to 1 repeatedly across training?",
+      "options": [
+        { "id": "a", "text": "Cyclical KL annealing" },
+        { "id": "b", "text": "Weight clipping" },
+        { "id": "c", "text": "Spectral normalization" },
+        { "id": "d", "text": "TwoNN estimation" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cyclical KL annealing periodically resets beta near 0 so the encoder can encode useful structure before KL regularization tightens again."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In a beta-VAE, what is the effect of increasing beta > 1?",
+      "options": [
+        { "id": "a", "text": "Stronger pressure toward independent, disentangled latent factors at the cost of blurrier reconstructions" },
+        { "id": "b", "text": "Sharper pixel-perfect reconstructions with unregularized latent voids" },
+        { "id": "c", "text": "Elimination of the encoder network" },
+        { "id": "d", "text": "Conversion of the VAE into a discrete VQ-VAE" }
+      ],
+      "answer": ["a"],
+      "explanation": "Higher beta increases the KL bottleneck penalty, encouraging axis-aligned disentanglement while sacrificing high-frequency reconstruction detail."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "In high dimensions, samples from an isotropic Gaussian N(0, I_d) concentrate near a thin hyperspherical shell of radius sqrt(d) rather than at the origin.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "By the Gaussian Annulus Theorem, ||z|| concentrates tightly around sqrt(d), which is why SLERP outperforms linear interpolation."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why do standard Gaussian VAEs often generate blurrier images than GANs?",
+      "options": [
+        { "id": "a", "text": "Pixel-wise L2/MSE reconstruction assumes an isotropic Gaussian likelihood, which averages multimodal sharp edges" },
+        { "id": "b", "text": "Gaussian priors cannot represent continuous numbers" },
+        { "id": "c", "text": "VAEs have no decoder" },
+        { "id": "d", "text": "Reparameterization adds blur to the input image x" }
+      ],
+      "answer": ["a"],
+      "explanation": "Under multimodal uncertainty, the MSE-optimal prediction is the conditional mean, which blends sharp high-frequency alternatives into blur."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How do you generate a brand-new sample from a trained VAE at inference time?",
+      "options": [
+        { "id": "a", "text": "Sample z ~ N(0, I) directly from the prior and pass z through the decoder" },
+        { "id": "b", "text": "Pass a zero tensor into the encoder only" },
+        { "id": "c", "text": "Run SVD on the decoder weights" },
+        { "id": "d", "text": "Sample z from a uniform distribution on [-1000, 1000]" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because KL regularization aligns the aggregate posterior with N(0, I), sampling z ~ N(0, I) and decoding synthesizes novel data."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What telemetry metric directly detects silent posterior collapse per latent dimension?",
+      "options": [
+        { "id": "a", "text": "Active units count: number of dimensions j where KL_j or Var_x(mu_j(x)) exceeds a threshold" },
+        { "id": "b", "text": "Total GPU VRAM usage" },
+        { "id": "c", "text": "Learning rate decay rate" },
+        { "id": "d", "text": "Training epoch count" }
+      ],
+      "answer": ["a"],
+      "explanation": "Monitoring per-dimension KL and variance of mu_j(x) across the dataset reveals if all or most latent dimensions have collapsed to 0."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Clamping log_var (e.g., to [-20, 20]) before computing exp(0.5 * log_var) prevents numerical overflow during early training.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Unbounded log_var can explode in exp(log_var), producing Inf and NaN gradients; clamping keeps std finite."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which interpolation method follows the high-density hyperspherical shell of a high-dimensional Gaussian latent space?",
+      "options": [
+        { "id": "a", "text": "Spherical Linear Interpolation (SLERP)" },
+        { "id": "b", "text": "Nearest-neighbor step function" },
+        { "id": "c", "text": "Linear interpolation through the origin" },
+        { "id": "d", "text": "Random permutation" }
+      ],
+      "answer": ["a"],
+      "explanation": "SLERP interpolates along the great-circle arc between z1 and z2, keeping the norm near sqrt(d) rather than dipping through the low-probability origin."
+    }
+  ]
+}

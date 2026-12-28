@@ -1,0 +1,211 @@
+{
+  "title": "Capstone: denoising autoencoder and beta-VAE in PyTorch",
+  "topic": "ml",
+  "difficulty": "advanced",
+  "module": "neural-networks/04-autoencoders-vaes-gans-and-diffusion/09-capstone-denoising-autoencoder-and-vae-in-pytorch/README.md",
+  "description": "Convolutional Denoising Autoencoder (CDAE) with composite noise, hardened Beta-VAE with cyclical annealing, channels_last memory layout, AMP guards, and SLERP.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why does the Capstone Convolutional Denoising Autoencoder (CDAE) train with a composite corruptor (Gaussian + masking + salt-and-pepper)?",
+      "options": [
+        { "id": "a", "text": "To generalize across real-world sensor dropouts and impulsive spikes rather than overfitting to smooth Gaussian noise alone" },
+        { "id": "b", "text": "To increase training loss so the model never converges" },
+        { "id": "c", "text": "To convert the CDAE into a GAN" },
+        { "id": "d", "text": "To eliminate the bottleneck layer" }
+      ],
+      "answer": ["a"],
+      "explanation": "Composite corruption builds a robust manifold-restoring vector field across diverse physical and digital artifact types."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What happens in SLERP if you pass `dot = 1.0000001` (due to floating-point rounding) directly into `torch.acos(dot)`?",
+      "options": [
+        { "id": "a", "text": "acos(x) is undefined for |x| > 1 and immediately produces NaN" },
+        { "id": "b", "text": "PyTorch wraps the angle around to 0" },
+        { "id": "c", "text": "It returns pi" },
+        { "id": "d", "text": "It automatically falls back to LERP" }
+      ],
+      "answer": ["a"],
+      "explanation": "Dot products of unit-normalized vectors can slightly exceed 1.0 in float32; you must clamp dot to [-1 + 1e-7, 1 - 1e-7]."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "When two latent vectors z1 and z2 are nearly collinear (sin(omega) < 1e-6), what should SLERP do?",
+      "options": [
+        { "id": "a", "text": "Fall back to linear interpolation (LERP) to avoid 0/0 division by sin(omega)" },
+        { "id": "b", "text": "Raise an exception and crash inference" },
+        { "id": "c", "text": "Return a zero vector" },
+        { "id": "d", "text": "Multiply by beta" }
+      ],
+      "answer": ["a"],
+      "explanation": "When omega -> 0, dividing by sin(omega) explodes/NaNs; linear interpolation is exact in the limit omega -> 0."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In d = 16 dimensions, samples from N(0, I_16) concentrate near a hyperspherical shell of radius sqrt(16) = 4.0. How does LERP behave at midpoint t = 0.5 compared to SLERP?",
+      "options": [
+        { "id": "a", "text": "LERP's norm dips significantly below 4.0 toward the low-density origin, while SLERP preserves norm ~4.0" },
+        { "id": "b", "text": "LERP preserves norm 4.0 while SLERP dips to 0" },
+        { "id": "c", "text": "Both produce norm 16.0" },
+        { "id": "d", "text": "SLERP shrinks the norm by half" }
+      ],
+      "answer": ["a"],
+      "explanation": "A straight chord between two points on a 16D sphere cuts inside the shell, whereas SLERP travels along the great-circle arc."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why does converting 2D convolutional models and image batches to `torch.channels_last` improve GPU throughput?",
+      "options": [
+        { "id": "a", "text": "It aligns memory in NHWC order, matching NVIDIA Tensor Core layouts and reducing transpose overhead" },
+        { "id": "b", "text": "It halves the number of parameters" },
+        { "id": "c", "text": "It skips backpropagation" },
+        { "id": "d", "text": "It changes Conv2d math to 1D convolutions" }
+      ],
+      "answer": ["a"],
+      "explanation": "channels_last (NHWC) keeps channel elements contiguous in memory, accelerating Tensor Core Conv2d kernels without changing outputs."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "Under mixed-precision (AMP FP16) training, `log_var` should be clamped (e.g., [-20, 20]) and KL divergence computed in FP32 to prevent `exp()` overflow.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "FP16 overflows above 65,504; clamping log_var and casting ELBO reductions to FP32 guarantees numerical stability."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "For a Bernoulli VAE decoder reconstructing normalized pixels in [0, 1], which loss function is numerically safest?",
+      "options": [
+        { "id": "a", "text": "BCEWithLogitsLoss on raw decoder logits" },
+        { "id": "b", "text": "BCELoss after manual Sigmoid" },
+        { "id": "c", "text": "L1 loss on argmax" },
+        { "id": "d", "text": "Wasserstein critic loss" }
+      ],
+      "answer": ["a"],
+      "explanation": "BCEWithLogitsLoss combines sigmoid and binary cross-entropy using log-sum-exp, preventing log(0) NaNs and AMP underflow."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How does the Capstone Beta-VAE detect silent posterior collapse during training?",
+      "options": [
+        { "id": "a", "text": "By counting active latent units where per-dimension KL_j (or Var(mu_j)) exceeds a threshold" },
+        { "id": "b", "text": "By checking if training loss is positive" },
+        { "id": "c", "text": "By measuring GPU temperature" },
+        { "id": "d", "text": "By counting Conv2d layers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Active-unit telemetry reveals whether latent dimensions are actually encoding input information or collapsing to N(0, 1)."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does cyclical KL annealing do across training epochs?",
+      "options": [
+        { "id": "a", "text": "Repeatedly ramps beta from 0 to beta_max, letting the encoder learn structure before KL regularization tightens" },
+        { "id": "b", "text": "Keeps beta fixed at 100.0 from step 0" },
+        { "id": "c", "text": "Sets learning rate to 0 every 10 steps" },
+        { "id": "d", "text": "Clips gradients to [-0.01, 0.01]" }
+      ],
+      "answer": ["a"],
+      "explanation": "Periodic warmups give the encoder room to form informative latent clusters without immediate prior collapse."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "A Convolutional Denoising Autoencoder (CDAE) can directly generate novel images by sampling z ~ N(0, I) from a prior.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "A deterministic CDAE has an unregularized latent space with voids; novel prior sampling requires a VAE (or VQ-VAE/GAN/Diffusion)."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why does the Capstone CDAE evaluate Signal-to-Noise Ratio (SNR) gain alongside raw MSE?",
+      "options": [
+        { "id": "a", "text": "SNR gain measures relative noise suppression normalized by clean signal power, making quality comparable across signal scales" },
+        { "id": "b", "text": "SNR is required to compute backpropagation" },
+        { "id": "c", "text": "MSE cannot be computed on images" },
+        { "id": "d", "text": "SNR replaces the optimizer" }
+      ],
+      "answer": ["a"],
+      "explanation": "Decibel SNR gain quantifies how cleanly the denoiser separates true manifold signal from injected corruption."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which Track 04 family is best suited for ultra-fast single-step high-resolution synthesis once trained?",
+      "options": [
+        { "id": "a", "text": "GANs / WGAN-GP / StyleGAN" },
+        { "id": "b", "text": "1,000-step DDPM" },
+        { "id": "c", "text": "Annealed Langevin Dynamics" },
+        { "id": "d", "text": "TwoNN estimator" }
+      ],
+      "answer": ["a"],
+      "explanation": "GAN generators synthesize full samples in a single forward pass, whereas diffusion models require iterative denoising steps."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which Track 04 model family serves as the Stage-1 perceptual compressor inside Latent Diffusion Models (Stable Diffusion)?",
+      "options": [
+        { "id": "a", "text": "A regularized Autoencoder / KL-VAE (or VQ-VAE)" },
+        { "id": "b", "text": "A TwoNN estimator" },
+        { "id": "c", "text": "A 1-Lipschitz WGAN Critic" },
+        { "id": "d", "text": "A Sparse Autoencoder with d > D" }
+      ],
+      "answer": ["a"],
+      "explanation": "LDMs use a pre-trained KL-regularized (or VQ-regularized) autoencoder to compress 512x512x3 images into 64x64x4 latents."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "By Alain & Bengio's theorem and Tweedie's formula, Gaussian Denoising Autoencoders and DDPM diffusion models both estimate quantities proportional to the Stein score grad_x log p(x).",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Both learn denoising residuals that point along the log-density gradient back toward the data manifold."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In the Beta-VAE reparameterization step `z = mu + torch.exp(0.5 * log_var) * eps`, why is `0.5` used?",
+      "options": [
+        { "id": "a", "text": "Because std = sqrt(var) = (exp(log_var))^(1/2) = exp(0.5 * log_var)" },
+        { "id": "b", "text": "To halve the learning rate" },
+        { "id": "c", "text": "To implement cyclical annealing" },
+        { "id": "d", "text": "To normalize SLERP" }
+      ],
+      "answer": ["a"],
+      "explanation": "Multiplying log(sigma^2) by 0.5 before exponentiating computes sigma cleanly."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What should you verify in unit tests before shipping a production Beta-VAE + SLERP pipeline?",
+      "options": [
+        { "id": "a", "text": "Finite gradients under clamped log_var, non-zero active units, prior sampling shape/range, and SLERP norm preservation with collinear fallback" },
+        { "id": "b", "text": "Only that epoch 1 loss is less than 1000" },
+        { "id": "c", "text": "That KL divergence is strictly 0.0 on all dimensions" },
+        { "id": "d", "text": "That BatchNorm is enabled in WGAN-GP Critic" }
+      ],
+      "answer": ["a"],
+      "explanation": "Verifying numerical guards, active latent units, prior generation, and SLERP edge cases prevents silent production failures."
+    }
+  ]
+}

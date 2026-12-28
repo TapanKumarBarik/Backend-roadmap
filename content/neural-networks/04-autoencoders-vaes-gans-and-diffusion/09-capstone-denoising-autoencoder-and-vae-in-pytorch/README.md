@@ -1,5 +1,15 @@
 # Module 09: Capstone: Denoising Autoencoder and Variational Autoencoder in PyTorch
 
+<!-- hero: hld -->
+**Track 04: Autoencoders, VAEs, GANs & Diffusion · Lesson 10 of 10** · Prerequisites: [All Previous Modules in Track 04 (Modules 00 - 08)](../README.md)
+
+> [!sixty]
+> 1. **This capstone unifies deterministic restoration and probabilistic generation.** You build a Convolutional Denoising Autoencoder (CDAE) for artifact removal and a Disentangled $\beta$-VAE for continuous synthesis.
+> 2. **Composite noise training hardens the CDAE against real-world faults.** Combining Gaussian jitter, Bernoulli pixel masking, and salt-and-pepper impulses prevents collapse on out-of-distribution sensor glitches.
+> 3. **Cyclical KL annealing and `log_var` clamping keep the $\beta$-VAE stable.** Ramping $\beta$ across cycles prevents early posterior collapse, while clamping `log_var` prevents `exp()` overflow in AMP/FP16.
+> 4. **Channels-last memory (`torch.channels_last`) accelerates 2D ConvNet throughput.** Aligning NHWC strides boosts Tensor Core utilization on modern GPUs without changing model math.
+> 5. **SLERP preserves high-dimensional Gaussian shell geometry.** Interpolating along great-circle arcs keeps latent norms near $\sqrt{d}$, avoiding the low-density origin dip of linear interpolation.
+
 > **Prerequisites:** [All Previous Modules in Track 04 (Modules 00 - 08)](../README.md).  
 > **Estimated Reading Time:** 55 minutes  
 > **Target Audience:** Principal Systems Engineers, Chief AI Architects, and Senior Applied Scientists architecting end-to-end unsupervised representation pipelines, artifact restoration systems, and variational generative backbones.
@@ -8,6 +18,21 @@
 > **The Track 04 Capstone Requirement:** This module culminates Track 04 by engineering two complete, battle-tested production pipelines from scratch:
 > 1. **A Deep Convolutional Denoising Autoencoder (CDAE)** capable of projecting high-dimensional corrupted observations back onto clean low-dimensional data manifolds across composite noise distributions (Gaussian, salt-and-pepper, and structured sensor dropouts).
 > 2. **A Full $\beta$-VAE with Cyclical Annealing** supporting both Gaussian MSE and Bernoulli BCE likelihood models, dynamic latent variance bounding, spherical linear latent interpolation (SLERP), and generation from the standard Gaussian prior.
+
+## Roadmap
+
+Theory and isolated equations only become production-ready when assembled into memory-efficient, numerically hardened PyTorch pipelines with automated verification harnesses.
+
+After this lecture you will be able to:
+- Build a Convolutional Denoising Autoencoder (CDAE) with composite corruption (Gaussian, masking, salt-and-pepper) and SNR restoration telemetry.
+- Engineer a full $\beta$-VAE with cyclical KL annealing, `log_var` clamping, and active-unit collapse detection.
+- Optimize 2D convolutional throughput using `torch.channels_last` memory strides and AMP mixed-precision guards.
+- Implement Spherical Linear Interpolation (SLERP) and verify strict norm preservation on the $\sqrt{d}$ Gaussian hypersphere.
+
+> [!key]
+> A production generative pipeline pairs composite-noise denoising and cyclical $\beta$-VAE annealing with numerical clamping, `channels_last` memory layouts, and SLERP geometry checks.
+
+<!-- play: nn-vae-elbo-lab -->
 
 ---
 
@@ -59,6 +84,9 @@ In this capstone, we synthesize these theoretical foundations into two hardened,
 ---
 
 ## 1. Architectural Mental Model: Dual-Model Capstone Pipeline
+
+> [!model]
+> Think of the CDAE as an industrial triage filter that snaps damaged inputs back onto the clean manifold, while the $\beta$-VAE is a calibrated generative synthesizer whose latent sphere can be navigated smoothly via SLERP.
 
 
 
@@ -268,6 +296,35 @@ To maximize throughput in this capstone, all models support:
 ---
 
 ## 5. From-Scratch Production Implementation
+
+### Try It Live (Browser Python)
+
+Run this pure-Python check (standard library only) to verify how SLERP preserves the $\sqrt{d}$ Gaussian hypersphere radius in $d = 16$ dimensions while linear interpolation (LERP) dips inward:
+
+```python
+import math, random
+
+random.seed(3)
+d = 16
+def rand_sphere(dim):
+    v = [random.gauss(0.0, 1.0) for _ in range(dim)]
+    n = math.sqrt(sum(x * x for x in v))
+    return [x * math.sqrt(dim) / n for x in v]
+
+z1, z2 = rand_sphere(d), rand_sphere(d)
+dot = sum(a * b for a, b in zip(z1, z2)) / (math.sqrt(sum(a*a for a in z1)) * math.sqrt(sum(b*b for b in z2)))
+omega = math.acos(max(-1.0, min(1.0, dot)))
+
+t = 0.5
+lerp = [0.5 * a + 0.5 * b for a, b in zip(z1, z2)]
+slerp = [(math.sin((1 - t) * omega) * a + math.sin(t * omega) * b) / math.sin(omega) for a, b in zip(z1, z2)]
+print(f"Target shell radius sqrt({d})={math.sqrt(d):.3f} | LERP norm={math.sqrt(sum(x*x for x in lerp)):.3f} | SLERP norm={math.sqrt(sum(x*x for x in slerp)):.3f}")
+```
+
+**Expected output:**
+```text
+Target shell radius sqrt(16)=4.000 | LERP norm=3.132 | SLERP norm=4.000
+```
 
 Below is the complete, runnable PyTorch implementation containing both production models, verification test suites, and generative evaluations.
 
@@ -679,6 +736,9 @@ if __name__ == "__main__":
 
 ## 6. Failure Modes, Edge Cases & Antipatterns
 
+> [!pitfall]
+> Calling `torch.acos(dot)` in SLERP without clamping `dot` to `[-1.0 + 1e-7, 1.0 - 1e-7]` produces `NaN` when two latent vectors are nearly collinear, and running KL divergence in FP16 without `log_var` clamping causes `exp()` overflow.
+
 ### 6.1 Using Generative Models as Deterministic Restorers
 
 Attempting to use an unconstrained generative model (e.g., standard VAE or unconditional Diffusion) for restoration tasks risks **generative hallucination**. 
@@ -881,6 +941,112 @@ def verify_slerp_norm():
 
 verify_slerp_norm()
 ```
+
+---
+
+## Master Cheat Sheet
+
+> [!cheatsheet] Capstone CDAE & Beta-VAE — Master Cheat Sheet
+> ### 1. Convolutional Denoising Autoencoder (CDAE)
+> - **Composite Corruption:** Mix Gaussian noise, Bernoulli masking, and salt-and-pepper impulses during training.
+> - **Symmetrical Skip/Bottleneck:** Strided conv encoder + transposed/upsample conv decoder restoring clean manifold structure.
+> - **Evaluation:** Measure both MSE reduction and Signal-to-Noise Ratio (SNR) gain on unseen fault types.
+>
+> ### 2. Hardened Beta-VAE & Deployment
+> - **Numerical Guards:** Clamp `log_var` to `[-20, 20]`, compute KL in FP32, and clamp SLERP dot products before `acos`.
+> - **Annealing & Telemetry:** Use cyclical $\beta$ schedules and track active latent units (`KL_j > 0.01`).
+> - **Memory Layout:** Use `torch.channels_last` for 2D ConvNets on Tensor Core GPUs.
+>
+> ### 3. Production Checklist
+> - [ ] Verify CDAE robustness across all production noise modes (bursts, dropouts, Gaussian).
+> - [ ] Run ELBO/KL computations in FP32 even under AMP `bfloat16`/`float16` autocast.
+> - [ ] Unit-test SLERP fallback when $\sin(\omega) \approx 0$ (collinear latent vectors).
+
+---
+
+## Interview questions
+
+> [!interview]
+> When deploying a $\beta$-VAE under mixed precision (AMP), where do numerical instabilities arise and how do you guard against them?
+
+<details><summary>What a strong answer covers</summary>
+
+- `exp(log_var)` in the Gaussian KL term and `std = exp(0.5 * log_var)` can overflow FP16's 65,504 ceiling if `log_var` spikes early in training.
+- Clamp `log_var` (e.g., `[-20, 20]`), cast loss/KL calculations to FP32, and use `BCEWithLogitsLoss` instead of `BCELoss(sigmoid(x))`.
+
+</details>
+
+> [!interview]
+> Why does SLERP need a collinearity fallback when $\omega \to 0$, and why is it superior to LERP in high-dimensional VAEs?
+
+<details><summary>What a strong answer covers</summary>
+
+- When $z_1$ and $z_2$ are nearly parallel, $\omega \to 0$ and $\sin(\omega) \to 0$, causing division by zero in $\frac{\sin((1-t)\omega)}{\sin(\omega)}$; fall back to LERP when $\sin(\omega) < 10^{-6}$.
+- High-dimensional Gaussian samples concentrate on a shell of radius $\sqrt{d}$; LERP cuts through the low-density origin, whereas SLERP stays on the high-density shell.
+
+</details>
+
+> [!interview]
+> How do you choose between a Denoising Autoencoder, a $\beta$-VAE, a VQ-VAE, a WGAN-GP, and a Latent Diffusion Model for a real-world system?
+
+<details><summary>What a strong answer covers</summary>
+
+- **DAE:** Best for fast single-pass artifact restoration and anomaly detection without needing novel sampling.
+- **$\beta$-VAE / VQ-VAE:** Best for compact, smooth or discrete latent representations (codecs, RL world models, LDM first-stage tokenizers).
+- **WGAN-GP / LDM:** Best for high-fidelity synthesis—WGAN-GP for ultra-low-latency single-step generation, LDM for controllable multimodal photorealism.
+
+</details>
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Capstone DAE & VAE Quiz](/practice/quiz/nn04-09-capstone-dae-and-vae/).
+
+<details>
+<summary><strong>1. Why does the Capstone CDAE train with a composite corruptor (Gaussian + masking + salt-and-pepper)?</strong></summary>
+
+To ensure the learned denoising vector field generalizes to real-world sensor dropouts and impulsive spikes, not just smooth Gaussian jitter.
+</details>
+
+<details>
+<summary><strong>2. What happens if `torch.acos(dot)` in SLERP receives `1.0000001` due to floating-point rounding?</strong></summary>
+
+`acos(x)` is undefined for $|x| > 1$ and returns `NaN`; clamping `dot` to `[-1 + 1e-7, 1 - 1e-7]` prevents it.
+</details>
+
+<details>
+<summary><strong>3. Why does `torch.channels_last` improve 2D ConvNet throughput on modern NVIDIA GPUs?</strong></summary>
+
+It stores tensors in NHWC memory order, matching Tensor Core hardware layouts and reducing memory-transpose overhead.
+</details>
+
+<details>
+<summary><strong>4. In the Capstone $\beta$-VAE, what is the purpose of tracking active units alongside total ELBO?</strong></summary>
+
+Total ELBO can look healthy while the model suffers partial or full posterior collapse; active-unit counts confirm that latent dimensions carry information.
+</details>
+
+<details>
+<summary><strong>5. Why should `BCEWithLogitsLoss` be used instead of `Sigmoid` + `BCELoss` for Bernoulli VAE decoders?</strong></summary>
+
+`BCEWithLogitsLoss` fuses sigmoid and log-loss using the log-sum-exp trick, avoiding `log(0)` NaNs and AMP FP16 underflow.
+</details>
+
+<details>
+<summary><strong>6. Across Track 04, what common thread unifies Gaussian DAEs and DDPM diffusion models?</strong></summary>
+
+By Alain & Bengio's theorem and Tweedie's formula, both learn a denoising residual proportional to the Stein score function $\nabla_x \log p(x)$.
+</details>
+
+---
+
+## Summary
+
+- The Capstone integrates a composite-noise Convolutional DAE for manifold restoration and a cyclically annealed $\beta$-VAE for smooth latent generation.
+- Production hardening requires `log_var` clamping, FP32 loss reductions, `BCEWithLogitsLoss`, and SLERP collinearity/domain clamping.
+- `torch.channels_last` memory layouts boost 2D convolutional throughput without altering mathematical semantics.
+- Together, Track 04 spans the full generative spectrum: Manifolds $\to$ DAEs $\to$ VAEs $\to$ VQ-VAEs $\to$ GANs/WGAN-GP $\to$ DDPM/DDIM/LDMs.
 
 ---
 

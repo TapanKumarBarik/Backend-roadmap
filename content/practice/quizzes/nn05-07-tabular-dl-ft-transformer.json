@@ -1,0 +1,417 @@
+{
+  "title": "Tabular Deep Learning: Entity Embeddings and FT-Transformer",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "neural-networks/05-graph-neural-networks-and-vision-transformers/07-tabular-deep-learning-entity-embeddings-and-ft-transformer/README.md",
+  "description": "Why vanilla MLPs struggle on tabular data, entity embeddings for high-cardinality categoricals, FT-Transformer Feature Tokenizer, Pre-LN feature attention, and GBDT vs. Deep Learning trade-offs.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why do Gradient Boosted Decision Trees (XGBoost, LightGBM, CatBoost) frequently outperform vanilla MLPs on medium-sized tabular datasets?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Decision trees naturally align with axis-aligned hyperplane splits, ignore uninformative features, and handle heterogeneous feature scales without smooth-function bias"
+        },
+        {
+          "id": "b",
+          "text": "MLPs cannot accept floating-point numbers"
+        },
+        {
+          "id": "c",
+          "text": "GBDTs use O(N^2) self-attention"
+        },
+        {
+          "id": "d",
+          "text": "MLPs cannot model non-linearities"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Tabular data has irregular target functions, uninformative features, and mixed scales/types. Vanilla MLPs have rotational invariance and smooth-function inductive biases that struggle on sharp axis-aligned boundaries."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What problem do Entity Embeddings solve compared to One-Hot Encoding for a high-cardinality categorical column (e.g., 50,000 merchant IDs)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They map each category ID into a dense low-dimensional vector R^D, avoiding 50,000-dim sparse blowup and capturing semantic similarity between categories"
+        },
+        {
+          "id": "b",
+          "text": "They delete rare categories from the dataset"
+        },
+        {
+          "id": "c",
+          "text": "They sort categories alphabetically"
+        },
+        {
+          "id": "d",
+          "text": "They convert categoricals into image patches"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "One-hot encoding creates ultra-sparse, orthogonal 50,000-dim vectors; entity embeddings (nn.Embedding(K, D)) learn dense D-dim representations where related entities cluster together."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How does FT-Transformer's Feature Tokenizer convert each scalar numerical feature x_j into a D-dimensional token?",
+      "options": [
+        {
+          "id": "a",
+          "text": "By multiplying the scalar by a feature-specific weight vector and adding a feature-specific bias: t_j = b_j + x_j * w_j"
+        },
+        {
+          "id": "b",
+          "text": "By rounding x_j to an integer and looking up an embedding table"
+        },
+        {
+          "id": "c",
+          "text": "By concatenating all numerical features into one token"
+        },
+        {
+          "id": "d",
+          "text": "By applying a 2D convolution"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Each numerical feature j has its own learnable vector w_j in R^D and bias b_j in R^D, projecting the scalar x_j into a D-dim token."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "FT-Transformer adds positional embeddings to its feature tokens because column order in a tabular table carries crucial spatial meaning.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Tabular columns are permutation invariant (shuffling columns does not change row meaning), and each feature already receives its own distinct weight/bias or embedding table, so positional embeddings are unnecessary."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "If a tabular dataset has 4 numerical features, 3 categorical features, and uses D = 16 with a [CLS] token, what is the output shape of FT-Transformer's Feature Tokenizer for batch size B = 32?",
+      "options": [
+        {
+          "id": "a",
+          "text": "(32, 8, 16)"
+        },
+        {
+          "id": "b",
+          "text": "(32, 7, 16)"
+        },
+        {
+          "id": "c",
+          "text": "(32, 16)"
+        },
+        {
+          "id": "d",
+          "text": "(32, 4, 3)"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Total tokens = 4 numerical + 3 categorical + 1 [CLS] = 8 tokens, each of dimension D = 16, giving shape (32, 8, 16)."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why does FT-Transformer omit LayerNorm on the very first Transformer block's input?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Applying LayerNorm immediately after the Feature Tokenizer can wash out the distinct scale/bias identity of individual feature tokens"
+        },
+        {
+          "id": "b",
+          "text": "LayerNorm cannot run on 3D tensors"
+        },
+        {
+          "id": "c",
+          "text": "Because [CLS] has zero norm"
+        },
+        {
+          "id": "d",
+          "text": "To double the learning rate"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Gorishniy et al. (2021) found that skipping the first LayerNorm in block 0 preserves the distinct feature-tokenizer scales, improving convergence."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the self-attention complexity of FT-Transformer on a table with M columns?",
+      "options": [
+        {
+          "id": "a",
+          "text": "O(M^2 * D) per row"
+        },
+        {
+          "id": "b",
+          "text": "O(B^2 * D) across rows"
+        },
+        {
+          "id": "c",
+          "text": "O(M^3)"
+        },
+        {
+          "id": "d",
+          "text": "O(1)"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Self-attention runs across the M + 1 feature tokens of each row independently, scaling as O(M^2 * D) per sample."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "When is FT-Transformer or a Tabular Neural Network clearly preferred over GBDTs in production?",
+      "options": [
+        {
+          "id": "a",
+          "text": "When fusing tabular metadata end-to-end with images, text, or graphs in a multimodal network, or on massive streaming datasets requiring online SGD updates"
+        },
+        {
+          "id": "b",
+          "text": "On a clean 5,000-row CSV with 10 numerical columns and strict 1ms CPU latency"
+        },
+        {
+          "id": "c",
+          "text": "When interpretability via single-tree rules is mandatory"
+        },
+        {
+          "id": "d",
+          "text": "When zero GPU hardware is available"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "GBDTs excel on small/medium pure tabular CSVs, whereas neural tabular models shine in multimodal end-to-end backprop (e.g., tabular + ViT + GNN) and streaming/continual learning."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "In production, failing to reserve an <UNK> (unknown) index in categorical embedding tables causes out-of-bounds IndexError crashes when unseen categories appear at inference time.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "New merchant IDs, zip codes, or user agents constantly appear in production; reserving index 0 for <UNK> (or using hash embeddings) prevents runtime crashes."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why do Periodic / Piecewise Linear Embeddings (PLE) for numerical features often boost tabular deep learning accuracy over simple linear x_j * w_j + b_j?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They break smooth-function bias by allowing neural networks to represent sharp, tree-like threshold boundaries along continuous axes"
+        },
+        {
+          "id": "b",
+          "text": "They remove all categorical columns"
+        },
+        {
+          "id": "c",
+          "text": "They reduce the number of Transformer layers to 0"
+        },
+        {
+          "id": "d",
+          "text": "They normalize labels to [-1, 1]"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Gorishniy et al. (2022) showed that encoding continuous scalars into sinusoidal or piecewise-linear bins gives neural networks high-frequency axis-aligned resolution."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What happens if an unnormalized numerical feature (e.g., annual_income in [0, 10^7]) is fed directly into FT-Transformer without QuantileTransformer or StandardScaler?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Its token norm dominates all other feature tokens and saturates attention dot products"
+        },
+        {
+          "id": "b",
+          "text": "FT-Transformer automatically normalizes raw CSV columns"
+        },
+        {
+          "id": "c",
+          "text": "Categorical embeddings double in size"
+        },
+        {
+          "id": "d",
+          "text": "It speeds up convergence"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Since t_j = b_j + x_j * w_j scales linearly with x_j, heavy-tailed unscaled columns produce huge token magnitudes that overwhelm softmax attention."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How does FT-Transformer compute feature interactions compared to a vanilla MLP?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Multi-head self-attention dynamically computes pairwise and higher-order feature interactions conditioned on each sample's values"
+        },
+        {
+          "id": "b",
+          "text": "It computes all 2^M subsets explicitly"
+        },
+        {
+          "id": "c",
+          "text": "It processes each feature independently with no cross-feature mixing"
+        },
+        {
+          "id": "d",
+          "text": "It uses 1D convolutions across adjacent columns"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Treating each column as a token lets self-attention model arbitrary sample-dependent feature interactions regardless of column order."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Missing numerical values (NaN) in tabular deep learning can be handled cleanly by imputing and adding a binary missingness indicator token/flag.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Missingness is often informative (e.g., missing credit history); imputing the scalar while preserving a missingness indicator prevents NaN propagation without losing signal."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In a Feature Tokenizer with M_num = 4, M_cat = 3 (cardinalities 5, 20, 100), and D = 16, how many parameters are in the numerical tokenizer (weights + biases)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "128"
+        },
+        {
+          "id": "b",
+          "text": "64"
+        },
+        {
+          "id": "c",
+          "text": "2,048"
+        },
+        {
+          "id": "d",
+          "text": "2,176"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "4 * 16 = 64 weights + 4 * 16 = 64 biases = 128 numerical tokenizer parameters."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why can't FT-Transformer scale naively to a wide feature-store table with M = 5,000 columns?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Self-attention across M = 5,000 tokens requires a 5,000 x 5,000 attention matrix per row, causing O(M^2) memory and latency explosion"
+        },
+        {
+          "id": "b",
+          "text": "PyTorch nn.Linear only supports up to 1,024 columns"
+        },
+        {
+          "id": "c",
+          "text": "GBDTs cannot handle 5,000 columns either"
+        },
+        {
+          "id": "d",
+          "text": "5,000 columns cannot fit in float32"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "O(M^2) attention over 5,000 feature tokens per sample is prohibitive; wide tables require feature grouping/chunking, linear attention, or GBDT/ResNet-like backbones."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which token's final Transformer output is fed into the prediction head in standard FT-Transformer?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The [CLS] token output"
+        },
+        {
+          "id": "b",
+          "text": "Only the first numerical column token"
+        },
+        {
+          "id": "c",
+          "text": "Only the last categorical column token"
+        },
+        {
+          "id": "d",
+          "text": "The raw input vector before tokenization"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Just like ViT and BERT, FT-Transformer prepends a [CLS] token that attends across all feature tokens and feeds its final representation into LayerNorm -> Linear."
+    }
+  ]
+}

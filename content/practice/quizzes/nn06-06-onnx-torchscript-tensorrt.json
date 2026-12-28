@@ -1,0 +1,211 @@
+{
+  "title": "Production Model Export: TorchScript, ONNX & TensorRT",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "neural-networks/06-neural-network-performance-and-deployment/06-exporting-models-onnx-torchscript-and-tensorrt/README.md",
+  "description": "TorchScript tracing vs scripting, constant-baking hazards, ONNX protobuf DAGs and dynamic_axes, TensorRT layer fusion and optimization profiles, and ORT IOBinding.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why do production serving teams export PyTorch models to ONNX Runtime or TensorRT instead of serving raw eager PyTorch in Flask/FastAPI?",
+      "options": [
+        { "id": "a", "text": "To eliminate Python GIL contention, shrink multi-GB container dependencies, and unlock hardware-tuned fused kernels" },
+        { "id": "b", "text": "Because PyTorch cannot run on NVIDIA GPUs" },
+        { "id": "c", "text": "Because ONNX automatically trains the model faster" },
+        { "id": "d", "text": "Because FastAPI cannot return JSON" }
+      ],
+      "answer": ["a"],
+      "explanation": "Exported C++ runtimes bypass Python's GIL, drop training/autograd dependencies, and execute fused, hardware-specific kernels."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the fundamental difference between `torch.jit.trace` and `torch.jit.script`?",
+      "options": [
+        { "id": "a", "text": "trace records only the operations executed on one sample input; script parses the Python AST to preserve dynamic control flow" },
+        { "id": "b", "text": "script only works on CPU; trace only works on GPU" },
+        { "id": "c", "text": "trace preserves all if/else branches automatically" },
+        { "id": "d", "text": "script quantizes weights to INT8" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tracing follows one concrete execution path and ignores untaken branches, while scripting compiles the Python AST directly into TorchScript IR."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the 'constant-baking' hazard during model tracing?",
+      "options": [
+        { "id": "a", "text": "Weights become immutable after training" },
+        { "id": "b", "text": "Python-level integers derived from dummy input shapes (e.g., `seq_len = x.shape[1]`) or `.item()` calls are frozen as hard constants in the exported graph" },
+        { "id": "c", "text": "Biases are removed from Linear layers" },
+        { "id": "d", "text": "The learning rate is saved inside the ONNX file" }
+      ],
+      "answer": ["b"],
+      "explanation": "A traced graph bakes Python ints from the dummy input as literal constants, causing silent truncation, wrong reshapes, or runtime crashes on different input sizes."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "Specifying `dynamic_axes` in `torch.onnx.export` allows variable batch sizes and sequence lengths to remain symbolic in the ONNX graph.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "dynamic_axes marks specified tensor dimensions as symbolic names (e.g., 'batch', 'seq_len') instead of static integer constants."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which function validates an exported ONNX protobuf file's graph structure, value types, and opset schema compliance?",
+      "options": [
+        { "id": "a", "text": "onnx.checker.check_model(model_proto)" },
+        { "id": "b", "text": "torch.cuda.synchronize()" },
+        { "id": "c", "text": "torch.jit.freeze()" },
+        { "id": "d", "text": "np.allclose()" }
+      ],
+      "answer": ["a"],
+      "explanation": "onnx.checker.check_model() inspects the ModelProto DAG and catches malformed nodes or opset mismatches before deployment."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why should you always call `model.eval()` before running `torch.onnx.export()`?",
+      "options": [
+        { "id": "a", "text": "To freeze Dropout (no-op) and switch BatchNorm to use saved running mean/variance rather than per-batch statistics" },
+        { "id": "b", "text": "To enable gradient computation during export" },
+        { "id": "c", "text": "To convert FP32 weights to INT4" },
+        { "id": "d", "text": "Because export raises an exception in train() mode" }
+      ],
+      "answer": ["a"],
+      "explanation": "Exporting in train() mode leaves stochastic Dropout active and uses batch-dependent BatchNorm stats, breaking deterministic inference parity."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In NVIDIA TensorRT, what is vertical layer fusion?",
+      "options": [
+        { "id": "a", "text": "Merging sequential layers like Conv2d -> BatchNorm -> ReLU into a single GPU kernel so intermediate tensors never hit DRAM" },
+        { "id": "b", "text": "Splitting a model across 8 GPUs" },
+        { "id": "c", "text": "Running two unrelated models on CPU" },
+        { "id": "d", "text": "Converting ONNX back to Python" }
+      ],
+      "answer": ["a"],
+      "explanation": "Vertical fusion combines producer-consumer layers into one kernel, eliminating intermediate HBM reads/writes and kernel launch overhead."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In NVIDIA TensorRT, what is horizontal layer fusion?",
+      "options": [
+        { "id": "a", "text": "Combining parallel layers that share the same input and structure (e.g., Q, K, V projections or 1x1 branches) into a single wider kernel" },
+        { "id": "b", "text": "Deleting layers with small weights" },
+        { "id": "c", "text": "Padding batch size to 1024" },
+        { "id": "d", "text": "Moving weights to disk" }
+      ],
+      "answer": ["a"],
+      "explanation": "Horizontal fusion merges parallel branches into one larger GEMM/kernel, improving GPU occupancy and amortizing launch overhead."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "When building a TensorRT engine with dynamic input shapes, what are the three shapes required in an optimization profile?",
+      "options": [
+        { "id": "a", "text": "Start, Step, End" },
+        { "id": "b", "text": "Min, Opt, Max" },
+        { "id": "c", "text": "Small, Medium, Huge" },
+        { "id": "d", "text": "Train, Val, Test" }
+      ],
+      "answer": ["b"],
+      "explanation": "TensorRT allocates memory for Max, validates bounds [Min, Max], and auto-tunes kernels specifically for Opt."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "A TensorRT engine built on an NVIDIA T4 GPU can be copied directly and executed on an NVIDIA H100 GPU without rebuilding.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "TensorRT `.plan`/`.engine` files are hardware- and TensorRT-version-specific; they must be compiled on (or for) the exact target GPU architecture."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How does ONNX Runtime `IOBinding` improve GPU inference throughput?",
+      "options": [
+        { "id": "a", "text": "It binds GPU-resident input/output memory pointers directly, eliminating redundant CPU-to-GPU and GPU-to-CPU memory copies on every call" },
+        { "id": "b", "text": "It compresses ONNX files with gzip" },
+        { "id": "c", "text": "It runs all ops in Python" },
+        { "id": "d", "text": "It disables CUDA streams" }
+      ],
+      "answer": ["a"],
+      "explanation": "Standard session.run() copies NumPy buffers between host and device; IOBinding achieves zero-copy execution for GPU-resident tensors."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why can placing a mismatched `FakeQuantize` scale between `Conv2d` and `LeakyReLU` break TensorRT layer fusion?",
+      "options": [
+        { "id": "a", "text": "TensorRT must insert an explicit re-quantization/saturation pass between them, preventing the activation from executing in accumulator registers" },
+        { "id": "b", "text": "TensorRT does not support Conv2d" },
+        { "id": "c", "text": "LeakyReLU is only a CPU op" },
+        { "id": "d", "text": "FakeQuantize deletes the weights" }
+      ],
+      "answer": ["a"],
+      "explanation": "When intermediate quantization scales require re-scaling, TensorRT cannot fuse the post-op inside the INT32 accumulator before writing out."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is the purpose of constant folding during ONNX/TensorRT graph optimization?",
+      "options": [
+        { "id": "a", "text": "Pre-computing subgraphs whose inputs are all static constants/weights at compile time (e.g., folding BatchNorm parameters into Conv weights)" },
+        { "id": "b", "text": "Setting all biases to zero" },
+        { "id": "c", "text": "Training the model for one extra epoch" },
+        { "id": "d", "text": "Splitting tensors across nodes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Constant folding eliminates static arithmetic at export/compile time so inference performs fewer ops and memory reads."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "After exporting an ONNX model, how should you verify numerical parity against eager PyTorch?",
+      "options": [
+        { "id": "a", "text": "Check only that the file size is > 0 bytes" },
+        { "id": "b", "text": "Run `np.allclose(pytorch_out, ort_out, atol=1e-4)` across multiple distinct batch sizes and sequence lengths" },
+        { "id": "c", "text": "Compare only the first element of a single shape" },
+        { "id": "d", "text": "Inspect the Python source code visually" }
+      ],
+      "answer": ["b"],
+      "explanation": "Testing multiple distinct shapes catches constant-baking bugs and opset mismatches that single-shape checks miss."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What does the ONNX `opset_version` parameter control?",
+      "options": [
+        { "id": "a", "text": "The standardized operator schema and semantics version used when serializing PyTorch ops into ONNX nodes" },
+        { "id": "b", "text": "The number of GPUs used during inference" },
+        { "id": "c", "text": "The HTTP port of Triton Server" },
+        { "id": "d", "text": "The optimizer learning rate" }
+      ],
+      "answer": ["a"],
+      "explanation": "Different ONNX opset versions introduce or update operator specifications (e.g., LayerNormalization, Attention); exporter and runtime must support the chosen opset."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "In `torch.onnx.export`, a Python `if x.sum() > 0:` branch inside `forward()` is automatically converted into a dynamic ONNX `If` node by tracing.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Tracing only records whichever branch the dummy input took; dynamic control flow requires `torch.jit.script` or `torch.where` tensor ops."
+    }
+  ]
+}

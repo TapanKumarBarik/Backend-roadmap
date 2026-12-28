@@ -1,0 +1,211 @@
+{
+  "title": "Hardware-Aware Design, Roofline Modeling & SLA Budgeting",
+  "topic": "ml",
+  "difficulty": "advanced",
+  "module": "neural-networks/06-neural-network-performance-and-deployment/07-hardware-aware-architecture-design-and-latency-budgets/README.md",
+  "description": "Roofline model, machine balance I_crit, arithmetic intensity of depthwise conv vs dense GEMM vs FlashAttention, Little's Law, and M/M/c P99 queueing.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why do FLOP counts alone fail to predict neural network inference latency on modern GPUs and edge SoCs?",
+      "options": [
+        { "id": "a", "text": "Compute throughput has scaled much faster than memory bandwidth, so low-arithmetic-intensity layers stall waiting on DRAM/HBM transfers" },
+        { "id": "b", "text": "GPUs do not execute floating-point operations" },
+        { "id": "c", "text": "More FLOPs always means lower latency" },
+        { "id": "d", "text": "Memory bandwidth is infinite on HBM3" }
+      ],
+      "answer": ["a"],
+      "explanation": "Compute has grown ~3.1x per 2 years vs. ~1.4x for memory bandwidth; memory-bound ops spend most of their time waiting on DRAM, not computing."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How is the machine balance (ridge point) $I_{\\text{crit}}$ of an accelerator calculated?",
+      "options": [
+        { "id": "a", "text": "I_crit = B_peak / P_peak" },
+        { "id": "b", "text": "I_crit = P_peak / B_peak (Peak FLOP/s divided by Peak Memory Bandwidth in Bytes/s)" },
+        { "id": "c", "text": "I_crit = P_peak * B_peak" },
+        { "id": "d", "text": "I_crit = Number of SMs * Clock Speed" }
+      ],
+      "answer": ["b"],
+      "explanation": "I_crit (in FLOP/Byte) is the minimum arithmetic intensity required for an operation to saturate peak compute rather than hitting the memory bandwidth ceiling."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "If an accelerator has $P_{\\text{peak}} = 1000$ TFLOP/s and $B_{\\text{peak}} = 2000$ GB/s, what is its machine balance $I_{\\text{crit}}$?",
+      "options": [
+        { "id": "a", "text": "2 FLOP/Byte" },
+        { "id": "b", "text": "500 FLOP/Byte" },
+        { "id": "c", "text": "200 FLOP/Byte" },
+        { "id": "d", "text": "0.5 FLOP/Byte" }
+      ],
+      "answer": ["b"],
+      "explanation": "I_crit = (1000 * 10^12 FLOP/s) / (2000 * 10^9 Bytes/s) = 500 FLOP/Byte."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "According to the Roofline model, what is the maximum attainable performance $P$ for an operator with arithmetic intensity $I < I_{\\text{crit}}$?",
+      "options": [
+        { "id": "a", "text": "P = P_peak" },
+        { "id": "b", "text": "P = I * B_peak (memory-bandwidth bound)" },
+        { "id": "c", "text": "P = P_peak / I" },
+        { "id": "d", "text": "P = 0" }
+      ],
+      "answer": ["b"],
+      "explanation": "Below the ridge point I_crit, performance is linearly capped by memory bandwidth: P = min(P_peak, I * B_peak)."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why can an isolated 3x3 Depthwise Convolution (I ~ 4.5 FLOP/Byte) run slower on an A100/H100 GPU than a much higher-FLOP dense convolution?",
+      "options": [
+        { "id": "a", "text": "Depthwise convolutions have very low data reuse per loaded byte, leaving Tensor Cores >95% idle waiting on HBM" },
+        { "id": "b", "text": "Depthwise convolutions require CPU fallback" },
+        { "id": "c", "text": "Dense convolutions have 0 memory traffic" },
+        { "id": "d", "text": "Depthwise convolutions cannot run in FP16" }
+      ],
+      "answer": ["a"],
+      "explanation": "With I ~ 4.5 vs I_crit ~ 295 on H100, depthwise convs are deeply memory-bound and cannot saturate Tensor Cores."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How does FlashAttention accelerate self-attention without reducing total FLOPs?",
+      "options": [
+        { "id": "a", "text": "It drops 50% of tokens randomly" },
+        { "id": "b", "text": "It tiles Q, K, V in fast on-chip SRAM with online softmax rescaling, avoiding O(N^2) HBM reads/writes and raising arithmetic intensity" },
+        { "id": "c", "text": "It replaces attention with a 1x1 conv" },
+        { "id": "d", "text": "It runs softmax on the CPU" }
+      ],
+      "answer": ["b"],
+      "explanation": "Standard attention materializes the N x N matrix in slow HBM; FlashAttention keeps tiles in SRAM, slashing HBM traffic from O(N^2) to O(N)."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "Quantizing both weights and activations from FP16 to INT8 halves memory traffic per element, which doubles the arithmetic intensity $I$ of a layer.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Same FLOPs/MACs divided by half the bytes transferred doubles I = FLOPs/Bytes (though INT8 peak TOPS also doubles, raising I_crit)."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In an $M/M/1$ queueing system with utilization $\\rho = \\lambda / \\mu$, what is the mean response time $W$ in terms of bare service time $T_{\\text{service}} = 1/\\mu$?",
+      "options": [
+        { "id": "a", "text": "W = T_service * (1 - rho)" },
+        { "id": "b", "text": "W = T_service / (1 - rho)" },
+        { "id": "c", "text": "W = T_service * rho" },
+        { "id": "d", "text": "W = T_service / rho" }
+      ],
+      "answer": ["b"],
+      "explanation": "As utilization rho approaches 1.0, W = T_service / (1 - rho) grows hyperbolically (e.g., 10x at rho=0.90, 50x at rho=0.98)."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why do production inference architectures cap target peak utilization at $\\rho < 0.70$?",
+      "options": [
+        { "id": "a", "text": "GPUs shut down above 70% utilization" },
+        { "id": "b", "text": "Above rho ~ 0.70, Poisson arrival bursts cause exponential queueing delays that violate strict P99 latency SLAs" },
+        { "id": "c", "text": "Little's Law breaks above 0.70" },
+        { "id": "d", "text": "ONNX Runtime refuses requests above 70%" }
+      ],
+      "answer": ["b"],
+      "explanation": "Keeping headroom below 70% absorbs traffic micro-bursts without pushing requests into the hyperbolic tail-latency regime."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "A service receives $\\lambda = 4{,}000$ requests/second and has an end-to-end mean latency $W = 5\\text{ ms}$ ($0.005\\text{ s}$). By Little's Law ($L = \\lambda W$), what is the average number of concurrent in-flight requests?",
+      "options": [
+        { "id": "a", "text": "20" },
+        { "id": "b", "text": "200" },
+        { "id": "c", "text": "800" },
+        { "id": "d", "text": "4" }
+      ],
+      "answer": ["a"],
+      "explanation": "L = lambda * W = 4000 * 0.005 = 20 concurrent in-flight requests."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "When using dynamic batching with a queue wait timeout $t_{\\text{wait}}$, what inequality must hold to respect a latency SLA $T_{\\text{SLA}}$?",
+      "options": [
+        { "id": "a", "text": "t_wait + T_inference + T_overhead <= T_SLA" },
+        { "id": "b", "text": "t_wait > T_SLA" },
+        { "id": "c", "text": "T_inference - t_wait >= T_SLA" },
+        { "id": "d", "text": "t_wait = 10 * T_inference" }
+      ],
+      "answer": ["a"],
+      "explanation": "Every millisecond spent waiting to assemble a batch eats directly into the end-to-end SLA budget alongside inference and network/serialization overhead."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How does continuous (iteration-level) batching solve P99 latency spikes in autoregressive LLM or variable-sequence serving?",
+      "options": [
+        { "id": "a", "text": "It forces all requests to generate 4,096 tokens" },
+        { "id": "b", "text": "Completed short sequences exit immediately at the end of a decoding step and new requests slot in, eliminating head-of-line blocking" },
+        { "id": "c", "text": "It disables batching completely" },
+        { "id": "d", "text": "It moves attention to CPU" }
+      ],
+      "answer": ["b"],
+      "explanation": "Static batching forces short requests to wait until the longest sequence in the batch finishes; continuous batching decouples them per step."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "In an $M/M/c$ queueing system, adding more parallel worker replicas ($c$) reduces $\\rho = \\lambda / (c\\mu)$ and dramatically shrinks queueing delay under bursty arrivals.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Scaling replicas c increases total capacity c*mu, lowering per-server utilization rho and reducing Erlang-C queueing probability."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "If an edge SoC has much lower $I_{\\text{crit}}$ than a server H100 (e.g., 15 vs. 295 FLOP/Byte), what architectural implication follows?",
+      "options": [
+        { "id": "a", "text": "More lightweight operators become compute-bound sooner on the edge SoC, so FLOP-reducing blocks like inverted bottlenecks are more effective there than on H100" },
+        { "id": "b", "text": "The edge SoC is faster than the H100" },
+        { "id": "c", "text": "Memory bandwidth does not matter on edge SoCs" },
+        { "id": "d", "text": "H100 cannot run convolutions" }
+      ],
+      "answer": ["a"],
+      "explanation": "A lower ridge point I_crit means operators cross into compute-bound execution at lower arithmetic intensity, making FLOP reductions translate more directly to speedups."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What happens in an $M/M/c$ queue when the arrival rate $\\lambda$ exceeds total service capacity $c\\mu$ ($\\rho \\ge 1$)?",
+      "options": [
+        { "id": "a", "text": "Latency stabilizes at 2x service time" },
+        { "id": "b", "text": "The queue grows without bound, causing unbounded latency and eventual OOM or timeout cascades" },
+        { "id": "c", "text": "Each GPU automatically doubles its clock speed" },
+        { "id": "d", "text": "Throughput increases linearly" }
+      ],
+      "answer": ["b"],
+      "explanation": "rho >= 1 is an unstable queue where arrivals outpace departures, causing infinite backlog growth unless load shedding or autoscaling intervenes."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "On a Roofline chart, fusing two consecutive memory-bound elementwise kernels increases arithmetic intensity $I$ by reducing DRAM bytes transferred for the same FLOPs.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Fusion eliminates intermediate DRAM writes/reads, lowering the denominator of I = FLOPs / Bytes and moving the kernel rightward up the Roofline slope."
+    }
+  ]
+}

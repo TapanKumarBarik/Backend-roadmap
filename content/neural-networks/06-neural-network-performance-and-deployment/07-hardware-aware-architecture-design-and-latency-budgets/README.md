@@ -1,11 +1,36 @@
 # Module 07: Hardware-Aware Architecture Design, Roofline Modeling, and SLA Budgeting
 
+<!-- hero: hld -->
+**Track 06: Neural Network Performance & Deployment · Lesson 8 of 9** · Prerequisites: [Track 06 Overview](../README.md), [Module 01: Operator Fusion and Profiling](../01-torch-compile-operator-fusion-and-profiling/README.md), and queueing theory basics
+
+> [!sixty]
+> 1. **FLOPs do not equal latency—memory traffic does.** Compute capacity has scaled $3.1\times$/2yr while memory bandwidth scaled $1.4\times$/2yr, leaving most layers stalled on DRAM/HBM.
+> 2. **Machine balance $I_{\text{crit}} = P_{\text{peak}} / B_{\text{peak}}$ splits the Roofline.** Operations with arithmetic intensity $I < I_{\text{crit}}$ are memory-bound; only $I \ge I_{\text{crit}}$ saturates Tensor Cores.
+> 3. **Depthwise convolutions can run slower than dense convolutions on GPUs.** Their tiny arithmetic intensity ($I \approx 4.5$ FLOP/B) starves high-$I_{\text{crit}}$ GPUs like A100/H100.
+> 4. **FlashAttention turns attention from memory-bound to compute-bound.** Tiling $Q, K, V$ in on-chip SRAM avoids materializing the $O(N^2)$ attention matrix in HBM.
+> 5. **Queueing utilization $\rho = \lambda / (c\mu)$ governs P99 tail latency.** In $M/M/c$ systems, pushing $\rho > 0.70$ causes exponential queue buildup that breaks strict latency SLAs.
+
 > **Prerequisites:** [Track 06 Overview](../README.md), [Module 01: Operator Fusion and Profiling](../01-torch-compile-operator-fusion-and-profiling/README.md), and queueing theory / systems performance engineering fundamentals.  
 > **Estimated Reading Time:** 50-60 minutes  
 > **Target Audience:** Principal Systems Engineers, ML Infrastructure Architects, and Edge Deployment Specialists designing neural network architectures constrained by strict latency SLAs and hardware ceilings.
 >
 > [!TIP]
 > **The Golden Law of Hardware-Aware Design:** FLOP counts do not dictate latency; memory traffic does. A model with fewer FLOPs can run significantly slower than a heavy model if its arithmetic intensity falls into the memory-bandwidth-bound regime of the target hardware accelerator.
+
+## Roadmap
+
+Shaving 30% of a model's FLOPs with depthwise convolutions looks like a guaranteed win—until you deploy it on a GPU or edge SoC and watch latency *increase* while P99 queueing explodes.
+
+After this lecture you will be able to:
+- Compute hardware machine balance ($I_{\text{crit}} = P_{\text{peak}} / B_{\text{peak}}$) and plot operators on the Roofline model.
+- Derive arithmetic intensity for dense GEMMs, depthwise separable convolutions, and Standard vs. FlashAttention.
+- Explain why INT8 quantization shifts $I_{\text{crit}}$ and can keep an operator memory-bound or compute-bound.
+- Budget end-to-end P99 latency SLAs using $M/M/c$ queueing utilization ($\rho < 0.70$) and Little's Law.
+
+> [!key]
+> Design architectures for the target silicon's Roofline ($I \ge I_{\text{crit}}$) and cap server utilization below $\rho \approx 0.70$ so queueing tails don't blow past your P99 SLA.
+
+<!-- play: nn-quant-amp-lab -->
 
 ---
 
@@ -109,6 +134,9 @@ sequenceDiagram
 ---
 
 ## Deep Mathematical Mental Model & Theoretical Foundations
+
+> [!model]
+> Think of **the Roofline model like a factory assembly line**: $B_{\text{peak}}$ is the width of the loading dock bringing raw parts from the warehouse (HBM), and $P_{\text{peak}}$ is the speed of the robotic welders (Tensor Cores). If each part needs only 4 welds (low arithmetic intensity like depthwise conv), the robots sit idle waiting for the loading dock; only high-weld jobs (dense GEMM, FlashAttention) keep the robots at 100%.
 
 ### 1. The Roofline Model Formulation
 
@@ -315,6 +343,9 @@ $$T_{\text{P99}} = \frac{-\ln(0.01)}{\mu(1 - \rho)} = \frac{\ln(100)}{\mu(1 - \r
 ---
 
 ## Production-Grade Implementation: Roofline Profiler & SLA Budget Analyzer
+
+> [!pitfall]
+> **Dimensioning GPU fleet capacity for average utilization ($\rho \approx 0.90$–$0.95$) or replacing dense convs with isolated depthwise convs on server GPUs causes catastrophic P99 SLA breaches.** At $\rho = 0.95$, mean $M/M/1$ latency is already $20\times$ the bare inference time, and low-intensity layers leave Tensor Cores $<5\%$ utilized.
 
 Below is a complete, self-contained Python engineering tool that:
 1. Profiles arbitrary PyTorch neural network layers, extracting exact FLOP counts and tensor memory traffic.
@@ -662,3 +693,113 @@ if __name__ == "__main__":
 - [ ] **Avoid Isolated Depthwise Convolutions:** In modern GPU deployments, avoid standalone depthwise convolutions ($I \approx 4.5$); prefer inverted bottleneck blocks with high expansion ratios or standard convolutions.
 - [ ] **M/M/c Stability Invariant:** Verify that peak arrival rate satisfies $\rho = \frac{\lambda}{c \mu} < 0.70$ to prevent exponential queueing tail explosions.
 - [ ] **Dynamic Batch Window Budgeting:** Cap dynamic batching queue timeouts such that $t_{\text{wait}} + T_{\text{inference}} \le T_{\text{SLA\_budget}}$.
+
+---
+
+> [!cheatsheet] Hardware-Aware Design, Roofline & SLA Budgeting — Master Cheat Sheet
+> ### 1. Roofline Model Equations
+> - **Arithmetic Intensity:** $I = \frac{\text{FLOPs}}{\text{Bytes Transferred (DRAM)}}$.
+> - **Machine Balance (Ridge Point):** $I_{\text{crit}} = \frac{P_{\text{peak}}}{B_{\text{peak}}}$ (FLOP/Byte).
+> - **Attainable Performance:** $P = \min\left(P_{\text{peak}},\, I \times B_{\text{peak}}\right)$.
+>
+> ### 2. Canonical Layer Intensities & Queueing
+> - **Depthwise Conv:** $I \approx 4.5$ FLOP/B (severely memory-bound on modern GPUs).
+> - **FlashAttention:** Avoids $O(N^2)$ HBM materialization via SRAM tiling, raising $I$ into the compute-bound regime.
+> - **$M/M/1$ Mean Latency:** $W = \frac{1}{\mu - \lambda} = \frac{T_{\text{service}}}{1 - \rho}$ where $\rho = \frac{\lambda}{\mu}$; keep $\rho < 0.70$.
+> - **Little's Law:** $L = \lambda \cdot W$ (average in-flight requests = arrival rate $\times$ mean latency).
+>
+> ### 3. Architecture & SLA Checklist
+> - [ ] Compute $I_{\text{crit}}$ for the target GPU/SoC before selecting layer blocks
+> - [ ] Fuse memory-bound ops or use FlashAttention to raise $I$ toward $I_{\text{crit}}$
+> - [ ] Size replicas so peak traffic keeps utilization $\rho < 0.70$
+> - [ ] Cap dynamic batching wait window so $t_{\text{wait}} + T_{\text{inference}} \le T_{\text{SLA}}$
+
+### Try It Live (Browser Python)
+
+Run this pure-Python Roofline and $M/M/1$ queueing calculator to see why Depthwise Conv is memory-bound on an H100 and how utilization $\rho$ explodes tail latency:
+
+```python
+def roofline_perf(ai_flop_per_byte, peak_tflops, bw_gb_s):
+    i_crit = (peak_tflops * 1e12) / (bw_gb_s * 1e9)
+    attainable_tflops = min(peak_tflops, (ai_flop_per_byte * bw_gb_s) / 1e3)
+    regime = "COMPUTE-BOUND" if ai_flop_per_byte >= i_crit else "MEMORY-BOUND"
+    return i_crit, attainable_tflops, regime
+
+for name, ai in [("Depthwise Conv (AI=4.5)", 4.5), ("Dense Linear (AI=180)", 180.0), ("FlashAttention (AI=350)", 350.0)]:
+    ic, att, reg = roofline_perf(ai, 989.0, 3350.0)
+    print(f"{name:25s} | I_crit={ic:5.1f} | Attainable={att:6.1f} TFLOP/s | {reg}")
+
+service_ms = 2.0
+for rho in [0.30, 0.70, 0.90, 0.98]:
+    mean_w = service_ms / (1.0 - rho)
+    print(f"rho={rho:.2f} -> Mean Latency={mean_w:6.2f} ms ({mean_w / service_ms:.1f}x service time)")
+```
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why can a MobileNet-style depthwise separable convolution with 8x fewer FLOPs run *slower* on an NVIDIA H100 than a standard dense convolution?**  
+> An H100 has a machine balance $I_{\text{crit}} \approx 295$ FLOP/Byte in FP16. Standard dense convolutions reuse weights across many channels ($I \sim 100$–$300$), whereas depthwise convolutions perform only ~9 MACs per element ($I \approx 4.5$ FLOP/Byte), hitting the HBM bandwidth ceiling at $<2\%$ of peak Tensor Core compute.
+
+> [!interview]
+> **How does FlashAttention dramatically speed up long-context attention without changing the mathematical output or reducing FLOPs?**  
+> Standard attention materializes the $O(N^2)$ $QK^T$ and softmax matrices in slow HBM, making it memory-bandwidth bound. FlashAttention tiles $Q, K, V$ into fast on-chip SRAM and uses online softmax rescaling, reducing HBM traffic from $O(N^2)$ to $O(N)$ and pushing arithmetic intensity above $I_{\text{crit}}$.
+
+> [!interview]
+> **Why do production inference clusters target $\rho \le 0.70$ utilization instead of $95\%$ when enforcing a strict P99 latency SLA?**  
+> By queueing theory ($W = T_{\text{service}} / (1 - \rho)$ for $M/M/1$), latency grows hyperbolically as $\rho \to 1$. At $\rho = 0.70$, mean latency is $3.3\times$ service time; at $\rho = 0.95$, it jumps to $20\times$, and Poisson arrival bursts cause P99 latency to blow past SLA budgets.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Hardware-Aware Design & Latency Budgets Quiz](/practice/quiz/nn06-07-hardware-aware-latency-budgets/).
+
+<details>
+<summary><strong>1. How is a hardware accelerator's machine balance (ridge point) $I_{\text{crit}}$ defined?</strong></summary>
+
+$I_{\text{crit}} = \frac{P_{\text{peak}}}{B_{\text{peak}}}$, the ratio of peak compute throughput (FLOP/s) to peak memory bandwidth (Bytes/s).
+</details>
+
+<details>
+<summary><strong>2. On the Roofline plot, what bounds performance when an operator's arithmetic intensity $I < I_{\text{crit}}$?</strong></summary>
+
+Memory bandwidth: $P_{\text{attainable}} = I \times B_{\text{peak}}$. Adding more CUDA/Tensor cores does not speed it up; only reducing DRAM traffic or increasing bandwidth helps.
+</details>
+
+<details>
+<summary><strong>3. What happens to $I_{\text{crit}}$ when you quantize a model from FP16 to INT8 on a GPU where INT8 TOPS is 2x FP16 TFLOPS?</strong></summary>
+
+Peak compute doubles ($2\times P_{\text{peak}}$) while memory bandwidth $B_{\text{peak}}$ stays fixed, so $I_{\text{crit}}$ **doubles**—while INT8 tensors also halve bytes transferred, doubling the layer's arithmetic intensity $I$.
+</details>
+
+<details>
+<summary><strong>4. In $M/M/c$ queueing, what does $\rho = \frac{\lambda}{c \mu}$ represent?</strong></summary>
+
+**Server utilization**: the ratio of request arrival rate $\lambda$ to total cluster service capacity $c \mu$. If $\rho \ge 1$, the queue grows unboundedly.
+</details>
+
+<details>
+<summary><strong>5. According to Little's Law ($L = \lambda W$), if a service handles $\lambda = 2{,}000$ req/s at mean latency $W = 0.015\text{ s}$, how many requests are in flight on average?</strong></summary>
+
+$L = 2{,}000 \times 0.015 = \mathbf{30}$ concurrent in-flight requests.
+</details>
+
+<details>
+<summary><strong>6. True or False: Static batching of heterogeneous sequence lengths (e.g., 16 tokens and 2,048 tokens) in one batch forces short requests to wait for the longest sequence in the batch.</strong></summary>
+
+True: static batching pads all sequences to the batch max length, causing severe head-of-line blocking and P99 spikes; **continuous (iteration-level) batching** resolves this.
+</details>
+
+## Summary
+
+- **Roofline First:** Compare every layer's arithmetic intensity $I$ against silicon machine balance $I_{\text{crit}} = P_{\text{peak}} / B_{\text{peak}}$ before optimizing FLOPs.
+- **Avoid Low-Intensity Traps:** Isolated depthwise convolutions starve modern GPUs; prefer fused inverted bottlenecks or SRAM-tiled kernels like FlashAttention.
+- **Queueing Headroom ($\rho < 0.70$):** Dimension replicas with $M/M/c$ and Little's Law so traffic bursts do not trigger hyperbolic tail-latency explosions.
+- **Continuous Batching & Bounded Windows:** Cap dynamic batching wait timeouts and use iteration-level scheduling to protect P99 on variable-length traffic.
+
+---
+
+This module is part of [Track 06: Neural Network Performance & Deployment](../README.md).

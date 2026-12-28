@@ -1,5 +1,14 @@
 # Capstone: Multi-Relational Fraud Graph & Document ViT Classifier
 
+<!-- hero: hld -->
+**Track 05: Graph Neural Networks & Vision Transformers · Lesson 9 of 9** · Prerequisites: Module 00 (Graphs as ML Data), Module 03 (GAT), Module 05 (ViT), and Module 07 (Tabular DL)
+
+> [!sixty]
+> 1. **Production fraud requires both relational graphs and visual inspection.** RGAT captures multi-relational rings (`TransfersTo`, `SharesDevice`, `SharesIP`), while a Document ViT catches tampered KYC IDs/receipts.
+> 2. **Relation-specific projections handle heterogeneous schemas.** Devices, IPs, and accounts live in different feature spaces and mix homophilic (`SharesDevice`) with heterophilic (`TransfersTo`) edges.
+> 3. **Gated multimodal fusion resists missing or noisy modalities.** A learned sigmoid gate $g = \sigma(\mathbf{W}_g[\mathbf{h}_{\text{graph}} \parallel \mathbf{h}_{\text{doc}}])$ dynamically shifts weight when KYC images are absent.
+> 4. **Chronological splits and point-in-time filtering prevent leakage.** Random splits leak future chargebacks and future ring edges into past transactions.
+> 5. **Extreme imbalance demands Focal Loss and PR-AUC.** At $0.1\%$ fraud rates, accuracy is meaningless; monitor PR-AUC, Recall@FPR$=0.1\%$, and p99 latency under bounded fanout.
 > **Prerequisites:** [Module 00: Graphs as ML Data](../00-graphs-as-ml-data-molecules-social-and-fraud-nets/README.md), [Module 03: Graph Attention Networks (GAT)](../03-graph-attention-networks-gat/README.md), [Module 05: Vision Transformers (ViT)](../05-vision-transformers-vit-patch-embeddings/README.md), [Module 07: Tabular Deep Learning](../07-tabular-deep-learning-entity-embeddings-and-ft-transformer/README.md).  
 > **Estimated Reading Time:** 55-65 minutes  
 > **Target Audience:** Principal AI Engineers, Chief Fraud Systems Architects, and Enterprise Multimodal AI Platform Leaders designing end-to-end fraud defense ecosystems.
@@ -8,7 +17,25 @@ This module is part of [Track 05: Graph Neural Networks & Vision Transformers](.
 
 ---
 
+## Roadmap
+
+Real-world financial defense systems never rely on a single modality: fraud rings coordinate across shared devices and transfer graphs while submitting forged KYC documents. This capstone unites Track 05 into one production-grade multimodal architecture.
+
+After this lecture you will be able to:
+- Architect an end-to-end Relational Graph Attention Network (RGAT) + Document Vision Transformer (ViT) fraud platform.
+- Implement gated cross-modal fusion with LayerNorm alignment and modality-dropout resilience for missing documents.
+- Enforce strict temporal split hygiene and point-in-time subgraph filtering to eliminate future leakage.
+- Evaluate imbalanced fraud classifiers with Focal Loss, PR-AUC, and interpretable edge/patch attention maps.
+
+> [!key]
+> A production multimodal fraud detector pairs relation-specific graph attention (RGAT) with global document patch attention (ViT) through a LayerNorm-aligned gated fusion head—trained under strict chronological splits and modality dropout.
+
+<!-- play: nn-gnn-vit-lab -->
+
 ## Executive Overview & Industry Context
+
+> [!model]
+> Think of the **RGAT + Document ViT Capstone** like **a two-specialist fraud investigation desk**: the Graph Investigator traces money-laundering rings and shared devices across the relational network (`RGAT`), the Document Forensics Analyst inspects uploaded IDs for tampering (`ViT`), and the Chief Risk Officer (`Gated Fusion`) weighs whichever specialist has stronger evidence—even when one file is missing.
 
 In modern financial technology (FinTech), neo-banking, and digital payment infrastructure, fraud has evolved from isolated individual opportunistic theft to **industrialized, multi-modal syndicate attacks**. Organised crime rings execute sophisticated synthetic identity fraud:
 1. **Digital Document Forgery (KYC Onboarding):** Fraudsters generate deepfake passports, altered driver's licenses, and synthetic utility bills with manipulated fonts, spliced photo portraits, and synthetic digital holograms.
@@ -629,6 +656,9 @@ if __name__ == "__main__":
 
 ## 4. Failure Modes, Edge Cases & Antipatterns
 
+> [!pitfall]
+> **Randomly splitting transactions across time or training without modality dropout destroys production fraud performance.** Random splits leak future fraud ring edges into training neighborhoods, while omitting modality dropout causes the gated fusion head to over-rely on one modality ("lazy modality") or crash when KYC images are missing.
+
 ### 4.1 Modality Dominance Collapse
 - **Antipattern:** Training the joint multimodal network end-to-end from scratch without gradient balancing.
 - **Root Cause:** The tabular network and ViT converge in dozens of epochs, while the multi-relational graph attention network requires hundreds of iterations to structure sparse edge weights. The gating network locks $\mathbf{g} \to 0$ early in training, permanently starving the RGAT of gradients.
@@ -752,5 +782,105 @@ $$\alpha_2 = \frac{\exp(2.0)}{\exp(1.0) + \exp(2.0)} = \frac{7.3891}{10.1074} \a
 </details>
 
 ---
+
+> [!cheatsheet] Capstone Fraud Graph & Document ViT — Master Cheat Sheet
+> ### 1. Multimodal Architecture
+> - **RGAT Branch:** Relation-specific projections $\mathbf{W}_r$ + edge-masked attention across `TransfersTo`, `SharesDevice`, `SharesIP`.
+> - **Document ViT Branch:** Patch embeddings + Pre-LN self-attention over KYC images, with a learned missing-modality token.
+> - **Gated Fusion:** $\mathbf{h}_{\text{fused}} = g \cdot \operatorname{LN}(\mathbf{h}_{\text{graph}}) + (1 - g) \cdot \operatorname{LN}(\mathbf{h}_{\text{doc}})$, where $g = \sigma(\mathbf{W}_g[\mathbf{h}_{\text{graph}} \parallel \mathbf{h}_{\text{doc}}])$.
+>
+> ### 2. Training & Evaluation Hygiene
+> - **Temporal Integrity:** Chronological train/val/test splits + point-in-time edge filtering ($t_{\text{edge}} \le T_{\text{tx}}$).
+> - **Imbalance & Robustness:** Focal Loss + modality dropout + differential LR (lower LR for pretrained ViT).
+>
+> ### 3. Production Checklist
+> - [ ] Enforce point-in-time temporal edge filtering to prevent future-edge leakage
+> - [ ] Apply `LayerNorm` to both $\mathbf{h}_{\text{graph}}$ and $\mathbf{h}_{\text{doc}}$ before gated fusion
+> - [ ] Cap RGAT neighbor fanout for $<50\text{ms}$ real-time p99 scoring and evaluate with PR-AUC / Recall@FPR
+
+### Try It Live (Browser Python)
+
+Run this pure-Python simulation of gated multimodal fusion combining an RGAT graph embedding and a Document ViT embedding into a fraud risk probability:
+
+```python
+import math
+
+h_graph = [0.8, -0.4]
+h_doc = [0.6, 0.9]
+w_gate = [1.2, -0.5, 0.8, 0.3]
+
+z_gate = sum(w * x for w, x in zip(w_gate, h_graph + h_doc))
+g = 1.0 / (1.0 + math.exp(-z_gate))
+h_fused = [g * h_graph[d] + (1.0 - g) * h_doc[d] for d in range(2)]
+
+w_risk = [1.5, -0.8]
+risk_prob = 1.0 / (1.0 + math.exp(-(sum(w * h for w, h in zip(w_risk, h_fused)) - 0.2)))
+print(f"Gate g={g:.4f} | h_fused={[round(v, 4) for v in h_fused]} | Fraud risk={risk_prob:.4f}")
+```
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why use relation-specific RGAT instead of homogeneous GAT on a financial fraud graph?**  
+> Fraud graphs have heterogeneous node and edge types (`SharesDevice` is homophilic among fraudsters, while `TransfersTo` to legitimate merchants is heterophilic). Relation-specific projections $\mathbf{W}_r$ and attention vectors $\mathbf{a}_r$ allow the model to weigh each edge type appropriately.
+
+> [!interview]
+> **How do you prevent "lazy modality" collapse and handle missing KYC documents in production?**  
+> Apply `LayerNorm` to both branches before fusion so scales match, train with stochastic modality dropout (replacing missing images with a learned missing-modality embedding), and optionally add auxiliary per-modality supervision losses.
+
+> [!interview]
+> **What breaks when a fraud GNN is evaluated using a random train/test split?**  
+> Future chargebacks and future fraud-ring edges appear in the training neighborhood of earlier transactions, creating massive temporal data leakage that inflates offline AUC while failing in live production.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Capstone Fraud Graph & Document ViT Quiz](/practice/quiz/nn05-08-capstone-fraud-graph-vit/).
+
+<details>
+<summary><strong>1. What does the Document ViT branch contribute that the RGAT graph branch cannot see?</strong></summary>
+
+Visual tampering, synthetic fonts, or layout inconsistencies inside uploaded KYC identity documents or receipts.
+</details>
+
+<details>
+<summary><strong>2. What does a sigmoid gate value $g = 0.87$ mean in $\mathbf{h}_{\text{fused}} = g\mathbf{h}_{\text{graph}} + (1-g)\mathbf{h}_{\text{doc}}$?</strong></summary>
+
+The fusion layer weights the RGAT graph embedding at $87\%$ and the Document ViT embedding at $13\%$.
+</details>
+
+<details>
+<summary><strong>3. Why must fraud GNNs use chronological splits and point-in-time edge filtering?</strong></summary>
+
+To prevent future transactions and post-fraud chargeback edges from leaking into historical training neighborhoods.
+</details>
+
+<details>
+<summary><strong>4. Why is PR-AUC preferred over accuracy in fraud detection?</strong></summary>
+
+At $0.1\%$ fraud prevalence, a trivial all-negative classifier achieves $99.9\%$ accuracy while catching zero fraud.
+</details>
+
+<details>
+<summary><strong>5. How do RGAT and ViT support analyst explainability in compliance reviews?</strong></summary>
+
+RGAT edge attention weights $\alpha_{ij}$ highlight suspicious transfers/devices, while ViT attention maps highlight tampered document patches.
+</details>
+
+<details>
+<summary><strong>6. True or False: Running full-graph RGAT over millions of nodes per transaction meets a $50\text{ms}$ payment SLA without neighbor sampling.</strong></summary>
+
+False: bounded-fanout sampling or cached embeddings are required to meet real-time p99 latency SLAs.
+</details>
+
+## Summary
+
+- **Multimodal Defense:** RGAT models multi-relational fraud rings while Document ViT inspects KYC imagery for visual tampering.
+- **Gated Resilience:** LayerNorm-aligned gated fusion with modality dropout gracefully handles missing documents and prevents single-modality collapse.
+- **Temporal & Scale Discipline:** Chronological splits, point-in-time edge filtering, and capped neighbor fanout keep offline metrics honest and serving latency bounded.
+- **Actionable Explainability:** Per-edge attention and patch saliency maps give fraud analysts auditable evidence for every alert.
 
 [$\leftarrow$ Previous Module: Tabular Deep Learning](../07-tabular-deep-learning-entity-embeddings-and-ft-transformer/README.md) | [Track Overview](../README.md)

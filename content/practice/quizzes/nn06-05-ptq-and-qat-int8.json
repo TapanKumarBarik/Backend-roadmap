@@ -1,0 +1,213 @@
+{
+  "title": "Post-Training Quantization (PTQ) & Quantization-Aware Training (QAT) in INT8",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "neural-networks/06-neural-network-performance-and-deployment/05-post-training-quantization-and-qat-int8/README.md",
+  "description": "Affine symmetric/asymmetric INT8 quantization, INT32 GEMM accumulation, Min-Max vs Percentile vs KL calibration, FakeQuantize, and Straight-Through Estimator (STE).",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How much memory does an INT8 tensor consume compared to FP32 and FP16?",
+      "options": [
+        { "id": "a", "text": "2x less than FP32, same as FP16" },
+        { "id": "b", "text": "4x less than FP32, and 2x less than FP16" },
+        { "id": "c", "text": "8x less than FP32" },
+        { "id": "d", "text": "Same as FP32" }
+      ],
+      "answer": ["b"],
+      "explanation": "INT8 uses 1 byte per element vs. 4 bytes for FP32 (4x reduction) and 2 bytes for FP16/BF16 (2x reduction)."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In affine quantization, given real value r, scale S, and zero-point Z, what is the dequantization equation?",
+      "options": [
+        { "id": "a", "text": "r_hat = S * (q - Z)" },
+        { "id": "b", "text": "r_hat = q / S + Z" },
+        { "id": "c", "text": "r_hat = (q + S) * Z" },
+        { "id": "d", "text": "r_hat = Z * (S - q)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Quantization maps r -> q = clamp(round(r/S) + Z), and dequantization reverses it via r_hat = S * (q - Z)."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What distinguishes symmetric quantization from asymmetric quantization?",
+      "options": [
+        { "id": "a", "text": "Symmetric quantization forces the zero-point Z = 0, centering the grid around 0.0" },
+        { "id": "b", "text": "Symmetric quantization uses 16 bits" },
+        { "id": "c", "text": "Asymmetric quantization cannot represent positive numbers" },
+        { "id": "d", "text": "Symmetric quantization only works on CPU" }
+      ],
+      "answer": ["a"],
+      "explanation": "Symmetric quantization sets Z = 0 and S = max(|alpha|, |beta|) / 127, whereas asymmetric quantization uses Z != 0 to fit skewed ranges like [0, beta]."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why do production inference engines enforce symmetric quantization (Z_W = 0) for weight matrices?",
+      "options": [
+        { "id": "a", "text": "Because weights are always positive" },
+        { "id": "b", "text": "Setting Z_W = 0 eliminates the runtime activation-dependent Z_W * q_X cross-term in INT8 GEMM, enabling single-cycle DP4A/Tensor Core execution" },
+        { "id": "c", "text": "Because asymmetric weights cannot be stored on disk" },
+        { "id": "d", "text": "Because Z_W = 0 doubles the bit width" }
+      ],
+      "answer": ["b"],
+      "explanation": "Expanding (q_W - Z_W)(q_X - Z_X) leaves Z_W * q_X depending on runtime activations q_X; forcing Z_W = 0 drops that term completely."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In an INT8 matrix multiplication (GEMM), what data type does hardware use for the inner multiply-accumulate (MAC) sum?",
+      "options": [
+        { "id": "a", "text": "INT8" },
+        { "id": "b", "text": "INT32" },
+        { "id": "c", "text": "FP8" },
+        { "id": "d", "text": "UINT4" }
+      ],
+      "answer": ["b"],
+      "explanation": "Products of two 8-bit integers can reach ~16,384 and summing across K dimensions would immediately overflow INT8, so hardware accumulates into INT32 registers."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why is Min-Max calibration dangerous for static PTQ on Transformer or CNN activations?",
+      "options": [
+        { "id": "a", "text": "It is too slow to compute" },
+        { "id": "b", "text": "A single rare outlier stretches scale S, collapsing normal activations into only a few INT8 levels and causing severe quantization noise" },
+        { "id": "c", "text": "It forces Z = 0 on ReLU" },
+        { "id": "d", "text": "It requires backpropagation" }
+      ],
+      "answer": ["b"],
+      "explanation": "If normal activations lie in [-1, 1] but one outlier hits 40, Min-Max sets S = 40/127 ≈ 0.315, quantizing [-0.15, 0.15] to zero."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How does TensorRT Entropy (KL-Divergence) calibration choose the optimal activation clipping threshold?",
+      "options": [
+        { "id": "a", "text": "It always picks the absolute maximum value" },
+        { "id": "b", "text": "It searches candidate thresholds to minimize D_KL(P_FP32 || P_INT8) between the original FP32 activation histogram and the quantized distribution" },
+        { "id": "c", "text": "It sets S = 1.0 for every layer" },
+        { "id": "d", "text": "It trains the model for 100 epochs" }
+      ],
+      "answer": ["b"],
+      "explanation": "KL calibration trades off clipping a few extreme tail outliers in order to preserve high bin resolution for the dense core of activations."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "In static Post-Training Quantization (PTQ), activation scales and zero-points are pre-computed offline using a representative calibration dataset so no min/max scan is needed at inference time.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Static PTQ freezes both weight and activation (S, Z) parameters after offline calibration, avoiding runtime min/max reduction overhead."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why does standard backpropagation fail through a naive `round(x)` operation without the Straight-Through Estimator (STE)?",
+      "options": [
+        { "id": "a", "text": "Because round(x) has derivative 0 almost everywhere and is undefined at half-integers, killing all upstream gradients" },
+        { "id": "b", "text": "Because round(x) returns a string" },
+        { "id": "c", "text": "Because round(x) increases memory by 4x" },
+        { "id": "d", "text": "Because PyTorch does not support integer addition" }
+      ],
+      "answer": ["a"],
+      "explanation": "The true derivative of a staircase rounding function is 0 everywhere except step discontinuities, so gradients vanish to zero."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How does the Straight-Through Estimator (STE) work inside a `FakeQuantize` module during Quantization-Aware Training (QAT)?",
+      "options": [
+        { "id": "a", "text": "It skips quantization in the forward pass" },
+        { "id": "b", "text": "Forward pass applies clamp+round+dequantize; backward pass passes gradients straight through (dy/dx = 1) inside [alpha, beta] and 0 outside" },
+        { "id": "c", "text": "It replaces weights with random noise" },
+        { "id": "d", "text": "It freezes all weights and only trains biases" }
+      ],
+      "answer": ["b"],
+      "explanation": "STE lets the loss observe quantization rounding error in forward while letting gradients flow back to update the FP32 shadow weights."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why is per-channel (per-output-filter) weight quantization preferred over per-tensor weight quantization?",
+      "options": [
+        { "id": "a", "text": "Different output channels can have vastly different weight magnitudes; per-channel scales prevent one large-norm filter from ruining precision for smaller filters" },
+        { "id": "b", "text": "Per-channel quantization uses 4x less memory than per-tensor" },
+        { "id": "c", "text": "Per-tensor quantization is illegal in ONNX" },
+        { "id": "d", "text": "Per-channel quantization eliminates the need for activations" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each output channel has its own scalar S_c, preserving full 8-bit dynamic range per filter with negligible storage overhead."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which layers are most sensitive to INT8 quantization and are typically kept in FP16 or FP32 in production?",
+      "options": [
+        { "id": "a", "text": "Middle 3x3 convolutions" },
+        { "id": "b", "text": "Softmax, LayerNorm, and final classification/regression output heads" },
+        { "id": "c", "text": "ReLU activations" },
+        { "id": "d", "text": "MaxPool2d layers" }
+      ],
+      "answer": ["b"],
+      "explanation": "Softmax exponentials and LayerNorm variance divisions amplify small quantization perturbations, so keeping them in FP16/FP32 preserves accuracy."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does Learnable Step Size Quantization (LSQ) improve over fixed-range QAT?",
+      "options": [
+        { "id": "a", "text": "It removes the need for a backward pass" },
+        { "id": "b", "text": "It treats the quantization step size S as a learnable parameter updated via gradients alongside the weights" },
+        { "id": "c", "text": "It quantizes gradients to 1 bit" },
+        { "id": "d", "text": "It disables STE" }
+      ],
+      "answer": ["b"],
+      "explanation": "LSQ computes analytical gradients for S so the network jointly optimizes weight values and quantization grid spacing."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "During QAT, `FakeQuantize` actually stores weights as 8-bit integers in PyTorch parameter tensors.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "FakeQuantize keeps tensors in FP32 while simulating INT8 rounding/clamping noise; real INT8 packing happens only at export/conversion time."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "For strictly non-negative post-ReLU activations in [0.0, 6.0], why is asymmetric INT8 quantization better than symmetric INT8?",
+      "options": [
+        { "id": "a", "text": "Asymmetric maps [0.0, 6.0] across all 256 levels [-128, 127], whereas symmetric wastes 127 negative levels" },
+        { "id": "b", "text": "Symmetric cannot represent 0.0" },
+        { "id": "c", "text": "Asymmetric uses 16 bits" },
+        { "id": "d", "text": "Symmetric clips values above 1.0" }
+      ],
+      "answer": ["a"],
+      "explanation": "Using all 256 levels instead of 128 doubles effective activation resolution for ReLU outputs."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is a practical minimum calibration dataset requirement for static INT8 PTQ?",
+      "options": [
+        { "id": "a", "text": "1 random Gaussian noise tensor" },
+        { "id": "b", "text": "At least ~1,000 diverse, representative production-domain samples" },
+        { "id": "c", "text": "An all-zeros tensor" },
+        { "id": "d", "text": "Only the model weights without inputs" }
+      ],
+      "answer": ["b"],
+      "explanation": "Representative domain samples ensure activation histograms reflect real traffic distributions and tail behavior."
+    }
+  ]
+}

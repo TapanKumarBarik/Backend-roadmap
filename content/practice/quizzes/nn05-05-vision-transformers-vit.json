@@ -1,0 +1,417 @@
+{
+  "title": "Vision Transformers (ViT): Patch Embeddings and Self-Attention",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "neural-networks/05-graph-neural-networks-and-vision-transformers/05-vision-transformers-vit-patch-embeddings/README.md",
+  "description": "Image patchification via Conv2d, [CLS] token and 1D/2D positional embeddings, Pre-LN Transformer encoder blocks, CNN vs. ViT inductive biases, and bicubic positional interpolation.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Given a 224 x 224 RGB image and patch size P = 16, how many image patch tokens N are produced (excluding [CLS])?",
+      "options": [
+        {
+          "id": "a",
+          "text": "196"
+        },
+        {
+          "id": "b",
+          "text": "256"
+        },
+        {
+          "id": "c",
+          "text": "768"
+        },
+        {
+          "id": "d",
+          "text": "14"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "N = (H / P) * (W / P) = (224 / 16) * (224 / 16) = 14 * 14 = 196 patch tokens."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the flattened dimension of a single 14 x 14 RGB patch (C = 3)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "196"
+        },
+        {
+          "id": "b",
+          "text": "588"
+        },
+        {
+          "id": "c",
+          "text": "768"
+        },
+        {
+          "id": "d",
+          "text": "42"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Each patch contains P * P * C = 14 * 14 * 3 = 588 scalar pixel values."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How do production ViT implementations compute patch flattening and linear projection in a single fused GPU kernel?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Using nn.Conv2d(in_channels=3, out_channels=D, kernel_size=P, stride=P)"
+        },
+        {
+          "id": "b",
+          "text": "Using nn.MaxPool2d with stride 1"
+        },
+        {
+          "id": "c",
+          "text": "Using nn.LSTM over every pixel row"
+        },
+        {
+          "id": "d",
+          "text": "Using 1D FFT across channels"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A 2D convolution with kernel_size = P and stride = P extracts non-overlapping P x P patches and projects each into D channels in one cuDNN call."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "Without positional embeddings, a Vision Transformer's self-attention layers are permutation equivariant over the image patches and cannot distinguish spatial layout.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Self-attention treats its input as an unordered set of tokens; adding E_pos injects 2D spatial coordinates into the patch sequence."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why does ViT use Pre-LayerNorm (applying LayerNorm before Attention and MLP inside residual blocks) instead of Post-LayerNorm?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Pre-LN preserves an uninterrupted identity residual path, stabilizing gradients without requiring delicate warmup schedules"
+        },
+        {
+          "id": "b",
+          "text": "Post-LN cannot run on GPU"
+        },
+        {
+          "id": "c",
+          "text": "Pre-LN eliminates the need for softmax"
+        },
+        {
+          "id": "d",
+          "text": "Pre-LN reduces sequence length by half"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "In Pre-LN, x_{l+1} = x_l + F(LN(x_l)), keeping the residual highway clean so gradients flow directly back to early patch embeddings."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What happens to a ViT's self-attention compute and memory complexity if you halve the patch size P (e.g., from 16 to 8) on the same image?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Patch count N quadruples (4x), so quadratic O(N^2) attention cost increases by 16x"
+        },
+        {
+          "id": "b",
+          "text": "Attention cost decreases by 4x"
+        },
+        {
+          "id": "c",
+          "text": "Attention cost stays constant"
+        },
+        {
+          "id": "d",
+          "text": "Attention cost doubles (2x)"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Halving P doubles both H/P and W/P, multiplying N by 4. Since self-attention is O(N^2), attention FLOPs and activation memory jump by 4^2 = 16x."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why do ViTs typically underperform ResNets on small datasets (e.g., 10k images) when trained from scratch without strong augmentation or pretraining?",
+      "options": [
+        {
+          "id": "a",
+          "text": "ViTs lack CNNs' built-in translation equivariance and 2D spatial locality inductive biases, so they need more data or regularization to learn spatial structure"
+        },
+        {
+          "id": "b",
+          "text": "ViTs have zero non-linearities"
+        },
+        {
+          "id": "c",
+          "text": "CNNs have O(N^2) global receptive fields in layer 1"
+        },
+        {
+          "id": "d",
+          "text": "ViTs cannot classify RGB images"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "CNNs hard-code local 3x3 kernels and weight sharing across spatial shifts. ViTs have minimal spatial inductive bias and learn local-to-global attention patterns from data."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do you fine-tune a ViT pretrained at 224 x 224 (14 x 14 patches) on a higher-resolution 384 x 384 (24 x 24 patches) image?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Keep the [CLS] positional embedding separate, reshape the 14 x 14 patch positional grid to 2D, and apply bicubic interpolation to 24 x 24"
+        },
+        {
+          "id": "b",
+          "text": "Truncate the 384 x 384 image down to 224 x 224"
+        },
+        {
+          "id": "c",
+          "text": "Apply 1D linear interpolation across the [CLS] + patch sequence including [CLS]"
+        },
+        {
+          "id": "d",
+          "text": "Delete all positional embeddings"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Separating [CLS] from the 2D patch grid and applying 2D bicubic interpolation preserves spatial geometry across resolutions."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "In ViT, the [CLS] token at index 0 attends to all image patch tokens across every Transformer block and serves as the global image representation for classification.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Prepending a learnable [CLS] token (or alternatively using global average pooling over patch tokens) aggregates global image semantics for the classification head."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "For a ViT with D = 384, P = 14, and a 224 x 224 RGB image, what is the shape of Z_0 (including [CLS])?",
+      "options": [
+        {
+          "id": "a",
+          "text": "(257, 384)"
+        },
+        {
+          "id": "b",
+          "text": "(256, 588)"
+        },
+        {
+          "id": "c",
+          "text": "(197, 384)"
+        },
+        {
+          "id": "d",
+          "text": "(14, 14, 384)"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "224 / 14 = 16, so there are 16 * 16 = 256 patches plus 1 [CLS] token = 257 tokens, each of dimension D = 384."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is the standard MLP expansion ratio inside a ViT Transformer encoder block?",
+      "options": [
+        {
+          "id": "a",
+          "text": "4x (hidden dimension 4 * D with GELU activation)"
+        },
+        {
+          "id": "b",
+          "text": "0.25x"
+        },
+        {
+          "id": "c",
+          "text": "1x"
+        },
+        {
+          "id": "d",
+          "text": "16x"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Standard ViT uses a two-layer MLP with hidden width 4 * D and GELU nonlinearity."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why does ViT use bidirectional (unmasked) self-attention instead of causal (triangular) masking?",
+      "options": [
+        {
+          "id": "a",
+          "text": "All image patches are observed simultaneously, so every patch should attend to both left/top and right/bottom context"
+        },
+        {
+          "id": "b",
+          "text": "Causal masking only works on 1D audio"
+        },
+        {
+          "id": "c",
+          "text": "Unmasked attention is O(N) instead of O(N^2)"
+        },
+        {
+          "id": "d",
+          "text": "Bidirectional attention removes the need for Q, K, V projections"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Unlike autoregressive text generation, image classification/encoding has the full 2D image available at once, requiring full bidirectional attention across all patches."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "In a standard ViT, the receptive field of every patch token covers the entire image already at Layer 1.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Because self-attention is all-to-all across all N patches, every token can attend globally to any other patch from the very first layer (unlike CNNs, which grow receptive fields gradually)."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What happens if you accidentally include the [CLS] token inside the 2D spatial reshape before bicubic interpolation of positional embeddings?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The reshape fails with a dimension mismatch (N+1 is not a square) or corrupts the 2D spatial grid"
+        },
+        {
+          "id": "b",
+          "text": "Training accuracy improves by 5%"
+        },
+        {
+          "id": "c",
+          "text": "The patch size P automatically doubles"
+        },
+        {
+          "id": "d",
+          "text": "It converts ViT into a CNN"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "N = H_p * W_p is a 2D grid (e.g., 14 x 14 = 196), whereas N + 1 = 197 includes the non-spatial [CLS] token and cannot be reshaped into a 2D grid."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why is GELU preferred over ReLU in ViT MLP blocks?",
+      "options": [
+        {
+          "id": "a",
+          "text": "GELU provides a smooth probabilistic gating curve with non-zero gradient near zero, improving optimization in deep Transformers"
+        },
+        {
+          "id": "b",
+          "text": "GELU has zero parameters and is piecewise constant"
+        },
+        {
+          "id": "c",
+          "text": "ReLU cannot be used with LayerNorm"
+        },
+        {
+          "id": "d",
+          "text": "GELU outputs strictly integer values"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "GELU smoothly weights inputs by their Gaussian cumulative distribution, avoiding hard zero dead zones and improving Transformer convergence."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the purpose of scaling the dot-product Q K^T by 1 / sqrt(d_k) in Multi-Head Self-Attention?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To keep dot-product variance at ~1 as d_k grows, preventing softmax from saturating into near-zero gradients"
+        },
+        {
+          "id": "b",
+          "text": "To make Q and K orthogonal"
+        },
+        {
+          "id": "c",
+          "text": "To reduce the number of heads"
+        },
+        {
+          "id": "d",
+          "text": "To enforce permutation invariance"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "If Q and K entries have unit variance, their dot product has variance d_k. Dividing by sqrt(d_k) normalizes variance back to 1 so softmax stays in a well-conditioned gradient regime."
+    }
+  ]
+}

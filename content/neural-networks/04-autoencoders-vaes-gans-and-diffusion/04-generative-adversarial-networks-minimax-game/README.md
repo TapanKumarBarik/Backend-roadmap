@@ -1,5 +1,15 @@
 # Module 04: Generative Adversarial Networks (GANs) and the Minimax Game
 
+<!-- hero: hld -->
+**Track 04: Autoencoders, VAEs, GANs & Diffusion · Lesson 5 of 10** · Prerequisites: [Module 00: Representation Learning & Latent Spaces](../00-representation-learning-and-latent-spaces/README.md), [Module 02: Variational Autoencoders & ELBO](../02-variational-autoencoders-elbo-and-reparameterization/README.md), [Track 00: Loss Functions & Cross-Entropy](../../00-perceptrons-mlps-and-backpropagation/04-loss-functions-mse-bce-softmax-cross-entropy/README.md)
+
+> [!sixty]
+> 1. **GANs replace explicit likelihoods with a two-player game.** A Generator $G(z)$ synthesizes samples to fool a Discriminator $D(x)$, avoiding intractable partition functions and pixel-MSE blurriness.
+> 2. **The Bayes-optimal discriminator has a closed form.** For fixed $G$, $D^*(x) = \frac{p_{\text{data}}(x)}{p_{\text{data}}(x) + p_g(x)}$, reaching $0.5$ everywhere at Nash equilibrium ($p_g = p_{\text{data}}$).
+> 3. **Minimax optimization minimizes Jensen-Shannon Divergence.** Plugging $D^*$ into $V(D^*, G)$ yields $-\log 4 + 2 D_{\text{JS}}(p_{\text{data}} \| p_g)$, whose global minimum is $-\log 4$.
+> 4. **Minimax saturates early when $D$ wins.** When $D(G(z)) \to 0$, $\nabla_G \log(1 - D(G(z))) \to 0$, starving the generator of gradients.
+> 5. **Non-saturating loss restores early gradient flow.** Maximizing $\log D(G(z))$ (minimizing $-\log D(G(z))$) preserves strong gradients when $D(G(z)) \approx 0$ while sharing the same fixed point.
+
 > **Prerequisites:** [Module 00: Representation Learning & Latent Spaces](../00-representation-learning-and-latent-spaces/README.md), [Module 02: Variational Autoencoders & ELBO](../02-variational-autoencoders-elbo-and-reparameterization/README.md), and [Track 00: Loss Functions & Cross-Entropy](../../00-perceptrons-mlps-and-backpropagation/04-loss-functions-mse-bce-softmax-cross-entropy/README.md).  
 > **Estimated Reading Time:** 45 minutes  
 > **Target Audience:** Staff ML Engineers, Generative AI Architects, and Optimization Researchers designing non-cooperative games, adversarial objectives, and high-fidelity generative pipelines.
@@ -8,6 +18,21 @@
 > **The Game-Theoretic Paradigm:** Unlike Autoencoders or VAEs that optimize explicit likelihood functions $\log p(x)$, Generative Adversarial Networks (**GANs**, Goodfellow et al., 2014) reframe generative modeling as a zero-sum, two-player minimax game between a Generator $G$ and a Discriminator $D$:
 > $$\min_G \max_D V(D, G) = \mathbb{E}_{x \sim p_{\text{data}}} \left[ \log D(x) \right] + \mathbb{E}_{z \sim p_z} \left[ \log(1 - D(G(z))) \right]$$
 > For an optimal discriminator $D^*$, the minimax game reduces exactly to minimizing the **Jensen-Shannon Divergence** $D_{\text{JS}}(p_{\text{data}} \,\|\, p_g)$ between the true and generated data distributions.
+
+## Roadmap
+
+Pixel-wise likelihood losses blur uncertain modes together; GANs bypass explicit density estimation by pitting a counterfeiter against a detective.
+
+After this lecture you will be able to:
+- Formulate the two-player minimax GAN objective $V(D, G)$ and derive the Bayes-optimal discriminator $D^*(x)$.
+- Prove that under $D^*$, the minimax value function reduces to $-\log 4 + 2 D_{\text{JS}}(p_{\text{data}} \| p_g)$.
+- Explain why $\min_G \log(1 - D(G(z)))$ suffers from vanishing gradients when $D$ easily spots fake samples.
+- Implement Goodfellow's non-saturating objective $-\log D(G(z))$ and monitor Nash equilibrium convergence.
+
+> [!key]
+> Under an optimal discriminator, the GAN minimax game minimizes the Jensen-Shannon divergence between real and generated distributions, while the non-saturating loss keeps generator gradients alive early in training.
+
+<!-- play: nn-vae-elbo-lab -->
 
 ---
 
@@ -20,6 +45,9 @@ Prior to 2014, generative models relied almost exclusively on explicit likelihoo
 Ian Goodfellow et al. bypassed explicit density estimation entirely by proposing an implicit, adversarial game:
 - A **Generator ($G$)** acts as an art counterfeiter, mapping low-dimensional noise $z \sim p_z$ to synthetic samples $G(z)$.
 - A **Discriminator ($D$)** acts as an authenticity investigator, outputting a scalar probability $D(x) \in [0, 1]$ indicating whether sample $x$ is real data ($x \sim p_{\text{data}}$) or counterfeit ($x = G(z)$).
+
+> [!model]
+> Think of $G$ as a counterfeiter and $D$ as a currency inspector: at Nash equilibrium, $G$'s bills are indistinguishable from real currency ($p_g = p_{\text{data}}$), so the inspector can do no better than a 50/50 coin flip ($D^*(x) = 0.5$).
 
 ```
 Latent Noise z ~ N(0, I) ---> [ Generator G ] ---> Synthetic Sample G(z)
@@ -397,6 +425,29 @@ The contrast between the two formulations is summarized in the payoff structure:
 
 ## 5. From-Scratch Production Implementation
 
+### Try It Live (Browser Python)
+
+Run this pure-Python calculation (standard library only) to verify the Bayes-optimal discriminator $D^*(x)$ and compare gradient magnitudes of Minimax vs. Non-Saturating generator losses when $D(G(z)) = 0.02$:
+
+```python
+import math
+
+for p_data, p_g in [(0.8, 0.2), (0.5, 0.5), (0.99, 0.01)]:
+    d_star = p_data / (p_data + p_g)
+    print(f"p_data={p_data}, p_g={p_g} -> D*={d_star:.3f}")
+
+d_fake = 0.02
+print(f"At D(G(z))=0.02 -> |dL/dD| Minimax: {1.0/(1.0-d_fake):.2f} vs Non-Saturating: {1.0/d_fake:.2f}")
+```
+
+**Expected output:**
+```text
+p_data=0.8, p_g=0.2 -> D*=0.800
+p_data=0.5, p_g=0.5 -> D*=0.500
+p_data=0.99, p_g=0.01 -> D*=0.990
+At D(G(z))=0.02 -> |dL/dD| Minimax: 1.02 vs Non-Saturating: 50.00
+```
+
 Below is a complete, runnable PyTorch implementation demonstrating:
 1. Analytical verification of optimal discriminator $D^*(x) = \frac{p_{\text{data}}(x)}{p_{\text{data}}(x) + p_g(x)}$.
 2. Empirical comparison of **Minimax Vanishing Gradient** vs. **Non-Saturating Stable Gradient**.
@@ -566,6 +617,9 @@ if __name__ == "__main__":
 ---
 
 ## 6. Failure Modes, Edge Cases & Antipatterns
+
+> [!pitfall]
+> Training the Generator with $\min_G \log(1 - D(G(z)))$ causes gradient starvation whenever $D$ quickly separates real from fake samples ($D(G(z)) \to 0$), freezing generator updates across entire GPU clusters.
 
 ### 6.1 Disjoint Support Failure in High Dimensions
 
@@ -749,6 +803,111 @@ def verify_non_saturating_logit_grad():
 
 verify_non_saturating_logit_grad()
 ```
+
+---
+
+## Master Cheat Sheet
+
+> [!cheatsheet] GANs & Minimax Game — Master Cheat Sheet
+> ### 1. Minimax Objective & Optimality
+> - **Value Function:** $V(D, G) = \mathbb{E}_{x \sim p_{\text{data}}}[\log D(x)] + \mathbb{E}_{z \sim p_z}[\log(1 - D(G(z)))]$.
+> - **Optimal Discriminator:** $D^*(x) = \frac{p_{\text{data}}(x)}{p_{\text{data}}(x) + p_g(x)}$ ($= 0.5$ at Nash equilibrium).
+> - **Jensen-Shannon Equivalence:** $V(D^*, G) = -\log 4 + 2 D_{\text{JS}}(p_{\text{data}} \| p_g)$.
+>
+> ### 2. Non-Saturating Formulation
+> - **Minimax Saturation:** Near $D(G(z)) \approx 0$, $\sigma'(z) \to 0$ starves $\nabla_G \log(1 - D(G(z)))$.
+> - **Non-Saturating Loss:** $\min_G -\mathbb{E}_{z}[\log D(G(z))]$ gives strong $-1/D(G(z))$ signal early in training.
+> - **Binary Cross-Entropy Trick:** Train $G$ using `BCEWithLogitsLoss(D_logits(G(z)), ones)` for numerical stability.
+>
+> ### 3. Production Checklist
+> - [ ] Use `BCEWithLogitsLoss` on raw discriminator logits instead of `log(sigmoid(x))` to avoid `log(0)` NaNs.
+> - [ ] Always use the non-saturating generator loss $-\log D(G(z))$ rather than $\log(1 - D(G(z)))$.
+> - [ ] Track both $D(x)$ and $D(G(z))$ separately; total $D$ loss near zero signals discriminator dominance.
+
+---
+
+## Interview questions
+
+> [!interview]
+> Derive the optimal discriminator $D^*(x)$ for a fixed generator $G$, and show what $V(D^*, G)$ reduces to.
+
+<details><summary>What a strong answer covers</summary>
+
+- Maximize $p_{\text{data}}(x)\log D(x) + p_g(x)\log(1 - D(x))$ pointwise by setting $\frac{d}{dD} = \frac{p_{\text{data}}(x)}{D} - \frac{p_g(x)}{1-D} = 0$, giving $D^*(x) = \frac{p_{\text{data}}(x)}{p_{\text{data}}(x) + p_g(x)}$.
+- Substituting $D^*(x)$ back into $V(D^*, G)$ and factoring $\frac{1}{2}(p_{\text{data}} + p_g)$ yields $-\log 4 + 2 D_{\text{JS}}(p_{\text{data}} \| p_g)$, with unique global minimum $-\log 4$ when $p_g = p_{\text{data}}$.
+
+</details>
+
+> [!interview]
+> Why does the original minimax generator loss $\log(1 - D(G(z)))$ suffer from vanishing gradients early in training, and how does the non-saturating loss fix it?
+
+<details><summary>What a strong answer covers</summary>
+
+- Early in training, $G(z)$ is unrealistic, so $D(G(z)) \to 0$ (logit $\ll 0$); both $\log(1 - D)$ and the sigmoid derivative $\sigma'(\text{logit}) = D(1-D)$ approach zero, starving $G$ of gradients.
+- Switching to $-\log D(G(z))$ cancels the $D$ factor in $\sigma'(\text{logit}) / D = 1 - D \approx 1$, providing a clean, non-vanishing gradient wrt the discriminator logit.
+
+</details>
+
+> [!interview]
+> Why do GANs produce sharper images than Gaussian VAEs?
+
+<details><summary>What a strong answer covers</summary>
+
+- Gaussian VAEs minimize pixel-wise MSE/L2, which averages over multimodal possibilities and blurs high-frequency edges.
+- A GAN's learned discriminator rejects averaged, blurry composites because they look unlike any real sample in $p_{\text{data}}$, forcing $G$ to commit to a sharp mode.
+
+</details>
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question GANs & Minimax Game Quiz](/practice/quiz/nn04-04-gans-minimax-game/).
+
+<details>
+<summary><strong>1. What is the value of the Bayes-optimal discriminator $D^*(x)$ when $p_g(x) = p_{\text{data}}(x)$ everywhere?</strong></summary>
+
+$D^*(x) = \frac{p_{\text{data}}(x)}{p_{\text{data}}(x) + p_{\text{data}}(x)} = 0.5$ everywhere.
+</details>
+
+<details>
+<summary><strong>2. What is the global minimum value of $V(D^*, G) = -\log 4 + 2 D_{\text{JS}}(p_{\text{data}} \| p_g)$?</strong></summary>
+
+$-\log 4 \approx -1.3863$, achieved when $D_{\text{JS}}(p_{\text{data}} \| p_g) = 0$ ($p_g = p_{\text{data}}$).
+</details>
+
+<details>
+<summary><strong>3. What does $\partial (-\log \sigma(\ell)) / \partial \ell$ equal for the non-saturating generator loss?</strong></summary>
+
+$-(1 - \sigma(\ell)) = \sigma(\ell) - 1$, which approaches $-1$ (strong non-vanishing gradient) when $D = \sigma(\ell) \to 0$.
+</details>
+
+<details>
+<summary><strong>4. Why should discriminator outputs be passed as raw logits to `BCEWithLogitsLoss` rather than applying `sigmoid` + `log` manually?</strong></summary>
+
+`BCEWithLogitsLoss` uses the log-sum-exp trick to stay numerically stable when logits are large negative or positive numbers, avoiding `log(0)` NaNs.
+</details>
+
+<details>
+<summary><strong>5. In the GAN minimax game, what happens if $D$ is trained to perfection while $p_{\text{data}}$ and $p_g$ have disjoint support?</strong></summary>
+
+$D(x) = 1$ on real data and $0$ on fake data, $D_{\text{JS}}$ saturates at $\log 2$, and gradients to $G$ vanish.
+</details>
+
+<details>
+<summary><strong>6. Does the non-saturating generator loss $-\log D(G(z))$ change the Nash equilibrium $p_g = p_{\text{data}}$?</strong></summary>
+
+No—it has the same fixed point $p_g = p_{\text{data}}$ ($D^* = 0.5$), while providing much stronger gradients when $D(G(z))$ is near zero.
+</details>
+
+---
+
+## Summary
+
+- GANs frame generation as a two-player minimax game between Generator $G$ and Discriminator $D$ without explicit density evaluation.
+- Under the Bayes-optimal discriminator $D^*(x) = p_{\text{data}} / (p_{\text{data}} + p_g)$, the minimax value reduces to $-\log 4 + 2 D_{\text{JS}}(p_{\text{data}} \| p_g)$.
+- The original $\log(1 - D(G(z)))$ generator objective saturates when $D$ wins early; the non-saturating $-\log D(G(z))$ loss preserves gradient flow.
+- Disjoint manifold support still causes Jensen-Shannon saturation, motivating Wasserstein GANs in the next module.
 
 ---
 

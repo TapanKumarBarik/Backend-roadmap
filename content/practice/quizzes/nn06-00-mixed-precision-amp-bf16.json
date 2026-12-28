@@ -1,0 +1,211 @@
+{
+  "title": "Mixed Precision (FP16, BF16) & Dynamic GradScaler",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "neural-networks/06-neural-network-performance-and-deployment/00-mixed-precision-amp-fp16-bf16-and-grad-scaling/README.md",
+  "description": "IEEE 754 FP32/FP16/BF16 bit layouts, dynamic range vs precision, Tensor Core autocast ops, FP32 master weights, and dynamic GradScaler mechanics.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How are the 16 bits of IEEE 754 FP16 (Half Precision) allocated?",
+      "options": [
+        { "id": "a", "text": "1 sign bit, 8 exponent bits, 7 mantissa bits" },
+        { "id": "b", "text": "1 sign bit, 5 exponent bits, 10 mantissa bits" },
+        { "id": "c", "text": "1 sign bit, 6 exponent bits, 9 mantissa bits" },
+        { "id": "d", "text": "1 sign bit, 7 exponent bits, 8 mantissa bits" }
+      ],
+      "answer": ["b"],
+      "explanation": "IEEE 754 FP16 uses 1 sign bit, 5 exponent bits (bias 15), and 10 mantissa bits, giving higher precision than BF16 but a much narrower dynamic range."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How are the 16 bits of Brain Floating Point (BF16) allocated?",
+      "options": [
+        { "id": "a", "text": "1 sign bit, 8 exponent bits, 7 mantissa bits" },
+        { "id": "b", "text": "1 sign bit, 5 exponent bits, 10 mantissa bits" },
+        { "id": "c", "text": "1 sign bit, 10 exponent bits, 5 mantissa bits" },
+        { "id": "d", "text": "2 sign bits, 7 exponent bits, 7 mantissa bits" }
+      ],
+      "answer": ["a"],
+      "explanation": "BF16 keeps FP32's exact 8 exponent bits (bias 127) and truncates the mantissa to 7 bits, matching FP32's dynamic range (~10^-38 to 3.4e38)."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the maximum finite value representable in IEEE 754 FP16?",
+      "options": [
+        { "id": "a", "text": "32,767" },
+        { "id": "b", "text": "65,504" },
+        { "id": "c", "text": "131,072" },
+        { "id": "d", "text": "3.4e38" }
+      ],
+      "answer": ["b"],
+      "explanation": "In FP16, the largest normal exponent is 15 (2^15 = 32768) and the maximum mantissa is 1 + 1023/1024, yielding 32768 * (2 - 2^-10) = 65,504."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "In BF16, a gradient of 1e-6 underflows to 0.0 because BF16 has fewer mantissa bits than FP16.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Dynamic range is determined by exponent bits, not mantissa bits. BF16 has 8 exponent bits (same as FP32), so 1e-6 is easily represented; it underflows in FP16 whose minimum positive normal is ~6.10e-5."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why does PyTorch AMP (autocast) keep Softmax, LayerNorm, and CrossEntropyLoss in FP32 even when Linear layers run in FP16 or BF16?",
+      "options": [
+        { "id": "a", "text": "Because Tensor Cores only support 2D convolutions" },
+        { "id": "b", "text": "Because reductions and exponentials accumulate rounding error or overflow easily in 16-bit formats" },
+        { "id": "c", "text": "Because PyTorch cannot autograd through FP16 elementwise operations" },
+        { "id": "d", "text": "Because Softmax is always compute-bound on CPU" }
+      ],
+      "answer": ["b"],
+      "explanation": "Reductions (sums of squares in LayerNorm, sums of exp(x) in Softmax) suffer from catastrophic cancellation and overflow in 16-bit mantissas/exponents, so autocast promotes them to FP32."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why must AdamW keep an FP32 master copy of the model weights during mixed-precision training?",
+      "options": [
+        { "id": "a", "text": "To prevent small weight updates (~1e-5) from being rounded to zero (swamped) against larger weight magnitudes (~1.0)" },
+        { "id": "b", "text": "Because GPUs cannot read 16-bit weights from HBM" },
+        { "id": "c", "text": "Because GradScaler only operates on FP32 tensors" },
+        { "id": "d", "text": "To double the batch size automatically" }
+      ],
+      "answer": ["a"],
+      "explanation": "In BF16, ulp(1.0) = 2^-7 ≈ 7.8e-3, so an update of 1e-4 added directly to 1.0 rounds back to 1.0. FP32 master weights (ulp(1.0) ≈ 1.19e-7) preserve tiny cumulative updates."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the primary purpose of GradScaler multiplying the loss by a scale factor S before calling .backward()?",
+      "options": [
+        { "id": "a", "text": "To increase the effective learning rate without changing the optimizer" },
+        { "id": "b", "text": "To shift small FP16 gradients upward into FP16's representable normal range so they do not underflow to zero" },
+        { "id": "c", "text": "To compress activations before storing them for backward" },
+        { "id": "d", "text": "To synchronize gradients across multiple GPUs" }
+      ],
+      "answer": ["b"],
+      "explanation": "By linearity of differentiation, scaling loss by S scales all backpropagated gradients by S, lifting tiny gradients above FP16's ~6.1e-5 normal floor."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In a PyTorch AMP training loop with gradient clipping, what is the correct order of operations after scaler.scale(loss).backward()?",
+      "options": [
+        { "id": "a", "text": "clip_grad_norm_ -> scaler.unscale_ -> scaler.step -> scaler.update" },
+        { "id": "b", "text": "scaler.step -> scaler.unscale_ -> clip_grad_norm_ -> scaler.update" },
+        { "id": "c", "text": "scaler.unscale_ -> clip_grad_norm_ -> scaler.step -> scaler.update" },
+        { "id": "d", "text": "scaler.update -> clip_grad_norm_ -> scaler.step" }
+      ],
+      "answer": ["c"],
+      "explanation": "You must call scaler.unscale_(optimizer) before clip_grad_norm_ so clipping measures the true unscaled gradient norm rather than the S-inflated norm."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What happens if you call clip_grad_norm_(model.parameters(), max_norm=1.0) BEFORE scaler.unscale_(optimizer) when S = 65536?",
+      "options": [
+        { "id": "a", "text": "Gradients are clipped against S * max_norm, so clipping never triggers" },
+        { "id": "b", "text": "Almost every gradient norm is inflated by 65,536x and gets shrunk by ~1/65536, stalling training" },
+        { "id": "c", "text": "PyTorch automatically unscales inside clip_grad_norm_" },
+        { "id": "d", "text": "The optimizer learning rate doubles" }
+      ],
+      "answer": ["b"],
+      "explanation": "With S = 65536, a healthy unscaled norm of 0.5 appears as 32,768. Clipping to 1.0 shrinks it by 32,768x, and then unscale_ divides by 65,536, collapsing updates."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "When scaler.step(optimizer) detects Inf or NaN in the unscaled gradients, what action does GradScaler take?",
+      "options": [
+        { "id": "a", "text": "It zeros the Inf entries and applies the optimizer step anyway" },
+        { "id": "b", "text": "It skips optimizer.step(), resets the growth tracker, and halves (backs off) the scale factor on scaler.update()" },
+        { "id": "c", "text": "It doubles the scale factor to push past the overflow" },
+        { "id": "d", "text": "It raises a RuntimeError and terminates the process" }
+      ],
+      "answer": ["b"],
+      "explanation": "Skipping optimizer.step() protects FP32 master weights and Adam moments from NaN corruption, while scaler.update() reduces S by backoff_factor (default 0.5)."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "In Python, the alert check `if loss > 100.0:` will reliably trigger when `loss` becomes `float('nan')`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Under IEEE 754, all ordered comparisons with NaN evaluate to False. Telemetry must explicitly check `math.isfinite(loss)` or `torch.isfinite(loss).all()`."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which hardware capability is the primary reason 16-bit mixed precision delivers 4x-16x higher GEMM throughput than FP32 on modern GPUs?",
+      "options": [
+        { "id": "a", "text": "FP16 instructions bypass the PCIe bus" },
+        { "id": "b", "text": "Specialized Tensor Cores execute matrix multiply-accumulate (MMA) at much higher FLOP/s in FP16/BF16 with FP32 accumulation" },
+        { "id": "c", "text": "FP16 eliminates the need for backpropagation" },
+        { "id": "d", "text": "BF16 disables L2 cache coherency" }
+      ],
+      "answer": ["b"],
+      "explanation": "Tensor Cores on Volta/Ampere/Hopper are dedicated MMA hardware units whose peak throughput in FP16/BF16 far exceeds FP32 CUDA cores while still accumulating into FP32."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why does standard BF16 mixed-precision training on H100 GPUs typically NOT require GradScaler?",
+      "options": [
+        { "id": "a", "text": "Because BF16 has 10 mantissa bits" },
+        { "id": "b", "text": "Because BF16 shares FP32's 8-bit exponent, eliminating gradient underflow" },
+        { "id": "c", "text": "Because H100 Tensor Cores only support FP32" },
+        { "id": "d", "text": "Because BF16 automatically clips gradients to 1.0" }
+      ],
+      "answer": ["b"],
+      "explanation": "With an 8-bit exponent, BF16 has the same dynamic range as FP32, so gradients do not underflow and loss scaling is unnecessary."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In mixed-precision AdamW with FP32 master weights, approximately how many bytes per parameter are used by weights, gradients, master weights, and m_t/v_t optimizer states combined?",
+      "options": [
+        { "id": "a", "text": "4 bytes" },
+        { "id": "b", "text": "8 bytes" },
+        { "id": "c", "text": "16 bytes" },
+        { "id": "d", "text": "32 bytes" }
+      ],
+      "answer": ["c"],
+      "explanation": "2 bytes (16-bit weight) + 2 bytes (16-bit grad) + 4 bytes (FP32 master weight) + 4 bytes (FP32 m_t) + 4 bytes (FP32 v_t) = 16 bytes per parameter (or 18 if FP32 grads are kept)."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is the approximate machine epsilon (spacing at 1.0) of BF16?",
+      "options": [
+        { "id": "a", "text": "1.19e-7" },
+        { "id": "b", "text": "9.77e-4" },
+        { "id": "c", "text": "7.81e-3" },
+        { "id": "d", "text": "6.10e-5" }
+      ],
+      "answer": ["c"],
+      "explanation": "BF16 has 7 mantissa bits, so machine epsilon is 2^-7 = 1/128 ≈ 7.8125e-3."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Calling `.item()` on the loss tensor inside every inner training step in DDP can introduce a synchronous device-to-host stall.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "`.item()` forces the CPU host thread to block until all queued GPU kernels complete so the scalar can be copied to host memory; log asynchronously or every N steps."
+    }
+  ]
+}

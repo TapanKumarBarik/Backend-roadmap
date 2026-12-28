@@ -1,11 +1,36 @@
 # Module 03: Neural Network Pruning, Structured Sparsity, and the Lottery Ticket Hypothesis
 
+<!-- hero: hld -->
+**Track 06: Neural Network Performance & Deployment · Lesson 4 of 9** · Prerequisites: [Track 06 Overview](../README.md), [Module 00: Mixed Precision Training](../00-mixed-precision-amp-fp16-bf16-and-grad-scaling/README.md), and linear algebra (vector norms, tensor shapes)
+
+> [!sixty]
+> 1. **Unstructured sparsity rarely speeds up dense hardware.** Zeroing random weights with binary masks causes CSR pointer indirection and cache thrashing, often making inference *slower* than dense GEMMs.
+> 2. **Structured pruning physically contracts tensors.** Removing entire filters, channels, or attention heads shrinks matrix dimensions so commodity CPUs and GPUs get immediate speedup.
+> 3. **Ampere 2:4 structured sparsity bridges the gap.** Requiring 2 zeros per 4 contiguous weights enables $2\times$ Sparse Tensor Core throughput with $50\%$ weight memory savings.
+> 4. **Lottery Ticket Hypothesis reveals winning subnetworks.** Dense networks contain sparse subnetworks that match full-model accuracy when trained from early weights.
+> 5. **Deep networks need late rewinding ($k \in [1\%, 5\%]$).** Rewinding to step $0$ fails in ResNets/Transformers; Iterative Magnitude Pruning (IMP) rewinds to an early checkpoint $W_k$.
+
 > **Prerequisites:** [Track 06 Overview](../README.md), [Module 00: Mixed Precision Training](../00-mixed-precision-amp-fp16-bf16-and-grad-scaling/README.md), and linear algebra fundamentals (vector norms, matrix rank, tensor shapes).  
 > **Estimated Reading Time:** 45-55 minutes  
 > **Target Audience:** Principal ML Engineers, Model Compression Specialists, and Embedded Edge Platform Architects optimizing models for memory-constrained and latency-critical environments.
 >
 > [!TIP]
 > **The Golden Law of Neural Sparsity:** Unstructured sparsity saves storage and FLOPs on paper, but produces zero latency speedup on dense hardware unless supported by hardware-native sparse tensor units (such as Ampere 2:4 sparsity). Structured channel pruning physically contracts tensor dimensions, delivering true zero-overhead hardware acceleration across any commodity CPU or GPU.
+
+## Roadmap
+
+Zeroing out 90% of a model's weights looks great in a research table, yet deploying that sparse matrix onto an edge CPU or GPU often *doubles* latency due to uncoalesced memory reads.
+
+After this lecture you will be able to:
+- Distinguish unstructured magnitude pruning, 2:4 hardware sparsity, and structured channel/filter pruning.
+- Explain why CSR/CSC sparse formats thrash CPU/GPU caches below extreme ($>95\%$) sparsity.
+- Implement physical tensor contraction across coupled residual layers without shape mismatches.
+- Apply Iterative Magnitude Pruning (IMP) with weight rewinding to step $k$ to discover winning lottery tickets.
+
+> [!key]
+> Only structured pruning (physical tensor contraction) or hardware-supported 2:4 sparsity delivers real latency speedups—unstructured binary masks alone only shrink disk checkpoints.
+
+<!-- play: nn-quant-amp-lab -->
 
 ---
 
@@ -93,6 +118,9 @@ sequenceDiagram
 ---
 
 ## Deep Mathematical Mental Model & Theoretical Foundations
+
+> [!model]
+> Think of **unstructured vs. structured pruning like renovating an office building**: unstructured pruning locks 80% of random cubicles while keeping the entire floorplan and hallways intact (you still walk the full building); structured pruning demolishes entire unused wings, physically shrinking the building's footprint and heating bill.
 
 ### 1. Mathematical Formulation of Pruning
 
@@ -261,6 +289,9 @@ Let $R$ be the total number of iterative rounds.
 ---
 
 ## Production-Grade Implementation from Scratch
+
+> [!pitfall]
+> **Masking weights with `W * mask` without physically contracting tensor shapes or using 2:4 Sparse Tensor Cores yields zero latency speedup.** Worse, converting an 80%-sparse matrix to CSR on edge hardware adds index-lookup overhead that frequently makes inference slower than the original dense model.
 
 The following production module provides:
 1. An **Unstructured Magnitude Pruner** with dynamic sparsity tracking.
@@ -646,3 +677,120 @@ if __name__ == "__main__":
 - [ ] **Residual Dependency Check:** Ensure coupled layers in residual or skip connections prune matching channel indices to prevent runtime shape mismatches.
 - [ ] **Rewinding Checkpoint Timing:** If running Iterative Magnitude Pruning, ensure weights rewind to step $k \in [0.01 T, 0.05 T]$, never step $0$ on deep networks.
 - [ ] **Cache Line & Contiguity Validation:** Measure L1/L2 cache hit rates before and after compression to confirm memory layout efficiency on target hardware.
+
+---
+
+> [!cheatsheet] Pruning, Structured Sparsity & Lottery Tickets — Master Cheat Sheet
+> ### 1. Sparsity Taxonomy
+> - **Unstructured ($M \odot W$):** Arbitrary zero pattern; reduces checkpoint size after compression, no dense GEMM speedup.
+> - **2:4 Semi-Structured (Ampere+):** Exactly 2 non-zeros per 4 contiguous elements; $2\times$ Tensor Core math throughput.
+> - **Structured Channel/Filter Pruning:** Removes entire rows/columns/heads; physically contracts tensor dimensions for universal speedup.
+>
+> ### 2. Saliency Criteria & Lottery Tickets
+> - **Magnitude ($|W_{ij}|$):** Fast, task-agnostic; can fail on pre-trained LLMs where small weights have high curvature.
+> - **First-Order Taylor ($|g_{ij} W_{ij}|$):** Approximates $|\Delta \mathcal{L}|$ when removing $W_{ij}$.
+> - **IMP with Rewinding:** Train to $T$ $\to$ prune $p\%$ $\to$ rewind surviving weights to step $k \in [0.01T, 0.05T]$ $\to$ repeat.
+>
+> ### 3. Compression Safety Checklist
+> - [ ] Physically slice downstream `in_channels` / `in_features` when pruning upstream channels
+> - [ ] Prune coupled residual skip-connection indices jointly to avoid shape mismatches
+> - [ ] Rewind deep networks to early checkpoint $W_k$ ($k > 0$), not $W_0$
+> - [ ] Benchmark real wall-clock latency on target hardware, not just theoretical FLOPs
+
+### Try It Live (Browser Python)
+
+Run this pure-Python demonstration comparing 2:4 structured block pruning and physical channel contraction on a weight matrix:
+
+```python
+weights = [
+    [0.02, -0.81, 0.05, 0.64],
+    [0.01,  0.03, -0.02, 0.01],  # near-zero channel
+    [0.72, -0.04, 0.91, -0.03],
+    [-0.55, 0.48, -0.01, 0.02],
+]
+
+# 2:4 structured sparsity: keep top-2 magnitudes in every 4-element block
+pruned_2_4 = []
+for row in weights:
+    top2 = set(sorted(range(len(row)), key=lambda i: abs(row[i]), reverse=True)[:2])
+    pruned_2_4.append([row[i] if i in top2 else 0.0 for i in range(len(row))])
+
+# Structured channel pruning: physically drop rows with L1 norm < 0.2
+l1_norms = [sum(abs(v) for v in row) for row in weights]
+kept_rows = [row for row, n in zip(weights, l1_norms) if n >= 0.2]
+
+print("Row L1 norms:", [round(n, 3) for n in l1_norms])
+print("2:4 Sparse Matrix (50% hardware-accelerated):")
+for r in pruned_2_4:
+    print(" ", r)
+print(f"Structured Channel Pruning: {len(weights)}x4 -> {len(kept_rows)}x4 dense tensor")
+```
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why does 85% unstructured pruning often fail to speed up inference—and even slow it down—on commodity CPUs and GPUs?**  
+> Dense GEMM kernels rely on contiguous, coalesced memory reads and SIMD/Tensor Core tiling. Unstructured sparsity forces sparse formats (like CSR) with pointer indirection, extra index storage, and irregular memory access patterns that thrash caches and underutilize vector lanes unless sparsity exceeds $>95\%$.
+
+> [!interview]
+> **How does NVIDIA Ampere 2:4 structured sparsity achieve a real $2\times$ speedup?**  
+> Every contiguous group of 4 weights is constrained to have at most 2 non-zero values, encoded with a compact 2-bit-per-element metadata mask. Hardware Sparse Tensor Cores skip the zero multipliers in silicon, doubling effective MAC throughput and halving weight memory bandwidth.
+
+> [!interview]
+> **Why does Iterative Magnitude Pruning (IMP) rewind weights to an early training step $k$ rather than step $0$ on deep networks?**  
+> In deep ResNets and Transformers, early optimization dynamics are chaotic and sensitive to gradient noise. Rewinding to step $0$ loses the basin of attraction discovered during warmup; rewinding to $k \in [1\%, 5\%]$ of training preserves stability while still finding a sparse winning ticket.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Pruning & Lottery Tickets Quiz](/practice/quiz/nn06-03-pruning-lottery-tickets/).
+
+<details>
+<summary><strong>1. Why does multiplying weights by a binary mask `M * W` without changing tensor shapes not reduce GPU latency?</strong></summary>
+
+The GPU still executes the exact same dense matrix multiplication over all elements, including the zeros.
+</details>
+
+<details>
+<summary><strong>2. What constraint defines NVIDIA Ampere 2:4 structured sparsity?</strong></summary>
+
+Within every contiguous block of **4 weights**, at least **2 must be zero** (50% sparsity), enabling Sparse Tensor Core acceleration.
+</details>
+
+<details>
+<summary><strong>3. When pruning output channels of `Conv1` in a ResNet, what must happen to the next layer (`Conv2`) and any residual skip branch?</strong></summary>
+
+`Conv2` must have the corresponding **input channels** physically removed, and coupled residual branches must prune the exact same channel indices so elementwise addition `x + F(x)` stays aligned.
+</details>
+
+<details>
+<summary><strong>4. How does first-order Taylor pruning score weight $W_i$ differently from magnitude pruning?</strong></summary>
+
+Taylor pruning uses $|g_i W_i| = \left|\frac{\partial \mathcal{L}}{\partial W_i} W_i\right|$ to approximate the loss change $|\Delta \mathcal{L}|$ upon removing $W_i$, preserving small weights that have steep loss curvature.
+</details>
+
+<details>
+<summary><strong>5. In Iterative Magnitude Pruning (IMP), if you prune 20% ($p = 0.2$) of remaining weights per round for 3 rounds, what fraction of weights remains?</strong></summary>
+
+$(1 - 0.2)^3 = 0.8^3 = 0.512$ (**51.2%** remaining, or 48.8% pruned).
+</details>
+
+<details>
+<summary><strong>6. True or False: Rewinding weights to initialization step $0$ works reliably without accuracy loss on deep ResNet-50 and Vision Transformer models.</strong></summary>
+
+False: deep networks require **late rewinding** to an early post-warmup step $k$ ($1\%$–$5\%$ of training) to match full-network accuracy.
+</details>
+
+## Summary
+
+- **Structured vs. Unstructured:** Unstructured masks zero individual weights without shrinking tensors; structured pruning removes entire channels/filters for universal hardware speedup.
+- **Hardware 2:4 Sparsity:** Constraining 2 zeros per 4 elements unlocks $2\times$ Sparse Tensor Core throughput on Ampere/Hopper GPUs.
+- **Taylor vs. Magnitude Saliency:** Magnitude is fast and simple, while first-order Taylor ($|g_i W_i|$) captures task-specific loss sensitivity.
+- **Lottery Ticket Rewinding:** IMP with rewinding to early step $k$ uncovers sparse subnetworks that train to full-model accuracy.
+
+---
+
+This module is part of [Track 06: Neural Network Performance & Deployment](../README.md).

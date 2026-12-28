@@ -1,0 +1,417 @@
+{
+  "title": "Graph Convolutional Networks (GCN) and GraphSAGE",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "neural-networks/05-graph-neural-networks-and-vision-transformers/02-graph-convolutional-networks-gcn-and-graphsage/README.md",
+  "description": "Spectral graph convolutions, Chebyshev approximation, Kipf-Welling GCN propagation, transductive vs. inductive learning, GraphSAGE neighbor sampling, and neighborhood explosion.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why was early Spectral CNN (Bruna et al., 2013) impractical for large graphs?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It required computing the full O(N^3) eigendecomposition of the Graph Laplacian and lacked spatial localization"
+        },
+        {
+          "id": "b",
+          "text": "It could only process binary node features"
+        },
+        {
+          "id": "c",
+          "text": "It required a GPU with FP8 support"
+        },
+        {
+          "id": "d",
+          "text": "It only worked on trees"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Spectral convolutions via U diag(g_theta) U^T x require O(N^3) eigendecomposition of L and O(N^2) dense Fourier transforms, and learned spectral filters are tied to a fixed graph basis."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In Kipf & Welling's GCN propagation rule H^(l+1) = sigma(D_tilde^(-1/2) A_tilde D_tilde^(-1/2) H^(l) W^(l)), what is A_tilde?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A - I_N (adjacency with self-loops removed)"
+        },
+        {
+          "id": "b",
+          "text": "A + I_N (adjacency augmented with self-loops)"
+        },
+        {
+          "id": "c",
+          "text": "A^T A"
+        },
+        {
+          "id": "d",
+          "text": "D^(-1) A"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Adding self-loops (A_tilde = A + I_N) ensures each node includes its own previous representation during aggregation and prevents isolated nodes from having degree zero (renormalization trick)."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why does Kipf-Welling GCN use symmetric normalization D_tilde^(-1/2) A_tilde D_tilde^(-1/2) instead of row-only normalization D_tilde^(-1) A_tilde?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Symmetric normalization down-weights edges from high-degree hub neighbors as well as normalizing the target node's degree, and preserves matrix symmetry"
+        },
+        {
+          "id": "b",
+          "text": "Row-only normalization cannot be computed in PyTorch"
+        },
+        {
+          "id": "c",
+          "text": "Symmetric normalization makes the output invariant to W^(l)"
+        },
+        {
+          "id": "d",
+          "text": "Row-only normalization increases the number of edges"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Each edge (i, j) is scaled by 1 / sqrt(d_tilde_i * d_tilde_j), so messages from massive hubs (large d_tilde_j) are attenuated rather than dominating every neighbor's representation."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "Standard full-batch Kipf-Welling GCN is naturally inductive and can generalize to unseen nodes without modifying or re-normalizing the full Laplacian matrix.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Full-batch GCN operates over the entire fixed graph matrix A_hat during training and inference, making it transductive and memory-bound on billion-node graphs."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How does GraphSAGE achieve inductive, mini-batch training on web-scale graphs?",
+      "options": [
+        {
+          "id": "a",
+          "text": "By sampling a fixed number of neighbors S_l at each hop and learning parametric aggregator functions"
+        },
+        {
+          "id": "b",
+          "text": "By computing the exact top-100 eigenvectors of the full graph every epoch"
+        },
+        {
+          "id": "c",
+          "text": "By dropping all edges and running a standard MLP"
+        },
+        {
+          "id": "d",
+          "text": "By storing the dense N x N matrix in CPU swap space"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "GraphSAGE samples fixed-size local neighborhoods (e.g., S_1 = 25, S_2 = 10) per target node and applies learned aggregators (Mean, LSTM, Pool), bounding compute per batch and generalizing to unseen nodes."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the 'neighborhood explosion' problem in multi-layer GNN mini-batch training without sampling?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The number of required k-hop support nodes grows exponentially as O(d_avg^L), pulling almost the entire graph into a single mini-batch"
+        },
+        {
+          "id": "b",
+          "text": "Node features grow larger than 64-bit floats"
+        },
+        {
+          "id": "c",
+          "text": "The number of layers L doubles after each epoch"
+        },
+        {
+          "id": "d",
+          "text": "Self-loops multiply the edge count by N"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "With average degree d = 50 and L = 4 layers, a single seed node can require up to 50^4 = 6.25 million nodes in its receptive field, destroying mini-batch memory bounds."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In GraphSAGE, how is a node's own previous embedding h_v^(l-1) typically combined with the aggregated neighbor embedding h_N(v)^(l)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Concatenation [h_v^(l-1) || h_N(v)^(l)] followed by a linear projection and nonlinearity"
+        },
+        {
+          "id": "b",
+          "text": "Element-wise division h_v^(l-1) / h_N(v)^(l)"
+        },
+        {
+          "id": "c",
+          "text": "Discarding h_v^(l-1) completely"
+        },
+        {
+          "id": "d",
+          "text": "Taking the cross-product in R^3"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Concatenating the node's own state with its aggregated neighborhood acts as a learned skip connection, allowing the model to weigh self-features separately from neighbor context."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "On a 3-node fully connected triangle (clique) with self-loops added, what does the Kipf-Welling normalized adjacency matrix A_hat compute?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Every entry equals 1/3, computing the exact uniform arithmetic mean across all 3 nodes"
+        },
+        {
+          "id": "b",
+          "text": "The identity matrix I_3"
+        },
+        {
+          "id": "c",
+          "text": "Zero on the diagonal and 1/2 off-diagonal"
+        },
+        {
+          "id": "d",
+          "text": "Every entry equals 1/9"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "With self-loops, every node has degree d_tilde = 3, so 1 / sqrt(3 * 3) = 1/3 for every entry of A_hat."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "In GraphSAGE, using an LSTM aggregator requires randomly permuting neighbors at every step because an LSTM is not inherently permutation invariant.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "LSTMs depend on sequence order, so Hamilton et al. (2017) apply the LSTM to random permutations of the sampled neighbors to encourage approximate order invariance."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which Chebyshev polynomial approximation order K does Kipf & Welling (2016) use to derive the 1-hop GCN layer?",
+      "options": [
+        {
+          "id": "a",
+          "text": "K = 0"
+        },
+        {
+          "id": "b",
+          "text": "K = 1 (with lambda_max approximated as 2)"
+        },
+        {
+          "id": "c",
+          "text": "K = 10"
+        },
+        {
+          "id": "d",
+          "text": "K = N"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Truncating ChebNet at K = 1, setting lambda_max = 2, and tying parameters theta_0 = -theta_1 yields the localized 1-hop GCN filter."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why does Kipf & Welling's renormalization trick replace I_N + D^(-1/2) A D^(-1/2) with D_tilde^(-1/2) A_tilde D_tilde^(-1/2)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "I_N + D^(-1/2) A D^(-1/2) has eigenvalues in [0, 2], which can explode when stacked across layers; renormalization bounds eigenvalues in [0, 1] or shrinks the spectral radius"
+        },
+        {
+          "id": "b",
+          "text": "I_N + D^(-1/2) A D^(-1/2) is non-symmetric"
+        },
+        {
+          "id": "c",
+          "text": "Renormalization removes the need for a weight matrix W"
+        },
+        {
+          "id": "d",
+          "text": "Renormalization increases the receptive field to 5 hops per layer"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Repeatedly multiplying by a matrix with eigenvalues up to 2 causes activations and gradients to explode exponentially with depth; the renormalization trick keeps the spectrum bounded."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In GraphSAGE with a 2-layer fanout of [25, 10] and batch size B = 512, what is the worst-case number of 2-hop neighbor fetches per batch?",
+      "options": [
+        {
+          "id": "a",
+          "text": "512 * (25 + 10) = 17,920"
+        },
+        {
+          "id": "b",
+          "text": "512 * 25 * 10 = 128,000"
+        },
+        {
+          "id": "c",
+          "text": "512 + 25 + 10 = 547"
+        },
+        {
+          "id": "d",
+          "text": "25^10"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Each of the 512 seed nodes samples up to 25 1-hop neighbors, and each of those samples up to 10 2-hop neighbors, giving at most 512 * 25 * 10 = 128,000 2-hop expansions (before deduplication)."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What trade-off does GraphSAGE neighbor sampling introduce compared to full-batch GCN?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It introduces sampling variance in gradient estimates in exchange for bounded O(B * prod S_l) memory and inductive generalization"
+        },
+        {
+          "id": "b",
+          "text": "It eliminates all stochasticity during training"
+        },
+        {
+          "id": "c",
+          "text": "It requires O(N^2) memory per GPU"
+        },
+        {
+          "id": "d",
+          "text": "It only works on unweighted graphs"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Uniformly sampling S_l neighbors trades exact full-neighborhood aggregation for bounded memory and fast mini-batch updates, introducing modest gradient variance."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "When performing GraphSAGE inference on a newly registered user node in production, you must retrain the entire model from scratch.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "GraphSAGE learns a parametric aggregator function over node features and sampled neighbors, so it is inductive and can embed brand-new unseen nodes immediately."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which GraphSAGE aggregator applies an element-wise max after passing each neighbor's vector through a single-layer MLP?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Mean aggregator"
+        },
+        {
+          "id": "b",
+          "text": "Max-Pooling aggregator"
+        },
+        {
+          "id": "c",
+          "text": "GCN aggregator"
+        },
+        {
+          "id": "d",
+          "text": "Laplacian aggregator"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The GraphSAGE pooling aggregator transforms each neighbor h_u via sigma(W_pool h_u + b) and applies element-wise max pooling across the sampled neighborhood."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In a sparse GraphSAGE implementation, what is a 'bipartite message flow graph' (MFG) in DGL / PyG NeighborLoader?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A layer-by-layer subgraph mapping sampled source nodes at hop l+1 to target nodes at hop l so intermediate activations are only computed for needed nodes"
+        },
+        {
+          "id": "b",
+          "text": "A requirement that the input dataset itself must be bipartite"
+        },
+        {
+          "id": "c",
+          "text": "A method for converting directed graphs to undirected graphs"
+        },
+        {
+          "id": "d",
+          "text": "A dense eigensolver for the Graph Laplacian"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Message Flow Graphs (MFGs) organize sampled neighborhoods per layer as bipartite source->destination blocks, avoiding redundant feature computation on nodes that are not targets in subsequent layers."
+    }
+  ]
+}

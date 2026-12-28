@@ -1,5 +1,14 @@
 # GNN Failure Modes: Over-Smoothing, Heterophily, and Link Prediction
 
+<!-- hero: hld -->
+**Track 05: Graph Neural Networks & Vision Transformers · Lesson 5 of 9** · Prerequisites: Module 00 (Graphs as ML Data), Module 02 (GCN & GraphSAGE), and Module 03 (GAT)
+
+> [!sixty]
+> 1. **Over-smoothing collapses node embeddings.** Repeated low-pass propagation drives Dirichlet energy $\mathcal{E}(\mathbf{X}) \to 0$, making all nodes in a connected component indistinguishable after ~6–10 plain GCN layers.
+> 2. **Over-squashing is an information bottleneck.** Compressing $\mathcal{O}(d^k)$ distant messages through narrow negative-Ricci-curvature bridges into fixed $D$-dim vectors destroys long-range signals.
+> 3. **Heterophily breaks low-pass GNNs.** When connected nodes have different labels ($h_{\text{edge}} \ll 0.5$), neighbor averaging blurs class boundaries; decoupled ego+neighbor architectures (H2GCN, APPNP) are required.
+> 4. **Link prediction requires strict edge-split hygiene.** Leaving validation/test target edges inside the message-passing graph leaks labels directly across the target pairs.
+> 5. **Dot-product decoders fail on directed graphs.** $\mathbf{z}_u^T \mathbf{z}_v$ is symmetric and cannot distinguish $(u \to v)$ from $(v \to u)$ or count common neighbors without pair-aware features.
 > **Prerequisites:** [Module 00: Graphs as ML Data](../00-graphs-as-ml-data-molecules-social-and-fraud-nets/README.md), [Module 02: Graph Convolutional Networks & GraphSAGE](../02-graph-convolutional-networks-gcn-and-graphsage/README.md), [Module 03: Graph Attention Networks](../03-graph-attention-networks-gat/README.md).  
 > **Estimated Reading Time:** 50-60 minutes  
 > **Target Audience:** Staff ML Engineers, Graph Systems Researchers, and Fraud Defense Architects debugging degradation in deep graph neural networks.
@@ -8,7 +17,25 @@ This module is part of [Track 05: Graph Neural Networks & Vision Transformers](.
 
 ---
 
+## Roadmap
+
+Why do 20-layer GCNs perform worse than 2-layer GCNs, why do GNNs sometimes lose to simple MLPs on fraud or dating graphs, and why do link-prediction models mysteriously get 0.99 AUC offline and fail in production?
+
+After this lecture you will be able to:
+- Quantify over-smoothing via Dirichlet energy decay and distinguish it from topological over-squashing.
+- Measure graph homophily ($h_{\text{edge}}$) and design heterophily-aware decoupled architectures (H2GCN, APPNP, JK-Net).
+- Partition edges cleanly into disjoint message-passing and supervision sets to eliminate link-prediction data leakage.
+- Build negative-sampling link prediction pipelines evaluated with Hits@K and MRR.
+
+> [!key]
+> Deep GNNs fail for three distinct reasons—Dirichlet energy collapse (over-smoothing), narrow-bridge compression (over-squashing), and low-pass smoothing across dissimilar neighbors (heterophily)—each requiring a targeted architectural remedy.
+
+<!-- play: nn-gnn-vit-lab -->
+
 ## Executive Overview & Industry Context
+
+> [!model]
+> Think of **over-smoothing vs. over-squashing** like **coffee mixing vs. a highway tollbooth**: over-smoothing is stirring milk into black coffee until every sip has the exact same color (Dirichlet energy $\to 0$), whereas over-squashing is forcing 10,000 cars from a wide suburb through a single-lane bridge into one $D$-dimensional tollbooth.
 
 In computer vision and natural language processing, stacking dozens or hundreds of layers is the foundation of model capacity: ResNet scaled CNNs to 152 layers; modern Large Language Models stack 80+ Transformer blocks. Depth expands expressive hierarchy, compositional abstraction, and long-range receptive fields.
 
@@ -606,6 +633,9 @@ if __name__ == "__main__":
 
 ## 7. Failure Modes, Edge Cases & Antipatterns
 
+> [!pitfall]
+> **Leaving test/validation edges in the message-passing adjacency matrix or training link prediction with purely random negatives invalidates offline metrics.** Passing messages over target edges leaks the ground truth, while easy random negatives inflate ROC-AUC even when the model fails on realistic 2-hop hard negatives.
+
 ### 7.1 Transductive Leakage via Negative Sampling
 - **Antipattern:** Generating negative edges without masking test edges from the candidate pool during training.
 - **Root Cause:** A test edge $(u, v) \in \mathcal{E}_{\text{test}}$ that was removed from the training graph is accidentally sampled as a *negative sample* during training. The model is penalized for assigning high affinity to a true future link, corrupting representation quality.
@@ -709,5 +739,105 @@ With $h = 0.60$, the graph is mildly homophilic ($60\%$ of edges connect nodes o
 </details>
 
 ---
+
+> [!cheatsheet] Over-Smoothing, Heterophily & Link Prediction — Master Cheat Sheet
+> ### 1. Deep GNN Pathologies
+> - **Over-Smoothing:** $\mathcal{E}(\mathbf{X}^{(l)}) \to 0$ as $l \to \infty$ (fix: APPNP teleport $\alpha \mathbf{H}^{(0)}$, JK-Net, DropEdge, PairNorm).
+> - **Over-Squashing:** $\mathcal{O}(d^k)$ receptive field squeezed through negative-curvature bridges (fix: graph rewiring, virtual nodes, Graph Transformers).
+> - **Heterophily:** $h_{\text{edge}} = \frac{|\{(u,v)\in\mathcal{E}: y_u = y_v\}|}{|\mathcal{E}|} \ll 0.5$ (fix: separate ego vs. 1-hop vs. 2-hop embeddings as in H2GCN).
+>
+> ### 2. Link Prediction Hygiene
+> - **Disjoint Edge Split:** Separate `mp_edge_index` (message passing) from `sup_edge_index` (supervision); remove val/test edges from `mp_edge_index`.
+> - **Metrics:** Evaluate with **Hits@K** and **MRR** against hard negatives (e.g., 2-hop non-edges).
+>
+> ### 3. Production Checklist
+> - [ ] Log layer-wise Dirichlet energy to detect over-smoothing early
+> - [ ] Compute $h_{\text{edge}}$ before choosing vanilla GCN vs. decoupled/H2GCN
+> - [ ] Use asymmetric decoders ($\operatorname{MLP}([\mathbf{z}_u \parallel \mathbf{z}_v])$) for directed link prediction
+
+### Try It Live (Browser Python)
+
+Run this pure-Python simulation to watch Dirichlet energy collapse to zero over 10 propagation steps on a 4-node cycle:
+
+```python
+A_cyc = [[1, 1, 0, 1], [1, 1, 1, 0], [0, 1, 1, 1], [1, 0, 1, 1]]
+A_norm = [[A_cyc[i][j] / 3.0 for j in range(4)] for i in range(4)]
+X = [2.0, -1.0, 3.0, -2.0]
+edges_cyc = [(0, 1), (1, 2), (2, 3), (3, 0)]
+
+prev = 0
+for step in [0, 2, 5, 10]:
+    if step > 0:
+        for _ in range(step - prev):
+            X = [sum(A_norm[i][j] * X[j] for j in range(4)) for i in range(4)]
+    prev = step
+    energy = sum((X[u] - X[v]) ** 2 for u, v in edges_cyc)
+    print(f"Step {step:2d} | Dirichlet energy: {energy:.6f} | X={[round(v, 3) for v in X]}")
+```
+
+---
+
+## Interview questions
+
+> [!interview]
+> **How do you distinguish over-smoothing from over-squashing in a GNN?**  
+> Over-smoothing occurs when repeated low-pass filtering drives node embeddings within a connected component toward a constant subspace (Dirichlet energy $\to 0$). Over-squashing is a structural bottleneck where exponentially many messages from a $k$-hop neighborhood must be compressed through a narrow bridge (negative Ricci curvature) into a fixed $D$-dimensional vector.
+
+> [!interview]
+> **Why can an MLP beat a vanilla GCN on a heterophilic graph, and how do you fix the GNN?**  
+> On heterophilic graphs ($h_{\text{edge}} \ll 0.5$), neighbors mostly belong to different classes, so GCN's low-pass averaging blurs class signals. Fixing it requires decoupling ego features from neighbor aggregations (e.g., H2GCN concatenation of ego, 1-hop, and 2-hop embeddings) or using initial residuals (APPNP/GCNII).
+
+> [!interview]
+> **What is the most common data-leakage bug in GNN link prediction?**  
+> Keeping validation or test target edges inside the message-passing adjacency matrix during training/evaluation, which allows the GNN to pass messages directly across the exact edges it is asked to predict.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Over-Smoothing, Heterophily & Link Prediction Quiz](/practice/quiz/nn05-04-oversmoothing-heterophily-linkpred/).
+
+<details>
+<summary><strong>1. What happens to Dirichlet energy $\mathcal{E}(\mathbf{X})$ as over-smoothing progresses?</strong></summary>
+
+It decays exponentially toward $0$, meaning neighboring nodes converge to identical representations.
+</details>
+
+<details>
+<summary><strong>2. What geometric property characterizes over-squashing bottlenecks?</strong></summary>
+
+Negative Ricci curvature across narrow graph bridges where $\mathcal{O}(d^k)$ receptive fields are compressed into fixed-width vectors.
+</details>
+
+<details>
+<summary><strong>3. How is the edge homophily ratio $h_{\text{edge}}$ defined?</strong></summary>
+
+The fraction of edges $(u, v) \in \mathcal{E}$ whose endpoints share the same class label ($y_u = y_v$).
+</details>
+
+<details>
+<summary><strong>4. How does APPNP prevent over-smoothing even as propagation depth $K \to \infty$?</strong></summary>
+
+By adding a personalized PageRank teleport term $\alpha \mathbf{H}^{(0)}$ at every propagation step, anchoring nodes to their initial feature projections.
+</details>
+
+<details>
+<summary><strong>5. Why does a dot-product decoder $\mathbf{z}_u^T \mathbf{z}_v$ fail on directed link prediction?</strong></summary>
+
+Dot product is symmetric ($\mathbf{z}_u^T \mathbf{z}_v = \mathbf{z}_v^T \mathbf{z}_u$), so it cannot distinguish edge direction $(u \to v)$ from $(v \to u)$.
+</details>
+
+<details>
+<summary><strong>6. True or False: Hits@K and Mean Reciprocal Rank (MRR) are standard ranking metrics for link prediction.</strong></summary>
+
+True.
+</details>
+
+## Summary
+
+- **Over-Smoothing vs. Over-Squashing:** Energy collapse comes from repeated low-pass smoothing; bottleneck compression comes from narrow topological bridges.
+- **Heterophily Adaptation:** Low homophily requires separating ego representations from 1-hop/2-hop neighbor aggregations (H2GCN, APPNP, JK-Net).
+- **Leak-Free Link Prediction:** Always split message-passing edges from supervision edges, train with hard negatives, and evaluate with Hits@K and MRR.
+- **Pair-Aware Decoders:** Use asymmetric MLPs or bilinear forms for directed edges and subgraph/distance features when common-neighbor counting matters.
 
 [$\leftarrow$ Previous Module: Graph Attention Networks](../03-graph-attention-networks-gat/README.md) | [Track Overview](../README.md) | [Next Module: Vision Transformers (ViT) $\rightarrow$](../05-vision-transformers-vit-patch-embeddings/README.md)

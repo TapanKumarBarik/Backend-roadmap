@@ -1,5 +1,15 @@
 # Module 02: Variational Autoencoders (VAEs), ELBO, and Reparameterization
 
+<!-- hero: hld -->
+**Track 04: Autoencoders, VAEs, GANs & Diffusion · Lesson 3 of 10** · Prerequisites: [Module 00: Representation Learning & Latent Spaces](../00-representation-learning-and-latent-spaces/README.md), [Module 01: Vanilla, Sparse, and Denoising Autoencoders](../01-vanilla-sparse-and-denoising-autoencoders/README.md), [Track 00: Computation Graphs & Chain Rule](../../00-perceptrons-mlps-and-backpropagation/05-computation-graphs-and-chain-rule-by-hand/README.md)
+
+> [!sixty]
+> 1. **VAEs turn autoencoders into true generative models.** Instead of mapping $x$ to a single point $z$, the encoder outputs a posterior distribution $q_\phi(z \mid x) = \mathcal{N}(\mu_\phi(x), \text{diag}(\sigma_\phi^2(x)))$ regularized toward a prior $p(z) = \mathcal{N}(0, I)$.
+> 2. **The ELBO makes intractable marginal likelihoods optimizable.** Maximizing $\mathbb{E}_{q}[\log p_\theta(x \mid z)] - D_{\text{KL}}(q_\phi(z \mid x) \| p(z))$ simultaneously improves reconstruction and tightens the variational lower bound on $\log p_\theta(x)$.
+> 3. **Gaussian KL has a closed-form analytical formula.** For diagonal Gaussians, $D_{\text{KL}} = -\frac{1}{2}\sum_{j=1}^d (1 + \log \sigma_j^2 - \mu_j^2 - \sigma_j^2)$—no Monte Carlo sampling required for the regularizer.
+> 4. **The Reparameterization Trick enables low-variance backpropagation.** Writing $z = \mu + \sigma \odot \epsilon$ with $\epsilon \sim \mathcal{N}(0, I)$ moves randomness to an external node so gradients flow cleanly through $\mu$ and $\sigma$.
+> 5. **Posterior collapse happens when a strong decoder ignores $z$.** Cyclical KL annealing, free bits, and $\beta$-VAE scheduling prevent $q_\phi(z \mid x)$ from collapsing to $\mathcal{N}(0, I)$ early in training.
+
 > **Prerequisites:** [Module 00: Representation Learning & Latent Spaces](../00-representation-learning-and-latent-spaces/README.md), [Module 01: Vanilla, Sparse, and Denoising Autoencoders](../01-vanilla-sparse-and-denoising-autoencoders/README.md), [Track 00: Computation Graphs & Chain Rule](../../00-perceptrons-mlps-and-backpropagation/05-computation-graphs-and-chain-rule-by-hand/README.md), and [Probability & Statistics Foundations](../../../ml/02-math-for-machine-learning/06-probability-distributions-and-bayes-theorem/README.md).  
 > **Estimated Reading Time:** 50 minutes  
 > **Target Audience:** Senior ML Systems Engineers, Generative AI Architects, and Quantitative Modelers designing continuous probabilistic latent spaces, variational inference engines, and deep generative models.
@@ -9,6 +19,21 @@
 > $$\log p_\theta(x) \ge \mathbb{E}_{q_\phi(z|x)} \left[ \log p_\theta(x|z) \right] - D_{\text{KL}}\left( q_\phi(z|x) \,\|\, p(z) \right)$$
 > Backpropagating through stochastic sampling $z \sim q_\phi(z|x)$ is made possible by the **Reparameterization Trick**: decomposing the random variable into a deterministic path and an independent noise source $z = \mu_\phi(x) + \sigma_\phi(x) \odot \epsilon$, where $\epsilon \sim \mathcal{N}(0, I_d)$.
 
+## Roadmap
+
+Deterministic autoencoders leave unmapped voids in latent space, so sampling a random $z \sim \mathcal{N}(0, I)$ produces garbage—yet introducing stochasticity breaks naive backpropagation.
+
+After this lecture you will be able to:
+- Derive the Evidence Lower Bound (ELBO) from $\log p_\theta(x)$ and interpret its reconstruction and KL terms.
+- Compute the closed-form diagonal Gaussian KL divergence and implement the Reparameterization Trick.
+- Explain why pathwise reparameterization gradients have orders-of-magnitude lower variance than REINFORCE score-function estimators.
+- Diagnose and fix posterior collapse using cyclical KL annealing and $\beta$-VAE scheduling.
+
+> [!key]
+> A VAE packs the latent space into a smooth, continuous Gaussian ball by optimizing the ELBO through the differentiable pathwise Reparameterization Trick.
+
+<!-- play: nn-vae-elbo-lab -->
+
 ---
 
 ## Executive Overview & Industry Context
@@ -16,6 +41,9 @@
 Standard autoencoders fail as generative models because their latent spaces are unconstrained. If we randomly sample a vector $z \sim \mathcal{N}(0, I)$ and pass it through a deterministic decoder $g_\phi(z)$, the generated output is almost universally nonsensical noise. The decoder was only ever trained on the discrete, irregular manifold coordinates produced by the encoder, leaving the vast majority of latent space unmapped.
 
 To construct a true **directed probabilistic generative model**, Kingma & Welling (2013) and Rezende et al. (2014) introduced the **Variational Autoencoder (VAE)**. Rather than treating encoding as a deterministic point mapping $x \mapsto z$, the VAE models encoding as a posterior probability distribution $q_\phi(z|x)$ and enforces that this posterior closely tracks a known prior distribution $p(z)$ (typically a standard isotropic Gaussian).
+
+> [!model]
+> Think of the encoder as placing each data point's code inside a soft Gaussian bubble $(\mu, \sigma)$ rather than a rigid pinpoint, while the KL term pulls all bubbles into an overlapping unit sphere around the origin so every random sample decodes cleanly.
 
 ```
 Deterministic Autoencoder:
@@ -480,6 +508,36 @@ When $\beta > 1$:
 
 ## 5. From-Scratch Production Implementation
 
+### Try It Live (Browser Python)
+
+Run this pure-Python snippet (standard library only) to compute analytical Gaussian KL divergence, apply the Reparameterization Trick, and evaluate a cyclical $\beta$ annealing schedule:
+
+```python
+import math, random
+
+random.seed(7)
+mu = [0.8, -0.4, 0.0]
+log_var = [-0.5, 0.2, 0.0]
+
+kl_per_dim = [-0.5 * (1.0 + lv - m ** 2 - math.exp(lv)) for m, lv in zip(mu, log_var)]
+total_kl = sum(kl_per_dim)
+
+eps = [random.gauss(0.0, 1.0) for _ in mu]
+z = [m + math.exp(0.5 * lv) * e for m, lv, e in zip(mu, log_var, eps)]
+
+betas = [min(1.0, ((step % 10) / 10.0) * 2.0) for step in [0, 2, 5, 8, 12]]
+print(f"Per-dim KL: {[round(k, 4) for k in kl_per_dim]} | Total KL: {total_kl:.4f}")
+print(f"Reparameterized z: {[round(v, 4) for v in z]}")
+print(f"Cyclical beta schedule: {[round(b, 2) for b in betas]}")
+```
+
+**Expected output:**
+```text
+Per-dim KL: [0.3733, 0.0907, -0.0] | Total KL: 0.4640
+Reparameterized z: [0.6007, 0.1652, -0.2261]
+Cyclical beta schedule: [0.0, 0.4, 1.0, 1.0, 0.4]
+```
+
 Below is a complete, runnable PyTorch implementation of a **Beta-VAE** with cyclical KL annealing, latent interpolation, and sampling verification.
 
 ```python
@@ -667,6 +725,9 @@ if __name__ == "__main__":
 ---
 
 ## 6. Failure Modes, Edge Cases & Antipatterns
+
+> [!pitfall]
+> Turning on full $\beta = 1.0$ KL weight at step 0 with an expressive autoregressive decoder causes **posterior collapse**: the encoder sets $\mu \to 0, \sigma \to 1$ so $D_{\text{KL}} = 0$, and the decoder ignores $z$ completely.
 
 ### 6.1 Log-Variance Exponentiation Overflow
 
@@ -894,6 +955,111 @@ def compare_gradient_variance(trials: int = 1000):
 
 compare_gradient_variance()
 ```
+
+---
+
+## Master Cheat Sheet
+
+> [!cheatsheet] VAEs, ELBO & Reparameterization — Master Cheat Sheet
+> ### 1. Variational Objective & Reparameterization
+> - **ELBO:** $\mathcal{L}_{\text{ELBO}} = \mathbb{E}_{q_\phi(z|x)}[\log p_\theta(x|z)] - \beta \, D_{\text{KL}}(q_\phi(z|x) \| p(z))$.
+> - **Analytical Gaussian KL:** $-\frac{1}{2} \sum_{j=1}^d (1 + \log \sigma_j^2 - \mu_j^2 - \sigma_j^2)$.
+> - **Reparameterization:** $z = \mu_\phi(x) + \exp(0.5 \cdot \text{log\_var}_\phi(x)) \odot \epsilon$, $\epsilon \sim \mathcal{N}(0, I)$.
+>
+> ### 2. Training Dynamics & Diagnostics
+> - **Posterior Collapse:** $D_{\text{KL}} \to 0$ across all dims; decoder ignores $z$. Fix with cyclical KL annealing or free bits.
+> - **Beta-VAE ($\beta > 1$):** Encourages disentangled, axis-aligned factors at the cost of blurrier reconstructions.
+> - **Pathwise vs. REINFORCE:** Reparameterization differentiates through the sample path directly with orders-of-magnitude lower variance.
+>
+> ### 3. Production Checklist
+> - [ ] Predict `log_var` (not raw $\sigma$) and clamp `log_var` (e.g., `[-20, 20]`) to prevent `exp` overflow.
+> - [ ] Log active latent units (`KL_j > threshold`) alongside total ELBO to catch silent posterior collapse.
+> - [ ] Use SLERP (spherical interpolation) rather than linear interpolation in high-dimensional Gaussian latents.
+
+---
+
+## Interview questions
+
+> [!interview]
+> Why can't we backpropagate directly through $z \sim \mathcal{N}(\mu_\phi(x), \sigma_\phi^2(x))$, and how does the Reparameterization Trick solve it?
+
+<details><summary>What a strong answer covers</summary>
+
+- Sampling is a non-deterministic operation, so gradients cannot flow through a stochastic node back to $\phi$.
+- Reparameterization expresses $z = \mu_\phi(x) + \sigma_\phi(x) \odot \epsilon$ with $\epsilon \sim \mathcal{N}(0, I)$ sampled externally, making $z$ a deterministic, differentiable function of $\mu$ and $\sigma$ with low-variance pathwise gradients.
+
+</details>
+
+> [!interview]
+> What is posterior collapse in VAEs, and how do you prevent it?
+
+<details><summary>What a strong answer covers</summary>
+
+- Posterior collapse occurs when $q_\phi(z|x)$ collapses to the prior $p(z) = \mathcal{N}(0, I)$ ($D_{\text{KL}} \to 0$) and a powerful decoder models $p(x)$ without using $z$.
+- Prevent it using cyclical KL annealing (ramping $\beta$ from $0 \to 1$), free-bits thresholding, or weakening the decoder's autoregressive capacity.
+
+</details>
+
+> [!interview]
+> Why do standard Gaussian VAEs often produce slightly blurry image reconstructions compared to GANs?
+
+<details><summary>What a strong answer covers</summary>
+
+- Using pixel-wise L2/MSE reconstruction loss assumes an isotropic Gaussian likelihood $p_\theta(x|z)$, whose MLE under multimodality averages plausible sharp modes into a blurry mean.
+- Additionally, $\beta$-regularization trades fine high-frequency detail for smooth adherence to the Gaussian prior.
+
+</details>
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question VAEs, ELBO & Reparameterization Quiz](/practice/quiz/nn04-02-vae-elbo-reparameterization/).
+
+<details>
+<summary><strong>1. Why is the marginal log-likelihood $\log p_\theta(x) = \log \int p_\theta(x|z) p(z) dz$ intractable?</strong></summary>
+
+Integrating over all possible high-dimensional latent vectors $z \in \mathbb{R}^d$ has no closed form and requires exponential Monte Carlo samples.
+</details>
+
+<details>
+<summary><strong>2. What is the exact gap between $\log p_\theta(x)$ and the ELBO?</strong></summary>
+
+$D_{\text{KL}}(q_\phi(z|x) \,\|\, p_\theta(z|x))$, the KL divergence between the approximate variational posterior and the true intractable posterior.
+</details>
+
+<details>
+<summary><strong>3. Why does the encoder output `log_var` instead of `sigma` directly?</strong></summary>
+
+`log_var` is unconstrained in $(-\infty, +\infty)$, whereas $\sigma > 0$ requires positivity constraints; $\sigma = \exp(0.5 \cdot \text{log\_var})$ guarantees positivity and numerical stability.
+</details>
+
+<details>
+<summary><strong>4. How does the variance of Reparameterization gradients compare to REINFORCE score-function gradients?</strong></summary>
+
+Reparameterization uses pathwise derivatives through the data-likelihood gradient, yielding orders-of-magnitude lower variance than REINFORCE.
+</details>
+
+<details>
+<summary><strong>5. What happens in a $\beta$-VAE when $\beta$ is set very high (e.g., $\beta = 20$)?</strong></summary>
+
+KL regularization dominates, forcing stronger axis-aligned disentanglement at the expense of over-smoothed, blurry reconstructions and potential dimension collapse.
+</details>
+
+<details>
+<summary><strong>6. Why is SLERP preferred over linear interpolation in high-dimensional Gaussian latent spaces?</strong></summary>
+
+Samples from $\mathcal{N}(0, I_d)$ concentrate on a thin hyperspherical shell of radius $\sqrt{d}$; linear interpolation cuts through the low-density origin, whereas SLERP stays on the shell.
+</details>
+
+---
+
+## Summary
+
+- VAEs model encoding as a variational posterior $q_\phi(z|x)$ regularized toward a prior $p(z) = \mathcal{N}(0, I)$, eliminating unmapped latent voids.
+- The ELBO lower-bounds $\log p_\theta(x)$ as expected log-likelihood minus $D_{\text{KL}}(q_\phi(z|x) \| p(z))$.
+- The Reparameterization Trick $z = \mu + \sigma \odot \epsilon$ enables low-variance pathwise backpropagation through stochastic sampling.
+- Cyclical KL annealing and active-unit telemetry prevent posterior collapse in expressive decoders.
 
 ---
 

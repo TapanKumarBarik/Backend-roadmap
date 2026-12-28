@@ -1,0 +1,211 @@
+{
+  "title": "Capstone: Profiled, Distilled & Quantized ONNX Service",
+  "topic": "ml",
+  "difficulty": "advanced",
+  "module": "neural-networks/06-neural-network-performance-and-deployment/08-capstone-profiled-distilled-and-quantized-onnx-service/README.md",
+  "description": "End-to-end multiplicative optimization (distillation + INT8 + ONNX Runtime fusion), non-blocking AsyncIO serving, startup warmup, differential parity fuzzing, and P99 load testing.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why do Knowledge Distillation, INT8 Quantization, and ONNX Runtime graph fusion produce a multiplicative rather than additive speedup?",
+      "options": [
+        { "id": "a", "text": "Each targets an orthogonal bottleneck: distillation reduces parameter/FLOP topology, INT8 shrinks byte width and uses integer vector units, and ONNX fusion removes Python/launch/DRAM overhead" },
+        { "id": "b", "text": "They all modify the same learning rate hyperparameter" },
+        { "id": "c", "text": "ONNX Runtime automatically distills models during export" },
+        { "id": "d", "text": "INT8 quantization deletes 90% of layers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because architecture size, bit-width/ISA throughput, and graph-level kernel fusion act on independent hardware factors, their speedups compound."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What happens if an `async def predict()` FastAPI endpoint calls `ort_session.run(...)` directly without `await asyncio.to_thread(...)`?",
+      "options": [
+        { "id": "a", "text": "FastAPI automatically parallelizes it across 64 processes" },
+        { "id": "b", "text": "The synchronous C++ call blocks the single-threaded AsyncIO event loop, serializing all concurrent requests and stalling health probes" },
+        { "id": "c", "text": "ONNX Runtime raises a TypeError" },
+        { "id": "d", "text": "Latency drops by 50%" }
+      ],
+      "answer": ["b"],
+      "explanation": "Even though C++ ORT releases the Python GIL, blocking inside an `async def` coroutine prevents the event loop from switching to other connections until inference returns."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How do you prevent 100ms+ cold-start latency spikes when a newly scaled Kubernetes inference pod receives its first live requests?",
+      "options": [
+        { "id": "a", "text": "Disable readiness probes completely" },
+        { "id": "b", "text": "Run synthetic warmup inference passes covering representative shapes during FastAPI lifespan startup before `/ready` returns 200 OK" },
+        { "id": "c", "text": "Use Python's `time.sleep(10)`" },
+        { "id": "d", "text": "Reload the ONNX file on every request" }
+      ],
+      "answer": ["b"],
+      "explanation": "Warmup passes initialize ONNX Runtime memory arenas, thread pools, and JIT/TensorRT caches before the load balancer routes live traffic to the pod."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the purpose of differential parity fuzzing between the original FP32 Teacher and the final quantized ONNX Student engine?",
+      "options": [
+        { "id": "a", "text": "To detect NaNs, dynamic-range clipping, or top-1 prediction drift across normal and adversarial edge-case inputs before production rollout" },
+        { "id": "b", "text": "To train the teacher model faster" },
+        { "id": "c", "text": "To compress the Docker image" },
+        { "id": "d", "text": "To bypass HTTP serialization" }
+      ],
+      "answer": ["a"],
+      "explanation": "Fuzzing thousands of boundary and random inputs verifies numerical stability and >98% top-1 agreement across the full pipeline."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "Benchmarking `ort_session.run()` in a single-threaded Python `for` loop is sufficient to verify that a FastAPI service meets a 5ms P99 SLA under 5,000 QPS concurrent traffic.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Single-threaded benchmarks miss AsyncIO event-loop contention, thread-pool queueing, CPU oversubscription, and HTTP serialization overhead."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why can setting `intra_op_num_threads` to the full CPU core count while running multiple concurrent `asyncio.to_thread` workers degrade P99 latency?",
+      "options": [
+        { "id": "a", "text": "Thread oversubscription: W worker threads each spawning N_cores ORT threads creates W * N_cores competing threads, causing heavy context switching and cache thrashing" },
+        { "id": "b", "text": "ONNX Runtime only allows 1 thread per machine" },
+        { "id": "c", "text": "It turns INT8 back into FP32" },
+        { "id": "d", "text": "It disables HTTP keep-alive" }
+      ],
+      "answer": ["a"],
+      "explanation": "Partition CPU cores cleanly between concurrent request workers and intra-op parallelism so total active threads stay near physical core count."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In the end-to-end capstone pipeline, in what order are the model optimization stages applied?",
+      "options": [
+        { "id": "a", "text": "ONNX Export -> Teacher Training -> Distillation -> Quantization" },
+        { "id": "b", "text": "Teacher Training -> Knowledge Distillation (to Student) -> INT8 Quantization (PTQ/QAT) -> ONNX Export & Runtime Graph Fusion" },
+        { "id": "c", "text": "Quantization -> Teacher Training -> ONNX Export" },
+        { "id": "d", "text": "FastAPI Deployment -> Teacher Training -> Distillation" }
+      ],
+      "answer": ["b"],
+      "explanation": "First distill the large teacher into a compact student, then quantize the student to INT8, then export to ONNX with dynamic axes for runtime optimization."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What happens if an ad-bidding or fraud service skips `dynamic_axes` when exporting the distilled student to ONNX and then receives a batch of size 16 instead of 1?",
+      "options": [
+        { "id": "a", "text": "ONNX Runtime raises a shape mismatch error or silently processes only 1 sample" },
+        { "id": "b", "text": "ONNX Runtime automatically recompiles the model to dynamic" },
+        { "id": "c", "text": "Throughput increases 16x" },
+        { "id": "d", "text": "INT8 precision becomes FP16" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without dynamic_axes, the batch dimension is frozen to the dummy export batch size, failing on variable batch sizes."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which ONNX Runtime `GraphOptimizationLevel` enables constant folding, redundant cast elimination, and operator fusion (e.g., MatMul+Add, LayerNorm)?",
+      "options": [
+        { "id": "a", "text": "ORT_DISABLE_ALL" },
+        { "id": "b", "text": "ORT_ENABLE_ALL (or ORT_ENABLE_EXTENDED)" },
+        { "id": "c", "text": "ORT_EAGER_ONLY" },
+        { "id": "d", "text": "ORT_DEBUG_TRACE" }
+      ],
+      "answer": ["b"],
+      "explanation": "ORT_ENABLE_ALL applies basic, extended, and layout optimizations (constant folding, node fusions, and hardware-specific layout transforms)."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "In a distilled + INT8 quantized pipeline, you should measure compression ratios for parameters, disk/RAM bytes, and empirical P50/P99 latency at every stage.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Stage-by-stage auditing isolates which optimization delivered real latency/memory gains and catches regressions early."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What causes memory fragmentation and GC pauses in high-QPS Python inference services when allocating fresh NumPy/list buffers per request?",
+      "options": [
+        { "id": "a", "text": "Frequent large heap allocations trigger Python garbage collection and OS allocator churn; pre-allocating or reusing buffers and minimizing copies stabilizes P99" },
+        { "id": "b", "text": "INT8 weights grow in size over time" },
+        { "id": "c", "text": "ONNX Runtime deletes weights after 1,000 requests" },
+        { "id": "d", "text": "FastAPI disables TCP keep-alive" }
+      ],
+      "answer": ["a"],
+      "explanation": "Allocating and discarding thousands of temporary arrays per second triggers stop-the-world GC pauses and arena fragmentation."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "When combining Knowledge Distillation with INT8 Quantization, why is Quantization-Aware Training (QAT) on the student sometimes needed after PTQ?",
+      "options": [
+        { "id": "a", "text": "Compact distilled students have less parameter redundancy than large teachers, so PTQ rounding noise can hurt accuracy unless QAT adapts student weights" },
+        { "id": "b", "text": "PTQ cannot quantize student models" },
+        { "id": "c", "text": "QAT doubles the ONNX file size" },
+        { "id": "d", "text": "Distillation only works in INT8" }
+      ],
+      "answer": ["a"],
+      "explanation": "Smaller student models are denser and more sensitive to quantization noise; QAT lets the student recover accuracy under simulated INT8 rounding."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In an ASGI/FastAPI service, what is the primary benefit of keeping HTTP connection pooling (keep-alive) enabled alongside `asyncio.to_thread`?",
+      "options": [
+        { "id": "a", "text": "It avoids repeated TCP/TLS handshake latency on every inference request, preserving the sub-5ms end-to-end SLA budget" },
+        { "id": "b", "text": "It converts HTTP to UDP" },
+        { "id": "c", "text": "It quantizes JSON payloads to INT8" },
+        { "id": "d", "text": "It eliminates the need for ONNX" }
+      ],
+      "answer": ["a"],
+      "explanation": "A fresh TCP+TLS handshake can consume 5-30ms on its own, dwarfing a 2-3ms model forward pass."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "If a teacher has 120M FP32 parameters (480 MB) and is distilled into a 15M INT8 student (15 MB), what is the theoretical parameter-memory compression factor?",
+      "options": [
+        { "id": "a", "text": "8x" },
+        { "id": "b", "text": "16x" },
+        { "id": "c", "text": "32x" },
+        { "id": "d", "text": "4x" }
+      ],
+      "answer": ["c"],
+      "explanation": "8x fewer parameters * 4x fewer bytes per parameter (FP32 -> INT8) = 32x memory reduction (480 MB -> 15 MB)."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why should production readiness probes (`/ready`) be separated from liveness probes (`/healthz`) in an inference microservice?",
+      "options": [
+        { "id": "a", "text": "So Kubernetes waits for model loading and warmup passes to finish (`/ready`) before sending traffic, without killing slow-starting pods via `/healthz`" },
+        { "id": "b", "text": "So pods restart after every request" },
+        { "id": "c", "text": "Because ONNX Runtime requires two HTTP servers" },
+        { "id": "d", "text": "To double memory usage" }
+      ],
+      "answer": ["a"],
+      "explanation": "Readiness gates traffic until warmup completes; liveness checks only whether the process itself is deadlocked or crashed."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Validating `not np.isnan(y_quant).any()` across randomized and boundary inputs is a critical CI gate before deploying a quantized ONNX model.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Differential fuzzing catches numerical edge cases (overflows, division by zero, NaN propagation) before customers hit them."
+    }
+  ]
+}

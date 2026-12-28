@@ -849,7 +849,10 @@ export const PLAYS = {
   'ml-causal-confounder-lab': { kind: 'Playground', title: 'Causal backdoor adjustment: naive correlation vs stratified ATE' },
   'nn-init-gradient-lab': { kind: 'Playground', title: 'Deep network initialization: Naive vs Xavier vs Kaiming He gradient flow' },
   'nn-conv-shape-lab': { kind: 'Playground', title: '2D convolution output shape, parameter count, and MACs calculator' },
-  'nn-rnn-gate-lab': { kind: 'Playground', title: 'Vanilla RNN vs LSTM gradient survival across sequence length' }
+  'nn-rnn-gate-lab': { kind: 'Playground', title: 'Vanilla RNN vs LSTM gradient survival across sequence length' },
+  'nn-vae-elbo-lab': { kind: 'Playground', title: 'VAE ELBO and beta-VAE: reconstruction loss vs KL divergence' },
+  'nn-gnn-vit-lab': { kind: 'Playground', title: 'GNN over-smoothing across depth vs ViT patch token scaling' },
+  'nn-quant-amp-lab': { kind: 'Playground', title: 'Model precision and quantization: FP32 vs BF16 vs INT8 vs INT4 VRAM and speed' }
 };
 
 /** Whether `name` is one of the pieces (not an inherited property of the object). */

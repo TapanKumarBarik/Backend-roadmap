@@ -1,0 +1,417 @@
+{
+  "title": "Graphs as ML Data: Representations, Laplacians, and Symmetries",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "neural-networks/05-graph-neural-networks-and-vision-transformers/00-graphs-as-ml-data-molecules-social-and-fraud-nets/README.md",
+  "description": "Adjacency and degree matrices, unnormalized and symmetric normalized Graph Laplacians, Dirichlet energy, permutation invariance vs. equivariance, and graph ML task taxonomy.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why does flattening an N x N adjacency matrix A into an N^2 vector and feeding it into a standard MLP fail as a general graph representation?",
+      "options": [
+        {
+          "id": "a",
+          "text": "An MLP cannot compute non-linear activations on binary inputs"
+        },
+        {
+          "id": "b",
+          "text": "There are N! equivalent node orderings of the same graph, and an MLP treats each permutation as a different input vector"
+        },
+        {
+          "id": "c",
+          "text": "The adjacency matrix always has rank 1, so gradients vanish immediately"
+        },
+        {
+          "id": "d",
+          "text": "MLPs require directed acyclic graphs and diverge on undirected edges"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A graph with N nodes has no canonical node ordering, yielding up to N! distinct adjacency matrices for the exact same topology. A standard MLP is not permutation invariant or equivariant, so reordering nodes produces completely different outputs."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "For an undirected graph with adjacency matrix A and degree matrix D = diag(A 1_N), what is the unnormalized Graph Laplacian L?",
+      "options": [
+        {
+          "id": "a",
+          "text": "L = A - D"
+        },
+        {
+          "id": "b",
+          "text": "L = D - A"
+        },
+        {
+          "id": "c",
+          "text": "L = D^(-1) A"
+        },
+        {
+          "id": "d",
+          "text": "L = I + D^(-1/2) A D^(-1/2)"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The unnormalized Graph Laplacian is defined as L = D - A, which has node degrees on the diagonal and -A_ij on off-diagonal entries."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "The constant vector of all ones 1_N is always in the null space of the unnormalized Graph Laplacian L (i.e., L 1_N = 0).",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Since D 1_N equals the degree vector d and A 1_N also equals d, (D - A) 1_N = d - d = 0. Thus lambda_0 = 0 is always an eigenvalue with eigenvector (1/sqrt(N)) 1_N."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does the quadratic form x^T L x equal for an unweighted undirected graph?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The sum of squared node features sum_i x_i^2"
+        },
+        {
+          "id": "b",
+          "text": "The Dirichlet energy sum_{(v_i, v_j) in E} (x_i - x_j)^2"
+        },
+        {
+          "id": "c",
+          "text": "The trace of the adjacency matrix"
+        },
+        {
+          "id": "d",
+          "text": "The negative spectral gap -lambda_1"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Symmetrizing x^T (D - A) x yields (1/2) sum_{i,j} A_ij (x_i - x_j)^2, which for unweighted edges is the Dirichlet energy sum_{(v_i, v_j) in E} (x_i - x_j)^2 >= 0, measuring how smoothly x varies across edges."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does the multiplicity of the eigenvalue lambda = 0 in the Graph Laplacian L tell you about the graph?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The maximum node degree in the graph"
+        },
+        {
+          "id": "b",
+          "text": "The number of connected components in the graph"
+        },
+        {
+          "id": "c",
+          "text": "The number of triangles in the graph"
+        },
+        {
+          "id": "d",
+          "text": "The diameter of the graph"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Each connected component supports an independent constant indicator vector in the null space of L, so the multiplicity of lambda = 0 equals the number of connected components k."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the second smallest eigenvalue lambda_1 of L called when the graph is connected?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The Frobenius norm"
+        },
+        {
+          "id": "b",
+          "text": "The Fiedler value (algebraic connectivity)"
+        },
+        {
+          "id": "c",
+          "text": "The Perron-Frobenius root"
+        },
+        {
+          "id": "d",
+          "text": "The Dirichlet bound"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "For a connected graph, lambda_0 = 0 and lambda_1 > 0. This second eigenvalue lambda_1 is the Fiedler value or spectral gap, measuring algebraic connectivity."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How is the symmetric normalized Laplacian L_sym defined?",
+      "options": [
+        {
+          "id": "a",
+          "text": "I_N - D^(-1/2) A D^(-1/2)"
+        },
+        {
+          "id": "b",
+          "text": "I_N + D^(-1) A"
+        },
+        {
+          "id": "c",
+          "text": "D^(-1/2) A D^(-1/2)"
+        },
+        {
+          "id": "d",
+          "text": "D^(1/2) L D^(1/2)"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "L_sym = D^(-1/2) L D^(-1/2) = D^(-1/2) (D - A) D^(-1/2) = I_N - D^(-1/2) A D^(-1/2). Its eigenvalues are bounded in [0, 2]."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the difference between permutation invariance and permutation equivariance for a graph function f(X, A)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Invariance requires f(PX, PAP^T) = f(X, A); equivariance requires f(PX, PAP^T) = P f(X, A)"
+        },
+        {
+          "id": "b",
+          "text": "Invariance applies only to directed graphs; equivariance applies only to undirected graphs"
+        },
+        {
+          "id": "c",
+          "text": "Equivariance discards node ordering completely; invariance preserves node ordering"
+        },
+        {
+          "id": "d",
+          "text": "They are identical properties for all linear layers"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Graph-level tasks (e.g., molecular property prediction) require permutation invariance: permuting nodes leaves the global output unchanged. Node-level tasks require permutation equivariance: permuting input nodes permutes the output node representations by the same P."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "A node classification GNN layer must be permutation invariant rather than permutation equivariant.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Node classification predicts a label per node, so if you permute the node rows by P, the predicted node labels must permute by P as well. That is permutation equivariance, whereas graph-level prediction requires permutation invariance."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is the spectrum (eigenvalue range) of the symmetric normalized Laplacian L_sym for any undirected graph without negative edge weights?",
+      "options": [
+        {
+          "id": "a",
+          "text": "[-1, 1]"
+        },
+        {
+          "id": "b",
+          "text": "[0, 2]"
+        },
+        {
+          "id": "c",
+          "text": "[0, d_max]"
+        },
+        {
+          "id": "d",
+          "text": "[-infinity, +infinity)"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "All eigenvalues of L_sym lie in [0, 2], with lambda_max = 2 achieved if and only if the graph has a bipartite connected component."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In a sparse real-world graph with N = 10^6 nodes and M = 5 x 10^6 edges, what is the memory advantage of COO/CSR sparse representation over a dense N x N float32 adjacency matrix?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Dense takes ~4 TB while COO/CSR takes ~40-60 MB"
+        },
+        {
+          "id": "b",
+          "text": "Dense takes ~4 MB while COO/CSR takes ~400 MB"
+        },
+        {
+          "id": "c",
+          "text": "Both use O(N^2) memory, but CSR is faster on GPUs"
+        },
+        {
+          "id": "d",
+          "text": "COO uses O(N^2) memory while dense uses O(M)"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A dense 10^6 x 10^6 float32 matrix requires 10^12 * 4 bytes = 4 TB, whereas storing M = 5 x 10^6 edges in COO/CSR format uses O(N + M) memory (~40-60 MB)."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which graph ML task category predicts whether a future transaction or protein-protein interaction will form between two nodes u and v?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Graph-level classification"
+        },
+        {
+          "id": "b",
+          "text": "Edge-level / link prediction"
+        },
+        {
+          "id": "c",
+          "text": "Node degree regression"
+        },
+        {
+          "id": "d",
+          "text": "Spectral clustering"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Predicting the existence or properties of an edge (u, v) between pairs of nodes is an edge-level / link prediction task."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why do isolated nodes (d_i = 0) cause numerical failures when computing D^(-1/2) A D^(-1/2)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Division by zero produces Inf or NaN on the diagonal of D^(-1/2)"
+        },
+        {
+          "id": "b",
+          "text": "Isolated nodes make A asymmetric"
+        },
+        {
+          "id": "c",
+          "text": "Isolated nodes force all eigenvalues to exceed 2"
+        },
+        {
+          "id": "d",
+          "text": "Isolated nodes double the memory of CSR"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "If d_i = 0, then 1 / sqrt(d_i) divides by zero and produces Inf/NaN. Production pipelines either add self-loops (A + I) or mask zero-degree entries when inverting."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "In a directed graph, the adjacency matrix A is always symmetric (A = A^T).",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "In a directed graph, an edge (v_i, v_j) does not imply (v_j, v_i), so in general A != A^T and we distinguish in-degree from out-degree."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "For a 3-node path graph 1 - 2 - 3, what is the diagonal of the unnormalized Laplacian L = D - A?",
+      "options": [
+        {
+          "id": "a",
+          "text": "[1, 1, 1]"
+        },
+        {
+          "id": "b",
+          "text": "[1, 2, 1]"
+        },
+        {
+          "id": "c",
+          "text": "[2, 2, 2]"
+        },
+        {
+          "id": "d",
+          "text": "[0, 2, 0]"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Nodes 1 and 3 each have degree 1, while the middle node 2 has degree 2. Since diag(L) = diag(D), the diagonal is [1, 2, 1]."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What happens to the graph-level prediction if you apply a permutation-equivariant GNN stack followed by a global sum readout sum_i h_i?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The overall pipeline becomes permutation invariant"
+        },
+        {
+          "id": "b",
+          "text": "The overall pipeline becomes sensitive to node order"
+        },
+        {
+          "id": "c",
+          "text": "The Dirichlet energy becomes negative"
+        },
+        {
+          "id": "d",
+          "text": "The output dimension must equal N"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Composing permutation-equivariant layers with a symmetric, permutation-invariant readout (such as sum, mean, or max over all nodes) yields a strictly permutation-invariant graph-level predictor."
+    }
+  ]
+}

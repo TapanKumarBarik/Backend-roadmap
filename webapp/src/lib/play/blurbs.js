@@ -284,5 +284,8 @@ export const BLURBS = {
   'ml-causal-confounder-lab': "Toggle between naive observational difference and backdoor-adjusted ATE as confounder strength rises to see Simpson's paradox appear and vanish.",
   'nn-init-gradient-lab': "Slide network depth and switch between small, Xavier, and Kaiming initialization with ReLU or Tanh to watch activations vanish, explode, or stay near unit variance.",
   'nn-conv-shape-lab': "Adjust input height, kernel size, stride, and padding to compute the 2D convolution output shape, parameter count, and multiply-accumulate operations.",
-  'nn-rnn-gate-lab': "Slide sequence length and recurrent weights to compare exponential vanishing or explosion in a vanilla RNN against the LSTM forget-gate highway."
+  'nn-rnn-gate-lab': "Slide sequence length and recurrent weights to compare exponential vanishing or explosion in a vanilla RNN against the LSTM forget-gate highway.",
+  'nn-vae-elbo-lab': "Adjust beta, encoder mean, and encoder standard deviation to watch the VAE reconstruction term, KL divergence, and posterior collapse trade off.",
+  'nn-gnn-vit-lab': "Explore GNN node similarity collapse across message-passing depth or ViT sequence token count and quadratic attention cost across patch sizes.",
+  'nn-quant-amp-lab': "Switch between FP32, BF16, FP16, INT8, and INT4 across model sizes to compare weight VRAM footprint, dynamic range, and speedup."
 };

@@ -1,0 +1,417 @@
+{
+  "title": "Over-Smoothing, Heterophily, and Link Prediction",
+  "topic": "ml",
+  "difficulty": "advanced",
+  "module": "neural-networks/05-graph-neural-networks-and-vision-transformers/04-over-smoothing-heterophily-and-link-prediction/README.md",
+  "description": "Dirichlet energy collapse (over-smoothing), over-squashing and Ricci curvature bottlenecks, homophily vs. heterophily, H2GCN/JK-Net remedies, and link prediction with negative sampling.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is 'over-smoothing' in deep Graph Neural Networks?",
+      "options": [
+        {
+          "id": "a",
+          "text": "As depth L increases, repeated neighborhood averaging drives all node representations within a connected component toward a single indistinguishable subspace (Dirichlet energy -> 0)"
+        },
+        {
+          "id": "b",
+          "text": "The learning rate decays to zero after 5 epochs"
+        },
+        {
+          "id": "c",
+          "text": "Edges are randomly deleted during inference"
+        },
+        {
+          "id": "d",
+          "text": "Node features become infinitely large"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Repeatedly applying low-pass graph smoothing (like A_hat) attenuates high-frequency differences between nodes, causing Dirichlet energy to decay exponentially and collapsing node embeddings."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How is 'over-squashing' fundamentally different from over-smoothing?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Over-squashing occurs when an exponentially growing k-hop receptive field must be compressed through a narrow topological bottleneck (negative Ricci curvature) into a fixed-size D-dim vector"
+        },
+        {
+          "id": "b",
+          "text": "Over-squashing only happens in 1-layer MLPs"
+        },
+        {
+          "id": "c",
+          "text": "Over-squashing increases the hidden dimension D automatically"
+        },
+        {
+          "id": "d",
+          "text": "They are identical terms for weight decay"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Over-smoothing is an optimization/diffusion collapse toward constant vectors, whereas over-squashing is an information-theoretic bottleneck where O(d^k) distant messages are squeezed across a few bridge edges."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "A graph with high homophily has mostly edges connecting nodes of different classes.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Homophily means 'birds of a feather flock together' (connected nodes share the same label). Heterophily is when edges predominantly connect nodes of different classes (e.g., fraudsters connecting to victims)."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why do standard low-pass GNNs (like vanilla GCN) degrade sharply on heterophilic graphs?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Averaging a node's features with dissimilar-class neighbors blurs class boundaries, often performing worse than a simple MLP on node features alone"
+        },
+        {
+          "id": "b",
+          "text": "GCN cannot run on graphs with fewer than 3 classes"
+        },
+        {
+          "id": "c",
+          "text": "Heterophilic graphs have negative edge counts"
+        },
+        {
+          "id": "d",
+          "text": "GCN requires node degrees to be equal"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Low-pass smoothing assumes neighboring nodes share labels; on heterophilic graphs (e.g., dating networks or fraud-victim graphs), smoothing mixes opposite classes together."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which architectural techniques directly mitigate over-smoothing and heterophily?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Decoupled ego-vs-neighbor concatenation (H2GCN), initial residual connections (APPNP/GCNII), and Jumping Knowledge (JK-Net) multi-layer aggregation"
+        },
+        {
+          "id": "b",
+          "text": "Removing all skip connections and stacking 64 plain GCN layers"
+        },
+        {
+          "id": "c",
+          "text": "Replacing ReLU with Sigmoid"
+        },
+        {
+          "id": "d",
+          "text": "Deleting self-loops and increasing weight decay to 10.0"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Separating ego embeddings from neighbor embeddings, injecting initial features H^(0) at every layer, and aggregating intermediate representations preserve high-frequency class signals."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the 'edge homophily ratio' h_edge of a graph?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The fraction of edges (u, v) in E where y_u == y_v"
+        },
+        {
+          "id": "b",
+          "text": "The ratio of nodes to edges N / M"
+        },
+        {
+          "id": "c",
+          "text": "The largest eigenvalue of the adjacency matrix"
+        },
+        {
+          "id": "d",
+          "text": "The average shortest path length"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Edge homophily h_edge = |{(u, v) in E : y_u = y_v}| / |E|. Values near 1 indicate strong homophily; values near 0 indicate strong heterophily."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In link prediction, why is transductive data splitting vulnerable to 'message-passing data leakage'?",
+      "options": [
+        {
+          "id": "a",
+          "text": "If validation/test target edges remain in the message-passing graph during training, the GNN directly passes messages across the exact edges it is supposed to predict"
+        },
+        {
+          "id": "b",
+          "text": "Because negative edges are always positive in test sets"
+        },
+        {
+          "id": "c",
+          "text": "Because dot products are non-differentiable"
+        },
+        {
+          "id": "d",
+          "text": "Because AdamW leaks gradients across epochs"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "In link prediction, you must partition edges into disjoint message-passing edges and supervision (target) edges, and strictly remove val/test edges from the message-passing graph during training."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why is negative sampling required when training a link prediction model?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Evaluating all N^2 - M non-existent node pairs is computationally intractable, and training on positive edges alone collapses the decoder to predicting 1 everywhere"
+        },
+        {
+          "id": "b",
+          "text": "Negative sampling converts directed graphs to undirected graphs"
+        },
+        {
+          "id": "c",
+          "text": "PyTorch BCEWithLogitsLoss requires negative weights"
+        },
+        {
+          "id": "d",
+          "text": "To eliminate all self-loops"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Most graphs are sparse (O(N^2) non-edges). Sampling K negative non-edges per positive edge keeps loss computation O(K * M) while teaching the model to separate true links from random pairs."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "A simple inner-product link decoder z_u^T z_v struggles on asymmetric directed graphs because z_u^T z_v == z_v^T z_u.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Dot product is symmetric, so it assigns identical scores to (u -> v) and (v -> u). Directed link prediction requires asymmetric decoders such as MLP([z_u || z_v]) or bilinear z_u^T W z_v."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why does standard 1-hop GNN link prediction fail to distinguish two isomorphic-looking nodes that have different common-neighbor counts (e.g., triangle closure)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Independent node embeddings z_u and z_v lose structural pair-wise overlap information (like common neighbors or shortest-path distance) unless pair-aware labeling (SEAL) is used"
+        },
+        {
+          "id": "b",
+          "text": "Because dot products cannot output positive numbers"
+        },
+        {
+          "id": "c",
+          "text": "Because GNNs cannot run on undirected graphs"
+        },
+        {
+          "id": "d",
+          "text": "Because ReLU removes all common neighbors"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Zhang & Chen (2018) showed that independent node-embedding decoders cannot count common neighbors between (u, v) on symmetric subgraphs; subgraph-based methods (SEAL) or NBFNet fix this."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which ranking metrics are standard for evaluating link prediction over candidate pairs?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Hits@K and Mean Reciprocal Rank (MRR)"
+        },
+        {
+          "id": "b",
+          "text": "BLEU and ROUGE"
+        },
+        {
+          "id": "c",
+          "text": "Mean Squared Error of node degrees"
+        },
+        {
+          "id": "d",
+          "text": "Perplexity"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Link prediction is fundamentally a ranking problem, so Hits@K (fraction of true links ranked in top K) and MRR (average of 1 / rank) are the standard evaluation metrics."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What happens to the Dirichlet energy of node features as you stack 20+ vanilla GCN layers without residual connections?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It decays exponentially toward zero"
+        },
+        {
+          "id": "b",
+          "text": "It grows linearly with depth"
+        },
+        {
+          "id": "c",
+          "text": "It oscillates between 1 and 2"
+        },
+        {
+          "id": "d",
+          "text": "It remains constant regardless of graph topology"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Because the normalized propagation matrix has spectral radius <= 1 and contracts orthogonal components to the stationary subspace, Dirichlet energy collapses exponentially toward zero."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Graph rewiring (e.g., adding virtual global nodes or curvature-based edge additions) can alleviate over-squashing across narrow graph bottlenecks.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Over-squashing is caused by structural bottlenecks (negative Ricci curvature); graph rewiring or Transformer-style global attention creates shortcuts that bypass narrow bridges."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In H2GCN (Zhu et al., 2020), why does separating 1-hop and 2-hop neighborhoods help on heterophilic graphs?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Even when 1-hop neighbors have different labels (heterophily), 2-hop neighbors frequently share the target node's class"
+        },
+        {
+          "id": "b",
+          "text": "2-hop neighborhoods always have zero edges"
+        },
+        {
+          "id": "c",
+          "text": "It reduces the parameter count to zero"
+        },
+        {
+          "id": "d",
+          "text": "It converts heterophilic graphs into cliques"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "In bipartite or heterophilic graphs (e.g., A connects to B, B connects to A'), 2-hop neighbors are structurally similar to the ego node even when 1-hop neighbors are opposite."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is 'hard negative sampling' in production link prediction?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Sampling non-edges that are structurally close (e.g., 2-hop neighbors) or high-scoring under the current model, rather than purely uniform random pairs"
+        },
+        {
+          "id": "b",
+          "text": "Training only on positive edges"
+        },
+        {
+          "id": "c",
+          "text": "Setting all negative labels to -100"
+        },
+        {
+          "id": "d",
+          "text": "Sampling only isolated nodes"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Uniform random negatives are trivially far apart and give weak gradients; hard negatives (like 2-hop non-edges) force the model to learn fine-grained link boundaries."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In APPNP (Predict then Propagate), how are feature transformation and graph propagation decoupled?",
+      "options": [
+        {
+          "id": "a",
+          "text": "An MLP first maps raw node features to initial logits H^(0), and then personalized PageRank iterations propagate logits with a teleport factor alpha back to H^(0)"
+        },
+        {
+          "id": "b",
+          "text": "Graph propagation runs first for 100 layers before any linear layer"
+        },
+        {
+          "id": "c",
+          "text": "Edges are removed during MLP training"
+        },
+        {
+          "id": "d",
+          "text": "Attention weights are computed without node features"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "APPNP's teleport term alpha * H^(0) guarantees that node representations never collapse to a constant vector even as propagation steps K -> infinity."
+    }
+  ]
+}

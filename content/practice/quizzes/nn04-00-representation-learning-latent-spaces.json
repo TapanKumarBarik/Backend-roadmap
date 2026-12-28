@@ -1,0 +1,211 @@
+{
+  "title": "Representation learning, manifolds and latent spaces",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "neural-networks/04-autoencoders-vaes-gans-and-diffusion/00-representation-learning-and-latent-spaces/README.md",
+  "description": "The Manifold Hypothesis, TwoNN intrinsic dimension estimation, Eckart-Young-Mirsky and Baldi-Hornik theorems, Information Bottleneck, and latent metric distortion.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does the Manifold Hypothesis state about high-dimensional real-world observations such as natural images?",
+      "options": [
+        { "id": "a", "text": "They fill the entire ambient Euclidean space uniformly" },
+        { "id": "b", "text": "Their probability mass concentrates near a low-dimensional curved sub-manifold of dimension d << D" },
+        { "id": "c", "text": "They always lie on a strictly linear hyperplane" },
+        { "id": "d", "text": "Their intrinsic dimension equals the pixel count D" }
+      ],
+      "answer": ["b"],
+      "explanation": "Physical and semantic constraints restrict valid observations to a low-dimensional smooth sub-manifold M embedded in R^D with d << D."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the TwoNN intrinsic dimension estimator, what ratio mu_i is modeled as Pareto-distributed?",
+      "options": [
+        { "id": "a", "text": "The ratio of the largest singular value to the smallest singular value" },
+        { "id": "b", "text": "The ratio r_{i,2} / r_{i,1} of second-nearest to first-nearest neighbor distance" },
+        { "id": "c", "text": "The ratio of reconstruction MSE to latent norm" },
+        { "id": "d", "text": "The ratio of ambient dimension D to batch size N" }
+      ],
+      "answer": ["b"],
+      "explanation": "Under locally uniform density on a d-dimensional manifold, mu_i = r_{i,2} / r_{i,1} >= 1 follows Pareto(d), giving MLE d_hat = N / sum(log(mu_i))."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "A TwoNN sample of N = 100 points yields sum(log(mu_i)) = 25.0. What is the estimated intrinsic dimension d_hat?",
+      "options": [
+        { "id": "a", "text": "0.25" },
+        { "id": "b", "text": "4.0" },
+        { "id": "c", "text": "25.0" },
+        { "id": "d", "text": "2500.0" }
+      ],
+      "answer": ["b"],
+      "explanation": "By the TwoNN MLE formula, d_hat = N / sum(log(mu_i)) = 100 / 25.0 = 4.0."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "By the Baldi-Hornik theorem, a linear autoencoder trained with MSE loss can outperform PCA by finding a better linear subspace.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "The Baldi-Hornik theorem proves that a linear autoencoder's unique global optimum spans the exact same subspace as the top-d PCA eigenvectors."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does the Eckart-Young-Mirsky theorem guarantee for a rank-d truncated SVD approximation X_hat of matrix X?",
+      "options": [
+        { "id": "a", "text": "It minimizes the Frobenius norm error ||X - X_hat||_F among all rank-d matrices" },
+        { "id": "b", "text": "It maximizes the KL divergence between X and X_hat" },
+        { "id": "c", "text": "It guarantees zero reconstruction error for any curved manifold" },
+        { "id": "d", "text": "It requires non-linear ReLU activations" }
+      ],
+      "answer": ["a"],
+      "explanation": "Eckart-Young-Mirsky states that keeping the top-d singular values and vectors gives the optimal rank-d matrix approximation under both Frobenius and spectral norms."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "If a 3D dataset has singular values sigma = [12.0, 5.0, 1.2], what is the squared Frobenius reconstruction error when projecting to d = 2 dimensions?",
+      "options": [
+        { "id": "a", "text": "1.20" },
+        { "id": "b", "text": "1.44" },
+        { "id": "c", "text": "26.44" },
+        { "id": "d", "text": "169.0" }
+      ],
+      "answer": ["b"],
+      "explanation": "The squared Frobenius error equals the sum of squared discarded singular values: sigma_3^2 = 1.2^2 = 1.44."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In Tishby's Information Bottleneck objective L_IB = I(X; Z) - beta * I(Z; Y), what happens as beta -> infinity?",
+      "options": [
+        { "id": "a", "text": "The model learns an identity mapping with zero compression" },
+        { "id": "b", "text": "The model prioritizes target prediction I(Z; Y) regardless of compression" },
+        { "id": "c", "text": "The encoder ignores I(X; Z) completely" },
+        { "id": "d", "text": "In the formulation I(X; Z) - beta I(Z; Y), increasing beta emphasizes I(Z; Y) while decreasing beta -> 0 emphasizes minimizing I(X; Z)" }
+      ],
+      "answer": ["d"],
+      "explanation": "In I(X; Z) - beta * I(Z; Y), beta weights target information I(Z; Y) relative to compression cost I(X; Z); as beta -> 0 compression dominates and Z collapses."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why does PCA fail to unfold a curved 2D Swiss Roll embedded in 3D space?",
+      "options": [
+        { "id": "a", "text": "PCA cannot compute eigenvectors of 3x3 matrices" },
+        { "id": "b", "text": "Linear projection collapses distant spiral layers onto overlapping coordinates, tearing geodesic neighborhoods" },
+        { "id": "c", "text": "PCA requires labeled targets Y" },
+        { "id": "d", "text": "Swiss Roll has intrinsic dimension 3" }
+      ],
+      "answer": ["b"],
+      "explanation": "PCA applies a rigid linear projection that flattens spiral layers on top of each other, destroying topological neighborhood structure."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What defines an isometric embedding f: M -> Z?",
+      "options": [
+        { "id": "a", "text": "Every latent coordinate is strictly positive" },
+        { "id": "b", "text": "Latent Euclidean distance ||f(x1) - f(x2)|| equals the geodesic distance d_M(x1, x2) on the manifold" },
+        { "id": "c", "text": "Latent dimension d equals ambient dimension D" },
+        { "id": "d", "text": "The decoder is linear" }
+      ],
+      "answer": ["b"],
+      "explanation": "An isometry preserves geodesic distances along the curved manifold M as Euclidean distances in the latent space Z."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "In high-dimensional spaces (e.g., R^1000), the volume of an inscribed hypersphere relative to its bounding hypercube approaches zero, making pairwise distances concentrate.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "This curse of dimensionality causes points to become nearly equidistant in ambient space, breaking naive k-NN and density estimation."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why does an unregularized overcomplete autoencoder (d >= D) fail to learn useful representations?",
+      "options": [
+        { "id": "a", "text": "It suffers from vanishing gradients in the last layer" },
+        { "id": "b", "text": "It can memorize the trivial identity function g(f(x)) = x with zero MSE" },
+        { "id": "c", "text": "It cannot be trained with Adam" },
+        { "id": "d", "text": "It forces orthogonal weights automatically" }
+      ],
+      "answer": ["b"],
+      "explanation": "Without capacity constriction or structural regularization, d >= D allows copying inputs verbatim without discovering manifold structure."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why does linear interpolation between two codes in a vanilla autoencoder often decode into unrealistic artifacts?",
+      "options": [
+        { "id": "a", "text": "The straight-line path passes through unmapped empty voids between disconnected latent clusters" },
+        { "id": "b", "text": "Linear interpolation always exceeds float32 precision" },
+        { "id": "c", "text": "Decoders cannot evaluate fractional inputs" },
+        { "id": "d", "text": "MSE loss forces latent codes to be binary" }
+      ],
+      "answer": ["a"],
+      "explanation": "Unregularized encoders pack data into irregular islands; straight paths between islands cross regions where the decoder was never trained."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In production, what caused the embedding collapse when quantizing unnormalized bottleneck vectors to INT8?",
+      "options": [
+        { "id": "a", "text": "Extreme outlier activations stretched the quantization scale factor, crushing normal embeddings into identical bins" },
+        { "id": "b", "text": "INT8 does not support matrix multiplication" },
+        { "id": "c", "text": "SVD is incompatible with INT8" },
+        { "id": "d", "text": "Batch size was too small" }
+      ],
+      "answer": ["a"],
+      "explanation": "Unbounded latent outliers inflate the dynamic range [-max, +max], reducing resolution near the origin so distinct manifold clusters quantize to the same bucket."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which metric directly evaluates whether a low-dimensional embedding preserves local k-nearest-neighbor topology from the original manifold?",
+      "options": [
+        { "id": "a", "text": "Jaccard neighborhood preservation (overlap of k-NN sets in ambient vs. latent space)" },
+        { "id": "b", "text": "Raw parameter count" },
+        { "id": "c", "text": "Cross-entropy on random labels" },
+        { "id": "d", "text": "L1 norm of decoder biases" }
+      ],
+      "answer": ["a"],
+      "explanation": "Comparing the k-NN set in ambient/geodesic space against the k-NN set in latent space via Jaccard similarity directly measures topological preservation."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "The TwoNN estimator requires training a neural network encoder before it can estimate a dataset's intrinsic dimension.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "TwoNN is a parameter-free geometric estimator computed directly from pairwise nearest-neighbor distances in the raw data."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which pair of generative architectures directly addresses the unmapped latent-void problem of deterministic autoencoders?",
+      "options": [
+        { "id": "a", "text": "PCA and k-Means" },
+        { "id": "b", "text": "VAEs (continuous Gaussian prior) and VQ-VAEs (discrete structured codebook)" },
+        { "id": "c", "text": "Linear perceptrons and BatchNorm" },
+        { "id": "d", "text": "Undercomplete linear AEs and Ridge regression" }
+      ],
+      "answer": ["b"],
+      "explanation": "VAEs regularize latents to a continuous prior N(0, I), while VQ-VAEs discretize latents into a learned codebook that an autoregressive prior can model."
+    }
+  ]
+}

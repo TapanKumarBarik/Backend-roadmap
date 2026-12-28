@@ -1,5 +1,15 @@
 # Module 06: Diffusion Models: Forward Noise Schedules and Reverse Denoising
 
+<!-- hero: hld -->
+**Track 04: Autoencoders, VAEs, GANs & Diffusion · Lesson 7 of 10** · Prerequisites: [Module 00: Representation Learning & Latent Spaces](../00-representation-learning-and-latent-spaces/README.md), [Module 01: Vanilla, Sparse, and Denoising Autoencoders](../01-vanilla-sparse-and-denoising-autoencoders/README.md), [Module 02: Variational Autoencoders & ELBO](../02-variational-autoencoders-elbo-and-reparameterization/README.md)
+
+> [!sixty]
+> 1. **Diffusion breaks generation into small, reversible Gaussian steps.** A fixed forward Markov chain gradually adds variance $\beta_t$ until $x_T \sim \mathcal{N}(0, I)$, and a neural network learns the reverse denoising transitions.
+> 2. **Closed-form jump samples any timestep $t$ in $\mathcal{O}(1)$ time.** Using $\bar{\alpha}_t = \prod_{s=1}^t (1 - \beta_s)$, $x_t = \sqrt{\bar{\alpha}_t} x_0 + \sqrt{1 - \bar{\alpha}_t}\,\epsilon$ without unrolling $t$ sequential steps.
+> 3. **Conditioned on $x_0$, the reverse posterior $q(x_{t-1} \mid x_t, x_0)$ is tractable.** Its mean $\tilde{\mu}_t(x_t, x_0)$ is a closed-form weighted combination of $x_t$ and $x_0$ (or equivalently $x_t$ and predicted noise $\epsilon_\theta$).
+> 4. **Variance schedules control Signal-to-Noise Ratio (SNR) decay.** Linear schedules destroy fine structure too early and leave residual signal at $t = T$; Cosine schedules preserve smooth SNR decay and hit zero SNR cleanly.
+> 5. **Precomputing schedule buffers avoids redundant CPU-GPU syncs.** Registering $\bar{\alpha}_t$, $\sqrt{\bar{\alpha}_t}$, and posterior coefficients as `register_buffer` tensors makes training lookup $O(1)$.
+
 > **Prerequisites:** [Module 00: Representation Learning & Latent Spaces](../00-representation-learning-and-latent-spaces/README.md), [Module 01: Vanilla, Sparse, and Denoising Autoencoders](../01-vanilla-sparse-and-denoising-autoencoders/README.md), [Module 02: Variational Autoencoders & ELBO](../02-variational-autoencoders-elbo-and-reparameterization/README.md), and [Probability & Multimodal Distributions](../../../ml/02-math-for-machine-learning/06-probability-distributions-and-bayes-theorem/README.md).  
 > **Estimated Reading Time:** 50 minutes  
 > **Target Audience:** Principal Machine Learning Engineers, Generative AI Researchers, and Foundation Model Architects designing score-based generative models, diffusion backbones, and continuous stochastic dynamics.
@@ -8,6 +18,21 @@
 > **The Thermodynamic Inversion:** Traditional generative modeling attempts to map simple noise directly into complex data in a single giant forward step (GANs, VAEs). **Denoising Diffusion Probabilistic Models (DDPM)** invert this problem: they define a forward Markov chain that systematically destroys data structure by injecting incremental Gaussian noise across $T$ steps, and train a neural network to invert this thermodynamic trajectory step-by-step:
 > $$q(x_t \mid x_0) = \mathcal{N}\left( x_t \;\middle|\; \sqrt{\bar{\alpha}_t} x_0, \, (1 - \bar{\alpha}_t) I \right)$$
 > Crucially, sampling at arbitrary timestep $t$ requires **zero intermediate iterations** ($\mathcal{O}(1)$ closed form), enabling scalable, stable training without adversarial minimax instabilities.
+
+## Roadmap
+
+Mapping pure noise to a complex image in a single forward pass forces VAEs to blur and GANs to collapse; diffusion solves this by decomposing generation into $T$ tiny, tractable Gaussian denoising steps.
+
+After this lecture you will be able to:
+- Derive the $\mathcal{O}(1)$ closed-form forward diffusion jump $q(x_t \mid x_0) = \mathcal{N}(\sqrt{\bar{\alpha}_t} x_0, (1 - \bar{\alpha}_t) I)$.
+- Derive the tractable reverse posterior $q(x_{t-1} \mid x_t, x_0)$ and re-express its mean in terms of predicted noise $\epsilon_\theta(x_t, t)$.
+- Compare Linear vs. Cosine variance schedules through their Signal-to-Noise Ratio $\text{SNR}(t) = \bar{\alpha}_t / (1 - \bar{\alpha}_t)$.
+- Implement a vectorized Forward Diffusion Engine with precomputed `register_buffer` schedule caches.
+
+> [!key]
+> Diffusion models trade single-step adversarial fragility for a closed-form forward noising jump and a tractable Gaussian reverse posterior conditioned on $x_0$.
+
+<!-- play: nn-vae-elbo-lab -->
 
 ---
 
@@ -36,6 +61,9 @@ In 2020, Jonathan Ho, Ajay Jain, and Pieter Abbeel published *Denoising Diffusio
 ---
 
 ## 1. Architectural Mental Model: The Forward and Reverse Markov Chains
+
+> [!model]
+> Think of forward diffusion as a drop of ink dispersing uniformly in water over $T$ ticks: the closed-form jump $q(x_t \mid x_0)$ teleports directly to any tick $t$, and reverse denoising learns to herd each ink particle back step-by-step.
 
 
 
@@ -399,6 +427,41 @@ Static Precomputed Buffer (Registered via register_buffer):
 
 ## 5. From-Scratch Production Implementation
 
+### Try It Live (Browser Python)
+
+Run this pure-Python schedule comparator (standard library only) to compute $\bar{\alpha}_t$ and $\text{SNR}(t) = \bar{\alpha}_t / (1 - \bar{\alpha}_t)$ for Linear vs. Cosine variance schedules:
+
+```python
+import math
+
+T = 100
+betas_lin = [0.0001 + (0.02 - 0.0001) * i / (T - 1) for i in range(T)]
+abar_lin = []
+acc = 1.0
+for b in betas_lin:
+    acc *= (1.0 - b)
+    abar_lin.append(acc)
+
+def cosine_abar(t, T=100, s=0.008):
+    f0 = math.cos(s / (1 + s) * math.pi / 2) ** 2
+    ft = math.cos(((t / T) + s) / (1 + s) * math.pi / 2) ** 2
+    return ft / f0
+
+for t in [10, 50, 90]:
+    a_l = abar_lin[t - 1]
+    a_c = cosine_abar(t, T)
+    snr_l = a_l / max(1e-8, 1.0 - a_l)
+    snr_c = a_c / max(1e-8, 1.0 - a_c)
+    print(f"t={t:2d} | Linear abar={a_l:.4f} SNR={snr_l:6.2f} | Cosine abar={a_c:.4f} SNR={snr_c:6.2f}")
+```
+
+**Expected output:**
+```text
+t=10 | Linear abar=0.9900 SNR= 98.98 | Cosine abar=0.9721 SNR= 34.83
+t=50 | Linear abar=0.7772 SNR=  3.49 | Cosine abar=0.4938 SNR=  0.98
+t=90 | Linear abar=0.4409 SNR=  0.79 | Cosine abar=0.0241 SNR=  0.02
+```
+
 Below is a complete, runnable PyTorch implementation of the **Forward Diffusion Engine** and **Reverse Analytical Posterior**, comparing Linear vs. Cosine schedules with full mathematical assertions.
 
 ```python
@@ -558,6 +621,9 @@ if __name__ == "__main__":
 ---
 
 ## 6. Failure Modes, Edge Cases & Antipatterns
+
+> [!pitfall]
+> Using a Linear $\beta_t$ schedule without zero-terminal-SNR rescaling leaves residual low-frequency signal at $t = T$ ($\bar{\alpha}_T > 0$), creating a train-inference mismatch where pure $\mathcal{N}(0, I)$ sampling produces biased brightness or washed-out contrast.
 
 ### 6.1 Unclamped Variance Schedules
 
@@ -756,6 +822,111 @@ def verify_markov_vs_jump(n_samples: int = 50_000):
 
 verify_markov_vs_jump()
 ```
+
+---
+
+## Master Cheat Sheet
+
+> [!cheatsheet] Diffusion Forward & Reverse Chains — Master Cheat Sheet
+> ### 1. Forward Process & Closed-Form Jump
+> - **Transition:** $q(x_t \mid x_{t-1}) = \mathcal{N}(\sqrt{1 - \beta_t} x_{t-1}, \beta_t I)$, $\alpha_t = 1 - \beta_t$, $\bar{\alpha}_t = \prod_{s=1}^t \alpha_s$.
+> - **$\mathcal{O}(1)$ Jump:** $x_t = \sqrt{\bar{\alpha}_t} x_0 + \sqrt{1 - \bar{\alpha}_t}\,\epsilon$, $\epsilon \sim \mathcal{N}(0, I)$.
+> - **SNR:** $\text{SNR}(t) = \frac{\bar{\alpha}_t}{1 - \bar{\alpha}_t}$ measures remaining signal power vs. noise variance.
+>
+> ### 2. Reverse Posterior & Schedules
+> - **Tractable Posterior:** $q(x_{t-1} \mid x_t, x_0) = \mathcal{N}(\tilde{\mu}_t, \tilde{\beta}_t I)$ is Gaussian and closed-form when conditioned on $x_0$.
+> - **Noise Parameterization:** $\hat{x}_0 = \frac{1}{\sqrt{\bar{\alpha}_t}}(x_t - \sqrt{1 - \bar{\alpha}_t}\,\epsilon_\theta(x_t, t))$.
+> - **Linear vs. Cosine:** Cosine schedule decays $\bar{\alpha}_t$ smoothly without destroying micro-features too early or leaving signal at $T$.
+>
+> ### 3. Production Checklist
+> - [ ] Precompute $\bar{\alpha}_t$, $\sqrt{\bar{\alpha}_t}$, $\sqrt{1 - \bar{\alpha}_t}$, and $\tilde{\beta}_t$ in `register_buffer` (FP32) once at init.
+> - [ ] Clamp $\beta_t \le 0.999$ in Cosine schedules to prevent division-by-zero singularities at $t = T$.
+> - [ ] Enforce zero terminal SNR at $t = T$ when generating high-contrast or dark/bright scenes.
+
+---
+
+## Interview questions
+
+> [!interview]
+> How can diffusion training sample $x_t$ at an arbitrary timestep $t$ in $\mathcal{O}(1)$ time without unrolling $t$ Markov steps?
+
+<details><summary>What a strong answer covers</summary>
+
+- Because each forward step is a linear Gaussian transition $x_t = \sqrt{\alpha_t} x_{t-1} + \sqrt{1 - \alpha_t}\epsilon_t$ and sums of independent Gaussians remain Gaussian, unrolling recursively yields $x_t = \sqrt{\bar{\alpha}_t} x_0 + \sqrt{1 - \bar{\alpha}_t}\,\epsilon$ where $\bar{\alpha}_t = \prod_{s=1}^t (1 - \beta_s)$.
+- Precomputing $\sqrt{\bar{\alpha}_t}$ and $\sqrt{1 - \bar{\alpha}_t}$ allows sampling any $t \sim \text{Uniform}(1, T)$ in a single vectorized tensor operation.
+
+</details>
+
+> [!interview]
+> Why is the reverse transition $q(x_{t-1} \mid x_t)$ intractable on its own, yet $q(x_{t-1} \mid x_t, x_0)$ is closed-form?
+
+<details><summary>What a strong answer covers</summary>
+
+- Computing $q(x_{t-1} \mid x_t)$ requires marginalizing over the entire data distribution $p(x_0)$ via Bayes' rule, which is intractable.
+- Conditioning on $x_0$ makes every factor $q(x_t \mid x_{t-1})$, $q(x_{t-1} \mid x_0)$, and $q(x_t \mid x_0)$ Gaussian, so completing the square yields a closed-form Gaussian posterior $\mathcal{N}(\tilde{\mu}_t(x_t, x_0), \tilde{\beta}_t I)$.
+
+</details>
+
+> [!interview]
+> Why does the Cosine noise schedule outperform the original Linear schedule on high-resolution or medical imagery?
+
+<details><summary>What a strong answer covers</summary>
+
+- Linear $\beta_t$ drops $\bar{\alpha}_t$ too aggressively in the middle steps, destroying fine high-frequency details prematurely, while still leaving non-zero signal at $t = T$.
+- Cosine $\bar{\alpha}_t$ preserves a smooth, gradual SNR decay through intermediate steps and reaches $\approx 0$ at $t = T$, matching the $\mathcal{N}(0, I)$ inference prior.
+
+</details>
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Diffusion Forward & Reverse Chains Quiz](/practice/quiz/nn04-06-diffusion-forward-reverse/).
+
+<details>
+<summary><strong>1. In the forward diffusion process, what does $\bar{\alpha}_t$ equal?</strong></summary>
+
+$\bar{\alpha}_t = \prod_{s=1}^t (1 - \beta_s)$, the cumulative product of signal retention factors up to step $t$.
+</details>
+
+<details>
+<summary><strong>2. What is the Signal-to-Noise Ratio $\text{SNR}(t)$ at timestep $t$?</strong></summary>
+
+$\text{SNR}(t) = \frac{\bar{\alpha}_t}{1 - \bar{\alpha}_t}$.
+</details>
+
+<details>
+<summary><strong>3. Why is the forward diffusion Markov chain non-learnable?</strong></summary>
+
+Its variance schedule $\{\beta_t\}_{t=1}^T$ is fixed analytically (e.g., Linear or Cosine) with zero trainable parameters.
+</details>
+
+<details>
+<summary><strong>4. How does the model recover an estimate $\hat{x}_0$ from $x_t$ and predicted noise $\epsilon_\theta(x_t, t)$?</strong></summary>
+
+$\hat{x}_0 = \frac{1}{\sqrt{\bar{\alpha}_t}}\left(x_t - \sqrt{1 - \bar{\alpha}_t}\,\epsilon_\theta(x_t, t)\right)$.
+</details>
+
+<details>
+<summary><strong>5. What happens if $\bar{\alpha}_T$ is noticeably greater than $0$ at the final step $T$?</strong></summary>
+
+Training inputs at $t = T$ still contain residual $x_0$ signal, whereas inference starts from pure $\mathcal{N}(0, I)$, causing a train-inference mismatch (e.g., gray/washed-out bias).
+</details>
+
+<details>
+<summary><strong>6. Why should schedule tensors like $\bar{\alpha}_t$ be stored using `register_buffer` in PyTorch?</strong></summary>
+
+They automatically move to the model's GPU device and save in `state_dict` without being treated as trainable `nn.Parameter` weights.
+</details>
+
+---
+
+## Summary
+
+- Diffusion models destroy data via a fixed Gaussian Markov chain and learn to invert it step-by-step without adversarial minimax instability.
+- The cumulative product $\bar{\alpha}_t$ enables $\mathcal{O}(1)$ closed-form sampling of $x_t$ directly from $x_0$.
+- Conditioning on $x_0$ makes the reverse posterior $q(x_{t-1} \mid x_t, x_0)$ an exact, tractable Gaussian.
+- Cosine schedules and zero-terminal-SNR prevent premature micro-feature destruction and train-inference brightness drift.
 
 ---
 

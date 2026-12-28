@@ -1,5 +1,14 @@
 # Graphs as ML Data: Representations, Laplacians, and Symmetries
 
+<!-- hero: hld -->
+**Track 05: Graph Neural Networks & Vision Transformers · Lesson 1 of 9** · Prerequisites: Track 00 (Perceptrons, MLPs & Backpropagation) and Vector/Matrix Linear Algebra
+
+> [!sixty]
+> 1. **Graphs lack canonical node ordering.** An $N$-node graph has up to $N!$ equivalent adjacency matrices $\mathbf{P}\mathbf{A}\mathbf{P}^T$; flattening $\mathbf{A}$ into an MLP breaks immediately under node re-indexing.
+> 2. **The Laplacian $\mathbf{L} = \mathbf{D} - \mathbf{A}$ measures signal smoothness.** Its quadratic form $\mathbf{x}^T \mathbf{L} \mathbf{x} = \sum_{(u,v)\in\mathcal{E}}(x_u - x_v)^2$ is the Dirichlet energy, and its $\lambda=0$ multiplicity equals the number of connected components.
+> 3. **Symmetric normalization bounds the spectrum.** $\mathbf{L}_{\text{sym}} = \mathbf{I}_N - \mathbf{D}^{-1/2}\mathbf{A}\mathbf{D}^{-1/2}$ keeps all eigenvalues in $[0, 2]$ so high-degree hubs do not dominate.
+> 4. **Symmetry dictates architecture.** Node-level tasks require permutation **equivariance** ($f(\mathbf{P}\mathbf{X}, \mathbf{P}\mathbf{A}\mathbf{P}^T) = \mathbf{P}f(\mathbf{X}, \mathbf{A})$), while graph-level tasks require permutation **invariance**.
+> 5. **Sparse COO/CSR formats are mandatory at scale.** Dense $N \times N$ matrices consume $\mathcal{O}(N^2)$ memory (terabytes at $N=10^6$), whereas COO/CSR scales as $\mathcal{O}(N + M)$.
 > **Prerequisites:** [Track 00: Perceptrons, MLPs & Backpropagation](../../00-perceptrons-mlps-and-backpropagation/README.md), [Vector and Matrix Linear Algebra](../../../ml/02-math-for-machine-learning/00-vectors-matrices-and-linear-transformations/README.md).  
 > **Estimated Reading Time:** 45-55 minutes  
 > **Target Audience:** Principal AI Engineers, Graph ML Systems Architects, and Quantitative Researchers building deep learning systems on non-Euclidean topologies.
@@ -8,7 +17,25 @@ This module is part of [Track 05: Graph Neural Networks & Vision Transformers](.
 
 ---
 
+## Roadmap
+
+Real-world systems—from molecular bonding and payment fraud rings to microservice dependency graphs—live on irregular topologies where grid convolutions and sequence positions do not exist.
+
+After this lecture you will be able to:
+- Formulate graphs using adjacency ($\mathbf{A}$), degree ($\mathbf{D}$), and feature tensors ($\mathbf{X}, \mathbf{E}, \mathbf{u}$) in sparse COO/CSR layouts.
+- Derive the unnormalized ($\mathbf{L}$) and symmetric normalized ($\mathbf{L}_{\text{sym}}$) Graph Laplacians and interpret Dirichlet energy and the Fiedler value.
+- Distinguish permutation invariance (graph-level) from permutation equivariance (node-level) mathematically.
+- Classify real-world ML problems into node-level, edge-level/link-prediction, and graph-level tasks without isolated-node or OOM pitfalls.
+
+> [!key]
+> Every graph neural network is built on one core principle: respect permutation symmetry by combining permutation-equivariant neighborhood operators with permutation-invariant readouts.
+
+<!-- play: nn-gnn-vit-lab -->
+
 ## Executive Overview & Industry Context
+
+> [!model]
+> Think of the Graph Laplacian $\mathbf{L} = \mathbf{D} - \mathbf{A}$ like **a network of springs connecting weighted masses**: each edge $(u, v)$ pulls connected nodes' values $x_u$ and $x_v$ toward equilibrium, and the total potential energy stored in all stretched springs is the Dirichlet energy $\frac{1}{2}\sum_{u,v} A_{uv}(x_u - x_v)^2$.
 
 The overwhelming majority of fundamental deep learning architectures operate on Euclidean data structures: Multi-Layer Perceptrons process flat vectors residing in $\mathbb{R}^D$; Convolutional Neural Networks exploit regular 1D, 2D, or 3D spatial grids; and Transformers process 1D sequential token streams. In all these domains, data points possess an intrinsic coordinate system, a fixed neighborhood cardinality, and an unambiguous spatial or temporal ordering.
 
@@ -654,6 +681,9 @@ if __name__ == "__main__":
 
 ## 7. Failure Modes, Edge Cases & Antipatterns
 
+> [!pitfall]
+> **Materializing dense $N \times N$ adjacency matrices or inverting zero degrees silently crashes production graph pipelines.** A dense float32 adjacency matrix for $N = 10^6$ nodes requires $4\text{ TB}$ of RAM, and computing $\mathbf{D}^{-1/2}$ on graphs with isolated nodes ($d_i = 0$) injects `Inf`/`NaN` into the first forward pass unless self-loops or zero-degree masks are applied.
+
 ### 7.1 The Adjacency Degree Domination Pitfall
 - **Antipattern:** Multiplying node feature matrix $\mathbf{X}$ directly by unnormalized adjacency $\mathbf{A}$ without degree scaling: $\mathbf{H}^{(l+1)} = \sigma(\mathbf{A} \mathbf{H}^{(l)} \mathbf{W})$.
 - **Root Cause:** A celebrity node or hub bank account with $d_v = 100,000$ scales output activation norms by $10^5$, while a peripheral node with $d_u = 1$ has output norm scaled by $1$. This causes immediate exploding gradients and destroys optimizer momentum.
@@ -758,5 +788,111 @@ Verified.
 </details>
 
 ---
+
+> [!cheatsheet] Graphs as ML Data — Master Cheat Sheet
+> ### 1. Core Matrices & Spectrum
+> - **Adjacency & Degree:** $\mathbf{A} \in \mathbb{R}^{N \times N}$, $\mathbf{D} = \operatorname{diag}(\mathbf{A}\mathbf{1}_N)$.
+> - **Unnormalized Laplacian:** $\mathbf{L} = \mathbf{D} - \mathbf{A} \succeq 0$; $\mathbf{L}\mathbf{1}_N = \mathbf{0}$; $\lambda=0$ multiplicity $=$ connected components.
+> - **Symmetric Normalized Laplacian:** $\mathbf{L}_{\text{sym}} = \mathbf{I}_N - \mathbf{D}^{-1/2}\mathbf{A}\mathbf{D}^{-1/2}$ with eigenvalues $\lambda_i \in [0, 2]$.
+>
+> ### 2. Symmetries & Representations
+> - **Permutation Equivariance (Node Tasks):** $f(\mathbf{P}\mathbf{X}, \mathbf{P}\mathbf{A}\mathbf{P}^T) = \mathbf{P}f(\mathbf{X}, \mathbf{A})$.
+> - **Permutation Invariance (Graph Tasks):** $f(\mathbf{P}\mathbf{X}, \mathbf{P}\mathbf{A}\mathbf{P}^T) = f(\mathbf{X}, \mathbf{A})$.
+>
+> ### 3. Production Checklist
+> - [ ] Store edges in sparse COO (`[2, M]`) or CSR format ($\mathcal{O}(N+M)$ memory), never dense $N \times N$
+> - [ ] Guard $\mathbf{D}^{-1/2}$ against isolated nodes ($d_i = 0$) using self-loops or masked reciprocals
+> - [ ] Verify permutation equivariance/invariance in unit tests with a random node permutation $\mathbf{P}$
+
+### Try It Live (Browser Python)
+
+Run this pure-Python snippet to construct a 4-node graph Laplacian, compute its Dirichlet energy $\mathbf{x}^T \mathbf{L} \mathbf{x}$, and verify permutation equivariance:
+
+```python
+A = [
+    [0, 1, 1, 0],
+    [1, 0, 1, 1],
+    [1, 1, 0, 1],
+    [0, 1, 1, 0],
+]
+d = [sum(row) for row in A]
+L = [[(d[i] if i == j else -A[i][j]) for j in range(4)] for i in range(4)]
+x = [1.0, 1.0, -1.0, -1.0]
+dirichlet = sum(x[i] * sum(L[i][j] * x[j] for j in range(4)) for i in range(4))
+
+perm = [1, 0, 2, 3]
+L_perm = [[L[perm[i]][perm[j]] for j in range(4)] for i in range(4)]
+x_perm = [x[perm[i]] for i in range(4)]
+Lx = [sum(L[i][j] * x[j] for j in range(4)) for i in range(4)]
+Lx_perm = [sum(L_perm[i][j] * x_perm[j] for j in range(4)) for i in range(4)]
+
+assert [Lx[perm[i]] for i in range(4)] == Lx_perm
+print(f"Degrees: {d}, Dirichlet energy: {dirichlet:.2f}, Equivariance verified: True")
+```
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why is an MLP over a flattened adjacency matrix unsuitable for graph ML?**  
+> An $N$-node graph has $N!$ valid node orderings, producing different flattened adjacency vectors for the exact same graph. An MLP has no permutation invariance or equivariance inductive bias, so it wastes capacity memorizing arbitrary node indices and fails to generalize across permutations or varying graph sizes.
+
+> [!interview]
+> **What do the zero eigenvalue multiplicity and second smallest eigenvalue $\lambda_1$ of $\mathbf{L}$ represent?**  
+> The multiplicity of $\lambda = 0$ equals the number of connected components in the graph. When the graph is connected, $\lambda_1 > 0$ is the Fiedler value (algebraic connectivity), which measures how tightly connected the graph is and governs diffusion mixing speed.
+
+> [!interview]
+> **How do you make a graph-level classifier strictly permutation invariant?**  
+> Stack permutation-equivariant message-passing layers to refine node embeddings, then apply a symmetric global readout (sum, mean, or max over all nodes) before the final MLP classification head.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Graphs as ML Data Quiz](/practice/quiz/nn05-00-graphs-as-ml-data/).
+
+<details>
+<summary><strong>1. What is the definition of the unnormalized Graph Laplacian $\mathbf{L}$?</strong></summary>
+
+$\mathbf{L} = \mathbf{D} - \mathbf{A}$, where $\mathbf{D} = \operatorname{diag}(\mathbf{A}\mathbf{1}_N)$ is the degree matrix and $\mathbf{A}$ is the adjacency matrix.
+</details>
+
+<details>
+<summary><strong>2. What does the Dirichlet energy $\mathbf{x}^T \mathbf{L} \mathbf{x}$ measure?</strong></summary>
+
+It equals $rac{1}{2}\sum_{i,j} A_{ij}(x_i - x_j)^2 \ge 0$, measuring the total squared variation (non-smoothness) of the signal $\mathbf{x}$ across edges.
+</details>
+
+<details>
+<summary><strong>3. What is the eigenvalue range of the symmetric normalized Laplacian $\mathbf{L}_{	ext{sym}}$?</strong></summary>
+
+$[0, 2]$, with $\lambda_{\max} = 2$ achieved if and only if the graph contains a bipartite connected component.
+</details>
+
+<details>
+<summary><strong>4. Which symmetry property must a node-level classifier satisfy?</strong></summary>
+
+Permutation equivariance: $f(\mathbf{P}\mathbf{X}, \mathbf{P}\mathbf{A}\mathbf{P}^T) = \mathbf{P}f(\mathbf{X}, \mathbf{A})$.
+</details>
+
+<details>
+<summary><strong>5. Why do production GNNs store edges in COO or CSR format instead of a dense $N 	imes N$ tensor?</strong></summary>
+
+Real-world graphs are sparse ($M \ll N^2$); COO/CSR uses $\mathcal{O}(N + M)$ memory instead of $\mathcal{O}(N^2)$, avoiding multi-terabyte OOM failures.
+</details>
+
+<details>
+<summary><strong>6. True or False: Isolated nodes with $d_i = 0$ can cause `NaN`/`Inf` when computing $\mathbf{D}^{-1/2}$.</strong></summary>
+
+True: $1 / \sqrt{0}$ divides by zero unless self-loops ($\mathbf{A} + \mathbf{I}$) or zero-degree masks are applied.
+</details>
+
+## Summary
+
+- **Non-Euclidean Topology:** Graphs lack fixed coordinates and canonical node orderings, making standard MLPs and grid CNNs inapplicable.
+- **Laplacian Spectral Geometry:** $\mathbf{L} = \mathbf{D} - \mathbf{A}$ is positive semi-definite, encodes connected components via $\lambda = 0$ multiplicity, and $\mathbf{L}_{	ext{sym}}$ bounds eigenvalues to $[0, 2]$.
+- **Equivariance vs. Invariance:** Node/edge predictors require permutation equivariance, while graph-level predictors pair equivariant layers with symmetric global pooling.
+- **Sparse Engineering:** Production pipelines rely on $\mathcal{O}(N + M)$ COO/CSR representations and guard $\mathbf{D}^{-1/2}$ against isolated nodes.
 
 [Track Overview](../README.md) | [Next Module: Message Passing Neural Networks (MPNN) $\rightarrow$](../01-message-passing-neural-networks-mpnn/README.md)

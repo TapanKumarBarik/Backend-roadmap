@@ -1,5 +1,15 @@
 # Module 07: DDPM, Fast DDIM Sampling, and Classifier-Free Guidance
 
+<!-- hero: hld -->
+**Track 04: Autoencoders, VAEs, GANs & Diffusion · Lesson 8 of 10** · Prerequisites: [Module 00: Representation Learning & Latent Spaces](../00-representation-learning-and-latent-spaces/README.md), [Module 02: Variational Autoencoders & ELBO](../02-variational-autoencoders-elbo-and-reparameterization/README.md), [Module 06: Diffusion Models: Forward Noise Schedules](../06-diffusion-models-forward-noise-and-reverse-denoising/README.md)
+
+> [!sixty]
+> 1. **DDPM simplifies the ELBO to unweighted noise-prediction MSE.** Minimizing $\mathbb{E}_{t, x_0, \epsilon}[\|\epsilon - \epsilon_\theta(x_t, t)\|_2^2]$ re-weights timesteps to emphasize perceptual structure over imperceptible pixel noise.
+> 2. **Sinusoidal timestep embeddings condition a single shared U-Net.** Encoding integer $t$ with multi-frequency $\sin/\cos$ embeddings lets one U-Net denoise across all noise levels $t \in [1, T]$.
+> 3. **DDIM cuts sampling from 1,000 steps to 20–50 steps.** By formulating a non-Markovian process with $\sigma_t = 0$, DDIM turns reverse diffusion into a deterministic ODE trajectory.
+> 4. **Deterministic DDIM trajectories are invertible.** Running the DDIM ODE forward maps a real image $x_0$ back to latent noise $x_T$, enabling zero-shot image editing.
+> 5. **Classifier-Free Guidance (CFG) steers generation without a separate classifier.** Extrapolating $\tilde{\epsilon}_\theta = \epsilon_\theta(x_t, \emptyset) + s(\epsilon_\theta(x_t, c) - \epsilon_\theta(x_t, \emptyset))$ trades diversity for prompt alignment, though extreme $s$ causes color oversaturation.
+
 > **Prerequisites:** [Module 00: Representation Learning & Latent Spaces](../00-representation-learning-and-latent-spaces/README.md), [Module 02: Variational Autoencoders & ELBO](../02-variational-autoencoders-elbo-and-reparameterization/README.md), [Module 06: Diffusion Models: Forward Noise Schedules](../06-diffusion-models-forward-noise-and-reverse-denoising/README.md), and [Track 02: ResNet Skip Connections](../../02-convolutional-neural-networks-and-vision/03-resnet-skip-connections-and-highway-gradients/README.md).  
 > **Estimated Reading Time:** 50 minutes  
 > **Target Audience:** Principal Systems Engineers, Generative Vision Researchers, and Foundation Model Deployment Engineers building high-speed diffusion inference pipelines and controllable text-to-image engines.
@@ -9,6 +19,21 @@
 > 1. **DDPM Simplified L2 Objective:** $\mathcal{L}_{\text{simple}}(\theta) = \mathbb{E}_{t, x_0, \epsilon} \left[ \|\epsilon - \epsilon_\theta(x_t, t)\|_2^2 \right]$ re-weights the variational bound to prioritize intermediate perceptual frequencies.
 > 2. **DDIM Fast Sampling:** Non-Markovian deterministic sampling ($\sigma_t = 0$) accelerates inference from 1,000 steps down to 20-50 steps while enabling exact latent inversion.
 > 3. **Classifier-Free Guidance (CFG):** $\tilde{\epsilon}_\theta(x_t, c) = \epsilon_\theta(x_t, \emptyset) + s \cdot (\epsilon_\theta(x_t, c) - \epsilon_\theta(x_t, \emptyset))$ steers generation towards conditions $c$ without training a separate noisy classifier network.
+
+## Roadmap
+
+Original DDPMs required 1,000 sequential U-Net passes (~25s/image) and relied on fragile noisy-image classifiers for prompt control.
+
+After this lecture you will be able to:
+- Derive DDPM's simplified L2 objective $\mathcal{L}_{\text{simple}}$ from the variational ELBO.
+- Implement sinusoidal timestep embeddings and explain how U-Net skip connections preserve spatial detail.
+- Formulate DDIM non-Markovian deterministic sampling ($\sigma_t = 0$) for 20x–50x inference speedup and latent inversion.
+- Implement batched Classifier-Free Guidance (CFG) with conditioning dropout and dynamic thresholding to prevent saturation.
+
+> [!key]
+> DDPM trains a single time-conditioned U-Net with $\mathcal{L}_{\text{simple}}$, DDIM accelerates sampling via deterministic ODE steps, and Classifier-Free Guidance steers generation by extrapolating conditional vs. unconditional noise predictions.
+
+<!-- play: nn-vae-elbo-lab -->
 
 ---
 
@@ -36,6 +61,9 @@ Score = [ Unconditional Drift e(x_t, {}) ] + s * [ Conditional Contrast Vector (
 ---
 
 ## 1. Architectural Mental Model: U-Net Backbone & Conditioning Injection
+
+> [!model]
+> Think of Classifier-Free Guidance as a steering wheel between a generic "anything" image ($\epsilon_\emptyset$) and a prompt-specific image ($\epsilon_c$): increasing scale $s > 1$ pushes past the conditional prediction along the prompt direction, while DDIM replaces a meandering 1,000-step random walk with a smooth 25-step highway ODE.
 
 
 
@@ -382,6 +410,34 @@ def hardened_ddim_sample_step(
 
 ## 5. From-Scratch Production Implementation
 
+### Try It Live (Browser Python)
+
+Run this pure-Python simulation (standard library only) to compute Classifier-Free Guidance extrapolation across scales $s$ and a deterministic DDIM reverse step:
+
+```python
+import math
+
+eps_uncond, eps_cond = 0.2, 0.8
+for s in [1.0, 7.5, 25.0]:
+    eps_cfg = eps_uncond + s * (eps_cond - eps_uncond)
+    print(f"CFG scale s={s:4.1f} -> eps_tilde={eps_cfg:.2f}")
+
+abar_t, abar_prev = 0.5, 0.8
+x_t = 1.4
+eps_pred = 0.3
+x0_hat = (x_t - math.sqrt(1.0 - abar_t) * eps_pred) / math.sqrt(abar_t)
+x_prev = math.sqrt(abar_prev) * x0_hat + math.sqrt(1.0 - abar_prev) * eps_pred
+print(f"DDIM step: x_t={x_t:.2f} -> x0_hat={x0_hat:.4f} -> x_prev={x_prev:.4f}")
+```
+
+**Expected output:**
+```text
+CFG scale s= 1.0 -> eps_tilde=0.80
+CFG scale s= 7.5 -> eps_tilde=4.70
+CFG scale s=25.0 -> eps_tilde=15.20
+DDIM step: x_t=1.40 -> x0_hat=1.6799 -> x_prev=1.6367
+```
+
 Below is a complete, runnable PyTorch implementation of:
 1. **Sinusoidal Positional Timestep Embedding Module**.
 2. **Denoising MLP / ResNet Backbone**.
@@ -605,6 +661,9 @@ if __name__ == "__main__":
 
 ## 6. Failure Modes, Edge Cases & Antipatterns
 
+> [!pitfall]
+> Setting Classifier-Free Guidance scale too high (e.g., $s = 25.0$) pushes predicted $\hat{x}_0$ far outside $[-1, 1]$, causing severe color clipping and neon oversaturation unless mitigated with dynamic thresholding or moderate $s \in [5.0, 8.5]$.
+
 ### 6.1 Oversaturated Guidance Scale: Contrast Burning
 
 When the guidance scale $s$ is pushed too high ($s > 15$), the model's guided score pushes activations far past the bounds of the training distribution. The decoder is forced into hard saturation, resulting in extreme contrast artifacts, cartoonish textures, and crushed shadows.
@@ -802,6 +861,111 @@ def verify_ddim_invertibility():
 
 verify_ddim_invertibility()
 ```
+
+---
+
+## Master Cheat Sheet
+
+> [!cheatsheet] DDPM, DDIM & Classifier-Free Guidance — Master Cheat Sheet
+> ### 1. DDPM & DDIM Formulations
+> - **DDPM $\mathcal{L}_{\text{simple}}$:** $\mathbb{E}_{t, x_0, \epsilon}[\|\epsilon - \epsilon_\theta(x_t, t)\|_2^2]$ drops ELBO variance weights to boost perceptual quality.
+> - **DDIM Step ($\sigma_t = 0$):** $x_{t-1} = \sqrt{\bar{\alpha}_{t-1}}\hat{x}_0 + \sqrt{1 - \bar{\alpha}_{t-1}}\,\epsilon_\theta(x_t, t)$ with strided timesteps.
+> - **DDIM Inversion:** Deterministic ODE allows encoding real images $x_0 \to x_T$ for semantic editing.
+>
+> ### 2. Classifier-Free Guidance (CFG)
+> - **Training:** Drop condition $c \to \emptyset$ with probability $p_{\text{uncond}} \approx 0.1$–$0.2$ so one model learns both.
+> - **Inference:** $\tilde{\epsilon}_\theta = \epsilon_\theta(x_t, \emptyset) + s(\epsilon_\theta(x_t, c) - \epsilon_\theta(x_t, \emptyset))$ ($s=1$: standard conditional; $s \approx 7.5$: crisp prompt adherence).
+> - **Batching Trick:** Concatenate `[x_t, x_t]` with `[c, \emptyset]` into a single batch-2N U-Net forward pass.
+>
+> ### 3. Production Checklist
+> - [ ] Batch conditional and unconditional passes together for CFG to maximize GPU utilization.
+> - [ ] Use DDIM (20–50 steps) or DPM-Solver++ instead of 1,000-step DDPM in serving endpoints.
+> - [ ] Apply dynamic percentile thresholding or cap $s \le 9.0$ to prevent high-CFG saturation artifacts.
+
+---
+
+## Interview questions
+
+> [!interview]
+> How does DDIM reduce sampling from 1,000 steps to 20–50 steps without retraining the DDPM model?
+
+<details><summary>What a strong answer covers</summary>
+
+- DDIM defines a family of non-Markovian forward processes that share the exact same marginals $q(x_t \mid x_0)$ as DDPM, so the pre-trained $\epsilon_\theta(x_t, t)$ network remains valid.
+- Setting the stochasticity parameter $\sigma_t = 0$ makes the reverse step a deterministic ODE integration over a strided subset of timesteps (e.g., every 20th step) with minimal quality loss.
+
+</details>
+
+> [!interview]
+> Explain how Classifier-Free Guidance works during training and inference, and what happens if guidance scale $s$ is too large.
+
+<details><summary>What a strong answer covers</summary>
+
+- During training, the conditioning $c$ is randomly replaced with a null token $\emptyset$ (10–20% dropout) so one model estimates both conditional and unconditional noise.
+- At inference, $\tilde{\epsilon} = \epsilon_\emptyset + s(\epsilon_c - \epsilon_\emptyset)$ extrapolates toward $\log p(c \mid x_t)$; setting $s$ too high (e.g., $>15$) pushes $\hat{x}_0$ out of $[-1, 1]$, causing clipping, contrast blowup, and neon artifacts.
+
+</details>
+
+> [!interview]
+> Why does DDPM's simplified loss $\|\epsilon - \epsilon_\theta(x_t, t)\|_2^2$ outperform the exact ELBO weighting on image quality?
+
+<details><summary>What a strong answer covers</summary>
+
+- The exact ELBO weights very small $t$ (imperceptible high-frequency pixel noise) heavily, wasting model capacity.
+- Dropping the $t$-dependent prefactors in $\mathcal{L}_{\text{simple}}$ implicitly down-weights tiny $t$ and focuses capacity on intermediate $t$ where global structure and semantics emerge.
+
+</details>
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question DDPM, DDIM & CFG Quiz](/practice/quiz/nn04-07-ddpm-ddim-cfg/).
+
+<details>
+<summary><strong>1. What does $\mathcal{L}_{\text{simple}}$ train the DDPM U-Net to predict?</strong></summary>
+
+The standard Gaussian noise vector $\epsilon$ that was added to $x_0$ to produce $x_t$.
+</details>
+
+<details>
+<summary><strong>2. What value of $\sigma_t$ turns DDIM into a purely deterministic ODE sampler?</strong></summary>
+
+$\sigma_t = 0$ (or $\eta = 0$), removing random Gaussian injection at each reverse step.
+</details>
+
+<details>
+<summary><strong>3. What does Classifier-Free Guidance output when the guidance scale $s = 1.0$?</strong></summary>
+
+$\tilde{\epsilon}_\theta = \epsilon_\theta(x_t, \emptyset) + 1.0 \cdot (\epsilon_\theta(x_t, c) - \epsilon_\theta(x_t, \emptyset)) = \epsilon_\theta(x_t, c)$, standard conditional sampling.
+</details>
+
+<details>
+<summary><strong>4. Why does CFG double the U-Net compute per step if not batched?</strong></summary>
+
+Each step requires evaluating both $\epsilon_\theta(x_t, c)$ and $\epsilon_\theta(x_t, \emptyset)$; concatenating them along the batch dimension runs both in one GPU kernel launch.
+</details>
+
+<details>
+<summary><strong>5. What is DDIM inversion used for?</strong></summary>
+
+Mapping a real image $x_0$ deterministically forward to its corresponding latent noise $x_T$ so that text-guided edits can be applied while preserving original layout.
+</details>
+
+<details>
+<summary><strong>6. How does Dynamic Thresholding fix high-CFG color saturation?</strong></summary>
+
+At each step it clips $\hat{x}_0$ to a high percentile $p$ (e.g., 99.5%) and divides by $p$ if $p > 1$, keeping pixel values bounded without hard-clipping artifacts.
+</details>
+
+---
+
+## Summary
+
+- DDPM simplifies the diffusion ELBO to unweighted noise-prediction MSE $\mathbb{E}[\|\epsilon - \epsilon_\theta(x_t, t)\|_2^2]$ using a time-conditioned U-Net.
+- DDIM ($\sigma_t = 0$) accelerates sampling from 1,000 steps to 20–50 steps and makes the trajectory deterministically invertible.
+- Classifier-Free Guidance (CFG) steers generation via $\epsilon_\emptyset + s(\epsilon_c - \epsilon_\emptyset)$ using conditioning dropout rather than an external noisy classifier.
+- Production CFG pipelines batch conditional/unconditional passes together and bound $s$ or apply dynamic thresholding to prevent oversaturation.
 
 ---
 

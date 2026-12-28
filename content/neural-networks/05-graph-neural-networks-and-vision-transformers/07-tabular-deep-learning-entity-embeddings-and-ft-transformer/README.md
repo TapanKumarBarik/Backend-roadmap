@@ -1,5 +1,14 @@
 # Tabular Deep Learning: Entity Embeddings and FT-Transformer
 
+<!-- hero: hld -->
+**Track 05: Graph Neural Networks & Vision Transformers · Lesson 8 of 9** · Prerequisites: Track 00 (Perceptrons & MLPs), Module 05 (ViT), and Track 03 (Transformers)
+
+> [!sixty]
+> 1. **Vanilla MLPs struggle on tabular data due to smooth-function and rotational bias.** GBDTs dominate small/medium CSVs with axis-aligned splits that ignore uninformative columns.
+> 2. **Entity embeddings replace sparse one-hot blowup.** Mapping high-cardinality IDs via `nn.Embedding(K, D)` compresses $50{,}000$-dim sparse columns into dense semantic vectors.
+> 3. **FT-Transformer tokenizes every column into a $D$-dim token.** Numerical scalars use $\mathbf{t}_j = \mathbf{b}_j + x_j \mathbf{w}_j$, categoricals use embedding lookup + bias, and a `[CLS]` token aggregates row context.
+> 4. **No positional embeddings are needed for tabular columns.** Tables are column-permutation invariant, and each column already has its own distinct projection/embedding weights.
+> 5. **Neural tabular models shine in multimodal and streaming stacks.** When tabular metadata must backpropagate jointly with ViT images or GNN graphs, FT-Transformer bridges the modalities.
 > **Prerequisites:** [Track 00: Perceptrons, MLPs & Backpropagation](../../00-perceptrons-mlps-and-backpropagation/README.md), [Module 05: Vision Transformers (ViT)](../05-vision-transformers-vit-patch-embeddings/README.md), [Track 03: Attention Mechanisms and Transformers](../../03-recurrent-networks-and-sequence-models/README.md).  
 > **Estimated Reading Time:** 50-60 minutes  
 > **Target Audience:** Principal Machine Learning Engineers, Quantitative Systems Architects, and Enterprise ML Platform Leaders evaluating Deep Learning vs. Gradient Boosted Decision Trees (GBDTs).
@@ -8,7 +17,25 @@ This module is part of [Track 05: Graph Neural Networks & Vision Transformers](.
 
 ---
 
+## Roadmap
+
+Why do Gradient Boosted Decision Trees still beat deep neural networks on many Kaggle CSVs—and how do Entity Embeddings and FT-Transformer close the gap when you need end-to-end multimodal or streaming deep learning?
+
+After this lecture you will be able to:
+- Explain the structural reasons vanilla MLPs underperform GBDTs on heterogeneous tabular data.
+- Design entity embeddings with `<UNK>` fallback handling for high-cardinality categorical columns.
+- Implement FT-Transformer's Feature Tokenizer and Pre-LN cross-feature self-attention blocks.
+- Decide cleanly between GBDTs and Tabular Deep Learning based on dataset size, latency, and multimodal requirements.
+
+> [!key]
+> FT-Transformer turns a heterogeneous table row into a sequence of $M + 1$ feature tokens, letting self-attention learn sample-dependent feature interactions without positional embeddings.
+
+<!-- play: nn-gnn-vit-lab -->
+
 ## Executive Overview & Industry Context
+
+> [!model]
+> Think of **FT-Transformer** like **a roundtable meeting of column specialists**: instead of smashing all numerical and categorical columns into one flat MLP vector, the Feature Tokenizer gives every column its own $D$-dimensional seat at the table, and self-attention lets `merchant_id` directly query `transaction_amount` to surface fraud interactions.
 
 In computer vision, speech, and natural language processing, deep learning established absolute hegemony over a decade ago. Yet, across commercial enterprise workflows—credit underwriting, fraud scoring, churn prediction, algorithmic ad-bidding, and insurance actuarial risk—the dominant tabular data modality remains overwhelmingly ruled by **Gradient Boosted Decision Trees (GBDTs)**: XGBoost, LightGBM, and CatBoost.
 
@@ -547,6 +574,9 @@ if __name__ == "__main__":
 
 ## 7. Failure Modes, Edge Cases & Antipatterns
 
+> [!pitfall]
+> **Omitting `<UNK>` token slots for unseen categories or feeding unscaled heavy-tailed numericals crashes or destabilizes tabular transformers.** An unseen merchant ID at inference triggers an out-of-bounds `IndexError` without an `<UNK>` index, while unscaled `income` in $[0, 10^7]$ blows up token norms $\mathbf{b}_j + x_j\mathbf{w}_j$ and saturates softmax attention.
+
 ### 7.1 Unnormalized Continuous Features in Tokenizer
 - **Antipattern:** Passing raw numerical attributes spanning different orders of magnitude (e.g., `Age` $\in [18, 90]$ vs. `AnnualIncome` $\in [20000, 5000000]$) directly into $x_j \mathbf{w}_j + \mathbf{b}_j$.
 - **Root Cause:** Token vectors for `AnnualIncome` have norms that are $10^5$ times larger than token vectors for `Age`, completely dominating the scaled dot-product attention softmax.
@@ -654,5 +684,106 @@ $$\text{Output Tensor Shape} = (B, M + 1, D) = \mathbf{(32, 8, 16)}$$
 </details>
 
 ---
+
+> [!cheatsheet] Tabular Deep Learning & FT-Transformer — Master Cheat Sheet
+> ### 1. Feature Tokenizer
+> - **Numerical ($M_{\text{num}}$):** $\mathbf{t}_j = \mathbf{b}_j + x_j \mathbf{w}_j \in \mathbb{R}^D$ (or Periodic/Piecewise Linear Embeddings for sharp thresholds).
+> - **Categorical ($M_{\text{cat}}$):** $\mathbf{t}_k = \mathbf{b}_k + \mathbf{E}_k[c_k] \in \mathbb{R}^D$ (with reserved `<UNK>` index `0`).
+> - **Sequence Shape:** $(B, M_{\text{num}} + M_{\text{cat}} + 1, D)$ after prepending `[CLS]`; **no** positional embeddings.
+>
+> ### 2. GBDT vs. Deep Learning Decision Matrix
+> - **Choose GBDT:** Small/medium pure CSV ($<100\text{k}$ rows), strict CPU sub-millisecond SLA, axis-aligned threshold rules.
+> - **Choose FT-Transformer:** Multimodal fusion (tabular + ViT + GNN), streaming online SGD updates, massive datasets.
+>
+> ### 3. Production Checklist
+> - [ ] Normalize numerical columns (`QuantileTransformer` or `StandardScaler`) before tokenization
+> - [ ] Reserve index `0` as `<UNK>` in every categorical `nn.Embedding`
+> - [ ] Skip the first `LayerNorm` in Transformer block 0 to preserve distinct feature scales
+
+### Try It Live (Browser Python)
+
+Run this pure-Python FT-Transformer Feature Tokenizer converting 2 numerical and 2 categorical features + `[CLS]` into a $5$-token sequence:
+
+```python
+x_num = [1.5, -0.5]
+W_num = [[0.4, -0.2], [0.1, 0.8]]
+b_num = [[0.05, 0.05], [-0.05, 0.1]]
+cat_table_0 = [[0.3, -0.1], [-0.4, 0.6]]
+cat_table_1 = [[0.2, 0.5], [-0.1, -0.3]]
+
+toks = [[0.0, 0.0]]  # [CLS]
+for j in range(2):
+    toks.append([x_num[j] * W_num[j][d] + b_num[j][d] for d in range(2)])
+toks.append(cat_table_0[1])
+toks.append(cat_table_1[0])
+
+print(f"Tokenized sequence length: {len(toks)} (1 CLS + 2 num + 2 cat), D={len(toks[0])}")
+print(f"Tokens: {[[round(v, 3) for v in row] for row in toks]}")
+```
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why do GBDTs still outperform vanilla MLPs on many tabular datasets?**  
+> Tabular targets often have sharp axis-aligned decision boundaries and uninformative noise columns. Decision trees isolate informative features via axis-aligned splits, whereas vanilla MLPs have smooth-function and rotational-invariance biases that waste capacity fitting irrelevant feature combinations.
+
+> [!interview]
+> **Why does FT-Transformer omit positional embeddings and skip the first block's `LayerNorm`?**  
+> Columns in a table have no spatial order, and each column already has unique tokenization weights ($\mathbf{w}_j, \mathbf{b}_j$ or $\mathbf{E}_k$), making positional embeddings redundant. Skipping the very first `LayerNorm` preserves distinct per-feature token scales from the Feature Tokenizer.
+
+> [!interview]
+> **When is FT-Transformer worth its $\mathcal{O}(M^2 D)$ attention cost over XGBoost?**  
+> Whenever tabular features must be trained end-to-end with unstructured modalities (images, text, graphs) via backpropagation, or in streaming/continual learning pipelines where trees cannot easily update weights incrementally.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Tabular Deep Learning Quiz](/practice/quiz/nn05-07-tabular-dl-ft-transformer/).
+
+<details>
+<summary><strong>1. How does FT-Transformer tokenize a scalar numerical feature $x_j$?</strong></summary>
+
+$\mathbf{t}_j = \mathbf{b}_j + x_j \mathbf{w}_j$, projecting each scalar into its own $D$-dimensional token.
+</details>
+
+<details>
+<summary><strong>2. Why does FT-Transformer not need positional embeddings?</strong></summary>
+
+Tabular columns are permutation invariant and each column already uses distinct learnable weights/tables.
+</details>
+
+<details>
+<summary><strong>3. What is the output tensor shape for batch $B=32$, $4$ numerical, $3$ categorical features, `[CLS]`, and $D=16$?</strong></summary>
+
+$(32, 8, 16)$ ($4 + 3 + 1 = 8$ tokens).
+</details>
+
+<details>
+<summary><strong>4. Why must every categorical embedding table reserve an `<UNK>` index?</strong></summary>
+
+To prevent out-of-bounds `IndexError` crashes when unseen categories arrive in production.
+</details>
+
+<details>
+<summary><strong>5. Why can't FT-Transformer scale naively to $M = 5{,}000$ columns?</strong></summary>
+
+Self-attention across $M$ feature tokens scales as $\mathcal{O}(M^2 D)$ per row, causing memory and latency blowup.
+</details>
+
+<details>
+<summary><strong>6. True or False: Unnormalized heavy-tailed numerical features can saturate FT-Transformer attention by dominating token norms.</strong></summary>
+
+True.
+</details>
+
+## Summary
+
+- **Tabular Inductive Bias Gap:** Vanilla MLPs struggle with axis-aligned boundaries and uninformative columns where GBDTs excel.
+- **Feature Tokenizer:** Maps numerical scalars ($\mathbf{b}_j + x_j\mathbf{w}_j$) and high-cardinality categoricals (`nn.Embedding`) into uniform $D$-dim tokens.
+- **Cross-Feature Attention:** Pre-LN self-attention over $(M + 1)$ tokens models dynamic interactions without positional embeddings.
+- **Production Fit:** Use GBDTs for standalone CSVs with tight CPU SLAs; use FT-Transformer for multimodal end-to-end training and streaming pipelines.
 
 [$\leftarrow$ Previous Module: Multimodal Contrastive Learning: CLIP and SigLIP](../06-multimodal-contrastive-learning-clip-and-siglip/README.md) | [Track Overview](../README.md) | [Next Module: Capstone: Financial Fraud Ring GAT & Document ViT $\rightarrow$](../08-capstone-fraud-graph-and-vit-classifier/README.md)

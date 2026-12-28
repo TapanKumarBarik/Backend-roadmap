@@ -1,0 +1,417 @@
+{
+  "title": "Message Passing Neural Networks (MPNN)",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "neural-networks/05-graph-neural-networks-and-vision-transformers/01-message-passing-neural-networks-mpnn/README.md",
+  "description": "The Gilmer et al. MPNN framework (message, aggregate, update, readout), expressivity of sum vs. mean vs. max aggregators, edge feature fusion, and sparse scatter-add scaling.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What are the three core per-layer phases of a Message Passing Neural Network (MPNN) before the final graph readout?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Eigendecomposition, Fourier transform, and inverse transform"
+        },
+        {
+          "id": "b",
+          "text": "Message generation, permutation-invariant neighborhood aggregation, and node state update"
+        },
+        {
+          "id": "c",
+          "text": "Patchification, positional encoding, and causal masking"
+        },
+        {
+          "id": "d",
+          "text": "Tokenization, softmax temperature scaling, and negative sampling"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "At each step t, an MPNN computes directional messages m_vu^(t) along edges, aggregates incoming messages with a permutation-invariant operator, and updates each node's hidden state h_v^(t)."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is the sum aggregator strictly more expressive over multisets than mean or max aggregators (as proven in the GIN / Weisfeiler-Lehman analysis)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Sum is faster to compute on GPUs than mean"
+        },
+        {
+          "id": "b",
+          "text": "Sum preserves both the multiset element distribution and the cardinality (degree), whereas mean loses cardinality and max loses multiplicity"
+        },
+        {
+          "id": "c",
+          "text": "Mean and max are not permutation invariant"
+        },
+        {
+          "id": "d",
+          "text": "Sum guarantees zero gradients for isolated nodes"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Mean cannot distinguish a node with 1 neighbor of feature x from a node with 10 neighbors all having feature x; max cannot distinguish duplicate elements. Sum captures full multiset cardinality and composition."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "Both mean and max aggregators are permutation invariant over neighbor multisets.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Sum, mean, and max are all symmetric functions of a multiset, meaning their output does not depend on the order in which neighbors are iterated. They differ in injectivity/expressivity, not permutation invariance."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In molecular property prediction, why is edge feature fusion (e.g., bond type, bond length) critical in the message function M_t(h_v, h_u, e_uv)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Without edge features, single, double, and aromatic bonds between identical atoms look identical"
+        },
+        {
+          "id": "b",
+          "text": "Edge features eliminate the need for a readout function"
+        },
+        {
+          "id": "c",
+          "text": "Edge features convert directed graphs into trees"
+        },
+        {
+          "id": "d",
+          "text": "Edge features reduce the number of nodes in the graph"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "In chemistry, fraud networks, and 3D point clouds, edge attributes (bond order, transaction amount, Euclidean distance) carry essential relational semantics that node features alone cannot represent."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What catastrophic memory bottleneck occurs in Edge-Conditioned Convolutions (NNConv) if an MLP generates a full D x D weight matrix W(e_uv) for every edge?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Memory scales as O(M * D^2), causing OOM on large graphs or high hidden dimensions"
+        },
+        {
+          "id": "b",
+          "text": "Memory scales as O(N) regardless of edge count"
+        },
+        {
+          "id": "c",
+          "text": "It forces the graph to become bipartite"
+        },
+        {
+          "id": "d",
+          "text": "It prevents backpropagation through node features"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Materializing a D x D matrix per edge requires M * D^2 floats (for example, 10^6 edges with D = 256 would consume >260 GB). Production systems use low-rank factorization, gating, or MLP concatenation over (h_u || h_v || e_uv) instead."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In a sparse PyTorch MPNN implementation using edge_index of shape [2, M], which operation aggregates edge messages back onto target nodes?",
+      "options": [
+        {
+          "id": "a",
+          "text": "torch.matmul on dense N x N matrices"
+        },
+        {
+          "id": "b",
+          "text": "scatter_add_ (or index_add_) indexed by the target node indices edge_index[1]"
+        },
+        {
+          "id": "c",
+          "text": "torch.nn.Conv2d with stride 1"
+        },
+        {
+          "id": "d",
+          "text": "torch.sort along the feature dimension"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Sparse MPNNs gather source node states via edge_index[0], compute M edge messages in parallel, and scatter-add them onto target nodes indexed by edge_index[1] in O(M * D) time and memory."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What happens to the receptive field of a node after T iterations of 1-hop message passing?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Each node aggregates information from its T-hop neighborhood"
+        },
+        {
+          "id": "b",
+          "text": "Each node still only sees its immediate 1-hop neighbors"
+        },
+        {
+          "id": "c",
+          "text": "The graph shrinks by a factor of T"
+        },
+        {
+          "id": "d",
+          "text": "Only nodes with degree >= T receive messages"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Each MPNN layer propagates information by 1 hop, so stacking T layers expands every node's receptive field to its T-hop neighborhood."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "If you use a sum aggregator on a power-law graph where hub nodes have degree 100,000, unnormalized message sums can cause activation explosion and gradient instability.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Sum scales linearly with node degree. On scale-free graphs, hub nodes receive orders of magnitude larger sums than leaf nodes, requiring degree normalization, LayerNorm, or residual scaling."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In the Graph Isomorphism Network (GIN) update h_v' = MLP((1 + eps) * h_v + sum_{u in N(v)} h_u), what role does the MLP play?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It approximates any injective multiset function by the Universal Approximation Theorem"
+        },
+        {
+          "id": "b",
+          "text": "It enforces orthogonality of the adjacency matrix"
+        },
+        {
+          "id": "c",
+          "text": "It replaces the need for edge indices"
+        },
+        {
+          "id": "d",
+          "text": "It converts sum aggregation into max pooling"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Xu et al. (2019) proved that sum aggregation followed by a multi-layer perceptron (MLP) can represent injective functions over countable multisets, matching the 1-WL graph isomorphism test."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which readout function is most appropriate when the target property of a molecule depends on its total size (e.g., total molecular mass or energy)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Global mean pooling"
+        },
+        {
+          "id": "b",
+          "text": "Global sum pooling"
+        },
+        {
+          "id": "c",
+          "text": "Single-node index-0 pooling"
+        },
+        {
+          "id": "d",
+          "text": "Random node sampling"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Global mean pooling normalizes away the number of atoms N, whereas global sum pooling preserves extensive properties that scale with molecule size."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why did Gilmer et al. (2017) use a Gated Recurrent Unit (GRU) as the state update function U_t(h_v, m_v) in their original quantum chemistry MPNN?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To selectively retain or overwrite a node's own state across multiple message-passing steps, mitigating gradient vanishing"
+        },
+        {
+          "id": "b",
+          "text": "To sort neighbors alphabetically before aggregation"
+        },
+        {
+          "id": "c",
+          "text": "To avoid computing gradients during backpropagation"
+        },
+        {
+          "id": "d",
+          "text": "To convert undirected graphs into directed graphs"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Using a GRU (with update and reset gates) as U_t lets each node treat message-passing steps as a recurrent sequence, preserving self-state and stabilizing optimization over T steps."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is the time complexity of a single sparse MPNN layer over a graph with N nodes, M edges, and hidden dimension D (assuming linear message/update layers)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "O(N^3)"
+        },
+        {
+          "id": "b",
+          "text": "O(N D^2 + M D)"
+        },
+        {
+          "id": "c",
+          "text": "O(2^N)"
+        },
+        {
+          "id": "d",
+          "text": "O(M^2 D)"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Linear projections on N nodes cost O(N D^2) and edge message generation plus scatter aggregation over M edges costs O(M D), avoiding any O(N^2) or O(N^3) bottleneck."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Batching multiple graphs of different sizes in PyTorch Geometric or DGL typically works by creating a single disconnected block-diagonal graph with a batch assignment vector.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Packing graphs as disconnected components in a single sparse adjacency matrix (and tracking node-to-graph membership via a batch vector) avoids zero-padding waste on graphs of varying sizes."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What happens if an MPNN omits self-loops and uses a pure replacement update h_v^(t) = MLP(m_v^(t)) without a residual connection to h_v^(t-1)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Isolated nodes receive zero messages and lose their initial features, and connected nodes forget their own prior state"
+        },
+        {
+          "id": "b",
+          "text": "The model becomes equivalent to a 2-WL test"
+        },
+        {
+          "id": "c",
+          "text": "Training converges in a single epoch"
+        },
+        {
+          "id": "d",
+          "text": "Edge features are automatically inferred"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Without self-loops or an explicit self-state input to U_t, a node's updated representation depends solely on its neighbors' messages, erasing its own identity (and zeroing out isolated nodes)."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In a 3-node graph where node 2 receives messages m_12 = 2.0 and m_32 = 1.5, and has initial state h_2^(0) = 0.0, what is h_2^(1) under sum aggregation and additive update h_v^(1) = h_v^(0) + m_v^(1)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1.75"
+        },
+        {
+          "id": "b",
+          "text": "3.5"
+        },
+        {
+          "id": "c",
+          "text": "2.0"
+        },
+        {
+          "id": "d",
+          "text": "0.5"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The sum-aggregated message is m_2^(1) = 2.0 + 1.5 = 3.5, and adding it to h_2^(0) = 0.0 yields 3.5."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why does standard 1-hop MPNN fail to distinguish a 6-node hexagon from two disconnected 3-node triangles when all nodes have identical features?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Both graphs are 2-regular, so every node sees the exact same local computation tree under 1-WL message passing"
+        },
+        {
+          "id": "b",
+          "text": "Triangles have directed edges while hexagons are undirected"
+        },
+        {
+          "id": "c",
+          "text": "MPNNs cannot run on graphs with fewer than 10 nodes"
+        },
+        {
+          "id": "d",
+          "text": "The Laplacian of two triangles has negative eigenvalues"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Standard MPNNs are bounded in expressive power by the 1-Weisfeiler-Lehman (1-WL) isomorphism test, which cannot distinguish regular graphs of the same degree with identical node features (such as C_6 vs. C_3 + C_3)."
+    }
+  ]
+}
