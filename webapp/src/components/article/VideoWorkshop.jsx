@@ -43,16 +43,17 @@ function VectorPlot({ vectors }) {
   </div>;
 }
 
-function Experiment({ lab, replay }) {
+function Experiment({ lab, replay, Grid }) {
   const defaults = () => lab.controls.map(c => c[1]);
   const [values, setValues] = useState(defaults);
-  const { lines, bars, rows, answer, note, draw, vectors } = lab.run(...values);
+  const { lines, bars, rows, answer, note, draw, vectors, grid } = lab.run(...values);
   return <div className="tw-experiment">
     <div><h4>{lab.title}</h4><p>{lab.task}</p>
       {lab.controls.map((spec, i) => <Control key={spec[0]} spec={spec} value={values[i]}
         change={v => setValues(old => old.map((item, j) => j === i ? v : item))} />)}
     </div>
     <div className="tw-readout" style={{ overflowWrap: 'anywhere' }} aria-live="polite">
+      {grid && Grid && <Grid grid={grid} />}
       {vectors && <VectorPlot vectors={vectors} />}
       {lines?.map(line => <span key={line}>{line}</span>)}
       {rows?.map(([tokens, visible], row) => <div className="tw-chips" key={row}>
@@ -77,7 +78,7 @@ function Experiment({ lab, replay }) {
   </div>;
 }
 
-export default function VideoWorkshop({ experiments, replay, label, resources, children }) {
+export default function VideoWorkshop({ experiments, replay, label, resources, children, Grid }) {
   const [index, setIndex] = useState(0);
   return <section className="tw" aria-label={label}>
     <div className="tw-tools">{resources}</div>
@@ -86,7 +87,7 @@ export default function VideoWorkshop({ experiments, replay, label, resources, c
       <div className="tw-tabs" role="group" aria-label="Choose an exercise">
         {experiments.map(({ name }, i) => <button key={name} type="button" aria-pressed={i === index} onClick={() => setIndex(i)}>{name}</button>)}
       </div>
-      <Experiment key={index} lab={experiments[index]} replay={replay} />
+      <Experiment Grid={Grid} key={index} lab={experiments[index]} replay={replay} />
     </div>
     <nav aria-label="Related lessons">{children}</nav>
   </section>;

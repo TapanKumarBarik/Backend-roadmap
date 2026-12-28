@@ -5,170 +5,126 @@
 > **Target Audience:** AI Systems Engineers, Inference Engine Architects, GPU Runtime & Platform Engineers
 
 > [!TIP]
-> **The Golden Rule of PagedAttention:** Never force GPU KV caches into contiguous `max_model_len` tensors. Partition GPU HBM into a pool of fixed-size physical **KV blocks** (`block_size = 16` tokens) indexed via a per-sequence **Block Table**—just like OS virtual memory pages. This eliminates **external fragmentation completely**, bounds **internal fragmentation to strictly `< B_block` (at most `B_block - 1`) tokens per sequence**, and unlocks **zero-copy Copy-on-Write (`ref_count`)** prefix and beam sharing.
+> **Keep sequence order separate from memory placement.** Divide a request's key and value (KV) history into logical blocks. A table tells the attention kernel where each block lives. Two consecutive positions can be far apart in GPU memory and still produce the same attention result.
 
 ---
 
-## Why This Matters
+## Video workshop
 
-In Module 06, **Continuous Batching** solved compute-step straggler bubbles—but left an equally severe memory wall untouched. If your engine still stores each sequence's KV cache inside a contiguous PyTorch slice `[max_model_len, n_kv_heads, d_head]`, then even with iteration-level scheduling:
+**Eight cache slots are free. A passenger needs six. Why does the airline chatbot make them wait?** The server has two gaps of four slots each. A request that needs one uninterrupted run must wait. A block allocator can use both gaps immediately.
 
-1. **You Still Waste `62%–80%` of HBM:** Reserving `max_model_len` upfront locks huge contiguous slabs for tokens that may never be generated.
-2. **Parallel Sampling (`n = 4`) & System Prompts Multiply VRAM Waste:** Generating `4` candidate completions from a `3,000`-token prompt or serving `100` RAG users sharing the exact same `2,048`-token policy prompt duplicates identical prompt KV states `4x` or `100x` across VRAM.
-3. **Batch Concurrency Hits an Artificial Ceiling:** Without freeing unreached KV slots, $B$ cannot scale high enough to lift decode off the HBM memory-bandwidth wall (Module 01).
+Start in **Free space** above. Let the train request use separate blocks, then follow it through the [original paper](https://arxiv.org/pdf/2309.06180#page=6). Four positions per block keeps the pictures small. Real engines support different layouts and block sizes.
 
-**PagedAttention** (Kwon et al., SOSP 2023, `arXiv:2309.06180`) adapts classic **operating-system virtual memory paging** directly onto GPU HBM and the CUDA attention kernel—converting fragmented KV allocations into a high-density, shareable block pool.
+| Pause at | Try it above | What to look for |
+| --- | --- | --- |
+| 04:02 | **KV size** · Change 8 KV heads to 4. | The raw cache halves from 8 GiB to 4 GiB for 16 independent 4,096-token histories. |
+| 10:04 | **Address** · Find position 9, then change placement. | Its physical address changes. Its offset stays at 1. |
+| 12:02 | **Mask test** · Include unused slots. | The answer jumps from 5.5 to 21.25. See why below. |
+| 16:06 | **Batching** · Let C start once A finishes. | The same ten useful steps take five rounds instead of eight in this equal-duration model. |
+| 20:05 | **Fork** · Disable the private copy. | Transfer overwrites Direct's answer in a shared tail. |
+| 30:32 | **Benchmark** · Compare two averages. | The paper gives each request equal weight. Pooling tokens changes the result. |
+| 36:40 | **Capacity** · Try 200 requests with sharing on and off. | Distinguish a full cache from wasted tail slots and from a slow scheduler. |
+
+<details>
+<summary>Why does the result jump to 21.25?</summary>
+
+All ten real positions have equal scores and values 1 through 10. Their mean is 55 / 10 = 5.5. The allocator reserved twelve slots. If both unused slots contribute a synthetic value of 100, the faulty reader returns 255 / 12 = 21.25. Always pass the valid length and apply the appropriate attention mask. Allocated capacity alone cannot identify the live positions.
+
+</details>
+
+Run `python pagedattention.py` with Python 3.9 or newer. The download tests scattered reads with unequal scores and checks whether two branches can write independently. The **offline labs** include the Python file, all 14 activities, illustrated notes, captions and transcript. The video streams separately.
 
 ---
 
-## 1. Virtual Memory Paging on GPU HBM & Copy-on-Write Mechanics
+## Why this matters
 
-**Step 1: Logical Blocks & Per-Sequence Block Tables**
+At an airline ticket desk, requests have unpredictable lengths. A passenger may stop after a short answer or keep asking about transfers. Reserving sixteen positions for a five-token history ties up eleven positions until they are used or released. Reserving smaller pieces makes growth easier to manage.
+
+Two independent decisions shape the response. The **allocator** chooses storage for each history. The **scheduler** chooses which requests make progress this round. A free compute seat helps only if the request also has room to store the next key and value.
+
+## 1. Follow a block table from the kernel to memory
+
+For block size B and zero-based position i, divide i by B. The quotient selects an entry in this sequence's table. The remainder is the offset within that block.
+
+```text
+logical block, offset = divmod(i, B)
+physical block        = table[logical block]
+physical token slot   = physical block × B + offset
+```
+
+For table [5, 1, 7] and B = 4, the ten live positions map as follows.
+
+| Logical block | Logical positions | Physical block | Physical token slots |
+| --- | --- | --- | --- |
+| 0 | 0–3 | 5 | 20–23 |
+| 1 | 4–7 | 1 | 4–7 |
+| 2 | 8–9 | 7 | 28–29, with 30–31 unused |
+
+Position 9 uses block 2 and offset 1, so its slot is 7 × 4 + 1 = 29. This is a token slot in our model. Actual byte addresses depend on the tensor layout, layer, head and element type.
+
+A paged kernel can load the correct key and value blocks through the table, retain the logical positions and combine partial results using a common softmax normalization. [FlashAttention](../../05-gpus-and-genai-hardware/08-flashattention-and-memory-efficient-kernels/README.md) explains how to update that normalization without storing a full score matrix. Paging and tiling solve different problems and can work together.
+
+### How much fits?
+
+For dense full-history attention on one device, a simple payload estimate is
+
+```text
+bytes per position = 2 × layers × KV heads × head width × bytes per element
+bytes per block    = positions per block × bytes per position
+blocks available   = floor(usable KV bytes / bytes per block)
+```
+
+With 32 layers, 8 KV heads, width 128 and two-byte elements, one position needs 128 KiB. Sixteen positions need 2 MiB. A 55 GiB pool holds 28,160 such blocks before any extra overhead. Use actual KV head counts and per-device placement. For mixed attention types, compute the storage for each group separately.
+
+### Forks and later requests
+
+Suppose two candidate answers share six positions. Their first four fill P5. The other two occupy the start of P1. Each branch initially sees the same history.
 
 ```mermaid
 flowchart LR
-    LA0["Seq A: Tok 0..15"] --> TA["Table A: 0->P4, 1->P11"]
-    LA1["Seq A: Tok 16..19"] --> TA
-    LB0["Seq B: Tok 0..15"] --> TB["Table B: 0->P4, 1->P7"]
-    LB1["Seq B: Tok 16..18"] --> TB
+    A["Direct"] --> P5["P5 · shared prefix"]
+    B["Transfer"] --> P5
+    A --> P7["P7 · 4, 5, D"]
+    B --> P1["P1 · 4, 5, T"]
 ```
 
-**Step 2: Physical GPU KV Arena (Zero-Copy CoW Sharing)**
+Before Direct writes D, give it a private copy of the partially filled tail. Redirect only its final entry and release its claim on P1. Transfer now owns P1 alone and can write T. The full block stays shared. If the prompt ended at a block boundary, both branches could start fresh blocks without copying any tail.
 
-```mermaid
-flowchart LR
-    TA["Table A: 0->P4, 1->P11"] -->|"Ptr 0"| P4["P4 (ref=2 Shared)"]
-    TB["Table B: 0->P4, 1->P7"] -->|"Ptr 0 (Zero-Copy)"| P4
-    TA -->|"Ptr 1"| P11["P11 (ref=1 Seq A)"]
-    TB -->|"Ptr 1 (CoW Split)"| P7["P7 (ref=1 Seq B)"]
-```
+This is the paper's **copy-on-write** model. **Automatic prefix caching** in [vLLM V1](https://docs.vllm.ai/en/stable/design/prefix_caching/) concerns repeated leading context. Reuse depends on matching tokens, preceding blocks, compatible request context and whether the cached blocks are still available. Matching a repeated phrase in the middle of a different prompt does not establish those conditions.
 
-### The Exact OS Virtual Memory Mapping
+## 2. Compare allocation strategies
 
-| OS Virtual Memory Concept | PagedAttention GPU Equivalent | Mechanical Purpose |
-| :--- | :--- | :--- |
-| **Virtual Address Space** | Logical KV Blocks (`0, 1, 2, ...`) | Contiguous logical view per request regardless of physical HBM layout |
-| **Page Table** | Per-Sequence **Block Table** (`int32[max_blocks]`) | Maps `logical_block_idx -> physical_block_id` |
-| **Physical RAM Page (`4 KB`)** | Fixed-Size Physical **KV Block** (`block_size = 16` tokens) | Uniformly shaped HBM allocation unit inside pre-allocated arena |
-| **Demand Paging** | On-Demand Tail Allocation | Allocates a new block **only** when `seq_len % block_size == 0` |
-| **Copy-on-Write (`fork()`)** | Reference Counted Blocks (`ref_count`) | Shares full prompt/beam blocks zero-copy; copies only on tail mutation |
+For a private sequence of length L in a uniform pool, allocate ceil(L / B) blocks. Slack equals the number of slots reserved minus L. The last block can leave at most B − 1 unused positions. Every free block in that pool can serve the next compatible block request, so gaps between free blocks do not matter.
 
-### Exact Block Size & Fragmentation Equations
+| Strategy for histories of 3, 5 and 9 tokens | Allocated slots | Unused slots | Block table entries |
+| --- | --- | --- | --- |
+| Fixed 16-slot reservation per request | 48 | 31 | None required |
+| B = 2 | 20 | 3 | 10 |
+| B = 4 | 24 | 7 | 6 |
+| B = 8 | 32 | 15 | 4 |
 
-Given block size $B_{\text{block}}$ (typically `16` tokens in vLLM) and per-token KV footprint $B_{\text{tok}}$ (Module 04):
+Smaller blocks improve granularity. Larger blocks reduce table length. Benchmark supported sizes on your actual mix of prompts, outputs and sharing. The bound above assumes allocation on demand, without speculative reservations or a separate cache retention policy.
 
-1. **Physical Block Byte Size ($S_{\text{block}}$):**
+## 3. Worked incident · Eight candidate patches
 
-$$S_{\text{block}} = B_{\text{block}} \times 2 \times n_{\text{layers}} \times n_{\text{kv\_heads}} \times d_{\text{head}} \times b_{\text{elem}}$$
+Consider a **hypothetical** coding assistant with 320 KiB of KV per position. Eight candidate answers start from the same 4,096-token prompt. Each then processes 60 private positions. Count all devices together and ignore other allocations.
 
-   - For `Llama-3-8B` (`BF16`, $B_{\text{tok}} = 128\text{ KiB/tok}$): $S_{\text{block}} = 16 \times 128\text{ KiB} = \mathbf{2.00\text{ MiB/block}}$.
-   - For `Llama-3-70B` (`BF16`, $B_{\text{tok}} = 320\text{ KiB/tok}$): $S_{\text{block}} = 16 \times 320\text{ KiB} = \mathbf{5.00\text{ MiB/block}}$.
+| Memory component | Duplicate prompts, B = 256 | Shared prompt, B = 16 |
+| --- | --- | --- |
+| Prompt KV | 8 × 1,280 = 10,240 MiB | 1,280 MiB |
+| Reserved private blocks | 8 × 256 × 320 KiB = 640 MiB | 8 × 64 × 320 KiB = 160 MiB |
+| Unused part of those blocks | 490 MiB | 10 MiB |
+| Total allocation | 10,880 MiB | 1,440 MiB |
 
-2. **Total Pre-Allocated GPU Blocks ($N_{\text{blocks}}$):** On startup, vLLM allocates a single monolithic KV arena across `KV_Pool` bytes:
+Most savings come from sharing. To isolate it, keep B = 256 and share only the aligned prompt. That gives 1,280 + 640 = 1,920 MiB. Changing the block size then saves another 480 MiB. The slack row is already included in the reserved blocks.
 
-$$N_{\text{blocks}} = \left\lfloor \frac{\text{VRAM}_{\text{total}} \cdot u - M_{\text{weights}} - M_{\text{act}}}{S_{\text{block}}} \right\rfloor$$
-
-3. **Bounded Fragmentation Guarantees:**
-   - **External Fragmentation:** **Strictly `0` bytes.** Because every block has identical tensor dimensions `[B_block, n_kv_heads, d_head]`, any slot in the `free_blocks` stack satisfies any request without memory compaction.
-   - **Internal Fragmentation:** A sequence of length $L$ occupies $\lceil L / B_{\text{block}} \rceil$ blocks. Only the final tail block can contain unused token slots, so wasted tokens are **strictly $< B_{\text{block}}$ (at most $B_{\text{block}} - 1$ tokens per sequence)**—averaging $\frac{B_{\text{block}} - 1}{2} = 7.5$ tokens (`< 1.5%` on a `512`-token response vs `62%–80%` under contiguous static slabs!).
-
-### Zero-Copy Sharing & Copy-on-Write (`ref_count`)
-
-When generating multiple completions from one prompt (`n = 4` / `best_of = 8` parallel sampling, or beam search) or sharing a system prompt across users (**Automatic Prefix Caching / APC**):
-
-1. **Prompt Fork (`ref_count++`):** All `n` child sequences populate their **Block Tables** with the exact same physical block IDs `[P0, P1, P2]` and increment `ref_count` on each shared block from `1` to `n`. Zero HBM duplication occurs!
-2. **Decoding Copy-on-Write (`CoW`):** Suppose the prompt has `10` tokens with `B_block = 4` (`[P0(4), P1(4), P2(2)]`). When `beam_0` emits token `11`, its tail block `P2` has `ref_count = 4 > 1`. PagedAttention:
-   - Allocates one new block `P3`,
-   - Copies **only the `2` existing tokens** in `P2` (`[109, 110]`) into `P3`,
-   - Appends token `11` into `P3`, decrements `ref_count[P2]` (`4 -> 3`), and updates `beam_0`'s table entry `2 -> P3`.
-   - Crucially, **full prefix blocks `P0` and `P1` are NEVER copied**, and when the final remaining sequence (`beam_3`) sees `ref_count[P2] == 1`, it writes directly into `P2` in-place!
-3. **Automatic Prefix Caching (APC):** Whenever a full block (`len == B_block`) is populated, its cryptographic hash `(parent_block_hash, token_ids)` registers in a GPU block cache table. Even after a user's request finishes (`ref_count` drops to `0`), the block moves to an **evictable LRU free queue** rather than being wiped—letting subsequent requests matching the exact prefix blocks reuse pre-computed KV tensors with **zero prefill compute and zero duplicate VRAM**!
-
-### How the Custom PagedAttention CUDA Kernel Reads Non-Contiguous Blocks
-
-Standard `FlashAttention` assumes contiguous KV tensors `[B, seq_len, H_kv, D]` via fixed pointer arithmetic. The **PagedAttention** CUDA kernel instead takes an auxiliary `int32` metadata tensor `block_tables[num_seqs, max_num_blocks]` plus `context_lens[num_seqs]`. Inside the GPU threadblock:
-
-- Each warp iterates over logical block indices `j = 0 .. ceil(L_i / B_block) - 1`,
-- Looks up the physical HBM base pointer `phys_blk = block_tables[seq_idx, j]`,
-- Loads `[B_block, d_head]` K and V tiles via **128-bit coalesced vector loads** into GPU SRAM,
-- Computes online tiled softmax (`Q @ K_j^T` -> rescale accumulator -> `+ P_j @ V_j`) **directly in-place across non-contiguous physical blocks** without ever copying blocks into a contiguous temporary tensor!
+Before adding hardware, check actual shared block counts, preemptions, input lengths and time to first token under representative load. The table estimates memory. It cannot determine latency or safe concurrency on its own.
 
 ---
 
-## 2. Systematic Comparison Matrix: Contiguous KV vs. PagedAttention Configurations
+## 4. Block allocator and copy-on-write simulators
 
-| Allocation Strategy | External Fragmentation | Worst-Case Internal Waste / Seq | Prefix & Beam Sharing | Kernel Memory Access Pattern | Trade-Off / Sweet Spot |
-| :--- | :---: | :---: | :--- | :--- | :--- |
-| **Contiguous `max_model_len` Slab** | `4%–15%` | Up to `max_model_len - 1` (`60%–80%` waste) | None (must duplicate full prompts) | Single contiguous pointer stride | Broken for dynamic serving (`20–38%` live KV) |
-| **PagedAttention (`B_block = 8`)** | `0%` | `<= 7` tokens (`< 0.9%` typical) | Ultra-fine (`8`-token prefix hits) | Smaller tiles; higher Block Table metadata overhead | Slightly lower CUDA memory coalescing efficiency |
-| **PagedAttention (`B_block = 16`, Default)** | **`0%`** | **`<= 15` tokens (`~1.5%` typical)** | **Optimal (`16`-token APC + CoW)** | **128-bit coalesced vector loads + high SRAM reuse** | **Production Gold Standard across vLLM** |
-| **PagedAttention (`B_block = 32`)** | `0%` | `<= 31` tokens (`~3.4%` typical) | Coarser prefix alignment (`32` tok) | Maximum tensor-core tile occupancy on Hopper/FlashAttn | Ideal for ultra-long `64K–128K` FP8 workloads |
-| **PagedAttention (`B_block = 256`)** | `0%` | `<= 255` tokens (`~25%+` on short replies) | Poor prefix granularity on short prompts | Fast block lookup, severe tail waste | Avoid unless prompts/outputs always exceed `16K+` |
-
----
-
-## 3. Production War Story Post-Mortem: The `best_of=8` Duplication & Oversized-Block OOM
-
-| Field | Incident Details |
-| :--- | :--- |
-| **Severity** | **SEV-2** (6x Drop in Max Concurrency & Frequent Preemptions on Agentic Code Ranking) |
-| **Detection / Resolution Time** | Detected 40 minutes after launching `n=8` self-consistency voting / Mitigated in 30 minutes |
-| **Impact** | `Llama-3-70B` (`TP=4`, `150 GiB` KV pool) stalled at just `5` concurrent users instead of `30+`; `TTFT p99` jumped to `9.4 s` |
-
-### What Happened
-
-A coding-assistant team launched an internal self-consistency endpoint requesting `n = 8` parallel candidate patches per `4,096`-token repository prompt (`best_of=8` / `n=8`), served via a custom PyTorch attention wrapper that cloned the prompt KV cache for each candidate and allocated KV space in `256`-token chunks (`block_size = 256`) to simplify tensor indexing.
-
-Two memory bugs hit simultaneously:
-
-1. **Zero Prompt Sharing (`8x` Duplication):** Instead of sharing `4,096` prompt tokens via CoW block tables (`1.25 GiB` once), the engine cloned the prompt KV `8` times—consuming **`10.0 GiB` per user** before generating a single token!
-2. **Oversized `256`-Token Tail Waste:** When `8` short `60`-token candidate patches diverged after the prompt, each branch allocated a full `256`-token chunk (`196` wasted tokens per branch $\times 8 = 1,568$ wasted tokens = `490 MiB` pure tail slack per user!).
-
-With `150.5 GiB` total KV capacity on `4x H100`, max safe concurrency plunged from **`~65` requests** (with CoW + `block_size=16`) down to **`~14` requests**, starving morning developer bursts!
-
-**Before: Legacy Non-CoW Engine (`block=256`, SEV-2)**
-
-```mermaid
-sequenceDiagram
-    autonumber
-    actor Devs as 15 Devs (4K, n=8)
-    participant Legacy as Legacy Engine (block=256)
-    participant HBM as 4x H100 (150.5 GiB)
-
-    Note over Legacy: Clones 4K prompt 8x = 10.0 GiB/req
-    Devs->>Legacy: 15 parallel n=8 prompts arrive
-    Legacy->>HBM: Demands 150.0+ GiB -> Preemption storm
-```
-
-**After: vLLM PagedAttention (`block=16`, CoW Sharing)**
-
-```mermaid
-sequenceDiagram
-    autonumber
-    actor Devs as 30 Devs (4K, n=8)
-    participant Paged as vLLM PagedAttn (block=16)
-    participant HBM as 4x H100 (150.5 GiB)
-
-    Note over Paged: Shares 256 prompt blocks (1.25 GiB once)
-    Devs->>Paged: 30 parallel n=8 prompts arrive
-    Paged->>HBM: Allocates 44 GiB total (29% KV pool)
-    Paged-->>Devs: Serves all 30 with zero preemptions
-```
-
-### Root Cause Analysis
-
-- **Absent `ref_count` CoW Sharing:** Duplicating read-only prompt KV matrices multiplied prompt HBM demand by $n = 8$.
-- **Excessive `block_size = 256`:** Oversized blocks inflated tail internal fragmentation on short completions and prevented fine-grained prefix sharing.
-
-### The Fix & Architectural Hardening
-
-- **Migrated to vLLM PagedAttention (`block_size = 16`, `--enable-prefix-caching`):** Enabled CoW prompt sharing across `n=8` candidates (`ref_count=8` on `256` shared prompt blocks) plus cross-request prefix caching on common repository instructions—slashing per-request KV usage **`~7x`** and expanding safe concurrency beyond `60` simultaneous `n=8` coding jobs.
-
----
-
-## 4. Multi-Language Production Implementation: PagedAttention Block Allocator & CoW Simulator
-
-Below is a complete, production-structured **PagedAttention Physical Block Allocator with Logical Block Tables & Copy-on-Write (`Fork` + `AppendToken`)** across **Go**, **TypeScript**, **Python**, and **C#**. It models free-block tracking, `ref_count` lifecycle, on-demand block growth, and tail-only CoW splitting.
+The following Go, TypeScript, Python and C# examples model ownership, growth and tail splitting. They store integers in place of KV tensors. Treat them as single-threaded teaching code. A serving engine also needs failure handling, synchronization and safe release after in-flight reads.
 
 ````carousel
 
@@ -641,7 +597,7 @@ Run these deterministic Python 3.13 verification scripts offline—no GPU hardwa
 
 ### Workflow 1: Measure Contiguous vs. PagedAttention Fragmentation Across Block Sizes
 
-Sweep `block_size` across `8, 16, 32, 64, 128` against contiguous `max_model_len = 4096` reservation over `16` realistic variable-length sequences (`6,583` live tokens):
+Sweep `block_size` across `8, 16, 32, 64, 128` against contiguous `max_model_len = 4096` reservation over `16` illustrative variable-length sequences (`6,583` live tokens):
 
 ```bash
 python -c '
@@ -673,7 +629,7 @@ PagedAttention block_size= 64 | blocks= 111 | alloc= 7104 | tail_waste= 521 tok 
 PagedAttention block_size=128 | blocks=  58 | alloc= 7424 | tail_waste= 841 tok (11.33%)
 ```
 
-Observe how `block_size = 16` shrinks KV allocation from **`65,536` slots (`89.96%` waste) down to `6,688` slots (`1.57%` tail waste)**—with **zero** external fragmentation!
+Observe how `block_size = 16` shrinks KV allocation from **`65,536` slots (`89.96%` waste) down to `6,688` slots (`1.57%` tail waste)**—within this uniform block pool.
 
 ### Workflow 2: Trace Copy-on-Write (`CoW`) Block Tables During `n=4` Parallel Sampling
 
@@ -760,7 +716,7 @@ Look closely at `beam_3`: when `beam_0..2` forked their tail blocks (`3, 4, 5`),
 
 ### Workflow 3: Compute GPU Block Arena Capacity & Automatic Prefix Caching Savings
 
-Verify total physical blocks on an `80 GiB H100` (`Llama-3-8B FP16`, `55.0 GiB` KV headroom) and measure VRAM savings when `100` concurrent users share a `2,048`-token system prompt under Automatic Prefix Caching (APC):
+Model total physical blocks on an `80 GiB H100` (`Llama-3-8B FP16`, `55.0 GiB` KV headroom) and measure VRAM savings when `100` concurrent users share a `2,048`-token system prompt under Automatic Prefix Caching (APC):
 
 ```bash
 python -c '
@@ -791,84 +747,69 @@ print(f"100 users x (2048 sys + 256 user): without_APC={naive_blocks:,} blocks (
 
 1. **Test Exact Block-Boundary Alignment (`len = 12`):** Change `prompt` in Workflow 2 from `10` tokens to `12` tokens (`[101..112]`, an exact multiple of `block_size = 4`). Verify that `beam_0..beam_3` allocate fresh tail blocks `[3, 4, 5, 6]` with **zero CoW copying needed** because the previous tail block is already full and read-only!
 2. **Trace Block Freeing & Reuse:** Extend Workflow 2 by freeing `beam_0`, `beam_1`, and `beam_2` after `append_token`. Check `pool.ref_count[0]` (`4 -> 1`), confirm blocks `0` and `1` stay alive for `beam_3`, and confirm freeing `beam_3` finally returns `0` and `1` to `free_blocks` (`used_blocks() == 0`).
-3. **Optional Live APC Prefix Hit Observation (Requires GPU + vLLM):** Start `vllm serve` with `--enable-prefix-caching`, send two identical `2,500`-token system prompts with different final user questions, and verify `vllm:prefix_cache_hits` rises in `/metrics` while the second request's `TTFT` drops sharply!
+3. **Separate prefix eligibility from actual hits.** In **Prefix**, compare ten matching positions with and without resident blocks. Then compare twelve matches. Use the [V1 prefix caching design](https://docs.vllm.ai/en/stable/design/prefix_caching/) to identify other inputs that could affect reuse.
 
-### Independent Challenge
+### Independent challenge
 
-A RAG system injects a shared `1,800`-token tool + schema preamble at the start of every request, followed by `~500` tokens of user-specific retrieved passages, and generates `150` output tokens. Yet when the team turns on `--enable-prefix-caching` (`block_size = 16`), `/metrics` shows **`0%` prefix cache hit rate**! Inspecting their prompt builder reveals they placed `<timestamp>2026-11-11T10:15:02Z</timestamp>` on line 2 (`token #14`) before the `1,800`-token schema. Explain at the **PagedAttention Block-Hash** level why even a single dynamic token at position `#14` invalidated all `112` downstream blocks—and show how reordering just two fields raises cache hit rate above `95%`.
+A RAG service sends 1,800 static tokens and 500 variable tokens per request. A timestamp at zero-based position 14 changes on every request. With 16-token blocks, why might even the long static section fail to hit? Would moving the timestamp after the static tokens guarantee a 95% hit rate?
 
-<details><summary>Architectural Discussion</summary>
+<details>
+<summary>Check the denominator</summary>
 
-1. **Why All 112 Blocks Missed Cache:** In Automatic Prefix Caching (APC), every full `16`-token block's lookup key is hashed recursively: `hash(block_k) = H(hash(block_{k-1}), tokens[16k : 16k+16])`. Because `<timestamp>` changed inside **Block `0`** (`tokens 0..15`), `hash(block_0)` mutated—which cascaded into completely different `hash(block_1), ..., hash(block_112)` across all `1,800` static schema tokens!
-2. **The Two-Line Fix:** Move dynamic per-request metadata (`<timestamp>`, `user_id`, `request_id`) **after** the static `1,800`-token system prompt and tool definitions (aligning static content cleanly to block boundaries). Now the first `112` blocks (`1,792` tokens) produce identical prefix hashes across every user and achieve `~100%` prefix cache hits, skipping both duplicate VRAM storage and redundant prefill computation!
-
-</details>
-
----
-
-## 6. Common Mistakes & Troubleshooting
-
-- **Placing dynamic fields (`timestamp`, `UUID`, `user_name`) at the top of system prompts when using APC:** Breaks chained prefix block hashes from Block `0` onward, forcing `0%` prefix cache hits and wasting prefill FLOPs. Always place invariant instructions/schemas first and dynamic inputs last.
-- **Setting `--block-size 64` or `128` without measuring sequence-length distributions:** Large blocks inflate tail internal fragmentation (`7%–15%` waste on short chat replies) and reduce APC prefix match granularity. Keep the default `block_size = 16` unless profiling proves `32` benefits ultra-long contexts.
-- **Assuming PagedAttention uses scatter-gather CPU/GPU memory copies per step:** A frequent misconception is that PagedAttention copies non-contiguous blocks into a contiguous buffer before FlashAttention runs. The custom PagedAttention kernel reads directly via `block_tables` inside GPU SRAM registers—no extra copy pass occurs.
-- **Ignoring `ref_count` leaks in custom forks/aborts:** If a client disconnects mid-stream (`AbortRequest`) and a custom scheduler forgets to decrement `ref_count` on every block in its Block Table, physical blocks leak permanently until the GPU hits fake `100%` KV saturation.
-
----
-
-## 7. Operational Validation Checkpoints & Checkpoint Quiz
-
-### Operational Validation Checkpoints
-
-<details><summary><strong>Checkpoint 1: Bounding Internal and External Fragmentation in PagedAttention</strong></summary>
-
-A team transitions from a contiguous `max_model_len = 4,096` allocator (`78%` KV waste) to PagedAttention with `block_size = 16`. Prove the exact worst-case internal and external fragmentation bounds per active sequence.
-
-**Validation:** **External fragmentation is strictly `0` bytes** because every physical block has uniform shape and any free block satisfies any sequence slot. **Internal fragmentation is strictly `< 16` (`<= 15`) tokens per sequence**—occurring solely in the final partially-filled tail block (since all preceding blocks are `100%` full). Across typical `500`-token sequences, average waste drops to `7.5 / 500 = 1.5%`!
+A change inside the first block changes the prefix context for every following block. Where meaning permits, move the variable field after the common instructions and compare actual token IDs. At most 112 complete blocks of those 1,800 positions now qualify, or 1,792 tokens. Even if they are all resident, 1,792 / 2,300 is about 77.9% of the whole prompt. Report what you divide by and how the serving engine counts cache queries.
 
 </details>
 
-<details><summary><strong>Checkpoint 2: Tracing Copy-on-Write (`CoW`) on Parallel Beam Expansion</strong></summary>
+## 6. Troubleshooting under load
 
-A `36`-token prompt (`block_size = 16`) is forked into `n = 4` parallel completions (`C0..C3`). How many physical blocks exist immediately after prompt prefill, and how many *new* physical blocks are allocated after all `4` completions decode **1 token each**?
+| Symptom | Check first | Try next |
+| --- | --- | --- |
+| A short request waits despite unused positions | Are those slots in another sequence's private tail? | Count allocatable blocks in the compatible pool. |
+| A branch changes after a sibling writes | Compare the two tables before and after the write. | Check copy-on-write ordering and ownership counts. |
+| Memory pressure persists after cancellation | Inspect active references, cached but evictable blocks and work still in flight. | Trace completion, cancellation and failed admission separately. |
+| First tokens are slow | Separate queueing time, prompt computation and delivery. | Compare warm and cold prefixes under the same load. |
+| Streams pause during a long prompt | Check decode gaps, the token budget and preemptions. | Compare prompt chunk sizes under the same traffic. |
 
-**Validation:** `36` tokens occupy $\lceil 36 / 16 \rceil = 3$ physical blocks: two full blocks (`0..15`, `16..31`) and one tail block (`32..35`, `4` tokens) with `ref_counts = [4, 4, 4]`. After decoding `1` token per completion (`37` tokens), full blocks `0` and `1` stay shared (`ref_count = 4`, zero copies!), while `C0, C1, C2` each trigger CoW on the partial tail block (`3` new blocks allocated, `ref_count` of original tail drops `4 -> 1`) and `C3` appends directly in-place (`0` copy needed). Total blocks grow from `3` to **`6`** (versus `12` without CoW!).
+In the [vLLM optimization guide](https://docs.vllm.ai/en/stable/configuration/optimization/), the V1 scheduler with chunked prefill prioritizes decode work and can use remaining tokens for prompt chunks. A token budget limits scheduled work. The KV pool limits stored history. Track both.
 
-</details>
+## 7. Operational checkpoints and interview practice
 
-<details><summary><strong>Checkpoint 3: Debugging Zero Prefix-Cache Hits Under `--enable-prefix-caching`</strong></summary>
+<details>
+<summary>How much slack does a 500-position history have with 16-slot blocks?</summary>
 
-A team turns on `--enable-prefix-caching` for a `4,000`-token agent system prompt, yet `vllm:prefix_cache_hits` stays at `0` across `1,000` requests. Inspecting the prompt shows `"Request ID: req_9821\n"` prepended at token `0`. Why did caching fail?
-
-**Validation:** PagedAttention APC hashes each full `16`-token block chained from the previous block hash (`H(prev_hash, block_tokens)`). Modifying `"Request ID"` inside Block `0` alters every subsequent block hash down the entire `4,000`-token prompt (`0` hits!). Moving `"Request ID"` to the *end* of the invariant prompt immediately turns all `250` shared blocks into `100%` cache hits.
-
-</details>
-
-### Checkpoint Quiz
-
-1. Map the three OS virtual memory components (**Page Table**, **Physical Frame**, **Virtual Page**) to their exact **PagedAttention** counterparts.
-2. Calculate the byte size of one physical KV block (`block_size = 16`) for `Llama-3-70B` in `BF16` (`320 KiB/token`) vs. `FP8` (`160 KiB/token`).
-3. When a forked sequence appends a token onto a shared block (`ref_count > 1`), which blocks get copied—the entire prefix or only the tail block?
-4. Why does `block_size = 16` outperform both `block_size = 2` and `block_size = 256` on production GPUs?
-5. How does the PagedAttention CUDA kernel execute attention across non-contiguous physical blocks without first copying them into a contiguous buffer?
-
-<details><summary>Answers</summary>
-
-1. **Page Table** $\leftrightarrow$ per-sequence `Block Table` (`logical_blk -> physical_blk`); **Physical Frame** $\leftrightarrow$ fixed-size physical `KV Block` inside GPU HBM; **Virtual Page** $\leftrightarrow$ contiguous logical token chunk `0, 1, 2, ...` per sequence.
-2. In `BF16`: $16 \times 320\text{ KiB} = \mathbf{5,120\text{ KiB} = 5.00\text{ MiB/block}}$. In `FP8`: $16 \times 160\text{ KiB} = \mathbf{2,560\text{ KiB} = 2.50\text{ MiB/block}}$.
-3. **Strictly the partially-filled tail block only** (if `len % block_size != 0` and `ref_count > 1`). All earlier full prefix blocks remain untouched and shared zero-copy (`ref_count` unchanged).
-4. `block_size = 2` creates excessive block-table lookups and poor GPU memory coalescing; `block_size = 256` causes high tail internal fragmentation and coarse prefix-cache misses. `16` (or `32` for ultra-long contexts) hits the sweet spot of coalesced 128-bit CUDA vector loads and `< 2–3%` tail waste.
-5. Each threadblock reads `block_tables[seq_id, logical_blk]` to fetch physical HBM pointers directly into GPU SRAM registers, computing tiled online softmax across scattered physical blocks on the fly.
+It needs 32 blocks, so 512 − 500 = 12 slots are unused. The worst case is 15. A mean of 7.5 assumes uniformly distributed remainders across a population. It does not predict the slack of this request.
 
 </details>
 
----
+<details>
+<summary>Four branches share 36 positions. How many blocks after one more write each?</summary>
 
-## Further Reading & Sources
+With B = 16 the first two blocks are full and the third holds four positions. Under tail copy-on-write the first three writers need private tails and the last writer can use the original. Two full blocks and four tails give six physical blocks, compared with twelve if each branch had an independent copy.
 
-- [Efficient Memory Management for Large Language Model Serving with PagedAttention (Kwon et al., SOSP 2023)](https://arxiv.org/abs/2309.06180) — canonical paper introducing PagedAttention, Block Tables, Copy-on-Write beam/prefix sharing, and the custom PagedAttention CUDA kernel.
-- [vLLM Documentation: Automatic Prefix Caching & Design](https://docs.vllm.ai/en/latest/) — official documentation on APC block hashing, `block_size`, and PagedAttention runtime internals.
-- [Track 05, Module 08: FlashAttention and Memory-Efficient Kernels](../../05-gpus-and-genai-hardware/08-flashattention-and-memory-efficient-kernels/README.md) — online tiled softmax SRAM mechanics extended by PagedAttention kernels.
+</details>
+
+<details>
+<summary>What does a faster throughput curve mean for a passenger?</summary>
+
+Compare systems at the same latency target in [Figure 12](https://arxiv.org/pdf/2309.06180#page=11). A higher sustainable request rate does not promise a proportional drop in response time. In **Latency**, the first token takes 400 ms. Four arrivals span only three subsequent gaps, averaging 66.67 ms. Track both, including tail percentiles and errors.
+
+</details>
+
+<details>
+<summary>How would you test a new paged kernel?</summary>
+
+Hold the logical inputs constant and shuffle physical placement. Compare outputs against a contiguous reference with unequal scores. Test a partial last block, exact boundaries, a single live position, and deliberately distinctive unused values. Check the address translation separately because a permutation of whole key-value pairs can leave an unmasked weighted sum unchanged.
+
+</details>
+
+## Further reading
+
+- [Kwon et al., Efficient Memory Management for Large Language Model Serving with PagedAttention](https://arxiv.org/abs/2309.06180) covers block tables, sharing and the original experiments.
+- [Figure 16](https://arxiv.org/pdf/2309.06180#page=12) compares one-shot and five-shot translation prefixes. Compare the workloads before applying the results to a different service.
+- [FlashAttention and memory-efficient kernels](../../05-gpus-and-genai-hardware/08-flashattention-and-memory-efficient-kernels/README.md) shows how a kernel can combine tiles using a common normalization.
 
 ## Next
 
-[Module 08: vLLM: Getting Started](../08-vllm-getting-started/README.md)
+Continue the video series with [RAG from scratch](../../09-retrieval-augmented-generation/00-why-rag-exists/README.md). Which retrieved passages belong in a passenger's prompt, and which instructions can stay fixed?
+
+For the serving track, continue to [Module 08 · Getting started with vLLM](../08-vllm-getting-started/README.md).

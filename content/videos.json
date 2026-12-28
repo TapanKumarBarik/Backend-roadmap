@@ -12557,6 +12557,38 @@
         "35:27 Will it speed up my application?",
         "37:36 Can you defend the result?"
       ]
+    },
+    {
+      "id": "3IG7HM7k0VA",
+      "title": "PagedAttention and vLLM Explained | How LLM Servers Fit More Requests on a GPU",
+      "playlist": "full-courses",
+      "number": 9,
+      "published": "2026-12-27T03:46:14Z",
+      "seconds": 2463,
+      "module": "genai/14-inference-and-serving-vllm/07-pagedattention",
+      "summary": "Eight free slots and one waiting passenger. Follow the block table, catch a stale read and see how sharing and scheduling change what fits in a GPU cache.",
+      "chapters": [
+        "0:00 Eight free slots and a waiting customer",
+        "2:08 What the server remembers",
+        "4:02 How much memory does one token need?",
+        "6:04 The cost of guessing the future",
+        "8:08 Borrow a page from operating systems",
+        "10:04 Find the exact slot",
+        "12:02 How attention reads scattered blocks",
+        "14:04 Growing and releasing a request",
+        "16:06 Continuous batching at the ticket desk",
+        "17:59 When the pool fills up",
+        "20:05 Two answers and one dangerous write",
+        "22:05 When a later request can reuse work",
+        "24:18 Choosing a block size",
+        "26:22 A long prompt enters the queue",
+        "28:29 PagedAttention and FlashAttention",
+        "30:32 Read the benchmark without the hype",
+        "32:40 Measure what a passenger feels",
+        "34:35 Trace one request through vLLM",
+        "36:40 Debug the storm before adding hardware",
+        "38:50 Your turn at the ticket desk"
+      ]
     }
   ]
 }
