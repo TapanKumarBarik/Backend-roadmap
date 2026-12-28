@@ -27,6 +27,36 @@ Those counts describe different operations. Neither predicts the speedup on a GP
 
 ---
 
+## Video workshop
+
+Start with **Token replay** above. Stop after pass two. The screen ends in *six*, but the newest key belongs to *at*. Predict the next input before moving the slider again.
+
+| Pause at | Try it | Check your reasoning |
+| --- | --- | --- |
+| 10:20 | In **Attention**, change the value for *train* from 10 to 20. | Its weight stays near 22.45%. The output moves from 14.45 to 16.70. Changing the key also changes the weights. |
+| 24:49 | In **Memory**, keep 32 layers, 8 KV heads, width 128 and 2 bytes per scalar. | One cached position uses 128 KiB. A request with 8,192 positions uses 1 GiB. |
+| 28:34 | In **Head sharing**, compare eight KV heads with two. Follow the arrows in [Figure 2 of the GQA paper](https://arxiv.org/pdf/2305.13245#page=2). | Eight queries remain. The number of stored KV heads falls to a quarter. |
+| 30:27 | In **Paging**, try blocks of four and then two. Compare with the [PagedAttention paper](https://arxiv.org/pdf/2309.06180). | The same ten live tokens need 16 slots or 12 slots because each request owns whole blocks. |
+| 38:31 | In **Mask check**, add two tokens to four saved positions. | The two new queries can read five and six keys. Only the second can see the final key. |
+
+<details>
+<summary>Interview challenge · Six prompts fit in 6 GiB. Can every request grow by 2,048 tokens?</summary>
+
+Each 8,192-token prompt uses 1 GiB. Reserving another 2,048 positions adds 0.25 GiB per request. Six growing requests need 7.5 GiB. With a strict 6 GiB budget, four full reservations fit, leaving 1 GiB. Try **Reply space** to find the longest equal reply allowance for five prompts.
+
+</details>
+
+<details>
+<summary>Debugging challenge · Three saved tokens become seven after a single step. What happened?</summary>
+
+The append operation received the entire four-token prefix. The first three positions now appear twice. Pass only the unseen suffix to this low-level operation, then compare the new output against a full replay. A higher-level API may handle slicing for you, so check its input contract.
+
+</details>
+
+Download **Python code** above and run `python kv-demo.py` with Python 3.9 or later. The script checks every row against the uncached result. The **revision PDF** includes a worked example, a debugging checklist and a one-page reference. **Offline labs** includes the exercises, notes, transcript and code.
+
+---
+
 ## 1. Causal Invariance & Step-by-Step KV Cache Mechanics
 
 In a causal decoder-only Transformer, position $i$ can attend only to positions $j \le i$ because future positions $j > i$ are masked with $-\infty$ prior to Softmax ([Track 02, Module 07](../../02-transformer-architecture/07-attention-masks-and-causal-masking/README.md)). Consequently, appending new token $x_t$ at step $t$ **never alters** hidden states, Keys, or Values at any earlier position $1 \dots t-1$.
@@ -947,5 +977,7 @@ After enabling `--enable-prefix-caching` on a vLLM server hosting a multi-turn c
 - [vLLM Documentation: Automatic Prefix Caching](https://docs.vllm.ai/en/latest/features/automatic_prefix_caching.html) — official block-hashing design and configuration reference.
 
 ## Next
+
+For the next standalone lesson, follow the scores from the last row into [How LLMs generate text](../../00-genai-foundations/08-how-llms-actually-generate-text/README.md). Which token will the decoder sample?
 
 [Module 04: KV Cache Memory Math](../04-kv-cache-memory-math/README.md)

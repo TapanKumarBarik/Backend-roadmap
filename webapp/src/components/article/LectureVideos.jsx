@@ -10,6 +10,11 @@ import '../../styles/video.css';
 
 const TransformerWorkshop = lazy(() => import('./TransformerWorkshop.jsx'));
 
+const workshops = {
+  'qLN9Achk-9A': TransformerWorkshop,
+  xFPFVTGfEEY: lazy(() => import('./KvWorkshop.jsx'))
+};
+
 // The video (or videos) of a module, from the channel's registry (content/videos.json, docs/VIDEOS.md), shown at the top of
 // the module. It is the same card as a video written into a module's text: the thumbnail and a play button, and nothing
 // is fetched from YouTube until the reader presses play. Beneath it are the video's chapters, each of which starts the
@@ -21,6 +26,7 @@ export default function LectureVideos({ videos, playlists, allVideos = [], onOpe
   // null: the thumbnail is showing; a number: the player is open and started at that second.
   const [start, setStart] = useState(null);
   const video = videos[picked] || videos[0];
+  const Workshop = workshops[video.id];
   const playlist = playlists.find((p) => p.id === video.playlist);
   const playing = start !== null;
   const notes = notesAddress(video, NOTES); // the video's PDF notes, when it has a lesson id
@@ -74,9 +80,9 @@ export default function LectureVideos({ videos, playlists, allVideos = [], onOpe
         </a>
       </div>
 
-      {video.id === 'qLN9Achk-9A' && (
-        <Suspense fallback={<p role="status">Loading Transformer exercises…</p>}>
-          <TransformerWorkshop replay={(second) => {
+      {Workshop && (
+        <Suspense fallback={<p role="status">Loading exercises…</p>}>
+          <Workshop replay={(second) => {
             setReplayCount((count) => count + 1);
             setStart(second);
             player.current?.scrollIntoView({ block: 'center' });

@@ -12425,6 +12425,42 @@
         "58:33 Find the bug in the model",
         "1:00:23 Can you rebuild it?"
       ]
+    },
+    {
+      "id": "xFPFVTGfEEY",
+      "title": "KV Cache Explained From Scratch | How LLMs Generate Text Faster",
+      "playlist": "full-courses",
+      "number": 5,
+      "published": "2026-12-26T13:30:32Z",
+      "seconds": 2678,
+      "module": "genai/14-inference-and-serving-vllm/03-the-kv-cache",
+      "summary": "Follow one sentence through a decoder, calculate attention by hand and find out how many conversations fit in a GPU memory budget.",
+      "chapters": [
+        "0:00 The thousandth token",
+        "1:41 One token behind",
+        "3:21 The cost of starting over",
+        "5:01 Why yesterday’s rows stay valid",
+        "6:46 The three jobs inside attention",
+        "8:32 Why there is no Q in the cache",
+        "10:20 Four scores by hand",
+        "12:06 From four scores to one answer",
+        "13:53 The replay test",
+        "15:45 Prefill and the first token",
+        "17:31 Decoding one step at a time",
+        "19:17 The work we still have to do",
+        "21:13 When the context gets long",
+        "23:02 Inside the cache",
+        "24:49 A GPU memory budget by hand",
+        "26:42 How many users can fit?",
+        "28:34 Sharing keys across heads",
+        "30:27 Paging a growing conversation",
+        "32:28 When two prompts start alike",
+        "34:34 Four ways to handle a large cache",
+        "36:34 A tiny implementation",
+        "38:31 Find the broken cache",
+        "40:34 A fair speed test",
+        "42:30 The last train home"
+      ]
     }
   ]
 }
