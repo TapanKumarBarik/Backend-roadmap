@@ -1,6 +1,146 @@
 {
   "corrections": [
     {
+      "date": "2026-12-28",
+      "page": "genai/11-langchain-and-langgraph",
+      "title": "Track 11: LangChain & LangGraph",
+      "wrong": "Lessons in this track carried a \"Production War Story Post-Mortem\" section: an outage or loss with a severity, a duration, a cost and percentages. These incidents were written for the lesson and did not happen; the lessons were presented as if drawn from production. The code was also written for older LangChain releases: several imports shown (langchain.chains, langchain.memory, AgentExecutor) no longer work on LangChain 1.x.",
+      "changed": "Every lesson of the track (19 lessons, 00 to 18) was rebuilt and its quiz rewritten. Each incident is replaced by a worked example that says it is constructed, or by measurements from a real run, and every printed output comes from a run on langchain 1.7.1, langchain-core 1.9.7 and langgraph 1.3.6 (installed 2026-12-28). The old Go and TypeScript copies of the code were removed. No paid or keyed API was called: code runs against a scripted chat model or a small local model, and says which. Behaviour that could not be run (hosted-model structured output, Postgres checkpointer, subgraphs, Send fan-out, time travel) is marked as not run."
+    },
+    {
+      "date": "2026-12-28",
+      "page": "genai/11-langchain-and-langgraph/00-why-frameworks-exist",
+      "title": "Why Frameworks Exist (and When to Skip Them)",
+      "wrong": "The lesson carried an invented incident, \"The 36x Retry Storm & Silent Cache-Busting Upgrade\", with a company-style scenario, a severity, a duration and money or percentage figures. It did not happen. It also gave a $14,200 cost.",
+      "changed": "The incident is removed and replaced by a worked example labelled as constructed, or by a measured run."
+    },
+    {
+      "date": "2026-12-28",
+      "page": "genai/11-langchain-and-langgraph/01-langchain-architecture-overview",
+      "title": "LangChain Architecture Overview",
+      "wrong": "The lesson carried an invented incident, \"The langchain-community Bloat & Blocking Callback Freeze\", with a company-style scenario, a severity, a duration and money or percentage figures. It did not happen.",
+      "changed": "The incident is removed and replaced by a worked example labelled as constructed, or by a measured run. The package layout is read from the installed packages."
+    },
+    {
+      "date": "2026-12-28",
+      "page": "genai/11-langchain-and-langgraph/02-models-and-messages",
+      "title": "Models and Messages",
+      "wrong": "The lesson carried an invented incident, \"The Orphaned tool_call_id Trimmer & include_raw Blindspot\", with a company-style scenario, a severity, a duration and money or percentage figures. It did not happen.",
+      "changed": "The incident is removed and replaced by a worked example labelled as constructed, or by a measured run."
+    },
+    {
+      "date": "2026-12-28",
+      "page": "genai/11-langchain-and-langgraph/03-prompt-templates",
+      "title": "Prompt Templates",
+      "wrong": "The lesson carried an invented incident, \"The Unescaped JSON Crash, Jinja2 SSTI Probe & Unpinned Hub Rollout\", with a company-style scenario, a severity, a duration and money or percentage figures. It did not happen. It quoted costs of $2,125, $3,375, $5,500, $28,500 and $50,000.",
+      "changed": "The incident is removed and replaced by a worked example labelled as constructed, or by a measured run."
+    },
+    {
+      "date": "2026-12-28",
+      "page": "genai/11-langchain-and-langgraph/04-output-parsers",
+      "title": "Output Parsers",
+      "wrong": "The lesson carried an invented incident, \"The $38,400 Partial-JSON & Unbounded Retry Storm\", with a company-style scenario, a severity, a duration and money or percentage figures. It did not happen.",
+      "changed": "The incident is removed and replaced by a worked example labelled as constructed, or by a measured run."
+    },
+    {
+      "date": "2026-12-28",
+      "page": "genai/11-langchain-and-langgraph/05-lcel-the-langchain-expression-language",
+      "title": "LCEL: The LangChain Expression Language",
+      "wrong": "The lesson carried an invented incident, \"The 14-Second Event Loop Freeze & Unbounded abatch 429 Cascade\", with a company-style scenario, a severity, a duration and money or percentage figures. It did not happen.",
+      "changed": "The incident is removed and replaced by a worked example labelled as constructed, or by a measured run."
+    },
+    {
+      "date": "2026-12-28",
+      "page": "genai/11-langchain-and-langgraph/06-chains",
+      "title": "Chains",
+      "wrong": "The lesson carried an invented incident, \"The Unbounded Refine Timeout & Map-Reduce OOM Crash\", with a company-style scenario, a severity, a duration and money or percentage figures. It did not happen. The lesson also imported from langchain.chains, which raises ModuleNotFoundError on langchain 1.7.1.",
+      "changed": "The incident is removed and replaced by a worked example labelled as constructed, or by a measured run. The legacy chains now live in langchain-classic 1.1.0 (security fixes only, removal planned for 2.0.0); the lesson shows both that and the LCEL replacement, with measured call counts."
+    },
+    {
+      "date": "2026-12-28",
+      "page": "genai/11-langchain-and-langgraph/07-memory-in-langchain",
+      "title": "Memory in LangChain",
+      "wrong": "The lesson carried an invented incident, \"The $62,000 Cross-Tenant PII Leak & Tool-Call 400 Storm\", with a company-style scenario, a severity, a duration and money or percentage figures. It did not happen. It also used langchain.memory classes (ConversationBufferMemory and similar), which no longer import on langchain 1.7.1 and are deprecated in langchain-classic.",
+      "changed": "The incident is removed and replaced by a worked example labelled as constructed, or by a measured run. Memory is now shown through a checkpointer and the Store API, with measured token growth per strategy."
+    },
+    {
+      "date": "2026-12-28",
+      "page": "genai/11-langchain-and-langgraph/08-tools-and-toolkits",
+      "title": "Tools and Toolkits",
+      "wrong": "The lesson carried an invented incident, \"The Prompt-Injected InjectedToolArg Bypass & 190 KB ToolMessage Meltdown\", with a company-style scenario, a severity, a duration and money or percentage figures. It did not happen. It also invented a $48,000 cost and a second scenario about an SQL toolkit. Its InjectedToolArg example does not work under create_agent on langchain 1.7.1 (the field is reported as required); ToolRuntime does.",
+      "changed": "The incident is removed and replaced by a worked example labelled as constructed, or by a measured run. The lesson also records, from a run, that the SQL toolkit tool sql_db_query executes DELETE and DROP TABLE statements."
+    },
+    {
+      "date": "2026-12-28",
+      "page": "genai/11-langchain-and-langgraph/09-retrievers-and-vector-store-integration",
+      "title": "Retrievers and Vector Store Integration",
+      "wrong": "The lesson carried an invented incident, \"The Empty-Context Outage & Pronoun Recall Collapse\", with a company-style scenario, a severity, a duration and money or percentage figures. It did not happen. It also gave a $19,000 cost. It also presented an ensemble retriever as the fix for exact-identifier misses without measuring it.",
+      "changed": "The incident is removed and replaced by a worked example labelled as constructed, or by a measured run. The timings are measured on one CPU and say so. On the lesson's 32 labelled questions the dense retriever reached recall@1 of 0.88 and an equal-weight ensemble 0.50, so hybrid retrieval did not help there."
+    },
+    {
+      "date": "2026-12-28",
+      "page": "genai/11-langchain-and-langgraph/10-langchain-agents",
+      "title": "LangChain Agents",
+      "wrong": "The lesson carried an invented incident, \"The Unbounded AgentExecutor Billing Loop & Scratchpad Crash\", with a company-style scenario, a severity, a duration and money or percentage figures. It did not happen. The lesson also built on AgentExecutor and create_tool_calling_agent, which fail with ImportError on langchain 1.7.1 (they moved to langchain-classic),.",
+      "changed": "The incident is removed and replaced by a worked example labelled as constructed, or by a measured run. create_agent sets a recursion limit of 9,999. A stubborn loop in the lesson's run made 5,000 model calls before it stopped, so a lower limit has to be set."
+    },
+    {
+      "date": "2026-12-28",
+      "page": "genai/11-langchain-and-langgraph/11-why-langgraph-the-limits-of-chains",
+      "title": "Why LangGraph: The Limits of Chains",
+      "wrong": "The lesson carried an invented incident, \"The $42,000 Stateless Refund Loop & Pod OOM Cascade\", with a company-style scenario, a severity, a duration and money or percentage figures. It did not happen.",
+      "changed": "The incident is removed and replaced by a worked example labelled as constructed, or by a measured run. Framework cost is measured on this machine and labelled as such."
+    },
+    {
+      "date": "2026-12-28",
+      "page": "genai/11-langchain-and-langgraph/12-langgraph-state-and-nodes",
+      "title": "LangGraph: State and Nodes",
+      "wrong": "The lesson carried an invented incident, \"The $19,000 Exponential operator.add OOM & Internal PII Leak\", with a company-style scenario, a severity, a duration and money or percentage figures. It did not happen. The 2^t - 1 growth of a node that returns the whole state through operator.add is correct (1,023 at ten hops).",
+      "changed": "The incident is removed and replaced by a worked example labelled as constructed, or by a measured run. The doubling is measured in the lesson, which also shows from a run that an in-place mutation of the state is visible in the invoke() result but lost from the saved checkpoint."
+    },
+    {
+      "date": "2026-12-28",
+      "page": "genai/11-langchain-and-langgraph/13-langgraph-edges-and-conditional-routing",
+      "title": "LangGraph: Edges and Conditional Routing",
+      "wrong": "The lesson carried an invented incident, \"The Unbounded Send 429 Storm & Unmapped Router Crash\", with a company-style scenario, a severity, a duration and money or percentage figures. It did not happen.",
+      "changed": "The incident is removed and replaced by a worked example labelled as constructed, or by a measured run."
+    },
+    {
+      "date": "2026-12-28",
+      "page": "genai/11-langchain-and-langgraph/14-langgraph-cycles-and-loops",
+      "title": "LangGraph: Cycles and Loops",
+      "wrong": "The lesson carried an invented incident, \"The $68,000 recursion_limit=200 Retry Spiral\", with a company-style scenario, a severity, a duration and money or percentage figures. It did not happen. The lesson gave the default recursion limit as 25; on langgraph 1.3.6 the default is 10,007.",
+      "changed": "The incident is removed and replaced by a worked example labelled as constructed, or by a measured run. The default limit is read from the installed package."
+    },
+    {
+      "date": "2026-12-28",
+      "page": "genai/11-langchain-and-langgraph/15-checkpointing-and-persistence",
+      "title": "Checkpointing and Persistence",
+      "wrong": "The lesson carried an invented incident, \"The $42,000 Postgres Checkpointer TOAST Bloat & Pod-Eviction Storm\", with a company-style scenario, a severity, a duration and money or percentage figures. It did not happen.",
+      "changed": "The incident is removed and replaced by a worked example labelled as constructed, or by a measured run. The lesson measures how the SQLite checkpoint grows (the whole state is stored at each step), notes that SqliteSaver.prune raises NotImplementedError on langgraph-checkpoint-sqlite 3.2.0, and does not run the Postgres saver."
+    },
+    {
+      "date": "2026-12-28",
+      "page": "genai/11-langchain-and-langgraph/16-human-in-the-loop-with-langgraph",
+      "title": "Human-in-the-Loop With LangGraph",
+      "wrong": "The lesson carried an invented incident, \"The $74,000 Double-Wire-Transfer Node-Replay Bug\", with a company-style scenario, a severity, a duration and money or percentage figures. It did not happen.",
+      "changed": "The incident is removed and replaced by a worked example labelled as constructed, or by a measured run. The replay itself is real and is demonstrated: an interrupted node runs its body again on resume, so side effects above interrupt() repeat."
+    },
+    {
+      "date": "2026-12-28",
+      "page": "genai/11-langchain-and-langgraph/17-langsmith-for-tracing-and-debugging",
+      "title": "LangSmith for Tracing and Debugging",
+      "wrong": "The lesson carried an invented incident, \"Orphaned Thread-Pool Spans, PII Leak & $19,500 Trace Bill Shock\", with a company-style scenario, a severity, a duration and money or percentage figures. It did not happen. It also quoted a $194,400 and a $26,438 figure.",
+      "changed": "The incident is removed and replaced by a worked example labelled as constructed, or by a measured run. The lesson uses local run trees and never connects to LangSmith or sends a trace."
+    },
+    {
+      "date": "2026-12-28",
+      "page": "genai/11-langchain-and-langgraph/18-capstone-project",
+      "title": "Capstone Project",
+      "wrong": "The capstone was a specification with TODO stubs for the reader to fill in, not a program that was run.",
+      "changed": "The capstone is a runnable change desk on langgraph 1.3.6 with 17 unit tests; 7 deliberate breakages were each caught by a test."
+    },
+    {
       "date": "2026-12-27",
       "page": "genai/10-ai-agents",
       "title": "Track 10: AI Agents",
