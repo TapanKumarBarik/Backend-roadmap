@@ -1,0 +1,533 @@
+{
+  "title": "LangChain 04: Output parsers",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/11-langchain-and-langgraph/04-output-parsers/README.md",
+  "description": "StrOutputParser, list, JSON and Pydantic parsers on fenced, truncated and mistyped replies, silent truncation and a finish_reason guard, with_structured_output methods and include_raw, OutputFixingParser from langchain-classic, and repair-loop arithmetic.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What did StrOutputParser return for an AIMessage whose content was a thinking block and a text block?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Both blocks joined into one string with a separator between them"
+        },
+        {
+          "id": "b",
+          "text": "The text of the visible block only, without the private notes"
+        },
+        {
+          "id": "c",
+          "text": "The thinking block, because it comes first in the content list"
+        },
+        {
+          "id": "d",
+          "text": "An error, because content must be a plain string for this parser"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Program 1 printed visible answer. The parser picks out the text and leaves the private notes behind."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What did CommaSeparatedListOutputParser return for Acme, Inc., Globex, Initech?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Three items: Acme Inc., Globex and Initech, with the comma kept"
+        },
+        {
+          "id": "b",
+          "text": "An OutputParserException about the extra comma in the first name"
+        },
+        {
+          "id": "c",
+          "text": "Two items: the first name and then everything else as one string"
+        },
+        {
+          "id": "d",
+          "text": "Four items, because the comma inside the first name split it"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "It splits on every comma, so Acme and Inc. became two items. Use it only where items cannot contain a comma."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "JsonOutputParser was given a reply that ended inside an array, with no closing bracket. What happened?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It returned the dict with the open array closed for you"
+        },
+        {
+          "id": "b",
+          "text": "It raised OutputParserException about the missing bracket"
+        },
+        {
+          "id": "c",
+          "text": "It returned None to signal that the reply is incomplete"
+        },
+        {
+          "id": "d",
+          "text": "It waited for more text from the model before parsing"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The result was a dict with items [1, 2]. The parser closes open brackets, the same behaviour that makes streaming possible."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which input made JsonOutputParser raise an exception in the lesson's run?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A reply wrapped in a Markdown fence with a language tag"
+        },
+        {
+          "id": "b",
+          "text": "A reply with the wrong type for one of its fields"
+        },
+        {
+          "id": "c",
+          "text": "A reply with an extra key that no schema lists"
+        },
+        {
+          "id": "d",
+          "text": "A text with no JSON in it at all"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The fence was stripped, the wrong type and the extra key were accepted because there is no schema. Only the text without JSON raised."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does PydanticOutputParser do with a score of 7 when the field allows at most 1?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Accepts it and clips the value to 1"
+        },
+        {
+          "id": "b",
+          "text": "Accepts it and logs a warning for the operator"
+        },
+        {
+          "id": "c",
+          "text": "Rounds it to the nearest valid score of the schema"
+        },
+        {
+          "id": "d",
+          "text": "Raises an OutputParserException that names the schema failure"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Program 1 showed an OutputParserException for the out-of-range score. JsonOutputParser has no schema and would accept it."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "A reply was cut off by the token limit and ended with total_cents set to 12 instead of 1250. What did PydanticOutputParser return?",
+      "options": [
+        {
+          "id": "a",
+          "text": "An OutputParserException, because the JSON was incomplete"
+        },
+        {
+          "id": "b",
+          "text": "None, with the error stored on the parser object"
+        },
+        {
+          "id": "c",
+          "text": "An Invoice with total_cents set to 0 as a default value"
+        },
+        {
+          "id": "d",
+          "text": "A valid Invoice with total_cents 12 and no error"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The partial-JSON leniency closed the object, and 12 is a valid integer. Only finish_reason length knew the reply was cut."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Where does the lesson place the finish_reason guard?",
+      "options": [
+        {
+          "id": "a",
+          "text": "After the parser, on the parsed object that it returns"
+        },
+        {
+          "id": "b",
+          "text": "Inside the system prompt of the template as an instruction"
+        },
+        {
+          "id": "c",
+          "text": "Between the model and the parser, as a RunnableLambda"
+        },
+        {
+          "id": "d",
+          "text": "In the provider dashboard, as a rate limit on long replies"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The guard reads response_metadata and refuses a message whose finish_reason is length before the parser sees it."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What did streaming a JSON reply through JsonOutputParser yield?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only the final dict, after the last chunk had arrived"
+        },
+        {
+          "id": "b",
+          "text": "One string per chunk that holds the raw text of the piece"
+        },
+        {
+          "id": "c",
+          "text": "A JSON Patch list that describes every change of every chunk"
+        },
+        {
+          "id": "d",
+          "text": "A growing dict, starting empty and gaining keys"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The run printed five snapshots, from an empty dict to the full object. Each snapshot is a view, not a result."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which wire keys did method function_calling use in with_structured_output?",
+      "options": [
+        {
+          "id": "a",
+          "text": "tools and a tool_choice that forces the schema's tool"
+        },
+        {
+          "id": "b",
+          "text": "response_format of type json_schema with the schema inside"
+        },
+        {
+          "id": "c",
+          "text": "response_format of type json_object with no schema at all"
+        },
+        {
+          "id": "d",
+          "text": "A system message only, with no extra keys in the request"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "function_calling sent tools and tool_choice. json_schema and json_mode both used response_format."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which with_structured_output method gives valid JSON but no guarantee that the schema is followed?",
+      "options": [
+        {
+          "id": "a",
+          "text": "json_schema with strict set in the request"
+        },
+        {
+          "id": "b",
+          "text": "function_calling with a forced tool choice"
+        },
+        {
+          "id": "c",
+          "text": "json_mode, which sends response_format json_object"
+        },
+        {
+          "id": "d",
+          "text": "All three give exactly the same guarantee on the wire"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The OpenAI structured-outputs page says JSON mode guarantees valid JSON but not adherence to a schema, so instructions must be in the prompt."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is the default method of with_structured_output in the installed langchain-openai?",
+      "options": [
+        {
+          "id": "a",
+          "text": "json_mode"
+        },
+        {
+          "id": "b",
+          "text": "function_calling"
+        },
+        {
+          "id": "c",
+          "text": "There is no default, so the call must name a method"
+        },
+        {
+          "id": "d",
+          "text": "json_schema"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The signature shows method json_schema as the default, and the default request carried strict set to true."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What did with_structured_output do, without include_raw, when the answer broke the Pydantic constraint?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It returned None and kept the error in a log"
+        },
+        {
+          "id": "b",
+          "text": "It returned the raw message so the caller could repair it"
+        },
+        {
+          "id": "c",
+          "text": "It raised a validation error to the caller"
+        },
+        {
+          "id": "d",
+          "text": "It silently repaired the value and returned the object"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A Pydantic ValidationError reached the caller. The raw message, with its usage, was gone."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does include_raw=True return when parsing fails?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only the error object, without any message"
+        },
+        {
+          "id": "b",
+          "text": "A dict with raw, parsed set to None, and parsing_error"
+        },
+        {
+          "id": "c",
+          "text": "The raw text as a plain string for the caller to repair"
+        },
+        {
+          "id": "d",
+          "text": "A list of two messages: the reply and the error"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The keys were parsed, parsing_error and raw, and the raw message kept its usage_metadata."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why was the usage of the failed structured-output call still worth keeping?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Usage metadata is needed to restart the call at the provider"
+        },
+        {
+          "id": "b",
+          "text": "Tokens were spent and billed although the parse failed"
+        },
+        {
+          "id": "c",
+          "text": "Failed calls are free, so the number is zero and can be ignored"
+        },
+        {
+          "id": "d",
+          "text": "The provider requires the number to be sent back with the next call"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The raw message showed 39 tokens used for a reply that did not validate."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In which package does OutputFixingParser live in the current LangChain family?",
+      "options": [
+        {
+          "id": "a",
+          "text": "langchain-core"
+        },
+        {
+          "id": "b",
+          "text": "langgraph"
+        },
+        {
+          "id": "c",
+          "text": "langchain-openai"
+        },
+        {
+          "id": "d",
+          "text": "langchain-classic"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The migration guide says OutputFixingParser now comes from langchain_classic.output_parsers."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What did the repair prompt of OutputFixingParser contain, and how large was it in the run?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The instructions, the bad completion and the error text: 341 tokens"
+        },
+        {
+          "id": "b",
+          "text": "Only the bad reply itself, which was 12 tokens long"
+        },
+        {
+          "id": "c",
+          "text": "The original user prompt and nothing else, about 50 tokens"
+        },
+        {
+          "id": "d",
+          "text": "A one-line summary of the schema of about 5 tokens"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The prompt carried the format instructions, the completion and the error, and counted 341 tokens against a 12-token bad reply."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "With OutputFixingParser and a fixer that never fixes, how many repair calls happened with max_retries=3?",
+      "options": [
+        {
+          "id": "a",
+          "text": "One"
+        },
+        {
+          "id": "b",
+          "text": "Two"
+        },
+        {
+          "id": "c",
+          "text": "Three"
+        },
+        {
+          "id": "d",
+          "text": "Four"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The call count equalled max_retries: 3 repair calls, then the parse error was raised."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "With p = 0.35 and five repairs allowed, what did the table of Program 6 show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 1.05 calls per request and a failure rate near 0.25%"
+        },
+        {
+          "id": "b",
+          "text": "About 6 calls per request and no failures at all"
+        },
+        {
+          "id": "c",
+          "text": "Exactly one call per request and a failure rate of 65%"
+        },
+        {
+          "id": "d",
+          "text": "About 2.64 calls per request and a failure rate near 7.5%"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The formula and the simulation both gave 2.64 calls and 0.0754 failures, which shows a repair loop hiding a broken prompt as cost."
+    },
+    {
+      "id": "q19",
+      "type": "truefalse",
+      "text": "True or false: a parse that raises no exception proves that the model's reply was complete.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "A reply cut off by the token limit parsed into a valid object with a wrong total. Only finish_reason length showed it."
+    },
+    {
+      "id": "q20",
+      "type": "truefalse",
+      "text": "True or false: a response_format of type json_object enforces the schema of your Pydantic class.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "JSON mode guarantees valid JSON only. The schema must be described in the prompt, and schema adherence needs json_schema or a tool call."
+    }
+  ]
+}
