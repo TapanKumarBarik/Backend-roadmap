@@ -1,810 +1,594 @@
 # Output Parsers
 
-> **Prerequisites:** [Models and Messages](../02-models-and-messages/README.md), [Prompt Templates](../03-prompt-templates/README.md), and [Track 07, Module 08: Structured Output Prompting](../../07-prompt-engineering/08-structured-output-prompting/README.md).  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** AI Backend Engineers, LLM Platform Engineers, API Integration Developers
+> **Prerequisites:** [Prompt Templates](../03-prompt-templates/README.md), [Structured Outputs and JSON Schema](../../06-openai-and-the-model-landscape/07-structured-outputs-and-json-schema/README.md) and [Structured Output Prompting](../../07-prompt-engineering/08-structured-output-prompting/README.md).
+> **Difficulty**: Intermediate | **Estimated Time**: 75m | **Hands-On**: Mandatory
 
 > [!TIP]
-> **The Golden Rule of Output Parsers:** Never rely on prompt instructions plus regex/JSON text extraction in production when the model provider supports grammar-constrained decoding (`.with_structured_output(..., method="json_schema", strict=True)`). Treat prompt-instructed parsers (`PydanticOutputParser`, `JsonOutputParser`) strictly as fallback adapters for legacy or open-weights endpoints—and whenever you pair them with `OutputFixingParser`, bound repair retries ($R_{\max} \le 1$) and isolate streamed partial chunks from persisted database writes.
+> **The Golden Rule of Output Parsing:**
+> **Ask the provider for the structure, parse what comes back, and never trust a parse of a reply you did not check was complete.** In the installed LangChain, `with_structured_output` moves the schema into the API request, and the text parsers (`StrOutputParser`, `JsonOutputParser`, `PydanticOutputParser`) remain for everything else. The dangerous case is quiet: a reply cut off by the token limit still parsed in this lesson's run, into a valid object with the wrong number in it. Check `finish_reason` before you parse, keep the raw message when you can, and bound any repair loop.
 
 ---
 
-## Why This Matters
+After this lesson you can pick the right parser or structured-output method for a task, say what each of them does with a fenced, truncated, mistyped or malformed reply (by running them), see what `with_structured_output` puts on the wire for each of its three methods, keep the raw message beside the parsed object, recover from a bad reply with a bounded repair step and count what the repair costs, and read the failure-rate arithmetic of a repair loop from a formula that you checked by simulation. All models in the programs are scripted stand-ins, or a local stand-in server that follows the documented chat-completions shape; **no provider produced any output**. The ticket and invoice schemas are **constructed**.
 
-Large language models emit probabilistic token sequences, while backend services, SQL databases, and workflow engines demand deterministic typed contracts. In notebook demos, asking a model to *"Return valid JSON with keys `invoice_id` and `amount_cents`"* works often enough to look finished. Under production load across `100,000` daily requests, even a `2%` formatting failure rate creates `2,000` broken payloads every single day: markdown code fences (` ```json `), conversational preambles (`"Sure, here is the extracted invoice:"`), formatted currency strings (`"\$1,240.00"` instead of integer `124000`), missing required fields, or extra hallucinated keys that crash strict downstream serializers.
+**Versions of every run:** Python 3.12.14, `langchain` 1.7.1, `langchain-core` 1.9.7, `langchain-openai` 1.8.11, `langchain-classic` 1.1.0, `pydantic` 2.14.4, `tiktoken` 0.14.0, run on 2026-12-28 on a Windows laptop (this machine).
 
-Worse, engineers often try to patch brittle prompt-based parsers using two traps: (1) wrapping `PydanticOutputParser` in unbounded `OutputFixingParser` loops that re-send massive context prompts on every minor schema violation, multiplying token bills during subtle prompt drift, and (2) forwarding incremental `.stream()` / `.astream()` partial-JSON chunks directly into webhooks or databases before the complete object passes validation. Mastering the **4-tier structured extraction hierarchy**, partial-stream safety, and bounded repair math turns LLM integration from fragile text scraping into a predictable typed service boundary.
+## 1. The question this lesson answers
+
+A model returns text (or a tool call). Your program wants a value: a label, a list, a typed record. The question is: **what turns the reply into that value, what does each option do when the reply is wrong, and what does a failure cost?**
+
+There are two families of answer, and the lesson keeps them apart. The first family asks the model politely in the prompt (format instructions) and parses the text afterwards: that is the job of the parser classes. The second asks the *provider* to enforce the structure (a tool call, or a JSON-schema response format) and gets an already-structured reply that LangChain validates: that is `with_structured_output`. The structured-output documentation page, opened for this lesson, says that when the provider supports native output it "enforces the schema and avoids most parsing failures". "Most" is the right word, and the lesson shows the cases that remain.
 
 ---
 
-## 1. The 4-Tier Output Parsing & Structured Extraction Hierarchy
+## 2. Visual Mental Models
 
-LangChain separates output extraction into two eras: **post-hoc text parsers** (`langchain_core.output_parsers`) that instruct the model via text and parse `AIMessage.content`, and **provider-enforced structured outputs** (`.with_structured_output()`) that constrain token generation at the API or logit-masking layer.
-
-**Step 1: Post-Hoc Text & Repair Parsers (Tiers 1–2)**
+### Two ways to get a typed value
 
 ```mermaid
 flowchart TD
-    Raw["Raw LLM Text Output"] --> T1["Tier 1: StrOutputParser / Regex / CSV"]
-    PromptInst["Prompt + Format Instructions"] --> T2["Tier 2: JsonOutputParser /<br/>PydanticOutputParser"]
-    T2 -->|"On ValidationError"| Fix["Bounded OutputFixingParser<br/>(max 1 retry)"]
-    Fix -->|"Retry Exhausted"| DLQ["Structured Error / DLQ"]
+    A["Prompt plus format instructions"] --> B["Model returns text"]
+    B --> C["Parser: strip fences, load JSON, validate"]
+    D["Schema in the API request: tools or response_format"] --> E["Model returns a tool call or JSON text"]
+    E --> F["with_structured_output: parse and validate"]
+    C --> G["A dict or a Pydantic object, or an exception"]
+    F --> G
 ```
 
-**Step 2: Provider-Enforced Structured Outputs (Tiers 3–4)**
+The left path costs tokens in every prompt (the format instructions) and trusts the model to follow them. The right path puts the schema where the provider can use it. Both paths end in the same place, which is the reason to wrap either in a function that returns one type and raises one kind of error.
+
+### What the parsers do on the way in
 
 ```mermaid
 flowchart TD
-    ToolBind["Tool Schema Binding"] --> T3["Tier 3: with_structured_output<br/>(function_calling)"]
-    FSM["Provider Grammar /<br/>FSM Logit Mask"] --> T4["Tier 4: with_structured_output<br/>(json_schema, strict=True)"]
-    T4 --> AppCheck["Application Semantic & Refusal Guard"]
+    A["Reply text, or AIMessage"] --> B{"Complete? finish_reason is stop"}
+    B -- "no: length" --> X["Do not parse: raise, or retry with more room"]
+    B -- "yes" --> C["Parser: fences, JSON, schema"]
+    C -- "ok" --> D["Typed value"]
+    C -- "OutputParserException" --> E["Bounded repair, or fail the request"]
 ```
 
-### Tier 1: String & Delimiter Parsers (`StrOutputParser`, `CommaSeparatedListOutputParser`)
+The diamond is the part that the parser classes do not do for you. Program 2 shows what happens without it.
 
-- **`StrOutputParser`:** Unwraps a chat model's `AIMessage` (handling string content or provider-specific multi-block arrays such as Anthropic text + thinking blocks) into a plain `str`. Because it imposes zero schema assumptions, it supports **true token-by-token streaming** (`stream` / `astream`) and belongs at the end of user-facing prose chains.
-- **`CommaSeparatedListOutputParser` / Regex Parsers:** Inject format rules into the prompt (`"Your response should be a list of comma separated values..."`) and split on `,`. **Production hazard:** any item containing an unescaped comma (e.g., `"Acme, Inc."`) splits one entity into two corrupted elements. Reserve list/regex parsers strictly for controlled non-production scripts.
+### Which tool for which job
 
-### Tier 2: Prompt-Instructed JSON & Pydantic Parsers (`JsonOutputParser`, `PydanticOutputParser`)
+| Need | Use | What you get on failure |
+| :--- | :--- | :--- |
+| plain text for the user | `StrOutputParser` | nothing to fail; the text blocks of a message are picked out |
+| a short list | `CommaSeparatedListOutputParser` | a wrong split if an item contains a comma |
+| a JSON object, no schema | `JsonOutputParser` | `OutputParserException`, but lenient with truncated JSON |
+| a typed object from text | `PydanticOutputParser` | `OutputParserException` with the offending text |
+| a typed object from a tool-calling or schema-aware provider | `with_structured_output(Schema)` | a validation error, or `parsing_error` when `include_raw=True` |
+| a typed object and the raw message | `with_structured_output(Schema, include_raw=True)` | a dict with `raw`, `parsed` and `parsing_error` |
 
-When targeting endpoints that lack native tool calling or constrained decoding (such as older local `llama.cpp` templates or custom fine-tunes), `PydanticOutputParser` and `JsonOutputParser` serialize your Pydantic v2 `BaseModel` into JSON Schema via `.get_format_instructions()`, inject it into the prompt, strip markdown fences with `parse_json_markdown()`, and validate the resulting Python object:
-
-- **Input Token Tax:** Calling `parser.get_format_instructions()` injects the full JSON Schema plus boilerplate rules (`~180–900` extra input tokens per request depending on schema complexity).
-- **The Partial-JSON Streaming Trap:** `JsonOutputParser` overrides `.transform()` using `parse_partial_json()`, which closes open braces/brackets optimistically on every streamed token delta. On chunk `#1`, `{"invoice_id": "INV-882", "items": [` parses cleanly to `{"invoice_id": "INV-882", "items": []}`—before `tax_cents` or `total_cents` have been generated! Conversely, running strict `PydanticOutputParser.parse()` on incomplete chunks raises `ValidationError` mid-stream. **Rule:** Stream partial JSON *only* for progressive UI rendering, and never write to databases or trigger side effects until end-of-stream (`finish_reason == "stop"`) passes complete schema validation.
-
-### Tier 3 vs. Tier 4: `.with_structured_output()` (Tool Binding vs. Strict Constrained Decoding)
-
-Calling `model.with_structured_output(Schema, method=..., strict=..., include_raw=True)` returns an LCEL `Runnable` that shifts structural enforcement from prompt prose into the provider API:
-
-1. **`method="function_calling"` (Tool-Call Binding):** Converts the Pydantic/Zod/JSON Schema into a synthetic tool definition (`tool_choice` forced to that tool name). The model populates `tool_calls[0].args`. While vastly more reliable than raw prompt instructions, models without grammar masking can still emit wrong enum casing, omit deeply nested fields, or mis-type `"42"` as a string under high temperature.
-2. **`method="json_schema", strict=True` (Grammar-Constrained Decoding):** Compiles the JSON Schema into a deterministic Finite-State Machine (FSM) at the inference layer (via OpenAI Structured Outputs, vLLM `xgrammar` / `outlines` per Willard & Louf `arXiv:2307.09702`, or Gemini `response_schema`). At every decode step, invalid tokens receive logit bias $-\infty$, forcing **100% syntactic compliance**.
-   - **Strict Schema Constraints:** Every `object` node must declare `"additionalProperties": false`, and every key in `"properties"` must appear in `"required"`. Optional fields must be modeled explicitly as nullable unions (`anyOf: [{"type": "string"}, {"type": "null"}]`).
-   - **First-Schema Compilation Latency:** Providers cache compiled FSM grammars per schema hash; the very first call with a novel complex schema can incur `1–10 s` compilation overhead, after which subsequent requests execute at normal decode speed.
-   - **Reasoning Ordering Rule (Tam et al., `arXiv:2408.02442`):** Forcing a model to emit rigid JSON directly into a single classification field (`{"risk": "HIGH"}`) suppresses chain-of-thought reasoning tokens and degrades accuracy on complex tasks. Always place a `reasoning: str` field **before** the verdict/enum field in your schema so autoregressive generation computes justification before committing to the label.
-   - **Always Inspect Refusals (`include_raw=True`):** Strict decoding guarantees syntax, not compliance with safety or domain preconditions. Always pass `include_raw=True` (returning `{"raw": AIMessage, "parsed": Model | None, "parsing_error": Exception | None}`) so you can distinguish a provider `refusal` field from a transport or validation failure.
-
-### Quantitative Cost & Cascade Math for `OutputFixingParser`
-
-When operating against Tier 2 prompt-instructed endpoints, teams frequently wrap `PydanticOutputParser` in `OutputFixingParser` (which sends the original schema, malformed output, and `ValidationError` back to an LLM to repair). Let single-call baseline cost be $c_0$, first-pass validity probability be $p \in (0, 1]$, per-repair call cost be $c_{\text{fix}}$, per-repair latency be $L_{\text{fix}}$, and maximum repair retries be $R_{\max}$. The expected cost, expected latency penalty, and failure escape rate are:
-
-$$E[\text{cost}] = c_0 + \sum_{k=1}^{R_{\max}} (1 - p)^k c_{\text{fix}} = c_0 + c_{\text{fix}} \cdot \frac{(1 - p)\bigl(1 - (1 - p)^{R_{\max}}\bigr)}{p}$$
-
-$$E[\Delta L] = \sum_{k=1}^{R_{\max}} (1 - p)^k L_{\text{fix}}, \qquad P_{\text{fail}} = (1 - p)^{R_{\max} + 1}$$
-
-Notice two critical operational consequences:
-1. **Repair Calls Cost More Than Initial Calls ($c_{\text{fix}} > c_0$):** The repair prompt must carry the full schema instructions, the malformed response, and the validator traceback.
-2. **Schema Drift Multiplies Bills Exponentially:** If a prompt change drops $p$ from `0.95` to `0.35` while `R_max = 5`, $(1-p) = 0.65$ drives repair inflation across 5 sequential round-trips—spiking request cost by `4x+` and adding `1.5+ seconds` of tail latency before failing `7.5%` of requests anyway. Keep $R_{\max} \le 1$ and route repair attempts to a smaller, low-cost model—or eliminate repairs altogether via Tier 4 `strict=True` decoding.
+The migration guide, opened for this lesson, says that `OutputFixingParser` now lives in `langchain_classic.output_parsers`; Program 5 uses it from there.
 
 ---
 
-## 2. Systematic Comparison Matrix: Output Parsing Strategies
+## 3. Worked Example: One Invoice Reply, Five Ways to Go Wrong
 
-| Strategy / Parser | Mechanism | Structural Guarantee | Streaming Behavior | Token & Latency Overhead | Primary Production Fit |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **`StrOutputParser`** | Extracts `AIMessage.content` string | None (unstructured text) | True token-by-token (`stream` / `astream`) | Zero extra tokens or latency | User-facing chat prose, RAG narrative answers |
-| **Regex / `CommaSeparatedListOutputParser`** | Prompt hint + regex / delimiter split | Very Low (breaks on commas/chatter) | Buffers or splits fragile chunks | `~40–100` prompt tokens | Quick prototypes only; avoid in production APIs |
-| **`JsonOutputParser`** | Injects JSON hint; `parse_partial_json` | Low–Medium (chatter/trailing commas can fail) | Emits **incomplete partial dicts** per chunk | `~150–600` schema tokens | Progressive UI streaming when paired with end-of-stream gate |
-| **`PydanticOutputParser`** | Injects JSON Schema; Pydantic v2 validation | Medium (catches schema errors post-decode) | Must buffer until complete valid JSON | `~200–900` schema tokens | Open-weights/legacy models lacking tool or schema APIs |
-| **`OutputFixingParser` (Bounded)** | Sends malformed text + traceback to repair LLM | Medium–High (bounded by $R_{\max} \le 1$) | Non-streaming on repair path | `+(1-p) \cdot c_{\text{fix}}$ cost; `+L_fix` tail | Last-resort fallback adapter on legacy endpoints |
-| **`.with_structured_output(method="function_calling")`** | Native tool call schema binding | High (provider parses `tool_calls`) | Streams partial tool-call arg deltas | Native tool tokens; low retry rate | Multi-provider apps needing broad model compatibility |
-| **`.with_structured_output(method="json_schema", strict=True)`** | FSM grammar-constrained logit masking | **100% Syntactic** (requires `additionalProperties: false`) | Streams valid partial JSON; validate EOF | First-schema FSM compile cache; zero syntax retries | Production microservices, billing, SQL/API payload generation |
+> [!NOTE]
+> **Constructed, not real.** The invoice is made up. The failures below are the ones that Programs 1 to 4 reproduce with scripted replies.
 
----
+A service asks a model for `{"invoice_id": "INV-882", "items": ["bolt", "nut"], "total_cents": 1250}` and needs an `Invoice` object. Here is what can come back, and what the real parser classes did in the runs.
 
-## 3. Production War Story Post-Mortem: The \$38,400 Partial-JSON & Unbounded Retry Storm
+1. **A fenced reply.** The model wraps the JSON in a Markdown fence. `JsonOutputParser` strips it and returns the dict (Program 1).
+2. **Wrong type.** The model gives `score: 7` where the schema says at most 1. `PydanticOutputParser` raises an `OutputParserException` that names the schema; `JsonOutputParser` accepts anything (Program 1).
+3. **Not JSON at all.** `label: billing` raises `OutputParserException` with "Invalid json output" and keeps the text on the exception (`llm_output`), which a repair step can use.
+4. **A reply cut off by the token limit.** The text ends mid-number: `"total_cents": 12`. Both `JsonOutputParser` and `PydanticOutputParser` accepted it, and the result was a valid `Invoice` with a total of **12** instead of **1250** (Program 2). No exception, no warning. Only the `finish_reason` of `length` on the message knew.
+5. **Streaming.** While the stream runs, `JsonOutputParser` yields a growing dict (`{}`, then `{'invoice_id': ...}`, then the items one by one). A UI may show those; code that acts on them must wait for the last one.
 
-| Field | Incident Details |
-| :--- | :--- |
-| **Severity** | **SEV-1** (Database Ledger Corruption + Unbounded LLM Spend Spike) |
-| **Detection / Resolution Time** | Detected 36 hours post-deploy via finance reconciliation alert / Mitigated in 2 hours (rollback + strict decoding patch) |
-| **Impact** | `1,420` expense records persisted with truncated `total_cents = 0`; **\$38,400** unplanned inference overrun from `5x` retry cascades |
+**What the example does not show.** It does not say how often any of these happen with a real model: the replies are scripted. It shows what the framework does with each, which is the part you can test.
 
-### What Happened
-
-An accounts-payable SaaS platform migrated its invoice extractor from batch processing to a streaming FastAPI worker using a prompt-instructed `JsonOutputParser` for live UI previews and a custom `OutputFixingParser` wrapper (`max_retries=5`) for backend database persistence. Simultaneously, product added a strict new field `currency: Literal["USD", "EUR", "GBP"]` to the Pydantic model.
-
-Two failures compounded under morning batch traffic (`85,000` invoices):
-
-1. **Streaming Partial-JSON Commit Bug:** To lower perceived latency, the webhook handler subscribed to `.astream()` from `JsonOutputParser` and executed an idempotent Postgres `UPSERT` whenever `chunk.get("invoice_id")` was non-empty. Because `parse_partial_json()` closes braces early, chunk `#1` emitted `{"invoice_id": "INV-9041"}` before `tax_cents` or `total_cents` arrived, writing `total_cents = 0` defaults that bypassed downstream approval checks when workers timed out mid-stream.
-2. **Unbounded `OutputFixingParser` Cascade:** The older open-weights model frequently returned `"USD "` (trailing space) or `"CAD"` for Canadian invoices, failing `Literal["USD", "EUR", "GBP"]`. Every failure triggered `OutputFixingParser` up to `5` times, each time resending the `6,200`-token raw OCR invoice plus full schema instructions and traceback—inflating spend `4.2x` (\$38,400 in 36 hours) and saturating worker queues.
-
-**Step 1: Partial-JSON Stream Corrupts Ledger**
-
-```mermaid
-sequenceDiagram
-    autonumber
-    participant Worker as Extraction Worker
-    participant Parser as JsonOutputParser
-    participant DB as Postgres Ledger
-
-    Note over Worker: 85K OCR invoices (6.2K tok each)
-    Worker->>Parser: Stream chunk 1 {"invoice_id": "INV-9041"...
-    Parser-->>Worker: parse_partial_json yields incomplete dict
-    Worker->>DB: UPSERT total_cents=0 before EOF (Corrupted)
-```
-
-**Step 2: Enum Mismatch Triggers Unbounded Repair Loop**
-
-```mermaid
-sequenceDiagram
-    autonumber
-    participant Worker as Extraction Worker
-    participant Parser as OutputFixingParser
-    participant LLM as Open-Weights LLM
-
-    LLM-->>Parser: Final JSON currency="CAD" (ValidationError)
-    loop max_retries=5 without bound
-        Parser->>LLM: Re-send 6.2K OCR + schema + error trace
-        LLM-->>Parser: Repeats currency="CAD" -> 4.2x cost overrun
-    end
-    Parser-->>Worker: Fails after 5 wasted repair calls
-```
-
-### Root Cause Analysis
-
-- **Conflating Progressive UI Chunks with Transactional Completeness:** `JsonOutputParser.astream()` yields syntactically closed dictionaries from incomplete token prefixes; persistence code treated any `dict` containing a primary key as final.
-- **Using Repair Loops for Semantic / Enum Mismatches:** An LLM cannot invent `"USD"` for a `"CAD"` invoice by retrying five times with a syntax-repair prompt. Unbounded `OutputFixingParser` turned an enum mismatch into a `6x` token multiplier.
-
-### The Fix & Architectural Hardening
-
-- **Constrained Decoding + Explicit `UNKNOWN` / Nullable Enums:** Migrated to `.with_structured_output(InvoiceSchema, method="json_schema", strict=True, include_raw=True)` and added `"OTHER"` to the currency enum alongside an `is_supported_currency` semantic flag.
-- **Transactional End-of-Stream Gate:** Kept streaming strictly for read-only WebSocket UI previews and moved Postgres writes exclusively behind `finish_reason == "stop"` + full Pydantic `model_validate_json(..., strict=True)`.
-- **Bounded Repair Circuit Breaker:** Capped fallback repair at $R_{\max} = 1$ using a low-cost model (`gpt-4o-mini` / small validator) and routed remaining failures directly to a Dead-Letter Queue (DLQ) with structured rejection metrics.
+**Where it goes wrong, and the fix.** The tempting mistake is to treat "parsed without an error" as "complete and right". Case 4 parsed. The fix has two parts that are cheap: read `response_metadata["finish_reason"]` before parsing (Program 2 guards with a `RunnableLambda`), and validate the *meaning* of the fields as well as their types (a total that does not equal the sum of its lines is a domain check, and Pydantic validators can hold it).
 
 ---
 
-## 4. Multi-Language Production Implementation: Strict Schema Extraction, Partial-Stream Guard & Bounded Repair
+## 4. Runnable Python Example: Parsers, Streams, Structured Output, Repair and Cascade Maths
 
-The production implementations below across **Go**, **TypeScript**, **Python**, and **C#** implement a hardened extraction layer: (1) strict schema validation rejecting unknown keys (`additionalProperties: false` / `extra="forbid"`), (2) explicit refusal separation, (3) safe stream buffering that withholds database commits until complete EOF validation passes, and (4) bounded $R_{\max} \le 1$ repair fallback.
+Programs 1 to 5 use `langchain-core` (Programs 3 and 5 also `langchain-openai`, `langchain-classic`, `tiktoken`), so they are plain blocks. Program 6 is standard library only. Outputs are pasted from real runs of exactly the code shown.
 
-````carousel
-
-```go
-package parsers
-
-import (
-	"bytes"
-	"context"
-	"encoding/json"
-	"errors"
-	"fmt"
-	"regexp"
-	"strings"
-)
-
-type InvoiceExtraction struct {
-	Reasoning   string `json:"reasoning"`
-	InvoiceID   string `json:"invoice_id"`
-	AmountCents int64  `json:"amount_cents"`
-	Currency    string `json:"currency"`
-	Refusal     string `json:"refusal,omitempty"`
-}
-
-var markdownFenceRe = regexp.MustCompile("(?s)```(?:json)?\\s*(\\{.*?\\})\\s*```")
-
-// ParseStrictInvoice enforces strict field matching (no unknown fields) and domain enums.
-func ParseStrictInvoice(raw string) (*InvoiceExtraction, error) {
-	cleaned := strings.TrimSpace(raw)
-	if match := markdownFenceRe.FindStringSubmatch(cleaned); len(match) == 2 {
-		cleaned = match[1]
-	}
-
-	var out InvoiceExtraction
-	dec := json.NewDecoder(bytes.NewBufferString(cleaned))
-	dec.DisallowUnknownFields() // Equivalent to additionalProperties: false
-	if err := dec.Decode(&out); err != nil {
-		return nil, fmt.Errorf("json schema decode failed: %w", err)
-	}
-	if out.Refusal != "" {
-		return nil, fmt.Errorf("model refusal: %s", out.Refusal)
-	}
-	if strings.TrimSpace(out.InvoiceID) == "" || out.AmountCents < 0 {
-		return nil, errors.New("missing invoice_id or negative amount_cents")
-	}
-	switch out.Currency {
-	case "USD", "EUR", "GBP":
-		return &out, nil
-	default:
-		return nil, fmt.Errorf("unsupported currency enum: %q", out.Currency)
-	}
-}
-
-type RepairClient interface {
-	GenerateStrict(ctx context.Context, prompt string) (string, error)
-}
-
-// ExtractWithBoundedRepair enforces R_max <= 1 to prevent cost cascade storms.
-func ExtractWithBoundedRepair(
-	ctx context.Context,
-	rawInitial string,
-	repairer RepairClient,
-	maxRepairs int,
-) (*InvoiceExtraction, error) {
-	if maxRepairs > 1 {
-		maxRepairs = 1 // Hard safety ceiling
-	}
-	parsed, err := ParseStrictInvoice(rawInitial)
-	if err == nil {
-		return parsed, nil
-	}
-	if maxRepairs == 0 || repairer == nil {
-		return nil, err
-	}
-
-	repairPrompt := fmt.Sprintf(
-		"Fix ONLY the schema error (%v) and return strict JSON:\n%s",
-		err, rawInitial,
-	)
-	repairedRaw, repErr := repairer.GenerateStrict(ctx, repairPrompt)
-	if repErr != nil {
-		return nil, fmt.Errorf("repair call failed (%v) after initial error (%w)", repErr, err)
-	}
-	return ParseStrictInvoice(repairedRaw)
-}
-
-// StreamAccumulator buffers deltas and validates ONLY at EOF to block partial-JSON DB writes.
-type StreamAccumulator struct {
-	buf strings.Builder
-}
-
-func (s *StreamAccumulator) AppendDelta(delta string) {
-	s.buf.WriteString(delta)
-}
-
-func (s *StreamAccumulator) FinalizeEOF() (*InvoiceExtraction, error) {
-	return ParseStrictInvoice(s.buf.String())
-}
-```
-
-<!-- slide -->
-
-```typescript
-import { ChatOpenAI } from "@langchain/openai";
-import { ChatPromptTemplate } from "@langchain/core/prompts";
-import { z } from "zod";
-
-// Place reasoning BEFORE enum/decision fields to avoid constrained-decoding accuracy loss.
-export const InvoiceSchema = z
-  .object({
-    reasoning: z.string().describe("Brief audit justification from invoice text"),
-    invoiceId: z.string().min(1),
-    amountCents: z.number().int().nonnegative(),
-    currency: z.enum(["USD", "EUR", "GBP"]),
-  })
-  .strict(); // Disallows extra hallucinated properties
-
-export type InvoiceExtraction = z.infer<typeof InvoiceSchema>;
-
-export interface SafeExtractionResult {
-  ok: boolean;
-  data?: InvoiceExtraction;
-  refusal?: string;
-  error?: string;
-  repairUsed: boolean;
-}
-
-export async function extractInvoiceStrict(
-  ocrText: string,
-  primaryModel: ChatOpenAI,
-  fallbackRepairModel?: ChatOpenAI,
-): Promise<SafeExtractionResult> {
-  const prompt = ChatPromptTemplate.fromMessages([
-    ["system", "Extract normalized invoice fields strictly from evidence."],
-    ["human", "{ocrText}"],
-  ]);
-
-  // Tier 4: Strict JSON Schema constrained decoding + raw envelope inspection
-  const structuredLlm = primaryModel.withStructuredOutput(InvoiceSchema, {
-    name: "invoice_extraction",
-    method: "jsonSchema",
-    strict: true,
-    includeRaw: true,
-  });
-
-  const chain = prompt.pipe(structuredLlm);
-  const res = await chain.invoke({ ocrText });
-
-  const refusal = (res.raw as { additional_kwargs?: { refusal?: string } })
-    ?.additional_kwargs?.refusal;
-  if (refusal) {
-    return { ok: false, refusal, repairUsed: false };
-  }
-  if (!res.parsingError && res.parsed) {
-    return { ok: true, data: res.parsed, repairUsed: false };
-  }
-
-  // Bounded 1-attempt fallback repair (R_max = 1)
-  if (!fallbackRepairModel) {
-    return {
-      ok: false,
-      error: String(res.parsingError ?? "Unknown parse error"),
-      repairUsed: false,
-    };
-  }
-
-  const repairLlm = fallbackRepairModel.withStructuredOutput(InvoiceSchema, {
-    method: "jsonSchema",
-    strict: true,
-  });
-  try {
-    const repaired = await repairLlm.invoke(
-      `Repair validation error (${String(res.parsingError)}) for payload: ${JSON.stringify(res.raw.content)}`,
-    );
-    return { ok: true, data: repaired, repairUsed: true };
-  } catch (err) {
-    return { ok: false, error: String(err), repairUsed: true };
-  }
-}
-
-// Stream UI preview safely while withholding persistence until final validated state
-export async function streamWithTransactionalGate(
-  chain: ReturnType<ChatPromptTemplate["pipe"]>,
-  input: Record<string, string>,
-  onUiPreview: (partial: Partial<InvoiceExtraction>) => void,
-  onPersistComplete: (finalData: InvoiceExtraction) => Promise<void>,
-): Promise<void> {
-  let latestChunk: Partial<InvoiceExtraction> | null = null;
-  const stream = await chain.stream(input);
-  for await (const chunk of stream) {
-    latestChunk = chunk as Partial<InvoiceExtraction>;
-    onUiPreview(latestChunk); // Read-only preview only
-  }
-  const validated = InvoiceSchema.parse(latestChunk); // Throws if stream truncated
-  await onPersistComplete(validated);
-}
-```
-
-<!-- slide -->
+### Program 1: the text parsers, fed with plausible replies
 
 ```python
-"""
-strict_output_extractor.py
-Production LangChain v0.3 structured extraction using strict JSON Schema decoding,
-reasoning-first field ordering, refusal inspection, and R_max=1 bounded repair.
-"""
-from dataclasses import dataclass
-from typing import Literal
-from langchain_core.language_models import BaseChatModel
-from langchain_core.prompts import ChatPromptTemplate
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+# parsers.py - the text parsers of langchain-core, fed with AIMessages and strings that a model could plausibly return. No model, no network.
+import warnings; warnings.simplefilter("ignore")
+from langchain_core.messages import AIMessage
+from langchain_core.output_parsers import StrOutputParser, CommaSeparatedListOutputParser, JsonOutputParser, PydanticOutputParser
+from langchain_core.exceptions import OutputParserException
+from pydantic import BaseModel, Field
 
+# 1. StrOutputParser: AIMessage -> str, including a message whose content is a list of blocks
+print("str, plain content   :", repr(StrOutputParser().invoke(AIMessage("hello"))))
+blocks = AIMessage(content=[{"type": "thinking", "thinking": "private notes"}, {"type": "text", "text": "visible answer"}])
+print("str, blocks          :", repr(StrOutputParser().invoke(blocks)))
 
-class InvoiceExtraction(BaseModel):
-    model_config = ConfigDict(extra="forbid")  # Maps to additionalProperties: false
+# 2. CommaSeparatedListOutputParser: splits on commas, so a comma inside an item splits the item
+lp = CommaSeparatedListOutputParser()
+print("list, clean          :", lp.parse("red, green, blue"))
+print("list, comma in item  :", lp.parse("Acme, Inc., Globex, Initech"))
+print("format instructions  :", lp.get_format_instructions())
 
-    # Reasoning precedes decision/amount fields (Tam et al., arXiv:2408.02442)
-    reasoning: str = Field(description="Concise justification quoting line items")
-    invoice_id: str = Field(min_length=1)
-    amount_cents: int = Field(ge=0)
-    currency: Literal["USD", "EUR", "GBP"]
+# 3. JsonOutputParser: strips a markdown fence, returns a dict, does not check any schema
+jp = JsonOutputParser()
+print("json, fenced         :", jp.parse('```json\n{"label": "billing", "score": 0.9}\n```'))
+print("json, no schema check:", jp.parse('{"label": 42, "extra": true}'))
+print("json, truncated      :", jp.parse('{"label": "billing", "items": [1, 2'))          # no error: the parser closes open brackets for you
+try: jp.parse("no json at all")
+except OutputParserException as e: print("json, no json at all :", type(e).__name__, "|", str(e).splitlines()[0][:60])
 
-
-@dataclass(frozen=True)
-class ExtractionOutcome:
-    ok: bool
-    data: InvoiceExtraction | None
-    refusal: str | None
-    error: str | None
-    repair_used: bool
-
-
-async def extract_invoice_strict(
-    ocr_text: str,
-    primary_model: BaseChatModel,
-    repair_model: BaseChatModel | None = None,
-) -> ExtractionOutcome:
-    prompt = ChatPromptTemplate.from_messages([
-        ("system", "Extract normalized invoice data strictly from the OCR text."),
-        ("human", "{ocr_text}"),
-    ])
-    # Tier 4: Constrained JSON Schema decoding with raw envelope preserved
-    structured = primary_model.with_structured_output(
-        InvoiceExtraction,
-        method="json_schema",
-        strict=True,
-        include_raw=True,
-    )
-    chain = prompt | structured
-    result = await chain.ainvoke({"ocr_text": ocr_text})
-
-    raw_msg = result["raw"]
-    refusal = getattr(raw_msg, "additional_kwargs", {}).get("refusal")
-    if refusal:
-        return ExtractionOutcome(ok=False, data=None, refusal=str(refusal), error=None, repair_used=False)
-
-    if result["parsing_error"] is None and result["parsed"] is not None:
-        return ExtractionOutcome(ok=True, data=result["parsed"], refusal=None, error=None, repair_used=False)
-
-    # Bounded R_max = 1 repair fallback (never unbounded loops)
-    if repair_model is None:
-        return ExtractionOutcome(
-            ok=False, data=None, refusal=None, error=str(result["parsing_error"]), repair_used=False
-        )
-
-    repair_chain = repair_model.with_structured_output(InvoiceExtraction, method="json_schema", strict=True)
-    try:
-        fixed = await repair_chain.ainvoke(
-            f"Repair schema failure ({result['parsing_error']}) from raw output:\n{raw_msg.content}"
-        )
-        return ExtractionOutcome(ok=True, data=fixed, refusal=None, error=None, repair_used=True)
-    except (ValidationError, Exception) as exc:
-        return ExtractionOutcome(ok=False, data=None, refusal=None, error=str(exc), repair_used=True)
-
-
-async def stream_with_eof_commit(chain, payload: dict[str, str], on_preview, on_commit) -> InvoiceExtraction:
-    """Emit partial objects strictly for UI preview; commit ONLY after EOF full validation."""
-    final_candidate: dict | BaseModel | None = None
-    async for chunk in chain.astream(payload):
-        final_candidate = chunk
-        await on_preview(chunk)
-
-    # Re-validate complete payload at EOF to guarantee no truncated stream reached DB
-    validated = (
-        final_candidate
-        if isinstance(final_candidate, InvoiceExtraction)
-        else InvoiceExtraction.model_validate(final_candidate)
-    )
-    await on_commit(validated)
-    return validated
+# 4. PydanticOutputParser: validates, so a wrong type or a missing field is an error you can catch
+class Ticket(BaseModel):
+    label: str = Field(description="one of billing, shipping, other")
+    score: float = Field(ge=0, le=1)
+pp = PydanticOutputParser(pydantic_object=Ticket)
+print("pydantic, valid      :", pp.parse('{"label": "billing", "score": 0.9}'))
+for bad in ['{"label": "billing", "score": 7}', '{"label": "billing"}', 'label: billing']:
+    try: pp.parse(bad)
+    except OutputParserException as e: print(f"pydantic, {bad[:22]:<22}:", type(e).__name__, "|", str(e).splitlines()[0][:62]); err = e
+print("the error keeps the text it could not parse:", repr(err.llm_output))
 ```
 
-<!-- slide -->
+Output:
 
-```csharp
-using System;
-using System.Collections.Generic;
-using System.Text;
-using System.Text.Json;
-using System.Text.Json.Serialization;
-using System.Text.RegularExpressions;
-using System.Threading;
-using System.Threading.Tasks;
-
-namespace GenAI.OutputParsers;
-
-[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record InvoiceExtraction
-{
-    [JsonRequired]
-    [JsonPropertyName("reasoning")]
-    public required string Reasoning { get; init; }
-
-    [JsonRequired]
-    [JsonPropertyName("invoice_id")]
-    public required string InvoiceId { get; init; }
-
-    [JsonRequired]
-    [JsonPropertyName("amount_cents")]
-    public required long AmountCents { get; init; }
-
-    [JsonRequired]
-    [JsonPropertyName("currency")]
-    public required string Currency { get; init; }
-
-    [JsonPropertyName("refusal")]
-    public string? Refusal { get; init; }
-}
-
-public sealed record ParseOutcome(bool Ok, InvoiceExtraction? Data, string? Error, bool RepairUsed);
-
-public static partial class StrictInvoiceParser
-{
-    private static readonly HashSet<string> AllowedCurrencies = new(StringComparer.Ordinal) { "USD", "EUR", "GBP" };
-
-    [GeneratedRegex(@"```(?:json)?\s*(\{.*?\})\s*```", RegexOptions.Singleline)]
-    private static partial Regex MarkdownFenceRegex();
-
-    public static ParseOutcome ParseStrict(string raw)
-    {
-        string cleaned = raw.Trim();
-        var match = MarkdownFenceRegex().Match(cleaned);
-        if (match.Success)
-        {
-            cleaned = match.Groups[1].Value;
-        }
-
-        try
-        {
-            var data = JsonSerializer.Deserialize<InvoiceExtraction>(cleaned);
-            if (data is null)
-                return new ParseOutcome(false, null, "Null JSON root", false);
-            if (!string.IsNullOrWhiteSpace(data.Refusal))
-                return new ParseOutcome(false, null, $"Model refusal: {data.Refusal}", false);
-            if (string.IsNullOrWhiteSpace(data.InvoiceId) || data.AmountCents < 0)
-                return new ParseOutcome(false, null, "Invalid invoice_id or negative amount_cents", false);
-            if (!AllowedCurrencies.Contains(data.Currency))
-                return new ParseOutcome(false, null, $"Unsupported currency: {data.Currency}", false);
-
-            return new ParseOutcome(true, data, null, false);
-        }
-        catch (JsonException ex)
-        {
-            return new ParseOutcome(false, null, $"Strict schema violation: {ex.Message}", false);
-        }
-    }
-
-    public static async Task<ParseOutcome> ExtractWithBoundedRepairAsync(
-        string initialRaw,
-        Func<string, CancellationToken, Task<string>> repairCallAsync,
-        CancellationToken ct)
-    {
-        var first = ParseStrict(initialRaw);
-        if (first.Ok) return first;
-
-        // Hard cap R_max = 1 to avoid runaway cascade bills
-        string repairPrompt = $"Fix schema violation ({first.Error}) and return ONLY valid JSON:\n{initialRaw}";
-        string repairedRaw = await repairCallAsync(repairPrompt, ct);
-        var second = ParseStrict(repairedRaw);
-        return second with { RepairUsed = true };
-    }
-}
-
-public sealed class SafeStreamBuffer
-{
-    private readonly StringBuilder _buffer = new();
-
-    public void AppendChunk(string delta) => _buffer.Append(delta);
-
-    // Prevent partial JSON from writing incomplete rows before EOF
-    public ParseOutcome ValidateAtEof() => StrictInvoiceParser.ParseStrict(_buffer.ToString());
-}
+```text
+str, plain content   : 'hello'
+str, blocks          : 'visible answer'
+list, clean          : ['red', 'green', 'blue']
+list, comma in item  : ['Acme', 'Inc.', 'Globex', 'Initech']
+format instructions  : Your response should be a list of comma separated values, eg: `foo, bar, baz` or `foo,bar,baz`
+json, fenced         : {'label': 'billing', 'score': 0.9}
+json, no schema check: {'label': 42, 'extra': True}
+json, truncated      : {'label': 'billing', 'items': [1, 2]}
+json, no json at all : OutputParserException | Invalid json output: no json at all
+pydantic, valid      : label='billing' score=0.9
+pydantic, {"label": "billing", ": OutputParserException | Failed to parse Ticket from completion {"label": "billing", "s
+pydantic, {"label": "billing"}  : OutputParserException | Failed to parse Ticket from completion {"label": "billing"}. G
+pydantic, label: billing        : OutputParserException | Invalid json output: label: billing
+the error keeps the text it could not parse: 'label: billing'
 ```
 
-````
+Reading it line by line. `StrOutputParser` turned a message whose content is a list of blocks (a `thinking` block and a `text` block) into the text of the visible block only: it picks out text and leaves the private notes behind. The comma-separated list parser split `Acme, Inc.` into two items, which is the standard way a list parser corrupts data; use it only where items cannot contain a comma, and prefer a JSON list otherwise. `JsonOutputParser` removed the Markdown fence, accepted `{"label": 42, "extra": true}` because it has no schema, and, more surprisingly, **accepted a truncated object**, closing the open bracket for you (`'items': [1, 2]`). Section 6 explains why: the same function powers streaming. Only text with no JSON in it raised an exception. `PydanticOutputParser` is the strict one: a score of 7 (the schema has a maximum of 1), a missing field and a non-JSON text each raised an `OutputParserException`, and the last exception kept the text it could not parse.
+
+### Program 2: streaming, truncation and a guard on finish_reason
+
+```python
+# stream.py - partial JSON while streaming, silent truncation, and a guard on finish_reason. The model is a scripted stand-in; the parsers are real.
+import warnings; warnings.simplefilter("ignore")
+from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
+from langchain_core.messages import AIMessage
+from langchain_core.output_parsers import JsonOutputParser, PydanticOutputParser
+from langchain_core.runnables import RunnableLambda
+from pydantic import BaseModel
+
+FULL = '{"invoice_id": "INV-882", "items": ["bolt", "nut"], "total_cents": 1250}'
+
+# 1. streaming through JsonOutputParser yields a growing dict, before the object is complete
+model = GenericFakeChatModel(messages=iter([AIMessage(FULL)]))
+seen = []
+for part in (model | JsonOutputParser()).stream("go"):
+    if not seen or part != seen[-1]: seen.append(part)
+for p in seen: print("partial:", p)
+
+# 2. a reply cut off by max_tokens: the parsers do not know it was cut
+CUT = '{"invoice_id": "INV-882", "items": ["bolt", "nut"], "total_cents": 12'
+cut_msg = AIMessage(CUT, response_metadata={"finish_reason": "length"})
+print("\ntruncated reply, JsonOutputParser     ->", JsonOutputParser().invoke(cut_msg))
+class Invoice(BaseModel):
+    invoice_id: str; items: list[str]; total_cents: int
+try: print("truncated reply, PydanticOutputParser ->", PydanticOutputParser(pydantic_object=Invoice).invoke(cut_msg))
+except Exception as e: print("truncated reply, PydanticOutputParser ->", type(e).__name__)
+
+# 3. a guard between model and parser: refuse a reply that the provider says was cut off
+def refuse_truncated(msg):
+    if msg.response_metadata.get("finish_reason") == "length": raise ValueError("reply was cut off (finish_reason=length): do not parse")
+    return msg
+guarded = RunnableLambda(refuse_truncated) | JsonOutputParser()
+for label, msg in [("complete", AIMessage(FULL, response_metadata={"finish_reason": "stop"})), ("cut off ", cut_msg)]:
+    try: print(f"guarded, {label} ->", guarded.invoke(msg))
+    except ValueError as e: print(f"guarded, {label} -> ValueError:", e)
+```
+
+Output (a scripted stand-in for the model; the parsers are real):
+
+```text
+partial: {}
+partial: {'invoice_id': 'INV-882'}
+partial: {'invoice_id': 'INV-882', 'items': ['bolt']}
+partial: {'invoice_id': 'INV-882', 'items': ['bolt', 'nut']}
+partial: {'invoice_id': 'INV-882', 'items': ['bolt', 'nut'], 'total_cents': 1250}
+
+truncated reply, JsonOutputParser     -> {'invoice_id': 'INV-882', 'items': ['bolt', 'nut'], 'total_cents': 12}
+truncated reply, PydanticOutputParser -> invoice_id='INV-882' items=['bolt', 'nut'] total_cents=12
+guarded, complete -> {'invoice_id': 'INV-882', 'items': ['bolt', 'nut'], 'total_cents': 1250}
+guarded, cut off  -> ValueError: reply was cut off (finish_reason=length): do not parse
+```
+
+The first block shows streaming through `JsonOutputParser`: five snapshots of a growing dict. The reference page describes this behaviour: "when used in streaming mode, it will yield partial JSON objects containing all the keys that have been returned so far." Treat each snapshot as a view and not as a result; the first is an empty dict.
+
+The second block is the case that matters. The reply text ends in `"total_cents": 12`, and the message says `finish_reason` is `length`. `JsonOutputParser` returned the dict; `PydanticOutputParser` returned a valid `Invoice` whose total is 12. Both are successes as far as the parser can tell, because `12` is a valid integer and the object is closed. The third block is the guard: a one-function `RunnableLambda` that looks at `response_metadata` and refuses a reply cut off by the limit. It sits between the model and the parser, which is possible because both are Runnables (lesson 05). A refused reply can then be retried with a larger limit, or handled as a failure.
+
+### Program 3: what `with_structured_output` sends, and what it returns
+
+```python
+# structured.py - with_structured_output: what each method puts on the wire and what comes back, valid and invalid. Local stand-in, no provider.
+import json, os, threading, warnings; warnings.simplefilter("ignore")
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+os.environ["OPENAI_API_KEY"] = "sk-placeholder-this-is-not-a-key"
+SEEN, MODE = [], {"bad": False}
+
+class Handler(BaseHTTPRequestHandler):
+    def do_POST(self):
+        req = json.loads(self.rfile.read(int(self.headers["Content-Length"]))); SEEN.append(req)
+        payload = {"label": "billing", "score": 7 if MODE["bad"] else 0.9}          # the stand-in's scripted "answer"; 7 breaks the schema (max 1)
+        if "tools" in req:
+            name = req["tools"][0]["function"]["name"]
+            msg = {"role": "assistant", "content": None, "tool_calls": [{"id": "call_1", "type": "function", "function": {"name": name, "arguments": json.dumps(payload)}}]}; fin = "tool_calls"
+        else: msg, fin = {"role": "assistant", "content": json.dumps(payload)}, "stop"
+        body = json.dumps({"id": "c", "object": "chat.completion", "model": "stand-in", "choices": [{"index": 0, "message": msg, "finish_reason": fin}], "usage": {"prompt_tokens": 30, "completion_tokens": 9, "total_tokens": 39}}).encode()
+        self.send_response(200); self.send_header("Content-Type", "application/json"); self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
+    def log_message(self, *a): pass
+server = ThreadingHTTPServer(("127.0.0.1", 0), Handler); threading.Thread(target=server.serve_forever, daemon=True).start()
+
+from langchain_openai import ChatOpenAI
+from pydantic import BaseModel, Field
+class Ticket(BaseModel):
+    """A triaged support ticket."""
+    label: str = Field(description="one of billing, shipping, other")
+    score: float = Field(ge=0, le=1, description="confidence between 0 and 1")
+
+model = ChatOpenAI(model="m", base_url=f"http://127.0.0.1:{server.server_port}/v1", max_retries=0)
+for method in ["json_schema", "function_calling", "json_mode"]:
+    SEEN.clear()
+    out = model.with_structured_output(Ticket, method=method).invoke("Card charged twice")
+    req = SEEN[0]; keys = [k for k in ("tools", "tool_choice", "response_format") if k in req]
+    print(f"{method:<17} wire keys: {keys}", "| response_format.type:", req.get("response_format", {}).get("type"), "| result:", repr(out))
+
+SEEN.clear(); model.with_structured_output(Ticket).invoke("x")
+fmt = SEEN[0]["response_format"]["json_schema"]
+print("\ndefault method json_schema, strict =", fmt.get("strict"), "| schema name =", fmt["name"], "| required =", fmt["schema"]["required"])
+
+MODE["bad"] = True                                                           # now the "model" returns score 7
+try: model.with_structured_output(Ticket, method="function_calling").invoke("x")
+except Exception as e: print("\nbad output, include_raw=False  ->", type(e).__name__, "| raised to the caller")
+r = model.with_structured_output(Ticket, method="function_calling", include_raw=True).invoke("x")
+print("bad output, include_raw=True   -> keys", sorted(r), "| parsed =", r["parsed"], "| parsing_error =", type(r["parsing_error"]).__name__)
+print("                                  raw usage_metadata kept:", r["raw"].usage_metadata["total_tokens"], "tokens | raw tool_calls args:", r["raw"].tool_calls[0]["args"])
+server.shutdown()
+```
+
+Output (from a local stand-in that follows the documented shape, not from the provider):
+
+```text
+json_schema       wire keys: ['response_format'] | response_format.type: json_schema | result: Ticket(label='billing', score=0.9)
+function_calling  wire keys: ['tools', 'tool_choice'] | response_format.type: None | result: Ticket(label='billing', score=0.9)
+json_mode         wire keys: ['response_format'] | response_format.type: json_object | result: Ticket(label='billing', score=0.9)
+
+default method json_schema, strict = True | schema name = Ticket | required = ['label', 'score']
+
+bad output, include_raw=False  -> ValidationError | raised to the caller
+bad output, include_raw=True   -> keys ['parsed', 'parsing_error', 'raw'] | parsed = None | parsing_error = ValidationError
+                                  raw usage_metadata kept: 39 tokens | raw tool_calls args: {'label': 'billing', 'score': 7}
+```
+
+The three methods differ on the wire. `json_schema` (the default in the installed `langchain-openai`) sends a `response_format` of type `json_schema`; `function_calling` sends a `tools` list and a `tool_choice` that forces the schema's tool; `json_mode` sends `response_format` of type `json_object`, which, as the OpenAI structured-outputs page says, guarantees valid JSON but not adherence to a schema, so the instructions must be in the prompt. The default request carried `strict` set to `True`, the schema name `Ticket` and both fields as required. In every case the result was the same `Ticket` object, because the stand-in answered with the same payload each time.
+
+The last block is the failure path. The stand-in then answered with `score: 7`, which breaks the `le=1` constraint of the Pydantic class. Without `include_raw` the call **raised** a Pydantic `ValidationError` to the caller. With `include_raw=True` the call returned a dict with `raw`, `parsed` (`None`) and `parsing_error`, and the raw message still carried its `usage_metadata` (39 tokens, which were spent and billed even though the parse failed) and its tool-call arguments. That is the reason to keep `include_raw=True` in services that record cost or want to log the offending text: with `False` the raw message is gone the moment the parse fails. The `include_raw` docstring also says that a refusal raises `ModelRefusalError`, or is returned as `parsing_error` when `include_raw` is `True`; the stand-in did not refuse, so that path is **not tested** here.
+
+### Program 4: what the format instructions cost
+
+```python
+# inspect_parsers.py - list the parsers, print the instructions a parser adds to a prompt, and count what they cost in tokens (cl100k_base).
+import warnings; warnings.simplefilter("ignore")
+import tiktoken
+import langchain_core.output_parsers as op
+from langchain_core.output_parsers import PydanticOutputParser, JsonOutputParser
+from pydantic import BaseModel, Field
+
+print("parsers in langchain_core.output_parsers:", ", ".join(sorted(n for n in dir(op) if n.endswith("Parser"))))
+
+class Ticket(BaseModel):
+    """A triaged support ticket."""
+    label: str = Field(description="one of billing, shipping, other")
+    score: float = Field(ge=0, le=1, description="confidence between 0 and 1")
+
+enc = tiktoken.get_encoding("cl100k_base")
+for parser in (PydanticOutputParser(pydantic_object=Ticket), JsonOutputParser(pydantic_object=Ticket)):
+    text = parser.get_format_instructions()
+    print(f"\n{type(parser).__name__}: format instructions = {len(text)} characters, {len(enc.encode(text))} tokens")
+print("\n" + PydanticOutputParser(pydantic_object=Ticket).get_format_instructions())
+```
+
+Output:
+
+```text
+parsers in langchain_core.output_parsers: BaseCumulativeTransformOutputParser, BaseGenerationOutputParser, BaseLLMOutputParser, BaseOutputParser, BaseTransformOutputParser, CommaSeparatedListOutputParser, JsonOutputKeyToolsParser, JsonOutputParser, JsonOutputToolsParser, ListOutputParser, MarkdownListOutputParser, NumberedListOutputParser, PydanticOutputParser, PydanticToolsParser, SimpleJsonOutputParser, StrOutputParser, XMLOutputParser
+
+PydanticOutputParser: format instructions = 764 characters, 207 tokens
+
+JsonOutputParser: format instructions = 1317 characters, 328 tokens
+
+The output should be formatted as a JSON instance that conforms to the JSON schema below.
+
+As an example, for the schema {"properties": {"foo": {"title": "Foo", "description": "a list of strings", "type": "array", "items": {"type": "string"}}}, "required": ["foo"]}
+the object {"foo": ["bar", "baz"]} is a well-formatted instance of the schema. The object {"properties": {"foo": ["bar", "baz"]}} is not well-formatted.
+
+Here is the output schema:
+```
+{"description": "A triaged support ticket.", "properties": {"label": {"description": "one of billing, shipping, other", "title": "Label", "type": "string"}, "score": {"description": "confidence between 0 and 1", "maximum": 1, "minimum": 0, "title": "Score", "type": "number"}}, "required": ["label", "score"]}
+```
+```
+
+The list shows what the installed `langchain-core` provides for text parsing: the string, list, JSON, Pydantic, XML and tool-call parsers, and the base classes to write your own. `get_format_instructions()` is the text you add to a prompt when the provider does not enforce the schema. For the two-field `Ticket` it is 207 tokens with `PydanticOutputParser` and 328 with `JsonOutputParser(pydantic_object=...)` in `cl100k_base` (the count of that tokenizer, not of a provider), and it grows with the schema. The previous version of this lesson gave a range of 180 to 900 tokens without a source; the measured value for a small schema is inside it, and a larger schema needs its own measurement. That text is paid on every request on the left-hand path of section 2, and it is not paid on the right-hand path, where the schema travels in a parameter of the API (billed too, in the providers that count it as input, which this lesson did not measure).
+
+### Program 5: two ways to recover, with the calls counted
+
+```python
+# repair.py - two ways to recover from a reply that does not parse, with the calls counted. Every model here is a scripted stand-in; the parsers and wrappers are real.
+import warnings; warnings.simplefilter("ignore")
+import tiktoken
+from typing import Any
+from langchain_classic.output_parsers import OutputFixingParser
+from langchain_core.language_models.chat_models import BaseChatModel
+from langchain_core.messages import AIMessage
+from langchain_core.output_parsers import PydanticOutputParser
+from langchain_core.outputs import ChatGeneration, ChatResult
+from pydantic import BaseModel, Field
+
+class Ticket(BaseModel):
+    label: str
+    score: float = Field(ge=0, le=1)
+parser = PydanticOutputParser(pydantic_object=Ticket)
+enc = tiktoken.get_encoding("cl100k_base")
+
+class Scripted(BaseChatModel):                       # replies come from a list, in order; the last reply repeats; every call is recorded
+    replies: list
+    log: list = []
+    @property
+    def _llm_type(self): return "scripted"
+    def _generate(self, messages, stop=None, run_manager=None, **kw: Any) -> ChatResult:
+        self.log.append("\n".join(str(m.content) for m in messages))
+        return ChatResult(generations=[ChatGeneration(message=AIMessage(self.replies[min(len(self.log) - 1, len(self.replies) - 1)]))])
+
+BAD, GOOD = '{"label": "billing", "score": 7}', '{"label": "billing", "score": 0.7}'
+
+# 1. OutputFixingParser: a SECOND model call whose prompt carries the instructions, the bad text and the error
+fixer = Scripted(replies=[GOOD], log=[])
+fixing = OutputFixingParser.from_llm(llm=fixer, parser=parser)
+print("fixing parser result :", fixing.parse(BAD), "| repair calls:", len(fixer.log))
+print("repair prompt tokens :", len(enc.encode(fixer.log[0])), "| original reply tokens:", len(enc.encode(BAD)))
+print("repair prompt starts :", repr(fixer.log[0][:60]), "... and contains the error:", "less than or equal to 1" in fixer.log[0])
+
+# 2. a fixer that never fixes: max_retries bounds the spend, then the error is raised
+for r in (1, 3):
+    never = Scripted(replies=[BAD], log=[])
+    try: OutputFixingParser.from_llm(llm=never, parser=parser, max_retries=r).parse(BAD)
+    except Exception as e: print(f"max_retries={r}: repair calls = {len(never.log)}, then {type(e).__name__}")
+
+# 3. the alternative: retry the whole step, model included, so the parser's failure triggers a fresh answer
+model = Scripted(replies=[BAD, GOOD], log=[])
+chain = (model | parser).with_retry(stop_after_attempt=2, wait_exponential_jitter=False)
+print("with_retry on model|parser:", chain.invoke("Card charged twice"), "| model calls:", len(model.log))
+```
+
+Output (scripted stand-ins for the models; the wrapper and the parser are real):
+
+```text
+fixing parser result : label='billing' score=0.7 | repair calls: 1
+repair prompt tokens : 341 | original reply tokens: 12
+repair prompt starts : 'Instructions:\n--------------\nThe output should be formatted ' ... and contains the error: True
+max_retries=1: repair calls = 1, then OutputParserException
+max_retries=3: repair calls = 3, then OutputParserException
+with_retry on model|parser: label='billing' score=0.7 | model calls: 2
+```
+
+`OutputFixingParser` makes a **second model call** whose prompt holds the format instructions, the bad completion and the error text (the third line confirms that the validation message is inside it). That prompt was 341 tokens against a 12-token bad reply, so a repair call is not cheap even for a tiny schema. `max_retries` bounds the number of repair calls (its default in this version is 1): with 1 the scripted fixer that never fixes was called once, with 3 it was called three times, and then the parse error was raised. The last line is the alternative: `(model | parser).with_retry(...)` re-runs the *whole step*, so a bad parse triggers a fresh answer from the model with the original prompt. It used 2 model calls here and no repair prompt, but it repeats the whole original prompt each time, which is large when the prompt is large. Which is cheaper depends on the ratio of the original prompt to the repair prompt, which you can compute with the tokenizer as above. In both cases, retries multiply with every other retry layer (lesson 00): set `max_retries=0` on the model first.
+
+### Program 6: the arithmetic of a repair loop, checked by simulation
+
+```python
+# cascade.py - expected model calls and failure rate of a repair loop, from a formula and from a simulation. Standard library only.
+import random
+
+def formula(p, r):
+    """p = chance that any one reply parses; r = maximum number of repair attempts."""
+    calls = 1 + sum((1 - p) ** k for k in range(1, r + 1))          # first call, plus a repair call only if every earlier try failed
+    return calls, (1 - p) ** (r + 1)                                # probability that all r + 1 tries fail
+
+def simulate(p, r, n=200_000, seed=0):
+    rng = random.Random(seed); calls = fails = 0
+    for _ in range(n):
+        for attempt in range(r + 1):
+            calls += 1
+            if rng.random() < p: break
+        else: fails += 1
+    return calls / n, fails / n
+
+print(f"{'p(valid)':>8} {'max repairs':>11} | {'calls: formula':>14} {'simulated':>9} | {'fail: formula':>13} {'simulated':>9}")
+for p in (0.95, 0.60, 0.35):
+    for r in (0, 1, 2, 5):
+        (fc, ff), (sc, sf) = formula(p, r), simulate(p, r)
+        print(f"{p:>8.2f} {r:>11} | {fc:>14.3f} {sc:>9.3f} | {ff:>13.4f} {sf:>9.4f}")
+```
+
+Output:
+
+```text
+p(valid) max repairs | calls: formula simulated | fail: formula simulated
+    0.95           0 |          1.000     1.000 |        0.0500    0.0501
+    0.95           1 |          1.050     1.050 |        0.0025    0.0024
+    0.95           2 |          1.052     1.052 |        0.0001    0.0001
+    0.95           5 |          1.053     1.053 |        0.0000    0.0000
+    0.60           0 |          1.000     1.000 |        0.4000    0.3994
+    0.60           1 |          1.400     1.399 |        0.1600    0.1598
+    0.60           2 |          1.560     1.559 |        0.0640    0.0640
+    0.60           5 |          1.660     1.659 |        0.0041    0.0042
+    0.35           0 |          1.000     1.000 |        0.6500    0.6488
+    0.35           1 |          1.650     1.649 |        0.4225    0.4216
+    0.35           2 |          2.072     2.072 |        0.2746    0.2736
+    0.35           5 |          2.642     2.639 |        0.0754    0.0746
+```
+
+The formula is `calls = 1 + sum from k=1 to R of (1 - p)^k` and `P(fail) = (1 - p)^(R + 1)`, where `p` is the chance that one reply parses and `R` is the number of repairs allowed. The simulation agrees with it to the third decimal. Read the table in two directions. At a healthy `p` of 0.95, repairs cost almost nothing (1.05 calls on average) and one repair cuts failures from 5% to 0.25%: **one repair is worth having**, and more are pointless. At `p` of 0.35, which is what a prompt change that breaks the format might do, five repairs average 2.64 calls per request (if every call costs the same) and **still fail 7.5% of the time**. The old lesson said that a drop from 0.95 to 0.35 with five repairs "spikes cost by 4x+"; with equal call costs the measured factor is 2.64, and a repair call has to cost about 1.8 times a first call (its prompt is bigger, as Program 5 showed) for the total to reach 4. The failure rate of 7.5% matches. The conclusion that stands: a repair loop hides a broken prompt as extra cost; **count the repairs as a metric** and alarm on a rise.
 
 ---
 
-## 5. Practical Hands-On Verification CLI Workflows
+## 5. Practical CLI Workflows: Test a Parser Against the Replies You Fear
 
-Run these deterministic Python 3.13 verification scripts locally with zero third-party packages or API keys required.
-
-### Workflow 1: Reproduce the Streaming Partial-JSON Corruption Trap
-
-Simulate streaming token deltas of an invoice JSON object, comparing optimistic partial-JSON auto-closure (which corrupts intermediate `total_cents = 0` reads) against an end-of-stream strict completeness gate:
-
-```bash
-python -c '
-import json
-
-deltas = [
-    "{\"invoice_id\": \"INV-882\", ",
-    "\"items\": [{\"sku\": \"A1\", \"qty\": 2}], ",
-    "\"tax_cents\": 450, ",
-    "\"total_cents\": 5450}"
-]
-
-def naive_partial_parse(buf):
-    if not buf.strip().endswith("}"):
-        candidate = buf.rstrip(", ") + "}"
-    else:
-        candidate = buf
-    try:
-        return json.loads(candidate)
-    except json.JSONDecodeError:
-        return None
-
-def strict_complete_parse(buf, required_keys):
-    try:
-        obj = json.loads(buf)
-    except json.JSONDecodeError:
-        return None
-    if not required_keys.issubset(obj.keys()):
-        return None
-    return obj
-
-buffer = ""
-required = {"invoice_id", "items", "tax_cents", "total_cents"}
-for step, chunk in enumerate(deltas, 1):
-    buffer += chunk
-    partial_obj = naive_partial_parse(buffer)
-    strict_obj = strict_complete_parse(buffer, required)
-    partial_total = partial_obj.get("total_cents", 0) if partial_obj else "ERR"
-    strict_status = "COMMIT_OK" if strict_obj else "WAIT_FOR_EOF"
-    print(f"chunk={step} | naive_partial_total_cents={partial_total} | strict_gate={strict_status}")
-'
-```
-
-**Expected Output:**
+Parsers are pure functions of text, so the cheapest test is a table. Keep the replies that have hurt you (or that you can imagine) as strings in a test file, and run the parser against all of them in one command. A starting set, from the runs above:
 
 ```text
-chunk=1 | naive_partial_total_cents=0 | strict_gate=WAIT_FOR_EOF
-chunk=2 | naive_partial_total_cents=0 | strict_gate=WAIT_FOR_EOF
-chunk=3 | naive_partial_total_cents=0 | strict_gate=WAIT_FOR_EOF
-chunk=4 | naive_partial_total_cents=5450 | strict_gate=COMMIT_OK
+fenced JSON                     ```json ... ```
+plain JSON                      {"label": "billing", "score": 0.9}
+wrong type                      {"label": "billing", "score": 7}
+missing field                   {"label": "billing"}
+not JSON                        label: billing
+truncated by max_tokens         {"invoice_id": "INV-882", "items": ["bolt", "nut"], "total_cents": 12
+JSON with trailing prose        {"label": "billing", "score": 0.9} Hope that helps!
+empty string                    (nothing)
 ```
 
-Chunks `1–3` all look syntactically valid after `parse_partial_json` auto-closure, yet default `total_cents` to `0` until chunk `4` completes.
+For each row the test records the result type (value, exception class) and compares it with the reviewed table; a parser change in an upgrade then shows up as a diff. The two rows that the lesson did not run are the trailing prose and the empty string: add them to your own table and look at what your installed version does, because that is the version you ship.
 
-### Workflow 2: Simulate `OutputFixingParser` Cascade Spend & Failure Escape Rates
+When a structured call fails in production, the commands are the ones of lesson 02: print the installed versions, serialise the request (Program 3 shows the wire keys of each method), and look at the raw message (`include_raw=True` returns it). A failure that happens only on long replies is a candidate for the `finish_reason` check of Program 2.
 
-Quantify expected per-request cost, tail latency inflation, failure escape rate, and `10,000`-request spend across reliability tiers ($c_0$ = \$0.0040, $c_{\text{fix}}$ = \$0.0075, $L_{\text{fix}} = 950\text{ ms}$):
+Reading the documentation is part of the workflow. The structured-output page says that for agents, `response_format` takes a `ToolStrategy` or a `ProviderStrategy`; that `ProviderStrategy` is "the most reliable method when available"; that for plain chains "there is no built-in retry" and it suggests `OutputFixingParser` from `langchain-classic`; and that a JSON Schema passed as the schema "must include top-level `title` and `description` keys". The agent lessons that follow come back to `response_format`; this lesson stays at the model and chain level.
 
-```bash
-python -c '
-def cascade_metrics(p_valid, r_max, c0=0.0040, c_fix=0.0075, l_fix_ms=950.0, n_reqs=10_000):
-    repair_cost = sum(((1.0 - p_valid) ** k) * c_fix for k in range(1, r_max + 1))
-    exp_cost = c0 + repair_cost
-    exp_extra_ms = sum(((1.0 - p_valid) ** k) * l_fix_ms for k in range(1, r_max + 1))
-    p_fail = (1.0 - p_valid) ** (r_max + 1)
-    total_bill = exp_cost * n_reqs
-    return exp_cost, exp_extra_ms, p_fail, total_bill
+---
 
-configs = [
-    ("Schema Drift (p=0.35, R=5)", 0.35, 5),
-    ("Prompt-only (p=0.72, R=0)", 0.72, 0),
-    ("Prompt + Fix (p=0.72, R=1)", 0.72, 1),
-    ("Prompt + Fix (p=0.72, R=5)", 0.72, 5),
-    ("Tool-call (p=0.96, R=1)", 0.96, 1),
-    ("Strict Schema (p=0.999, R=1)", 0.999, 1),
-]
-for name, p, r in configs:
-    ec, ems, pf, bill = cascade_metrics(p, r)
-    print(f"{name:<30} | E[cost]=${ec:.5f} | +lat={ems:6.1f}ms | fail={pf*100:7.4f}% | 10k=${bill:7.2f}")
-'
-```
+## 6. Going Deeper: Leniency, Strictness and What Structure Costs
 
-**Expected Output:**
+**Why `JsonOutputParser` accepts a truncated object.** In streaming it must return a dict after every chunk, long before the JSON is complete, so it uses a partial-JSON parser that closes open strings, arrays and objects. The installed source shows that `parse_json_markdown`, which `JsonOutputParser` uses on a whole reply, takes `parse_partial_json` as its default parser, so the same leniency applies to a finished reply. That is what Program 1 and Program 2 showed. The effect is that it cannot distinguish "the model stopped" from "the model was stopped". Only the message metadata can.
 
-```text
-Schema Drift (p=0.35, R=5)     | E[cost]=$0.01631 | +lat=1559.6ms | fail= 7.5419% | 10k=$ 163.12
-Prompt-only (p=0.72, R=0)      | E[cost]=$0.00400 | +lat=   0.0ms | fail=28.0000% | 10k=$  40.00
-Prompt + Fix (p=0.72, R=1)      | E[cost]=$0.00610 | +lat= 266.0ms | fail= 7.8400% | 10k=$  61.00
-Prompt + Fix (p=0.72, R=5)      | E[cost]=$0.00691 | +lat= 368.8ms | fail= 0.0482% | 10k=$  69.12
-Tool-call (p=0.96, R=1)        | E[cost]=$0.00430 | +lat=  38.0ms | fail= 0.1600% | 10k=$  43.00
-Strict Schema (p=0.999, R=1)   | E[cost]=$0.00401 | +lat=   1.0ms | fail= 0.0001% | 10k=$  40.07
-```
+**Types are not meaning.** A schema checks that `total_cents` is an integer, not that it equals 125 times 10. If a field's value can be checked against another field (a sum, a date range, an enum drawn from your database), put the check in a Pydantic validator and let it raise; the parser or `with_structured_output` will report it as a parse error that you can retry or log.
 
-Notice how schema drift (`p=0.35, R=5`) inflates the `10K`-request bill from `\$40.07` to `\$163.12` (`4.07x`) and adds `+1.56 s` mean latency—while still dropping `7.54%` of payloads!
+**Strict decoding guarantees syntax, not truth.** The OpenAI structured-outputs page says that Structured Outputs "constrains completed, non-refusal model output" to the schema and that the API response "will include a new field called `refusal`" when the model declines, and that an application "still needs to handle refusals, incomplete responses, and API errors". So both of this lesson's guards (the `finish_reason` check and `include_raw`) stay in force with the strictest setting. This lesson did not run a refusal.
 
-### Workflow 3: Strict Validator Test Suite Across 6 Adversarial Model Outputs
+**Constrained output and reasoning.** The paper "Let Me Speak Freely?" (Tam et al., 2024) reports in its abstract "a significant decline in LLMs reasoning abilities under format restrictions", with stricter constraints degrading reasoning tasks more. This lesson did not reproduce the study (it needs real models), and the paper's results are for the models and tasks it tested. The practical reading is a design question to test on your own task: if the answer requires reasoning, consider letting the model write its reasoning in a free text field before the field that holds the verdict, or in a first call, and compare accuracy on your own examples.
 
-Verify markdown-fence stripping, required-key checks, `extra="forbid"` rejection, enum enforcement, and explicit model refusal handling:
+**Which method when.** Prefer the provider's native structured output when the model supports it, because the schema is enforced there. Use `function_calling` when the provider or model offers tools but not schema responses. Use the parser classes with format instructions for models that offer neither. In every case keep the schema small: every field is a chance for a validation error and, on the left path, tokens in every request.
 
-```bash
-python -c '
-import json, re
+**Where repair belongs.** A repair step is a patch on the symptom. If the failure rate is high, the causes are usually in the prompt, the schema or the model choice, which an offline evaluation (Track 07, lesson 15) finds more cheaply than a production repair loop does. Keep one repair at most, make it observable, and treat each use as a defect count.
 
-ALLOWED_CURRENCIES = {"USD", "EUR", "GBP"}
-REQUIRED = {"invoice_id", "amount_cents", "currency"}
+---
 
-def strip_fences_and_validate(raw):
-    text = raw.strip()
-    fence = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", text, flags=re.DOTALL)
-    if fence:
-        text = fence.group(1)
-    try:
-        data = json.loads(text)
-    except json.JSONDecodeError as exc:
-        return False, f"JSON_SYNTAX_ERROR: {exc.msg}"
-    if not isinstance(data, dict):
-        return False, "SCHEMA_ERROR: root must be object"
-    if "refusal" in data and data["refusal"]:
-        ref = data["refusal"]
-        return False, f"MODEL_REFUSAL: {ref}"
-    missing = REQUIRED - data.keys()
-    if missing:
-        return False, f"MISSING_REQUIRED: {sorted(missing)}"
-    extra = set(data.keys()) - REQUIRED
-    if extra:
-        return False, f"FORBIDDEN_EXTRA_KEYS: {sorted(extra)}"
-    if not isinstance(data["amount_cents"], int) or data["amount_cents"] < 0:
-        return False, "TYPE_ERROR: amount_cents must be non-negative int"
-    cur = data["currency"]
-    if cur not in ALLOWED_CURRENCIES:
-        return False, f"ENUM_ERROR: unsupported currency {cur}"
-    return True, f"VALID: {data}"
+## 7. Hands-On Lab: Truncate, Guard and Repair
 
-samples = [
-    ("Clean JSON", json.dumps({"invoice_id": "I-1", "amount_cents": 1900, "currency": "USD"})),
-    ("Fenced + Chatter", "Sure! Here is the JSON:\n```json\n" + json.dumps({"invoice_id": "I-2", "amount_cents": 4200, "currency": "EUR"}) + "\n```"),
-    ("Missing Key", json.dumps({"invoice_id": "I-3", "currency": "USD"})),
-    ("Extra Hallucinated Key", json.dumps({"invoice_id": "I-4", "amount_cents": 500, "currency": "GBP", "notes": "vip"})),
-    ("Invalid Enum", json.dumps({"invoice_id": "I-5", "amount_cents": 500, "currency": "CAD"})),
-    ("Explicit Refusal", json.dumps({"refusal": "Input contains unredacted SSN"})),
-]
-for label, raw in samples:
-    ok, msg = strip_fences_and_validate(raw)
-    print(f"{label:<22} -> ok={str(ok):<5} | {msg}")
-'
-```
+**Goal.** By the end you will have fooled a parser with a truncated reply, guarded against it, and measured what a repair costs.
 
-**Expected Output:**
+**Setup.** `uv pip install langchain langchain-core langchain-openai langchain-classic tiktoken`. No key, no model.
 
-```text
-Clean JSON             -> ok=True  | VALID: {'invoice_id': 'I-1', 'amount_cents': 1900, 'currency': 'USD'}
-Fenced + Chatter       -> ok=True  | VALID: {'invoice_id': 'I-2', 'amount_cents': 4200, 'currency': 'EUR'}
-Missing Key            -> ok=False | MISSING_REQUIRED: ['amount_cents']
-Extra Hallucinated Key -> ok=False | FORBIDDEN_EXTRA_KEYS: ['notes']
-Invalid Enum           -> ok=False | ENUM_ERROR: unsupported currency CAD
-Explicit Refusal       -> ok=False | MODEL_REFUSAL: Input contains unredacted SSN
-```
+### Step 1: run the replies you fear
 
-### Hands-On Exercises
+Run Program 1 and add three rows to it: JSON followed by the sentence `Hope that helps!`, an empty string and a reply with single quotes instead of double quotes. For each, write down what you expect from `JsonOutputParser` and from `PydanticOutputParser`, then compare.
 
-1. **Semantic Cross-Field Check:** Extend Workflow 3 so the payload includes `subtotal_cents` and `tax_cents`, and fail validation if `subtotal_cents + tax_cents != total_cents`—proving why strict JSON Schema syntax compliance never replaces domain invariants.
-2. **Repair Budget Cap (`R_max`):** Modify Workflow 2 so `c_fix` drops to `\$0.0005` by routing repairs to a small validator model while capping `R_max = 1`. Record the cost savings vs. `R_max = 5` at `p = 0.72`.
-3. **Optional Live SDK Probe (Requires API Key & `langchain-openai`):** Call `ChatOpenAI(model="gpt-4o-mini").with_structured_output(InvoiceExtraction, method="json_schema", strict=True, include_raw=True)` on a synthetic prompt containing both valid and policy-refusal inputs, verifying that `result["raw"]` exposes refusal signals separately from `result["parsed"]`.
+### Step 2: cut a reply at every length
 
-### Independent Challenge
+Take the `FULL` invoice text of Program 2 and parse every prefix of it (`FULL[:n]` for `n` from 1 to its length) with `PydanticOutputParser`. Count how many prefixes parse into an `Invoice`, and how many of them have a wrong `total_cents`.
 
-Your team migrates an HR resume-screening service from a prompt-instructed `PydanticOutputParser` to `.with_structured_output(CandidateScore, method="json_schema", strict=True)`. Syntax parse failures drop from `6.4%` to `0%`, **but** human auditors report that precision on borderline candidates drops by `9%` and first-time schema deploys experience unexpected `8-second` latency spikes on worker restarts. Diagnose both phenomena and design the exact schema and deployment fix without abandoning strict constrained decoding.
+### Step 3: add the guard and the domain check
 
-<details><summary>Architectural Discussion</summary>
+Add a Pydantic validator that requires `total_cents` to be a multiple of 25 (a constructed rule), run Step 2 again, and count again.
 
-Two distinct mechanisms explain the symptoms: (1) **Accuracy degradation under strict JSON** (Tam et al., `arXiv:2408.02442`): if `CandidateScore` places `decision: Literal["HIRE", "REJECT"]` first (or omits an explanatory field entirely), the constrained FSM forces the model to emit the binary label on token #1 with zero intermediate reasoning space. Moving a `reasoning: str` field *ahead* of `decision` inside the schema restores step-by-step justification before classification tokens are sampled. (2) **Cold FSM compilation latency**: strict JSON Schema engines compile and cache finite-state token masks per unique schema hash; rolling worker updates or dynamic runtime fields in schema descriptions invalidate cache keys, causing `1–10 s` compilation spikes on the first request. Keep schemas static across requests and warm the schema grammar cache during readiness probes before shifting production traffic.
+### Step 4: price a repair
 
+In Program 5 replace the schema with a larger one (ten fields) and print the repair prompt's token count. How does it change, and what is the ratio to the original bad reply?
+
+### Change one thing and predict
+
+In Program 6, change `p` to 0.80 and `R` to 2. **Predict** the expected number of calls and the failure rate from the formula before you run it.
+
+<details>
+<summary>Answer</summary>
+
+`calls = 1 + 0.2 + 0.2^2 = 1.24` and `P(fail) = 0.2^3 = 0.008`, which is 0.8%. A run of the program with `p=0.80, r=2` printed values within the third decimal of these (the simulation uses 200,000 trials and a fixed seed). The lesson: with a healthy parse rate, a bound of two repairs already makes failures rare and costs 24% more calls on average.
+</details>
+
+### Stretch
+
+Write a `safe_parse(message, parser)` function that checks `finish_reason`, tries the parser, and on failure returns a structured error (a dataclass with the exception type, the first 200 characters of the text and the finish reason) instead of raising. Use it on the table of Step 1. No solution is given.
+
+### What you should have noticed
+
+A parser that never raises on a truncated reply is not a safe parser. Streaming parsers have to be lenient, so completeness must be checked outside them. The strictest option (a validated schema from the provider) still returns a failure object that you have to handle, and `include_raw=True` is what makes it observable. Repairs cost a second prompt and the loop hides a broken prompt as spend.
+
+---
+
+## 8. Operational Validation Checkpoints
+
+Three situations a practitioner meets, with the check to run. None is an incident report.
+
+<details>
+<summary><b>Checkpoint 1: Totals are occasionally wrong and nothing fails.</b></summary>
+
+**Situation.** An extraction service sometimes stores totals that are too small, with no errors in the logs.
+
+**Question.** What do you suspect, and what do you check?
+
+**Answer.** Replies cut off by the token limit that were parsed successfully, as in Program 2. Check the `finish_reason` of the stored messages (it needs `include_raw=True` or a callback that records it), count how many were `length`, and raise `max_tokens` or shorten the output schema. Add the guard to the chain and a domain validator on the field. A pass is a run in which every stored record has `finish_reason` of `stop` and the validator rejects a total that does not match the lines.
+</details>
+
+<details>
+<summary><b>Checkpoint 2: The repair bill grows after a prompt change.</b></summary>
+
+**Situation.** After a change to the system prompt, the cost per request rises by a third and latency grows, with no rise in visible errors.
+
+**Question.** How do you tell whether a repair loop is hiding a format regression?
+
+**Answer.** Count repair calls per request (each `OutputFixingParser` use is a second model call) and compare with the run before the change. With the formula of Program 6, an average of 1.4 calls with one repair allowed means about a 60% first-reply parse rate, which is far from healthy. A pass is a metric of repairs per request that stays near zero; a fail is a rising metric that someone alarms on before the invoice does. Fix the prompt or the schema and keep at most one repair.
+</details>
+
+<details>
+<summary><b>Checkpoint 3: A strict schema call raises an error that nobody catches.</b></summary>
+
+**Situation.** In production `with_structured_output(Ticket).invoke(...)` raises a validation error for a small share of requests, and the request fails.
+
+**Question.** How should the call have been written?
+
+**Answer.** With `include_raw=True`, so that the call returns `raw`, `parsed` and `parsing_error` instead of raising, and the code branches on `parsing_error`: log the raw text and token usage, retry once if the policy allows, or return a defined fallback. Add the case to a test using a scripted stand-in that returns an invalid payload, as Program 3 does. A pass is a test that shows the failure path returning a value and recording the raw message's usage.
 </details>
 
 ---
 
-## 6. Common Mistakes & Troubleshooting
+## Key takeaways
 
-- **Using `PydanticOutputParser` on frontier APIs that natively support `strict=True`:** Injecting `parser.get_format_instructions()` wastes `200–900` input tokens per call and invites markdown-fence failures when `.with_structured_output(..., method="json_schema", strict=True)` eliminates syntax defects at the token-sampling layer.
-- **Putting `"optional_field": str = None` in strict JSON Schema without nullable unions:** OpenAI and vLLM strict schema modes mandate that every property appear in `"required"` and `"additionalProperties": false` be set on every object; optional fields must serialize as `anyOf: [T, null]`.
-- **Forwarding `.astream()` partial-JSON dicts straight to database writes or external webhooks:** Incremental `parse_partial_json` auto-closes truncated keys and yields incomplete states (`items: []`, missing totals). Only use partials for read-only UI updates; validate complete payloads at `EOF`.
-- **Wrapping prompt parsers in unbounded `OutputFixingParser` loops:** Retrying semantic or missing-context errors five times with the full source document amplifies costs by `4x+`. Bound repairs to $R_{\max} \le 1$ on a cheap validator model and dead-letter persistent errors.
-- **Skipping semantic assertions after `strict=True`:** Grammar constraints guarantee `amount_cents` is an integer, not that `line_items` sum up to `total_cents` or that a date isn't in the year `1970`. Always pair constrained decoding with Pydantic `@model_validator` domain assertions.
+- **Which two families produce typed values?** Parser classes parse text after the model has answered, usually with format instructions in the prompt; `with_structured_output` puts the schema into the API request and validates the reply.
+- **What does `with_structured_output` send for each method?** `json_schema` sends a `response_format` with the schema (strict set in the default request), `function_calling` sends `tools` and a forced `tool_choice`, and `json_mode` sends `response_format` of type `json_object`, which does not enforce a schema.
+- **Does a successful parse mean a complete reply?** No: a reply cut off by the token limit parsed into a valid `Invoice` with a total of 12 instead of 1250; check `finish_reason` before parsing.
+- **Why is `JsonOutputParser` lenient?** It must yield partial objects while streaming, so it closes open brackets, and the same parser then accepts a truncated reply.
+- **How do you keep the raw message?** `with_structured_output(..., include_raw=True)` returns `raw`, `parsed` and `parsing_error`, so usage and the offending text survive a failed parse.
+- **What does `OutputFixingParser` cost?** A second model call whose prompt carries instructions, the bad text and the error (341 tokens for a 12-token reply here), bounded by `max_retries`, default 1; it lives in `langchain_classic`.
+- **How many repairs are worth having?** One: at a 95% parse rate it cut failures from 5% to 0.25% for 5% more calls; at 35% five repairs still failed 7.5% of requests at 2.64 calls each.
+- **What do format instructions cost?** About 207 tokens for a two-field schema with `PydanticOutputParser` (`cl100k_base`), paid on every request on the prompt-and-parse path.
 
----
+## Glossary: terms in one line
 
-## 7. Operational Validation Checkpoints & Checkpoint Quiz
-
-### Operational Validation Checkpoints
-
-<details><summary><strong>Checkpoint 1: Diagnosing why strict JSON Schema still threw a downstream failure</strong></summary>
-
-A billing microservice switched to `.with_structured_output(Invoice, method="json_schema", strict=True)` and achieved `0%` `JSONDecodeError` rates, yet still crashed downstream when processing an uploaded medical record containing an unredacted patient ID. Explain what happened and how `include_raw=True` resolves it.
-
-**Validation:** Constrained decoding guarantees syntactic adherence to your schema *unless* the provider triggers a safety or policy refusal, which returns a `refusal` message instead of valid structured JSON args. Without `include_raw=True`, `parsed` becomes `None` and downstream code hits an attribute error or opaque parsing exception. Enabling `include_raw=True` surfaces `raw.additional_kwargs["refusal"]` explicitly so the service can return a clean `422 Unprocessable Entity` audit message instead of retrying blindly.
-
-</details>
-
-<details><summary><strong>Checkpoint 2: Why OutputFixingParser doubled monthly token bills</strong></summary>
-
-After deploying a prompt-instructed `PydanticOutputParser` with `OutputFixingParser(max_retries=4)` on an open-weights 8B model (`p_valid = 0.70`), monthly inference spend nearly doubled and `p99` latency jumped by `2.4 s`. Compute the expected repair overhead and propose the production fix.
-
-**Validation:** At $p = 0.70$, $(1-p) = 0.30$ of requests fail first-pass validation, triggering $0.30 + 0.09 + 0.027 + 0.0081 \approx 0.425$ extra repair calls per request—each carrying the full schema instructions, raw input context, and error traceback ($c_{\text{fix}} > c_0$). Fix by migrating to grammar-constrained decoding (`vLLM` `xgrammar` / `.with_structured_output(..., strict=True)`) if supported, or capping `max_retries=1` routed to a dedicated lightweight repair model with DLQ fallback.
-
-</details>
-
-<details><summary><strong>Checkpoint 3: Preventing partial-stream state corruption in SSE pipelines</strong></summary>
-
-A frontend team asks for token-level streaming on an expense extraction endpoint so fields populate live as the LLM generates them, while the backend persists the final record to PostgreSQL. Which parser behavior causes corruption if wired naively, and how do you architect both cleanly?
-
-**Validation:** `JsonOutputParser.astream()` uses `parse_partial_json()` to auto-close incomplete JSON objects on every token delta, emitting valid Python `dict`s missing trailing keys (`total_cents`, `currency`). If the backend triggers `INSERT`/`UPSERT` on streamed `dict`s before `EOF`, truncated rows corrupt the database. Architect the endpoint so `.astream()` forwards partial dicts strictly to read-only SSE UI events, while a single post-stream gate validates the accumulated complete object with `model_validate(..., strict=True)` before executing the database transaction.
-
-</details>
-
-### Checkpoint Quiz
-
-1. Why does `.with_structured_output(..., method="json_schema", strict=True)` outperform `PydanticOutputParser` in both reliability and input token efficiency?
-2. What two JSON Schema constraints are required by strict constrained decoding engines (`OpenAI` / `xgrammar`) on every nested `object` definition?
-3. Explain the **streaming partial-JSON trap** when combining `JsonOutputParser.astream()` with stateful side effects.
-4. Given $c_0$ = \$0.0040, $c_{\text{fix}}$ = \$0.0075, first-pass validity $p = 0.72$, and $R_{\max} = 1$, what is $E[\text{cost}]$ per request and what percentage of requests still fail after repair?
-5. Why should a schema place a `reasoning: str` field *before* a `verdict: Literal[...]` field when using constrained decoding?
-
-<details><summary>Answers</summary>
-
-1. Strict constrained decoding compiles the schema into an FSM logit mask at the token-sampling layer, enforcing `100%` structural syntax compliance without injecting `200–900` tokens of `get_format_instructions()` prose into every prompt.
-2. Every `object` node must set `"additionalProperties": false`, and every key in `"properties"` must be listed in `"required"` (with optional fields modeled explicitly as nullable unions `anyOf: [T, null]`).
-3. `JsonOutputParser.astream()` incrementally runs `parse_partial_json()`, closing unclosed braces early so partial dicts appear structurally valid long before trailing fields finish streaming—causing incomplete/default values to persist if writes execute before `EOF`.
-4. $E[\text{cost}] = 0.0040 + (1 - 0.72)\cdot 0.0075 = 0.0040 + 0.0021 = 0.0061$ USD (\$0.0061 per request); residual failure rate is $(1 - 0.72)^2 = 0.28^2 = 7.84\%$.
-5. Autoregressive models sample left-to-right; placing `reasoning` before `verdict` allows the model to generate intermediate justification tokens that condition the final decision logit, avoiding the accuracy drop observed when rigid JSON forces immediate classification on token `#1` (Tam et al., `arXiv:2408.02442`).
-
-</details>
+- **output parser**: a Runnable that turns a model's reply (text or message) into a Python value.
+- **format instructions**: the text a parser adds to a prompt that tells the model what shape to answer in.
+- **`with_structured_output`**: a model wrapper that sends the schema through the API and returns validated objects.
+- **`include_raw`**: the flag that returns the raw message and the parsing error beside the parsed value.
+- **`finish_reason`**: the provider's statement why generation stopped; `length` means the limit cut it off.
+- **partial JSON**: a JSON text that is closed by the parser although the model has not finished writing it.
+- **`OutputParserException`**: the error of the parser classes; it keeps the text it could not parse in `llm_output`.
+- **repair loop**: a second model call that is given the bad reply and the error and asked to fix it.
+- **strict decoding**: a provider mode in which output tokens are constrained to match the schema.
+- **domain validator**: a check on the meaning of the fields that goes beyond their types.
 
 ---
 
 ## Further Reading & Sources
 
-- [LangChain Python Docs: Structured Outputs](https://python.langchain.com/docs/concepts/structured_outputs/) — official specification for `.with_structured_output()`, `strict=True`, and `include_raw=True`.
-- [LangChain Python Docs: Output Parsers](https://python.langchain.com/docs/concepts/output_parsers/) — reference for `StrOutputParser`, `JsonOutputParser`, `PydanticOutputParser`, and streaming partial JSON behavior.
-- [LangChain.js Docs: Output Parsers & Structured Outputs](https://js.langchain.com/docs/concepts/output_parsers/) — TypeScript `@langchain/core` parser interfaces and Zod schema integration.
-- [OpenAI Docs: Structured Outputs Guide](https://platform.openai.com/docs/guides/structured-outputs) — formal rules for `strict: true`, `additionalProperties: false`, nullable unions, and `refusal` envelopes.
-- [Efficient Guided Generation for Large Language Models (Willard & Louf, 2023)](https://arxiv.org/abs/2307.09702) — FSM grammar-constrained token masking (`Outlines`) mechanics behind zero-syntax-error decoding.
-- [Let Me Speak Freely? A Study on the Impact of Format Restrictions on Performance of Large Language Models (Tam et al., 2024)](https://arxiv.org/abs/2408.02442) — empirical findings on reasoning degradation under rigid formatting constraints.
-- [Pydantic v2 Documentation](https://docs.pydantic.dev/latest/) — strict mode (`ConfigDict(extra="forbid")`), `model_validate_json()`, and cross-field `@model_validator` invariants.
+All pages were opened for this lesson on 2026-12-28; docstrings were read in the installed packages.
+
+- [Structured output (docs.langchain.com)](https://docs.langchain.com/oss/python/langchain/structured-output) - `with_structured_output`, `response_format`, `ProviderStrategy` and `ToolStrategy`, error handling, schema types, the note about `OutputFixingParser`.
+- [`JsonOutputParser` reference](https://reference.langchain.com/python/langchain-core/output_parsers/json/JsonOutputParser) - the streaming behaviour: "yield partial JSON objects containing all the keys that have been returned so far".
+- [OpenAI Structured Outputs guide](https://developers.openai.com/api/docs/guides/structured-outputs) - Structured Outputs versus JSON mode and function calling, `strict`, refusals (read up to the first 100,000 characters).
+- [LangChain v1 migration guide](https://docs.langchain.com/oss/python/migrate/langchain-v1) - `OutputFixingParser` from `langchain_classic.output_parsers`.
+- [Let Me Speak Freely? (Tam et al., 2024), arXiv 2408.02442](https://arxiv.org/abs/2408.02442) - format restrictions and reasoning; abstract read, results not reproduced.
+- Related lessons: [Prompt Templates](../03-prompt-templates/README.md) and [The Agent Loop: Termination and Limits](../../10-ai-agents/07-the-agent-loop-termination-and-limits/README.md).
+
+---
 
 ## Next
 
-[LCEL: The LangChain Expression Language](../05-lcel-the-langchain-expression-language/README.md)
+Continue to **[LCEL: The LangChain Expression Language](../05-lcel-the-langchain-expression-language/README.md)** to compose prompts, models and parsers into pipelines with the `|` operator, run branches in parallel and add fallbacks and retries.
