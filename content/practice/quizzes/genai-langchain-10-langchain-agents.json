@@ -1,0 +1,516 @@
+{
+  "title": "LangChain 10: Agents",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/11-langchain-and-langgraph/10-langchain-agents/README.md",
+  "description": "What create_agent builds, how a loop that never stops is ended and what it costs, the older AgentExecutor and text ReAct agents run for real, hidden tools, typed answers, human approval, and two real small models on a shop task.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What are the nodes of the graph that create_agent compiled in Program 1?",
+      "options": [
+        {
+          "id": "a",
+          "text": "__start__, planner, executor, critic and __end__, wired in a strict line with no loop"
+        },
+        {
+          "id": "b",
+          "text": "__start__, model, tools and __end__, wired in a loop between model and tools"
+        },
+        {
+          "id": "c",
+          "text": "__start__, retriever, model and __end__, with no node that runs any tools"
+        },
+        {
+          "id": "d",
+          "text": "__start__ and __end__ only, with the whole loop hidden in a single function"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The printed nodes were __start__, model, tools and __end__, with conditional edges from model to tools or to the end and an edge from tools back to model."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the worked example, how did the tokens sent to the model change over the five laps of the refund run?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They stayed at 26 tokens, since each lap sends only the newest message"
+        },
+        {
+          "id": "b",
+          "text": "They fell from 63 to 26 tokens as the tool results were compressed"
+        },
+        {
+          "id": "c",
+          "text": "They jumped from 26 to 235 in the second lap and stayed at that value after that"
+        },
+        {
+          "id": "d",
+          "text": "They grew as 26, 43, 50, 53, 63, because the whole history is sent each time"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Each model call receives all earlier messages, so the counts grew and summed to 235 for the five calls."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What did create_agent set as its default recursion limit on this install, according to the docs page and the source?",
+      "options": [
+        {
+          "id": "a",
+          "text": "9,999 steps, so a loop that never stops is cut only after thousands of calls"
+        },
+        {
+          "id": "b",
+          "text": "25 steps, the same small default that older LangGraph tutorials used to mention"
+        },
+        {
+          "id": "c",
+          "text": "100 steps, which is enough for any task that a user would reasonably ask"
+        },
+        {
+          "id": "d",
+          "text": "There is no limit at all, and the loop runs until memory is exhausted"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The agents page says create_agent sets the limit to 9,999 steps, and the factory source has recursion_limit 9_999."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In Program 2, how many model calls did the agent with no configured limit make before GraphRecursionError?",
+      "options": [
+        {
+          "id": "a",
+          "text": "25 model calls, which cost only a few hundred tokens in total for the run"
+        },
+        {
+          "id": "b",
+          "text": "9,999 model calls, because only the model calls count as steps of the graph"
+        },
+        {
+          "id": "c",
+          "text": "5,000 model calls, with about 50 million tokens sent in all of them"
+        },
+        {
+          "id": "d",
+          "text": "3 model calls, because the repeated tool error stops the loop"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Model calls and tool runs each count as a step, so 9,999 steps gave 5,000 model calls, and the messages sent summed to 50,010,000 tokens."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why did the tokens sent in Program 2 add up to about 50 million?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Each tool result was very large and was copied once into the prompt"
+        },
+        {
+          "id": "b",
+          "text": "The tokenizer counted every message several times over for each call"
+        },
+        {
+          "id": "c",
+          "text": "The model wrote long replies that were added to the history again each time"
+        },
+        {
+          "id": "d",
+          "text": "Every call sends the whole history, so the total grows with the square of the calls"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Call number n carries n laps of history, so the sum over 5,000 calls is quadratic, not linear."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What did ModelCallLimitMiddleware(run_limit=3) do with its default exit behavior?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It raised ModelCallLimitExceededError after the third model call"
+        },
+        {
+          "id": "b",
+          "text": "It returned a final AI message saying the run limit of 3 was exceeded"
+        },
+        {
+          "id": "c",
+          "text": "It silently dropped the later calls and returned the last tool message"
+        },
+        {
+          "id": "d",
+          "text": "It doubled the limit and went on running because the model had not finished"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The default is end: the run returned normally with the message 'Model call limits exceeded: run limit (3/3)'. With exit_behavior error it raised instead."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What happened with ToolCallLimitMiddleware(run_limit=2) and the default exit behavior continue on the stubborn model?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The loop ended after the second tool call with a clear message to the end user"
+        },
+        {
+          "id": "b",
+          "text": "The middleware raised an exception on the third call to the tool, and stopped"
+        },
+        {
+          "id": "c",
+          "text": "The extra calls were blocked but the loop went on until the recursion limit"
+        },
+        {
+          "id": "d",
+          "text": "The middleware switched the model to a stronger one after two calls"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "continue blocks the exceeded calls and lets execution go on, so the model kept asking and the run ended only because the lesson also set a recursion limit of 12."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What does the repeat_breaker hook of Program 2 do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It returns an AI message and jumps to end when the last three calls were the same"
+        },
+        {
+          "id": "b",
+          "text": "It retries the failing tool with a longer timeout before each new model call"
+        },
+        {
+          "id": "c",
+          "text": "It deletes the repeated messages so that the history stays short"
+        },
+        {
+          "id": "d",
+          "text": "It asks a person to approve every tool call that the model has already made twice"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "It is a before_model hook with can_jump_to end: when the last three tool calls are identical it returns a message and ends the run, here after 3 model calls."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What did the old AgentExecutor return when the stubborn model hit max_iterations?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It raised a GraphRecursionError that the caller of the executor had to catch"
+        },
+        {
+          "id": "b",
+          "text": "The sentence 'Agent stopped due to max iterations.' as the output"
+        },
+        {
+          "id": "c",
+          "text": "It returned an empty output together with a success flag that was set to false"
+        },
+        {
+          "id": "d",
+          "text": "It returned the text of the last tool message as the answer to the user"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The sentence arrives in the output field with no exception and no flag, so a caller that shows the output to a user shows that sentence."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is the default max_iterations of AgentExecutor on langchain-classic 1.1.0?",
+      "options": [
+        {
+          "id": "a",
+          "text": "9,999, the same as the default of create_agent in langchain 1.7.1"
+        },
+        {
+          "id": "b",
+          "text": "3, which is the value that the lesson passed in its own examples"
+        },
+        {
+          "id": "c",
+          "text": "None, so the executor runs until the model decides that it is done"
+        },
+        {
+          "id": "d",
+          "text": "15, and the stubborn model made 15 model calls with no arguments"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The printed class defaults had max_iterations 15, and the run with no arguments made 15 model calls."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In case b of the text ReAct agent, the model wrapped its action in a markdown fence. What happened?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The tool received the input kettle followed by the fence, and no error was raised"
+        },
+        {
+          "id": "b",
+          "text": "The parser raised OutputParserException and the whole run stopped at once"
+        },
+        {
+          "id": "c",
+          "text": "The parser stripped the fence and the tool received the clean input text"
+        },
+        {
+          "id": "d",
+          "text": "The agent switched to native tool calling and then ignored the text format"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The parse succeeded and the tool input was 'kettle' plus a newline and backticks, so the tool answered 'unknown item kettle' with the fence still attached."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What did handle_parsing_errors=True change for a reply with no Action line?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It made the parser guess the tool name from the words in the model reply"
+        },
+        {
+          "id": "b",
+          "text": "It removed the need for the model to print the Final Answer line at the end"
+        },
+        {
+          "id": "c",
+          "text": "It turned the parse error into an observation and the agent tried again"
+        },
+        {
+          "id": "d",
+          "text": "It made the executor skip the reply and call the previous tool again"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The error became the observation 'Invalid Format: Missing Action: after Thought:' and the second, well formed reply finished the run."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In case 1b of Program 4, the refund tool was hidden from the model and the model called it anyway. What happened?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The tool node refused, because the tool was not in the offered list"
+        },
+        {
+          "id": "b",
+          "text": "The call was held back until a person approved it in the console window"
+        },
+        {
+          "id": "c",
+          "text": "The framework raised ValueError and ended the run before any tool had run"
+        },
+        {
+          "id": "d",
+          "text": "The refund was queued: hiding a tool does not stop the call from running"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The tool node holds all tools and runs the name the model writes, so a refund of 999.0 was queued although refund was not offered."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What did response_format=Decision add to the result of the run in Program 4?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A new tool called Decision that the end user had to call by hand each time"
+        },
+        {
+          "id": "b",
+          "text": "A structured_response key holding a Decision object next to the messages"
+        },
+        {
+          "id": "c",
+          "text": "A second final message that repeated the answer in the JSON form"
+        },
+        {
+          "id": "d",
+          "text": "A checkpoint of the run that could be read back from the saved thread later"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The result had the keys messages and structured_response, and the second held Decision(order_id='A100', amount=59.0, reason='delivered damaged')."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What did the first invoke return with HumanInTheLoopMiddleware on the refund tool, and what had happened to the refund?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The final answer, and the refund had been queued but could be undone later on"
+        },
+        {
+          "id": "b",
+          "text": "An error that the caller must catch, and the refund was queued twice"
+        },
+        {
+          "id": "c",
+          "text": "An __interrupt__ entry with the pending call, and no refund had been queued"
+        },
+        {
+          "id": "d",
+          "text": "An empty message list, and the refund was queued on the second resume call"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The result held an __interrupt__ with action_requests and review_configs and the list of refunds was still empty until a decision was resumed."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "After the human edited the refund amount to 29.5, what was queued?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A refund of 29.5 and a note to the model that a human replaced the call"
+        },
+        {
+          "id": "b",
+          "text": "Nothing, since an edit is treated like a rejection by the middleware here"
+        },
+        {
+          "id": "c",
+          "text": "Both refunds, the original one of 59.0 and then the edited one of 29.5"
+        },
+        {
+          "id": "d",
+          "text": "A refund of 59.0 and a note to the model about the edit that was proposed"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The edited call ran, so ('A100', 29.5) was queued, and the model was told in a tool message that a human reviewer had replaced the call."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "In Program 6, why did initialize_agent with the zero-shot ReAct type fail to build?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because the scripted model did not offer a bind_tools method of its own"
+        },
+        {
+          "id": "b",
+          "text": "Because ZeroShotAgent does not support the multi-input tool refund"
+        },
+        {
+          "id": "c",
+          "text": "Because the package langchain-classic was missing from the environment"
+        },
+        {
+          "id": "d",
+          "text": "Because the Python version in the lesson is too new for that agent type"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The error was ValueError: ZeroShotAgent does not support multi-input tool refund, since that agent type takes tools with a single string input."
+    },
+    {
+      "id": "q18",
+      "type": "truefalse",
+      "text": "In the lab, when the recursion limit is an even number such as 8, the tool call requested by the last model call has already run when GraphRecursionError is raised.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "At limits 2, 8 and 20 the tool ran as often as the model was called (1, 4 and 10), so the last requested call ran. At odd limits it did not."
+    },
+    {
+      "id": "q19",
+      "type": "multiple",
+      "text": "Which statements about the lesson's real small-model runs are supported by the outputs? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "The 1.5B model called refund with amount None and no refund was queued"
+        },
+        {
+          "id": "b",
+          "text": "The 0.5B model made no tool call on the two harder questions"
+        },
+        {
+          "id": "c",
+          "text": "Both models answered the price question with a get_price call"
+        },
+        {
+          "id": "d",
+          "text": "The model call limit of 8 was reached in every one of the runs"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "c"
+      ],
+      "explanation": "The limit of 8 was never reached: the 1.5B runs used 2 model calls and the 0.5B runs 1 or 2. The other three statements match the printed outputs."
+    }
+  ]
+}
