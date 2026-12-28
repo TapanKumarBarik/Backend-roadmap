@@ -1,0 +1,533 @@
+{
+  "title": "LangChain 01: Architecture overview",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/11-langchain-and-langgraph/01-langchain-architecture-overview/README.md",
+  "description": "The packages of the current LangChain family, which package defines a class, the Runnable protocol, the direction of dependencies checked by import, config and tags reaching nested steps, init_chat_model, and a boundary check for imports.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which package do all the arrows of the lesson's dependency diagram point at?",
+      "options": [
+        {
+          "id": "a",
+          "text": "langgraph"
+        },
+        {
+          "id": "b",
+          "text": "langchain-core"
+        },
+        {
+          "id": "c",
+          "text": "langchain-openai"
+        },
+        {
+          "id": "d",
+          "text": "langsmith"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Partner packages, langgraph and langchain all depend on langchain-core, and the core imports none of them."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What did Program 3 show that import langchain_core.runnables loads, besides langchain_core itself?",
+      "options": [
+        {
+          "id": "a",
+          "text": "openai and tiktoken"
+        },
+        {
+          "id": "b",
+          "text": "langgraph and langsmith"
+        },
+        {
+          "id": "c",
+          "text": "pydantic only"
+        },
+        {
+          "id": "d",
+          "text": "httpx and numpy"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The row read: loads langchain_core pydantic. No provider SDK, no langgraph and no langsmith."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Program 1 reports the same defining module for langchain.messages.HumanMessage and langchain_core.messages.HumanMessage. What does that mean?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The langchain version is a faster copy of the class that was written for agents"
+        },
+        {
+          "id": "b",
+          "text": "The two names are different classes that happen to have the same behaviour"
+        },
+        {
+          "id": "c",
+          "text": "The langchain package re-exports a class that langchain-core defines"
+        },
+        {
+          "id": "d",
+          "text": "One of the two imports is deprecated and fails when the module is first used"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "inspect.getmodule gives langchain_core.messages.human for both, so langchain.messages only re-exports the core class."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why can the import path langgraph.checkpoint.sqlite mislead you when you decide what to pip install?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The module is shipped by a separate distribution, langgraph-checkpoint-sqlite"
+        },
+        {
+          "id": "b",
+          "text": "The module does not exist in any released version of langgraph at all"
+        },
+        {
+          "id": "c",
+          "text": "The module is part of langchain-core and was only given a new name"
+        },
+        {
+          "id": "d",
+          "text": "The module is shipped by the langsmith package, next to its tracing client"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Program 1 found that file in langgraph-checkpoint-sqlite, although the import path starts with langgraph."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does a RunnableSequence give you when you write a | b for two Runnables?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A new object that runs a then b and is itself a Runnable"
+        },
+        {
+          "id": "b",
+          "text": "A tuple of the two objects that you must call one by one"
+        },
+        {
+          "id": "c",
+          "text": "A copy of a that has b stored as a plain attribute"
+        },
+        {
+          "id": "d",
+          "text": "A string with the source code of the two steps"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Program 2 printed RunnableSequence, which supports invoke, batch, stream and the async versions like any other Runnable."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In Program 2, why does stream on the two-function pipeline give a single chunk?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The stream method of a sequence always joins the chunks of every step at the end"
+        },
+        {
+          "id": "b",
+          "text": "A plain function returns its whole result, so there are no pieces"
+        },
+        {
+          "id": "c",
+          "text": "Streaming is switched off for any pipeline whose steps were given a run name"
+        },
+        {
+          "id": "d",
+          "text": "The async version of the pipeline has to run once before streaming works"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Streaming becomes incremental only when a step can produce pieces, as a chat model can. Two functions yield one chunk."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What does with_config return when you call it on a Runnable?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The same object, changed in place so that later calls see the new tags"
+        },
+        {
+          "id": "b",
+          "text": "A string that describes the configuration in a readable form"
+        },
+        {
+          "id": "c",
+          "text": "Nothing, because the call only registers a hook on the global handler"
+        },
+        {
+          "id": "d",
+          "text": "A new RunnableBinding, and the original is unchanged"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Program 4 printed RunnableSequence to RunnableBinding and same object: False. The with_ methods return new objects."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In Program 4, the tags and metadata were given once at the outermost invoke. Where did they appear?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only on the first step of the sequence, which passes them to nobody else"
+        },
+        {
+          "id": "b",
+          "text": "On the outermost run and not on any of the nested ones below it"
+        },
+        {
+          "id": "c",
+          "text": "Only on the steps that had declared the same tag themselves beforehand"
+        },
+        {
+          "id": "d",
+          "text": "On every nested step, including the two branches of the dict"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The demo tag and the user metadata showed on all five started runs. The framework also added seq:step and map:key tags."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which tag did the framework add to the step that sits under the key loud of the dict?",
+      "options": [
+        {
+          "id": "a",
+          "text": "map:key:loud"
+        },
+        {
+          "id": "b",
+          "text": "seq:step:1"
+        },
+        {
+          "id": "c",
+          "text": "demo"
+        },
+        {
+          "id": "d",
+          "text": "bound"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Dict branches get a map:key tag named after the key. Sequence steps get seq:step tags."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "The dict {loud: upper, plain: f} was placed after a pipe in Program 4. What did the framework turn it into?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A RunnableBranch that picks one entry by a condition on the keys"
+        },
+        {
+          "id": "b",
+          "text": "A plain Python dict that is returned unchanged by the pipeline"
+        },
+        {
+          "id": "c",
+          "text": "A RunnableParallel that runs both entries on the same input"
+        },
+        {
+          "id": "d",
+          "text": "A RunnableSequence that runs the two entries one after the other"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The run printed RunnableParallel with the keys loud and plain. A dict inside a pipeline is coerced, so you do not write the class."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the lab, which tags did upper show after upper.with_config(tags=[x]) was placed in the dict?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only x, which replaces the tags from the config"
+        },
+        {
+          "id": "b",
+          "text": "map:key:loud, demo and x, merged"
+        },
+        {
+          "id": "c",
+          "text": "demo and x, without the framework tag"
+        },
+        {
+          "id": "d",
+          "text": "Nothing, because with_config on a step is ignored"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Tags from different places merge. The run printed map:key:loud, demo, x."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does init_chat_model do with the string openai:some-model-name?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It sends a request to the provider to check that the name exists"
+        },
+        {
+          "id": "b",
+          "text": "It stores the string and builds the class only on the first invoke"
+        },
+        {
+          "id": "c",
+          "text": "It imports the partner package of the prefix and builds its class"
+        },
+        {
+          "id": "d",
+          "text": "It always builds the model from the langchain-community package"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The section 5 program printed langchain_openai.chat_models.base.ChatOpenAI. No call to a provider was made."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What error did init_chat_model give for the prefix anthropic when langchain-anthropic was not installed?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A KeyError for the model name that is missing from a registry"
+        },
+        {
+          "id": "b",
+          "text": "An ImportError that names the package to install"
+        },
+        {
+          "id": "c",
+          "text": "A ConnectionError raised by the provider's server"
+        },
+        {
+          "id": "d",
+          "text": "A TypeError about the temperature argument that was not given"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The message said that initializing ChatAnthropic requires the langchain-anthropic package and how to install it."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What did the dry run of uv pip install langchain-community report for this environment?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nothing new, because everything was already installed"
+        },
+        {
+          "id": "b",
+          "text": "Two small packages, both pure Python"
+        },
+        {
+          "id": "c",
+          "text": "13 more packages, among them numpy and aiohttp"
+        },
+        {
+          "id": "d",
+          "text": "An error, because community needs Python 3.8"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The dry run listed 13 packages to install and changed nothing."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "According to the size program, which single package was the largest of the eight it listed?",
+      "options": [
+        {
+          "id": "a",
+          "text": "langchain-core, at about 2.5 MB"
+        },
+        {
+          "id": "b",
+          "text": "langsmith, at about 5.4 MB"
+        },
+        {
+          "id": "c",
+          "text": "The openai SDK, at about 11 MB"
+        },
+        {
+          "id": "d",
+          "text": "langgraph, at about 1.2 MB"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "openai was 11.0 MB and SQLAlchemy 9.8 MB. The whole LangChain family was 14.5 MB of 57.8 MB."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why does the lesson say a boundary check should read the source with ast and not import the files?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Python files in a project folder cannot be imported by another script"
+        },
+        {
+          "id": "b",
+          "text": "Parsing is always faster than importing, whatever the file contains"
+        },
+        {
+          "id": "c",
+          "text": "Python refuses to import a file that contains any langchain code"
+        },
+        {
+          "id": "d",
+          "text": "It needs no installed packages, so it fits a pre-commit hook"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The check parses source text and never executes it, so it needs no installed packages and has no side effects."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "In the constructed project, why is the import of langchain_openai in domain/triage.py a violation?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The class has been removed from the package in the current release"
+        },
+        {
+          "id": "b",
+          "text": "It makes the domain rules depend on a provider and its SDK"
+        },
+        {
+          "id": "c",
+          "text": "A partner class cannot be used inside a function of the domain"
+        },
+        {
+          "id": "d",
+          "text": "The domain folder may import only langgraph, by the team rule"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The team rule is that the domain imports only langchain-core. A unit test of the rules would pull in the OpenAI SDK."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "A tutorial uses from langchain.chains import LLMChain and fails on langchain 1.7.1. What is the right reading?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The install is corrupted and the packages must be installed again from scratch"
+        },
+        {
+          "id": "b",
+          "text": "The class moved to langchain-classic: import it from there or rewrite it"
+        },
+        {
+          "id": "c",
+          "text": "LLMChain now lives in langchain-openai, next to the model classes"
+        },
+        {
+          "id": "d",
+          "text": "Only older Python versions are able to import the class at all"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The legacy chains left the langchain namespace in v1. The deprecation message recommends a RunnableSequence."
+    },
+    {
+      "id": "q19",
+      "type": "truefalse",
+      "text": "True or false: because langsmith is installed and imported with langchain-core, a run in this lesson sends traces to a hosted service.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Importing the client does not send anything. Tracing is controlled by configuration (lesson 17 reads the documentation for it), and no run in this track sets it."
+    },
+    {
+      "id": "q20",
+      "type": "truefalse",
+      "text": "True or false: langchain 1.x depends on langgraph, so create_agent loads langgraph when it is imported.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "The dependency tree lists langgraph under langchain, and the import program showed langgraph in the loaded packages for create_agent."
+    }
+  ]
+}
