@@ -1,11 +1,32 @@
 # Module 02: Filesystem Navigation and the Linux Directory Tree
 
-> **Prerequisites:** Module 01 (Shell Basics and Unix Philosophy), working terminal shell.  
-> **Estimated Reading Time:** 30 minutes  
-> **Target Audience:** Backend Engineers, Infrastructure Developers, Site Reliability Engineers.
+<!-- hero: hld -->
+**Track 01: Linux · Lesson 3 of 20** · Prerequisites: [01 · Shell Basics and Unix Philosophy](../01-shell-basics-and-philosophy/README.md)
+
+> [!sixty]
+> 1. **Linux mounts everything into one inverted tree rooted at `/`.** Physical disks, network shares, and in-memory kernel pseudo-filesystems (`/proc`, `/sys`, `/dev`, `/tmp`) all attach to the same Virtual File System (VFS).
+> 2. **Pseudo-filesystems live in RAM, not on disk.** Reading `/proc/cpuinfo` or `/proc/cgroups` queries kernel data structures directly, while `/dev/null` discards output and `/dev/urandom` streams entropy.
+> 3. **Logical `pwd` can lie across symlinks.** Use `pwd -P` or `realpath` to resolve the physical canonical path before validating directory boundaries or deleting files.
+> 4. **Shell globs hit `ARG_MAX`; `find` does not.** Cleaning 400,000 files with `rm *.png` fails with `Argument list too long`, whereas `find ... -delete` iterates safely via kernel syscalls.
+> 5. **Inode exhaustion mimics a full disk.** A filesystem at 28% byte capacity in `df -h` still throws `No space left on device` if `df -i` hits 100% inode usage from millions of tiny files.
 
 > [!TIP]
 > **The Golden Rule of Filesystem Navigation:** Always inspect before you mutate. In Linux, there are no drive letters (`C:`, `D:`); there is only **one unified inverted tree rooted at `/`**. In production automation and backend APIs, never rely on relative paths or unquoted wildcards; always resolve paths to their canonical physical addresses (`realpath`) and validate directory boundaries before executing mutating system calls.
+
+## Roadmap
+
+Every deployment script, container volume mount, and file-upload endpoint relies on the Linux directory hierarchy and path resolution—get a relative path, symlink, or glob wrong and you risk deleting `/` or leaking `/etc/passwd`.
+
+After this lecture you will be able to:
+- Navigate the Linux Virtual File System (VFS) and distinguish persistent mounts (`/etc`, `/var`, `/home`, `/opt`) from in-memory pseudo-filesystems (`/proc`, `/sys`, `/dev`, `/tmp`).
+- Resolve logical vs. physical paths across symlinks using `pwd -P` and `readlink -f`.
+- Replace dangerous `rm -rf $VAR/` patterns and `ARG_MAX`-limited globs with bounded `find ... -delete` and `${VAR:?}` checks.
+- Prevent directory traversal vulnerabilities (`../../etc/passwd`) in Go, Node.js, and Python using canonical path prefix validation.
+
+> [!key]
+> In Linux, a path is a traversal through the unified VFS tree—always canonicalize untrusted or symlinked paths (`realpath` / `pwd -P`) and bound destructive operations before mutating state.
+
+<!-- play: learn-chmod-lab -->
 
 ---
 
@@ -41,6 +62,12 @@ flowchart LR
 1. **Persistent Storage Mounts (`/`, `/home`, `/opt`):** Backed by physical or virtual block storage (ext4, XFS, Btrfs, NVMe). Data persists across reboots.
 2. **System State & Configuration (`/etc`, `/var`):** `/etc` holds static host configuration files; `/var` stores state that changes dynamically during execution (service logs, databases, runtime locks).
 3. **Pseudo-Filesystems (`/proc`, `/sys`, `/dev`, `/tmp`):** Pure in-memory kernel interfaces. Files in `/proc` do not exist on disk; reading `/proc/cpuinfo` or `/proc/meminfo` queries the Linux kernel's internal data structures directly in RAM.
+
+> [!model]
+> Think of the Linux VFS as a **single corporate campus directory**: `/` is the main lobby, `/etc` is the policy binder, `/var/log` is the security logbook, and `/proc` is a live glass window into the control room—everything has a street address under `/` even if it lives on a different disk or directly in kernel RAM.
+
+> [!pitfall]
+> **Using `rm -rf $DIR/*` or trusting uncanonicalized relative paths.** An empty `$DIR` turns `rm -rf $DIR/` into `rm -rf /`, and a symlink or `../` segment lets an upload endpoint escape its sandbox into `/etc/passwd`.
 
 ---
 
@@ -399,6 +426,98 @@ The filesystem has run out of **inodes (index nodes)**, not raw disk bytes. Ever
    ```
    *(This counts files per directory to locate the directory hoarding millions of small files).*
 </details>
+
+---
+
+---
+
+> [!cheatsheet] Filesystem Navigation & FHS — Master Cheat Sheet
+> ### 1. FHS 3.0 Key Directories
+> - `/etc` — Static host configuration (`nginx.conf`, `hosts`, `systemd/`)
+> - `/var/log` — Persistent service logs rotated by `logrotate`
+> - `/opt` — Self-contained third-party vendor binaries
+> - `/tmp` — Ephemeral scratch (`tmpfs`, sticky `1777`, cleared on reboot)
+> - `/proc`, `/sys`, `/dev` — In-memory kernel, hardware, and device pseudo-filesystems
+>
+> ### 2. Navigation, Inspection & Safe Deletion
+> - `pwd -P` / `readlink -f <path>` — Resolve real physical path through symlinks
+> - `ls -la` — List hidden dotfiles (`.env`, `.git`) with permissions and ownership
+> - `mkdir -p` / `cp -a` — Idempotent nested creation and mode-preserving archive copy
+> - `find <dir> -type f -name "*.log" -mtime +7 -delete` — Safe deletion without `ARG_MAX` limits
+> - `df -h` vs. `df -i` — Check byte capacity vs. inode exhaustion
+>
+> ### 3. Production Path Safety Checklist
+> - [ ] Guard variables before deletion (`TARGET="${DIR:?missing}"`) and verify `realpath`
+> - [ ] Use `find ... -delete` instead of `rm -rf *.ext` on large directories
+> - [ ] Canonicalize user-supplied paths and assert `baseDir + sep` prefix in APIs
+
+---
+
+## Interview questions
+
+> [!interview]
+> **What is the difference between `df -h` and `df -i`, and when does a server fail with `No space left on device` while `df -h` shows 70% free?**  
+> `df -h` reports block (byte) capacity, whereas `df -i` reports inode usage. Every file and directory consumes one inode metadata record. If an app writes millions of tiny or zero-byte session/temp files, `df -i` reaches 100% and blocks new file creation even when gigabytes of disk blocks remain free.
+
+> [!interview]
+> **Why does `rm -f /var/images/*.png` fail with `Argument list too long` on 450,000 files, and how do you fix it?**  
+> Bash expands `*.png` into a 450,000-entry argument array before calling `execve()`, exceeding the Linux kernel's `ARG_MAX` buffer limit. Using `find /var/images -maxdepth 1 -type f -name "*.png" -delete` iterates directory entries in userspace/syscalls without shell glob expansion.
+
+> [!interview]
+> **How do you prevent directory traversal (`../../etc/passwd`) and symlink escape attacks in a backend file-upload service?**  
+> Canonicalize both the sandbox root and the joined target path (e.g., `filepath.Clean` + `EvalSymlinks` in Go, `Path.resolve()` in Python, `path.resolve()` + `fs.realpathSync()` in Node) and verify that the resolved path strictly begins with `baseDir + path.sep` (and disable symlink following in Nginx with `disable_symlinks on;`).
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Filesystem Navigation Quiz](/practice/quiz/learn-linux-02-filesystem-navigation/).
+
+<details>
+<summary><strong>1. Which Linux directory holds in-memory kernel and per-PID process state rather than on-disk files?</strong></summary>
+
+`/proc` (procfs). Files like `/proc/cpuinfo` and `/proc/<pid>/fd` are generated dynamically by the kernel from RAM.
+</details>
+
+<details>
+<summary><strong>2. What is the difference between `pwd` (`pwd -L`) and `pwd -P` when inside a symlinked directory?</strong></summary>
+
+`pwd -L` prints the logical path containing the symlink name, whereas `pwd -P` resolves all symlinks to print the real physical directory path.
+</details>
+
+<details>
+<summary><strong>3. Which `cp` flag preserves permissions, ownership, symlinks, and timestamps when migrating config or data directories?</strong></summary>
+
+`cp -a` (archive mode).
+</details>
+
+<details>
+<summary><strong>4. Why is `find /var/log/app -type f -name "*.log" -delete` safer than `rm -rf $APP_LOGS_DIR/`?</strong></summary>
+
+`find` targets only matching regular files inside an explicit path and does not expand shell globs into `ARG_MAX` or turn an empty variable into `rm -rf /`.
+</details>
+
+<details>
+<summary><strong>5. A server reports `No space left on device` even though `df -h` shows 80 GB free. Which command confirms inode exhaustion?</strong></summary>
+
+`df -i` (displays inode usage percentage `IUse%`).
+</details>
+
+<details>
+<summary><strong>6. In backend APIs, why is string-replacing `../` insufficient to stop directory traversal?</strong></summary>
+
+Attackers can bypass naive string filters using nested sequences (`....//`), URL encoding, or symlinks; you must canonicalize the full path (`resolve` / `realpath`) and verify it remains inside `baseDir + sep`.
+</details>
+
+---
+
+## Summary
+
+- **Single unified VFS tree:** Persistent mounts (`/home`, `/opt`, `/var`), static config (`/etc`), and RAM pseudo-filesystems (`/proc`, `/sys`, `/dev`, `/tmp`) all live under `/`.
+- **Canonicalize before acting:** Use `pwd -P`, `readlink -f`, and `realpath` so symlinks and `..` never mislead scripts or APIs.
+- **Scale-safe deletion:** Prefer `find ... -delete` over `rm *.ext` to avoid `ARG_MAX` limits and empty-variable disasters.
+- **Monitor both bytes and inodes:** Check `df -i` alongside `df -h` when diagnosing `No space left on device`.
+- **Next:** Move to [03 · File Permissions and Ownership](../03-file-permissions-ownership/README.md) to master `rwx` bits, octal modes, `chmod`, `chown`, and `umask`.
 
 ---
 

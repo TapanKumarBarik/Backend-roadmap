@@ -1,0 +1,213 @@
+{
+  "title": "Package Management with APT",
+  "topic": "linux",
+  "difficulty": "beginner",
+  "module": "learn/01-linux/05-package-management-apt/README.md",
+  "description": "APT vs dpkg architecture, apt update vs upgrade, apt remove vs purge, Dockerfile atomic layer caching, DEBIAN_FRONTEND=noninteractive, and dpkg-query inspection.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does `sudo apt update` do?",
+      "options": [
+        { "id": "a", "text": "Refreshes the local package metadata index in /var/lib/apt/lists/ from configured repositories" },
+        { "id": "b", "text": "Upgrades all installed binaries to their latest versions" },
+        { "id": "c", "text": "Deletes unused kernel headers" },
+        { "id": "d", "text": "Reboots the Linux kernel" }
+      ],
+      "answer": ["a"],
+      "explanation": "apt update syncs package metadata only; apt upgrade downloads and installs newer package versions."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How do `apt` and `dpkg` divide responsibilities on Ubuntu?",
+      "options": [
+        { "id": "a", "text": "apt resolves dependency graphs and fetches .deb files over HTTP; dpkg unpacks local .deb archives and updates /var/lib/dpkg/status" },
+        { "id": "b", "text": "dpkg fetches remote repositories; apt only edits /etc/hosts" },
+        { "id": "c", "text": "apt is for Python pip wheels; dpkg is for Node npm packages" },
+        { "id": "d", "text": "They are identical aliases for the same binary" }
+      ],
+      "answer": ["a"],
+      "explanation": "apt is the high-level dependency resolver and fetcher; dpkg is the low-level .deb archive installer."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why does splitting `RUN apt-get update` and `RUN apt-get install -y libpq-dev` across two Dockerfile lines cause `404 Not Found` failures later?",
+      "options": [
+        { "id": "a", "text": "Docker caches the apt-get update layer, leaving stale package index URLs after mirrors prune old patch versions" },
+        { "id": "b", "text": "Docker forbids running apt-get twice in one Dockerfile" },
+        { "id": "c", "text": "apt-get update deletes /usr/bin/apt-get" },
+        { "id": "d", "text": "libpq-dev cannot be installed in containers" }
+      ],
+      "answer": ["a"],
+      "explanation": "A cached apt-get update layer points to outdated .deb versions that mirrors delete when security updates ship."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which Dockerfile `RUN` pattern is production-standard for installing `curl` on `ubuntu:24.04`?",
+      "options": [
+        { "id": "a", "text": "RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/*" },
+        { "id": "b", "text": "RUN apt-get update\\nRUN apt-get install curl" },
+        { "id": "c", "text": "RUN dpkg -i curl" },
+        { "id": "d", "text": "RUN apt upgrade -y && rm -rf /etc/apt" }
+      ],
+      "answer": ["a"],
+      "explanation": "Chaining update, --no-install-recommends install, and /var/lib/apt/lists/* cleanup prevents stale caches and image bloat."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is the difference between `sudo apt remove postgresql` and `sudo apt purge postgresql`?",
+      "options": [
+        { "id": "a", "text": "remove keeps configuration files in /etc; purge deletes both binaries and /etc configuration files" },
+        { "id": "b", "text": "purge only deletes temporary files in /tmp" },
+        { "id": "c", "text": "remove upgrades the package before deleting it" },
+        { "id": "d", "text": "There is no difference" }
+      ],
+      "answer": ["a"],
+      "explanation": "apt remove preserves /etc configs for future reinstalls; apt purge deletes configs as well."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which environment variable prevents `tzdata` or `debconf` from blocking automated scripts with interactive prompts?",
+      "options": [
+        { "id": "a", "text": "DEBIAN_FRONTEND=noninteractive" },
+        { "id": "b", "text": "APT_SILENT_MODE=1" },
+        { "id": "c", "text": "DPKG_FORCE_ALL=true" },
+        { "id": "d", "text": "NO_COLOR=1" }
+      ],
+      "answer": ["a"],
+      "explanation": "DEBIAN_FRONTEND=noninteractive suppresses interactive ncurses prompts during headless installs."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which command identifies which installed package owns `/usr/bin/curl`?",
+      "options": [
+        { "id": "a", "text": "dpkg -S /usr/bin/curl" },
+        { "id": "b", "text": "apt update /usr/bin/curl" },
+        { "id": "c", "text": "apt-cache policy /usr/bin/curl" },
+        { "id": "d", "text": "dpkg -i /usr/bin/curl" }
+      ],
+      "answer": ["a"],
+      "explanation": "dpkg -S (--search) looks up which package installed a given file path."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which command lists all files installed on disk by the `curl` package?",
+      "options": [
+        { "id": "a", "text": "dpkg -L curl" },
+        { "id": "b", "text": "dpkg -S curl" },
+        { "id": "c", "text": "apt autoremove curl" },
+        { "id": "d", "text": "apt purge curl" }
+      ],
+      "answer": ["a"],
+      "explanation": "dpkg -L (--listfiles) prints every file and directory owned by the specified package."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which command checks both the currently installed version and available candidate versions of `htop`?",
+      "options": [
+        { "id": "a", "text": "apt-cache policy htop" },
+        { "id": "b", "text": "apt upgrade htop" },
+        { "id": "c", "text": "dpkg -S htop" },
+        { "id": "d", "text": "sudo apt autoremove" }
+      ],
+      "answer": ["a"],
+      "explanation": "apt-cache policy shows installed version, candidate version, and repository priorities."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which command simulates installing `nginx` in dry-run mode without modifying disk?",
+      "options": [
+        { "id": "a", "text": "apt-get install -s nginx" },
+        { "id": "b", "text": "apt-get install -y nginx" },
+        { "id": "c", "text": "dpkg -L nginx" },
+        { "id": "d", "text": "apt purge nginx" }
+      ],
+      "answer": ["a"],
+      "explanation": "-s (--simulate) computes and prints the dependency actions without changing the filesystem."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why do Go, Node.js, and Python health checks use `dpkg-query -W` instead of `apt`?",
+      "options": [
+        { "id": "a", "text": "dpkg-query reads /var/lib/dpkg/status directly offline with zero network overhead" },
+        { "id": "b", "text": "dpkg-query automatically installs missing packages" },
+        { "id": "c", "text": "apt cannot run inside Linux containers" },
+        { "id": "d", "text": "dpkg-query downloads packages from GitHub" }
+      ],
+      "answer": ["a"],
+      "explanation": "dpkg-query queries the local dpkg status database quickly and deterministically without network calls."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does `sudo apt autoremove -y` clean up?",
+      "options": [
+        { "id": "a", "text": "Orphaned transitive dependencies no longer needed by any installed package" },
+        { "id": "b", "text": "All user home directories" },
+        { "id": "c", "text": "The /etc/apt/sources.list file" },
+        { "id": "d", "text": "Running systemd services" }
+      ],
+      "answer": ["a"],
+      "explanation": "autoremove removes automatically installed dependency packages that are no longer required."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "`dpkg` can automatically resolve and download missing remote dependencies over HTTPS from `archive.ubuntu.com`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "dpkg operates only on local .deb files and status records; apt handles remote fetching and dependency resolution."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Where are repository GPG signing keys typically stored on modern Ubuntu systems?",
+      "options": [
+        { "id": "a", "text": "/etc/apt/keyrings/" },
+        { "id": "b", "text": "/tmp/gpg/" },
+        { "id": "c", "text": "/var/log/keyrings/" },
+        { "id": "d", "text": "/proc/keys/" }
+      ],
+      "answer": ["a"],
+      "explanation": "APT stores repository GPG keys in /etc/apt/keyrings/ to verify Packages.gz signatures."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What does passing `--no-install-recommends` to `apt-get install` achieve?",
+      "options": [
+        { "id": "a", "text": "Skips optional recommended packages to keep container images small and lean" },
+        { "id": "b", "text": "Skips GPG signature verification" },
+        { "id": "c", "text": "Installs packages without required dependencies" },
+        { "id": "d", "text": "Prevents writing files to /usr/bin" }
+      ],
+      "answer": ["a"],
+      "explanation": "It installs strict Depends only, omitting optional Recommends like docs and extra utilities."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Deleting `/var/lib/apt/lists/*` at the end of a Dockerfile `RUN` layer breaks installed binaries like `curl` or `python3`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "/var/lib/apt/lists/* only holds downloaded repository index caches; removing it shrinks the image without affecting installed packages."
+    }
+  ]
+}

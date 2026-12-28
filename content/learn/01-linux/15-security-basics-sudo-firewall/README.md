@@ -1,6 +1,30 @@
 # Module 15: Security Basics — Sudo, Firewalls, and Hardening
 
-> **Prerequisites:** Module 04 (Users and Groups), Module 10 (Networking Basics).  
+<!-- hero: hld -->
+**Track 01: Linux · Lesson 16 of 20** · Prerequisites: [04 · Users and Groups](../04-users-and-groups/README.md), [10 · Networking Basics](../10-networking-basics/README.md)
+
+> [!sixty]
+> 1. **Never edit `/etc/sudoers` directly—always use `visudo`.** `visudo` locks and syntax-checks before saving; a single typo in `/etc/sudoers` breaks `sudo` for every administrator and can require a rescue-disk mount.
+> 2. **Use `/etc/sudoers.d/` drop-in files with mode `0440`.** Keep `/etc/sudoers` untouched and place scoped rules in `/etc/sudoers.d/<name>` (no dots or `~` in filenames) validated via `visudo -cf`.
+> 3. **Scope `NOPASSWD` to exact binary paths, never `ALL`.** Granting `NOPASSWD: ALL` lets any compromised script or CI runner escalate straight to `sudo bash`.
+> 4. **Allow SSH (`22/tcp`) *before* running `ufw enable`.** Enabling `ufw default deny incoming` first immediately severs your active SSH session and locks out the host.
+> 5. **Enforce least-privilege non-root execution in application code.** Check `os.Geteuid() == 0` / `process.getuid() === 0` at startup so daemons refuse to run as `root`.
+
+## Roadmap
+
+A single misconfigured `sudoers` line or firewall command can either lock every engineer out of a production VM or hand an attacker unrestricted root access.
+
+After this lecture you will be able to:
+- Design a Linux defense-in-depth baseline across UFW/Netfilter, `sshd`, service accounts, and `/etc/sudoers.d/`.
+- Author and syntax-validate least-privilege `sudoers` drop-in rules using `visudo -f` and `visudo -c`.
+- Configure UFW default-deny ingress policies safely without severing active SSH sessions.
+- Enforce non-root runtime assertions in Go, Node.js, and Python services.
+
+> [!key]
+> Host security rests on fail-safe administration: validate every `sudoers` change with `visudo` before writing, and open your management port (`22/tcp`) before enabling a default-deny firewall.
+
+<!-- play: learn-chmod-lab -->
+
 > **Estimated Reading Time:** 25 minutes  
 > **Target Audience:** Backend Developers, DevOps Engineers, Cloud Security Architects.
 
@@ -40,6 +64,12 @@ flowchart TD
     Auth["Authenticated Session"] --> ServiceAcct["Service Accounts (UID > 0, nologin)"]
     ServiceAcct --> Sudoers["/etc/sudoers.d/ (Least-privilege via visudo)"]
 ```
+
+> [!model]
+> Think of Linux host hardening like **a bank vault's airlock**: UFW at the outer gate drops every uninvited packet before `sshd` even sees it, `sshd` checks your Ed25519 key at the inner door, and `visudo` issues a single-purpose keycard that only opens one specific cabinet—never the master vault.
+
+> [!pitfall]
+> **Running `sudo nano /etc/sudoers` or `sudo ufw enable` before `sudo ufw allow 22/tcp`.** Both mistakes cause instant self-lockouts: a syntax error in `/etc/sudoers` disables `sudo` for all users, and enabling default-deny UFW without an SSH rule drops your active terminal connection on the spot.
 
 ---
 
@@ -336,6 +366,93 @@ Use the `validate` directive in Ansible's `template` or `copy` module:
 ```
 Ansible writes the file to a temporary location first and runs `visudo -cf <temp_file>`. If `visudo` detects a syntax error, Ansible aborts the task immediately without overwriting the destination file, preventing multi-server lockouts.
 </details>
+
+---
+
+> [!cheatsheet] Linux Security, Sudo & UFW — Master Cheat Sheet
+> ### 1. Sudoers & Privilege Auditing
+> - `sudo -l` — list permitted `sudo` commands for the current user
+> - `sudo visudo -f /etc/sudoers.d/<name>` — safely create/edit a drop-in rule (mode `0440`, no `.` or `~`)
+> - `sudo visudo -c` — syntax-check `/etc/sudoers` and all `/etc/sudoers.d/*` files
+>
+> ### 2. UFW Firewall Baseline
+> - `sudo ufw default deny incoming` && `sudo ufw default allow outgoing`
+> - `sudo ufw allow 22/tcp` — **always run before `ufw enable`**
+> - `sudo ufw allow from 10.0.0.0/16 to any port 5432 proto tcp` — restrict DB port to VPC CIDR
+> - `sudo ufw status numbered` / `sudo ufw delete <num>` — inspect and remove rules
+>
+> ### 3. Host Hardening Checklist
+> - [ ] Never edit `/etc/sudoers` directly; use `visudo` or `visudo -cf` in CI/Ansible
+> - [ ] Never grant `NOPASSWD: ALL`; scope to exact immutable binary paths
+> - [ ] Allow SSH (`22/tcp` or custom port) before enabling UFW
+> - [ ] Assert `EUID != 0` in application startup code
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why must you always use `visudo` instead of `nano` or `vim` to edit `/etc/sudoers`?**  
+> `visudo` locks the file against concurrent edits and parses the syntax on a temporary copy before committing. Because `sudo` refuses to run if `/etc/sudoers` contains any syntax error—and cloud VMs disable root password login—a single typo via `nano` locks out every administrator until you detach and repair the disk on a rescue VM.
+
+> [!interview]
+> **A teammate runs `sudo ufw default deny incoming && sudo ufw enable` over SSH and immediately loses access. What happened?**  
+> UFW's default-deny incoming policy blocks port 22 as soon as `ufw enable` activates Netfilter rules. You must always run `sudo ufw allow 22/tcp` (or your custom SSH port) *before* running `sudo ufw enable`.
+
+> [!interview]
+> **Why is `ci-runner ALL=(ALL) NOPASSWD: ALL` considered a critical vulnerability even on an internal build server?**  
+> `NOPASSWD: ALL` removes any privilege boundary between `ci-runner` and `root`. Any compromised build step or dependency can run `sudo bash` without a password and take full control of the host. Scope `NOPASSWD` strictly to exact, immutable binary paths.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Security Basics, Sudo & Firewalls Quiz](/practice/quiz/learn-linux-15-security-sudo-firewall/).
+
+<details>
+<summary><strong>1. Which command syntax-checks `/etc/sudoers` and `/etc/sudoers.d/` files without editing them?</strong></summary>
+
+`sudo visudo -c` (or `visudo -cf <file>` for a specific file).
+</details>
+
+<details>
+<summary><strong>2. What file permissions and naming rules apply to drop-in files in `/etc/sudoers.d/`?</strong></summary>
+
+Mode `0440` (`r--r-----`), and filenames must not contain a dot (`.`) or end with `~`.
+</details>
+
+<details>
+<summary><strong>3. Which UFW rule must you add *before* `sudo ufw enable` when configuring a remote server?</strong></summary>
+
+`sudo ufw allow 22/tcp` (or your configured SSH port).
+</details>
+
+<details>
+<summary><strong>4. How do you allow PostgreSQL (`5432/tcp`) only from a private VPC subnet `10.0.0.0/16` in UFW?</strong></summary>
+
+`sudo ufw allow from 10.0.0.0/16 to any port 5432 proto tcp`.
+</details>
+
+<details>
+<summary><strong>5. Which command lists the `sudo` privileges granted to your current user?</strong></summary>
+
+`sudo -l`.
+</details>
+
+<details>
+<summary><strong>6. What happens if `sudo` encounters a syntax error in `/etc/sudoers`?</strong></summary>
+
+`sudo` aborts with `parse error` / `no valid sudoers sources found` as a security failsafe, blocking all `sudo` invocations until fixed.
+</details>
+
+---
+
+## Summary
+
+- **Validate before committing:** Always use `visudo` (or `visudo -cf` in Ansible/Terraform) so syntax errors never lock out root access.
+- **Enforce least privilege:** Scope `/etc/sudoers.d/` rules to exact binary paths and assert non-root execution (`EUID != 0`) inside services.
+- **Default-deny firewalling:** Set `ufw default deny incoming`, allow SSH first, restrict internal ports by VPC CIDR, and then enable UFW.
+- **Layer defenses:** Combine network firewalling (UFW), key-only `sshd`, unprivileged service accounts, and scoped `sudoers`.
 
 ---
 

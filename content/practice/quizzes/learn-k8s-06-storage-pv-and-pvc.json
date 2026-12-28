@@ -1,0 +1,213 @@
+{
+  "title": "Kubernetes Storage: PersistentVolumes, PVCs & StorageClasses",
+  "topic": "kubernetes",
+  "difficulty": "intermediate",
+  "module": "learn/03-kubernetes/06-storage-pv-and-pvc/README.md",
+  "description": "Dynamic CSI provisioning, WaitForFirstConsumer vs Immediate, RWO vs RWX access modes, Retain vs Delete reclaim policies, and Multi-Attach recovery.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why should `volumeBindingMode: WaitForFirstConsumer` be used on zonal cloud block `StorageClass`es in multi-AZ clusters?",
+      "options": [
+        { "id": "a", "text": "It delays disk provisioning until kube-scheduler places the Pod, ensuring the volume is created in the same AZ as the node" },
+        { "id": "b", "text": "It doubles the IOPS of every EBS volume" },
+        { "id": "c", "text": "It converts RWO block disks into RWX NFS shares" },
+        { "id": "d", "text": "It skips PVC creation completely" }
+      ],
+      "answer": ["a"],
+      "explanation": "Immediate binding can provision a disk in AZ-a while the Pod lands in AZ-b, causing an unresolvable mount deadlock."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "When a `PersistentVolumeClaim` using `WaitForFirstConsumer` is first created without any Pod referencing it, what is its status?",
+      "options": [
+        { "id": "a", "text": "Pending" },
+        { "id": "b", "text": "Bound" },
+        { "id": "c", "text": "Released" },
+        { "id": "d", "text": "OOMKilled" }
+      ],
+      "answer": ["a"],
+      "explanation": "The PVC stays Pending until a consumer Pod is scheduled, at which point CSI creates and binds the PV."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which access mode allows a cloud block volume (like AWS EBS or GCP PD) to be mounted read-write by a single worker node at a time?",
+      "options": [
+        { "id": "a", "text": "ReadWriteOnce (RWO)" },
+        { "id": "b", "text": "ReadWriteMany (RWX)" },
+        { "id": "c", "text": "ReadOnlyMany (ROX)" },
+        { "id": "d", "text": "SharedAll (SHA)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Block storage CSI drivers support RWO (single node) and RWOP (single Pod), not RWX."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why did the Cross-AZ Multi-Attach Deadlock war story occur during a `Deployment` rollout of PostgreSQL?",
+      "options": [
+        { "id": "a", "text": "RollingUpdate scheduled the new Pod on another node/AZ before the old Pod detached the RWO EBS volume" },
+        { "id": "b", "text": "reclaimPolicy was set to Retain" },
+        { "id": "c", "text": "CoreDNS failed to resolve the PVC name" },
+        { "id": "d", "text": "allowVolumeExpansion was true" }
+      ],
+      "answer": ["a"],
+      "explanation": "Deployments surge new Pods before terminating old ones, conflicting with RWO single-node block locks."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which workload controller should be used for stateful databases with `RWO` persistent volumes?",
+      "options": [
+        { "id": "a", "text": "StatefulSet (with volumeClaimTemplates)" },
+        { "id": "b", "text": "Deployment with RollingUpdate" },
+        { "id": "c", "text": "DaemonSet" },
+        { "id": "d", "text": "HorizontalPodAutoscaler" }
+      ],
+      "answer": ["a"],
+      "explanation": "StatefulSets provide ordered termination/re-attachment and stable per-Pod volumeClaimTemplates."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What happens to a `PersistentVolume` and its underlying cloud disk when a bound PVC is deleted under `reclaimPolicy: Retain`?",
+      "options": [
+        { "id": "a", "text": "The PV transitions to Released and the underlying cloud disk and data are preserved" },
+        { "id": "b", "text": "The cloud disk is immediately formatted and destroyed" },
+        { "id": "c", "text": "The PV automatically rebinds to a random Pod" },
+        { "id": "d", "text": "Kubernetes snapshots the disk and deletes the PV" }
+      ],
+      "answer": ["a"],
+      "explanation": "Retain keeps the PV in Released state with all data intact so operators can recover it."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How do you make a `Released` PV (whose `reclaimPolicy` is `Retain`) `Available` again so a newly recreated PVC can bind to it?",
+      "options": [
+        { "id": "a", "text": "Patch the PV to remove spec.claimRef" },
+        { "id": "b", "text": "Restart kube-scheduler" },
+        { "id": "c", "text": "Delete the StorageClass" },
+        { "id": "d", "text": "Run kubectl rollout undo pv" }
+      ],
+      "answer": ["a"],
+      "explanation": "Removing spec.claimRef clears the stale UID reference to the deleted PVC, returning the PV to Available."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "AWS EBS CSI (`ebs.csi.aws.com`) natively supports `ReadWriteMany` (RWX) across multiple EC2 nodes.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "EBS is block storage (RWO/RWOP only); RWX on AWS requires EFS CSI (or FSx)."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which StorageClass field must be `true` to resize a PVC online without recreating the disk?",
+      "options": [
+        { "id": "a", "text": "allowVolumeExpansion: true" },
+        { "id": "b", "text": "reclaimPolicy: Expand" },
+        { "id": "c", "text": "volumeBindingMode: Dynamic" },
+        { "id": "d", "text": "mutable: true" }
+      ],
+      "answer": ["a"],
+      "explanation": "allowVolumeExpansion: true permits patching spec.resources.requests.storage on bound PVCs."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "If a Pod referencing an existing `PVC` is deleted and a new Pod references the same `PVC`, what happens to the data on that volume?",
+      "options": [
+        { "id": "a", "text": "The data persists intact and is mounted into the new Pod" },
+        { "id": "b", "text": "The data is wiped when the first Pod terminates" },
+        { "id": "c", "text": "A brand-new empty PV is created" },
+        { "id": "d", "text": "The data is moved to a ConfigMap" }
+      ],
+      "answer": ["a"],
+      "explanation": "PVCs and PVs have lifecycles independent of individual Pods."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What happens when a Pod requests a `storageClassName` that does not exist in the cluster?",
+      "options": [
+        { "id": "a", "text": "The PVC remains in Pending indefinitely with ProvisioningFailed events" },
+        { "id": "b", "text": "Kubernetes falls back to emptyDir automatically" },
+        { "id": "c", "text": "The API server automatically creates the StorageClass" },
+        { "id": "d", "text": "The Pod runs with read-only rootfs" }
+      ],
+      "answer": ["a"],
+      "explanation": "No provisioner matches the missing StorageClass name, so the PVC stays Pending until corrected."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "When writing files to a persistent volume in Go, Node.js, or Python, why use `write-to-temp + fsync + rename`?",
+      "options": [
+        { "id": "a", "text": "To flush dirty pages to cloud storage and atomically swap the file so Pod eviction never leaves half-written files" },
+        { "id": "b", "text": "To bypass Kubernetes RBAC" },
+        { "id": "c", "text": "Because POSIX filesystems disallow overwriting files" },
+        { "id": "d", "text": "To compress JSON into Base64" }
+      ],
+      "answer": ["a"],
+      "explanation": "fsync commits buffers to the CSI block device, and rename atomically updates the directory entry."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "If you are forced to run a single-replica `RWO` workload as a `Deployment` instead of a `StatefulSet`, which rollout strategy avoids `Multi-Attach` deadlocks?",
+      "options": [
+        { "id": "a", "text": "strategy.type: Recreate" },
+        { "id": "b", "text": "maxSurge: 100%, maxUnavailable: 0" },
+        { "id": "c", "text": "RollingUpdate with minReadySeconds: 0" },
+        { "id": "d", "text": "Blue/Green on the same PVC" }
+      ],
+      "answer": ["a"],
+      "explanation": "Recreate terminates and unmounts the old Pod before creating the new Pod."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which `kubectl` resource shows which worker node currently holds an exclusive block attachment lock on a volume?",
+      "options": [
+        { "id": "a", "text": "kubectl get volumeattachments" },
+        { "id": "b", "text": "kubectl get endpointslices" },
+        { "id": "c", "text": "kubectl get replicasets" },
+        { "id": "d", "text": "kubectl get serviceaccounts" }
+      ],
+      "answer": ["a"],
+      "explanation": "VolumeAttachment objects track CSI attach/detach state between PVs and specific nodes."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which `reclaimPolicy` immediately deletes the underlying cloud disk when its PVC is deleted?",
+      "options": [
+        { "id": "a", "text": "Delete" },
+        { "id": "b", "text": "Retain" },
+        { "id": "c", "text": "Archive" },
+        { "id": "d", "text": "WaitForFirstConsumer" }
+      ],
+      "answer": ["a"],
+      "explanation": "reclaimPolicy: Delete instructs the CSI driver to delete the backing cloud volume upon PVC deletion."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "`local-path` StorageClasses (such as `rancher.io/local-path` in Kind) survive physical worker node deletion.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "local-path stores data in a host directory on that specific node and does not replicate across nodes."
+    }
+  ]
+}

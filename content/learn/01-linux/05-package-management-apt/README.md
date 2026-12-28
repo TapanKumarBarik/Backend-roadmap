@@ -1,11 +1,32 @@
 # Module 05: Package Management with APT
 
-> **Prerequisites:** Module 04 (Users and Groups), Ubuntu environment with sudo access.  
-> **Estimated Reading Time:** 25 minutes  
-> **Target Audience:** Backend Engineers, DevOps Engineers, Platform / Container Architects.
+<!-- hero: hld -->
+**Track 01: Linux · Lesson 6 of 20** · Prerequisites: [04 · Users and Groups](../04-users-and-groups/README.md)
+
+> [!sixty]
+> 1. **`apt update` refreshes metadata; `apt upgrade` upgrades binaries.** `apt update` only downloads repository index lists into `/var/lib/apt/lists/`; it installs or upgrades zero packages on disk.
+> 2. **APT resolves dependencies over HTTP; `dpkg` unpacks `.deb` archives locally.** `dpkg -S <file>` and `dpkg-query -W` inspect `/var/lib/dpkg/status` offline with zero network calls.
+> 3. **Split `RUN apt-get update` and `RUN apt-get install` break Docker CI builds.** Stale cached package lists request deleted `.deb` patch versions from mirrors and fail with `404 Not Found`.
+> 4. **Always chain update, install, `--no-install-recommends`, and cleanup in one layer.** Combining `apt-get update && apt-get install -y --no-install-recommends ... && rm -rf /var/lib/apt/lists/*` keeps images small and cache-safe.
+> 5. **Use `apt purge` to wipe `/etc` configs and `DEBIAN_FRONTEND=noninteractive` in automation.** `apt remove` leaves configuration files behind, and interactive prompts like `tzdata` hang headless CI/CD pipelines.
 
 > [!TIP]
 > **The Golden Rule of APT Package Management:** `apt update` updates your local index of *metadata*; `apt upgrade` downloads and installs the actual *software packages*. In Dockerfiles and automated infrastructure provisioning, **always combine update, install, and cache cleanup into a single atomic layer**: `apt-get update && apt-get install -y --no-install-recommends <package> && rm -rf /var/lib/apt/lists/*`. Separating them causes stale cache build failures and inflates container images with hundreds of megabytes of junk.
+
+## Roadmap
+
+Broken Docker builds (`404 Not Found` on `.deb` URLs), bloated 400 MB container images, and CI scripts hanging on `tzdata` timezone prompts all trace back to misunderstanding how APT, `dpkg`, and Docker layer caching interact.
+
+After this lecture you will be able to:
+- Separate APT's metadata/dependency-resolution tier (`/var/lib/apt/lists/`) from `dpkg`'s local archive and `/var/lib/dpkg/status` database.
+- Choose the right APT/dpkg command for inspecting versions (`apt-cache policy`), finding file owners (`dpkg -S`), dry-running (`apt-get install -s`), and clean teardown (`apt purge`).
+- Author cache-safe, non-interactive, minimal Docker layers with `DEBIAN_FRONTEND=noninteractive`, `--no-install-recommends`, and `/var/lib/apt/lists/*` cleanup.
+- Query installed system packages programmatically without network overhead in Go, Node.js, and Python using `dpkg-query`.
+
+> [!key]
+> Never split `apt-get update` and `apt-get install` across separate Dockerfile `RUN` instructions—pair them atomically with `--no-install-recommends` and `rm -rf /var/lib/apt/lists/*`.
+
+<!-- play: learn-chmod-lab -->
 
 ---
 
@@ -35,6 +56,12 @@ flowchart TD
 ### The Two-Tier Package System
 1. **High-Level (`apt` / `apt-get`):** Understands the global dependency graph. If you install `nginx`, APT inspects `/var/lib/apt/lists/`, identifies that `nginx` requires `libssl3` and `nginx-common`, downloads all three `.deb` archives from the network mirror, verifies their GPG checksums, and feeds them to `dpkg` in topological order.
 2. **Low-Level (`dpkg`):** Knows only about local files. It takes a local `.deb` archive, unzips it, copies files into `/usr/bin/` and `/etc/`, and records the installation state in `/var/lib/dpkg/status`. `dpkg` cannot resolve or download remote dependencies.
+
+> [!model]
+> Think of APT and `dpkg` like a **pharmacist and a dispenser**: APT reads the prescription, checks all required interactions, fetches the bottles from the warehouse, and verifies the seals; `dpkg` simply opens the bottle and places the files onto the shelf while logging it in `/var/lib/dpkg/status`.
+
+> [!pitfall]
+> **Running `apt-get update` in its own Dockerfile `RUN` layer or omitting `DEBIAN_FRONTEND=noninteractive`.** Split layers freeze stale package indexes for weeks until upstream mirrors prune old `.deb` versions (causing `404 Not Found`), while missing `noninteractive` lets packages like `tzdata` hang headless builds forever.
 
 ---
 
@@ -400,6 +427,97 @@ Or in a Dockerfile:
 ENV DEBIAN_FRONTEND=noninteractive
 ```
 </details>
+
+---
+
+---
+
+> [!cheatsheet] Package Management with APT — Master Cheat Sheet
+> ### 1. Repository & Package Lifecycle
+> - `sudo apt update` — Refresh package index metadata in `/var/lib/apt/lists/`
+> - `sudo apt install -y --no-install-recommends <pkg>` — Install without optional bloat
+> - `sudo apt remove <pkg>` vs. `sudo apt purge <pkg>` — Keep vs. delete `/etc` configs
+> - `sudo apt autoremove -y` — Clean orphaned transitive dependencies
+>
+> ### 2. Offline Inspection & Dry-Run Diagnostics
+> - `apt-cache policy <pkg>` — Compare installed vs. candidate versions and repo priority
+> - `dpkg -S <path>` — Find which package owns a binary or file
+> - `dpkg -L <pkg>` — List every file installed by a package
+> - `dpkg-query -W -f='${Status}|${Version}' <pkg>` — Fast machine-readable status check
+> - `apt-get install -s <pkg>` — Dry-run simulation without modifying disk
+>
+> ### 3. Container & CI/CD Checklist
+> - [ ] Set `ENV DEBIAN_FRONTEND=noninteractive` before `apt-get install`
+> - [ ] Combine `apt-get update && apt-get install -y --no-install-recommends ... && rm -rf /var/lib/apt/lists/*` in one `RUN`
+> - [ ] Pin base images by SHA-256 digest (`ubuntu:24.04@sha256:...`) for reproducible builds
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why does separating `RUN apt-get update` and `RUN apt-get install -y libpq-dev` in a Dockerfile cause intermittent `404 Not Found` errors weeks later?**  
+> Docker caches the `apt-get update` layer because its instruction text doesn't change. When a later line changes and triggers a rebuild of `apt-get install`, Docker reuses the stale `/var/lib/apt/lists/` index from weeks ago, causing `apt-get` to request old `.deb` patch versions that upstream Ubuntu mirrors have already pruned.
+
+> [!interview]
+> **What is the difference between `apt remove` and `apt purge`?**  
+> `apt remove` uninstalls the package's binaries and libraries but intentionally leaves configuration files in `/etc` intact so upgrades or reinstalls keep your settings. `apt purge` removes both the binaries and all package-managed configuration files in `/etc`.
+
+> [!interview]
+> **How do you prevent `apt-get install` from hanging on interactive `tzdata` prompts in CI/CD or Dockerfiles, and how do you inspect which package owns `/usr/bin/curl`?**  
+> Set `DEBIAN_FRONTEND=noninteractive` (plus `-y`) so `debconf` accepts defaults without waiting for a TTY. To find which package owns `/usr/bin/curl`, run `dpkg -S /usr/bin/curl`.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Package Management with APT Quiz](/practice/quiz/learn-linux-05-package-management-apt/).
+
+<details>
+<summary><strong>1. What does `sudo apt update` actually modify on your system?</strong></summary>
+
+It downloads fresh repository metadata (`Packages.gz`) into `/var/lib/apt/lists/`—it does not upgrade or install any software packages.
+</details>
+
+<details>
+<summary><strong>2. What is the architectural division of responsibility between `apt` and `dpkg`?</strong></summary>
+
+`apt` resolves dependency graphs and downloads `.deb` archives over HTTP/HTTPS (verifying GPG signatures), while `dpkg` unpacks local `.deb` files onto disk and records state in `/var/lib/dpkg/status`.
+</details>
+
+<details>
+<summary><strong>3. Why should Dockerfiles pass `--no-install-recommends` to `apt-get install`?</strong></summary>
+
+It skips optional recommended packages (docs, manpages, extra tools), dramatically reducing container image size and attack surface.
+</details>
+
+<details>
+<summary><strong>4. Which command shows installed vs. candidate versions for `htop`?</strong></summary>
+
+`apt-cache policy htop`
+</details>
+
+<details>
+<summary><strong>5. You want to reinstall PostgreSQL from scratch and wipe its broken `/etc/postgresql/` files. Should you use `apt remove` or `apt purge`?</strong></summary>
+
+`apt purge`, because `apt remove` preserves `/etc` configuration files.
+</details>
+
+<details>
+<summary><strong>6. Which environment variable prevents `tzdata` or `debconf` from blocking automated scripts with interactive prompts?</strong></summary>
+
+`DEBIAN_FRONTEND=noninteractive`
+</details>
+
+---
+
+## Summary
+
+- **Two-tier packaging:** `apt` resolves dependencies and fetches `.deb` files; `dpkg` unpacks them and tracks `/var/lib/dpkg/status`.
+- **Atomic Docker layers:** Always run `apt-get update && apt-get install -y --no-install-recommends ... && rm -rf /var/lib/apt/lists/*` in a single `RUN`.
+- **Non-interactive automation:** Set `DEBIAN_FRONTEND=noninteractive` so `tzdata`/`debconf` never stall CI/CD.
+- **Inspect offline:** Use `dpkg -S`, `dpkg -L`, `dpkg-query`, and `apt-cache policy` to audit installed packages fast.
+- **Next:** Move to [06 · Process Management](../06-process-management/README.md) to master PIDs, `ps`/`htop`, signals (`SIGTERM` vs. `SIGKILL`), and graceful shutdowns.
 
 ---
 

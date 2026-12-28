@@ -1,15 +1,33 @@
 # Module 03: Workload Orchestration — Deployments, ReplicaSets, RollingUpdate Strategies, and Rollback Mechanics
 
-> **Status:** Production Standard  
-> **Difficulty:** Intermediate  
-> **Estimated Time:** 2 Hours  
-> **Prerequisites:** Module 01 (Kubernetes Architecture), Module 02 (Pod Internals)
+<!-- hero: hld -->
+**Track 03: Kubernetes · Lesson 4 of 13** · Prerequisites: Kubernetes Architecture (`learn/03-kubernetes/01-kubernetes-architecture-and-concepts`), Pod Internals (`learn/03-kubernetes/02-pods-and-workloads`)
 
----
+> [!sixty]
+> 1. **Deployments manage ReplicaSets, not Pods directly.** Changing `spec.replicas` resizes the active ReplicaSet, while changing `spec.template` creates a brand-new hashed ReplicaSet and shifts traffic progressively.
+> 2. **Zero-downtime rollouts depend on a real `readinessProbe`.** Without one, the Deployment controller marks new Pods `Ready` at PID creation and kills healthy old Pods before the new app finishes booting.
+> 3. **`maxSurge` and `maxUnavailable` bound rollout capacity.** `maxSurge` caps extra Pods above `replicas`; `maxUnavailable` caps how many Pods can be down—setting both to `0` is invalid.
+> 4. **`minReadySeconds` prevents rollout flapping.** Requiring new Pods to stay healthy for N seconds before advancing stops crash-after-boot releases from wiping out healthy replicas.
+> 5. **`kubectl rollout undo` reverts via preserved ReplicaSets.** Old ReplicaSets remain at `0` replicas (controlled by `revisionHistoryLimit`) so rollbacks are instant template reversions.
 
 > [!TIP]
 > **The Golden Rule of Zero-Downtime Rolling Updates**  
 > A Kubernetes Rolling Update is **only as zero-downtime as your Readiness Probe**. If your container lacks a valid readiness probe, the Deployment controller marks newly spawned pods as `Ready` the microsecond their process starts. The controller immediately terminates old pods before the new application has initialized its framework, opened database pools, or primed caches. Always pair **`strategy.rollingUpdate`** with explicit readiness probes, configure **`minReadySeconds: 10`** to guarantee post-startup stability, enforce **`maxUnavailable: 0`** for mission-critical APIs, and protect node drains with **PodDisruptionBudgets (PDB)**.
+
+## Roadmap
+
+Shipping a new container image in production without dropping a single in-flight request requires coordinating ReplicaSet revisions, surge bounds, and readiness gates.
+
+After this lecture you will be able to:
+- Trace the three-tier ownership chain from Deployment to ReplicaSet to Pod via `ownerReferences`.
+- Calculate exact maximum surge and minimum available Pod counts from `maxSurge` and `maxUnavailable`.
+- Explain why missing readiness probes or `minReadySeconds: 0` cause 502 outages during rolling updates.
+- Execute, monitor, pause, and roll back Deployment revisions both via `kubectl rollout` and programmatically.
+
+> [!key]
+> A Deployment's `RollingUpdate` only guarantees zero downtime when `readinessProbe` gates traffic, `minReadySeconds` verifies stability, and `maxUnavailable` / `maxSurge` fit your cluster headroom.
+
+<!-- play: learn-k8s-rollout-lab -->
 
 ---
 
@@ -61,6 +79,12 @@ sequenceDiagram
     RSOld-->>EP: Deregister Pod 1 (v1) & SIGTERM
     Note over Deploy,RSOld: Loop repeats until v2=4 and v1=0
 ```
+
+> [!model]
+> Think of a `RollingUpdate` like **replacing the engines on a multi-engine plane mid-flight**: you bring one new engine (`maxSurge`) up to full thrust (`readinessProbe` + `minReadySeconds`) before shutting down an old engine, keeping total thrust at or above `replicas - maxUnavailable` at every moment.
+
+> [!pitfall]
+> **Running `RollingUpdate` with `maxSurge > 0` on a cluster with zero spare CPU/RAM.** Surging `v2` Pods get stuck in `Pending`; if `maxUnavailable: 0`, the rollout deadlocks because no old Pod can be terminated until a new Pod becomes `Ready`.
 
 ---
 
@@ -462,3 +486,89 @@ The Kubernetes API server **rejects the manifest outright with a validation erro
 
 Under these two constraints, it is mathematically impossible to begin a rolling update: the controller cannot create a new pod (violates `maxSurge: 0`) and cannot delete an old pod (violates `maxUnavailable: 0`). At least one of these parameters must be greater than zero.
 </details>
+
+---
+
+> [!cheatsheet] Deployments & ReplicaSets — Master Cheat Sheet
+> ### 1. Rollout Strategies & Bounds
+> - **`RollingUpdate`:** Progressive replacement; max Pods = $R + \lceil R \times \text{maxSurge} \rceil$, min available = $R - \lfloor R \times \text{maxUnavailable} \rfloor$.
+> - **`Recreate`:** Terminates all old Pods before creating new ones (guaranteed downtime, zero multi-version overlap).
+> - **`minReadySeconds`:** Seconds a new Pod must stay `Ready` before counting toward rollout progress.
+>
+> ### 2. Essential `kubectl rollout` Commands
+> - `kubectl rollout status deployment/<name>`: Block until rollout converges (or fails `--timeout`).
+> - `kubectl rollout history deployment/<name>`: Inspect preserved ReplicaSet revisions.
+> - `kubectl rollout undo deployment/<name> [--to-revision=N]`: Revert to a prior ReplicaSet template.
+>
+> ### 3. Zero-Downtime Rollout Checklist
+> - [ ] `readinessProbe` configured on every container in `spec.template`
+> - [ ] `minReadySeconds >= 5` set to catch post-boot crashes
+> - [ ] `maxUnavailable: 0` for critical APIs (with cluster headroom for `maxSurge`)
+> - [ ] Database migrations follow backward-compatible Expand/Contract during `RollingUpdate`
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why does changing `spec.replicas` mutate the existing ReplicaSet, whereas changing the container image creates a new ReplicaSet?**  
+> A ReplicaSet owns a single immutable Pod template hash (`spec.template`). Scaling `spec.replicas` leaves the template unchanged so the Deployment resizes the current ReplicaSet, whereas modifying the image, env vars, or probes changes the template hash—forcing the Deployment to create a new ReplicaSet and orchestrate a progressive handoff.
+
+> [!interview]
+> **How can a Kubernetes `RollingUpdate` with `maxUnavailable: 0` still cause a 100% outage during deployment?**  
+> If the Pod template omits a `readinessProbe` (or uses a shallow probe that returns `200` before the app finishes initializing), the kubelet marks surging `v2` Pods `Ready` milliseconds after PID creation. The Deployment controller then terminates healthy `v1` Pods and routes live traffic to uninitialized `v2` containers, causing `ECONNREFUSED` / `502` errors across the fleet.
+
+> [!interview]
+> **When would you deliberately choose `strategy.type: Recreate` over `RollingUpdate`?**  
+> When two versions of the application cannot safely run concurrently—for example, a singleton consumer holding an exclusive lock on a file or queue, or a legacy workload undergoing a non-backward-compatible database schema migration where brief scheduled downtime is acceptable.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Deployments & ReplicaSets Quiz](/practice/quiz/learn-k8s-03-deployments-replicasets/).
+
+<details>
+<summary><strong>1. For a Deployment with <code>replicas: 4</code>, <code>maxSurge: 1</code>, and <code>maxUnavailable: 0</code>, what is the maximum number of Pods that can exist during a rollout?</strong></summary>
+
+5 Pods ($4 + 1 = 5$), while at least 4 Pods must remain available at all times.
+</details>
+
+<details>
+<summary><strong>2. What happens if you submit a Deployment with <code>maxSurge: 0</code> and <code>maxUnavailable: 0</code>?</strong></summary>
+
+`kube-apiserver` rejects the manifest with a validation error because the controller can neither create a new Pod nor delete an existing one to start the rollout.
+</details>
+
+<details>
+<summary><strong>3. How does <code>minReadySeconds: 15</code> protect a rolling update?</strong></summary>
+
+It forces the Deployment controller to wait until a newly `Ready` Pod stays continuously healthy for 15 seconds before terminating older replicas, catching early post-boot crashes.
+</details>
+
+<details>
+<summary><strong>4. If a broken image tag causes surging <code>v2</code> Pods to fail with <code>ImagePullBackOff</code> while <code>maxUnavailable: 0</code> is set, what happens to live traffic?</strong></summary>
+
+Live traffic remains 100% healthy on the existing `v1` Pods because the controller will not terminate `v1` Pods while `v2` Pods fail readiness.
+</details>
+
+<details>
+<summary><strong>5. Which command instantly reverts a stalled or faulty Deployment to its previous ReplicaSet revision?</strong></summary>
+
+`kubectl rollout undo deployment/<name>`.
+</details>
+
+<details>
+<summary><strong>6. True or False: A Deployment directly owns and creates Pods without any intermediate controller object.</strong></summary>
+
+False. A Deployment manages ReplicaSets, and each ReplicaSet owns and manages its Pods via `ownerReferences`.
+</details>
+
+---
+
+## Summary
+
+- **Three-tier ownership:** Deployments manage revisioned ReplicaSets, which manage Pods via `ownerReferences` and label selectors.
+- **Zero-downtime rollouts** require a genuine `readinessProbe`, `minReadySeconds`, and valid `maxSurge` / `maxUnavailable` bounds.
+- **Rollback safety:** Old ReplicaSets remain scaled to `0`, making `kubectl rollout undo` fast and deterministic.
+- **Schema compatibility:** Because `v1` and `v2` Pods run concurrently during a `RollingUpdate`, database and API changes must be backward-compatible.

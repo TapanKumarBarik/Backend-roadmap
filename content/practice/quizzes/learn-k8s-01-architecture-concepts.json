@@ -1,0 +1,213 @@
+{
+  "title": "Kubernetes Architecture: Control Plane, Etcd Quorum & Reconciliation",
+  "topic": "kubernetes",
+  "difficulty": "intermediate",
+  "module": "learn/03-kubernetes/01-kubernetes-architecture-and-concepts/README.md",
+  "description": "Control plane vs data plane separation, kube-apiserver, etcd Raft quorum, kube-scheduler, controller-manager, kubelet, and static pods.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which Kubernetes control-plane component is the ONLY component that communicates directly with `etcd`?",
+      "options": [
+        { "id": "a", "text": "kube-apiserver" },
+        { "id": "b", "text": "kube-scheduler" },
+        { "id": "c", "text": "kube-controller-manager" },
+        { "id": "d", "text": "kubelet" }
+      ],
+      "answer": ["a"],
+      "explanation": "kube-apiserver is the stateless gateway that validates schemas, enforces AuthN/AuthZ, and reads/writes state in etcd."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the minimum number of healthy voting members needed for Raft quorum in a 3-node `etcd` cluster?",
+      "options": [
+        { "id": "a", "text": "2 members" },
+        { "id": "b", "text": "1 member" },
+        { "id": "c", "text": "3 members" },
+        { "id": "d", "text": "0 members" }
+      ],
+      "answer": ["a"],
+      "explanation": "Raft quorum is floor(N/2) + 1 = floor(3/2) + 1 = 2 healthy voting members."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "If `kube-scheduler` crashes while existing Pods are healthy, what happens to newly created Pods?",
+      "options": [
+        { "id": "a", "text": "Newly created Pods remain stuck in Pending because spec.nodeName is never assigned" },
+        { "id": "b", "text": "All existing running Pods are immediately terminated" },
+        { "id": "c", "text": "kube-proxy schedules the new Pods onto random nodes" },
+        { "id": "d", "text": "etcd deletes the Pending Pods after 10 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "Only kube-scheduler binds spec.nodeName on unbound Pods; existing Pods keep running, while new Pods stay Pending."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which worker-node agent watches the API server for Pods assigned to its node and calls `containerd` via CRI to start them?",
+      "options": [
+        { "id": "a", "text": "kubelet" },
+        { "id": "b", "text": "kube-proxy" },
+        { "id": "c", "text": "kube-controller-manager" },
+        { "id": "d", "text": "CoreDNS" }
+      ],
+      "answer": ["a"],
+      "explanation": "The kubelet supervises Pods assigned to its node, drives containerd via CRI, and runs health probes."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is the primary responsibility of `kube-proxy` on each worker node?",
+      "options": [
+        { "id": "a", "text": "Programming Linux iptables or IPVS rules to route Service ClusterIP traffic to healthy Pod IPs" },
+        { "id": "b", "text": "Storing cluster secrets in Raft consensus" },
+        { "id": "c", "text": "Assigning unscheduled Pods to worker nodes" },
+        { "id": "d", "text": "Terminating TLS for external Ingress domains" }
+      ],
+      "answer": ["a"],
+      "explanation": "kube-proxy maintains kernel netfilter (iptables/IPVS) rules for Service VIP routing on each node."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "If all control-plane nodes fail simultaneously, existing running application Pods immediately stop serving client traffic.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Existing containers run under local containerd and receive traffic via local iptables/IPVS rules; only cluster mutations, scaling, and rescheduling halt."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How are control-plane components (`kube-apiserver`, `etcd`, `kube-scheduler`) started during cluster bootstrap before the API server exists?",
+      "options": [
+        { "id": "a", "text": "As Static Pods launched directly by the local node kubelet from /etc/kubernetes/manifests" },
+        { "id": "b", "text": "By a Deployment inside the default namespace" },
+        { "id": "c", "text": "By kube-proxy on worker nodes" },
+        { "id": "d", "text": "By Helm hooks after CoreDNS starts" }
+      ],
+      "answer": ["a"],
+      "explanation": "The kubelet reads Static Pod manifests from disk and creates read-only Mirror Pods in the API server once it comes up."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the Split-Brain etcd Quorum Loss war story, what hardware bottleneck caused the Raft leader in `us-east-1b` to miss heartbeats?",
+      "options": [
+        { "id": "a", "text": "Disk IOPS saturation pushed etcd WAL fsync latency from 2 ms to 950 ms" },
+        { "id": "b", "text": "Insufficient GPU memory on worker nodes" },
+        { "id": "c", "text": "CoreDNS TTL expired too quickly" },
+        { "id": "d", "text": "Too many ConfigMaps in kube-system" }
+      ],
+      "answer": ["a"],
+      "explanation": "Noisy-neighbor logging saturated EBS IOPS, starving etcd fsync calls past the 100 ms Raft heartbeat window."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the difference between `/livez` and `/readyz` on Kubernetes control-plane components?",
+      "options": [
+        { "id": "a", "text": "/livez checks if the process is alive (triggers restart on failure), while /readyz checks if dependencies like etcd are connected (removes from LB rotation)" },
+        { "id": "b", "text": "/livez is for worker nodes and /readyz is only for Pods" },
+        { "id": "c", "text": "/readyz restarts the container on failure while /livez does nothing" },
+        { "id": "d", "text": "Both endpoints return identical static text" }
+      ],
+      "answer": ["a"],
+      "explanation": "/livez governs process liveness; /readyz gates whether the API server can serve requests with healthy dependencies."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In the declarative lifecycle of `kubectl apply`, which component creates the ReplicaSet and unassigned Pods after a Deployment is saved to etcd?",
+      "options": [
+        { "id": "a", "text": "kube-controller-manager" },
+        { "id": "b", "text": "kube-scheduler" },
+        { "id": "c", "text": "kube-proxy" },
+        { "id": "d", "text": "containerd" }
+      ],
+      "answer": ["a"],
+      "explanation": "kube-controller-manager runs the Deployment and ReplicaSet reconciliation loops that watch the API server and create Pods."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which two phases does `kube-scheduler` execute when selecting a worker node for an unbound Pod?",
+      "options": [
+        { "id": "a", "text": "Filtering (predicates to eliminate infeasible nodes) followed by Scoring (ranking feasible nodes)" },
+        { "id": "b", "text": "TLS termination followed by DNS caching" },
+        { "id": "c", "text": "Raft leader election followed by fsync" },
+        { "id": "d", "text": "Container image building followed by iptables flushing" }
+      ],
+      "answer": ["a"],
+      "explanation": "kube-scheduler filters out nodes lacking resources/taints and scores remaining nodes to pick the optimal placement."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "If you manually stop a Pod's underlying container with `crictl stop` on a node, what happens next?",
+      "options": [
+        { "id": "a", "text": "The kubelet detects the drift between Desired and Observed state and restarts the container" },
+        { "id": "b", "text": "The entire cluster shuts down" },
+        { "id": "c", "text": "The Pod object is permanently deleted from etcd" },
+        { "id": "d", "text": "kube-proxy reroutes traffic to port 6443" }
+      ],
+      "answer": ["a"],
+      "explanation": "Kubelet's local reconciliation loop detects the stopped container and recreates it to match the PodSpec."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which TCP ports are used by `etcd` for client communication and peer-to-peer Raft communication?",
+      "options": [
+        { "id": "a", "text": "2379 (client) and 2380 (peer)" },
+        { "id": "b", "text": "80 and 443" },
+        { "id": "c", "text": "6443 and 10250" },
+        { "id": "d", "text": "53 and 5432" }
+      ],
+      "answer": ["a"],
+      "explanation": "etcd listens on TCP 2379 for API server client requests and TCP 2380 for peer Raft consensus."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Custom Kubernetes controllers in Go should use SharedInformers (Watch streams + local cache) rather than polling `kube-apiserver` in a tight loop.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Informers subscribe to API server Watch events and cache objects locally, preventing API server overload."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What happens to a cluster when `kube-controller-manager` stops running?",
+      "options": [
+        { "id": "a", "text": "Reconciliation loops stall: killed Pods are not replaced by ReplicaSets and rolling updates freeze" },
+        { "id": "b", "text": "kube-apiserver deletes etcd" },
+        { "id": "c", "text": "Nodes immediately lose their Linux network interfaces" },
+        { "id": "d", "text": "kubectl cannot authenticate with TLS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without controller-manager, controllers stop reconciling ReplicaSets, Deployments, Namespaces, and Node lifecycles."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which Prometheus metric should you alert on to catch `etcd` disk latency before Raft quorum fails?",
+      "options": [
+        { "id": "a", "text": "etcd_disk_wal_fsync_duration_seconds_bucket" },
+        { "id": "b", "text": "http_requests_total" },
+        { "id": "c", "text": "coredns_dns_requests_total" },
+        { "id": "d", "text": "container_cpu_cfs_throttled_seconds_total" }
+      ],
+      "answer": ["a"],
+      "explanation": "Monitoring etcd_disk_wal_fsync_duration_seconds_bucket catches slow WAL disk commits before leader elections cascade."
+    }
+  ]
+}

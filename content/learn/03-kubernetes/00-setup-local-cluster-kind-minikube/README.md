@@ -1,15 +1,33 @@
 # Module 00: Kubernetes Setup — Local Clusters (Kind & Minikube), Docker-in-Docker Nodes, and Kubeconfig Context Isolation
 
-> **Status:** Production Standard  
-> **Difficulty:** Beginner to Intermediate  
-> **Estimated Time:** 1.5–2 Hours  
-> **Prerequisites:** Module 01 (Containers vs VMs), Module 05 (Docker Networking)
+<!-- hero: hld -->
+**Track 03: Kubernetes · Lesson 1 of 13** · Prerequisites: Containers vs VMs (`learn/02-docker`), Docker Networking
 
----
+> [!sixty]
+> 1. **Kind runs Kubernetes nodes as sibling Docker containers.** Each node is a container running `containerd`, `kubelet`, and `kube-proxy`, giving near-bare-metal startup speed (15–30s) and multi-node parity without VM hypervisor overhead.
+> 2. **Kubeconfig resolves Clusters → Users → Contexts.** Every `kubectl` command reads `current-context` to pair an API server endpoint with client TLS credentials before sending a single packet.
+> 3. **Global `~/.kube/config` is a production hazard.** Mixing local `kind` and production EKS/GKE contexts in one file invites catastrophic cross-context `kubectl delete` accidents.
+> 4. **Isolate local clusters with `KUBECONFIG` and prompt guards.** Export per-cluster kubeconfig files (`export KUBECONFIG=$(pwd)/kind-sandbox.kubeconfig`) and surface the active context in your shell prompt (`kube-ps1` / `starship`).
+> 5. **`extraPortMappings` bridges host traffic to Kind.** Because Kind nodes live on a private Docker bridge (`172.18.0.0/16`), port mappings expose Ingress ports (`80`/`443`) to `127.0.0.1` on your laptop.
 
 > [!TIP]
 > **The Golden Rule of Kubernetes Context & Local Sandboxing**  
 > Never execute write, delete, or mutating commands (`kubectl delete`, `kubectl apply`, `helm upgrade`) without explicitly verifying your active target context via **`kubectl config current-context`**. To eliminate the catastrophic risk of accidentally running local sandbox commands against remote staging or production clusters, isolate your local Kind/Minikube workflows using dedicated kubeconfig environments (`export KUBECONFIG=~/.kube/kind-learning.yaml`), integrate shell prompt guards (`kube-ps1` / `starship`), and verify that local cluster ports (`extraPortMappings`) do not conflict with host daemons.
+
+## Roadmap
+
+Every Kubernetes workflow begins with a safe, reproducible local cluster—and most early production scares happen when local and remote contexts collide.
+
+After this lecture you will be able to:
+- Compare Kind, Minikube, and K3d on virtualization model, multi-node support, startup speed, and production parity.
+- Provision a multi-node Kind cluster with `extraPortMappings` for local Ingress testing.
+- Trace how `kubectl` resolves Clusters, Users, and Contexts in kubeconfig to authenticate against `kube-apiserver`.
+- Isolate local kubeconfig files and add programmatic/shell context guards to prevent accidental production mutations.
+
+> [!key]
+> Treat your kubeconfig like production credentials: isolate local Kind clusters into dedicated `KUBECONFIG` files and always verify `kubectl config current-context` before mutating state.
+
+<!-- play: learn-k8s-rollout-lab -->
 
 ---
 
@@ -69,6 +87,12 @@ sequenceDiagram
     API->>API: AuthN (admin) & RBAC (pods/list)
     API-->>CLI: 200 OK (JSON PodList)
 ```
+
+> [!model]
+> Think of Kind like **running virtual apartment buildings inside shipping containers**: each Docker container acts as a physical Kubernetes node with its own `kubelet` and `containerd`, while `kubeconfig` is your keycard ring—each **Context** pairs a building address (**Cluster**) with your badge (**User**).
+
+> [!pitfall]
+> **Sharing one global `~/.kube/config` across Kind and production clusters.** Switching contexts in one terminal silently changes `current-context` for every other open shell, making a routine `kubectl delete namespace staging` capable of wiping a live production cluster.
 
 ---
 
@@ -394,3 +418,89 @@ This error indicates that the `kubectl` client failed to establish a TCP three-w
 2. **Cluster Suspended / Re-created:** Kind randomizes the forwarded host port for `kube-apiserver` upon each cluster recreation unless explicitly pinned. If a cluster was recreated, the old kubeconfig context points to a stale, dead port. Verify with `kind get clusters` and refresh credentials using `kind export kubeconfig --name <cluster>`.
 3. **Control Plane Crash:** If `kube-apiserver` or `etcd` inside the control-plane container failed, port 6443 drops. Inspect container logs via `docker logs <cluster>-control-plane`.
 </details>
+
+---
+
+> [!cheatsheet] Local Kubernetes Cluster Setup — Master Cheat Sheet
+> ### 1. Kind Cluster Lifecycle
+> - `kind create cluster --config kind-cluster.yaml`: Spin up a multi-node cluster with `extraPortMappings`.
+> - `kind export kubeconfig --name <name>`: Refresh kubeconfig if the forwarded API port changed.
+> - `kind delete cluster --name <name>`: Tear down node containers and clean up context entries.
+>
+> ### 2. Kubeconfig Context Hygiene
+> - `export KUBECONFIG=$(pwd)/kind-sandbox.kubeconfig`: Isolate local cluster state from `~/.kube/config`.
+> - `kubectl config current-context`: Print the active target cluster before any mutating command.
+> - `kubectl config get-contexts`: Audit all registered clusters, users, and active pointers.
+>
+> ### 3. Pre-Flight Safety Checklist
+> - [ ] Dedicated `KUBECONFIG` exported for local sandbox work
+> - [ ] Shell prompt guard (`kube-ps1` / `starship`) enabled to highlight production contexts
+> - [ ] `extraPortMappings` (`80`/`443` -> `8080`/`8443`) free of host port conflicts
+> - [ ] `kubectl get nodes -o wide` confirms all nodes are `Ready`
+
+---
+
+## Interview questions
+
+> [!interview]
+> **How does Kind run a multi-node Kubernetes cluster on a laptop without spinning up virtual machines?**  
+> Kind runs each Kubernetes node as a sibling Docker container on a shared Docker bridge network (`172.18.0.0/16`). Inside each node container, an init process starts `containerd`, `kubelet`, and `kube-proxy`, and the kubelet spawns Pod containers inside that node's nested `containerd` runtime while sharing the host Linux kernel.
+
+> [!interview]
+> **Why would a developer's browser fail to reach an Ingress on a local Kind cluster even when all Pods are `Running`?**  
+> Kind nodes sit on an isolated Docker bridge network that is not directly routable from macOS or Windows hosts. Unless the Kind config defines `extraPortMappings` on the control-plane node (mapping container ports `80`/`443` to host ports like `8080`/`8443`), traffic from `localhost` never reaches the Ingress controller.
+
+> [!interview]
+> **What controls which cluster `kubectl` talks to, and how do you prevent engineers from running destructive commands in production by mistake?**  
+> `kubectl` resolves `current-context` in the active kubeconfig, which binds a Cluster endpoint to a User credential. To prevent cross-context accidents, isolate local clusters into separate `KUBECONFIG` files, display the active context in the shell prompt, and enforce least-privilege RBAC/IAM roles that deny namespace deletion in production.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Local Cluster Setup Quiz](/practice/quiz/learn-k8s-00-setup-kind-minikube/).
+
+<details>
+<summary><strong>1. Which three top-level sections does a kubeconfig file bind together to form a runnable target?</strong></summary>
+
+`clusters` (API server URL + CA), `users` (client certificates/tokens), and `contexts` (which pair a cluster with a user and optional default namespace).
+</details>
+
+<details>
+<summary><strong>2. Why is Kind generally preferred over Minikube in CI/CD pipelines like GitHub Actions?</strong></summary>
+
+Kind boots in 15–30 seconds using lightweight Docker containers with native multi-node support and ~1 GB RAM per node, whereas Minikube typically requires a heavier VM or larger baseline footprint.
+</details>
+
+<details>
+<summary><strong>3. What does <code>export KUBECONFIG=$(pwd)/kind-sandbox.kubeconfig</code> accomplish?</strong></summary>
+
+It isolates the local Kind cluster's credentials and `current-context` into a project-local file so your global `~/.kube/config` (and any staging/production contexts in it) remains untouched.
+</details>
+
+<details>
+<summary><strong>4. You recreate a Kind cluster and suddenly <code>kubectl get nodes</code> fails with <code>connection refused</code> on <code>127.0.0.1:45389</code>. Why?</strong></summary>
+
+Kind assigns a new random host port for `kube-apiserver` when a cluster is recreated unless pinned. Refresh the stale kubeconfig entry with `kind export kubeconfig --name <cluster>`.
+</details>
+
+<details>
+<summary><strong>5. Which command should you run before executing any mutating <code>kubectl apply</code> or <code>kubectl delete</code>?</strong></summary>
+
+`kubectl config current-context` to verify you are targeting the intended cluster.
+</details>
+
+<details>
+<summary><strong>6. True or False: K3d uses upstream etcd by default for its control-plane state store.</strong></summary>
+
+False. K3d runs K3s, which defaults to SQLite rather than etcd (though etcd can be enabled for HA setups).
+</details>
+
+---
+
+## Summary
+
+- **Kind simulates multi-node clusters** using sibling Docker containers running `containerd`, `kubelet`, and `kube-proxy` on a shared Docker bridge.
+- **Kubeconfig resolves `current-context`** to match a Cluster API endpoint with User TLS credentials before sending requests to `kube-apiserver`.
+- **Context isolation prevents outages:** keep local clusters in separate `KUBECONFIG` files and use shell/programmatic context guards before mutating resources.
+- **`extraPortMappings` bridges host ports** (`8080`/`8443`) to node ports (`80`/`443`) so local browsers can reach cluster Ingresses.

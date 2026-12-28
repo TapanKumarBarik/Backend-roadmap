@@ -852,7 +852,10 @@ export const PLAYS = {
   'nn-rnn-gate-lab': { kind: 'Playground', title: 'Vanilla RNN vs LSTM gradient survival across sequence length' },
   'nn-vae-elbo-lab': { kind: 'Playground', title: 'VAE ELBO and beta-VAE: reconstruction loss vs KL divergence' },
   'nn-gnn-vit-lab': { kind: 'Playground', title: 'GNN over-smoothing across depth vs ViT patch token scaling' },
-  'nn-quant-amp-lab': { kind: 'Playground', title: 'Model precision and quantization: FP32 vs BF16 vs INT8 vs INT4 VRAM and speed' }
+  'nn-quant-amp-lab': { kind: 'Playground', title: 'Model precision and quantization: FP32 vs BF16 vs INT8 vs INT4 VRAM and speed' },
+  'learn-chmod-lab': { kind: 'Playground', title: 'Linux permissions: interactive chmod octal, symbolic, and umask calculator' },
+  'learn-docker-layer-lab': { kind: 'Playground', title: 'Docker layer cache and multi-stage image size explorer' },
+  'learn-k8s-rollout-lab': { kind: 'Playground', title: 'Kubernetes RollingUpdate maxSurge/maxUnavailable and HPA replica calculator' }
 };
 
 /** Whether `name` is one of the pieces (not an inherited property of the object). */

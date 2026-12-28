@@ -1,0 +1,213 @@
+{
+  "title": "Kubernetes Security: RBAC, ServiceAccounts & NetworkPolicies",
+  "topic": "kubernetes",
+  "difficulty": "advanced",
+  "module": "learn/03-kubernetes/11-security-rbac-and-network-policies/README.md",
+  "description": "RBAC Roles/ClusterRoles, automountServiceAccountToken, SSRF blast radius, Default-Deny NetworkPolicies, CoreDNS port 53 egress, and CNI enforcement.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the key architectural difference between Kubernetes RBAC and NetworkPolicies?",
+      "options": [
+        { "id": "a", "text": "RBAC controls who can call kube-apiserver (Control Plane), while NetworkPolicies control Pod-to-Pod network traffic (Data Plane)" },
+        { "id": "b", "text": "RBAC encrypts Pod traffic while NetworkPolicies manage TLS certs" },
+        { "id": "c", "text": "NetworkPolicies replace RBAC in Kubernetes v1.30" },
+        { "id": "d", "text": "RBAC only applies to etcd and NetworkPolicies only apply to Ingress" }
+      ],
+      "answer": ["a"],
+      "explanation": "RBAC secures API server authorization; NetworkPolicies enforce L3/L4 microsegmentation between Pods."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why should `automountServiceAccountToken: false` be set on Pods and ServiceAccounts that do not call the Kubernetes API?",
+      "options": [
+        { "id": "a", "text": "To prevent attackers (e.g., via SSRF or RCE) from reading /var/run/secrets/kubernetes.io/serviceaccount/token and impersonating the Pod" },
+        { "id": "b", "text": "Because mounting the token disables CoreDNS" },
+        { "id": "c", "text": "Because ServiceAccount tokens break Readiness Probes" },
+        { "id": "d", "text": "To allow Pods to bind to port 80 without root" }
+      ],
+      "answer": ["a"],
+      "explanation": "Disabling automount eliminates an unnecessary JWT credential on disk inside application containers."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In the SSRF ServiceAccount Cluster Takeover war story, what combination allowed the attacker to dump all cluster Secrets?",
+      "options": [
+        { "id": "a", "text": "Default token automounting + an SSRF file-read bug + default ServiceAccount bound to cluster-admin" },
+        { "id": "b", "text": "A NetworkPolicy allowing CoreDNS on port 53" },
+        { "id": "c", "text": "A RoleBinding granting get/list on ConfigMaps" },
+        { "id": "d", "text": "Using a ClusterIP Service instead of NodePort" }
+      ],
+      "answer": ["a"],
+      "explanation": "SSRF exposed the mounted JWT, and an overly broad cluster-admin binding gave that JWT full cluster control."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the scope difference between `Role`/`RoleBinding` and `ClusterRole`/`ClusterRoleBinding`?",
+      "options": [
+        { "id": "a", "text": "Role/RoleBinding apply to a single namespace; ClusterRole/ClusterRoleBinding apply cluster-wide (or to non-namespaced resources like Nodes)" },
+        { "id": "b", "text": "Role is for Pods and ClusterRole is only for Secrets" },
+        { "id": "c", "text": "ClusterRole cannot be referenced by a RoleBinding" },
+        { "id": "d", "text": "RoleBinding grants cluster-admin by default" }
+      ],
+      "answer": ["a"],
+      "explanation": "Roles are namespaced; ClusterRoles cover cluster-scoped resources or reusable templates across namespaces."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which `kubectl` command tests whether `reader-sa` in `default` can delete Pods without actually deleting anything?",
+      "options": [
+        { "id": "a", "text": "kubectl auth can-i delete pods --as=system:serviceaccount:default:reader-sa" },
+        { "id": "b", "text": "kubectl delete pods --dry-run=rbac" },
+        { "id": "c", "text": "kubectl get rolebinding --verify" },
+        { "id": "d", "text": "kubectl exec reader-sa -- whoami" }
+      ],
+      "answer": ["a"],
+      "explanation": "kubectl auth can-i with --as impersonates the ServiceAccount to evaluate RBAC permissions."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In a `NetworkPolicy`, what does `spec.podSelector: {}` select?",
+      "options": [
+        { "id": "a", "text": "All Pods in that NetworkPolicy's namespace" },
+        { "id": "b", "text": "Zero Pods (policy is disabled)" },
+        { "id": "c", "text": "Only Pods in kube-system" },
+        { "id": "d", "text": "All Nodes in the cluster" }
+      ],
+      "answer": ["a"],
+      "explanation": "An empty podSelector {} matches every Pod in the policy's namespace, forming the basis of Default-Deny policies."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "After applying a Default-Deny Egress `NetworkPolicy`, microservices immediately fail with DNS lookup timeouts (`10.96.0.10:53: i/o timeout`). Why?",
+      "options": [
+        { "id": "a", "text": "Egress filtering blocked UDP/TCP port 53 traffic to CoreDNS (kube-dns in kube-system)" },
+        { "id": "b", "text": "NetworkPolicies disable /etc/resolv.conf" },
+        { "id": "c", "text": "CoreDNS requires cluster-admin RBAC" },
+        { "id": "d", "text": "Ingress policies always block DNS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Restricting Egress blocks all outbound packets—including DNS—unless port 53 to kube-dns is explicitly allowed."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "You apply a strict `NetworkPolicy` blocking `frontend` -> `backend`, yet `curl` between the Pods still succeeds. What is the most likely cause?",
+      "options": [
+        { "id": "a", "text": "The cluster's CNI plugin (e.g., Flannel or default kindnet) does not enforce NetworkPolicies; a policy CNI like Calico or Cilium is required" },
+        { "id": "b", "text": "NetworkPolicies only block UDP, not TCP" },
+        { "id": "c", "text": "kube-apiserver takes 24 hours to activate NetworkPolicies" },
+        { "id": "d", "text": "NetworkPolicies only apply to LoadBalancer Services" }
+      ],
+      "answer": ["a"],
+      "explanation": "kube-apiserver accepts NetworkPolicy YAML regardless of CNI, but only policy-enforcing CNIs (Calico/Cilium/Weave) program the firewall rules."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "A Pod's ServiceAccount has a namespaced `Role` for `pods` (`get`, `list`), yet its client throws `403 Forbidden: pods is forbidden at the cluster scope`. Why?",
+      "options": [
+        { "id": "a", "text": "The client called the cluster-wide list endpoint (/api/v1/pods) instead of the namespaced endpoint (/api/v1/namespaces/<ns>/pods)" },
+        { "id": "b", "text": "RoleBindings expire after 5 minutes" },
+        { "id": "c", "text": "get and list cannot be used together" },
+        { "id": "d", "text": "The Pod is missing a NetworkPolicy" }
+      ],
+      "answer": ["a"],
+      "explanation": "A namespaced Role only authorizes requests scoped to that specific namespace."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "Kubernetes RBAC is purely additive: you grant permissions with `RoleBinding`s and there is no explicit `Deny` rule.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "RBAC starts from implicit deny and unions all allowed rules from bound Roles/ClusterRoles."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which `client-go` / SDK helper automatically reads the Pod's mounted ServiceAccount token and handles projected token rotation?",
+      "options": [
+        { "id": "a", "text": "rest.InClusterConfig() (Go) / kc.loadFromCluster() (Node) / config.load_incluster_config() (Python)" },
+        { "id": "b", "text": "kubectl config use-context" },
+        { "id": "c", "text": "helm template" },
+        { "id": "d", "text": "net.Dialer" }
+      ],
+      "answer": ["a"],
+      "explanation": "The official Kubernetes SDKs provide in-cluster loaders that read and refresh the ServiceAccount token."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In a `NetworkPolicy`, what is the difference between putting `namespaceSelector` and `podSelector` under the SAME `-` list item vs SEPARATE `-` list items?",
+      "options": [
+        { "id": "a", "text": "Same list item = logical AND (must match both namespace and Pod); separate list items = logical OR" },
+        { "id": "b", "text": "Same list item = logical OR; separate list items = logical AND" },
+        { "id": "c", "text": "They are identical in all cases" },
+        { "id": "d", "text": "Separate list items disable Ingress" }
+      ],
+      "answer": ["a"],
+      "explanation": "YAML array items in from/to are ORed, while multiple selectors inside one array item are ANDed."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which RBAC verb is required for a controller or Informer to stream continuous state changes from `kube-apiserver`?",
+      "options": [
+        { "id": "a", "text": "watch" },
+        { "id": "b", "text": "patch" },
+        { "id": "c", "text": "delete" },
+        { "id": "d", "text": "create" }
+      ],
+      "answer": ["a"],
+      "explanation": "The watch verb authorizes long-lived ?watch=true streams on API resources."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "If a `NetworkPolicy` sets `policyTypes: [Ingress]` with no `ingress:` rules, what happens to inbound traffic to selected Pods?",
+      "options": [
+        { "id": "a", "text": "All inbound traffic to the selected Pods is denied" },
+        { "id": "b", "text": "All inbound traffic is allowed" },
+        { "id": "c", "text": "Only port 80 is allowed" },
+        { "id": "d", "text": "Egress traffic is also denied" }
+      ],
+      "answer": ["a"],
+      "explanation": "Listing Ingress in policyTypes with an empty/omitted ingress allowlist creates a default-deny ingress rule."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which tool/admission pattern complements RBAC by enforcing policies like blocking `cluster-admin` bindings or requiring `automountServiceAccountToken: false`?",
+      "options": [
+        { "id": "a", "text": "OPA Gatekeeper or Kyverno admission controllers" },
+        { "id": "b", "text": "metrics-server" },
+        { "id": "c", "text": "CoreDNS" },
+        { "id": "d", "text": "kube-proxy IPVS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Validating/Mutating admission controllers (OPA/Kyverno) enforce organizational guardrails at API admission time."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "A `ClusterRole` can be bound within a single namespace using a `RoleBinding` so its permissions only apply inside that namespace.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "RoleBinding can reference a reusable ClusterRole while scoping the granted permissions strictly to the RoleBinding's namespace."
+    }
+  ]
+}

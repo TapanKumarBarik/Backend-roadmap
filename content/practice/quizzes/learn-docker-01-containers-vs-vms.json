@@ -1,0 +1,213 @@
+{
+  "title": "Containers vs. Virtual Machines",
+  "topic": "docker",
+  "difficulty": "beginner",
+  "module": "learn/02-docker/01-containers-vs-vms-concepts/README.md",
+  "description": "Linux namespaces, cgroups v2 resource limits, PID 1 lifecycle and zombie reaping, and architectural trade-offs vs hypervisor VMs.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is a Linux container at the operating system level?",
+      "options": [
+        { "id": "a", "text": "A lightweight virtual machine with its own guest Linux kernel" },
+        { "id": "b", "text": "An ordinary Linux process running on the host kernel, isolated by namespaces and cgroups" },
+        { "id": "c", "text": "A hardware-emulated x86 sandbox" },
+        { "id": "d", "text": "A chroot jail with a built-in hypervisor" }
+      ],
+      "answer": ["b"],
+      "explanation": "Containers share the host Linux kernel and use namespaces (visibility) and cgroups (resource limits) instead of running a guest OS or hypervisor."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why do containers typically start in 10-100 milliseconds while VMs take 15-90 seconds?",
+      "options": [
+        { "id": "a", "text": "Containers skip BIOS/UEFI, bootloader, and guest kernel initialization because the host kernel is already running" },
+        { "id": "b", "text": "Containers always run on faster SSDs than VMs" },
+        { "id": "c", "text": "Containers disable all memory checks at startup" },
+        { "id": "d", "text": "Containers pre-compile all Python and JavaScript code" }
+      ],
+      "answer": ["a"],
+      "explanation": "Starting a container is essentially a clone() syscall creating an isolated process on the already-running host kernel, with no hardware emulation or OS boot."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which Linux namespace isolates process IDs so the container's entrypoint sees itself as PID 1?",
+      "options": [
+        { "id": "a", "text": "CLONE_NEWNET" },
+        { "id": "b", "text": "CLONE_NEWPID" },
+        { "id": "c", "text": "CLONE_NEWNS" },
+        { "id": "d", "text": "CLONE_NEWUTS" }
+      ],
+      "answer": ["b"],
+      "explanation": "The PID namespace (CLONE_NEWPID) gives the container an isolated process tree starting at PID 1, hiding host processes."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which Linux namespace gives each container its own eth0 interface, IP address, and port space?",
+      "options": [
+        { "id": "a", "text": "CLONE_NEWNET" },
+        { "id": "b", "text": "CLONE_NEWIPC" },
+        { "id": "c", "text": "CLONE_NEWUSER" },
+        { "id": "d", "text": "CLONE_NEWCGROUP" }
+      ],
+      "answer": ["a"],
+      "explanation": "CLONE_NEWNET isolates network devices, IP routing tables, iptables rules, and port bindings per container."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which Linux namespace isolates filesystem mount points and the container's root directory (/) via pivot_root?",
+      "options": [
+        { "id": "a", "text": "CLONE_NEWUTS" },
+        { "id": "b", "text": "CLONE_NEWNS (Mount)" },
+        { "id": "c", "text": "CLONE_NEWPID" },
+        { "id": "d", "text": "CLONE_NEWIPC" }
+      ],
+      "answer": ["b"],
+      "explanation": "CLONE_NEWNS (the original mount namespace) isolates the mount table so the container sees its own root filesystem."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which kernel subsystem enforces hard memory ceilings (memory.max) and CPU quotas on a container?",
+      "options": [
+        { "id": "a", "text": "Linux Namespaces" },
+        { "id": "b", "text": "Control Groups (cgroups v2)" },
+        { "id": "c", "text": "OverlayFS" },
+        { "id": "d", "text": "iptables" }
+      ],
+      "answer": ["b"],
+      "explanation": "Namespaces control what a process can see; cgroups v2 control how much CPU, memory, and I/O a process can use."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What happens when a container's memory usage exceeds its cgroup `memory.max` limit?",
+      "options": [
+        { "id": "a", "text": "The container automatically borrows RAM from neighboring containers" },
+        { "id": "b", "text": "The kernel OOM killer sends SIGKILL to the top memory consumer in that cgroup; if it is PID 1, the container exits with code 137" },
+        { "id": "c", "text": "Docker pauses the container until more RAM is added" },
+        { "id": "d", "text": "The host OS reboots" }
+      ],
+      "answer": ["b"],
+      "explanation": "Exceeding memory.max triggers the cgroup-scoped OOM killer, sending SIGKILL (signal 9), which produces exit code 137 (128 + 9)."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "True or false: If a container runs `sleep 600` as PID 1 inside its namespace, it also has PID 1 on the host Linux kernel.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "PID 1 is only inside the container's PID namespace; on the host kernel it has a normal high PID visible via `docker inspect --format '{{.State.Pid}}'`."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why is the container lifecycle tightly coupled to PID 1?",
+      "options": [
+        { "id": "a", "text": "Because PID 1 is the only process allowed to write to stdout" },
+        { "id": "b", "text": "Because when PID 1 exits, the kernel tears down the PID namespace and terminates the entire container" },
+        { "id": "c", "text": "Because Docker only monitors port 80 on PID 1" },
+        { "id": "d", "text": "Because cgroups cannot track PID 2" }
+      ],
+      "answer": ["b"],
+      "explanation": "A container has no separate guest OS init system unless configured; once PID 1 terminates, the container stops."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What special responsibility does PID 1 have when child processes are orphaned inside a container?",
+      "options": [
+        { "id": "a", "text": "Encrypting child process memory" },
+        { "id": "b", "text": "Reaping orphaned zombie (<defunct>) processes via wait()/waitpid()" },
+        { "id": "c", "text": "Assigning IP addresses to child processes" },
+        { "id": "d", "text": "Compiling child binaries" }
+      ],
+      "answer": ["b"],
+      "explanation": "Orphaned processes are reparented to PID 1. If PID 1 does not call wait(), exited children remain in the process table as <defunct> zombies."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which `docker run` flag injects a lightweight init process (`tini`) as PID 1 to reap zombies and forward `SIGTERM`?",
+      "options": [
+        { "id": "a", "text": "--privileged" },
+        { "id": "b", "text": "--init" },
+        { "id": "c", "text": "--rm" },
+        { "id": "d", "text": "--pid=host" }
+      ],
+      "answer": ["b"],
+      "explanation": "`docker run --init` runs tini as PID 1, which reaps orphaned children and cleanly forwards signals like SIGTERM to your application."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which namespace isolates the container's hostname so changing it does not affect the host machine?",
+      "options": [
+        { "id": "a", "text": "UTS (CLONE_NEWUTS)" },
+        { "id": "b", "text": "IPC (CLONE_NEWIPC)" },
+        { "id": "c", "text": "USER (CLONE_NEWUSER)" },
+        { "id": "d", "text": "MNT (CLONE_NEWNS)" }
+      ],
+      "answer": ["a"],
+      "explanation": "The UTS (UNIX Time-Sharing) namespace isolates the system hostname and NIS domain name."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which namespace maps UID 0 (root) inside a container to an unprivileged UID on the host?",
+      "options": [
+        { "id": "a", "text": "PID" },
+        { "id": "b", "text": "USER (CLONE_NEWUSER)" },
+        { "id": "c", "text": "NET" },
+        { "id": "d", "text": "CGROUP" }
+      ],
+      "answer": ["b"],
+      "explanation": "User namespaces (CLONE_NEWUSER) remap container UIDs/GIDs to unprivileged host UIDs/GIDs, enabling rootless containers."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In a cgroup v2 container launched with `-m 50m`, what value is stored in `/sys/fs/cgroup/memory.max`?",
+      "options": [
+        { "id": "a", "text": "50" },
+        { "id": "b", "text": "52428800 (50 * 1024 * 1024 bytes)" },
+        { "id": "c", "text": "50000" },
+        { "id": "d", "text": "unlimited" }
+      ],
+      "answer": ["b"],
+      "explanation": "cgroups v2 expresses memory limits in bytes, so 50 MiB equals 52,428,800 bytes."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "True or false: Virtual Machines provide stronger hardware-level isolation than standard containers because each VM runs its own guest kernel.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "VMs isolate at the hypervisor/hardware boundary with separate guest kernels, whereas containers share the host kernel (mitigated by seccomp, AppArmor, and user namespaces)."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "By default, can two containers on the same host inspect each other's processes or intercept each other's loopback traffic?",
+      "options": [
+        { "id": "a", "text": "Yes, because they share the same host kernel" },
+        { "id": "b", "text": "No, because each container receives its own PID and NET namespaces" },
+        { "id": "c", "text": "Yes, unless --read-only is passed" },
+        { "id": "d", "text": "Only on WSL2" }
+      ],
+      "answer": ["b"],
+      "explanation": "Separate PID and NET namespaces isolate process visibility and network interfaces/loopback stacks between containers by default."
+    }
+  ]
+}

@@ -1,0 +1,213 @@
+{
+  "title": "Container Security Best Practices",
+  "topic": "docker",
+  "difficulty": "advanced",
+  "module": "learn/02-docker/09-security-best-practices/README.md",
+  "description": "Rootless/non-root USER execution, dropping Linux capabilities (--cap-drop=ALL), --read-only rootfs, noexec tmpfs, seccomp, and BuildKit secrets.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why is running a container process as `root` (UID 0) dangerous even though namespaces isolate the container?",
+      "options": [
+        { "id": "a", "text": "UID 0 disables cgroups" },
+        { "id": "b", "text": "Containers share the host Linux kernel; if an attacker escapes via a kernel bug or misconfigured mount, UID 0 inside the container maps to root on the host" },
+        { "id": "c", "text": "UID 0 prevents containers from logging to stdout" },
+        { "id": "d", "text": "UID 0 disables DNS" }
+      ],
+      "answer": ["b"],
+      "explanation": "Without user namespace remapping, UID 0 in a container has UID 0 identity against host kernel syscalls; running as USER 10001 limits blast radius."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which `docker run` flag strips all 14 default Linux capabilities from a container?",
+      "options": [
+        { "id": "a", "text": "--no-caps" },
+        { "id": "b", "text": "--cap-drop=ALL" },
+        { "id": "c", "text": "--security-opt=no-caps" },
+        { "id": "d", "text": "--drop-root" }
+      ],
+      "answer": ["b"],
+      "explanation": "`--cap-drop=ALL` removes all default capabilities; you can selectively add back only what is needed with `--cap-add`."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What threat does retaining `CAP_NET_RAW` (enabled by default in Docker) pose in a multi-container bridge network?",
+      "options": [
+        { "id": "a", "text": "It allows the container to format the host hard drive" },
+        { "id": "b", "text": "It allows a compromised container to forge raw packets, sniff intra-cluster traffic, or perform ARP spoofing" },
+        { "id": "c", "text": "It exposes /etc/shadow to the internet" },
+        { "id": "d", "text": "It disables memory.max" }
+      ],
+      "answer": ["b"],
+      "explanation": "CAP_NET_RAW permits raw socket creation and packet crafting; dropping it with `--cap-drop=ALL` blocks raw packet attacks without affecting normal TCP/UDP."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How does `--read-only` protect a container during a Remote Code Execution (RCE) attack?",
+      "options": [
+        { "id": "a", "text": "It blocks all incoming HTTP requests" },
+        { "id": "b", "text": "It mounts the root filesystem immutable so attackers cannot write web shells, binaries, or modified configs (EROFS)" },
+        { "id": "c", "text": "It encrypts all environment variables" },
+        { "id": "d", "text": "It disables outbound DNS" }
+      ],
+      "answer": ["b"],
+      "explanation": "`--read-only` causes any write to the root filesystem to fail with `EROFS: Read-only file system`, thwarting payload dropping."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "When pairing `--read-only` with `--tmpfs /tmp:rw,noexec,nosuid,size=64m`, what does the `noexec` option enforce?",
+      "options": [
+        { "id": "a", "text": "Files in /tmp cannot be read" },
+        { "id": "b", "text": "The kernel refuses to execute any binary or script written to /tmp" },
+        { "id": "c", "text": "/tmp is flushed every 5 seconds" },
+        { "id": "d", "text": "Only root can write to /tmp" }
+      ],
+      "answer": ["b"],
+      "explanation": "`noexec` blocks `execve()` on files inside `/tmp`, preventing attackers from staging and executing downloaded binaries there."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does `--security-opt=no-new-privileges:true` prevent?",
+      "options": [
+        { "id": "a", "text": "Creating new files in /tmp" },
+        { "id": "b", "text": "Processes inside the container from escalating privileges via `setuid`/`setgid` binaries or file capabilities" },
+        { "id": "c", "text": "Opening TCP port 443" },
+        { "id": "d", "text": "Running `docker logs`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`no-new-privileges:true` sets the kernel `PR_SET_NO_NEW_PRIVS` flag so child processes can never gain higher privileges than their parent."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "True or false: Passing an API key via `--build-arg API_KEY=xyz` is safe as long as you never `COPY` it into a file.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "`ARG` values are recorded in image config metadata and `docker history --no-trunc`, exposing the secret to anyone who can pull the image."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do you safely mount a private token during `docker build` so zero trace remains in image layers or history?",
+      "options": [
+        { "id": "a", "text": "ENV TOKEN=secret" },
+        { "id": "b", "text": "RUN --mount=type=secret,id=pip_token,target=/run/secrets/pip_token ..." },
+        { "id": "c", "text": "COPY .env /tmp/ && rm /tmp/.env" },
+        { "id": "d", "text": "ARG TOKEN=secret" }
+      ],
+      "answer": ["b"],
+      "explanation": "BuildKit secret mounts bind the secret in memory only for that single RUN step and unmount it immediately afterward."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What role does a **seccomp** (Secure Computing Mode) profile play in Docker?",
+      "options": [
+        { "id": "a", "text": "It compresses image layers" },
+        { "id": "b", "text": "It filters which Linux kernel syscalls a container is allowed to invoke, blocking dangerous calls like `kexec_load` or `ptrace`" },
+        { "id": "c", "text": "It manages TLS certificates" },
+        { "id": "d", "text": "It assigns container IP addresses" }
+      ],
+      "answer": ["b"],
+      "explanation": "Docker's default seccomp BPF filter blocks ~44 dangerous syscalls out of 300+ to reduce kernel attack surface."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why should you NEVER mount `/var/run/docker.sock` into an untrusted application container?",
+      "options": [
+        { "id": "a", "text": "It slows down network throughput" },
+        { "id": "b", "text": "Access to docker.sock grants full root-equivalent control over the host (a container can spawn a `--privileged` container mounting `/`)" },
+        { "id": "c", "text": "It disables OverlayFS" },
+        { "id": "d", "text": "It causes OOMKilled errors" }
+      ],
+      "answer": ["b"],
+      "explanation": "Anyone who can talk to the Docker daemon socket can start privileged containers with host root filesystem mounts, equivalent to host root."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which Dockerfile instruction switches the runtime identity to an unprivileged numeric user?",
+      "options": [
+        { "id": "a", "text": "RUN su appuser" },
+        { "id": "b", "text": "USER 10001:10001" },
+        { "id": "c", "text": "ENV USER=10001" },
+        { "id": "d", "text": "CHMOD 10001" }
+      ],
+      "answer": ["b"],
+      "explanation": "Using numeric `USER 10001:10001` ensures the container runs non-root and works cleanly with Kubernetes `runAsNonRoot: true`."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which command scans a built Docker image for known published CVEs using Docker's built-in scanner?",
+      "options": [
+        { "id": "a", "text": "docker scout cves <image>" },
+        { "id": "b", "text": "docker inspect --cve <image>" },
+        { "id": "c", "text": "docker ps --audit" },
+        { "id": "d", "text": "docker build --scan" }
+      ],
+      "answer": ["a"],
+      "explanation": "`docker scout cves <image>` (as well as Trivy) analyzes OS and language packages for known vulnerabilities."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "True or false: Running a container with `--privileged` disables cgroup, capability, seccomp, and AppArmor protections, granting nearly full host device access.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "`--privileged` grants all Linux capabilities, exposes host `/dev` devices, and disables seccomp/AppArmor isolation."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why do hardened production containers prefer numeric UIDs (`USER 10001:10001`) over usernames (`USER appuser`)?",
+      "options": [
+        { "id": "a", "text": "Usernames are deprecated in Linux" },
+        { "id": "b", "text": "Kubernetes `runAsNonRoot: true` verifies at admission time that the image's numeric UID is non-zero without parsing `/etc/passwd`" },
+        { "id": "c", "text": "Numeric UIDs run 2x faster" },
+        { "id": "d", "text": "Usernames cannot be used with Alpine" }
+      ],
+      "answer": ["b"],
+      "explanation": "Kubernetes kubelet checks the numeric UID in the image config; a username alone fails `runAsNonRoot` validation if it can't verify UID != 0."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What happens if an attacker inside a container with `--read-only` and `--tmpfs /tmp:rw,noexec,nosuid` copies `/bin/sh` to `/tmp/sh` and runs `/tmp/sh`?",
+      "options": [
+        { "id": "a", "text": "It spawns a root shell" },
+        { "id": "b", "text": "Execution fails with `permission denied` because `/tmp` is mounted `noexec`" },
+        { "id": "c", "text": "The container restarts" },
+        { "id": "d", "text": "cp fails because /tmp is read-only" }
+      ],
+      "answer": ["b"],
+      "explanation": "Writing to `/tmp` succeeds (`rw`), but executing any binary from `/tmp` is blocked by the `noexec` mount flag."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Where should runtime secrets (like database passwords or TLS keys) be injected in production rather than in the Dockerfile?",
+      "options": [
+        { "id": "a", "text": "Hardcoded in `ENV` inside the Dockerfile" },
+        { "id": "b", "text": "Mounted at runtime from a secret manager / tmpfs volume or injected via secure runtime environment variables" },
+        { "id": "c", "text": "Committed in `.dockerignore`" },
+        { "id": "d", "text": "Passed via `LABEL` instructions" }
+      ],
+      "answer": ["b"],
+      "explanation": "Runtime secret stores (Key Vault, Docker/K8s secrets mounted on tmpfs) keep credentials decoupled from immutable image artifacts."
+    }
+  ]
+}

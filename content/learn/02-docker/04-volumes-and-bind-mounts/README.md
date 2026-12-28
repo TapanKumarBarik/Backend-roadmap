@@ -1,11 +1,29 @@
 # Module 04: Volumes and Bind Mounts — Storage Drivers, Permission Boundaries, and Data Persistence
 
-> **Status:** Production Standard  
-> **Difficulty:** Intermediate  
-> **Estimated Time:** 2–3 Hours  
-> **Prerequisites:** Module 01 (Mount Namespaces), Module 02 (OverlayFS & Container Layering)
+<!-- hero: hld -->
+**Track 02: Docker · Lesson 5 of 14** · Prerequisites: [Module 01 (Mount Namespaces)](../01-containers-vs-vms-concepts/README.md), [Module 02 (OverlayFS & Container Layering)](../02-images-and-containers/README.md)
 
----
+> [!sixty]
+> 1. **Named Volumes are the standard for persistent state.** Managed in `/var/lib/docker/volumes/` on native ext4, they outlive `docker rm` and avoid Copy-on-Write penalties.
+> 2. **Bind Mounts link arbitrary host paths into containers.** Use them for local hot-reload (`-v $(pwd)/src:/app/src:ro`) or injecting config files, and enforce `:ro` in production.
+> 3. **tmpfs Mounts live strictly in volatile RAM.** Use them for ephemeral secrets, keys, and high-frequency IPC sockets that must never touch physical disk.
+> 4. **Linux file permissions check integer UIDs, not usernames.** A non-root container (`UID 10001`) writing to a root-owned volume (`UID 0`) fails with `EACCES: Permission denied` unless pre-chowned.
+> 5. **`docker compose down` keeps named volumes; `docker compose down -v` destroys them.** Likewise, `docker volume prune` only deletes dangling volumes not referenced by any stopped or running container.
+
+## Roadmap
+
+Stateless containers can be replaced at any moment, but databases, uploads, and caches cannot. Choosing the wrong mount type—or misaligning container UIDs on a volume—causes either silent data loss or immediate `Permission denied` crashes.
+
+After this lesson you will be able to:
+
+- choose between Named Volumes, Bind Mounts, and `tmpfs` mounts for a given workload
+- use explicit `--mount` syntax (including `readonly`) instead of ambiguous `-v` shorthands
+- diagnose and fix `EACCES: Permission denied` errors caused by non-root UID/GID mismatches on volumes
+- safely inspect, back up, and prune Docker volumes without wiping stopped database containers
+
+> [!key] Keep databases on **Named Volumes**, local dev code on **Bind Mounts** (on native ext4), and ephemeral secrets in **tmpfs**—and always align volume ownership with your container's runtime UID.
+
+<!-- play: learn-docker-layer-lab -->
 
 > [!TIP]
 > **The Golden Rule of Container Storage Architecture**  
@@ -16,6 +34,8 @@
 ## 1. Visual Mental Models
 
 ### 1.1 The Three Mount Strategies Compared
+
+> [!model] Think of **Named Volumes** as a bank safety-deposit box managed by Docker in `/var/lib/docker/volumes/`, **Bind Mounts** as a pass-through window to a specific folder on your desk, and **tmpfs** as a whiteboard that is wiped clean the instant the power goes out.
 
 Container storage bridges the gap between isolated Linux mount namespaces and host hardware:
 
@@ -63,6 +83,8 @@ sequenceDiagram
 ## 2. Technical Reference Matrices
 
 ### 2.1 Storage Strategies Comparison Grid
+
+> [!pitfall] Never pass a typoed volume name or omit the volume mount for a database container: Docker silently creates a brand-new empty anonymous volume or writes to the container's ephemeral `upperdir`, and the next `docker rm` permanently destroys your data.
 
 | Storage Type | Survives `docker rm`? | Host Storage Location | Performance Characteristic | Production Best Use Case |
 | :--- | :---: | :--- | :--- | :--- |
@@ -347,6 +369,16 @@ rm -rf ~/mount-test
 
 ## 6. Operational Validation Checkpoints
 
+> [!cheatsheet] Volumes & Bind Mounts — Master Cheat Sheet
+> ### Mount Selection
+> - [ ] **Named Volume:** `--mount type=volume,source=pg_data,target=/var/lib/postgresql/data`
+> - [ ] **Bind Mount (Read-Only):** `--mount type=bind,source="$(pwd)/nginx.conf",target=/etc/nginx/nginx.conf,readonly`
+> - [ ] **tmpfs (RAM only):** `--mount type=tmpfs,destination=/run/secrets,tmpfs-size=64m`
+> ### Inspection & Permissions
+> - [ ] `docker volume ls` / `docker volume inspect <name>` — view volume list and `Mountpoint`
+> - [ ] `docker volume ls -f dangling=true` — find unreferenced volumes before pruning
+> - [ ] `chown -R 10001:10001 /data` — align volume ownership with non-root container UID
+
 <details>
 <summary><strong>Checkpoint 1: Why should database storage in production use Named Volumes rather than host Bind Mounts?</strong></summary>
 
@@ -374,6 +406,72 @@ rm -rf ~/mount-test
 </details>
 
 ---
+
+---
+
+## Interview questions
+
+> [!interview] "When should you use a Named Volume vs. a Bind Mount vs. a `tmpfs` mount?"
+> Use a **Named Volume** for persistent state like databases because Docker manages it on native ext4 with proper `fsync()` semantics. Use a **Bind Mount** when you need to share an explicit host file or directory (like config files or local dev source code). Use **tmpfs** for sensitive tokens or high-speed scratch data that must stay in RAM and never hit disk.
+
+> [!interview] "A hardened container running as `USER 10001` crashes on startup with `EACCES: permission denied` when writing to `/data`. Why, and how do you fix it?"
+> Docker initializes new named volumes owned by `root:root` (`UID 0`) with `0755` permissions. Since the Linux kernel enforces POSIX permissions by integer UID, `UID 10001` cannot write to a `UID 0` directory. Fix it by pre-chowning the volume in an init step (`chown -R 10001:10001 /data`) or setting the target directory ownership in the Dockerfile before the volume is populated.
+
+> [!interview] "Why does `--mount` often beat `-v` in production scripts?"
+> `-v` silently creates an empty host directory if the source path has a typo, turning a missing config file into an empty directory inside the container. `--mount` is explicit (`type=bind,source=...,target=...,readonly`) and fails fast if the host source path does not exist.
+
+## Quiz
+
+1. Which storage type stores data strictly in host RAM and never writes to physical disk?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** A **`tmpfs` mount** (`--mount type=tmpfs,destination=...`).
+   </details>
+
+2. Where does Docker store Named Volumes on a Linux host (or inside the WSL2 VM)?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** `/var/lib/docker/volumes/<volume_name>/_data`.
+   </details>
+
+3. True or false: `docker volume prune` deletes a named volume attached to a stopped (`Exited`) container.
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** **False.** `docker volume prune` only deletes dangling volumes with zero references from any running or stopped container.
+   </details>
+
+4. What happens if you run a container with `-u 10001:10001` against a freshly created named volume without `chown`?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** Writes fail with `Permission denied` (`EACCES`) because the volume root is owned by `UID 0` (`root`).
+   </details>
+
+5. Which flag makes a bind mount immutable from inside the container?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** `:ro` with `-v` (e.g., `-v $(pwd)/cfg:/cfg:ro`) or `,readonly` with `--mount`.
+   </details>
+
+6. Why are Named Volumes preferred over Bind Mounts for PostgreSQL on Windows/macOS Docker Desktop?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** Named volumes live on native Linux `ext4` inside the VM, supporting reliable `fsync()` and file locking for ACID WAL logs without crossing 9P/VirtioFS bridges.
+   </details>
+
+[Take the full 16-question interactive quiz](/practice/quiz/learn-docker-04-volumes-and-bind-mounts/)
+
+## Summary
+
+- Store persistent database and application state in **Named Volumes** (`/var/lib/docker/volumes/`) so it survives `docker rm` and runs on native `ext4`.
+- Use **Bind Mounts** for local dev hot-reload or explicit host config files (with `readonly` in production), and prefer `--mount` over `-v` for strict validation.
+- Use **`tmpfs` mounts** for secrets and ephemeral scratch data that must stay in RAM.
+- Always align volume directory ownership (`chown`) with your container's non-root UID/GID to prevent `EACCES` startup crashes.
 
 ## 7. Curriculum Navigation
 

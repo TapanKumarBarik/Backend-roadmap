@@ -1,0 +1,213 @@
+{
+  "title": "Kubernetes Services & Networking: CoreDNS, EndpointSlices & kube-proxy",
+  "topic": "kubernetes",
+  "difficulty": "intermediate",
+  "module": "learn/03-kubernetes/04-services-and-networking/README.md",
+  "description": "ClusterIP, NodePort, LoadBalancer, ExternalName, Headless services, CoreDNS ndots:5, EndpointSlices, and kube-proxy iptables vs IPVS.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why should backend services never hardcode Pod IP addresses for inter-service communication?",
+      "options": [
+        { "id": "a", "text": "Pod IPs are ephemeral and change across rollouts, node failures, and autoscaling; Services provide a stable VIP and CoreDNS name" },
+        { "id": "b", "text": "Pod IPs cannot carry TCP traffic" },
+        { "id": "c", "text": "Kubernetes blocks all Pod-to-Pod IP traffic by default" },
+        { "id": "d", "text": "Pod IPs are only valid for 60 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "Services abstract volatile Pod IPs behind a durable ClusterIP VIP and CoreDNS record."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In a Service port definition (`port: 80`, `targetPort: 8080`, `nodePort: 31080`), what does `targetPort` represent?",
+      "options": [
+        { "id": "a", "text": "The port the application container process is actually listening on inside the Pod" },
+        { "id": "b", "text": "The port opened on every worker node's external interface" },
+        { "id": "c", "text": "The port exposed on the ClusterIP VIP" },
+        { "id": "d", "text": "The port CoreDNS uses for UDP queries" }
+      ],
+      "answer": ["a"],
+      "explanation": "port is on the ClusterIP VIP, nodePort is on every node, and targetPort is the container's listening port."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What happens when a Pod's `readinessProbe` fails while its container process is still running?",
+      "options": [
+        { "id": "a", "text": "Its IP is removed from the Service's Endpoints and EndpointSlices so kube-proxy routes zero traffic to it" },
+        { "id": "b", "text": "The kubelet immediately deletes the Service" },
+        { "id": "c", "text": "CoreDNS deletes the Service's A-record" },
+        { "id": "d", "text": "The Pod receives double traffic" }
+      ],
+      "answer": ["a"],
+      "explanation": "Only Pods reporting Ready: True are included in active EndpointSlices."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In the Ghost Deployment war story, why did `kubectl get endpoints payment-processor` show `<none>` and cause 502/Connection Refused errors?",
+      "options": [
+        { "id": "a", "text": "The Deployment Pod labels changed to app=payment-api-v2 while the Service selector still looked for app=payment-processor" },
+        { "id": "b", "text": "CoreDNS ran out of memory" },
+        { "id": "c", "text": "The Service type was changed from ClusterIP to ExternalName" },
+        { "id": "d", "text": "nodePort 31080 was already taken by etcd" }
+      ],
+      "answer": ["a"],
+      "explanation": "A selector mismatch leaves zero matching Pods, causing EndpointSlices to empty and kube-proxy to drop forwarding rules."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is the default `nodePort` range allocated by Kubernetes?",
+      "options": [
+        { "id": "a", "text": "30000-32767" },
+        { "id": "b", "text": "80-443" },
+        { "id": "c", "text": "1024-49151" },
+        { "id": "d", "text": "50000-65535" }
+      ],
+      "answer": ["a"],
+      "explanation": "By default, --service-node-port-range spans TCP/UDP ports 30000-32767."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which Service type sets `clusterIP: None` so CoreDNS returns individual Pod IPs directly instead of a virtual IP?",
+      "options": [
+        { "id": "a", "text": "Headless Service" },
+        { "id": "b", "text": "NodePort Service" },
+        { "id": "c", "text": "LoadBalancer Service" },
+        { "id": "d", "text": "ExternalName Service" }
+      ],
+      "answer": ["a"],
+      "explanation": "Headless Services (clusterIP: None) return direct Pod A-records, ideal for StatefulSets and client-side gRPC load balancing."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How should a Pod in namespace `default` dial a Service named `postgres-service` in namespace `data-tier`?",
+      "options": [
+        { "id": "a", "text": "postgres-service.data-tier (or postgres-service.data-tier.svc.cluster.local)" },
+        { "id": "b", "text": "postgres-service (unqualified)" },
+        { "id": "c", "text": "data-tier/postgres-service" },
+        { "id": "d", "text": "localhost:5432" }
+      ],
+      "answer": ["a"],
+      "explanation": "Unqualified names only search the Pod's own namespace; cross-namespace calls require the namespace qualifier."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why does `/etc/resolv.conf` having `options ndots:5` increase latency for external calls like `api.stripe.com`?",
+      "options": [
+        { "id": "a", "text": "Because api.stripe.com has fewer than 5 dots, the resolver tries every cluster search suffix (generating NXDOMAINs) before querying external DNS" },
+        { "id": "b", "text": "It forces CoreDNS to encrypt every DNS packet 5 times" },
+        { "id": "c", "text": "It limits DNS responses to 5 bytes" },
+        { "id": "d", "text": "It disables TCP keep-alive" }
+      ],
+      "answer": ["a"],
+      "explanation": "Appending a trailing dot (api.stripe.com.) or lowering ndots in dnsConfig avoids wasted search-path lookups."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why is `IPVS` mode preferred over `iptables` mode in `kube-proxy` for high-throughput clusters (5,000+ RPS)?",
+      "options": [
+        { "id": "a", "text": "IPVS uses O(1) kernel hash tables instead of linear O(n) iptables chains, avoiding CPU and nf_conntrack bottlenecks" },
+        { "id": "b", "text": "IPVS bypasses CoreDNS completely" },
+        { "id": "c", "text": "iptables only supports UDP" },
+        { "id": "d", "text": "IPVS automatically provisions cloud ALBs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Linear iptables traversal degrades as Services grow; IPVS scales with O(1) hash lookups."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which `Service` type creates a CoreDNS CNAME record pointing to an external hostname (like an AWS RDS endpoint)?",
+      "options": [
+        { "id": "a", "text": "ExternalName" },
+        { "id": "b", "text": "ClusterIP" },
+        { "id": "c", "text": "NodePort" },
+        { "id": "d", "text": "LoadBalancer" }
+      ],
+      "answer": ["a"],
+      "explanation": "ExternalName maps an internal Service name to an external DNS CNAME without proxying traffic."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "Declaring `containerPort: 8080` in a Pod spec automatically creates a ClusterIP Service and opens node firewall rules.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "containerPort is informational metadata in the Pod spec; a Service is still required to expose and route traffic."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What happens if an internal HTTP client holds one persistent Keep-Alive TCP connection open indefinitely to a `ClusterIP` Service while the backend scales from 2 to 20 Pods?",
+      "options": [
+        { "id": "a", "text": "All requests on that existing TCP connection continue hitting the single Pod chosen during the original DNAT handshake" },
+        { "id": "b", "text": "kube-proxy splits each HTTP request inside the same TCP stream across all 20 Pods" },
+        { "id": "c", "text": "CoreDNS closes the TCP socket automatically" },
+        { "id": "d", "text": "The Service converts into a LoadBalancer" }
+      ],
+      "answer": ["a"],
+      "explanation": "kube-proxy operates at Layer 4 per TCP connection; clients must bound idle connection lifetimes or use L7/client-side LB to rebalance."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which Kubernetes resource replaced monolithic `Endpoints` for scalable tracking of thousands of Pod IPs per Service?",
+      "options": [
+        { "id": "a", "text": "EndpointSlice" },
+        { "id": "b", "text": "ReplicaSet" },
+        { "id": "c", "text": "StorageClass" },
+        { "id": "d", "text": "ConfigMap" }
+      ],
+      "answer": ["a"],
+      "explanation": "EndpointSlices shard large endpoint lists into smaller chunks to reduce API server and kube-proxy update overhead."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which command lets a developer forward a local workstation port directly to a private `ClusterIP` Service for debugging?",
+      "options": [
+        { "id": "a", "text": "kubectl port-forward svc/<name> 8080:80" },
+        { "id": "b", "text": "kubectl expose svc/<name> --type=Local" },
+        { "id": "c", "text": "kubectl get ep <name>" },
+        { "id": "d", "text": "kubectl config set-port 8080" }
+      ],
+      "answer": ["a"],
+      "explanation": "kubectl port-forward tunnels local traffic through the API server to the target Service or Pod."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which kernel subsystem tracks NAT translations so return packets from a backend Pod reverse-DNAT back to the calling client Pod?",
+      "options": [
+        { "id": "a", "text": "nf_conntrack" },
+        { "id": "b", "text": "cgroup v2" },
+        { "id": "c", "text": "inotify" },
+        { "id": "d", "text": "overlayfs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Linux netfilter connection tracking (nf_conntrack) records active flows and reverses DNAT on return packets."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "A `LoadBalancer` Service in a cloud cluster automatically layers on top of a `NodePort` and a `ClusterIP`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "LoadBalancer provisions an external cloud LB that forwards to NodePorts, which route through the ClusterIP VIP to Ready Pods."
+    }
+  ]
+}

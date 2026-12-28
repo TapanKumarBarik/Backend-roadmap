@@ -1,11 +1,29 @@
 # Module 12: Ingress & Traffic Management — NGINX Reverse Proxy, Dynamic Load Balancing, and SSL/TLS Termination
 
-> **Status:** Production Standard  
-> **Difficulty:** Advanced  
-> **Estimated Time:** 2–3 Hours  
-> **Prerequisites:** Module 05 (Docker Networking), Module 06 (Docker Compose)
+<!-- hero: hld -->
+**Track 02: Docker · Lesson 13 of 14** · Prerequisites: [Module 05 (Docker Networking)](../05-docker-networking/README.md), [Module 06 (Docker Compose)](../06-docker-compose/README.md)
 
----
+> [!sixty]
+> 1. **Never expose raw app runtimes directly to the public internet.** Put NGINX at the edge to terminate TLS 1.3, absorb Slowloris/slow-client sockets, rate-limit bursts, and offload static files via `sendfile`.
+> 2. **Pick `least_conn` over round-robin when request durations vary.** Round-robin can pile heavy 5-second requests onto one busy backend while other replicas sit idle; `least_conn` routes to the node with fewest active connections.
+> 3. **Always enable HTTP/1.1 Keep-Alive to upstream backends.** Using `proxy_http_version 1.1;`, `proxy_set_header Connection "";`, and `keepalive 32;` avoids TCP handshake churn and `TIME_WAIT` exhaustion.
+> 4. **Sanitize `X-Real-IP` and `X-Forwarded-For` at the edge.** Overwriting or stripping untrusted client headers prevents IP-spoofing bypasses of admin allowlists and rate limiters.
+> 5. **`sendfile on;` offloads static assets with zero user-space copies.** The kernel transfers page-cache disk buffers directly to the NIC socket without waking application workers.
+
+## Roadmap
+
+Putting Python, Node.js, or Go directly on port 443 forces your application workers to juggle TLS handshakes, slow mobile clients, static asset I/O, and rate limiting. An NGINX reverse proxy container in front of your backend tier solves all four cleanly.
+
+After this lesson you will be able to:
+
+- design an NGINX edge proxy that terminates TLS 1.3, applies `limit_req_zone` rate limiting, and offloads static files with `sendfile on;`
+- choose between Round-Robin, `least_conn`, and `ip_hash` upstream load-balancing strategies
+- prevent TCP socket exhaustion between NGINX and backends using `proxy_http_version 1.1` + `Connection ""` + `keepalive`
+- sanitize `Host`, `X-Real-IP`, `X-Forwarded-For`, and `X-Forwarded-Proto` to prevent header-spoofing attacks
+
+> [!key] Terminate TLS, rate-limit, and offload static files at an NGINX edge proxy—and always pair `least_conn` with `proxy_http_version 1.1` + `keepalive` and sanitized forwarding headers.
+
+<!-- play: learn-docker-layer-lab -->
 
 > [!TIP]
 > **The Golden Rule of Reverse Proxy Architecture & Ingress Security**  
@@ -16,6 +34,8 @@
 ## 1. Visual Mental Models
 
 ### 1.1 Enterprise Edge Ingress Architecture
+
+> [!model] Think of **NGINX** as an airport terminal security and gate agent: it checks passports (TLS termination & rate limits) at the outer door, sends passengers picking up luggage straight to baggage claim (`sendfile` static cache), and directs travelers to whichever security lane has the shortest line (`least_conn`).
 
 An NGINX reverse proxy shields backend microservice containers, terminating public TLS connections and multiplexing requests across upstream replica pools:
 
@@ -72,6 +92,8 @@ flowchart LR
 ## 2. Ingress Directives & Header Sanitation Taxonomy
 
 ### 2.1 Forwarding Header Directives & Security Implications
+
+> [!pitfall] Passing `X-Forwarded-For` straight from untrusted clients without stripping or validating `set_real_ip_from` CIDRs allows any attacker to spoof `X-Forwarded-For: 127.0.0.1` and bypass IP-based admin allowlists or rate limits.
 
 When proxying traffic, NGINX strips the raw TCP client socket. Headers must be sanitized to prevent header injection vulnerabilities:
 
@@ -460,6 +482,15 @@ docker compose down -v
 
 ## 6. Operational Validation Checkpoints
 
+> [!cheatsheet] NGINX Reverse Proxy & Load Balancing — Master Cheat Sheet
+> ### Upstream Keep-Alive & Balancing
+> - [ ] `least_conn;` + `keepalive 32;` inside `upstream backend { ... }`
+> - [ ] `proxy_http_version 1.1;` + `proxy_set_header Connection "";` inside `location`
+> ### Header Sanitation & Static Offload
+> - [ ] `proxy_set_header Host $host;` + `X-Real-IP $remote_addr;` + `X-Forwarded-Proto $scheme;`
+> - [ ] `sendfile on;` — zero-copy kernel static file transfer
+> - [ ] `limit_req_zone $binary_remote_addr zone=api:10m rate=10r/s;` — edge rate limiting
+
 <details>
 <summary>Checkpoint 1: Why does omitting `proxy_http_version 1.1;` and `proxy_set_header Connection "";` cripple throughput between NGINX and upstream backends?</summary>
 
@@ -500,3 +531,75 @@ When an application server (e.g., Python/Node.js) serves a static image or style
 **The `sendfile on;` Optimization:**  
 NGINX bypasses user-space entirely using the Linux `sendfile()` zero-copy syscall. The kernel transfers disk data directly from page cache buffers into the socket buffer, eliminating two redundant memory copies and two context switches per request, dramatically maximizing network throughput and reducing host CPU usage.
 </details>
+
+---
+
+## Interview questions
+
+> [!interview] "Why should `proxy_http_version 1.1;` and `proxy_set_header Connection "";` always be paired with `keepalive` in an NGINX `upstream`?"
+> NGINX defaults to HTTP/1.0 for `proxy_pass`, which sends `Connection: close` and tears down the TCP socket after every request. Under high load this causes `TIME_WAIT` port exhaustion and handshake latency. Switching to HTTP/1.1 and clearing `Connection` lets NGINX reuse persistent pooled TCP sockets from `keepalive 32;`.
+
+> [!interview] "When does `least_conn` outperform NGINX's default round-robin load balancing?"
+> When backend requests have uneven latency (e.g., 1ms health checks mixed with 3-second PDF exports or heavy SQL queries). Round-robin sends every Nth request to each server regardless of backlog, overloading nodes stuck on slow requests, whereas `least_conn` routes to whichever backend has the fewest active connections.
+
+> [!interview] "How can an attacker spoof their IP address behind an NGINX reverse proxy, and how do you stop it?"
+> If the backend trusts a client-supplied `X-Forwarded-For` header without NGINX overwriting or stripping it—or if NGINX's `set_real_ip_from` trusts `0.0.0.0/0`—an attacker can send `X-Forwarded-For: 127.0.0.1` to bypass rate limits or admin allowlists. Always set `X-Real-IP $remote_addr;` at the edge and restrict `set_real_ip_from` to trusted CDN/LB CIDRs.
+
+## Quiz
+
+1. What HTTP version does NGINX use for `proxy_pass` by default if `proxy_http_version 1.1;` is omitted?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** HTTP/1.0 (which disables Keep-Alive connection reuse by default).
+   </details>
+
+2. Which NGINX `upstream` directive routes each new request to the backend server with the fewest active TCP connections?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** `least_conn;`.
+   </details>
+
+3. True or false: `ip_hash;` distributes requests randomly without regard to client IP.
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** **False.** `ip_hash;` hashes the client IP address so requests from the same client stick to the same backend server.
+   </details>
+
+4. Which NGINX directive enables zero-copy kernel static file transfers from disk page cache straight to the network socket?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** `sendfile on;`.
+   </details>
+
+5. Which header tells the backend application whether the original client connected over `http` or `https`?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** `X-Forwarded-Proto $scheme;`.
+   </details>
+
+6. What HTTP status code does NGINX return by default (unless overridden) when `limit_req` throttles a client exceeding the rate limit?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** `503 Service Unavailable` (or `429 Too Many Requests` when configured with `limit_req_status 429;`).
+   </details>
+
+[Take the full 16-question interactive quiz](/practice/quiz/learn-docker-12-nginx-reverse-proxy/)
+
+## Summary
+
+- Place NGINX at the edge of containerized apps to terminate TLS 1.3, enforce rate limits (`limit_req_zone`), and offload static files via `sendfile on;`.
+- Use `least_conn` for workloads with variable request durations and `ip_hash` only when sticky sessions are required.
+- Always configure `proxy_http_version 1.1;`, `proxy_set_header Connection "";`, and `keepalive` to eliminate upstream TCP handshake churn.
+- Sanitize `Host`, `X-Real-IP`, `X-Forwarded-For`, and `X-Forwarded-Proto` at the proxy boundary to prevent IP spoofing.
+
+## Curriculum Navigation
+
+- [← Back to Module 11: Production PaaS Deployment (Azure App Service)](../11-deploy-to-azure-app-service/README.md)
+- [Back to Docker & Containers Overview](../README.md)
+- [Proceed to Module 13: Capstone Project](../13-capstone-project/README.md)

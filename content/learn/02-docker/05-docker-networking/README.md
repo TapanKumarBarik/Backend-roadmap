@@ -1,11 +1,29 @@
 # Module 05: Docker Networking Deep Dive — Network Drivers, Service Discovery, and Port Forwarding
 
-> **Status:** Production Standard  
-> **Difficulty:** Intermediate to Advanced  
-> **Estimated Time:** 2–3 Hours  
-> **Prerequisites:** Module 01 (Network Namespaces), Module 02 (Containers & Lifecycles)
+<!-- hero: hld -->
+**Track 02: Docker · Lesson 6 of 14** · Prerequisites: [Module 01 (Network Namespaces)](../01-containers-vs-vms-concepts/README.md), [Module 02 (Containers & Lifecycles)](../02-images-and-containers/README.md)
 
----
+> [!sixty]
+> 1. **Never use the default `bridge` network for multi-container apps.** The default bridge disables Docker's embedded DNS (`127.0.0.11`), forcing fragile IP lookups instead of container-name resolution.
+> 2. **User-defined bridges enable automatic DNS service discovery.** Containers on the same custom network resolve each other by container name (`http://api:8000` or `postgres:5432`) via `127.0.0.11:53`.
+> 3. **Docker `-p 5432:5432` bypasses UFW and Firewalld.** Docker writes `PREROUTING` DNAT rules directly into `iptables`, exposing `0.0.0.0:5432` to the internet even when host firewalls deny incoming traffic.
+> 4. **Bind internal ports to loopback (`127.0.0.1:8080:80`) or don't publish them at all.** Internal databases only need `--network <net>` (no `-p`) so only peer containers on that bridge can reach them.
+> 5. **`localhost` inside a container means that container only.** Because each container has its own `CLONE_NEWNET` loopback, use peer container names on a shared network or `host.docker.internal` to reach the host.
+
+## Roadmap
+
+Misconfigured container networking leads to two classic production failures: services that cannot find each other (`Connection refused` on `localhost`), and private databases accidentally exposed to the public internet despite an active host firewall.
+
+After this lesson you will be able to:
+
+- contrast Docker's `bridge`, `host`, `overlay`, `macvlan`, and `none` network drivers
+- explain how Docker's embedded DNS (`127.0.0.11`) resolves container names on user-defined bridge networks
+- explain why `-p <port>:<port>` bypasses `UFW`/`Firewalld` via `iptables` `PREROUTING` DNAT rules
+- publish ports safely with `-p 127.0.0.1:<host>:<container>` or isolate internal services with no host port binding
+
+> [!key] Put collaborating containers on a **user-defined bridge network** for automatic DNS by name, and never publish internal database ports to `0.0.0.0` because Docker's `iptables` DNAT rules bypass `UFW`.
+
+<!-- play: learn-docker-layer-lab -->
 
 > [!TIP]
 > **The Golden Rule of Container Networking & Security**  
@@ -16,6 +34,8 @@
 ## 1. Visual Mental Models
 
 ### 1.1 Docker Virtual Bridge Network & Linux `veth` Architecture
+
+> [!model] A **user-defined bridge network** is an isolated office floor with its own internal phone directory (`127.0.0.11` DNS). Anyone on that floor can dial `"postgres"` by name; `-p 127.0.0.1:8080:80` is a private reception desk, whereas `-p 8080:80` opens a street-level door straight through the building's security gate (`UFW`).
 
 Containers communicate across private Linux network namespaces via virtual ethernet (`veth`) pairs attached to an internal bridge switch:
 
@@ -39,6 +59,8 @@ flowchart TD
 ```
 
 ### 1.2 The Firewall Bypass Trap: Docker `iptables` Routing
+
+> [!pitfall] Running `docker run -p 5432:5432 postgres` on a cloud VM with `ufw default deny incoming` still exposes PostgreSQL to the entire public internet, because Docker's `DOCKER` `iptables` chain intercepts packets in `PREROUTING` before `UFW`'s `INPUT` rules are ever evaluated.
 
 Docker manipulates raw netfilter routing tables, circumventing higher-level Linux firewalls:
 
@@ -287,6 +309,16 @@ docker network rm microservices_net
 
 ## 6. Operational Validation Checkpoints
 
+> [!cheatsheet] Docker Networking — Master Cheat Sheet
+> ### User-Defined Networks & DNS
+> - [ ] `docker network create <net>` — create isolated bridge with embedded DNS (`127.0.0.11`)
+> - [ ] `docker run --network <net> --name api ...` — attach container; peers reach it as `api`
+> - [ ] `docker network inspect <net>` — view subnet, gateway, and attached container IPs
+> ### Safe Port Publishing
+> - [ ] `-p 127.0.0.1:8080:80` — bind to host loopback only (safe for local admin/DB access)
+> - [ ] Omit `-p` entirely for internal DBs/Redis — reachable only by peers on the same bridge
+> - [ ] `docker port <container>` — verify exact host interface bindings
+
 <details>
 <summary><strong>Checkpoint 1: Why does pinging another container by name work on a custom network but fail on the default bridge?</strong></summary>
 
@@ -320,6 +352,72 @@ docker network rm microservices_net
 </details>
 
 ---
+
+---
+
+## Interview questions
+
+> [!interview] "Why does `curl http://postgres:5432` work on a user-defined bridge network but fail on the default `bridge` network?"
+> On user-defined networks, Docker configures `/etc/resolv.conf` inside each container to point to its embedded DNS server (`127.0.0.11:53`), which resolves container names to private bridge IPs. The legacy default `bridge` network does not enable embedded DNS, so containers only know each other by raw IP.
+
+> [!interview] "How can a Docker container expose a port to the public internet even when `UFW` is enabled and set to deny incoming traffic?"
+> When you publish `-p 5432:5432`, Docker binds `0.0.0.0:5432` and inserts `DNAT` rules into the `iptables` `PREROUTING` / `DOCKER` chains. Netfilter routes forwarded container packets before `UFW`'s `INPUT` chain runs. Bind internal ports to `127.0.0.1:5432:5432` or omit `-p` entirely.
+
+> [!interview] "From inside Container A, why does `curl http://localhost:8000` fail to reach Container B even though Container B published `-p 8000:8000`?"
+> Each container has its own isolated Network Namespace (`CLONE_NEWNET`) with its own `127.0.0.1` loopback interface. Calling `localhost` inside Container A only talks to processes inside Container A. Container A must call Container B by its service/container name on a shared user-defined network.
+
+## Quiz
+
+1. What IP address does Docker's embedded DNS server listen on inside containers attached to a user-defined network?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** `127.0.0.11` (port 53).
+   </details>
+
+2. Which port-publishing syntax restricts access to the host machine's loopback interface only?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** `-p 127.0.0.1:8080:80`.
+   </details>
+
+3. True or false: The default `bridge` network supports automatic DNS resolution by container name.
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** **False.** Only user-defined networks enable Docker's embedded DNS resolver.
+   </details>
+
+4. Which network driver gives a container zero network isolation, sharing the host's network interfaces directly?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** The `host` driver (`--net=host`).
+   </details>
+
+5. Which network driver completely air-gaps a container with only a `127.0.0.1` loopback interface?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** The `none` driver (`--net=none`).
+   </details>
+
+6. How should a container reach a service running directly on the Windows/macOS host machine (outside Docker)?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** Via the special DNS name `host.docker.internal`.
+   </details>
+
+[Take the full 16-question interactive quiz](/practice/quiz/learn-docker-05-docker-networking/)
+
+## Summary
+
+- Always create **user-defined bridge networks** (`docker network create`) so containers can discover each other by name via Docker's embedded DNS (`127.0.0.11`).
+- Never rely on `-p <port>:<port>` alone behind `UFW`/`Firewalld`; bind internal services to `127.0.0.1:<host>:<container>` or omit `-p` entirely.
+- Remember that `localhost` inside a container is isolated to that container's `CLONE_NEWNET` namespace.
+- Choose `host`, `overlay`, `macvlan`, or `none` only when specific latency, multi-host, LAN-MAC, or air-gap requirements demand them.
 
 ## 7. Curriculum Navigation
 

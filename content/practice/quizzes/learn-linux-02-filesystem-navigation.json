@@ -1,0 +1,213 @@
+{
+  "title": "Filesystem Navigation and the Linux Directory Tree",
+  "topic": "linux",
+  "difficulty": "beginner",
+  "module": "learn/01-linux/02-filesystem-navigation/README.md",
+  "description": "Linux Virtual File System (VFS), FHS 3.0 directories, pseudo-filesystems (/proc, /sys, /dev, /tmp), logical vs physical paths, ARG_MAX with find, inode exhaustion, and path traversal prevention.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which Linux directory is an in-memory pseudo-filesystem exposing kernel and per-process state rather than persistent disk files?",
+      "options": [
+        { "id": "a", "text": "/proc" },
+        { "id": "b", "text": "/etc" },
+        { "id": "c", "text": "/var/log" },
+        { "id": "d", "text": "/opt" }
+      ],
+      "answer": ["a"],
+      "explanation": "/proc (procfs) is a virtual in-memory interface to kernel and process data structures."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Under FHS 3.0, where do host-specific static configuration files such as nginx.conf and systemd unit files belong?",
+      "options": [
+        { "id": "a", "text": "/etc" },
+        { "id": "b", "text": "/tmp" },
+        { "id": "c", "text": "/proc" },
+        { "id": "d", "text": "/dev" }
+      ],
+      "answer": ["a"],
+      "explanation": "/etc holds static host configuration files read by daemons during startup."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Where do persistent daemon logs rotated by logrotate typically reside?",
+      "options": [
+        { "id": "a", "text": "/var/log" },
+        { "id": "b", "text": "/opt/logs" },
+        { "id": "c", "text": "/sys/log" },
+        { "id": "d", "text": "/dev/log" }
+      ],
+      "answer": ["a"],
+      "explanation": "/var/log stores dynamic runtime logs from system services and web servers."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which command prints your true physical working directory after resolving all symbolic links?",
+      "options": [
+        { "id": "a", "text": "pwd -P" },
+        { "id": "b", "text": "pwd -L" },
+        { "id": "c", "text": "cd -" },
+        { "id": "d", "text": "ls -a" }
+      ],
+      "answer": ["a"],
+      "explanation": "pwd -P resolves symlinks to output the canonical physical path, whereas pwd -L prints the logical path."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which command toggles back to your previous working directory?",
+      "options": [
+        { "id": "a", "text": "cd -" },
+        { "id": "b", "text": "cd ~" },
+        { "id": "c", "text": "cd .." },
+        { "id": "d", "text": "cd /" }
+      ],
+      "answer": ["a"],
+      "explanation": "cd - switches to $OLDPWD, toggling between your two most recent directories."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which `cp` flag preserves timestamps, ownership, permissions, and symlinks when copying directories?",
+      "options": [
+        { "id": "a", "text": "cp -a" },
+        { "id": "b", "text": "cp -f" },
+        { "id": "c", "text": "cp -v" },
+        { "id": "d", "text": "cp -u" }
+      ],
+      "answer": ["a"],
+      "explanation": "cp -a (archive) preserves file attributes, ownership, modes, and links recursively."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why does `rm -f /var/images/processed/*.png` fail with `Argument list too long` when 450,000 PNG files exist?",
+      "options": [
+        { "id": "a", "text": "Bash expands *.png before execve(), exceeding the kernel's ARG_MAX buffer limit" },
+        { "id": "b", "text": "rm cannot delete files larger than 1 MB" },
+        { "id": "c", "text": "/var/images is mounted read-only" },
+        { "id": "d", "text": "PNG files require root ownership to unlink" }
+      ],
+      "answer": ["a"],
+      "explanation": "Shell globbing expands all matching filenames into command-line arguments, overflowing ARG_MAX."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which command deletes 450,000 `.png` files in `/var/images/processed` without hitting `ARG_MAX`?",
+      "options": [
+        { "id": "a", "text": "find /var/images/processed -maxdepth 1 -type f -name \"*.png\" -delete" },
+        { "id": "b", "text": "rm -rf /var/images/processed/*.png" },
+        { "id": "c", "text": "ls /var/images/processed/*.png | rm" },
+        { "id": "d", "text": "mkdir -p /var/images/processed" }
+      ],
+      "answer": ["a"],
+      "explanation": "find traverses the directory directly and invokes unlink() via -delete without shell glob expansion."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "An application fails with `No space left on device` on `/var`, yet `df -h` shows only 28% disk usage. Which command diagnoses the likely cause?",
+      "options": [
+        { "id": "a", "text": "df -i /var" },
+        { "id": "b", "text": "pwd -P" },
+        { "id": "c", "text": "cat /proc/cpuinfo" },
+        { "id": "d", "text": "mkdir -p /var" }
+      ],
+      "answer": ["a"],
+      "explanation": "df -i checks inode usage; millions of tiny files can exhaust 100% of inodes while leaving disk blocks free."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which command resolves a symlink chain to its final physical target path?",
+      "options": [
+        { "id": "a", "text": "readlink -f <path>" },
+        { "id": "b", "text": "touch <path>" },
+        { "id": "c", "text": "du -sh <path>" },
+        { "id": "d", "text": "ls -a <path>" }
+      ],
+      "answer": ["a"],
+      "explanation": "readlink -f (or realpath) recursively follows symlinks to the canonical physical path."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In `/tmp`, what filesystem type and permission mode are typically used?",
+      "options": [
+        { "id": "a", "text": "tmpfs (RAM-backed) with sticky mode 1777" },
+        { "id": "b", "text": "ext4 with mode 600" },
+        { "id": "c", "text": "procfs with mode 444" },
+        { "id": "d", "text": "NTFS over 9P with mode 777" }
+      ],
+      "answer": ["a"],
+      "explanation": "/tmp uses tmpfs for fast ephemeral scratch storage and 1777 so any user can write while only owners can delete their own files."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How does a backend path sanitizer block a `../../etc/shadow` directory traversal attack?",
+      "options": [
+        { "id": "a", "text": "Canonicalize the joined path and verify it equals baseDir or starts with baseDir + path separator" },
+        { "id": "b", "text": "Check only that the filename ends with .pdf" },
+        { "id": "c", "text": "Store all uploads in /dev/null" },
+        { "id": "d", "text": "Use pwd -L instead of realpath" }
+      ],
+      "answer": ["a"],
+      "explanation": "Resolving the canonical path and checking the baseDir + separator prefix guarantees containment inside the sandbox."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Inside double quotes (e.g. `\"~/projects\"`), Bash expands `~` to `/home/$USER`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Tilde (~) expansion is suppressed inside both single and double quotes; use \"$HOME/projects\" instead."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which Nginx directive prevents serving files outside the webroot via uploaded symbolic links?",
+      "options": [
+        { "id": "a", "text": "disable_symlinks on;" },
+        { "id": "b", "text": "autoindex on;" },
+        { "id": "c", "text": "worker_processes auto;" },
+        { "id": "d", "text": "keepalive_timeout 65;" }
+      ],
+      "answer": ["a"],
+      "explanation": "disable_symlinks on; (or if_not_owner) blocks Nginx from following symlinks to sensitive targets like /etc/passwd."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which command prints a human-readable total disk usage summary for each top-level item in `~/projects/lab-fs`?",
+      "options": [
+        { "id": "a", "text": "du -sh ~/projects/lab-fs/*" },
+        { "id": "b", "text": "df -i ~/projects/lab-fs" },
+        { "id": "c", "text": "ls -1 ~/projects/lab-fs" },
+        { "id": "d", "text": "wc -l ~/projects/lab-fs/*" }
+      ],
+      "answer": ["a"],
+      "explanation": "du -sh summarizes (-s) disk usage in human-readable units (-h) for each specified path."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "`mkdir -p a/b/c` is idempotent and succeeds without error even if `a/b/c` already exists.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "mkdir -p creates any missing parent directories and exits 0 if the target directory already exists."
+    }
+  ]
+}

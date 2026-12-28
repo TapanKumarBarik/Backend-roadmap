@@ -1,13 +1,32 @@
 # 05 - ConfigMaps and Secrets
 
-> **Prerequisites**: [02 - Pods & Workloads](../02-pods-and-workloads/README.md), [03 - Deployments & ReplicaSets](../03-deployments-and-replicasets/README.md), [04 - Services & Networking](../04-services-and-networking/README.md).  
-> **Target Audience**: Backend Engineers, DevOps Architects, and Security Engineers decoupling runtime state, credentials, and configuration from immutable container images.  
-> **Estimated Deep-Dive Time**: 40 minutes.
+<!-- hero: hld -->
+**Track 03: Kubernetes · Lesson 6 of 13** · Prerequisites: [02 - Pods & Workloads](../02-pods-and-workloads/README.md), [03 - Deployments & ReplicaSets](../03-deployments-and-replicasets/README.md), [04 - Services & Networking](../04-services-and-networking/README.md)
 
----
+> [!sixty]
+> 1. **Base64 is encoding, not encryption.** Standard Kubernetes Secrets are stored as plaintext JSON/Base64 in `etcd` unless you enable KMS envelope encryption at rest.
+> 2. **Volume projection enables live atomic hot-reloads.** Mounted ConfigMaps and Secrets live on `tmpfs` and swap atomically via the `..data` symlink within the kubelet sync period—no Pod restart required.
+> 3. **Environment variables stay frozen for the Pod's lifetime.** Updating a ConfigMap or Secret never updates `env` or `envFrom` in running containers until you trigger `kubectl rollout restart`.
+> 4. **ConfigMaps and Secrets are strictly namespaced.** A Pod in `tenant-a` cannot reference a Secret in `infra` without mirroring via External Secrets Operator or Reflector.
+> 5. **Missing `configMapKeyRef` / `secretKeyRef` keys block startup.** Unless `optional: true` is set, referencing a typoed or missing key puts Pods into `CreateContainerConfigError`.
 
 > [!TIP]
 > **The Golden Rule of Kubernetes Configuration**: **Base64 is an encoding, never an encryption mechanism.** Never commit raw Secret or ConfigMap manifests to public or private version control. Store non-sensitive configuration in ConfigMaps, treat Secrets as sensitive payloads requiring KMS envelope encryption at rest in `etcd`, and prefer **Volume Projection** over environment variables to enable zero-downtime, live-updating atomic configuration hot-reloads without Pod restarts.
+
+## Roadmap
+
+Separating configuration and credentials from immutable container images is foundational to 12-Factor services—but choosing between env vars, projected volumes, and external vaults determines whether a rotation causes downtime or leaks keys.
+
+After this lecture you will be able to:
+- Compare `ConfigMap`, `Opaque` / `tls` / `dockerconfigjson` `Secret` types, and External Secrets Operator (Vault/KMS).
+- Explain how the kubelet uses `tmpfs` and atomic `..data` symlink swaps to update mounted config files without race conditions.
+- Implement `inotify`-based hot-reloading in Go, TypeScript, and Python that watches the parent directory for `..data` swaps.
+- Diagnose `CreateContainerConfigError`, stale TLS certificate caches, and cross-namespace Secret reference errors.
+
+> [!key]
+> Prefer volume-mounted ConfigMaps and Secrets with `..data` directory watchers for zero-downtime hot-reloads, and never commit Base64-encoded Secrets to Git.
+
+<!-- play: learn-k8s-rollout-lab -->
 
 ---
 
@@ -53,6 +72,12 @@ flowchart TD
     Src["ConfigMap / Secret"] -->|"volumes mount"| Vol["tmpfs Volume (/etc/secrets)"]
     Vol --> NoteB["Live atomic symlink swap + hot-reload"]
 ```
+
+> [!model]
+> Think of **env var injection vs volume projection** like **printing a menu vs mounting a digital signboard**: environment variables are printed when the container boots and never change until a restart, whereas a volume mount is a `tmpfs` signboard where the kubelet swaps the `..data` symlink atomically in place.
+
+> [!pitfall]
+> **Watching the mounted file path directly with `inotify` (instead of its parent directory) or setting `subPath`.** Kubernetes updates projected volumes by replacing the `..data` symlink; watching only the target file or using `volumeMounts[].subPath` breaks live reload notifications completely.
 
 ---
 
@@ -657,6 +682,91 @@ Kubernetes ConfigMaps and Secrets are strictly **namespaced resources**. A Pod i
 1. Do not duplicate secrets manually across namespaces. Use a Kubernetes-native replication operator such as `Reflector` or `External Secrets Operator` (ClusterSecretStore) to automatically mirror approved secrets from `infra` into authorized tenant namespaces.
 2. In GitOps pipelines, generate the required Secret into each target namespace using sealed-secrets or SOPS encryption.
 </details>
+
+---
+
+> [!cheatsheet] ConfigMaps & Secrets — Master Cheat Sheet
+> ### 1. Injection Modes & Secret Types
+> - **Env (`envFrom` / `valueFrom`):** Frozen at container start; requires `kubectl rollout restart`.
+> - **Volume Mount (`tmpfs`):** Atomic `..data` symlink swap; supports live hot-reloading.
+> - **Secret Types:** `Opaque` (supports `stringData` plaintext input), `kubernetes.io/tls`, `kubernetes.io/dockerconfigjson`.
+>
+> ### 2. Security & Size Limits
+> - **1 MiB** max size per ConfigMap/Secret in `etcd`.
+> - Enable **KMS envelope encryption** at rest and use **External Secrets Operator** / SOPS for GitOps.
+>
+> ### 3. Production Config Checklist
+> - [ ] Zero raw `Secret` manifests committed to Git (pre-commit `gitleaks` / `trufflehog` enabled)
+> - [ ] `etcd` encryption-at-rest provider configured with Cloud KMS
+> - [ ] File watchers monitor parent directory for `..data` symlink swaps (no `subPath` on reloadable files)
+> - [ ] `optional: true` set only for genuinely optional keys to avoid `CreateContainerConfigError`
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why doesn't updating a `ConfigMap` automatically update environment variables inside running Pods, whereas mounted files do update?**  
+> Linux process environment variables are copied into the process's memory at `execve()` startup and cannot be mutated externally by the kubelet. By contrast, volume-mounted ConfigMaps sit on a node `tmpfs` directory where the kubelet writes a new timestamped folder and atomically renames the `..data` symlink.
+
+> [!interview]
+> **Are Kubernetes `Secret` objects encrypted by default, and how do you safely manage them in GitOps?**  
+> No—by default, Secrets are only Base64-encoded and stored as plaintext in `etcd`. In production, enable KMS envelope encryption at rest for `etcd`, restrict Secret RBAC per namespace, and store references in Git via External Secrets Operator (Vault/Cloud Secret Manager) or encrypted SOPS/SealedSecrets manifests.
+
+> [!interview]
+> **What causes `CreateContainerConfigError` during a deployment, and how do you diagnose it?**  
+> It occurs when a Pod's `env.valueFrom.configMapKeyRef` or `secretKeyRef` points to a missing ConfigMap/Secret or a misspelled key (without `optional: true`). Running `kubectl describe pod <name>` immediately reveals the missing resource or key in the `Events` section.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question ConfigMaps & Secrets Quiz](/practice/quiz/learn-k8s-05-configmaps-and-secrets/).
+
+<details>
+<summary><strong>1. True or False: Kubernetes Secrets are AES-256 encrypted by default in <code>etcd</code>.</strong></summary>
+
+False. They are Base64-encoded by default unless you configure an EncryptionConfiguration with KMS/AES in `kube-apiserver`.
+</details>
+
+<details>
+<summary><strong>2. Which symlink inside a mounted ConfigMap directory does the kubelet atomically swap during an update?</strong></summary>
+
+`..data` (which points to the latest timestamped directory like `..2026_11_10_...`).
+</details>
+
+<details>
+<summary><strong>3. What Pod status appears when <code>secretKeyRef</code> references a key that does not exist and <code>optional: true</code> is omitted?</strong></summary>
+
+`CreateContainerConfigError`.
+</details>
+
+<details>
+<summary><strong>4. Why does `stringData` exist on `Secret` manifests?</strong></summary>
+
+It allows you to supply plaintext key-value strings when creating a Secret, and Kubernetes automatically Base64-encodes them into `data` upon saving.
+</details>
+
+<details>
+<summary><strong>5. Can a Pod in namespace <code>tenant-a</code> directly mount a Secret located in namespace <code>infra</code>?</strong></summary>
+
+No. ConfigMaps and Secrets are strictly namespaced; use External Secrets Operator or a reflector controller to mirror approved secrets.
+</details>
+
+<details>
+<summary><strong>6. What is the maximum payload size for a single ConfigMap or Secret in Kubernetes?</strong></summary>
+
+1 MiB (due to `etcd` object size limits).
+</details>
+
+---
+
+## Summary
+
+- **ConfigMaps and Secrets** decouple runtime configuration from immutable container images, capped at 1 MiB in `etcd`.
+- **Volume projection on `tmpfs`** uses atomic `..data` symlink swaps for zero-downtime hot-reloading, whereas env vars require Pod restarts.
+- **Security requires KMS + ESO:** never treat Base64 as encryption or commit raw Secrets to Git.
+- **Strict namespacing and key validation** prevent cross-namespace leaks and `CreateContainerConfigError` startup blocks.
 
 ---
 

@@ -1,0 +1,211 @@
+{
+  "title": "Linux Performance & Incident Troubleshooting",
+  "topic": "linux",
+  "difficulty": "advanced",
+  "module": "learn/01-linux/19-linux-performance-and-troubleshooting/README.md",
+  "description": "USE method triage, Load Average vs D-state I/O wait, vmstat, iostat, PSI (/proc/pressure/*), oom_score_adj, lsof +L1, and filtered strace.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "A 4-core server shows Load Average `15.0`, `vmstat` shows `r=1`, `b=13`, `wa=82%`. What is happening?",
+      "options": [
+        { "id": "a", "text": "CPU is 100% saturated with math" },
+        { "id": "b", "text": "Heavy Disk or NFS I/O wait: 13 threads in uninterruptible sleep (`D` state) are inflating Load Average" },
+        { "id": "c", "text": "DNS resolution failed" },
+        { "id": "d", "text": "crond is disabled" }
+      ],
+      "answer": ["b"],
+      "explanation": "Linux Load Average counts both runnable (R) and uninterruptible I/O sleep (D) threads; b=13 and wa=82% indicate an I/O stall."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why must you ignore the first data line of `vmstat 1 5` and `iostat -xz 1`?",
+      "options": [
+        { "id": "a", "text": "Line 1 is always corrupted" },
+        { "id": "b", "text": "Line 1 is the cumulative average since system boot, not current live activity" },
+        { "id": "c", "text": "Line 1 only measures swap" },
+        { "id": "d", "text": "Line 1 excludes kernel threads" }
+      ],
+      "answer": ["b"],
+      "explanation": "Always read lines 2+ in vmstat and iostat for real-time 1-second intervals."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "On a 16 GB server, `free -h` shows `free: 300Mi`, `buff/cache: 10Gi`, `available: 10.1Gi`. Is the server about to OOM?",
+      "options": [
+        { "id": "a", "text": "Yes, only 300 MiB is left" },
+        { "id": "b", "text": "No—`buff/cache` is reclaimable page cache, so `available` is 10.1 GiB" },
+        { "id": "c", "text": "Yes, unless swap is 100 GB" },
+        { "id": "d", "text": "Only if Load Average > 1" }
+      ],
+      "answer": ["b"],
+      "explanation": "Linux uses spare RAM as disk page cache and reclaims it instantly; always monitor MemAvailable, not free."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which command confirms whether the Linux kernel OOM Killer terminated a worker process?",
+      "options": [
+        { "id": "a", "text": "dmesg -T | grep -iE \"oom|killed\"" },
+        { "id": "b", "text": "df -h" },
+        { "id": "c", "text": "uptime" },
+        { "id": "d", "text": "iostat -xz 1" }
+      ],
+      "answer": ["a"],
+      "explanation": "Kernel OOM kill events are logged in the kernel ring buffer (dmesg -T) and journalctl -k."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In `/proc/pressure/memory`, what does the `full` line measure vs `some`?",
+      "options": [
+        { "id": "a", "text": "`some` is swap; `full` is RAM" },
+        { "id": "b", "text": "`some` is % of time at least one task stalled on memory; `full` is % of time ALL non-idle tasks stalled simultaneously" },
+        { "id": "c", "text": "`some` is user space; `full` is kernel space" },
+        { "id": "d", "text": "They are identical" }
+      ],
+      "answer": ["b"],
+      "explanation": "PSI 'some' signals early latency degradation; 'full' signals total throughput collapse / severe thrashing."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "Running unfiltered `strace -p <PID>` on a high-QPS production service is safe and adds less than 1% overhead.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "strace pauses the target process twice per syscall via ptrace, slowing throughput by 5x-20x. Filter syscalls (-e trace=...) and attach briefly, or use perf/eBPF."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In `vmstat 1 5`, what do sustained `si > 0` and `so > 0` values indicate?",
+      "options": [
+        { "id": "a", "text": "Healthy page cache hits" },
+        { "id": "b", "text": "Active memory swapping in/out (RAM exhaustion / thrashing)" },
+        { "id": "c", "text": "High network socket throughput" },
+        { "id": "d", "text": "CPU hyperthreading" }
+      ],
+      "answer": ["b"],
+      "explanation": "si (swap-in) and so (swap-out) > 0 per second show the kernel is actively paging memory to/from swap disk."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why should you set `OOMScoreAdjust=-900` instead of `-1000` for critical infrastructure in `systemd`?",
+      "options": [
+        { "id": "a", "text": "-1000 doubles memory usage" },
+        { "id": "b", "text": "-900 strongly protects the service while still letting the kernel kill it in an extreme leak instead of panicking the host" },
+        { "id": "c", "text": "-1000 is invalid syntax in systemd" },
+        { "id": "d", "text": "-900 disables swap" }
+      ],
+      "answer": ["b"],
+      "explanation": "-1000 makes a process completely unkillable; -900 protects databases like PostgreSQL while preserving kernel panic safety."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In `iostat -xz 1`, `sdb` shows `w_await=84.20`, `aqu-sz=112.40`, and `%util=99.80`. Which metrics are most reliable on modern multi-queue NVMe SSDs?",
+      "options": [
+        { "id": "a", "text": "Only %util" },
+        { "id": "b", "text": "`r_await` / `w_await` (latency in ms) and `aqu-sz` (queue depth)" },
+        { "id": "c", "text": "Only rkB/s" },
+        { "id": "d", "text": "Only device name" }
+      ],
+      "answer": ["b"],
+      "explanation": "Multi-queue NVMe SSDs can hit 100% %util before true saturation; latency (await) and queue depth (aqu-sz) are the true saturation indicators."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which command finds unlinked (`(deleted)`) files still held open by a process when `df` shows 99% full and `du` shows 38%?",
+      "options": [
+        { "id": "a", "text": "sudo lsof +L1" },
+        { "id": "b", "text": "vmstat 1" },
+        { "id": "c", "text": "free -h" },
+        { "id": "d", "text": "ss -s" }
+      ],
+      "answer": ["a"],
+      "explanation": "lsof +L1 lists open files with link count < 1 (deleted files still pinned by open FDs)."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "`/proc/pressure/cpu` reports only a `some` line (and no `full` line) because when all tasks are stalled on CPU, the CPU is 100% busy doing useful work.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Unlike memory and I/O, CPU cannot have all runnable tasks stalled simultaneously while idle."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which command gives an instant summary of total TCP sockets by state (`estab`, `timewait`, `orphaned`) without dumping thousands of lines?",
+      "options": [
+        { "id": "a", "text": "ss -s" },
+        { "id": "b", "text": "netstat -an" },
+        { "id": "c", "text": "ip route" },
+        { "id": "d", "text": "dig +short" }
+      ],
+      "answer": ["a"],
+      "explanation": "ss -s prints a fast kernel socket summary count by protocol and state."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How can you check how many open file descriptors a running process `<PID>` currently holds against its configured limit?",
+      "options": [
+        { "id": "a", "text": "ls -l /proc/<PID>/fd | wc -l vs cat /proc/<PID>/limits" },
+        { "id": "b", "text": "df -i /proc/<PID>" },
+        { "id": "c", "text": "vmstat -p <PID>" },
+        { "id": "d", "text": "free -h <PID>" }
+      ],
+      "answer": ["a"],
+      "explanation": "/proc/<PID>/fd lists every open FD for the PID, and /proc/<PID>/limits shows its Max open files soft/hard limits."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does the USE Method stand for in Linux performance triage?",
+      "options": [
+        { "id": "a", "text": "Users, Sockets, Errors" },
+        { "id": "b", "text": "Utilization, Saturation, Errors" },
+        { "id": "c", "text": "Uptime, Swap, Execution" },
+        { "id": "d", "text": "Units, Services, Environment" }
+      ],
+      "answer": ["b"],
+      "explanation": "For every resource (CPU, Memory, Disk, Network, FDs), check Utilization, Saturation, and Errors."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "In `vmstat`, `r > $(nproc)` sustained across lines 2–5 indicates CPU saturation (threads waiting in the run queue).",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "When runnable threads (r) consistently exceed CPU core count (nproc), threads are queuing for CPU time."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which brief `strace` command safely inspects only live network syscalls (`connect`, `poll`) of a hung process?",
+      "options": [
+        { "id": "a", "text": "strace -f -e trace=network -p <PID>" },
+        { "id": "b", "text": "strace -p <PID>" },
+        { "id": "c", "text": "strace -o /dev/null -p <PID>" },
+        { "id": "d", "text": "strace --all <PID>" }
+      ],
+      "answer": ["a"],
+      "explanation": "Filtering with -e trace=network limits ptrace stops to network syscalls, reducing overhead while diagnosing hung I/O."
+    }
+  ]
+}

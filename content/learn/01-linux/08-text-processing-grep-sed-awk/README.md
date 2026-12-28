@@ -1,11 +1,32 @@
 # Module 08: Text Processing with grep, sed, and awk
 
-> **Prerequisites:** Module 07 (I/O Redirection and Pipes), basic terminal navigation.  
-> **Estimated Reading Time:** 25 minutes  
-> **Target Audience:** Backend Engineers, Site Reliability Engineers, Production Support Specialists.
+<!-- hero: hld -->
+**Track 01: Linux · Lesson 9 of 20** · Prerequisites: [07 · I/O Redirection and Pipes](../07-io-redirection-and-pipes/README.md)
+
+> [!sixty]
+> 1. **Divide and conquer in one streaming pass:** `grep` filters lines, `sed` transforms/masks tokens, and `awk` extracts columns and aggregates sums or averages in $O(1)$ per-line memory.
+> 2. **Use `grep -F` for literal strings like IPs and UUIDs.** In standard regex, `.` matches any character (`10.0.0.1` matches `10-0-0-1`); `-F` disables regex parsing and unlocks SIMD-accelerated search.
+> 3. **Blind `sed -i` on a full disk (`ENOSPC`) truncates configs to 0 bytes.** Always write to a temp file and verify non-empty (`[ -s file.tmp ] && mv ...`) or keep a `.bak` backup (`sed -i.bak`).
+> 4. **GNU `sed -i` (Linux) differs from BSD `sed -i` (macOS).** BSD `sed -i` requires an explicit backup suffix (e.g., `sed -i.bak`), whereas GNU `sed -i` makes it optional.
+> 5. **`awk` splits on whitespace by default—set `-F` for delimited files.** Parsing `/etc/passwd` or CSVs requires `awk -F':'` or `awk -F','`; `$NF` always refers to the last column.
 
 > [!TIP]
 > **The Golden Rule of Unix Text Processing:** Divide and conquer: use **`grep`** to filter matching lines, **`sed`** to substitute or normalize tokens, and **`awk`** to parse columns and compute metrics. When triaging multi-gigabyte production logs, always test your pipeline in a read-only stream before touching disk, and use `grep -F` whenever searching for literal strings (like IPs or UUIDs) to eliminate regular expression overhead and avoid character-escaping bugs.
+
+## Roadmap
+
+During a production outage, loading a 2.4 GB Nginx log into an editor or Python script wastes precious minutes—whereas a single `grep | sed | awk | sort` pipeline pinpoints the failing endpoint in under two seconds.
+
+After this lecture you will be able to:
+- Compose streaming `grep`, `sed`, `awk`, `sort`, and `uniq -c` pipelines to filter, normalize, and rank multi-gigabyte logs in one pass.
+- Eliminate regex wildcard bugs and boost search speed with `grep -F`, `-v`, `-oE`, and `-c`.
+- Avoid 0-byte config corruption (`ENOSPC`) and macOS/Linux BSD-vs-GNU portability bugs when using `sed -i`.
+- Stream-parse logs in $O(1)$ memory in Go (`bufio.Scanner`), Node.js (`readline`), and Python without loading files into RAM.
+
+> [!key]
+> Stream-filter with `grep -F`/`grep -E`, transform with `sed -E`, aggregate columns with `awk -F`, and never run `sed -i` on critical configs without a `.bak` or `[ -s tmp ]` guard.
+
+<!-- play: learn-chmod-lab -->
 
 ---
 
@@ -33,6 +54,12 @@ flowchart TD
 * **`grep` (Global Regular Expression Print):** Fast pattern matching. It answers: *"Does this line contain my pattern?"*
 * **`sed` (Stream Editor):** Lightweight inline transformations. It answers: *"Replace string A with string B on matching lines."*
 * **`awk` (Pattern Scanning and Processing Language):** Full procedural data extraction language. It answers: *"Treat each line as a table row, pull columns 1, 7, and 9, and calculate the sum or average."*
+
+> [!model]
+> Think of `grep | sed | awk` as a **factory assembly line for log streams**: `grep` is the gatekeeper tossing out irrelevant lines, `sed` is the sanitizer masking IDs and normalizing formats, and `awk` is the accountant tallying columns and computing averages on the fly.
+
+> [!pitfall]
+> **Running `grep "10.0.0.1"` without `-F` or running `sed -i` on a nearly full disk.** Unescaped dots in `grep` match `10-0-0-1` as wildcards, and `sed -i` when disk hits `ENOSPC` can overwrite `/etc/app/config.env` with a 0-byte temp file.
 
 ---
 
@@ -354,6 +381,97 @@ awk -F':' '{print $1, $3}' /etc/passwd
 ```
 Now `$1` extracts the username and `$3` extracts the numeric UID accurately.
 </details>
+
+---
+
+---
+
+> [!cheatsheet] Text Processing (grep, sed, awk) — Master Cheat Sheet
+> ### 1. `grep` Filtering
+> - `grep -F "10.0.0.1" file` — Literal fixed-string match (no regex `.` wildcards, fastest)
+> - `grep -v "/healthz"` — Invert match (exclude noisy healthcheck lines)
+> - `grep -oE "[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+"` — Print only matching tokens
+> - `grep -in "fatal"` — Case-insensitive search with 1-based line numbers
+>
+> ### 2. `sed` Stream Editing & `awk` Aggregation
+> - `sed -E 's/old/new/g'` — Extended regex global substitution
+> - `sed '/^#/d; /^$/d'` — Strip comment and blank lines
+> - `sed -n '50,75p'` — Print exact line range `50..75`
+> - `awk -F':' '{print $1, $3}' /etc/passwd` — Custom field delimiter (`$NF` = last field)
+> - `awk '$9 >= 500 {print $7}' access.log | sort | uniq -c | sort -nr` — Top 5xx endpoints
+>
+> ### 3. Production Safety Checklist
+> - [ ] Test `sed` transformations to `stdout` before touching files on disk
+> - [ ] Guard in-place edits with `> file.tmp && [ -s file.tmp ] && mv file.tmp file` (or `sed -i.bak`)
+> - [ ] Stream multi-GB logs line-by-line (`bufio.Scanner`, `readline`, `for line in f`)
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why does `grep "10.0.0.1" /var/log/syslog` return lines containing `10-0-0-1` and `10.0.0.100`, and how do you fix it?**  
+> By default, `grep` interprets `.` as a regex wildcard matching any single character, and matches anywhere on a line. Passing `-F` (`grep -F "10.0.0.1"`) disables regex parsing for exact literal matching at SIMD speed, and `-w` (or word boundaries) prevents matching `10.0.0.100`.
+
+> [!interview]
+> **How can `sed -i` cause a 0-byte outage on a full disk, and how do you make config updates atomic and portable across Linux and macOS?**  
+> `sed -i` writes a temporary file in the target directory and renames it over the original; if the disk hits `ENOSPC` mid-write, a truncated temp file can overwrite the real config. Furthermore, BSD `sed -i` on macOS requires an explicit suffix (`-i.bak`) unlike GNU `sed`. Writing `sed '...' file > file.tmp && [ -s file.tmp ] && mv file.tmp file` is both atomic-safe and portable.
+
+> [!interview]
+> **Given a 2 GB Nginx access log, write a one-liner to find the top 5 URLs (column 7) returning HTTP 500+ (column 9), excluding `/healthz`.**  
+> `grep -v "/healthz" access.log | awk '$9 >= 500 {print $7}' | sort | uniq -c | sort -nr | head -n 5`
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Text Processing (grep, sed, awk) Quiz](/practice/quiz/learn-linux-08-text-processing/).
+
+<details>
+<summary><strong>1. Which `grep` flag disables regular expression parsing so dots and brackets match literally?</strong></summary>
+
+`grep -F` (Fixed Strings).
+</details>
+
+<details>
+<summary><strong>2. Which `grep` flag excludes lines matching a pattern (e.g., dropping `/healthz` noise)?</strong></summary>
+
+`grep -v` (invert match).
+</details>
+
+<details>
+<summary><strong>3. In `awk`, what does `$NF` represent?</strong></summary>
+
+The last field (column) on the current line (`NF` = Number of Fields).
+</details>
+
+<details>
+<summary><strong>4. Why does `awk '{print $1, $3}' /etc/passwd` print the entire line as `$1` and nothing for `$3`?</strong></summary>
+
+`awk` splits on whitespace by default; `/etc/passwd` is colon-delimited, so you must pass `-F':'`.
+</details>
+
+<details>
+<summary><strong>5. Why does `sed -i 's/a/b/' file.env` fail on macOS when it works on Ubuntu?</strong></summary>
+
+GNU `sed` (Linux) makes the `-i` backup suffix optional, whereas BSD `sed` (macOS) strictly requires an argument after `-i` (e.g., `sed -i.bak` or `sed -i ''`).
+</details>
+
+<details>
+<summary><strong>6. What does `sed -n '50,75p' app.log` do?</strong></summary>
+
+Suppresses default printing (`-n`) and prints only lines 50 through 75 (`50,75p`).
+</details>
+
+---
+
+## Summary
+
+- **Right tool for the job:** `grep` filters lines, `sed` transforms streams, and `awk` parses columns and computes aggregations.
+- **Literal matching:** Use `grep -F` for IPs, UUIDs, and dotted strings to avoid regex wildcard bugs and gain speed.
+- **Safe in-place edits:** Guard `sed` updates with `> file.tmp && [ -s file.tmp ] && mv` or `sed -i.bak` to prevent `ENOSPC` truncation and BSD/GNU drift.
+- **Stream at $O(1)$ memory:** Both Unix pipelines and backend parsers (`bufio.Scanner`, `readline`) process logs line-by-line without exhausting RAM.
+- **Next:** Move to [09 · Bash Scripting and Automation](../09-bash-scripting/README.md) to master `set -euo pipefail`, `[[ ... ]]`, `"$@"`, and `trap cleanup EXIT`.
 
 ---
 

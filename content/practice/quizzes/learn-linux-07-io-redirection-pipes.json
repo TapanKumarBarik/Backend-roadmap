@@ -1,0 +1,213 @@
+{
+  "title": "I/O Redirection and Pipes",
+  "topic": "linux",
+  "difficulty": "beginner",
+  "module": "learn/01-linux/07-io-redirection-and-pipes/README.md",
+  "description": "Standard file descriptors (0, 1, 2), left-to-right redirection evaluation (> file 2>&1), 64 KB anonymous kernel pipes, SIGPIPE (exit 141), process substitution, tee, and subshell variable scope.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which three numeric file descriptors does every Linux process start with?",
+      "options": [
+        { "id": "a", "text": "0 (stdin), 1 (stdout), 2 (stderr)" },
+        { "id": "b", "text": "1 (stdin), 2 (stdout), 3 (stderr)" },
+        { "id": "c", "text": "0 (stderr), 1 (stdin), 2 (stdout)" },
+        { "id": "d", "text": "0 (stdout), 1 (stderr), 2 (stdin)" }
+      ],
+      "answer": ["a"],
+      "explanation": "FD 0 is standard input, FD 1 is standard output, and FD 2 is standard error."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why does `cmd 2>&1 > output.log` fail to write `stderr` into `output.log`?",
+      "options": [
+        { "id": "a", "text": "Redirections evaluate left to right: 2>&1 copies FD 1 (still the terminal) before > output.log redirects FD 1" },
+        { "id": "b", "text": "2>&1 only works with >>" },
+        { "id": "c", "text": "stderr cannot be redirected in Bash" },
+        { "id": "d", "text": "> output.log deletes stderr" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because redirections are processed left to right, you must redirect stdout first (`> output.log 2>&1`)."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which command correctly captures BOTH `stdout` and `stderr` into `output.log`?",
+      "options": [
+        { "id": "a", "text": "cmd > output.log 2>&1" },
+        { "id": "b", "text": "cmd 2>&1 > output.log" },
+        { "id": "c", "text": "cmd < output.log 2>&1" },
+        { "id": "d", "text": "cmd | output.log" }
+      ],
+      "answer": ["a"],
+      "explanation": "`> output.log 2>&1` (or the Bash shortcut `&> output.log`) points FD 1 to the file first, then duplicates FD 2 onto FD 1."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What kernel data structure backs an anonymous Unix pipe (`cmd1 | cmd2`)?",
+      "options": [
+        { "id": "a", "text": "A 64 KB in-memory circular ring buffer" },
+        { "id": "b", "text": "A temporary file in /var/tmp/" },
+        { "id": "c", "text": "A TCP loopback socket on port 80" },
+        { "id": "d", "text": "A SQLite database in /proc" }
+      ],
+      "answer": ["a"],
+      "explanation": "Linux pipes use a 64 KB in-memory circular ring buffer managed by the kernel."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In `curl -s https://api.internal/metrics | grep -q \"ok\"`, `curl` exits with code `141`. What happened?",
+      "options": [
+        { "id": "a", "text": "grep exited early after matching, closing the pipe and causing the kernel to send SIGPIPE (128 + 13 = 141) to curl" },
+        { "id": "b", "text": "curl timed out after 141 seconds" },
+        { "id": "c", "text": "DNS failed with HTTP 141" },
+        { "id": "d", "text": "The disk ran out of inodes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Writing to a pipe with no open reader triggers SIGPIPE (signal 13), yielding exit status 128 + 13 = 141."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why does `TOTAL=0; cat app.log | while read -r line; do TOTAL=$((TOTAL + 1)); done; echo $TOTAL` print `0`?",
+      "options": [
+        { "id": "a", "text": "Each side of a pipe runs in a forked subshell, so TOTAL is incremented only in the child subshell's memory" },
+        { "id": "b", "text": "read -r resets all integer variables to 0" },
+        { "id": "c", "text": "cat strips newlines from app.log" },
+        { "id": "d", "text": "echo cannot print variables modified inside while loops" }
+      ],
+      "answer": ["a"],
+      "explanation": "Use `while read -r line; do ...; done < app.log` so the loop runs in the parent shell."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How should you rewrite the `while read` loop so `TOTAL` retains its incremented count in the main shell?",
+      "options": [
+        { "id": "a", "text": "Use input redirection (`done < /var/log/app.log`) instead of piping from `cat`" },
+        { "id": "b", "text": "Replace `cat` with `tee`" },
+        { "id": "c", "text": "Add `2>&1` after `done`" },
+        { "id": "d", "text": "Run `kill -15` after the loop" }
+      ],
+      "answer": ["a"],
+      "explanation": "Input redirection `< /var/log/app.log` avoids spawning a pipeline subshell."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which redirection silences normal `stdout` from a cron script while still letting `stderr` trigger cron alerts?",
+      "options": [
+        { "id": "a", "text": "check_db.sh > /dev/null" },
+        { "id": "b", "text": "check_db.sh &> /dev/null" },
+        { "id": "c", "text": "check_db.sh 2> /dev/null" },
+        { "id": "d", "text": "check_db.sh < /dev/null" }
+      ],
+      "answer": ["a"],
+      "explanation": "`> /dev/null` discards FD 1 (`stdout`) while leaving FD 2 (`stderr`) attached to the cron mailer."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does `diff -u <(cmd1) <(cmd2)` use under the hood to compare two command outputs without temp files?",
+      "options": [
+        { "id": "a", "text": "Process substitution, exposing each command's pipe as a `/dev/fd/<n>` descriptor" },
+        { "id": "b", "text": "It writes hidden files in `/etc/`" },
+        { "id": "c", "text": "It runs `cmd1` and `cmd2` over SSH" },
+        { "id": "d", "text": "It uses `cp -a` into `/tmp`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Process substitution `<(...)` creates anonymous pipe file descriptors under `/dev/fd/`."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which command splits a stream so it prints to the terminal AND appends to `/tmp/event.log` simultaneously?",
+      "options": [
+        { "id": "a", "text": "tee -a /tmp/event.log" },
+        { "id": "b", "text": "cat -a /tmp/event.log" },
+        { "id": "c", "text": "dup2 /tmp/event.log" },
+        { "id": "d", "text": "grep -a /tmp/event.log" }
+      ],
+      "answer": ["a"],
+      "explanation": "`tee -a` duplicates stdin to both stdout and the specified file in append mode."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which Bash operator pipes BOTH `stdout` and `stderr` of `cmd1` into `cmd2`?",
+      "options": [
+        { "id": "a", "text": "|&" },
+        { "id": "b", "text": ">>" },
+        { "id": "c", "text": "2>" },
+        { "id": "d", "text": "<(" }
+      ],
+      "answer": ["a"],
+      "explanation": "`cmd1 |& cmd2` is shorthand for `cmd1 2>&1 | cmd2`."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which system call does the shell invoke to rewire FD `1` or FD `2` onto a newly opened file before `execve()`?",
+      "options": [
+        { "id": "a", "text": "dup2()" },
+        { "id": "b", "text": "unlink()" },
+        { "id": "c", "text": "kill()" },
+        { "id": "d", "text": "setuid()" }
+      ],
+      "answer": ["a"],
+      "explanation": "dup2() duplicates an open file descriptor onto target FD 0, 1, or 2 before execve()."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is the difference between `>` and `>>`?",
+      "options": [
+        { "id": "a", "text": "`>` truncates/overwrites the file, whereas `>>` appends to the end of the file" },
+        { "id": "b", "text": "`>>` redirects stderr while `>` redirects stdout" },
+        { "id": "c", "text": "`>` is for binary files and `>>` is for text" },
+        { "id": "d", "text": "There is no difference" }
+      ],
+      "answer": ["a"],
+      "explanation": "`>` opens with O_TRUNC and `>>` opens with O_APPEND."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "In `cmd1 | cmd2`, `cmd1` must finish completely and buffer all output to disk before `cmd2` starts.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Both commands in a pipe run concurrently, streaming through a 64 KB in-memory kernel ring buffer."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In Python's `subprocess.Popen` pipeline (`p1 | p2`), why should the parent process call `p1.stdout.close()` after launching `p2`?",
+      "options": [
+        { "id": "a", "text": "So `p1` receives `SIGPIPE` and exits cleanly if `p2` exits early" },
+        { "id": "b", "text": "To delete `p1`'s binary from disk" },
+        { "id": "c", "text": "To prevent `p2` from reading `stdin`" },
+        { "id": "d", "text": "To enable `shell=True`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Closing the parent's reference to p1.stdout ensures p2 is the sole reader, enabling proper SIGPIPE propagation."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "`cmd &> all.log` is a Bash shortcut equivalent to `cmd > all.log 2>&1`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "In Bash, `&>` redirects both stdout (1) and stderr (2) to the target file."
+    }
+  ]
+}

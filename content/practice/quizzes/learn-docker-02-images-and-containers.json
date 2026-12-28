@@ -1,0 +1,213 @@
+{
+  "title": "Images, OverlayFS, and the Container Lifecycle",
+  "topic": "docker",
+  "difficulty": "beginner",
+  "module": "learn/02-docker/02-images-and-containers/README.md",
+  "description": "OverlayFS lowerdir/upperdir/merged layers, Copy-on-Write (CoW) behavior, container lifecycle states, SIGTERM vs SIGKILL, and docker exec.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In Docker's `overlay2` storage driver, what does `lowerdir` represent?",
+      "options": [
+        { "id": "a", "text": "The container's temporary runtime logs" },
+        { "id": "b", "text": "The immutable, read-only stack of image layers shared across containers" },
+        { "id": "c", "text": "The host's /tmp directory" },
+        { "id": "d", "text": "The container's writable Copy-on-Write layer" }
+      ],
+      "answer": ["b"],
+      "explanation": "lowerdir holds the read-only, content-addressed image layers that are shared without duplication across all containers using that image."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Where do files created or modified by a running container get stored by default?",
+      "options": [
+        { "id": "a", "text": "In the image's lowerdir" },
+        { "id": "b", "text": "In the container's ephemeral Copy-on-Write writable layer (upperdir)" },
+        { "id": "c", "text": "Directly in the Dockerfile" },
+        { "id": "d", "text": "In Docker Hub" }
+      ],
+      "answer": ["b"],
+      "explanation": "Each container gets a single writable upperdir layer on top of lowerdir; writes go to upperdir and are lost when the container is removed."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "If you launch 100 containers from the exact same 500 MB image and none of them write data, roughly how much disk space do the image layers consume?",
+      "options": [
+        { "id": "a", "text": "50 GB (100 x 500 MB)" },
+        { "id": "b", "text": "~500 MB total, because all 100 containers share the read-only lowerdir layers" },
+        { "id": "c", "text": "0 MB" },
+        { "id": "d", "text": "100 GB" }
+      ],
+      "answer": ["b"],
+      "explanation": "OverlayFS shares immutable lowerdir layers across all containers; each container only allocates minimal metadata for its empty upperdir."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What happens in OverlayFS when a container modifies a 200 MB file that resides in an image's `lowerdir`?",
+      "options": [
+        { "id": "a", "text": "The lowerdir file is modified in place for all containers" },
+        { "id": "b", "text": "Copy-on-Write copies the entire 200 MB file into the container's upperdir before applying the change" },
+        { "id": "c", "text": "The write fails with Permission Denied" },
+        { "id": "d", "text": "Docker creates a new image automatically" }
+      ],
+      "answer": ["b"],
+      "explanation": "OverlayFS performs file-level Copy-on-Write: modifying a lowerdir file copies the whole file up to upperdir first, causing I/O overhead and disk bloat."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What happens to files written inside a container's `upperdir` when you run `docker stop` and then `docker start`?",
+      "options": [
+        { "id": "a", "text": "They are wiped on docker stop" },
+        { "id": "b", "text": "They persist, because docker stop only halts PID 1 and keeps upperdir intact" },
+        { "id": "c", "text": "They are moved into the base image" },
+        { "id": "d", "text": "They are uploaded to a registry" }
+      ],
+      "answer": ["b"],
+      "explanation": "Stopping a container preserves its upperdir writable layer; only `docker rm` permanently deletes upperdir."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which command permanently deletes a container's ephemeral `upperdir` writable layer?",
+      "options": [
+        { "id": "a", "text": "docker stop" },
+        { "id": "b", "text": "docker pause" },
+        { "id": "c", "text": "docker rm" },
+        { "id": "d", "text": "docker logs" }
+      ],
+      "answer": ["c"],
+      "explanation": "`docker rm` removes the container and permanently deletes its upperdir writable layer from /var/lib/docker/overlay2."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the signal sequence sent by `docker stop`?",
+      "options": [
+        { "id": "a", "text": "SIGKILL immediately" },
+        { "id": "b", "text": "SIGTERM first, followed by SIGKILL after the grace period (default 10s) if PID 1 has not exited" },
+        { "id": "c", "text": "SIGHUP only" },
+        { "id": "d", "text": "SIGINT followed by SIGSTOP" }
+      ],
+      "answer": ["b"],
+      "explanation": "docker stop gives the container a graceful shutdown window via SIGTERM before escalating to an uncatchable SIGKILL."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How does `docker kill` differ from `docker stop`?",
+      "options": [
+        { "id": "a", "text": "docker kill deletes the image too" },
+        { "id": "b", "text": "docker kill sends SIGKILL immediately without waiting for graceful cleanup" },
+        { "id": "c", "text": "docker kill only pauses the container" },
+        { "id": "d", "text": "docker kill sends SIGTERM and waits 60 seconds" }
+      ],
+      "answer": ["b"],
+      "explanation": "docker kill immediately transmits SIGKILL (signal 9) to PID 1, terminating it without a grace period."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How does `docker exec -it <container> sh` enter a running container that has no SSH daemon installed?",
+      "options": [
+        { "id": "a", "text": "It installs OpenSSH on the fly" },
+        { "id": "b", "text": "The Docker daemon uses the Linux setns() syscall to attach a new process into the container's existing namespaces" },
+        { "id": "c", "text": "It reboots the container into single-user mode" },
+        { "id": "d", "text": "It connects over port 22 on the bridge" }
+      ],
+      "answer": ["b"],
+      "explanation": "docker exec uses setns() on the host kernel to join a new process to the running container's PID, NET, MNT, IPC, and UTS namespaces."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "True or false: Running `docker pause` terminates PID 1 and releases all memory back to the OS.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "docker pause freezes all processes in the container using the cgroup freezer; PID 1 remains alive and memory stays allocated until unpaused or stopped."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why should production apps log to `stdout` and `stderr` instead of writing log files inside `/var/log/app.log` in the container's writable layer?",
+      "options": [
+        { "id": "a", "text": "Writing unbounded log files to upperdir bloats overlay2 disk usage and can fill the host disk" },
+        { "id": "b", "text": "Containers cannot create files in /var/log" },
+        { "id": "c", "text": "stdout is automatically encrypted by OverlayFS" },
+        { "id": "d", "text": "docker logs can only read /var/log/syslog" }
+      ],
+      "answer": ["a"],
+      "explanation": "Files written to upperdir bypass Docker's log rotation (json-file max-size) and can silently exhaust host disk space."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which `docker run` flag enforces an immutable root filesystem so no process can write to `upperdir`?",
+      "options": [
+        { "id": "a", "text": "--immutable" },
+        { "id": "b", "text": "--read-only" },
+        { "id": "c", "text": "--no-cow" },
+        { "id": "d", "text": "--static" }
+      ],
+      "answer": ["b"],
+      "explanation": "`docker run --read-only` mounts the container's root filesystem read-only, preventing writes outside explicit volumes or tmpfs mounts."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which command lists all containers including stopped and exited ones?",
+      "options": [
+        { "id": "a", "text": "docker ps" },
+        { "id": "b", "text": "docker ps -a" },
+        { "id": "c", "text": "docker images -a" },
+        { "id": "d", "text": "docker stats" }
+      ],
+      "answer": ["b"],
+      "explanation": "docker ps shows only running containers by default; adding -a (--all) includes created, exited, and stopped containers."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which command displays the read-only layers and build history of an image?",
+      "options": [
+        { "id": "a", "text": "docker history <image>" },
+        { "id": "b", "text": "docker logs <image>" },
+        { "id": "c", "text": "docker top <image>" },
+        { "id": "d", "text": "docker diff <image>" }
+      ],
+      "answer": ["a"],
+      "explanation": "docker history lists each layer's creation command, timestamp, and size."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What does `docker create <image>` do compared to `docker run <image>`?",
+      "options": [
+        { "id": "a", "text": "It builds a new image from a Dockerfile" },
+        { "id": "b", "text": "It allocates the container's upperdir and config in the Created state without starting PID 1" },
+        { "id": "c", "text": "It runs the container in detached mode" },
+        { "id": "d", "text": "It pushes the image to a registry" }
+      ],
+      "answer": ["b"],
+      "explanation": "docker create prepares the container filesystem and metadata in the Created state; docker start is needed to launch PID 1."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or false: Running `docker rm -f <container>` can remove a currently running container by sending SIGKILL first.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Without -f, docker rm refuses to delete a running container; with -f (--force), it sends SIGKILL and then deletes the container and its upperdir."
+    }
+  ]
+}

@@ -287,5 +287,8 @@ export const BLURBS = {
   'nn-rnn-gate-lab': "Slide sequence length and recurrent weights to compare exponential vanishing or explosion in a vanilla RNN against the LSTM forget-gate highway.",
   'nn-vae-elbo-lab': "Adjust beta, encoder mean, and encoder standard deviation to watch the VAE reconstruction term, KL divergence, and posterior collapse trade off.",
   'nn-gnn-vit-lab': "Explore GNN node similarity collapse across message-passing depth or ViT sequence token count and quadratic attention cost across patch sizes.",
-  'nn-quant-amp-lab': "Switch between FP32, BF16, FP16, INT8, and INT4 across model sizes to compare weight VRAM footprint, dynamic range, and speedup."
+  'nn-quant-amp-lab': "Switch between FP32, BF16, FP16, INT8, and INT4 across model sizes to compare weight VRAM footprint, dynamic range, and speedup.",
+  'learn-chmod-lab': "Toggle owner, group, and other read, write, and execute bits plus umask presets to compute octal modes and symbolic permission strings.",
+  'learn-docker-layer-lab': "Switch Dockerfile instruction order and single-stage vs multi-stage builds to see layer cache hits and final image size.",
+  'learn-k8s-rollout-lab': "Adjust replicas, maxSurge, maxUnavailable, and CPU utilization to see rollout pod bounds and HPA target scaling."
 };

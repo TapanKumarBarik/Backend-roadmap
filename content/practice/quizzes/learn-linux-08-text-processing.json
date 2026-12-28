@@ -1,0 +1,213 @@
+{
+  "title": "Text Processing with grep, sed, and awk",
+  "topic": "linux",
+  "difficulty": "intermediate",
+  "module": "learn/01-linux/08-text-processing-grep-sed-awk/README.md",
+  "description": "Streaming log triage with grep, sed, and awk, grep -F literal matching, sed -i ENOSPC and GNU vs BSD portability, awk field separators (-F) and aggregations, and O(1) memory log parsers.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In the Unix text-processing pipeline, what is the primary responsibility of `grep`, `sed`, and `awk` respectively?",
+      "options": [
+        { "id": "a", "text": "grep filters matching lines, sed transforms/substitutes tokens, awk extracts columns and computes metrics" },
+        { "id": "b", "text": "grep edits files in place, sed counts columns, awk searches literal strings" },
+        { "id": "c", "text": "awk filters lines, grep computes averages, sed sorts output" },
+        { "id": "d", "text": "All three are identical aliases for the same tool" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each tool has a focused strength: grep for line filtering, sed for stream substitutions, and awk for field extraction and math."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why does `grep \"10.0.0.1\" /var/log/syslog` unexpectedly match `10-0-0-1`?",
+      "options": [
+        { "id": "a", "text": "In regular expressions, `.` is a wildcard matching any single character" },
+        { "id": "b", "text": "grep ignores hyphens by default" },
+        { "id": "c", "text": "syslog converts dots to dashes automatically" },
+        { "id": "d", "text": "grep treats all numbers as hexadecimal" }
+      ],
+      "answer": ["a"],
+      "explanation": "Unescaped dots in regex match any character; use `grep -F` for literal fixed-string matching."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which `grep` flag enforces literal fixed-string matching (bypassing regex parsing) for maximum speed on IPs or UUIDs?",
+      "options": [
+        { "id": "a", "text": "grep -F" },
+        { "id": "b", "text": "grep -E" },
+        { "id": "c", "text": "grep -v" },
+        { "id": "d", "text": "grep -c" }
+      ],
+      "answer": ["a"],
+      "explanation": "grep -F treats patterns as literal strings and uses fast SIMD-accelerated string search."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which `grep` flag inverts the match to drop noisy `/healthz` lines from a log stream?",
+      "options": [
+        { "id": "a", "text": "grep -v \"/healthz\"" },
+        { "id": "b", "text": "grep -c \"/healthz\"" },
+        { "id": "c", "text": "grep -o \"/healthz\"" },
+        { "id": "d", "text": "grep -n \"/healthz\"" }
+      ],
+      "answer": ["a"],
+      "explanation": "grep -v (--invert-match) outputs only lines that do NOT match the pattern."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does `grep -oE` output compared to `grep -E`?",
+      "options": [
+        { "id": "a", "text": "Prints only the matched substring on each line rather than the entire line" },
+        { "id": "b", "text": "Prints only the total count of matching lines" },
+        { "id": "c", "text": "Overwrites the input file in place" },
+        { "id": "d", "text": "Prints only the line numbers" }
+      ],
+      "answer": ["a"],
+      "explanation": "-o (--only-matching) extracts only the matching token, discarding surrounding text."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How can `sed -i` overwrite a critical config file with 0 bytes during a deployment?",
+      "options": [
+        { "id": "a", "text": "If the disk hits 100% (ENOSPC) while writing the temp file, a truncated temp file can be renamed over the original" },
+        { "id": "b", "text": "sed -i always deletes the file before reading it" },
+        { "id": "c", "text": "sed -i requires root UID 0 to write non-empty files" },
+        { "id": "d", "text": "sed -i converts UTF-8 files to binary" }
+      ],
+      "answer": ["a"],
+      "explanation": "Using `sed ... file > file.tmp && [ -s file.tmp ] && mv file.tmp file` or `sed -i.bak` protects against ENOSPC truncation."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why does `sed -i 's/stage/prod/' deploy.env` work on Ubuntu Linux but fail on macOS?",
+      "options": [
+        { "id": "a", "text": "BSD sed on macOS requires an explicit backup extension argument after `-i`, whereas GNU sed makes it optional" },
+        { "id": "b", "text": "macOS does not include `sed`" },
+        { "id": "c", "text": "macOS uses `;` instead of `/` in `s///`" },
+        { "id": "d", "text": "BSD sed cannot edit `.env` files" }
+      ],
+      "answer": ["a"],
+      "explanation": "Providing `-i.bak` (and removing `.bak` if unwanted) or redirecting to a temp file works portably across Linux and macOS."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What does `sed '/^#/d; /^$/d' config.ini` do?",
+      "options": [
+        { "id": "a", "text": "Deletes all comment lines starting with `#` and all blank lines" },
+        { "id": "b", "text": "Prints only lines 1 through 10" },
+        { "id": "c", "text": "Replaces `#` with `$`" },
+        { "id": "d", "text": "Counts the number of lines in `config.ini`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`/^#/d` deletes lines starting with #, and `/^$/d` deletes empty lines."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does `sed -n '50,75p' app.log` do?",
+      "options": [
+        { "id": "a", "text": "Prints only lines 50 through 75 of `app.log`" },
+        { "id": "b", "text": "Deletes lines 50 through 75" },
+        { "id": "c", "text": "Searches for the number 5075" },
+        { "id": "d", "text": "Replaces line 50 with line 75" }
+      ],
+      "answer": ["a"],
+      "explanation": "-n suppresses automatic printing, and 50,75p prints only that line range."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why does `awk '{print $1, $3}' /etc/passwd` print the whole line as `$1` and leave `$3` empty?",
+      "options": [
+        { "id": "a", "text": "awk splits fields on whitespace by default, whereas /etc/passwd uses `:` as its delimiter" },
+        { "id": "b", "text": "/etc/passwd has only one column" },
+        { "id": "c", "text": "awk is 0-indexed so `$1` is the whole line" },
+        { "id": "d", "text": "`$3` is reserved for stderr" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pass `-F':'` to tell awk to split fields on colons."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In `awk`, what do `$NF` and `NR` represent?",
+      "options": [
+        { "id": "a", "text": "`$NF` is the last field on the current line; `NR` is the current record (line) number" },
+        { "id": "b", "text": "`$NF` is the filename; `NR` is the number of errors" },
+        { "id": "c", "text": "`$NF` is the first field; `NR` is the disk size" },
+        { "id": "d", "text": "Both always evaluate to 0" }
+      ],
+      "answer": ["a"],
+      "explanation": "NF is Number of Fields (so $NF is the last column) and NR is Number of Records (lines processed so far)."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does `awk '$9 == 500 {print $7}' /tmp/access.log | sort | uniq -c | sort -nr` output?",
+      "options": [
+        { "id": "a", "text": "Endpoints returning HTTP 500 ranked from most frequent to least frequent with their counts" },
+        { "id": "b", "text": "All HTTP 200 responses sorted alphabetically" },
+        { "id": "c", "text": "The average byte size of column 7" },
+        { "id": "d", "text": "The first 9 lines of access.log" }
+      ],
+      "answer": ["a"],
+      "explanation": "awk extracts column 7 when column 9 is 500, sort groups identical paths, uniq -c counts them, and sort -nr ranks descending."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "`uniq -c` can accurately count duplicate lines across an unsorted file without piping through `sort` first.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "uniq only collapses adjacent identical lines, so you must run `sort` before `uniq -c`."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is the memory complexity of `grep` and `sed` when scanning a 10 GB log file?",
+      "options": [
+        { "id": "a", "text": "O(1) per line buffer (streaming line by line without loading the whole file into RAM)" },
+        { "id": "b", "text": "O(N^2) because they sort the entire file first" },
+        { "id": "c", "text": "At least 20 GB of RAM" },
+        { "id": "d", "text": "O(N log N) in swap" }
+      ],
+      "answer": ["a"],
+      "explanation": "grep and sed process one line buffer at a time in O(1) memory."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In Go, which standard library type reads a large log file line-by-line in O(1) memory?",
+      "options": [
+        { "id": "a", "text": "bufio.Scanner" },
+        { "id": "b", "text": "os.ReadFile" },
+        { "id": "c", "text": "io.ReadAll" },
+        { "id": "d", "text": "json.Marshal" }
+      ],
+      "answer": ["a"],
+      "explanation": "bufio.Scanner streams lines incrementally without loading the entire file into memory like os.ReadFile."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "In `awk '{sum += $NF} END {print \"Avg:\", sum/NR}' metrics.log`, the `END` block runs once after all lines have been processed.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "awk executes the END block exactly once after reaching EOF, making it ideal for totals and averages."
+    }
+  ]
+}

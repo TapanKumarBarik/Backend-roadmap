@@ -1,0 +1,211 @@
+{
+  "title": "Disk Storage, Mounts, and Filesystems",
+  "topic": "linux",
+  "difficulty": "intermediate",
+  "module": "learn/01-linux/12-disk-storage-and-mounts/README.md",
+  "description": "Linux block devices, ext4/XFS inodes, hard links vs symlinks, df vs du discrepancies, lsof +L1, and safe log truncation.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "You run `rm /var/log/nginx/access.log` on a 250 GB log file, yet `df -h` still shows 99.8% disk usage. Why?",
+      "options": [
+        { "id": "a", "text": "df caches disk usage for 24 hours" },
+        { "id": "b", "text": "Nginx still holds an open file descriptor to the unlinked inode, so the kernel cannot free the disk blocks until the FD closes" },
+        { "id": "c", "text": "ext4 moves deleted files to /tmp/.trash" },
+        { "id": "d", "text": "You must run sync twice after rm" }
+      ],
+      "answer": ["b"],
+      "explanation": "Unlinking removes the directory entry, but disk blocks remain allocated until the link count reaches 0 and all open file descriptors to that inode are closed."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which command finds unlinked (`(deleted)`) files that are still consuming disk space because a running process holds them open?",
+      "options": [
+        { "id": "a", "text": "du -sh /var" },
+        { "id": "b", "text": "sudo lsof +L1" },
+        { "id": "c", "text": "lsblk -f" },
+        { "id": "d", "text": "df -i" }
+      ],
+      "answer": ["b"],
+      "explanation": "lsof +L1 lists open files whose link count is less than 1 (unlinked files still held open by PIDs)."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How can you immediately reclaim space from an active, growing log file without breaking the daemon's open file descriptor?",
+      "options": [
+        { "id": "a", "text": "Run rm -f on the log file" },
+        { "id": "b", "text": "Truncate the file in place with `truncate -s 0 <file>` or `: > <file>`" },
+        { "id": "c", "text": "Create a hard link to /dev/null" },
+        { "id": "d", "text": "Unmount /var while the service is running" }
+      ],
+      "answer": ["b"],
+      "explanation": "Truncating sets the file size to 0 bytes while keeping the inode and open file descriptor intact."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "An app crashes with `No space left on device`, but `df -h` shows 70 GB free. Which command diagnoses the issue?",
+      "options": [
+        { "id": "a", "text": "df -i" },
+        { "id": "b", "text": "free -m" },
+        { "id": "c", "text": "ip addr" },
+        { "id": "d", "text": "ls -la /" }
+      ],
+      "answer": ["a"],
+      "explanation": "df -i checks inode usage; millions of tiny files can exhaust 100% of inodes while gigabytes of data blocks remain free."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does a Linux inode store?",
+      "options": [
+        { "id": "a", "text": "The human-readable filename and parent directory path" },
+        { "id": "b", "text": "File metadata (size, owner, permissions, timestamps) and pointers to data blocks" },
+        { "id": "c", "text": "Only the symbolic link string" },
+        { "id": "d", "text": "The mount point UUID" }
+      ],
+      "answer": ["b"],
+      "explanation": "Directory entries map filenames to inode numbers; the inode itself holds metadata and block pointers, not the filename."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "Hard links (`ln target link`) can span across two different mounted filesystems (e.g., from `/mnt/nvme` to `/home`).",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Inode numbers are local to a single filesystem, so hard links fail across filesystems with 'Invalid cross-device link'."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "If `hardlink.txt` is a hard link to `base.txt` and you run `rm base.txt`, what happens when you run `cat hardlink.txt`?",
+      "options": [
+        { "id": "a", "text": "It fails with No such file or directory" },
+        { "id": "b", "text": "The data remains completely intact because the inode link count decrements from 2 to 1" },
+        { "id": "c", "text": "The file becomes empty" },
+        { "id": "d", "text": "hardlink.txt turns into a symlink" }
+      ],
+      "answer": ["b"],
+      "explanation": "Both names point to the exact same inode; removing one name leaves the other pointing to the intact data."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What happens to a symbolic link (`ln -s base.txt sym.txt`) if `base.txt` is deleted?",
+      "options": [
+        { "id": "a", "text": "sym.txt preserves a copy of the data" },
+        { "id": "b", "text": "sym.txt becomes a dangling/broken symlink (`No such file or directory`)" },
+        { "id": "c", "text": "The kernel blocks deleting base.txt" },
+        { "id": "d", "text": "sym.txt automatically converts to a hard link" }
+      ],
+      "answer": ["b"],
+      "explanation": "A symlink stores a path string pointing to the target name; if the target disappears, the symlink breaks."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which command lists block devices, partitions, filesystem types (`ext4`, `xfs`), UUIDs, and mount points?",
+      "options": [
+        { "id": "a", "text": "lsblk -f" },
+        { "id": "b", "text": "du -sh" },
+        { "id": "c", "text": "lsof -i" },
+        { "id": "d", "text": "stat -c" }
+      ],
+      "answer": ["a"],
+      "explanation": "lsblk -f inspects block devices and their filesystem metadata before mounting or editing /etc/fstab."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why do `df -h` and `du -sh` sometimes report vastly different used space on `/var`?",
+      "options": [
+        { "id": "a", "text": "du reads the superblock while df walks directories" },
+        { "id": "b", "text": "df reads the filesystem superblock (including unlinked open files), while du only sums visible directory entries" },
+        { "id": "c", "text": "du only counts files larger than 1 MB" },
+        { "id": "d", "text": "df includes swap memory" }
+      ],
+      "answer": ["b"],
+      "explanation": "du traverses visible directory trees; df queries the superblock, which still counts unlinked files held open by processes."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "A symbolic link (`ln -s`) allocates its own distinct inode number separate from the target file.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Unlike a hard link (which shares the target's inode), a symlink is a small special file with its own inode storing the target path."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which `ls` flag displays each file's inode number?",
+      "options": [
+        { "id": "a", "text": "ls -l" },
+        { "id": "b", "text": "ls -i" },
+        { "id": "c", "text": "ls -h" },
+        { "id": "d", "text": "ls -R" }
+      ],
+      "answer": ["b"],
+      "explanation": "ls -li prints the inode number in the first column alongside long listing details."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "After rotating or truncating Nginx logs, which command signals Nginx to reopen its log file descriptors?",
+      "options": [
+        { "id": "a", "text": "sudo nginx -s reopen" },
+        { "id": "b", "text": "sudo df -i" },
+        { "id": "c", "text": "sudo lsblk --reopen" },
+        { "id": "d", "text": "sudo ln -s /var/log/nginx" }
+      ],
+      "answer": ["a"],
+      "explanation": "nginx -s reopen sends USR1 to Nginx workers so they close old FDs and open fresh log files."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Standard Linux filesystems allow creating hard links to directories for normal users.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Hard links to directories are forbidden to prevent cycles in the directory tree; use symlinks for directories."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which system call do Go's `unix.Statfs` and Python's `os.statvfs` wrap to inspect block and inode capacity?",
+      "options": [
+        { "id": "a", "text": "statfs / statvfs" },
+        { "id": "b", "text": "fork / execve" },
+        { "id": "c", "text": "socket / bind" },
+        { "id": "d", "text": "kill / sigaction" }
+      ],
+      "answer": ["a"],
+      "explanation": "statfs/statvfs query the mounted filesystem superblock for total/free blocks and total/free inodes."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is a common cause of 100% inode exhaustion on a Linux application server?",
+      "options": [
+        { "id": "a", "text": "A single 100 GB video file" },
+        { "id": "b", "text": "Millions of tiny unpurged session, cache, or temporary files" },
+        { "id": "c", "text": "Too many systemd services" },
+        { "id": "d", "text": "High TCP TIME_WAIT count" }
+      ],
+      "answer": ["b"],
+      "explanation": "Every file consumes one inode regardless of size, so millions of tiny files exhaust the inode table."
+    }
+  ]
+}

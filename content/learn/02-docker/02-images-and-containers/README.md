@@ -1,11 +1,29 @@
 # Module 02: Images and Containers — OverlayFS, Layer Caching, and the Container Lifecycle
 
-> **Status:** Production Standard  
-> **Difficulty:** Intermediate  
-> **Estimated Time:** 2–3 Hours  
-> **Prerequisites:** Module 00 (WSL2 Docker Setup), Module 01 (Kernel Namespaces & cgroups)
+<!-- hero: hld -->
+**Track 02: Docker · Lesson 3 of 14** · Prerequisites: [Module 00 (WSL2 Docker Setup)](../00-setup-docker-desktop-wsl2/README.md), [Module 01 (Kernel Namespaces & cgroups)](../01-containers-vs-vms-concepts/README.md)
 
----
+> [!sixty]
+> 1. **An image is a read-only stack of content-addressed layers.** OverlayFS unifies those immutable `lowerdir` layers into a single directory tree shared across every container running that image.
+> 2. **A container adds one ephemeral writable layer (`upperdir`).** Any file created or modified at runtime lives in `upperdir` via Copy-on-Write (CoW) and is permanently destroyed on `docker rm`.
+> 3. **1,000 replicas of a 1 GB image still use ~1 GB of disk.** Because `lowerdir` is shared read-only, each new container only allocates pointer metadata until it writes new files.
+> 4. **`docker stop` is graceful; `docker kill` is immediate.** `docker stop` sends `SIGTERM` and waits 10 seconds before escalating to `SIGKILL`, while `docker kill` sends `SIGKILL` immediately.
+> 5. **`docker exec` enters existing namespaces without SSH.** It uses the Linux `setns()` syscall to attach a diagnostic shell or command into a running container's namespaces.
+
+## Roadmap
+
+Every time you run `docker pull`, `docker run`, or `docker rm`, Docker is manipulating OverlayFS layers and PID 1 state transitions. Knowing where data lives—and when it disappears—prevents both disk-exhaustion outages and accidental data loss.
+
+After this lesson you will be able to:
+
+- trace how OverlayFS combines `lowerdir`, `upperdir`, and `merged` views for running containers
+- explain Copy-on-Write (CoW) performance penalties and why mutable logs/data must never stay in `upperdir`
+- map the complete container lifecycle (`Created`, `Running`, `Paused`, `Stopped`, `Destroyed`) and signal escalation (`SIGTERM` → `SIGKILL`)
+- use `docker run`, `ps`, `logs`, `exec`, `inspect`, `stop`, and `rm` to manage containers safely
+
+> [!key] Images are immutable `lowerdir` stacks shared by all containers; containers add a single ephemeral `upperdir` Copy-on-Write layer that vanishes forever when `docker rm` runs.
+
+<!-- play: learn-docker-layer-lab -->
 
 > [!TIP]
 > **The Golden Rule of Container Storage & Lifecycles**  
@@ -16,6 +34,8 @@
 ## 1. Visual Mental Models
 
 ### 1.1 The OverlayFS Storage Architecture
+
+> [!model] Think of an **OCI Image** as a stack of transparent overhead projector slides (`lowerdir`)—everyone in the room can read them, and nobody can erase them. A **Container** places a single clear acetate sheet (`upperdir`) on top: you can draw on it or cover up a line below (whiteout file), and when you throw that sheet away (`docker rm`), the original slides underneath are untouched.
 
 Docker combines read-only image layers and ephemeral container write layers into a single unified directory tree using the Linux kernel `overlay2` storage driver:
 
@@ -76,6 +96,8 @@ stateDiagram-v2
 ## 2. Technical Reference Matrices
 
 ### 2.1 Container Lifecycle Command Reference Grid
+
+> [!pitfall] Writing unbounded application logs to files inside the container's `upperdir` (instead of `stdout`/`stderr` or a mounted volume) silently bloats `/var/lib/docker/overlay2` until the host disk hits 100% and crashes every container on the node.
 
 | Command | Action on Process | Filesystem Impact | Network & Port Impact | State Transition |
 | :--- | :--- | :--- | :--- | :--- |
@@ -397,6 +419,18 @@ docker run --rm alpine cat /tmp/persist.txt
 
 ## 6. Operational Validation Checkpoints
 
+> [!cheatsheet] Images & Containers — Master Cheat Sheet
+> ### Image & Layer Inspection
+> - [ ] `docker pull <image>:<tag>` — fetch immutable image layers from a registry
+> - [ ] `docker history <image>` — inspect layer sizes and build instructions
+> - [ ] `docker inspect <id> --format '{{json .GraphDriver.Data}}'` — view `LowerDir`, `UpperDir`, `MergedDir`
+> ### Container Lifecycle & Debugging
+> - [ ] `docker run -d --name <name> <image>` — create and start container in background
+> - [ ] `docker ps -a` — list running and stopped containers with exit codes
+> - [ ] `docker logs -f --tail 100 <name>` — stream `stdout`/`stderr` logs
+> - [ ] `docker exec -it <name> sh` — attach an interactive shell via `setns()`
+> - [ ] `docker stop <name>` / `docker rm <name>` — graceful `SIGTERM` stop, then delete `upperdir`
+
 <details>
 <summary><strong>Checkpoint 1: If 1,000 containers are launched from the exact same 1 GB image, how much disk space is consumed on the host?</strong></summary>
 
@@ -423,6 +457,72 @@ docker run --rm alpine cat /tmp/persist.txt
 </details>
 
 ---
+
+---
+
+## Interview questions
+
+> [!interview] "If you launch 500 containers from the same 800 MB image, how much disk space do the image layers consume?"
+> Still roughly 800 MB total. OverlayFS shares the immutable read-only `lowerdir` layers across all 500 containers. Each container only allocates a tiny Copy-on-Write `upperdir` for files that container itself creates or modifies.
+
+> [!interview] "What happens when a container modifies a 100 MB file that exists in a lower image layer?"
+> OverlayFS performs Copy-on-Write (CoW): on the first write, the kernel copies the entire 100 MB file from `lowerdir` up into the container's `upperdir` before applying the modification. This makes heavy writes inside the container filesystem slow and bloats disk usage, which is why databases and upload directories belong in volumes.
+
+> [!interview] "How does `docker exec` work when a container image has no SSH daemon installed?"
+> `docker exec` does not use SSH or the network. The Docker daemon invokes the Linux `setns()` system call to attach a new process directly into the running container's existing PID, network, mount, IPC, and UTS namespaces.
+
+## Quiz
+
+1. Which OverlayFS directory holds files created or modified by a running container?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** `upperdir` (the ephemeral Copy-on-Write writable layer).
+   </details>
+
+2. What happens to files written to `/tmp/data.txt` inside a container's writable layer when you run `docker stop` followed by `docker start`?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** They **persist**, because `docker stop` only halts PID 1 and preserves `upperdir` on disk until `docker rm` is executed.
+   </details>
+
+3. What signal does `docker stop` send first before escalating to `SIGKILL`?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** `SIGTERM` (signal 15), giving the process a default 10-second grace period to shut down cleanly.
+   </details>
+
+4. True or false: Deleting a stopped container with `docker rm` also deletes the underlying read-only image layers.
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** **False.** `docker rm` only deletes the container's ephemeral `upperdir` and metadata; the read-only image remains until `docker image rm` / `docker rmi` is run.
+   </details>
+
+5. Which flag makes a container's root filesystem immutable at runtime to prevent accidental or malicious writes to `upperdir`?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** `--read-only` (paired with explicit `--mount` or `--tmpfs` for directories that need writes).
+   </details>
+
+6. Which Linux system call allows `docker exec` to run a command inside an already-running container?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** `setns()`, which joins the new process to the target container's namespaces.
+   </details>
+
+[Take the full 16-question interactive quiz](/practice/quiz/learn-docker-02-images-and-containers/)
+
+## Summary
+
+- OCI images are stacks of immutable, content-addressed `lowerdir` layers unified by OverlayFS and shared across all containers using that image.
+- Each container gets an ephemeral Copy-on-Write `upperdir` layer that persists across `stop`/`start` but is permanently deleted on `docker rm`.
+- `docker stop` sends `SIGTERM` with a 10-second grace period before `SIGKILL`, whereas `docker kill` sends `SIGKILL` immediately.
+- Use `docker logs`, `docker inspect`, and `docker exec` (`setns()`) for diagnostics, and keep persistent state out of `upperdir`.
 
 ## 7. Curriculum Navigation
 

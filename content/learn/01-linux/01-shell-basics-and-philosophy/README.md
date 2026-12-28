@@ -1,11 +1,32 @@
 # Module 01: Shell Basics and Unix Philosophy
 
-> **Prerequisites:** Linux terminal environment (Ubuntu on WSL2, native Linux, or macOS).  
-> **Estimated Reading Time:** 25 minutes  
-> **Target Audience:** Backend Engineers, Site Reliability Engineers, Platform Architects.
+<!-- hero: hld -->
+**Track 01: Linux · Lesson 2 of 20** · Prerequisites: [00 · Setup: WSL2 and Ubuntu](../00-setup-wsl2/README.md) (or native Linux / macOS terminal)
+
+> [!sixty]
+> 1. **Terminals draw characters; shells parse and expand; kernels execute.** A command line passes through tokenization, parameter/glob expansion, redirection, and `$PATH` resolution before `fork()` + `execve()` ever run.
+> 2. **Bash resolves commands in strict precedence order.** Aliases beat reserved words, which beat functions, which beat builtins (`cd`, `export`), which beat external binaries on `$PATH`—inspect with `type -a`.
+> 3. **State-mutating commands like `cd` and `export` must be builtins.** An external `/bin/cd` would only change its own child process directory and vanish on exit, leaving the parent shell untouched.
+> 4. **Unquoted variable expansions cause catastrophic bugs.** Always quote `"$VAR"`, use `"${VAR:?msg}"` guards, and start production scripts with `set -euo pipefail`.
+> 5. **Never pass untrusted input through a shell string.** Backend code in Go, Node.js, or Python must invoke binaries via argument arrays (`exec.Command`, `execFile`, `subprocess.run(..., shell=False)`) to prevent command injection.
 
 > [!TIP]
 > **The Golden Rule of the Unix Shell:** The terminal displays characters; the shell parses tokens and expands expressions; the kernel executes binaries and allocates resources. Never treat command strings as monolithic incantations—always deconstruct them into **Program/Builtin + Flags + Arguments + Standard Streams**.
+
+## Roadmap
+
+Every time you type a command or shell out from a backend service, misunderstanding shell expansion order, builtin vs. child-process scope, or pipeline exit codes can turn a routine command into a silent failure or a security incident.
+
+After this lecture you will be able to:
+- Trace a command from terminal emulator and pseudo-terminal (`/dev/pts/X`) through Bash tokenization, expansion, redirection, and `fork()`/`execve()`.
+- Use `type -a`, `command -v`, `help`, and `man` to distinguish aliases, functions, builtins, and external binaries.
+- Prevent unquoted-variable disasters and silent pipeline failures using `set -euo pipefail` and `${VAR:?...}` guards.
+- Execute external binaries safely from Go, Node.js, and Python without spawning `/bin/sh` or introducing command injection.
+
+> [!key]
+> The shell performs all variable, command, and wildcard expansions *before* the target program starts—so quoting variables and avoiding `shell=True` / `exec()` are non-negotiable for safety.
+
+<!-- play: learn-chmod-lab -->
 
 ---
 
@@ -41,6 +62,12 @@ flowchart TD
 3. **Redirection:** File descriptor streams (`<`, `>`, `2>&1`, `|`) are established.
 4. **Resolution:** Bash checks if the command is an alias, a shell function, a builtin, or an external binary located along `$PATH`.
 5. **Execution:** If external, Bash calls `fork()` to create a child process followed by `execve()` to load the ELF binary into new memory space.
+
+> [!model]
+> Think of the shell as a **dispatcher and macro expander**: it rewrites variables and wildcards on the ticket first, wires up the stdin/stdout pipes, and only then hands the final argument list to the kernel to run.
+
+> [!pitfall]
+> **Assuming `cmd1 | cmd2` fails when `cmd1` crashes.** By default, Bash returns only the exit status of the *last* command in a pipeline (`cmd2`), silently masking upstream failures unless `set -o pipefail` is enabled.
 
 ---
 
@@ -382,6 +409,96 @@ set -eo pipefail
 * `-e`: Causes the script to terminate immediately if any command returns non-zero.
 * `-o pipefail`: Causes a pipeline to return the exit status of the *last command to exit with a non-zero status*, ensuring failures in any piped stage abort execution immediately.
 </details>
+
+---
+
+---
+
+> [!cheatsheet] Shell Basics & Unix Philosophy — Master Cheat Sheet
+> ### 1. Command Resolution & Documentation
+> - `type -a <cmd>` — Show every matching alias, function, builtin, and binary on `$PATH`
+> - `command -v <cmd>` — POSIX-safe check for whether a command exists in scripts
+> - `help <builtin>` — Read documentation for shell builtins (`cd`, `export`, `umask`)
+> - `man 1 <cmd>` / `man 2 <syscall>` — Read CLI tool (`1`) or kernel syscall (`2`) manuals
+>
+> ### 2. Expansion & Exit Status
+> - `$?` — Exit code of the last executed command (`0` = success, non-zero = failure)
+> - `"$VAR"` — Always double-quote variable expansions to prevent word splitting and globbing
+> - `"${VAR:?message}"` — Fail immediately if `VAR` is unset or empty
+> - `source script.sh` / `. script.sh` — Run script in the current shell instead of a subshell
+>
+> ### 3. Defensive Scripting & App Execution Checklist
+> - [ ] Start Bash scripts with `set -euo pipefail`
+> - [ ] Quote all variable expansions (`"$LOG_DIR"`) and guard destructive paths (`"${DIR:?}"`)
+> - [ ] Use `execFile` (Node), `exec.Command` (Go), or `subprocess.run(..., shell=False)` (Python)
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why is `cd` implemented as a shell builtin rather than an external binary like `/bin/cd`?**  
+> External binaries run in a child process created via `fork()` and `execve()`. If `cd` were an external binary, it would change the child process's working directory and immediately exit, leaving the parent shell's working directory unchanged. Builtins execute directly inside the parent shell's process memory.
+
+> [!interview]
+> **In what order does Bash resolve a command name, and how do you inspect it?**  
+> Bash checks aliases first, then shell reserved words, then shell functions, then shell builtins, and finally external executables in `$PATH`. Running `type -a <command>` displays every matching definition in precedence order.
+
+> [!interview]
+> **What does `set -euo pipefail` do in a Bash script, and why is it critical in CI/CD?**  
+> `-e` exits immediately on non-zero command status, `-u` treats unset variables as errors instead of expanding them to empty strings (preventing bugs like `rm -rf $EMPTY/*`), and `-o pipefail` ensures a pipeline returns the non-zero exit code of any failing stage rather than only the last command.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Shell Basics & Unix Philosophy Quiz](/practice/quiz/learn-linux-01-shell-basics/).
+
+<details>
+<summary><strong>1. Which layer actually interprets `*.log` and `$HOME` before a binary runs?</strong></summary>
+
+The shell interpreter (e.g., Bash), during the expansion phase prior to `execve()`.
+</details>
+
+<details>
+<summary><strong>2. What is the difference between `which ls` and `type -a ls`?</strong></summary>
+
+`which` only searches `$PATH` for external binaries, whereas `type -a` reveals aliases, reserved words, shell functions, builtins, and external binaries in resolution order.
+</details>
+
+<details>
+<summary><strong>3. Why does running `./env-setup.sh` containing `cd /opt/app` leave your interactive terminal in the old directory?</strong></summary>
+
+Executing `./env-setup.sh` spawns a child subshell; `cd` changes only the child's working directory. Use `source env-setup.sh` to run it in the current shell.
+</details>
+
+<details>
+<summary><strong>4. What happens if `LOG_DIR` is unset and a script runs `rm -rf $LOG_DIR/*` without `set -u`?</strong></summary>
+
+`$LOG_DIR` expands to an empty string, turning the command into `rm -rf /*` and wiping the root filesystem.
+</details>
+
+<details>
+<summary><strong>5. Why is `child_process.execFile('grep', [userInput, file])` safer than `child_process.exec(\`grep \${userInput} \${file}\`)`?</strong></summary>
+
+`execFile` passes arguments directly to `execve()` without spawning `/bin/sh -c`, so shell metacharacters like `;`, `|`, and `$()` in `userInput` are treated as literal data.
+</details>
+
+<details>
+<summary><strong>6. In `cat dump.sql | psql app`, `cat` fails with exit code 1 while `psql` exits 0. What is `$?` by default?</strong></summary>
+
+`0`, because without `set -o pipefail` Bash reports only the exit status of the final command in the pipeline.
+</details>
+
+---
+
+## Summary
+
+- **Four-layer execution model:** Terminal emulator → pseudo-terminal (`/dev/pts/X`) → shell parser/expander → kernel `fork()`/`execve()`.
+- **Inspect before assuming:** Use `type -a`, `command -v`, `help`, and `man` to verify whether a command is an alias, builtin, or binary.
+- **Harden shell scripts:** Enable `set -euo pipefail`, double-quote `"$VAR"`, and guard critical paths with `"${VAR:?}"`.
+- **Avoid shell intermediaries in backend code:** Pass argument arrays via `exec.Command`, `execFile`, or `subprocess.run(..., shell=False)`.
+- **Next:** Move to [02 · Filesystem Navigation](../02-filesystem-navigation/README.md) to master the Linux Filesystem Hierarchy Standard, inodes, and navigation commands.
 
 ---
 

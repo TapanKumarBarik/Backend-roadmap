@@ -1,0 +1,213 @@
+{
+  "title": "Docker Desktop & WSL2 Setup",
+  "topic": "docker",
+  "difficulty": "beginner",
+  "module": "learn/02-docker/00-setup-docker-desktop-wsl2/README.md",
+  "description": "WSL2 utility VM architecture, 9P bridge vs native ext4 I/O, .wslconfig memory ceilings, and Docker daemon diagnostics.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Where does the Docker Engine (dockerd) actually execute when you run Docker Desktop on Windows 11 with the WSL2 backend?",
+      "options": [
+        { "id": "a", "text": "Directly on the Windows NT kernel as a native Windows service" },
+        { "id": "b", "text": "Inside a lightweight Linux utility VM named docker-desktop managed by WSL2" },
+        { "id": "c", "text": "Inside your Ubuntu user distro's systemd process" },
+        { "id": "d", "text": "In a remote Azure container host" }
+      ],
+      "answer": ["b"],
+      "explanation": "Docker Desktop runs a dedicated WSL2 utility VM (docker-desktop) containing a real Linux kernel and the dockerd daemon, which both PowerShell and WSL2 distros connect to."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why does bind-mounting /mnt/c/Users/dev/app into a container cause severe slowdowns on npm install or database writes?",
+      "options": [
+        { "id": "a", "text": "Windows Defender blocks all Linux containers from reading /mnt/c" },
+        { "id": "b", "text": "Every file syscall must cross the Plan 9 (9P) network filesystem bridge between ext4 and Windows NTFS, adding 10x-50x latency" },
+        { "id": "c", "text": "NTFS does not support directories deeper than 3 levels" },
+        { "id": "d", "text": "Docker converts all NTFS files to FAT32 on startup" }
+      ],
+      "answer": ["b"],
+      "explanation": "Accessing /mnt/c/ from WSL2 goes over the 9P translation protocol, turning local small-file metadata operations into cross-VM remote file calls."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Where should you clone Git repositories and store active Docker build contexts on a Windows 11 + WSL2 workstation?",
+      "options": [
+        { "id": "a", "text": "C:\\Users\\<name>\\source\\repos" },
+        { "id": "b", "text": "/mnt/c/projects/" },
+        { "id": "c", "text": "Inside the WSL2 distro's native ext4 filesystem (e.g., /home/<user>/projects/)" },
+        { "id": "d", "text": "Inside C:\\ProgramData\\DockerDesktop" }
+      ],
+      "answer": ["c"],
+      "explanation": "Storing projects inside /home/<user>/... keeps them on the native Linux ext4 VHDX, giving near-native (~0.2ms) VFS performance for builds and bind mounts."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which IPC endpoint does the WSL2 Ubuntu docker CLI use to communicate with Docker Desktop's daemon?",
+      "options": [
+        { "id": "a", "text": "The Unix domain socket /var/run/docker.sock" },
+        { "id": "b", "text": "TCP port 2375 unencrypted" },
+        { "id": "c", "text": "A Windows Named Pipe directly from bash" },
+        { "id": "d", "text": "SSH over localhost:22" }
+      ],
+      "answer": ["a"],
+      "explanation": "When WSL Integration is enabled, Docker Desktop mounts /var/run/docker.sock into the distro so the Linux docker CLI talks to dockerd over the Unix socket."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which IPC endpoint does docker.exe in Windows PowerShell use to talk to the same dockerd daemon?",
+      "options": [
+        { "id": "a", "text": "/var/run/docker.sock" },
+        { "id": "b", "text": "Windows Named Pipe (//./pipe/docker_engine)" },
+        { "id": "c", "text": "HTTP over port 80" },
+        { "id": "d", "text": "gRPC over port 50051" }
+      ],
+      "answer": ["b"],
+      "explanation": "Windows PowerShell's docker.exe connects via the Windows Named Pipe //./pipe/docker_engine, which routes to the exact same dockerd daemon as WSL2 Ubuntu."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "True or false: Containers started from Windows PowerShell are visible in `docker ps` when run inside WSL2 Ubuntu.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Both CLIs are frontends to the single centralized dockerd daemon inside the docker-desktop VM, so container, image, and volume state is shared."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Where do you configure global memory and CPU ceilings for WSL2 on Windows 11?",
+      "options": [
+        { "id": "a", "text": "/etc/docker/daemon.json inside Ubuntu" },
+        { "id": "b", "text": "%USERPROFILE%\\.wslconfig under the [wsl2] section" },
+        { "id": "c", "text": "C:\\Windows\\System32\\drivers\\etc\\hosts" },
+        { "id": "d", "text": "/etc/fstab inside docker-desktop" }
+      ],
+      "answer": ["b"],
+      "explanation": "The Windows-side %USERPROFILE%\\.wslconfig file sets VM-wide limits such as memory=8GB, processors=4, and swap=4GB."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "After editing %USERPROFILE%\\.wslconfig, which PowerShell command must you run for the new resource limits to take effect?",
+      "options": [
+        { "id": "a", "text": "docker system prune" },
+        { "id": "b", "text": "wsl --shutdown" },
+        { "id": "c", "text": "wsl --update" },
+        { "id": "d", "text": "docker info --reload" }
+      ],
+      "answer": ["b"],
+      "explanation": "wsl --shutdown terminates the WSL2 utility VM so that the next launch reads and applies the updated .wslconfig settings."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which command verifies that your Ubuntu distribution is running on WSL version 2 rather than WSL 1?",
+      "options": [
+        { "id": "a", "text": "wsl --list --verbose" },
+        { "id": "b", "text": "docker version" },
+        { "id": "c", "text": "uname -a" },
+        { "id": "d", "text": "docker system df" }
+      ],
+      "answer": ["a"],
+      "explanation": "wsl --list --verbose (or wsl -l -v) lists each installed distribution, its current state, and whether its VERSION is 1 or 2."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "If Ubuntu is stuck on WSL 1, which command upgrades it to WSL 2?",
+      "options": [
+        { "id": "a", "text": "wsl --set-version Ubuntu 2" },
+        { "id": "b", "text": "docker context use wsl2" },
+        { "id": "c", "text": "wsl --upgrade Ubuntu" },
+        { "id": "d", "text": "apt-get upgrade wsl2" }
+      ],
+      "answer": ["a"],
+      "explanation": "wsl --set-version <DistroName> 2 converts an existing WSL 1 distribution to WSL 2."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Docker Desktop is running, but `docker ps` in WSL2 Ubuntu fails with 'Cannot connect to the Docker daemon at unix:///var/run/docker.sock'. What is the most likely cause?",
+      "options": [
+        { "id": "a", "text": "You forgot to run sudo apt install docker.io inside Ubuntu" },
+        { "id": "b", "text": "WSL Integration is not enabled for Ubuntu in Docker Desktop Settings -> Resources -> WSL Integration" },
+        { "id": "c", "text": "Your .wslconfig swap is set too low" },
+        { "id": "d", "text": "OverlayFS is disabled in Windows" }
+      ],
+      "answer": ["b"],
+      "explanation": "Docker Desktop WSL Integration is opt-in per distro; without enabling it, the CLI symlink and /var/run/docker.sock are not injected into Ubuntu."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does `docker version` confirm when both Client and Server blocks are printed?",
+      "options": [
+        { "id": "a", "text": "Only that the local CLI binary is installed" },
+        { "id": "b", "text": "End-to-end connectivity between the CLI client and the running dockerd engine" },
+        { "id": "c", "text": "That Docker Hub credentials are valid" },
+        { "id": "d", "text": "That all containers are healthy" }
+      ],
+      "answer": ["b"],
+      "explanation": "If the daemon is unreachable, docker version prints the Client block and fails with a connection error instead of showing the Server: Engine block."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which storage driver should `docker info` report on a healthy Docker Desktop WSL2 engine?",
+      "options": [
+        { "id": "a", "text": "ntfs" },
+        { "id": "b", "text": "overlay2" },
+        { "id": "c", "text": "vfs" },
+        { "id": "d", "text": "aufs" }
+      ],
+      "answer": ["b"],
+      "explanation": "overlay2 is the standard production Linux OverlayFS storage driver used by Docker Engine."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which command inspects disk space consumed by Docker images, containers, local volumes, and build cache?",
+      "options": [
+        { "id": "a", "text": "docker system df" },
+        { "id": "b", "text": "docker ps -s" },
+        { "id": "c", "text": "docker stats" },
+        { "id": "d", "text": "wsl --status" }
+      ],
+      "answer": ["a"],
+      "explanation": "docker system df summarizes active and reclaimable disk space across images, containers, volumes, and build cache."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "True or false: Installing `docker.io` directly inside Ubuntu with apt is required for Docker Desktop's WSL2 integration to work.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Docker Desktop injects the docker CLI and socket into integrated distros automatically; installing a separate docker.io daemon inside Ubuntu causes conflicts."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why does WSL2 sometimes hold onto RAM even after a large Docker build finishes?",
+      "options": [
+        { "id": "a", "text": "Docker leaks memory in every container" },
+        { "id": "b", "text": "The Linux kernel aggressively uses free memory for disk page cache (buff/cache) inside the VHDX VM unless capped in .wslconfig" },
+        { "id": "c", "text": "PowerShell caches all stdout logs in RAM" },
+        { "id": "d", "text": "WSL2 never supports swap" }
+      ],
+      "answer": ["b"],
+      "explanation": "Linux uses spare VM RAM for page caching, and Windows counts that allocated VM memory as in-use until .wslconfig caps it or memory is reclaimed."
+    }
+  ]
+}

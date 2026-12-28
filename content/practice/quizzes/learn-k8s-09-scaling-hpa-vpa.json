@@ -1,0 +1,213 @@
+{
+  "title": "Kubernetes Scaling: HPA, VPA, KEDA & Custom Metrics",
+  "topic": "kubernetes",
+  "difficulty": "intermediate",
+  "module": "learn/03-kubernetes/09-scaling-hpa-and-vpa/README.md",
+  "description": "HPA control loop and ceiling formula, resources.requests requirement, CFS CPU throttling traps, HPA v2 stabilization, VPA conflicts, and KEDA.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which Pod resource field does the Horizontal Pod Autoscaler (HPA) use as the denominator when calculating target CPU utilization?",
+      "options": [
+        { "id": "a", "text": "resources.requests.cpu" },
+        { "id": "b", "text": "resources.limits.cpu" },
+        { "id": "c", "text": "node.status.allocatable.cpu" },
+        { "id": "d", "text": "minReadySeconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "HPA calculates utilization as a percentage of resources.requests, never limits."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does `kubectl get hpa` display in the `TARGETS` column if `resources.requests.cpu` is omitted on the target Deployment?",
+      "options": [
+        { "id": "a", "text": "<unknown>/50% (and scaling is disabled)" },
+        { "id": "b", "text": "100%/50% (it defaults to 1 vCPU)" },
+        { "id": "c", "text": "0%/50% (and scales to maxReplicas)" },
+        { "id": "d", "text": "OOMKilled" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without requests.cpu, HPA cannot compute a percentage and logs FailedGetResourceMetric."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "A Deployment has 3 replicas, current average CPU is 180m, and the HPA target is 100m. How many replicas does HPA calculate?",
+      "options": [
+        { "id": "a", "text": "6 replicas" },
+        { "id": "b", "text": "5 replicas" },
+        { "id": "c", "text": "3 replicas" },
+        { "id": "d", "text": "9 replicas" }
+      ],
+      "answer": ["a"],
+      "explanation": "desiredReplicas = ceil(3 * (180 / 100)) = ceil(5.4) = 6."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In the CPU Throttling Death Spiral war story, why did the HPA fail to scale up even as Pods dropped connections under a 400% load spike?",
+      "options": [
+        { "id": "a", "text": "Linux CFS quota throttled the containers at limits.cpu (200m), preventing them from burning enough CPU for metrics-server to trigger scale-up" },
+        { "id": "b", "text": "metrics-server only runs once per hour" },
+        { "id": "c", "text": "maxReplicas was set to 100" },
+        { "id": "d", "text": "The Pods were in Guaranteed QoS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Strict limits.cpu froze threads via CFS throttling, hiding the saturation from CPU-based HPA."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why should you NEVER configure HPA and VPA to target the same CPU or Memory metric on the same Deployment?",
+      "options": [
+        { "id": "a", "text": "They enter a destructive feedback loop where HPA changes replica counts while VPA resizes Pod requests" },
+        { "id": "b", "text": "VPA deletes the HPA object automatically" },
+        { "id": "c", "text": "kube-apiserver rejects all Deployments with VPA" },
+        { "id": "d", "text": "HPA only works with StatefulSets" }
+      ],
+      "answer": ["a"],
+      "explanation": "HPA scales horizontally and VPA scales vertically; targeting the same metric causes oscillation."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the purpose of `behavior.scaleDown.stabilizationWindowSeconds: 300` in HPA v2?",
+      "options": [
+        { "id": "a", "text": "It waits 5 minutes of sustained low load before scaling down, preventing replica flapping during brief traffic lulls" },
+        { "id": "b", "text": "It blocks scale-up for 5 minutes during traffic spikes" },
+        { "id": "c", "text": "It restarts all Pods every 300 seconds" },
+        { "id": "d", "text": "It sets the metrics-server scrape interval to 5 minutes" }
+      ],
+      "answer": ["a"],
+      "explanation": "A 300s scaleDown stabilization window dampens premature scale-in."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "Standard Kubernetes HPA supports scaling a Deployment down to `0` replicas when there is no traffic.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Standard HPA requires minReplicas >= 1; scale-to-zero (0 -> 1 -> N) requires KEDA."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which autoscaling tool integrates with 60+ event sources (Kafka, SQS, RabbitMQ) and enables scaling Pods from 0 to N?",
+      "options": [
+        { "id": "a", "text": "KEDA (Kubernetes Event-driven Autoscaling)" },
+        { "id": "b", "text": "CoreDNS" },
+        { "id": "c", "text": "kube-proxy" },
+        { "id": "d", "text": "Helm" }
+      ],
+      "answer": ["a"],
+      "explanation": "KEDA bridges external event/queue metrics into HPA and manages 0-to-1 activation."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why is scaling solely on Memory utilization often dangerous for JVM, Node.js, or Python APIs?",
+      "options": [
+        { "id": "a", "text": "Existing Pods retain allocated heap memory rather than releasing it when new Pods launch, which can trigger runaway scale-up and cluster OOM" },
+        { "id": "b", "text": "metrics-server cannot measure Pod memory" },
+        { "id": "c", "text": "Memory limits cause CPU throttling" },
+        { "id": "d", "text": "HPA cannot read MiB units" }
+      ],
+      "answer": ["a"],
+      "explanation": "Unlike CPU, heap memory isn't freed instantly as traffic spreads, so memory-based HPA can spiral."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why do production web services often export a custom `http_requests_in_flight` Prometheus Gauge for HPA instead of relying solely on CPU?",
+      "options": [
+        { "id": "a", "text": "In-flight concurrency spikes immediately when traffic surges, scaling Pods before CPU saturates" },
+        { "id": "b", "text": "Prometheus Gauges bypass Readiness Probes" },
+        { "id": "c", "text": "CPU metrics are only available on bare-metal clusters" },
+        { "id": "d", "text": "Custom gauges disable Cluster Autoscaler" }
+      ],
+      "answer": ["a"],
+      "explanation": "Concurrency metrics react ahead of CPU lag and CFS throttling."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How often does the HPA control loop query `metrics.k8s.io/v1beta1` by default?",
+      "options": [
+        { "id": "a", "text": "Every 15 seconds" },
+        { "id": "b", "text": "Every 1 millisecond" },
+        { "id": "c", "text": "Every 10 minutes" },
+        { "id": "d", "text": "Only when kubectl apply runs" }
+      ],
+      "answer": ["a"],
+      "explanation": "The default --horizontal-pod-autoscaler-sync-period is 15 seconds."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "If HPA scales a Deployment up, but the new Pods remain stuck in `Pending` due to insufficient node CPU/RAM, which component provisions additional worker nodes?",
+      "options": [
+        { "id": "a", "text": "Cluster Autoscaler or Karpenter" },
+        { "id": "b", "text": "CoreDNS" },
+        { "id": "c", "text": "ingress-nginx" },
+        { "id": "d", "text": "kube-proxy" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cluster Autoscaler / Karpenter watches unschedulable Pending Pods and provisions new cloud nodes."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which `kubectl` command streams live HPA replica counts and current/target metric percentages?",
+      "options": [
+        { "id": "a", "text": "kubectl get hpa -w" },
+        { "id": "b", "text": "kubectl get sc -w" },
+        { "id": "c", "text": "kubectl logs --hpa" },
+        { "id": "d", "text": "kubectl config get-contexts" }
+      ],
+      "answer": ["a"],
+      "explanation": "kubectl get hpa -w watches TARGETS and REPLICAS updates in real time."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How do you prevent a predictable 10x marketing traffic spike from dropping requests during the ~70-second reactive HPA + pod-boot lag?",
+      "options": [
+        { "id": "a", "text": "Pre-warm/schedule-scale replicas ahead of the event, optimize image boot time, or use event-driven KEDA" },
+        { "id": "b", "text": "Remove all readinessProbes" },
+        { "id": "c", "text": "Set scaleUp.stabilizationWindowSeconds to 600" },
+        { "id": "d", "text": "Switch the Deployment to Recreate" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pre-scaling before known events and fast-booting images eliminate reactive cold-start lag."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which command verifies that `metrics-server` is reporting live node CPU and memory usage?",
+      "options": [
+        { "id": "a", "text": "kubectl top nodes" },
+        { "id": "b", "text": "kubectl get endpoints" },
+        { "id": "c", "text": "kubectl auth can-i top" },
+        { "id": "d", "text": "helm lint" }
+      ],
+      "answer": ["a"],
+      "explanation": "kubectl top nodes queries the Metrics API (metrics.k8s.io) served by metrics-server."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Vertical Pod Autoscaler (VPA) adjusts Pod CPU and memory `requests` rather than adding more Pod replicas.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "VPA scales vertically (per-Pod CPU/memory sizing), while HPA scales horizontally (replica count)."
+    }
+  ]
+}

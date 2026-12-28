@@ -1,11 +1,29 @@
 # Module 03: Dockerfile Deep Dive — BuildKit Layer Caching, Instruction Hygiene, and Context Trimming
 
-> **Status:** Production Standard  
-> **Difficulty:** Intermediate  
-> **Estimated Time:** 2–3 Hours  
-> **Prerequisites:** Module 01 (Kernel Namespaces & cgroups), Module 02 (OverlayFS & Images)
+<!-- hero: hld -->
+**Track 02: Docker · Lesson 4 of 14** · Prerequisites: [Module 01 (Kernel Namespaces & cgroups)](../01-containers-vs-vms-concepts/README.md), [Module 02 (OverlayFS & Images)](../02-images-and-containers/README.md)
 
----
+> [!sixty]
+> 1. **Order Dockerfile instructions from least-frequently changed to most-frequently changed.** A cache miss on any line invalidates every instruction below it in the build.
+> 2. **Copy dependency manifests before application source code.** Copy `package.json` or `requirements.txt` and install dependencies before `COPY . .` so code edits don't trigger full dependency reinstalls.
+> 3. **Always use JSON Exec Form for `ENTRYPOINT` and `CMD`.** `CMD ["node", "server.js"]` runs your app as PID 1 so it receives `SIGTERM`, whereas shell form `CMD node server.js` wraps it in `/bin/sh -c` and swallows shutdown signals.
+> 4. **Keep a strict `.dockerignore` file.** Without it, `docker build .` tars and uploads `.git`, `node_modules`, and `.env` files to the daemon on every build.
+> 5. **Never pass secrets with `ARG` or `ENV`.** Both leak into `docker history` and image metadata; use BuildKit `--mount=type=secret` for build-time credentials.
+
+## Roadmap
+
+A sloppy Dockerfile turns a 5-second incremental build into a 10-minute dependency reinstall, ships `.env` secrets in the build context, and prevents graceful shutdowns in production. BuildKit caching and instruction hygiene fix all three.
+
+After this lesson you will be able to:
+
+- structure `COPY` and `RUN` instructions to maximize BuildKit layer cache hits
+- explain the difference between `COPY` vs `ADD`, `ENV` vs `ARG`, and `ENTRYPOINT` vs `CMD`
+- choose JSON Exec Form over Shell Form so PID 1 receives `SIGTERM` directly
+- trim build contexts with `.dockerignore` and pass build-time secrets safely with `--mount=type=secret`
+
+> [!key] BuildKit evaluates cache top-to-bottom: put stable base setup and dependency installs first, copy fast-changing source code last, and always launch PID 1 in JSON Exec Form.
+
+<!-- play: learn-docker-layer-lab -->
 
 > [!TIP]
 > **The Golden Rule of Production Dockerfile Authoring**  
@@ -16,6 +34,8 @@
 ## 1. Visual Mental Models
 
 ### 1.1 BuildKit Layer Invalidation Cascade
+
+> [!model] Think of a Dockerfile build like a row of dominoes: if domino #3 (`COPY requirements.txt`) stays unchanged, BuildKit reuses dominoes #1–#4 straight from cache. The moment you tip domino #5 (`COPY app.py`), every domino after it falls and must be rebuilt.
 
 Docker evaluates layer caches sequentially from top to bottom. The instant a single layer's inputs change, all downstream layers are invalidated:
 
@@ -77,6 +97,8 @@ flowchart LR
 | `CMD` | Runtime | No (Metadata) | Sets default arguments or fallback command | Accidental override during `docker run` |
 
 ### 2.2 Shell Form vs. Exec Form Signal Handling
+
+> [!pitfall] Using `RUN apt-get update` in one `RUN` instruction and `RUN apt-get install -y curl` in a second `RUN` instruction caches the stale package index in the first layer, causing future builds to fail with `404 Not Found` when package versions rotate upstream. Always combine `apt-get update && apt-get install` in a single `RUN` layer and clean `/var/lib/apt/lists/*`.
 
 | Property | Shell Form (`CMD node app.js`) | JSON Exec Form (`CMD ["node", "app.js"]`) |
 | :--- | :--- | :--- |
@@ -311,6 +333,17 @@ docker rm -f test-api
 
 ## 6. Operational Validation Checkpoints
 
+> [!cheatsheet] Dockerfile & BuildKit — Master Cheat Sheet
+> ### Layer Caching & Context
+> - [ ] `.dockerignore` — exclude `.git`, `node_modules`, `.venv`, `.env`, `dist`
+> - [ ] Copy manifests (`package.json`, `requirements.txt`, `go.mod`) before `COPY . .`
+> - [ ] Combine `apt-get update && apt-get install -y --no-install-recommends ... && rm -rf /var/lib/apt/lists/*`
+> ### Process & Secret Hygiene
+> - [ ] `CMD ["python", "app.py"]` — always use JSON Exec Form for PID 1 signal delivery
+> - [ ] `WORKDIR /app` — use `WORKDIR`, never `RUN cd /app`
+> - [ ] `RUN --mount=type=secret,id=token ...` — never bake secrets into `ARG` or `ENV`
+> - [ ] `HEALTHCHECK` — verify app readiness inside the container
+
 <details>
 <summary><strong>Checkpoint 1: Why does declaring `CMD ["node", "app.js"]` allow graceful shutdown, while `CMD node app.js` causes 10-second delays during deployment?</strong></summary>
 
@@ -349,6 +382,72 @@ docker rm -f test-api
 </details>
 
 ---
+
+---
+
+## Interview questions
+
+> [!interview] "Why should you copy `package.json` and run `npm ci` before `COPY . .` in a Dockerfile?"
+> Docker caches each instruction layer based on its command and the checksum of copied files. If `COPY . .` runs first, editing a single line of application code invalidates the cache and forces `npm ci` to re-run from scratch. Separating manifest copy + install keeps the dependency layer cached across code-only changes.
+
+> [!interview] "What is the difference between `CMD ["app"]` and `CMD app`?"
+> `CMD ["app"]` (JSON Exec Form) executes `app` directly via `execve` as PID 1, so it receives `SIGTERM` on `docker stop`. `CMD app` (Shell Form) wraps it in `/bin/sh -c "app"`, making `/bin/sh` PID 1, which does not forward `SIGTERM` and causes 10-second shutdown timeouts.
+
+> [!interview] "Why is `--build-arg API_KEY=...` unsafe for passing private tokens during `docker build`?"
+> `ARG` values are embedded in the image's build history and config metadata, readable by anyone with `docker history --no-trunc`. Instead, use BuildKit secret mounts (`RUN --mount=type=secret,id=...`) which mount the secret in memory only for that single `RUN` step.
+
+## Quiz
+
+1. Which instruction changes the working directory persistently for subsequent Dockerfile instructions and runtime?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** `WORKDIR` (whereas `RUN cd /dir` only affects that single subshell and resets on the next line).
+   </details>
+
+2. Why should you prefer `COPY` over `ADD` for standard local files?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** `COPY` only copies local files transparently, whereas `ADD` also auto-extracts `.tar` archives and fetches remote URLs, which can introduce unexpected behavior.
+   </details>
+
+3. Which file prevents `docker build .` from sending `.git` and `.env` to the Docker daemon?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** `.dockerignore` in the build context root.
+   </details>
+
+4. True or false: `EXPOSE 8080` in a Dockerfile automatically publishes port 8080 on the host machine.
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** **False.** `EXPOSE` is runtime metadata/documentation; you still need `-p 8080:8080` (or Compose `ports:`) to bind a host port.
+   </details>
+
+5. How do `ENTRYPOINT` and `CMD` interact when both are written in JSON Exec Form?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** `ENTRYPOINT` defines the fixed executable and `CMD` supplies its default arguments, which can be overridden by trailing arguments to `docker run`.
+   </details>
+
+6. Which BuildKit feature lets a `RUN` step read an NPM or PyPI token without storing it in any image layer?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** `RUN --mount=type=secret,id=...` paired with `docker build --secret id=...,src=...`.
+   </details>
+
+[Take the full 16-question interactive quiz](/practice/quiz/learn-docker-03-dockerfile-deep-dive/)
+
+## Summary
+
+- Structure Dockerfiles from least-changed to most-changed instructions (`FROM` → `WORKDIR` → manifest `COPY` → dependency `RUN` → source `COPY`) to maximize BuildKit cache reuse.
+- Use `.dockerignore` to shrink build context uploads and keep `.git` or local secrets out of the daemon.
+- Prefer JSON Exec Form (`["exec", "arg"]`) for `ENTRYPOINT` and `CMD` so your application runs as PID 1 and handles `SIGTERM`.
+- Use BuildKit `--mount=type=secret` instead of `ARG` or `ENV` for build-time credentials.
 
 ## 7. Curriculum Navigation
 

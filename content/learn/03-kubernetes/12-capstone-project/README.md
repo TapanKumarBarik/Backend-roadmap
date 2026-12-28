@@ -1,13 +1,32 @@
 # 12 - Capstone Project: Production Microservice Platform
 
-> **Prerequisites**: [01 - Architecture](../01-kubernetes-architecture-and-concepts/README.md) through [11 - Security: RBAC & NetworkPolicies](../11-security-rbac-and-network-policies/README.md).  
-> **Target Audience**: SREs, Cloud Architects, and Lead Engineers building and packaging end-to-end, resilient, autoscaling, and secure production microservice platforms on Kubernetes.  
-> **Estimated Deep-Dive Time**: 60 minutes.
+<!-- hero: hld -->
+**Track 03: Kubernetes · Lesson 13 of 13** · Prerequisites: [01 - Architecture](../01-kubernetes-architecture-and-concepts/README.md) through [11 - Security: RBAC & NetworkPolicies](../11-security-rbac-and-network-policies/README.md)
 
----
+> [!sixty]
+> 1. **A production platform is an integrated Helm contract, not loose YAML files.** Combine Deployments, Services, Ingress, ConfigMaps, Secrets, PVCs, HPA, and NetworkPolicies into a single versioned chart.
+> 2. **Protect database PVCs with `"helm.sh/resource-policy": keep`.** Without it, `helm uninstall` deletes the PVC and wipes persistent storage when `reclaimPolicy` is `Delete`.
+> 3. **Gate backend startup with an `initContainer` and DB-aware `/ready`.** Waiting for PostgreSQL TCP readiness (`nc -z db-service 5432`) prevents `CrashLoopBackOff` races during cold cluster boots.
+> 4. **Use `strategy.type: Recreate` for single-replica `RWO` databases.** Recreate detaches the block volume from the old Pod before starting the replacement, avoiding `Multi-Attach` deadlocks.
+> 5. **Size DB connection pools for `maxReplicas`, not `minReplicas`.** If HPA scales from 2 to 8 Pods with 25 connections each, 200 connections will exhaust Postgres's default `max_connections=100` unless PgBouncer is used.
 
 > [!TIP]
 > **The Golden Rule of Kubernetes Capstone Architecture**: **Individual manifests are fragments; a production chart is an integrated, self-healing contract.** In enterprise architectures, never run isolated manifests. Bundle application components into a versioned Helm chart enforcing: (1) Resource requests and limits on every container, (2) Liveness and readiness probes, (3) Automated config rollouts via `checksum/config` annotations, (4) Persistent storage protected by `helm.sh/resource-policy: keep`, (5) Zero-trust NetworkPolicies, and (6) HPA autoscaling.
+
+## Roadmap
+
+This capstone brings every Kubernetes primitive together into one end-to-end, autoscaling, zero-trust microservice platform packaged as a production Helm chart.
+
+After this lecture you will be able to:
+- Architect a multi-tier Kubernetes platform combining Ingress, HPA, ConfigMaps/Secrets, PostgreSQL PVC persistence, and NetworkPolicies.
+- Prevent data annihilation and boot races using `helm.sh/resource-policy: keep`, `Recreate` strategy, `initContainers`, and `checksum/config` annotations.
+- Implement graceful `SIGTERM` shutdown, `/healthz`, `/ready`, and `/metrics` in Go, TypeScript, and Python services backed by PostgreSQL.
+- Deploy, lint, verify, and failure-test the complete `capstone-platform` Helm chart end to end.
+
+> [!key]
+> A production Kubernetes platform pairs stateless HPA-scaled APIs (`automountServiceAccountToken: false`, `checksum/config`, `/ready`) with a NetworkPolicy-isolated `RWO` database (`Recreate`, `helm.sh/resource-policy: keep`) and connection pooling sized for `maxReplicas`.
+
+<!-- play: learn-k8s-rollout-lab -->
 
 ---
 
@@ -35,6 +54,12 @@ flowchart TD
     PVC --- PV["PV (CSI / local-path)"]
     NetPol["NetworkPolicy: db-isolation<br/>(Allow API only)"] -.->|"Guards"| DBPod
 ```
+
+> [!model]
+> Think of the **Capstone Helm Chart** like **a self-contained modular power plant**: Ingress is the public substation, HPA-scaled API Pods are the elastic turbines (`checksum/config` + `/ready`), PostgreSQL on a `keep`-annotated PVC is the protected fuel vault, and `NetworkPolicy` is the perimeter fence allowing only the turbines to reach the vault.
+
+> [!pitfall]
+> **Scaling API Pods with HPA without sizing PostgreSQL `max_connections` or deploying PgBouncer.** Scaling from 2 to 8 Pods with a 25-connection pool per Pod demands 200 connections—instantly exhausting Postgres's default `max_connections = 100`.
 
 ---
 
@@ -998,6 +1023,92 @@ Each backend Pod configured a connection pool of 25 connections. At 8 replicas, 
 1. Deploy **PgBouncer** or **Pgpool-II** as a dedicated connection-pooling middleware between the API and database tiers.
 2. Or adjust the application pool size per pod dynamically via `values.yaml` (`maxConnections = max_db_conns / max_replicas`).
 </details>
+
+---
+
+> [!cheatsheet] Capstone Microservice Platform — Master Cheat Sheet
+> ### 1. Integrated Architecture Layers
+> - **Ingress + Service:** Host/path L7 routing to `ClusterIP` (`api-service:80`).
+> - **Backend Deployment:** `automountServiceAccountToken: false`, `checksum/config`, `/healthz`, `/ready`, `/metrics`, graceful `SIGTERM`.
+> - **Database Tier:** `strategy: Recreate`, `RWO` PVC with `"helm.sh/resource-policy": keep`, `NetworkPolicy` allowing only `backend` on `:5432`.
+>
+> ### 2. End-to-End Verification Commands
+> - `helm lint ./capstone-chart && helm upgrade --install capstone-prod ./capstone-chart -n capstone-demo --create-namespace`
+> - `kubectl get all,pvc,ingress,hpa -n capstone-demo`
+> - `curl -i -H "Host: api.local.test" http://localhost/`
+>
+> ### 3. Production Launch Checklist
+> - [ ] `"helm.sh/resource-policy": keep` set on all stateful PVCs
+> - [ ] `initContainer` TCP gate (`nc -z db-svc 5432`) prevents cold-boot `CrashLoopBackOff`
+> - [ ] DB `max_connections` (or PgBouncer) sized for `hpa.maxReplicas * poolSize`
+> - [ ] Graceful `SIGTERM` handler drains HTTP requests and closes DB pools cleanly
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why did `helm uninstall` wipe production customer orders in the Capstone war story, and what single annotation prevents it?**  
+> Without `"helm.sh/resource-policy": keep` on the database `PersistentVolumeClaim`, Helm deletes the PVC during `helm uninstall`—which triggers the `StorageClass`'s `Delete` reclaim policy and destroys the underlying cloud disk. Adding `"helm.sh/resource-policy": keep` instructs Helm to leave the PVC intact.
+
+> [!interview]
+> **During a cold cluster deploy, your API Pods enter `CrashLoopBackOff` while PostgreSQL is still initializing its data directory. How do you eliminate the race?**  
+> Add an `initContainer` (e.g., `until nc -z -w 2 db-service 5432; do sleep 2; done`) so the main API container does not start until Postgres accepts TCP connections, and pair it with a DB-pinging `/ready` readiness probe.
+
+> [!interview]
+> **Your HPA scales your API from 2 to 8 Pods during a surge, and immediately requests fail with `FATAL: remaining connection slots are reserved`. Why?**  
+> Total connection demand scales with `maxReplicas * pool_size` (e.g., `8 * 25 = 200`), exceeding PostgreSQL's default `max_connections = 100`. Fix this by placing PgBouncer in front of PostgreSQL or bounding per-Pod pool size relative to `maxReplicas`.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Capstone Project Quiz](/practice/quiz/learn-k8s-12-capstone-project/).
+
+<details>
+<summary><strong>1. Which Helm annotation prevents <code>helm uninstall</code> from deleting a database <code>PersistentVolumeClaim</code>?</strong></summary>
+
+`"helm.sh/resource-policy": keep`.
+</details>
+
+<details>
+<summary><strong>2. Why does the Capstone PostgreSQL Deployment use <code>strategy.type: Recreate</code>?</strong></summary>
+
+Because it mounts a `ReadWriteOnce` (`RWO`) PVC; `Recreate` terminates and detaches the old Pod's volume before starting the replacement Pod, avoiding `Multi-Attach` deadlocks.
+</details>
+
+<details>
+<summary><strong>3. What happens when the API Deployment handles <code>SIGTERM</code> gracefully?</strong></summary>
+
+It stops accepting new HTTP requests, finishes in-flight requests within `terminationGracePeriodSeconds`, closes database connection pools cleanly, and exits `0`.
+</details>
+
+<details>
+<summary><strong>4. How does the Capstone chart ensure backend Pods only allow PostgreSQL access from authorized API Pods?</strong></summary>
+
+Via a `NetworkPolicy` (`db-isolation`) on `app.kubernetes.io/component: database` permitting Ingress TCP `5432` exclusively from Pods labeled `app.kubernetes.io/component: backend`.
+</details>
+
+<details>
+<summary><strong>5. Why should an API's <code>/ready</code> probe check <code>db.Ping()</code> while <code>/healthz</code> does not?</strong></summary>
+
+`/ready` gates incoming Ingress/Service traffic when the database is unavailable without restarting the Pod, whereas `/healthz` only restarts deadlocked processes.
+</details>
+
+<details>
+<summary><strong>6. True or False: In the Capstone chart, updating <code>APP_ENV</code> in <code>values.yaml</code> triggers a backend rolling update because of <code>checksum/config</code>.</strong></summary>
+
+True. The `checksum/config` annotation hashes `configmap.yaml`, changing `spec.template` and triggering a rollout.
+</details>
+
+---
+
+## Summary
+
+- **Integrated Helm packaging** unifies Ingress, HPA, ConfigMaps/Secrets, `RWO` PVC persistence, and `NetworkPolicy` isolation into one repeatable release.
+- **Data durability** relies on `"helm.sh/resource-policy": keep`, `strategy: Recreate`, and `fsync`ed PostgreSQL storage.
+- **Resilient service startup and shutdown** combine `initContainer` DB wait gates, `/healthz` vs `/ready`, and `SIGTERM` pool draining.
+- **Capacity and security guardrails** size DB pools (`PgBouncer`) for `hpa.maxReplicas`, disable `automountServiceAccountToken`, and isolate the database tier.
 
 ---
 

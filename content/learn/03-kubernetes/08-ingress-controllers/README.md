@@ -1,13 +1,32 @@
 # 08 - Ingress Controllers & Gateway API
 
-> **Prerequisites**: [04 - Services & Networking](../04-services-and-networking/README.md), [05 - ConfigMaps & Secrets](../05-configmaps-and-secrets/README.md).  
-> **Target Audience**: Infrastructure Architects, Network Engineers, and Backend Systems Engineers designing external Layer 7 application routing, SSL/TLS termination, and path-based API gateways.  
-> **Estimated Deep-Dive Time**: 40 minutes.
+<!-- hero: hld -->
+**Track 03: Kubernetes · Lesson 9 of 13** · Prerequisites: [04 - Services & Networking](../04-services-and-networking/README.md), [05 - ConfigMaps & Secrets](../05-configmaps-and-secrets/README.md)
 
----
+> [!sixty]
+> 1. **An Ingress manifest is inert without an Ingress Controller.** Creating an `Ingress` object does nothing unless a controller (`ingress-nginx`, Traefik, Envoy) watches it and configures its L7 proxy.
+> 2. **Ingress consolidates L7 routing and TLS termination.** Instead of paying for a separate cloud `LoadBalancer` per microservice, one Ingress routes by `Host` header and URL path to dozens of `ClusterIP` Services.
+> 3. **Regex `rewrite-target` mistakes cause silent `404` black holes.** Setting `rewrite-target: /` strips the entire URI; pair `use-regex: "true"` with capture groups like `/telehealth(/|$)(.*)` and `rewrite-target: /$2`.
+> 4. **Gateway API (`GatewayClass` → `Gateway` → `HTTPRoute`) separates platform and app roles.** Infra teams own the `Gateway` and TLS listeners, while app teams independently manage `HTTPRoute` rules without annotation sprawl.
+> 5. **Backends behind Ingress must read `X-Forwarded-*` headers.** TLS terminates at the proxy, so apps need `X-Forwarded-For` for client IPs and `X-Forwarded-Proto` to avoid `308` redirect loops.
 
 > [!TIP]
 > **The Golden Rule of Kubernetes Ingress**: **An Ingress resource is merely a declarative specification, not an active proxy.** Without an active Ingress Controller daemon (such as `ingress-nginx`, Envoy, or Traefik) continuously monitoring the API Server, Ingress manifests are inert metadata. In modern cloud setups, prefer the role-oriented **Gateway API** (`GatewayClass` -> `Gateway` -> `HTTPRoute`) to decouple platform infrastructure ownership from application routing rules.
+
+## Roadmap
+
+Exposing microservices safely to the public internet means handling SNI TLS termination, path rewriting, upload limits, and proxy headers in one Layer 7 entry point.
+
+After this lecture you will be able to:
+- Trace an HTTPS request through SNI TLS termination, `Ingress` host/path matching, `EndpointSlices`, and backend `X-Forwarded-*` headers.
+- Compare `Exact`, `Prefix`, and `ImplementationSpecific` path matching alongside essential `ingress-nginx` annotations.
+- Model modern role-oriented routing with Gateway API (`GatewayClass`, `Gateway`, `HTTPRoute`).
+- Debug `404` regex rewrite bugs, `503` port mismatches, `308` SSL redirect loops, and `413` body-size rejections.
+
+> [!key]
+> Ingress routes Layer 7 traffic from a single external LoadBalancer to internal `ClusterIP` Services—always match `backend.service.port.number` to the Service's `port` and test regex rewrites with capture groups.
+
+<!-- play: learn-k8s-rollout-lab -->
 
 ---
 
@@ -52,6 +71,12 @@ flowchart TD
     GW --> HR1["HTTPRoute /v1 (Team A)"]
     GW --> HR2["HTTPRoute /v2 (Team B)"]
 ```
+
+> [!model]
+> Think of an **Ingress Controller** like **the main reception desk of a multi-tenant office tower**: visitors arrive at one street address (`LoadBalancer` IP), show their badge (`TLS` / `SNI`), state which company and floor they want (`Host` + `path`), and the receptionist forwards them down the internal elevator (`ClusterIP` / `EndpointSlice`) without giving every tenant a separate street entrance.
+
+> [!pitfall]
+> **Enabling `ssl-redirect: "true"` on Ingress when an upstream Cloud ALB already terminates TLS.** Because the ALB forwards plain HTTP (`:80`) to NGINX, NGINX sees HTTP and redirects back to `https://` in an infinite `308 ERR_TOO_MANY_REDIRECTS` loop unless it trusts `X-Forwarded-Proto`.
 
 ---
 
@@ -565,6 +590,91 @@ metadata:
     nginx.ingress.kubernetes.io/proxy-body-size: "50m"
 ```
 </details>
+
+---
+
+> [!cheatsheet] Ingress Controllers & Gateway API — Master Cheat Sheet
+> ### 1. Path Types & Key Annotations
+> - **`Exact`:** Strict match (`/api` matches `/api` only); **`Prefix`:** Segment match (`/api` matches `/api/v1`, not `/apidoc`).
+> - **`use-regex: "true"` + `rewrite-target: /$2`:** Safely strips prefixes like `/telehealth(/|$)(.*)`.
+> - **`proxy-body-size: "50m"`:** Raises default 1 MB upload cap to prevent `413` errors.
+>
+> ### 2. Gateway API & Diagnostics
+> - **Gateway API:** `GatewayClass` (Infra) → `Gateway` (NetOps) → `HTTPRoute` (App teams).
+> - `kubectl get ingressclass,ingress -A` & `curl -H "Host: <domain>" http://<ip>`.
+>
+> ### 3. Production Ingress Checklist
+> - [ ] `ingressClassName` explicitly set on every `Ingress` resource
+> - [ ] `backend.service.port.number` matches `Service.spec.ports[].port` (not `targetPort` if different)
+> - [ ] Backend middleware parses `X-Forwarded-For` and `X-Forwarded-Proto`
+> - [ ] TLS Secrets managed automatically via `cert-manager`
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why do teams use an Ingress Controller instead of creating a `LoadBalancer` Service for every microservice?**  
+> Each `LoadBalancer` Service provisions a separate cloud NLB/ALB and public IP, multiplying cloud costs and fragmenting TLS certificates and WAF rules. An Ingress Controller centralizes L7 routing, SNI TLS termination, rate limiting, and path rewriting behind a single external IP.
+
+> [!interview]
+> **What advantages does the Kubernetes Gateway API have over the traditional Ingress API?**  
+> Gateway API separates infrastructure (`GatewayClass` and `Gateway` owned by platform/NetOps) from application routing (`HTTPRoute` owned by dev teams), supports native weighted traffic splitting, header matching, and cross-namespace routing without vendor-specific annotation sprawl.
+
+> [!interview]
+> **An Ingress returns `503 Service Temporarily Unavailable` even though the backend Pods are `1/1 Ready`. What do you check?**  
+> Compare `backend.service.port.number` in the Ingress manifest against `spec.ports[].port` on the target `Service`. If the Ingress points to port `8080` (`targetPort`) while the Service exposes `port: 80`, the controller finds zero endpoints for port `8080` and returns `503`.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Ingress Controllers & Gateway API Quiz](/practice/quiz/learn-k8s-08-ingress-controllers/).
+
+<details>
+<summary><strong>1. Why does creating an <code>Ingress</code> manifest do nothing if no Ingress Controller is installed?</strong></summary>
+
+An `Ingress` is declarative routing metadata; a controller (`ingress-nginx`, Traefik, Envoy) must watch the API server and configure its L7 proxy to act on those rules.
+</details>
+
+<details>
+<summary><strong>2. With <code>pathType: Prefix</code> and <code>path: /api</code>, does a request to <code>/apidoc</code> match?</strong></summary>
+
+No. `Prefix` matching is segment-delimited (`/`), so `/api` matches `/api`, `/api/`, and `/api/v1`, but not `/apidoc`.
+</details>
+
+<details>
+<summary><strong>3. What HTTP status code does <code>ingress-nginx</code> return when a client uploads a 25 MB file and <code>proxy-body-size</code> is left at its 1 MB default?</strong></summary>
+
+`413 Request Entity Too Large`.
+</details>
+
+<details>
+<summary><strong>4. Why did setting <code>rewrite-target: /</code> with path <code>/telehealth/(.*)</code> cause <code>404 Not Found</code> in the war story?</strong></summary>
+
+`rewrite-target: /` replaced the entire request URI with `/` instead of preserving the remainder via capture group (`/$2` with `use-regex: "true"`).
+</details>
+
+<details>
+<summary><strong>5. In Gateway API, which resource do application teams typically create to define HTTP path and header routes?</strong></summary>
+
+`HTTPRoute` (attaching to a platform-managed `Gateway`).
+</details>
+
+<details>
+<summary><strong>6. True or False: When an external Cloud Load Balancer terminates TLS and forwards HTTP to <code>ingress-nginx</code>, enabling <code>ssl-redirect: "true"</code> can cause an infinite <code>308</code> redirect loop.</strong></summary>
+
+True. NGINX sees incoming plain HTTP and redirects back to `https://` repeatedly unless configured to trust `X-Forwarded-Proto`.
+</details>
+
+---
+
+## Summary
+
+- **Ingress Controllers** consolidate L7 host/path routing, SNI TLS termination, and rate limiting behind a single external IP.
+- **Gateway API** modernizes Ingress with role-oriented `GatewayClass`, `Gateway`, and `HTTPRoute` resources.
+- **Annotations and regex capture groups** (`use-regex`, `rewrite-target: /$2`, `proxy-body-size`) prevent `404` and `413` surprises.
+- **Backend proxy awareness** (`X-Forwarded-For`, `X-Forwarded-Proto`) preserves real client IPs and prevents `308` redirect loops.
 
 ---
 

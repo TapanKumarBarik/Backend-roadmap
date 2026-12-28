@@ -1,11 +1,32 @@
 # Module 04: Users and Groups
 
-> **Prerequisites:** Module 03 (File Permissions and Ownership), working Linux terminal.  
-> **Estimated Reading Time:** 25 minutes  
-> **Target Audience:** Backend Engineers, Site Reliability Engineers, Platform Security Architects.
+<!-- hero: hld -->
+**Track 01: Linux · Lesson 5 of 20** · Prerequisites: [03 · File Permissions and Ownership](../03-file-permissions-ownership/README.md)
+
+> [!sixty]
+> 1. **The Linux kernel knows only numeric UIDs and GIDs.** Usernames in `/etc/passwd` are strictly userspace labels; `struct cred` on each process carries `RUID`, `EUID`, `SUID`, and `EGID` for DAC checks.
+> 2. **Container `root` (UID `0`) is host `root` without user namespaces.** Containers share the host kernel, so a UID `0` container with a host volume mount can overwrite `/etc/shadow` on the host.
+> 3. **Dedicated service accounts must use `/usr/sbin/nologin`.** System accounts (`UID 1–999` on hosts, `10001+` in containers) should never have `/bin/bash`, preventing interactive shell logins if compromised.
+> 4. **SetUID (`s`) temporarily elevates `EUID` to the binary owner.** Commands like `/usr/bin/passwd` (`-rwsr-xr-x`) elevate `EUID=0` so unprivileged users can safely update `/etc/shadow`.
+> 5. **Drop privileges in order: supplementary groups → GID → UID.** Once a daemon binds privileged ports or reads secrets as root, calling `setuid` before `setgid` fails because you already lost root capability.
 
 > [!TIP]
 > **The Golden Rule of Linux Identity:** In the Linux kernel, human names like `alice` or `nginx` do not exist—**only numeric User IDs (UIDs) and Group IDs (GIDs) exist**. UID `0` is the omnipotent root superuser. Never run application servers, microservices, or containers as UID `0`. Always provision a dedicated non-login system service account (UID `< 1000` or container non-root UID `10001+`) with `/usr/sbin/nologin` as its shell.
+
+## Roadmap
+
+Every container security audit, systemd service unit, and privilege-escalation post-mortem comes down to one question: which numeric UID and GID is the process actually running with, and what can that identity touch?
+
+After this lecture you will be able to:
+- Explain how `/etc/passwd`, `/etc/shadow`, and `/etc/group` map human names to kernel `struct cred` (`RUID`, `EUID`, `SUID`, `EGID`).
+- Distinguish Linux UID ranges (`0` root, `1–999` system accounts, `1000+` humans, `65534` `nobody`, `10001+` container users).
+- Provision locked-down service accounts with `--system` and `/usr/sbin/nologin` and configure non-root `USER` / `securityContext` in Docker and Kubernetes.
+- Audit process identity and drop root privileges in the correct order (`setgroups` → `setgid` → `setuid`) in Go, Node.js, and Python.
+
+> [!key]
+> A username is just a display label in `/etc/passwd`; the kernel enforces every permission and container boundary strictly on numeric `EUID` and `EGID`.
+
+<!-- play: learn-chmod-lab -->
 
 ---
 
@@ -41,6 +62,12 @@ flowchart TD
 1. **Real UID (RUID):** Identifies the user account that originally invoked the process.
 2. **Effective UID (EUID):** The UID evaluated by the kernel for filesystem and network access permissions. When executing standard binaries, `EUID == RUID`. When executing a **SetUID (SUID)** binary (like `/usr/bin/passwd`), the kernel sets `EUID` to the file owner's UID (typically root `0`) while keeping `RUID` intact.
 3. **Saved UID (SUID):** Stores previous privileges, allowing processes like daemons to drop root privileges to an unprivileged user and temporarily regain them if needed.
+
+> [!model]
+> Think of `struct cred` like a **security lanyard**: `RUID` is your permanent employee badge, `EUID` is the temporary access level the door scanner actually checks (which a SetUID binary can briefly elevate), and `SUID` is the pocket where your original badge is saved until you drop privileges.
+
+> [!pitfall]
+> **Assuming Docker containers isolate `root` (UID `0`) by default.** Without user namespace remapping (`userns`), UID `0` inside a container is identical to UID `0` on the host kernel—allowing any RCE + host volume mount to overwrite `/etc/shadow`.
 
 ---
 
@@ -374,6 +401,96 @@ If an attacker finds an application exploit (such as command injection or weak c
 
 Assigning `/usr/sbin/nologin` (or `/bin/false`) ensures that any attempt to establish an interactive session, allocate a PTY, or authenticate via SSH is immediately terminated by the operating system.
 </details>
+
+---
+
+---
+
+> [!cheatsheet] Users and Groups — Master Cheat Sheet
+> ### 1. Identity Databases & UID Ranges
+> - `/etc/passwd` — Publicly readable `username:x:UID:GID:GECOS:home:shell`
+> - `/etc/shadow` — Root-only (`0600`/`0640`) salted password hashes and expiry
+> - `/etc/group` — Group definitions and supplementary member lists
+> - `0` = `root` | `1–999` = system daemons | `1000–59999` = human users | `65534` = `nobody`
+>
+> ### 2. Inspection & Service Account Commands
+> - `id` / `groups` — Print current `uid`, `gid`, and supplementary groups
+> - `getent passwd <user>` — Query account entry across local/NSS databases
+> - `sudo useradd --system --no-create-home --shell /usr/sbin/nologin <svc>` — Provision locked service account
+> - `sudo userdel <svc>` — Remove a test or decommissioned service account
+>
+> ### 3. Container & Daemon Hardening Checklist
+> - [ ] Set `USER 10001:10001` in Dockerfiles and `runAsNonRoot: true` in Kubernetes
+> - [ ] Assign `/usr/sbin/nologin` (never `/bin/bash`) to all service accounts
+> - [ ] Drop root privileges in strict order: `setgroups([])` → `setgid()` → `setuid()`
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why is running a microservice as `root` (UID `0`) inside Docker still a host-level security risk?**  
+> Containers share the host's Linux kernel, and without user namespace remapping (`CLONE_NEWUSER`), UID `0` inside a container is identical to UID `0` on the host. If an attacker gets RCE and the container has a host-mounted path (or Docker socket), they can write host files like `/etc/shadow` with full root authority.
+
+> [!interview]
+> **How does `/usr/bin/passwd` allow a non-root user to update `/etc/shadow` when `/etc/shadow` is readable/writable only by root?**  
+> `/usr/bin/passwd` has the SetUID bit set (`-rwsr-xr-x`). When a regular user runs it, the kernel keeps `RUID` as the user but sets `EUID=0` (the file owner, `root`), granting temporary privilege to update the caller's entry in `/etc/shadow`.
+
+> [!interview]
+> **When a daemon starts as `root` to bind port 443 and then drops privileges, why must `setgid()` be called before `setuid()`?**  
+> Calling `setuid()` to an unprivileged UID immediately revokes root capabilities (`CAP_SETGID`). If you call `setuid()` first, the subsequent `setgid()` and `setgroups([])` calls will fail with `EPERM`, leaving the process running with privileged group memberships.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Users and Groups Quiz](/practice/quiz/learn-linux-04-users-and-groups/).
+
+<details>
+<summary><strong>1. Which UID field in kernel `struct cred` does DAC check when a process calls `open()`?</strong></summary>
+
+The Effective UID (`EUID`), along with `EGID` and supplementary GIDs.
+</details>
+
+<details>
+<summary><strong>2. What does the `x` in the second field of `/etc/passwd` (`asha:x:1000:1000:...`) indicate?</strong></summary>
+
+That the user's salted password hash is stored separately in the root-restricted `/etc/shadow` file.
+</details>
+
+<details>
+<summary><strong>3. Which UID range is reserved for system/service daemons on standard Linux distributions?</strong></summary>
+
+`1 – 999` (while `0` is `root`, `1000–59999` are interactive human users, and `65534` is `nobody`).
+</details>
+
+<details>
+<summary><strong>4. Why should a Redis or payment daemon account be created with `--shell /usr/sbin/nologin`?</strong></summary>
+
+To prevent anyone from opening an interactive shell session via SSH or `su` if the service or credentials are compromised.
+</details>
+
+<details>
+<summary><strong>5. In Kubernetes `securityContext`, which fields enforce non-root execution?</strong></summary>
+
+`runAsNonRoot: true`, `runAsUser: 10001` (any non-zero UID), and `allowPrivilegeEscalation: false`.
+</details>
+
+<details>
+<summary><strong>6. Which command inspects your current `uid`, `gid`, and all supplementary groups?</strong></summary>
+
+`id`
+</details>
+
+---
+
+## Summary
+
+- **Numeric kernel identity:** `struct cred` tracks `RUID`, `EUID`, `SUID`, and `EGID`; `/etc/passwd`, `/etc/shadow`, and `/etc/group` map names to those IDs.
+- **Least-privilege service accounts:** Provision daemons with `UID < 1000` (or `10001+` in containers) and `/usr/sbin/nologin`.
+- **No root containers:** Set `USER 10001:10001` in Dockerfiles and `runAsNonRoot: true` in Kubernetes.
+- **Safe privilege dropping:** Always drop `setgroups([])` → `setgid()` → `setuid()` in that exact order.
+- **Next:** Move to [05 · Package Management with APT](../05-package-management-apt/README.md) to master `apt`, `dpkg`, repository caches, and lean Dockerfile builds.
 
 ---
 

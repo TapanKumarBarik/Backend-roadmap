@@ -1,0 +1,213 @@
+{
+  "title": "Docker Networking, DNS, and Port Forwarding",
+  "topic": "docker",
+  "difficulty": "intermediate",
+  "module": "learn/02-docker/05-docker-networking/README.md",
+  "description": "User-defined bridge networks, embedded DNS (127.0.0.11), iptables PREROUTING firewall bypass, loopback binding, and network drivers.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why should multi-container apps use a user-defined bridge network (`docker network create`) instead of the default `bridge` network?",
+      "options": [
+        { "id": "a", "text": "The default bridge only supports UDP" },
+        { "id": "b", "text": "User-defined bridges enable Docker's embedded DNS (127.0.0.11) so containers resolve each other by name" },
+        { "id": "c", "text": "The default bridge limits containers to 10 Mbps" },
+        { "id": "d", "text": "User-defined bridges bypass the Linux kernel" }
+      ],
+      "answer": ["b"],
+      "explanation": "The legacy default bridge disables automatic DNS resolution by container name; user-defined bridges activate 127.0.0.11:53."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "At what IP address does Docker's embedded DNS server listen inside containers on a user-defined network?",
+      "options": [
+        { "id": "a", "text": "8.8.8.8" },
+        { "id": "b", "text": "127.0.0.11" },
+        { "id": "c", "text": "172.17.0.1" },
+        { "id": "d", "text": "192.168.1.1" }
+      ],
+      "answer": ["b"],
+      "explanation": "Docker injects `nameserver 127.0.0.11` into /etc/resolv.conf on user-defined networks to resolve peer container names."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why does `docker run -p 5432:5432 postgres` expose PostgreSQL to the public internet even when `ufw default deny incoming` is enabled on Ubuntu?",
+      "options": [
+        { "id": "a", "text": "UFW only blocks UDP traffic" },
+        { "id": "b", "text": "Docker inserts DNAT rules in the iptables PREROUTING/DOCKER chains, which process packets before UFW's INPUT rules" },
+        { "id": "c", "text": "PostgreSQL disables UFW on startup" },
+        { "id": "d", "text": "Port 5432 is whitelisted by the Linux kernel" }
+      ],
+      "answer": ["b"],
+      "explanation": "Docker's PREROUTING DNAT rules rewrite destination IPs and forward packets directly to the container bridge, bypassing UFW's INPUT chain."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How do you publish a container port so that ONLY processes on the local host machine can reach it?",
+      "options": [
+        { "id": "a", "text": "-p 8080:80" },
+        { "id": "b", "text": "-p 127.0.0.1:8080:80" },
+        { "id": "c", "text": "-p 0.0.0.0:8080:80" },
+        { "id": "d", "text": "--expose 80" }
+      ],
+      "answer": ["b"],
+      "explanation": "Prefixing the host IP `127.0.0.1:` binds the published port exclusively to the host loopback interface."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "If an internal database container only needs to talk to your API container on the same user-defined bridge, which port flag should you pass?",
+      "options": [
+        { "id": "a", "text": "-p 5432:5432" },
+        { "id": "b", "text": "No `-p` flag at all; peer containers on the same bridge reach it directly on port 5432" },
+        { "id": "c", "text": "-p 0.0.0.0:5432:5432" },
+        { "id": "d", "text": "--net=host" }
+      ],
+      "answer": ["b"],
+      "explanation": "Containers on the same user-defined bridge can communicate on all container ports without publishing anything to the host."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Inside Container A, why does `curl http://localhost:8000` fail to reach Container B even when Container B published `-p 8000:8000`?",
+      "options": [
+        { "id": "a", "text": "curl does not work inside Alpine" },
+        { "id": "b", "text": "Each container has its own isolated Network Namespace (CLONE_NEWNET), so `localhost` refers only to Container A itself" },
+        { "id": "c", "text": "Port 8000 is reserved for Docker Hub" },
+        { "id": "d", "text": "HTTP requires TLS inside containers" }
+      ],
+      "answer": ["b"],
+      "explanation": "Loopback (127.0.0.1) is scoped to each container's CLONE_NEWNET namespace; Container A should call Container B by its container name on a shared network."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which special DNS hostname lets a container on Docker Desktop reach a service running directly on the host machine?",
+      "options": [
+        { "id": "a", "text": "localhost" },
+        { "id": "b", "text": "host.docker.internal" },
+        { "id": "c", "text": "docker0.local" },
+        { "id": "d", "text": "gateway.bridge" }
+      ],
+      "answer": ["b"],
+      "explanation": "host.docker.internal resolves to the host machine's internal gateway IP from inside containers."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which Docker network driver removes all network isolation and shares the host's network interfaces directly?",
+      "options": [
+        { "id": "a", "text": "bridge" },
+        { "id": "b", "text": "host (--net=host)" },
+        { "id": "c", "text": "overlay" },
+        { "id": "d", "text": "none" }
+      ],
+      "answer": ["b"],
+      "explanation": "--net=host skips CLONE_NEWNET isolation, binding container sockets directly on the host interfaces with zero NAT overhead."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which Docker network driver completely air-gaps a container with only a loopback interface (`127.0.0.1`)?",
+      "options": [
+        { "id": "a", "text": "none (--net=none)" },
+        { "id": "b", "text": "bridge" },
+        { "id": "c", "text": "macvlan" },
+        { "id": "d", "text": "overlay" }
+      ],
+      "answer": ["a"],
+      "explanation": "--net=none provides no external network interfaces, ideal for offline batch processing or cryptographic signing."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which Docker network driver uses VXLAN tunnels for multi-host container communication across Swarm nodes?",
+      "options": [
+        { "id": "a", "text": "bridge" },
+        { "id": "b", "text": "overlay" },
+        { "id": "c", "text": "host" },
+        { "id": "d", "text": "none" }
+      ],
+      "answer": ["b"],
+      "explanation": "The overlay driver creates a distributed virtual network spanning multiple Docker daemon hosts."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which Docker network driver assigns a container a real physical MAC address so it appears as a distinct machine on the LAN?",
+      "options": [
+        { "id": "a", "text": "macvlan" },
+        { "id": "b", "text": "bridge" },
+        { "id": "c", "text": "none" },
+        { "id": "d", "text": "overlay" }
+      ],
+      "answer": ["a"],
+      "explanation": "macvlan binds a virtual sub-interface with its own MAC address directly to a physical host NIC."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What kernel virtual device connects a container's `eth0` inside its network namespace to the host's Docker bridge (`br-...`)?",
+      "options": [
+        { "id": "a", "text": "A veth (virtual ethernet) pair" },
+        { "id": "b", "text": "A 9P socket" },
+        { "id": "c", "text": "A tmpfs pipe" },
+        { "id": "d", "text": "An OverlayFS upperdir" }
+      ],
+      "answer": ["a"],
+      "explanation": "Docker creates a veth pair with one end in the container namespace (eth0) and the other attached to the host bridge."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which command inspects the subnet, gateway, and attached containers of a Docker network?",
+      "options": [
+        { "id": "a", "text": "docker network inspect <name>" },
+        { "id": "b", "text": "docker port <name>" },
+        { "id": "c", "text": "docker info --net" },
+        { "id": "d", "text": "docker ps --net" }
+      ],
+      "answer": ["a"],
+      "explanation": "docker network inspect outputs IPAM subnet config and a map of all connected containers and their IPs."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which command shows the exact host interface and port mappings for a running container?",
+      "options": [
+        { "id": "a", "text": "docker port <container>" },
+        { "id": "b", "text": "docker netstat <container>" },
+        { "id": "c", "text": "docker expose <container>" },
+        { "id": "d", "text": "docker logs <container>" }
+      ],
+      "answer": ["a"],
+      "explanation": "docker port prints mappings such as `80/tcp -> 127.0.0.1:8080`."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "True or false: `-p 80` (without a host port) binds container port 80 to a random ephemeral host port on `0.0.0.0`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Omitting the host port lets Docker allocate an ephemeral port (typically 32768-60999) on all interfaces."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or false: Passing `--expose 80` at `docker run` publishes port 80 to the host machine.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "--expose only documents/opens metadata for peer containers; `-p` is required to publish a port to the host."
+    }
+  ]
+}

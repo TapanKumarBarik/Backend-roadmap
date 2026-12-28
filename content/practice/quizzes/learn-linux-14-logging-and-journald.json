@@ -1,0 +1,211 @@
+{
+  "title": "Logging and Journald",
+  "topic": "linux",
+  "difficulty": "intermediate",
+  "module": "learn/01-linux/14-logging-and-journald/README.md",
+  "description": "systemd-journald architecture, RFC 5424 priority levels, journalctl queries, persistent vs volatile storage, and rate limiting.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Where does `systemd-journald` store logs when `Storage=volatile` is configured?",
+      "options": [
+        { "id": "a", "text": "/var/log/journal/ on persistent ext4 disk" },
+        { "id": "b", "text": "/run/log/journal/ on a RAM-backed tmpfs filesystem" },
+        { "id": "c", "text": "/etc/systemd/journal/" },
+        { "id": "d", "text": "/dev/kmsg" }
+      ],
+      "answer": ["b"],
+      "explanation": "Volatile mode writes to /run/log/journal/ in RAM (tmpfs), so logs are lost on reboot and can exhaust RAM during log floods."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "After a node crashes and reboots, `journalctl -b -1` prints `no persistent journal was found`. How do you enable persistent logs?",
+      "options": [
+        { "id": "a", "text": "Run journalctl --save-boot" },
+        { "id": "b", "text": "Create `/var/log/journal` (or set `Storage=persistent` in `/etc/systemd/journald.conf`) and restart `systemd-journald`" },
+        { "id": "c", "text": "Increase RateLimitBurst to 0" },
+        { "id": "d", "text": "chmod 777 /run/log/journal" }
+      ],
+      "answer": ["b"],
+      "explanation": "Creating /var/log/journal or setting Storage=persistent causes journald to flush append-only binary journals to disk."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which command shows only error-level and higher-severity logs for `app.service`?",
+      "options": [
+        { "id": "a", "text": "journalctl -u app.service -p err" },
+        { "id": "b", "text": "journalctl -u app.service --debug" },
+        { "id": "c", "text": "journalctl -b -p info" },
+        { "id": "d", "text": "journalctl --disk-usage app.service" }
+      ],
+      "answer": ["a"],
+      "explanation": "-u filters by systemd unit and -p err filters to priority <= 3 (err, crit, alert, emerg)."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In RFC 5424 syslog severity levels used by journald, what does numeric priority `3` represent?",
+      "options": [
+        { "id": "a", "text": "Debug" },
+        { "id": "b", "text": "Info" },
+        { "id": "c", "text": "Error (err)" },
+        { "id": "d", "text": "Emergency (emerg)" }
+      ],
+      "answer": ["c"],
+      "explanation": "0=emerg, 1=alert, 2=crit, 3=err, 4=warning, 5=notice, 6=info, 7=debug."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How can an application writing to `stdout` let `systemd-journald` index each line's severity without parsing JSON?",
+      "options": [
+        { "id": "a", "text": "By writing to /etc/journald.conf" },
+        { "id": "b", "text": "By prefixing lines with syslog priority tags such as `<3>` for err or `<6>` for info" },
+        { "id": "c", "text": "By exiting with code 3" },
+        { "id": "d", "text": "By calling systemctl reload journald" }
+      ],
+      "answer": ["b"],
+      "explanation": "journald automatically parses leading <N> priority prefixes on stdout/stderr."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "Setting `SystemMaxUse=2G` in `/etc/systemd/journald.conf` caps total disk space consumed by persistent journal files.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "SystemMaxUse caps persistent journal disk usage while SystemKeepFree reserves free disk space."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which `journalctl` command immediately deletes oldest archived journal chunks until total usage is under 500 MB?",
+      "options": [
+        { "id": "a", "text": "sudo journalctl --vacuum-size=500M" },
+        { "id": "b", "text": "sudo journalctl --trim=500M" },
+        { "id": "c", "text": "sudo rm -rf /var/log/journal/*" },
+        { "id": "d", "text": "sudo journalctl --flush 500M" }
+      ],
+      "answer": ["a"],
+      "explanation": "--vacuum-size=500M safely removes archived journal files until total usage is below 500 MB."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "You see `systemd-journald: Suppressed 42100 messages from app.service`. What mechanism triggered this?",
+      "options": [
+        { "id": "a", "text": "The OOM killer" },
+        { "id": "b", "text": "Journald's per-service rate limiter (`RateLimitBurst` within `RateLimitIntervalSec`)" },
+        { "id": "c", "text": "UFW firewall" },
+        { "id": "d", "text": "Inode exhaustion" }
+      ],
+      "answer": ["b"],
+      "explanation": "journald rate-limits noisy services that exceed RateLimitBurst within RateLimitIntervalSec to protect CPU and disk."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which `[Service]` directive disables journald rate-limiting specifically for one high-throughput unit?",
+      "options": [
+        { "id": "a", "text": "LogRateLimitIntervalSec=0" },
+        { "id": "b", "text": "LimitNOFILE=0" },
+        { "id": "c", "text": "RestartSec=0" },
+        { "id": "d", "text": "Storage=none" }
+      ],
+      "answer": ["a"],
+      "explanation": "Setting LogRateLimitIntervalSec=0 in the unit's [Service] block disables journald rate-limiting for that unit."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which `journalctl` flag formats output as structured JSON objects for piping into `jq`?",
+      "options": [
+        { "id": "a", "text": "-o json" },
+        { "id": "b", "text": "-f json" },
+        { "id": "c", "text": "--raw-json" },
+        { "id": "d", "text": "-p json" }
+      ],
+      "answer": ["a"],
+      "explanation": "-o json (or -o json-pretty) emits each journal entry as a JSON object with MESSAGE, PRIORITY, _PID, and _SYSTEMD_UNIT."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "Running `journalctl -u app.service -f` streams live logs for `app.service` in real time, similar to `tail -f`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "-f (--follow) tails live journal entries matching the unit filter."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which command tests emitting tagged log entries directly into journald from the shell?",
+      "options": [
+        { "id": "a", "text": "systemd-cat -t \"test-app\" -p err" },
+        { "id": "b", "text": "systemctl emit err" },
+        { "id": "c", "text": "dmesg --write" },
+        { "id": "d", "text": "logger --systemd-only" }
+      ],
+      "answer": ["a"],
+      "explanation": "systemd-cat pipes stdin directly into journald with a custom identifier (-t) and priority (-p)."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How do you query journald for logs from a specific Process ID `4021`?",
+      "options": [
+        { "id": "a", "text": "journalctl _PID=4021" },
+        { "id": "b", "text": "journalctl -u 4021" },
+        { "id": "c", "text": "journalctl -b 4021" },
+        { "id": "d", "text": "journalctl --grep-pid 4021" }
+      ],
+      "answer": ["a"],
+      "explanation": "_PID=4021 matches the indexed _PID metadata field stored on every journal entry."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which command reports how much disk space journald is currently consuming?",
+      "options": [
+        { "id": "a", "text": "journalctl --disk-usage" },
+        { "id": "b", "text": "journalctl --statfs" },
+        { "id": "c", "text": "systemctl status journald-disk" },
+        { "id": "d", "text": "df -j" }
+      ],
+      "answer": ["a"],
+      "explanation": "journalctl --disk-usage prints the total bytes consumed by archived and active journal files."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Kernel ring buffer messages (`/dev/kmsg`) and syslog (`/dev/log`) are both ingested by `systemd-journald`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "journald unifies kernel messages (/dev/kmsg), syslog (/dev/log), and service stdout/stderr into one indexed store."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why is an unthrottled 25,000-lines/sec log flood dangerous when `Storage=volatile` is active?",
+      "options": [
+        { "id": "a", "text": "It only slows down SSH" },
+        { "id": "b", "text": "It fills /run (tmpfs RAM) to 100%, starving system sockets/pipes and triggering the kernel OOM killer" },
+        { "id": "c", "text": "It automatically deletes /etc/passwd" },
+        { "id": "d", "text": "It disables TCP Keep-Alive" }
+      ],
+      "answer": ["b"],
+      "explanation": "Because /run is backed by RAM (tmpfs), filling it exhausts memory for system IPC and causes OOM kills."
+    }
+  ]
+}

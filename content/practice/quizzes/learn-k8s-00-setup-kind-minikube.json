@@ -1,0 +1,213 @@
+{
+  "title": "Kubernetes Setup: Local Clusters (Kind & Minikube) and Kubeconfig Isolation",
+  "topic": "kubernetes",
+  "difficulty": "beginner",
+  "module": "learn/03-kubernetes/00-setup-local-cluster-kind-minikube/README.md",
+  "description": "Kind Docker-in-Docker node architecture, kubeconfig context resolution, extraPortMappings, and context isolation guards.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How does Kind simulate multiple Kubernetes nodes on a developer workstation without running full virtual machines?",
+      "options": [
+        { "id": "a", "text": "Each Kubernetes node runs as a sibling Docker container with its own containerd, kubelet, and kube-proxy sharing the host Linux kernel" },
+        { "id": "b", "text": "It launches separate AWS EC2 instances over SSH" },
+        { "id": "c", "text": "It compiles Kubernetes into a single WebAssembly binary" },
+        { "id": "d", "text": "It uses QEMU full-system virtualization for every Pod" }
+      ],
+      "answer": ["a"],
+      "explanation": "Kind runs Kubernetes nodes as Docker containers on a shared Docker bridge network, using nested containerd to spawn Pods."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which three sections does a kubeconfig file combine to route and authenticate kubectl commands?",
+      "options": [
+        { "id": "a", "text": "clusters, users, and contexts" },
+        { "id": "b", "text": "pods, services, and deployments" },
+        { "id": "c", "text": "nodes, namespaces, and ingresses" },
+        { "id": "d", "text": "roles, secrets, and configmaps" }
+      ],
+      "answer": ["a"],
+      "explanation": "A kubeconfig context pairs a cluster (API server URL + CA) with a user (client cert or token) and optional namespace."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why should you run `kubectl config current-context` before executing `kubectl delete` or `kubectl apply`?",
+      "options": [
+        { "id": "a", "text": "To verify that your shell is not accidentally targeting a staging or production cluster instead of your local sandbox" },
+        { "id": "b", "text": "Because kubectl refuses to run unless current-context was called within 5 seconds" },
+        { "id": "c", "text": "To clear the etcd Raft cache before applying manifests" },
+        { "id": "d", "text": "To automatically renew expired X.509 client certificates" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sharing global ~/.kube/config across terminals can leave an active context pointing to production; checking current-context prevents catastrophic deletions."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How do you isolate a local Kind cluster's kubeconfig so it never modifies your global `~/.kube/config`?",
+      "options": [
+        { "id": "a", "text": "Export a dedicated KUBECONFIG path (e.g., export KUBECONFIG=$(pwd)/kind-sandbox.kubeconfig) before running kind create cluster" },
+        { "id": "b", "text": "Delete ~/.kube/config before every command" },
+        { "id": "c", "text": "Pass --no-kubeconfig to kubectl" },
+        { "id": "d", "text": "Run kubectl inside the etcd container" }
+      ],
+      "answer": ["a"],
+      "explanation": "Setting KUBECONFIG directs kind and kubectl to read and write an isolated file rather than the shared global config."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why are `extraPortMappings` needed in a Kind cluster config when testing Ingress controllers locally?",
+      "options": [
+        { "id": "a", "text": "Kind node containers live on a private Docker bridge subnet not directly routable from macOS/Windows hosts, so extraPortMappings forward host ports to the node" },
+        { "id": "b", "text": "Kind disables TCP on worker nodes unless extraPortMappings is set" },
+        { "id": "c", "text": "extraPortMappings assigns public AWS Elastic IPs to local Pods" },
+        { "id": "d", "text": "Kubernetes requires port 8080 to talk to etcd" }
+      ],
+      "answer": ["a"],
+      "explanation": "extraPortMappings binds ports like hostPort 8080/8443 on 127.0.0.1 to containerPort 80/443 on the control-plane node."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which local Kubernetes emulator is the de facto standard for headless GitHub Actions CI pipelines due to 15-30s startup and native multi-node support?",
+      "options": [
+        { "id": "a", "text": "Kind" },
+        { "id": "b", "text": "Minikube with VirtualBox" },
+        { "id": "c", "text": "kubeadm on bare-metal servers" },
+        { "id": "d", "text": "Docker Swarm" }
+      ],
+      "answer": ["a"],
+      "explanation": "Kind starts in 15-30 seconds inside Docker with ~1 GB RAM per node and native multi-node YAML configuration."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "K3d runs upstream Kubernetes with etcd as its default control-plane datastore.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "K3d runs lightweight K3s, which uses SQLite instead of etcd by default."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What happens in the kubeconfig resolution lifecycle when you run `kubectl get pods`?",
+      "options": [
+        { "id": "a", "text": "kubectl reads current-context, extracts the API server URL and X.509 cert/token, performs an mTLS handshake with kube-apiserver, and sends GET pods" },
+        { "id": "b", "text": "kubectl connects directly to etcd on port 2379" },
+        { "id": "c", "text": "kubectl broadcasts a UDP multicast packet to all worker nodes" },
+        { "id": "d", "text": "kubectl SSHes into the control-plane node and runs docker ps" }
+      ],
+      "answer": ["a"],
+      "explanation": "kubectl uses the active context to authenticate over mTLS to kube-apiserver, which authorizes the request via RBAC."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "After recreating a Kind cluster, `kubectl get nodes` fails with `The connection to the server 127.0.0.1:45389 was refused`. What is the fastest fix if the cluster is running?",
+      "options": [
+        { "id": "a", "text": "Run `kind export kubeconfig --name <cluster>` to update the stale randomized API port in kubeconfig" },
+        { "id": "b", "text": "Reinstall Docker Desktop" },
+        { "id": "c", "text": "Edit /etc/hosts to map 127.0.0.1 to 172.18.0.1" },
+        { "id": "d", "text": "Restart kube-proxy inside every Pod" }
+      ],
+      "answer": ["a"],
+      "explanation": "Kind assigns a fresh host port for kube-apiserver on recreation unless pinned; kind export kubeconfig refreshes the endpoint."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which command lists all registered clusters, users, and contexts while marking the active context with an asterisk (*)?",
+      "options": [
+        { "id": "a", "text": "kubectl config get-contexts" },
+        { "id": "b", "text": "kubectl get nodes -o wide" },
+        { "id": "c", "text": "kubectl cluster-info" },
+        { "id": "d", "text": "kind get clusters" }
+      ],
+      "answer": ["a"],
+      "explanation": "kubectl config get-contexts prints the full context table and highlights the active context with *."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In a Kind cluster named `sandbox`, how can you inspect the physical Docker containers backing the Kubernetes nodes?",
+      "options": [
+        { "id": "a", "text": "docker ps --filter \"label=io.x-k8s.kind.cluster=sandbox\"" },
+        { "id": "b", "text": "kubectl get containers --all-nodes" },
+        { "id": "c", "text": "kind inspect nodes --raw" },
+        { "id": "d", "text": "systemctl status kind-nodes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Kind labels its node containers with io.x-k8s.kind.cluster=<name>, making them easy to filter with docker ps."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In the Cross-Context Staging Annihilation war story, why did `kubectl delete namespace staging` wipe 45 production microservices?",
+      "options": [
+        { "id": "a", "text": "The engineer's shared ~/.kube/config had current-context set to the AWS EKS production cluster from an earlier terminal session" },
+        { "id": "b", "text": "Kind automatically replicates delete commands to AWS EKS" },
+        { "id": "c", "text": "Docker bridged the local cluster directly into AWS VPC" },
+        { "id": "d", "text": "Kubernetes namespaces are global across all clusters" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because ~/.kube/config is global, switching context in one terminal silently switched it for the cleanup terminal too."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Shell prompt tools like `kube-ps1` or `starship` can display the active Kubernetes context and namespace in your terminal prompt to warn against production mistakes.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Prompt guards surface the active context and color-code production clusters so engineers immediately see where commands will execute."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What safety pattern should programmatic Kubernetes client scripts (in Go, TypeScript, or Python) enforce before mutating cluster resources?",
+      "options": [
+        { "id": "a", "text": "Inspect the active context name and abort if it matches a protected production pattern" },
+        { "id": "b", "text": "Disable TLS certificate verification to speed up connections" },
+        { "id": "c", "text": "Hardcode the production API server IP in source code" },
+        { "id": "d", "text": "Always delete the default namespace before running" }
+      ],
+      "answer": ["a"],
+      "explanation": "Checking active_context['name'] against production patterns prevents local automation scripts from mutating prod."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which command verifies node readiness, internal IPs, OS image, and kernel version across your local cluster?",
+      "options": [
+        { "id": "a", "text": "kubectl get nodes -o wide" },
+        { "id": "b", "text": "kubectl config view --minify" },
+        { "id": "c", "text": "kind version" },
+        { "id": "d", "text": "docker network ls" }
+      ],
+      "answer": ["a"],
+      "explanation": "kubectl get nodes -o wide prints status (Ready/NotReady), roles, version, internal IP, OS image, and kernel version."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In a Kind multi-node setup, which Docker network connects `sandbox-control-plane` and `sandbox-worker` containers?",
+      "options": [
+        { "id": "a", "text": "The `kind` Docker bridge network (e.g., 172.18.0.0/16)" },
+        { "id": "b", "text": "The host loopback interface 127.0.0.1 only" },
+        { "id": "c", "text": "An AWS Transit Gateway" },
+        { "id": "d", "text": "A dedicated Bluetooth PAN" }
+      ],
+      "answer": ["a"],
+      "explanation": "Kind attaches all control-plane and worker node containers to the `kind` Docker bridge network."
+    }
+  ]
+}

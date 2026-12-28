@@ -1,0 +1,213 @@
+{
+  "title": "Shell Basics and Unix Philosophy",
+  "topic": "linux",
+  "difficulty": "beginner",
+  "module": "learn/01-linux/01-shell-basics-and-philosophy/README.md",
+  "description": "Terminal vs pseudo-terminal vs shell vs kernel layers, command resolution precedence, builtins vs binaries, defensive Bash quoting, and injection-safe subprocess execution.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In what order do keystrokes travel from your keyboard to an external binary execution?",
+      "options": [
+        { "id": "a", "text": "Terminal Emulator -> Pseudo-Terminal (/dev/pts/X) -> Shell Interpreter -> Kernel fork()/execve()" },
+        { "id": "b", "text": "Kernel -> Terminal Emulator -> Shell Interpreter -> Pseudo-Terminal" },
+        { "id": "c", "text": "Shell Interpreter -> Terminal Emulator -> ELF Binary -> Pseudo-Terminal" },
+        { "id": "d", "text": "Pseudo-Terminal -> ELF Binary -> Terminal Emulator -> Shell Interpreter" }
+      ],
+      "answer": ["a"],
+      "explanation": "The terminal emulator sends input over a pseudo-terminal pair (/dev/pts/X) to the shell, which parses it and asks the kernel to fork() and execve() external binaries."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which stage of Bash command-line processing expands $VAR, $(date), and *.log?",
+      "options": [
+        { "id": "a", "text": "The expansion phase, strictly before the target command executes" },
+        { "id": "b", "text": "Inside the target ELF binary after execve() finishes" },
+        { "id": "c", "text": "Only inside the terminal emulator font renderer" },
+        { "id": "d", "text": "After the command exits and sets $?" }
+      ],
+      "answer": ["a"],
+      "explanation": "Bash performs parameter, command, arithmetic, and pathname expansions before invoking the command."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is Bash's exact command resolution precedence from highest to lowest?",
+      "options": [
+        { "id": "a", "text": "Alias -> Reserved Word -> Function -> Builtin -> External Executable ($PATH)" },
+        { "id": "b", "text": "External Executable ($PATH) -> Builtin -> Function -> Alias -> Reserved Word" },
+        { "id": "c", "text": "Builtin -> Alias -> External Executable -> Function -> Reserved Word" },
+        { "id": "d", "text": "Function -> External Executable -> Builtin -> Alias -> Reserved Word" }
+      ],
+      "answer": ["a"],
+      "explanation": "Aliases are expanded first, followed by reserved words, functions, builtins, and finally binaries searched along $PATH."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why must `cd` be implemented as a shell builtin rather than an external binary /bin/cd?",
+      "options": [
+        { "id": "a", "text": "An external binary runs in a child process and cannot modify the parent shell's working directory" },
+        { "id": "b", "text": "External binaries cannot read /etc/passwd" },
+        { "id": "c", "text": "The Linux kernel forbids external binaries from calling chdir()" },
+        { "id": "d", "text": "Builtins are stored in /usr/bin/cd for faster disk access" }
+      ],
+      "answer": ["a"],
+      "explanation": "A forked child process can only change its own working directory; when it exits, the parent shell remains where it started."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which command reveals whether a name is an alias, builtin, function, or external binary on disk?",
+      "options": [
+        { "id": "a", "text": "type -a <command>" },
+        { "id": "b", "text": "cat /bin/<command>" },
+        { "id": "c", "text": "echo $?" },
+        { "id": "d", "text": "pwd -P" }
+      ],
+      "answer": ["a"],
+      "explanation": "type -a prints all matching definitions for a command name in Bash's resolution order."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which tool is best suited for reading documentation about a shell builtin like `export` or `cd`?",
+      "options": [
+        { "id": "a", "text": "help export" },
+        { "id": "b", "text": "man 2 export" },
+        { "id": "c", "text": "which export" },
+        { "id": "d", "text": "export --help-all" }
+      ],
+      "answer": ["a"],
+      "explanation": "The Bash `help` builtin documents shell builtins and reserved words directly."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A script `go-logs.sh` contains `cd /var/log/nginx`. You run `./go-logs.sh`, and when it finishes your terminal is still in `/home/user`. How do you make it change your current shell's directory?",
+      "options": [
+        { "id": "a", "text": "Run `source go-logs.sh` or `. go-logs.sh`" },
+        { "id": "b", "text": "Add `chmod 777 go-logs.sh`" },
+        { "id": "c", "text": "Run `./go-logs.sh &`" },
+        { "id": "d", "text": "Replace #!/usr/bin/env bash with #!/bin/sh" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sourcing a script executes its commands inside the current shell process instead of spawning a child subshell."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What happens if `$LOG_DIR` is unset and a script without `set -u` runs `rm -rf $LOG_DIR/*`?",
+      "options": [
+        { "id": "a", "text": "It expands to `rm -rf /*` and attempts to delete the entire root filesystem" },
+        { "id": "b", "text": "Bash automatically aborts with an Unbound Variable error" },
+        { "id": "c", "text": "It deletes only files in the current directory" },
+        { "id": "d", "text": "It prompts interactively for confirmation" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without set -u or ${LOG_DIR:?}, an unset variable expands to an empty string, turning $LOG_DIR/* into /*."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does `set -euo pipefail` enforce at the top of a Bash script?",
+      "options": [
+        { "id": "a", "text": "Exit on non-zero status, error on unset variables, and propagate failures across pipelines" },
+        { "id": "b", "text": "Enable root privileges, disable aliases, and log stdout to syslog" },
+        { "id": "c", "text": "Ignore failed commands inside pipes and convert tabs to spaces" },
+        { "id": "d", "text": "Run every command in a separate background subshell" }
+      ],
+      "answer": ["a"],
+      "explanation": "-e exits on failure, -u fails on unset variables, and -o pipefail causes pipelines to fail if any stage exits non-zero."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does `${LOG_DIR:?FATAL: LOG_DIR missing}` do if `LOG_DIR` is empty or unset?",
+      "options": [
+        { "id": "a", "text": "Prints the error message to stderr and aborts execution" },
+        { "id": "b", "text": "Sets LOG_DIR to /tmp as a fallback" },
+        { "id": "c", "text": "Silently skips the command" },
+        { "id": "d", "text": "Exports LOG_DIR to child processes" }
+      ],
+      "answer": ["a"],
+      "explanation": "The :? parameter expansion operator fails immediately with the specified message when a variable is unset or null."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In `cat dump.sql | psql -U postgres`, `cat` fails with exit code 1 while `psql` exits 0. Without `pipefail`, what is `$?`?",
+      "options": [
+        { "id": "a", "text": "0" },
+        { "id": "b", "text": "1" },
+        { "id": "c", "text": "127" },
+        { "id": "d", "text": "2" }
+      ],
+      "answer": ["a"],
+      "explanation": "By default, a pipeline's exit status is the exit status of its rightmost command."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why is Node.js `execFile('convert', [userFile, 'out.png'])` safe against command injection compared to `exec('convert ' + userFile + ' out.png')`?",
+      "options": [
+        { "id": "a", "text": "execFile passes arguments directly to execve() without invoking /bin/sh -c" },
+        { "id": "b", "text": "execFile strips all punctuation from strings automatically" },
+        { "id": "c", "text": "execFile runs the binary inside a read-only chroot" },
+        { "id": "d", "text": "execFile disables environment variables" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without an intermediary shell, metacharacters like `;`, `|`, and `$()` are passed as literal filename bytes."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "In Python, `subprocess.run(['find', '.', '-name', user_input], shell=False)` prevents shell command injection even if `user_input` contains `; rm -rf /`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "With shell=False and an argument list, Python invokes execve() directly without parsing shell operators."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which POSIX-compliant command is best inside scripts for checking whether `jq` is installed and printing its path?",
+      "options": [
+        { "id": "a", "text": "command -v jq" },
+        { "id": "b", "text": "man jq" },
+        { "id": "c", "text": "help jq" },
+        { "id": "d", "text": "alias jq" }
+      ],
+      "answer": ["a"],
+      "explanation": "command -v is POSIX-standardized and reliably returns the command path and exit status for scripts."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What does `echo $?` print immediately after running `ls /nonexistent_dir_123`?",
+      "options": [
+        { "id": "a", "text": "A non-zero exit code (such as 2) indicating failure" },
+        { "id": "b", "text": "0 indicating the command finished" },
+        { "id": "c", "text": "The PID of the ls process" },
+        { "id": "d", "text": "The current working directory" }
+      ],
+      "answer": ["a"],
+      "explanation": "$? holds the exit status of the most recent foreground command; 0 means success and non-zero means failure."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "The `echo` command can exist both as a fast in-memory shell builtin and as an external binary on disk (`/usr/bin/echo`).",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Running `type -a echo` shows both `echo is a shell builtin` and `echo is /usr/bin/echo`."
+    }
+  ]
+}

@@ -1,11 +1,29 @@
 # Module 13: Capstone Project — Production-Grade Multi-Service Architecture, Registry Pipelines, and Cloud Deployment
 
-> **Status:** Production Standard  
-> **Difficulty:** Advanced (Hands-on Capstone)  
-> **Estimated Time:** 3–4 Hours  
-> **Prerequisites:** Modules 00 through 12 (Complete Docker Track)
+<!-- hero: hld -->
+**Track 02: Docker · Lesson 14 of 14** · Prerequisites: [Modules 00](../00-setup-docker-desktop-wsl2/README.md) through [12](../12-nginx-reverse-proxy-and-load-balancing/README.md) (Complete Docker Track)
 
----
+> [!sixty]
+> 1. **Production readiness spans four pillars.** Packaging (multi-stage, non-root `UID 10001`), Orchestration (`compose.yaml` with healthchecks + volumes), Supply Chain (ACR + immutable digests), and Ingress (NGINX TLS + `WEBSITES_PORT`).
+> 2. **Isolate data tiers with `internal: true` networks.** Keep PostgreSQL and Redis on a private `backend-net` so a compromised edge proxy cannot reach them from `frontend-net`.
+> 3. **Compile small, static, stripped binaries.** For Go, `CGO_ENABLED=0` + `-ldflags="-s -w"` yields a tiny static ELF binary for `scratch` or `distroless`.
+> 4. **Verify durability before shipping.** Confirm `docker compose down` preserves `postgres_data` and `redis_data`, while `docker compose down -v` cleans them.
+> 5. **Automate cloud teardown at the end.** Run `az group delete --name learn-docker-rg --yes` and verify `ResourceGroupNotFound` so zero cloud charges linger.
+
+## Roadmap
+
+This capstone brings every skill from Track 02 together into one end-to-end production system: a multi-stage, non-root API behind an NGINX reverse proxy, backed by health-gated PostgreSQL and Redis on an internal network, pushed to ACR, deployed to Azure over HTTPS, and cleanly torn down.
+
+After this lesson you will be able to:
+
+- build a multi-stage, non-root (`UID 10001`) container image under 80 MB (or 25 MB for Go)
+- orchestrate NGINX, API, PostgreSQL, and Redis in `compose.yaml` with `service_healthy` gates and `internal: true` backend isolation
+- push immutable tagged images to Azure Container Registry and deploy to Azure App Service with `WEBSITES_PORT`
+- verify end-to-end HTTPS health and tear down the entire resource group cleanly
+
+> [!key] A production container stack is only complete when it combines **multi-stage non-root packaging**, **health-gated & network-isolated Compose**, **immutable ACR delivery**, and **verified cloud teardown**.
+
+<!-- play: learn-docker-layer-lab -->
 
 > [!TIP]
 > **The Golden Rule of End-to-End Container Architecture**  
@@ -16,6 +34,8 @@
 ## 1. Visual Mental Models
 
 ### 1.1 Complete Capstone Production Architecture
+
+> [!model] The capstone stack works like an armored bank branch: **NGINX** is the street-facing lobby (`frontend-net`), the **non-root API** is the teller behind reinforced glass, and **PostgreSQL + Redis** sit in the vault (`backend-net` with `internal: true`) with no exterior doors—all supplied by an armored truck (**ACR** with `AcrPull`).
 
 The capstone project combines every architectural discipline mastered in this track into an enterprise-grade multi-tier topology:
 
@@ -77,6 +97,8 @@ sequenceDiagram
 ## 2. Capstone Specification & Acceptance Criteria
 
 ### 2.1 Technical Deliverables Matrix
+
+> [!pitfall] Skipping either `internal: true` on `backend-net` or `WEBSITES_PORT=8080` on App Service breaks the production guarantee: a flat bridge exposes the database to edge compromises, and a missing `WEBSITES_PORT` triggers 503 errors on cloud deployment.
 
 | Component | Technical Invariant | Mandatory Verification Command | Success Standard |
 | :--- | :--- | :--- | :--- |
@@ -644,6 +666,20 @@ az group show --name learn-docker-rg # Confirms ResourceGroupNotFound
 
 ## 8. Operational Validation Checkpoints
 
+> [!cheatsheet] Docker Capstone — Master Verification Checklist
+> ### Build & Security
+> - [ ] Multi-stage Dockerfile with `USER 10001:10001` (`docker run --rm myapp:v1 whoami` != `root`)
+> - [ ] Image size audited via `docker images` and `docker history`
+> ### Compose & Durability
+> - [ ] `frontend-net` + `backend-net` (`internal: true`) network segmentation
+> - [ ] `condition: service_healthy` on Postgres (`pg_isready`) and Redis (`redis-cli ping`)
+> - [ ] `docker compose down && docker compose up -d` preserves named volume data
+> ### Registry, Cloud & Teardown
+> - [ ] Push to ACR (`az acr login` + `docker push`) and lock tag immutability
+> - [ ] Deploy to Azure App Service with `WEBSITES_PORT=8080` + `WEBSITES_ENABLE_APP_SERVICE_STORAGE=false`
+> - [ ] Verify `curl -i https://<app>.azurewebsites.net/health` returns `200 OK`
+> - [ ] `az group delete --name learn-docker-rg --yes --no-wait`
+
 <details>
 <summary>Checkpoint 1: Why does decoupling public traffic into two isolated bridge networks (frontend-net vs backend-net: internal: true) prevent database data breaches?</summary>
 
@@ -681,3 +717,75 @@ When `docker compose down` executes:
 When the `-v` flag is appended (`docker compose down -v`):
 Docker explicitly deletes the container, the networks, **and issues an `unlink()` syscall to deallocate the named volume and all its physical block storage on host disk**.
 </details>
+
+---
+
+## Interview questions
+
+> [!interview] "How do you isolate a PostgreSQL database in Docker Compose so that even a compromised NGINX edge container cannot reach port 5432?"
+> Partition `compose.yaml` into two networks: `frontend-net` (NGINX + API) and `backend-net` marked `internal: true` (API + PostgreSQL + Redis). Because PostgreSQL is not attached to `frontend-net`, NGINX has no Layer 3 route to port 5432.
+
+> [!interview] "Why do Go multi-stage Dockerfiles commonly compile with `CGO_ENABLED=0` and `-ldflags=\"-s -w\"`?"
+> `CGO_ENABLED=0` produces a 100% static ELF binary with no `glibc`/`musl` dynamic linker dependency so it can run on `scratch` or `distroless/static`. `-ldflags="-s -w"` strips symbol tables and DWARF debug info, shrinking the binary by 30%–50%.
+
+> [!interview] "Walk through the checklist to take a containerized API from local code to a zero-secret, HTTPS-enabled Azure deployment."
+> Build a multi-stage non-root (`UID 10001`) image, verify health-gated Compose and named-volume durability locally, push to a private ACR with tag immutability, pull via a Managed Identity (`AcrPull`), deploy to Azure App Service with `WEBSITES_PORT` and `WEBSITES_ENABLE_APP_SERVICE_STORAGE=false`, and verify `/health` over `https://*.azurewebsites.net`.
+
+## Quiz
+
+1. Why does the capstone `compose.yaml` mark `backend-net` with `internal: true`?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** To block outbound internet routes from the database/cache tier and isolate them from `frontend-net` (NGINX).
+   </details>
+
+2. What does `docker run --rm myapp:v1 whoami` verify in the capstone acceptance criteria?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** That the container executes as a non-root user (`appuser` / `UID 10001`) rather than `root`.
+   </details>
+
+3. True or false: `docker compose down` deletes `postgres_data` and `redis_data` named volumes.
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** **False.** `docker compose down` preserves named volumes; only `docker compose down -v` deletes them.
+   </details>
+
+4. What Go build flags produce a stripped, statically linked binary suitable for `scratch`?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** `CGO_ENABLED=0` with `-ldflags="-s -w"`.
+   </details>
+
+5. Which App Service setting must match the API's listening port (e.g., `8080`) to prevent `503` errors?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** `WEBSITES_PORT=8080`.
+   </details>
+
+6. Which command deletes the entire Azure resource group created during the capstone to stop all cloud billing?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** `az group delete --name learn-docker-rg --yes --no-wait`.
+   </details>
+
+[Take the full 16-question interactive quiz](/practice/quiz/learn-docker-13-capstone-project/)
+
+## Summary
+
+- A production container architecture unifies multi-stage non-root packaging, health-gated & network-isolated Compose, immutable ACR delivery, and managed TLS ingress.
+- Segmenting `frontend-net` and `internal: true` `backend-net` prevents lateral movement from edge proxies to databases.
+- Combining `CGO_ENABLED=0` and `-ldflags="-s -w"` (or slim multi-stage Python/Node builds) minimizes image size and attack surface.
+- Always verify `/health` over HTTPS after cloud deployment and delete test resource groups (`az group delete`) to avoid ongoing charges.
+
+## Curriculum Navigation
+
+- [← Back to Module 12: NGINX Reverse Proxy & Load Balancing](../12-nginx-reverse-proxy-and-load-balancing/README.md)
+- [Back to Docker & Containers Overview](../README.md)
+- [Proceed to Track 03: Kubernetes](../../03-kubernetes/README.md)

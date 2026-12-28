@@ -1,11 +1,29 @@
 # Module 09: Container Security Best Practices — Rootless Execution, Capability Dropping, Seccomp, and Secret Management
 
-> **Status:** Production Standard  
-> **Difficulty:** Advanced  
-> **Estimated Time:** 2–3 Hours  
-> **Prerequisites:** Module 03 (Dockerfile Deep Dive), Module 07 (Multi-Stage Builds), Module 08 (Container Registries)
+<!-- hero: hld -->
+**Track 02: Docker · Lesson 10 of 14** · Prerequisites: [Module 03 (Dockerfile Deep Dive)](../03-dockerfile-deep-dive/README.md), [Module 07 (Multi-Stage Builds)](../07-multi-stage-builds-and-optimization/README.md), [Module 08 (Container Registries)](../08-container-registries-dockerhub-and-acr/README.md)
 
----
+> [!sixty]
+> 1. **Never run production containers as UID 0 (`root`).** Because containers share the host Linux kernel, a kernel escape as UID 0 gives the attacker host root; always enforce a non-root `USER 10001:10001`.
+> 2. **Drop all Linux capabilities by default (`--cap-drop=ALL`).** Docker grants 14 capabilities out of the box—including `CAP_NET_RAW`, which enables ARP spoofing and packet sniffing on shared bridges.
+> 3. **Make the root filesystem immutable (`--read-only`).** Pair `--read-only` with `--tmpfs /tmp:rw,noexec,nosuid,size=64m` so RCE payloads cannot be written to disk or executed from `/tmp`.
+> 4. **Keep secrets out of `ARG`, `ENV`, and image layers.** Use BuildKit `--mount=type=secret` during builds and runtime secret stores/tmpfs mounts in production.
+> 5. **Scan images continuously for CVEs.** Run `docker scout cves` or `trivy` in CI/CD before pushing to production registries.
+
+## Roadmap
+
+A single Remote Code Execution bug in an unhardened `root` container with a writable filesystem and `CAP_NET_RAW` turns into a full-cluster lateral movement incident. Defense-in-depth at the container boundary makes exploitation dramatically harder even when application code has flaws.
+
+After this lesson you will be able to:
+
+- explain the shared-kernel threat model and why `USER 10001:10001` + `--security-opt=no-new-privileges:true` limits blast radius
+- drop unnecessary Linux capabilities with `--cap-drop=ALL` (and explain why `CAP_NET_RAW` is dangerous)
+- harden runtime filesystems with `--read-only` and `noexec,nosuid` `--tmpfs` mounts
+- inject build-time secrets safely with BuildKit `--mount=type=secret` and scan images with `docker scout` / `trivy`
+
+> [!key] Apply four runtime guardrails to every production container: non-root `USER`, `--cap-drop=ALL`, `--read-only` rootfs (with `noexec` `/tmp`), and `--security-opt=no-new-privileges:true`.
+
+<!-- play: learn-docker-layer-lab -->
 
 > [!TIP]
 > **The Golden Rule of Container Hardening & Defense-in-Depth**  
@@ -16,6 +34,8 @@
 ## 1. Visual Mental Models
 
 ### 1.1 The Shared Kernel Threat Model & Container Breakout Boundary
+
+> [!model] Think of **container hardening** as submarine bulkheads: `USER 10001` removes captain's keys, `--cap-drop=ALL` locks the torpedo room, `--read-only` welds the walls shut so no tools can be dropped inside, and `seccomp` restricts which kernel syscalls can even be dialed.
 
 Containers rely on kernel namespaces and cgroups for process isolation. Running as UID 0 inside a container means the process executes kernel syscalls with root privileges:
 
@@ -81,6 +101,8 @@ sequenceDiagram
 ## 2. Hardening Directives & Linux Security Taxonomy
 
 ### 2.1 Linux Kernel Capabilities Taxonomy
+
+> [!pitfall] Leaving Docker's default capabilities intact retains `CAP_NET_RAW`, allowing a compromised container on a shared bridge or pod network to craft raw packets, sniff plaintext intra-cluster traffic, or run ARP spoofing attacks.
 
 Linux capabilities divide monolithic root privileges into distinct units. By default, Docker grants a container 14 capabilities. Production hardening mandates dropping **ALL** capabilities and selectively adding only the bare minimum:
 
@@ -371,6 +393,16 @@ docker rm -f hardened-api
 
 ## 6. Operational Validation Checkpoints
 
+> [!cheatsheet] Container Security Hardening — Master Cheat Sheet
+> ### Dockerfile Hardening
+> - [ ] `RUN addgroup -g 10001 app && adduser -D -u 10001 -G app app` + `USER 10001:10001`
+> - [ ] `RUN --mount=type=secret,id=token ...` — never pass secrets via `ARG` or `ENV`
+> ### Runtime Guardrails (`docker run` / Compose)
+> - [ ] `--cap-drop=ALL` — drop all 14 default Linux capabilities
+> - [ ] `--security-opt=no-new-privileges:true` — block `setuid` privilege escalation
+> - [ ] `--read-only --tmpfs /tmp:rw,noexec,nosuid,size=64m` — immutable rootfs + non-executable `/tmp`
+> - [ ] `docker scout cves <image>` / `trivy image <image>` — scan for known CVEs
+
 <details>
 <summary>Checkpoint 1: Why is running a container with `--read-only` rootfs one of the most effective deterrents against web application exploitation?</summary>
 
@@ -407,3 +439,75 @@ Anyone with read access to the image can execute `docker history --no-trunc <ima
 **BuildKit Secret Mount Resolution:**  
 BuildKit introduces `--mount=type=secret,id=<id>`. When invoked, BuildKit mounts an ephemeral tmpfs filesystem containing the secret directly into the executing container's `/run/secrets/` directory for the duration of that single `RUN` instruction only. Once the instruction finishes, the memory mount unbinds. **No bytes are ever committed to the filesystem layer, and zero metadata is stored in image history.**
 </details>
+
+---
+
+## Interview questions
+
+> [!interview] "Why is running as `root` (UID 0) inside a container dangerous even though namespaces isolate it?"
+> Containers share the host Linux kernel. If an attacker exploits a kernel vulnerability or misconfigured volume mount from inside a container running as UID 0, their syscalls execute with root privileges on the host kernel. Running as an unprivileged UID (like `10001`) with `--cap-drop=ALL` and `no-new-privileges` prevents privilege escalation.
+
+> [!interview] "How does `--read-only` combined with `--tmpfs /tmp:rw,noexec,nosuid` stop common RCE post-exploitation?"
+> Attackers with RCE typically download binaries or write web shells to `/tmp` or `/app` and execute them. `--read-only` makes the entire rootfs reject writes (`EROFS`), while `noexec` on `/tmp` blocks the kernel from executing any binary written there.
+
+> [!interview] "Why does `CAP_NET_RAW` matter in a multi-container environment, and how do you remove it?"
+> `CAP_NET_RAW` lets a process open raw sockets and forge packets, enabling ARP spoofing and packet sniffing against peer containers on the same virtual bridge. Passing `--cap-drop=ALL` removes `CAP_NET_RAW` (and 13 other default capabilities) without breaking standard TCP/UDP apps.
+
+## Quiz
+
+1. Which `docker run` flag removes all 14 default Linux capabilities from a container?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** `--cap-drop=ALL`.
+   </details>
+
+2. What does `--security-opt=no-new-privileges:true` prevent inside a container?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** It prevents processes (and their children) from gaining additional privileges via `setuid`/`setgid` binaries or file capabilities.
+   </details>
+
+3. Why should a writable `--tmpfs /tmp` mount include the `noexec` flag?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** `noexec` prevents the Linux kernel from executing any binary or script placed in `/tmp`, blocking attackers from staging and running RCE payloads there.
+   </details>
+
+4. True or false: Passing a secret via `--build-arg` and deleting any file created from it in the next `RUN` step completely removes the secret from the image.
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** **False.** `ARG` values remain visible in `docker history --no-trunc` and image config metadata; use BuildKit `--mount=type=secret` instead.
+   </details>
+
+5. Which Docker CLI tool scans an image for known CVEs?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** `docker scout cves <image>` (or third-party scanners like `trivy image <image>`).
+   </details>
+
+6. What error does the Linux VFS return when a process tries to write to `/app/hacked.txt` inside a `--read-only` container?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** `EROFS: Read-only file system`.
+   </details>
+
+[Take the full 16-question interactive quiz](/practice/quiz/learn-docker-09-security-best-practices/)
+
+## Summary
+
+- Always run containers as a non-root user (`USER 10001:10001`) with `--security-opt=no-new-privileges:true`.
+- Drop all default Linux capabilities with `--cap-drop=ALL` to eliminate risks like `CAP_NET_RAW` packet sniffing and ARP spoofing.
+- Enforce an immutable root filesystem (`--read-only`) paired with `--tmpfs /tmp:rw,noexec,nosuid` for ephemeral scratch writes.
+- Use BuildKit `--mount=type=secret` for build credentials and scan every image with `docker scout cves` or `trivy` before deployment.
+
+## Curriculum Navigation
+
+- [← Back to Module 08: Container Registries (Docker Hub & ACR)](../08-container-registries-dockerhub-and-acr/README.md)
+- [Back to Docker & Containers Overview](../README.md)
+- [Proceed to Module 10: Serverless Container Deployment (ACI)](../10-deploy-to-azure-container-instances/README.md)

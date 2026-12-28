@@ -1,0 +1,213 @@
+{
+  "title": "File Permissions and Ownership",
+  "topic": "linux",
+  "difficulty": "beginner",
+  "module": "learn/01-linux/03-file-permissions-ownership/README.md",
+  "description": "Discretionary Access Control (DAC) evaluation order, file vs directory rwx semantics, octal profiles (600, 644, 700, 755, 1777), sticky bit, umask, and secure secret file creation.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In what order does the Linux kernel's DAC engine evaluate file permissions for a non-root process?",
+      "options": [
+        { "id": "a", "text": "Owner UID first, then Group GID, then Others (stopping at the first match)" },
+        { "id": "b", "text": "Others first, then Group GID, then Owner UID" },
+        { "id": "c", "text": "Union of Owner, Group, and Others bits combined with bitwise OR" },
+        { "id": "d", "text": "Group GID first, then Owner UID" }
+      ],
+      "answer": ["a"],
+      "explanation": "The kernel checks Owner UID, then Group GID, then Others in strict priority order and does not fall through after a match."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "A file is owned by `alice:devs` with mode `007` (`------rwx`). Can `alice` read the file?",
+      "options": [
+        { "id": "a", "text": "No, because Owner UID matches `alice` and owner bits are `---`" },
+        { "id": "b", "text": "Yes, because Others has `rwx`" },
+        { "id": "c", "text": "Yes, because owners always have read access" },
+        { "id": "d", "text": "Only if `alice` uses `cd`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Since alice's UID matches the file owner, only the owner bits (---) are evaluated; the Others bits are ignored."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does the execute (`x`) permission bit allow on a Linux directory?",
+      "options": [
+        { "id": "a", "text": "Traversing/entering the directory (`cd`) and accessing child inodes" },
+        { "id": "b", "text": "Running the directory as a shell script" },
+        { "id": "c", "text": "Listing filenames without accessing inodes" },
+        { "id": "d", "text": "Deleting the directory itself" }
+      ],
+      "answer": ["a"],
+      "explanation": "On a directory, +x is the traversal bit required to cd into it or open any file inside it."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "User `bob` can delete `sensitive.log` (mode `0444`) using `rm sensitive.log`. Why?",
+      "options": [
+        { "id": "a", "text": "File deletion (`unlink`) requires write (`w`) and execute (`x`) on the parent directory, not on the file itself" },
+        { "id": "b", "text": "Mode `0444` grants delete permission to Others" },
+        { "id": "c", "text": "`rm` automatically runs with setuid root" },
+        { "id": "d", "text": "Read-only files expire after 60 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "Unlinking removes a directory entry, so permission depends on write + execute on the parent directory."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which octal mode is required by OpenSSH for private key files such as `~/.ssh/id_ed25519`?",
+      "options": [
+        { "id": "a", "text": "600 (rw-------)" },
+        { "id": "b", "text": "644 (rw-r--r--)" },
+        { "id": "c", "text": "755 (rwxr-xr-x)" },
+        { "id": "d", "text": "777 (rwxrwxrwx)" }
+      ],
+      "answer": ["a"],
+      "explanation": "OpenSSH rejects private keys readable by Group or Others, requiring 600 (or 400)."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does the leading `1` in `chmod 1777 /tmp` enable?",
+      "options": [
+        { "id": "a", "text": "The Sticky Bit, so only a file's owner, directory owner, or root can delete or rename files inside" },
+        { "id": "b", "text": "SetUID root execution for all scripts in /tmp" },
+        { "id": "c", "text": "Read-only locking for all files in /tmp" },
+        { "id": "d", "text": "Automatic encryption of /tmp" }
+      ],
+      "answer": ["a"],
+      "explanation": "The Sticky Bit (t) prevents users from deleting or renaming other users' files in world-writable directories like /tmp."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "With `umask 0022`, what default permissions do newly created regular files and directories receive?",
+      "options": [
+        { "id": "a", "text": "Files: 644 (`rw-r--r--`), Directories: 755 (`rwxr-xr-x`)" },
+        { "id": "b", "text": "Files: 755 (`rwxr-xr-x`), Directories: 644 (`rw-r--r--`)" },
+        { "id": "c", "text": "Files: 600 (`rw-------`), Directories: 700 (`rwx------`)" },
+        { "id": "d", "text": "Files: 777, Directories: 777" }
+      ],
+      "answer": ["a"],
+      "explanation": "Files start from 666 minus umask 022 = 644; directories start from 777 minus umask 022 = 755."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "A non-root container (`UID 10001:GID 10001`) gets `EACCES: Permission denied` on `/var/app/shared_storage`. What is the correct production fix?",
+      "options": [
+        { "id": "a", "text": "`chown -R 10001:10001 /var/app/shared_storage && chmod 750 /var/app/shared_storage`" },
+        { "id": "b", "text": "`chmod -R 777 /var/app/shared_storage`" },
+        { "id": "c", "text": "`chmod 644 /var/app/shared_storage`" },
+        { "id": "d", "text": "Run the container as `UID 0` with `--privileged`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Aligning ownership with chown and using 750 preserves isolation without opening world-writable holes."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which `ls -l` leading character indicates a symbolic link?",
+      "options": [
+        { "id": "a", "text": "l" },
+        { "id": "b", "text": "d" },
+        { "id": "c", "text": "-" },
+        { "id": "d", "text": "s" }
+      ],
+      "answer": ["a"],
+      "explanation": "- is a regular file, d is a directory, l is a symlink, and s is a socket."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "A directory with mode `644` (`rw-r--r--`) allows non-owners to `cd` into it and read a `777` file inside.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Without the execute (+x) bit on the directory, the kernel blocks traversal and lookup of any child inode."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which octal permission mode is standard for `~/.ssh` itself (the directory)?",
+      "options": [
+        { "id": "a", "text": "700 (rwx------)" },
+        { "id": "b", "text": "600 (rw-------)" },
+        { "id": "c", "text": "777 (rwxrwxrwx)" },
+        { "id": "d", "text": "644 (rw-r--r--)" }
+      ],
+      "answer": ["a"],
+      "explanation": "~/.ssh needs execute (+x) for the owner to traverse it, and zero access for group/others: 700."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why does `WriteSecretFile` in Go include `os.O_EXCL` alongside `os.O_CREATE` when writing a new `0600` key file?",
+      "options": [
+        { "id": "a", "text": "To fail safely instead of following a pre-existing symlink or overwriting an existing file" },
+        { "id": "b", "text": "To grant execute permissions to all users" },
+        { "id": "c", "text": "To bypass kernel DAC checks" },
+        { "id": "d", "text": "To compress the secret before writing" }
+      ],
+      "answer": ["a"],
+      "explanation": "O_CREATE | O_EXCL atomically fails if the target path already exists, preventing symlink races."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which numeric value corresponds to Read (`r`), Write (`w`), and Execute (`x`) respectively?",
+      "options": [
+        { "id": "a", "text": "r=4, w=2, x=1" },
+        { "id": "b", "text": "r=1, w=2, x=4" },
+        { "id": "c", "text": "r=4, w=1, x=2" },
+        { "id": "d", "text": "r=2, w=4, x=1" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each permission bit is a power of two: r=4, w=2, x=1 (so rwx = 4+2+1 = 7)."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "The `root` user (UID `0`) bypasses read and write DAC restrictions on regular files.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "UID 0 bypasses read/write DAC checks, though executing a file still requires at least one +x bit."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which command inspects the permission mode and ownership of a directory itself without listing its children?",
+      "options": [
+        { "id": "a", "text": "ls -ld <dir>" },
+        { "id": "b", "text": "ls -la <dir>" },
+        { "id": "c", "text": "umask <dir>" },
+        { "id": "d", "text": "cat <dir>" }
+      ],
+      "answer": ["a"],
+      "explanation": "The -d flag tells ls to display the directory entry itself rather than its contents."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What permissions does `umask 0o077` mask out when creating new files?",
+      "options": [
+        { "id": "a", "text": "All Group and Others permissions, leaving access only for the Owner" },
+        { "id": "b", "text": "All Owner permissions" },
+        { "id": "c", "text": "Only the Sticky Bit" },
+        { "id": "d", "text": "Only the Owner write bit" }
+      ],
+      "answer": ["a"],
+      "explanation": "077 masks out rwx (7) for Group and rwx (7) for Others."
+    }
+  ]
+}

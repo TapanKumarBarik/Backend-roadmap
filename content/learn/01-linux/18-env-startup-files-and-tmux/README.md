@@ -1,6 +1,30 @@
 # Module 18: Environment Variables, Shell Startup Files & `tmux`
 
-> **Prerequisites:** [01 · Shell Basics](../01-shell-basics-and-philosophy/README.md), [06 · Process Management](../06-process-management/README.md), [13 · SSH Remote Access](../13-ssh-remote-access/README.md)  
+<!-- hero: hld -->
+**Track 01: Linux · Lesson 19 of 20** · Prerequisites: [01 · Shell Basics](../01-shell-basics-and-philosophy/README.md), [06 · Process Management](../06-process-management/README.md), [13 · SSH Remote Access](../13-ssh-remote-access/README.md)
+
+> [!sixty]
+> 1. **Child processes inherit only *exported* variables; they can never modify their parent's environment.** Inspect any live daemon's actual startup environment at `/proc/<PID>/environ` via `tr '\0' '\n'`.
+> 2. **Non-interactive shells (`cron`, `systemd`, `ssh host "cmd"`) skip `~/.bashrc` and `~/.profile`.** Ubuntu's `~/.bashrc` even returns on line 6 (`case $- in *i*) ;; *) return;; esac`) when `i` is absent from `$-`.
+> 3. **Never store secrets in `~/.bashrc` or `/etc/environment`.** Place service secrets in `/etc/app/prod.env` (`chmod 600` or `640`) and load them via `systemd`'s `EnvironmentFile=`.
+> 4. **Wrap every long SSH migration or tail inside `tmux`.** Because `tmux` runs as a detached client-server daemon, a Wi-Fi drop detaches your client instead of sending `SIGHUP` to kill your migration.
+> 5. **Enable `remain-on-exit on` and `history-limit 50000` in `~/.tmux.conf`.** Without `remain-on-exit`, a crashed script immediately destroys the pane and erases its traceback.
+
+## Roadmap
+
+Two classic production surprises happen here: a `systemd` or `cron` job fails to see an environment variable you just added to `~/.bashrc`, or a brief Wi-Fi drop sends `SIGHUP` and kills a 45-minute database migration mid-flight.
+
+After this lecture you will be able to:
+- Trace how Linux processes inherit exported environment blocks (`/proc/<PID>/environ`) and why `~/.bashrc` is skipped by non-interactive shells.
+- Choose the right startup or secret injection mechanism (`/etc/environment`, `~/.profile`, `~/.bashrc`, or `systemd` `EnvironmentFile=`).
+- Run persistent, crash-recoverable remote sessions with `tmux` (`new -s`, `Ctrl+b d`, `Ctrl+b [`, `remain-on-exit on`).
+- Debug `PATH` drift and missing `systemd` variables using `$-`, `systemctl show`, and `/proc/<PID>/environ`.
+
+> [!key]
+> Environment variables flow strictly downward at `fork()`/`execve()` time, non-interactive automation never loads `~/.bashrc`, and `tmux` decouples long-running ops tasks from fragile SSH PTYs.
+
+<!-- play: learn-chmod-lab -->
+
 > **Estimated Reading Time:** ~40 minutes  
 > **Target Audience:** Backend Engineers, SREs, and Developers managing remote servers & CI/CD
 
@@ -56,6 +80,12 @@ flowchart TD
 | **`~/.profile` / `~/.bash_profile`** | Interactive login shells (`ssh host`, `su -`) | Adding `~/.local/bin` to `PATH` | **No** (user-only, skipped by `cron`) |
 | **`~/.bashrc`** | Interactive non-login shells (usually sourced by `.profile`) | Aliases, prompt (`PS1`), completions | **No** (returns early if non-interactive) |
 | **`EnvironmentFile=` (`systemd`)** | Service startup in isolated Cgroup | `DATABASE_URL`, API keys (`chmod 600`) | **Yes** (root/service-user only) |
+
+> [!model]
+> Think of **Linux process environments** like **sealed lunchboxes handed out at `fork()` time**: a parent can `export` items into the child's lunchbox before launch, a child can never reach back into the parent's box, and `tmux` is a **locked breakroom** where your worker keeps eating even if your SSH hallway collapses (`SIGHUP`).
+
+> [!pitfall]
+> **Putting `PATH` additions or API secrets in `~/.bashrc`, or running migrations in a raw SSH shell.** Non-interactive `cron`/`systemd`/`ssh host "cmd"` skips `~/.bashrc` (missing your `PATH` and secrets), `/etc/environment` is world-readable, and an SSH drop sends `SIGHUP` to kill un-wrapped migrations.
 
 ---
 
@@ -248,29 +278,94 @@ An interviewer asks: *"A developer put `STRIPE_KEY` in `~/.bashrc` on a prod VM.
 
 ---
 
-## 7. Checkpoint Quiz
+## 7. Cheat Sheet, Interview Questions & Quiz
 
-1. How can you inspect the exact environment variables of an already-running process with PID `4201`?
-   - A) `sudo tr '\0' '\n' < /proc/4201/environ`
-   - B) `cat ~/.bashrc`
-   - C) `env` (shows only your *own* shell's env, not PID 4201!)
-   - D) `ps aux`
-2. Which key sequence detaches from a `tmux` session without terminating running processes?
-   - A) `Ctrl+b` then `d`
-   - B) `Ctrl+c`
-   - C) `exit`
-   - D) `Ctrl+d`
-3. Which `tmux` key sequence enters scrollback/copy mode so you can search historical pane output?
-   - A) `Ctrl+b` then `[`
-   - B) `Ctrl+b` then `d`
-   - C) `Ctrl+b` then `%`
-   - D) `Ctrl+z`
+> [!cheatsheet] Environment, Startup Files & `tmux` — Master Cheat Sheet
+> ### 1. Environment Forensics
+> - `sudo tr '\0' '\n' < /proc/<PID>/environ` — inspect live env vars of a running process
+> - `systemctl show <svc> --property=Environment,EnvironmentFiles` — inspect unit env config
+> - `echo $-` — check if `i` (interactive) is present (`case $- in *i*) ...`)
+> - `export VAR=val` — export to child processes; `VAR=val cmd` — one-shot inline env
+>
+> ### 2. `tmux` Essentials
+> - `tmux new -s ops` / `tmux ls` / `tmux attach -t ops` — create, list, re-attach
+> - `Ctrl+b d` — detach safely (session keeps running)
+> - `Ctrl+b [` (then `?`/`/`, `q` to quit) — scrollback & search mode
+> - `set -g remain-on-exit on` & `set -g history-limit 50000` in `~/.tmux.conf`
+>
+> ### 3. Environment & Remote Ops Checklist
+> - [ ] Wrap long SSH tasks (migrations, builds) in `tmux`
+> - [ ] Store service secrets in `chmod 600`/`640` `EnvironmentFile=`, never `~/.bashrc`
+> - [ ] Use absolute paths or `/usr/local/bin` for non-interactive `ssh host "cmd"` and `cron`
+> - [ ] Verify running daemon env via `/proc/<PID>/environ` after `systemctl restart`
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why does `ssh user@host "uv --version"` fail with `command not found`, even though `uv --version` works when you SSH in interactively?**  
+> Non-interactive SSH (`ssh host "cmd"`) does not run `~/.profile` and lacks the `i` flag in `$-`, so Ubuntu's `~/.bashrc` exits on line 6 (`case $- in *i*) ;; *) return;; esac`). As a result, `~/.local/bin` is never added to `$PATH`. Fix it by calling `/home/user/.local/bin/uv` or symlinking into `/usr/local/bin/`.
+
+> [!interview]
+> **A developer put `STRIPE_KEY=...` in `~/.bashrc`, so `systemd` can't see it and security flagged it. How do you fix it?**  
+> Move secrets out of shell startup files into a dedicated `/etc/myapp/prod.env` owned by `root:myapp` with mode `0640` (or `0600`), wire `EnvironmentFile=/etc/myapp/prod.env` in the `systemd` unit, run `systemctl daemon-reload && systemctl restart myapp`, and verify with `sudo tr '\0' '\n' < /proc/$(pgrep -n myapp)/environ`.
+
+> [!interview]
+> **What happens at the signal level when your laptop Wi-Fi drops during a 45-minute migration in raw SSH vs. inside `tmux`?**  
+> In raw SSH, `sshd` closes the PTY and sends `SIGHUP` to the shell's foreground process group, killing the migration mid-DDL. Inside `tmux`, the `tmux` server is a detached daemon; an SSH drop only detaches the thin `tmux` client, leaving the migration running uninterrupted so you can `tmux attach` later.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Environment, Startup Files & tmux Quiz](/practice/quiz/learn-linux-18-env-startup-tmux/).
 
 <details>
-<summary>Show Answers</summary>
+<summary><strong>1. How can you inspect the exact environment variables of an already-running process with PID `4201`?</strong></summary>
 
-1. **A** · 2. **A** · 3. **A**
-
+`sudo tr '\0' '\n' < /proc/4201/environ`.
 </details>
+
+<details>
+<summary><strong>2. Why does Ubuntu's `~/.bashrc` exit immediately in non-interactive shells?</strong></summary>
+
+Line 6 checks `case $- in *i*) ;; *) return;; esac`, returning early whenever the `i` (interactive) flag is absent from `$-`.
+</details>
+
+<details>
+<summary><strong>3. Which `tmux` key sequence detaches from a session without killing running processes?</strong></summary>
+
+`Ctrl+b` followed by `d`.
+</details>
+
+<details>
+<summary><strong>4. Which `tmux` option keeps a pane visible on screen after a command crashes so you can read its traceback?</strong></summary>
+
+`remain-on-exit on` (`set -g remain-on-exit on` in `~/.tmux.conf`).
+</details>
+
+<details>
+<summary><strong>5. Which key sequence enters `tmux` scrollback/copy mode so you can scroll and search with `?`?</strong></summary>
+
+`Ctrl+b` followed by `[` (press `q` to exit).
+</details>
+
+<details>
+<summary><strong>6. Where should production service secrets like `DATABASE_URL` be stored for a `systemd` service?</strong></summary>
+
+In a restricted `0600`/`0640` file (e.g., `/etc/app/prod.env`) loaded via `EnvironmentFile=` in the `.service` unit—never in `~/.bashrc` or `/etc/environment`.
+</details>
+
+---
+
+## Summary
+
+- **Environments are per-process and inherited downward:** Verify live daemon environments in `/proc/<PID>/environ`, and remember child processes cannot modify parent environments.
+- **Non-interactive shells skip `~/.bashrc`:** Use `EnvironmentFile=` for `systemd` services and absolute paths for `cron` or `ssh host "cmd"`.
+- **`tmux` protects against `SIGHUP`:** Always wrap long-running remote tasks in `tmux new -s <name>` and configure `remain-on-exit on` + `history-limit 50000`.
+- **Keep secrets out of dotfiles:** Use `0600`/`0640` `EnvironmentFile=` files or a secrets manager.
+
+---
 
 **Next:** [19 · Linux Performance & Incident Troubleshooting](../19-linux-performance-and-troubleshooting/README.md)

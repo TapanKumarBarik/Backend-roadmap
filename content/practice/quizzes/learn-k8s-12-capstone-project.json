@@ -1,0 +1,213 @@
+{
+  "title": "Kubernetes Capstone: End-to-End Production Microservice Platform",
+  "topic": "kubernetes",
+  "difficulty": "advanced",
+  "module": "learn/03-kubernetes/12-capstone-project/README.md",
+  "description": "Integrating Ingress, HPA, ConfigMaps/Secrets with checksum/config, helm.sh/resource-policy: keep, initContainers, Recreate DBs, NetworkPolicies, and graceful SIGTERM.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which Helm annotation protects the Capstone PostgreSQL `PersistentVolumeClaim` from being deleted during `helm uninstall`?",
+      "options": [
+        { "id": "a", "text": "\"helm.sh/resource-policy\": keep" },
+        { "id": "b", "text": "\"kubernetes.io/reclaim\": retain" },
+        { "id": "c", "text": "\"helm.sh/hook\": pre-delete" },
+        { "id": "d", "text": "\"checksum/pvc\": keep" }
+      ],
+      "answer": ["a"],
+      "explanation": "helm.sh/resource-policy: keep instructs Helm to leave the PVC and its underlying storage intact on uninstall."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why does the Capstone PostgreSQL Deployment specify `strategy.type: Recreate`?",
+      "options": [
+        { "id": "a", "text": "To ensure the old database Pod terminates and detaches its ReadWriteOnce (RWO) PVC before the new Pod starts" },
+        { "id": "b", "text": "To run two active PostgreSQL writers simultaneously on the same disk" },
+        { "id": "c", "text": "To enable HPA autoscaling on the database" },
+        { "id": "d", "text": "To bypass NetworkPolicies" }
+      ],
+      "answer": ["a"],
+      "explanation": "Recreate prevents Multi-Attach errors on RWO block volumes by stopping the old Pod before starting the new one."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How do you prevent backend API Pods from entering `CrashLoopBackOff` during a cold deploy while PostgreSQL is still initializing?",
+      "options": [
+        { "id": "a", "text": "Add an initContainer that polls `nc -z db-service 5432` until PostgreSQL accepts TCP connections" },
+        { "id": "b", "text": "Disable livenessProbe and readinessProbe" },
+        { "id": "c", "text": "Set automountServiceAccountToken: true" },
+        { "id": "d", "text": "Use EmptyDir instead of PVC for Postgres" }
+      ],
+      "answer": ["a"],
+      "explanation": "An initContainer gate waits for database TCP readiness before launching the main API container."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "When HPA scales the Capstone API from 2 to 8 Pods (each with a 25-connection pool), why can requests fail with `FATAL: remaining connection slots are reserved`?",
+      "options": [
+        { "id": "a", "text": "Total demand (8 * 25 = 200) exceeds PostgreSQL's default max_connections = 100; deploy PgBouncer or bound pool sizes" },
+        { "id": "b", "text": "CoreDNS only allows 100 DNS queries per minute" },
+        { "id": "c", "text": "NetworkPolicies limit TCP sockets to 100" },
+        { "id": "d", "text": "Ingress NGINX closes connections after 2 replicas" }
+      ],
+      "answer": ["a"],
+      "explanation": "Database connection pools multiply by replica count; PgBouncer or pool-size tuning is required for HPA."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why does the Capstone backend Deployment include `checksum/config: {{ include (print $.Template.BasePath \"/configmap.yaml\") . | sha256sum }}`?",
+      "options": [
+        { "id": "a", "text": "So changing ConfigMap values mutates the Pod template hash and triggers a rolling update" },
+        { "id": "b", "text": "To encrypt environment variables in etcd" },
+        { "id": "c", "text": "To keep the ConfigMap on helm uninstall" },
+        { "id": "d", "text": "To disable HPA scale-down" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without changing spec.template, ConfigMap updates do not restart Pods consuming envFrom."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How does the Capstone `db-isolation` NetworkPolicy protect PostgreSQL on port `5432`?",
+      "options": [
+        { "id": "a", "text": "It selects Pods with `app.kubernetes.io/component: database` and allows Ingress TCP 5432 only from `app.kubernetes.io/component: backend`" },
+        { "id": "b", "text": "It exposes port 5432 via a public LoadBalancer" },
+        { "id": "c", "text": "It blocks all traffic from backend Pods" },
+        { "id": "d", "text": "It encrypts PostgreSQL WAL files" }
+      ],
+      "answer": ["a"],
+      "explanation": "Only authorized backend Pods can reach the database service on TCP 5432."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What should the Capstone API service do when it receives `SIGTERM` from the kubelet during a rolling update or HPA scale-down?",
+      "options": [
+        { "id": "a", "text": "Stop accepting new connections, drain in-flight HTTP requests, close the PostgreSQL connection pool, and exit cleanly" },
+        { "id": "b", "text": "Immediately call os.Exit(1) to drop active requests" },
+        { "id": "c", "text": "Delete the database PVC" },
+        { "id": "d", "text": "Ignore SIGTERM until OOMKilled" }
+      ],
+      "answer": ["a"],
+      "explanation": "Graceful SIGTERM handling prevents 502s on in-flight requests and avoids leaking database connections."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why does the Capstone API separate `/healthz` (Liveness) from `/ready` (Readiness)?",
+      "options": [
+        { "id": "a", "text": "/healthz checks process liveness without DB calls, while /ready pings PostgreSQL so DB blips pause traffic without restarting Pods" },
+        { "id": "b", "text": "/healthz is only called by Prometheus" },
+        { "id": "c", "text": "/ready restarts the container on failure" },
+        { "id": "d", "text": "Ingress only routes to /healthz" }
+      ],
+      "answer": ["a"],
+      "explanation": "Decoupling liveness from DB readiness prevents cascading restart death spirals during DB failovers."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "Setting `automountServiceAccountToken: false` on the Capstone backend Pod template reduces the blast radius if the API suffers an SSRF vulnerability.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "The backend API only talks to PostgreSQL, not kube-apiserver, so omitting the ServiceAccount token prevents JWT theft."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which Kubernetes resource in the Capstone chart enables `curl -H \"Host: api.local.test\" http://localhost/` to reach `capstone-prod-backend-svc`?",
+      "options": [
+        { "id": "a", "text": "Ingress (networking.k8s.io/v1)" },
+        { "id": "b", "text": "HorizontalPodAutoscaler" },
+        { "id": "c", "text": "NetworkPolicy" },
+        { "id": "d", "text": "PersistentVolumeClaim" }
+      ],
+      "answer": ["a"],
+      "explanation": "The Ingress rule routes Host: api.local.test traffic through ingress-nginx to the backend ClusterIP Service."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What happens if you delete the database Pod (`kubectl delete pod -l app.kubernetes.io/component=database`) while the PVC is bound?",
+      "options": [
+        { "id": "a", "text": "The Deployment recreates the Postgres Pod and re-mounts the same PVC with all orders data intact" },
+        { "id": "b", "text": "All PostgreSQL data is permanently lost" },
+        { "id": "c", "text": "HPA scales the database to 8 replicas" },
+        { "id": "d", "text": "The Ingress returns 308 forever" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because data lives on the PersistentVolumeClaim rather than container ephemeral storage, it survives Pod recreation."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why does the Capstone backend Deployment declare `resources.requests.cpu: 100m`?",
+      "options": [
+        { "id": "a", "text": "Both for kube-scheduler node placement and so the HPA can compute CPU utilization percentages" },
+        { "id": "b", "text": "To cap the Pod at 100m with CFS throttling" },
+        { "id": "c", "text": "To enable ReadWriteMany storage" },
+        { "id": "d", "text": "To disable Prometheus scraping" }
+      ],
+      "answer": ["a"],
+      "explanation": "HPA requires resources.requests.cpu as its baseline denominator; without it, HPA reports <unknown>."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which endpoint in the Capstone Go, TypeScript, and Python services exposes request counters for Prometheus?",
+      "options": [
+        { "id": "a", "text": "/metrics" },
+        { "id": "b", "text": "/healthz" },
+        { "id": "c", "text": "/ready" },
+        { "id": "d", "text": "/api/orders" }
+      ],
+      "answer": ["a"],
+      "explanation": "Prometheus scrapes /metrics for counters like http_requests_total."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which command validates the Capstone Helm chart's templates and values before installing into the cluster?",
+      "options": [
+        { "id": "a", "text": "helm lint ./capstone-chart" },
+        { "id": "b", "text": "kubectl auth can-i lint" },
+        { "id": "c", "text": "kubectl top hpa" },
+        { "id": "d", "text": "helm uninstall capstone-prod" }
+      ],
+      "answer": ["a"],
+      "explanation": "helm lint checks Chart.yaml, values.yaml, and template syntax."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In the Capstone `hpa.yaml`, why is `behavior.scaleDown.stabilizationWindowSeconds` set to `300`?",
+      "options": [
+        { "id": "a", "text": "To prevent premature scale-in flapping during short traffic dips" },
+        { "id": "b", "text": "To delay scale-up by 5 minutes" },
+        { "id": "c", "text": "To restart Postgres every 5 minutes" },
+        { "id": "d", "text": "To expire TLS certs after 300 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "A 300s stabilization window holds capacity steady through brief lulls before scaling down."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "In the Capstone `backend-deployment.yaml`, `{{- toYaml .Values.backend.resources | nindent 12 }}` ensures the resources block is indented cleanly by 12 spaces under the container spec.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "nindent 12 inserts a newline and indents every line of the serialized YAML block by 12 spaces."
+    }
+  ]
+}

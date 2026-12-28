@@ -1,13 +1,32 @@
 # 09 - Scaling: Horizontal Pod Autoscaler (HPA) & VPA
 
-> **Prerequisites**: [02 - Pods & Workloads](../02-pods-and-workloads/README.md), [03 - Deployments & ReplicaSets](../03-deployments-and-replicasets/README.md).  
-> **Target Audience**: Infrastructure Architects, SREs, and Platform Engineers building self-healing, load-responsive elastic compute architectures.  
-> **Estimated Deep-Dive Time**: 40 minutes.
+<!-- hero: hld -->
+**Track 03: Kubernetes · Lesson 10 of 13** · Prerequisites: [02 - Pods & Workloads](../02-pods-and-workloads/README.md), [03 - Deployments & ReplicaSets](../03-deployments-and-replicasets/README.md)
 
----
+> [!sixty]
+> 1. **HPA scales on `resources.requests`, never `limits`.** If `resources.requests.cpu` is omitted, HPA reports `TARGETS: <unknown>` and refuses to scale.
+> 2. **Hard `limits.cpu` can blind HPA during traffic spikes.** Linux CFS throttling freezes Pod threads before they can burn enough millicores to trigger scale-up, causing `504` timeouts.
+> 3. **Never pair HPA and VPA on the same CPU/Memory metric.** HPA adds/removes replicas while VPA resizes Pod requests, creating an oscillating feedback loop.
+> 4. **Use HPA v2 `behavior` stabilization windows to prevent flapping.** Scale up aggressively (`stabilizationWindowSeconds: 0`) for bursts, and dampen scale-down (`300s`) during lulls.
+> 5. **Scale on request concurrency or queue depth with KEDA.** In-flight HTTP gauges and queue-length scalers react before CPU saturates and support scaling to zero.
 
 > [!TIP]
 > **The Golden Rule of Kubernetes Autoscaling**: **Never autoscale without explicit resource requests.** The Horizontal Pod Autoscaler (HPA) calculates target utilization strictly as a percentage of `resources.requests`, never `resources.limits`. If `requests` are omitted, the HPA reports `TARGETS: <unknown>` and completely disables scaling. Furthermore, **never configure HPA and VPA to scale on the same metric (CPU/Memory) simultaneously**, as they will enter a destructive feedback loop.
+
+## Roadmap
+
+Elastic scaling keeps latency flat during traffic surges without over-provisioning idle compute overnight—provided your resource requests, CFS limits, and stabilization windows are tuned together.
+
+After this lecture you will be able to:
+- Trace the 15-second HPA control loop from cAdvisor and `metrics-server` (`metrics.k8s.io`) to Deployment replica patches.
+- Calculate target replica counts using HPA's ceiling formula and configure HPA v2 `scaleUp` / `scaleDown` policies.
+- Explain why strict `limits.cpu` CFS throttling blinds CPU-based HPAs and why memory-only HPAs risk OOM cascades.
+- Instrument Go, TypeScript, and Python services with custom Prometheus in-flight request metrics for HPA/KEDA.
+
+> [!key]
+> HPA computes `ceil(currentReplicas * (currentMetric / targetMetric))` against `resources.requests`—pair realistic CPU requests with generous scale-down stabilization (`300s`) and custom concurrency metrics.
+
+<!-- play: learn-k8s-rollout-lab -->
 
 ---
 
@@ -44,6 +63,12 @@ flowchart TD
     VPA["VPA (CPU/RAM Sizing)"] -.->|"Mutually Exclusive"| HPA
     HPA -->|"Pods Pending"| CA["Cluster Autoscaler / Karpenter (Nodes)"]
 ```
+
+> [!model]
+> Think of **HPA, VPA, and Cluster Autoscaler** like **staffing a restaurant**: **HPA** opens more checkout lanes (Pods) when a line forms, **VPA** gives each cashier a faster register (CPU/RAM), and **Cluster Autoscaler / Karpenter** rents extra building space (worker nodes) when the floor runs out of room.
+
+> [!pitfall]
+> **Scaling stateless APIs solely on Memory utilization.** Unlike CPU, runtimes like JVM, V8, and Python retain allocated heap across requests; adding Pods does not shrink existing Pod memory, so memory-driven scale-ups can exhaust cluster RAM and trigger node-wide `OOMKill`s.
 
 ---
 
@@ -488,6 +513,91 @@ Reactive metrics-based scaling always carries a latency lag: Metric scrape (15s)
 2. Integrate **KEDA** (Kubernetes Event-driven Autoscaling) to trigger scaling immediately upon ingress request surge or queue backlog before CPU spikes.
 3. Optimize container images (multi-stage builds) and use cached node base layers to reduce pull and startup latency to under 5 seconds.
 </details>
+
+---
+
+> [!cheatsheet] Kubernetes Autoscaling (HPA, VPA & KEDA) — Master Cheat Sheet
+> ### 1. HPA Formula & Stabilization
+> - **Formula:** $\text{desiredReplicas} = \lceil \text{currentReplicas} \times (\text{currentMetric} / \text{targetMetric}) \rceil$.
+> - **Scale-up:** `stabilizationWindowSeconds: 0` (fast reaction); **Scale-down:** `300s` (prevents flapping).
+> - **KEDA:** Event-driven scaler supporting `0 → N` scaling from Kafka, SQS, RabbitMQ, or Prometheus.
+>
+> ### 2. Essential Diagnostics Commands
+> - `kubectl top nodes` & `kubectl top pods`: Verify `metrics-server` telemetry.
+> - `kubectl get hpa -w` & `kubectl describe hpa <name>`: Watch scaling decisions and `FailedGetResourceMetric` events.
+>
+> ### 3. Production Autoscaling Checklist
+> - [ ] `resources.requests.cpu` defined on every container targeted by CPU HPA
+> - [ ] Avoid tight `limits.cpu` on latency-sensitive workloads to prevent CFS throttling blind spots
+> - [ ] HPA and VPA never target the same CPU/Memory metric simultaneously
+> - [ ] Cluster Autoscaler / Karpenter configured so surging Pods do not stall in `Pending`
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Your HPA shows `TARGETS: <unknown>/70%` and refuses to scale during a traffic spike. What is the first thing you check?**  
+> Check whether every container in the target Deployment defines `resources.requests.cpu` (HPA uses `requests`, not `limits`, as the denominator) and verify that `metrics-server` is running cleanly via `kubectl top pods` and `kubectl describe hpa <name>`.
+
+> [!interview]
+> **How can setting a tight `limits.cpu` prevent an HPA from scaling up during a load spike?**  
+> When traffic spikes, the Linux CFS scheduler throttles container threads once they hit `limits.cpu` in each 100 ms period. Because throttled threads are paused, `metrics-server` observes CPU usage below the limit—hiding the saturation from HPA while requests time out.
+
+> [!interview]
+> **When would you use KEDA instead of a standard CPU-based HPA?**  
+> For asynchronous queue consumers (Kafka, SQS, RabbitMQ) or latency-sensitive APIs where CPU lags behind actual load—and whenever you need scale-to-zero (`0 → 1`) capability, which standard HPA (`minReplicas >= 1`) does not support.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Scaling (HPA & VPA) Quiz](/practice/quiz/learn-k8s-09-scaling-hpa-vpa/).
+
+<details>
+<summary><strong>1. A Deployment has 3 replicas, average CPU is 180m, and the HPA target is 100m. How many replicas will HPA request?</strong></summary>
+
+6 replicas ($\lceil 3 \times (180 / 100) \rceil = \lceil 5.4 \rceil = 6$).
+</details>
+
+<details>
+<summary><strong>2. Why does HPA show <code>TARGETS: &lt;unknown&gt;</code> when <code>resources.requests</code> is omitted?</strong></summary>
+
+HPA computes CPU/Memory utilization as a percentage of `resources.requests` (never `limits`); without `requests`, the denominator is undefined.
+</details>
+
+<details>
+<summary><strong>3. What happens if you run HPA and VPA together on the same Deployment targeting CPU?</strong></summary>
+
+They fight each other in an oscillating feedback loop (HPA scales replicas while VPA resizes Pod CPU requests).
+</details>
+
+<details>
+<summary><strong>4. Why does HPA v2 configure <code>scaleDown.stabilizationWindowSeconds: 300</code>?</strong></summary>
+
+To wait 5 minutes of sustained low utilization before removing Pods, preventing thrashing/flapping during brief traffic lulls.
+</details>
+
+<details>
+<summary><strong>5. Why is scaling on custom <code>http_requests_in_flight</code> metrics often better than scaling on CPU alone?</strong></summary>
+
+Concurrency spikes immediately when traffic arrives, allowing HPA to scale out before CPU saturates or CFS throttling occurs.
+</details>
+
+<details>
+<summary><strong>6. True or False: Standard Kubernetes HPA natively supports scaling a Deployment down to <code>0</code> replicas.</strong></summary>
+
+False. Standard HPA requires `minReplicas >= 1`; scale-to-zero requires KEDA.
+</details>
+
+---
+
+## Summary
+
+- **HPA reconciles every 15 seconds** against `metrics-server` (`metrics.k8s.io`) or custom Prometheus/KEDA metrics using `resources.requests` as its baseline.
+- **Avoid CFS throttling blind spots** by sizing `requests.cpu` accurately and avoiding overly tight `limits.cpu`.
+- **Dampen scale-downs** with HPA v2 `behavior.scaleDown.stabilizationWindowSeconds` (e.g., `300s`).
+- **Pair HPA with Cluster Autoscaler / Karpenter** and custom concurrency metrics for fast, resilient burst handling.
 
 ---
 

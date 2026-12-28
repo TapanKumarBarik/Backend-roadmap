@@ -1,6 +1,30 @@
 # Module 11: Systemd Services and Daemons
 
-> **Prerequisites:** Module 06 (Process Management), Module 10 (Networking Basics).  
+<!-- hero: hld -->
+**Track 01: Linux · Lesson 12 of 20** · Prerequisites: [06 · Process Management](../06-process-management/README.md), [10 · Networking Basics](../10-networking-basics/README.md)
+
+> [!sixty]
+> 1. **`systemd` (PID 1) supervises services inside kernel Cgroups.** Unlike legacy SysVinit, stopping a systemd unit terminates the main process and every descendant inside its Cgroup slice—zero orphaned workers.
+> 2. **`active (running)` does not mean `enabled`.** `systemctl start` launches a process in RAM now; `systemctl enable` creates boot symlinks under `/etc/systemd/system/` so it survives a reboot.
+> 3. **Always run `systemctl daemon-reload` after editing unit files.** Systemd caches unit definitions in memory; `restart` alone re-runs the old cached configuration.
+> 4. **Pair `Restart=on-failure` with `RestartSec=5s`.** Setting `RestartSec=0` trips systemd's default `StartLimitBurst=5` within `StartLimitIntervalSec=10s`, locking the unit in `failed (start-limit-hit)` even after dependencies recover.
+> 5. **Harden production units from day one.** Set an unprivileged `User=`, raise `LimitNOFILE=65536`, and configure `TimeoutStopSec=` for graceful shutdowns.
+
+## Roadmap
+
+Running a backend binary in a terminal works for a demo, but production servers need automatic boot startup, crash recovery, resource limits, and clean process-tree teardown.
+
+After this lecture you will be able to:
+- Explain how `systemd` (PID 1) uses Linux Control Groups (Cgroups) to track and terminate entire service process trees.
+- Author production `.service` unit files with `[Unit]`, `[Service]`, and `[Install]` directives including `User=`, `Restart=on-failure`, `RestartSec=`, and `LimitNOFILE=`.
+- Distinguish runtime actions (`start`, `stop`, `restart`, `reload`) from boot persistence (`enable`, `disable`) and in-memory reloads (`daemon-reload`).
+- Prevent and recover from `start-limit-hit` crash-loop lockouts and integrate `Type=notify` readiness signaling.
+
+> [!key]
+> A production service is only reliable when its systemd unit isolates it in a Cgroup, drops root privileges, and uses backed-off restarts so transient dependency blips never lock the unit permanently.
+
+<!-- play: learn-chmod-lab -->
+
 > **Estimated Reading Time:** 25 minutes  
 > **Target Audience:** Backend Engineers, Site Reliability Engineers, Systems Architects.
 
@@ -42,6 +66,12 @@ flowchart TD
 In older Linux systems (`/etc/init.d`), if an application daemon spawned child processes and crashed, the children became orphaned and continued running in the background. 
 
 `systemd` eliminates this: every service is placed into an isolated **Cgroup slice**. When you run `systemctl stop app`, `systemd` interrogates the kernel Cgroup table and sends `SIGTERM` (followed by `SIGKILL` if necessary) to **every single process in the tree**, guaranteeing zero lingering orphan processes.
+
+> [!model]
+> Think of `systemd` like an **air-traffic control tower managing gated hangars (Cgroups)**: every plane (process) and its ground crew (child workers) are tagged to their hangar, so closing the hangar clears everyone out cleanly—and if a plane crashes five times in ten seconds on takeoff, the tower grounds it (`start-limit-hit`) until an engineer clears the fault.
+
+> [!pitfall]
+> **Editing a `.service` file and running `systemctl restart` without `daemon-reload`.** Systemd reads unit files into an in-memory graph at boot; skipping `sudo systemctl daemon-reload` silently restarts the service with its old environment variables and flags.
 
 ---
 
@@ -402,6 +432,94 @@ Systemd assigns every child process spawned by `ExecStart` into the service's de
 
 When `systemctl stop` is invoked, systemd sends signals not just to the root parent process, but to **every process registered inside that Cgroup's task list**. Even if `worker.py` was disowned or reparented to PID 1, it remains bound to `/sys/fs/cgroup/system.slice/legacy-app.service/` and will be cleanly terminated.
 </details>
+
+---
+
+> [!cheatsheet] Systemd Services & Daemons — Master Cheat Sheet
+> ### 1. Core `systemctl` Lifecycle Commands
+> - `sudo systemctl start|stop|restart|reload <svc>` — control running process in RAM
+> - `sudo systemctl enable|disable <svc>` — manage boot-time `.wants/` symlinks
+> - `sudo systemctl daemon-reload` — reload modified `.service` files from disk into systemd RAM
+> - `sudo systemctl reset-failed <svc>` — clear `start-limit-hit` / `failed` state before restarting
+> - `systemctl status <svc> --no-pager` — inspect active state, PID, Cgroup tree, and recent logs
+>
+> ### 2. Essential Unit File Directives
+> - `[Unit]`: `After=network.target`, `Wants=`, `StartLimitIntervalSec=120s`, `StartLimitBurst=10`
+> - `[Service]`: `Type=simple|notify`, `User=appuser`, `Restart=on-failure`, `RestartSec=5s`, `LimitNOFILE=65536`
+> - `[Install]`: `WantedBy=multi-user.target`
+>
+> ### 3. Production Unit Checklist
+> - [ ] Run as a dedicated unprivileged `User=` and `Group=`
+> - [ ] Set `Restart=on-failure` with `RestartSec=5s` (never `RestartSec=0`)
+> - [ ] Raise `LimitNOFILE=65536` for network-heavy services
+> - [ ] Run `daemon-reload` after every unit file change
+
+---
+
+## Interview questions
+
+> [!interview]
+> **What is the difference between `active (running)` and `enabled` in `systemctl status`?**  
+> `active (running)` describes the current runtime state in memory (managed by `start`/`stop`), whereas `enabled` means symlinks exist in `/etc/systemd/system/*.wants/` so systemd starts the unit automatically on boot (managed by `enable`/`disable`). A service can be running right now yet disabled across reboots.
+
+> [!interview]
+> **Why did a service with `Restart=always` and `RestartSec=0` stay permanently down after a 45-second database outage?**  
+> Five immediate crashes within 10 seconds tripped systemd's default rate limiter (`StartLimitBurst=5`, `StartLimitIntervalSec=10s`), putting the unit into `failed (Result: start-limit-hit)`. Adding `RestartSec=5s`, tuning `StartLimitIntervalSec`/`StartLimitBurst`, and recovering with `systemctl reset-failed` prevents permanent lockouts.
+
+> [!interview]
+> **How does `systemd` guarantee that child processes spawned by a service do not become orphans when the service stops?**  
+> Systemd places every service into a dedicated Linux Control Group (Cgroup) under `/sys/fs/cgroup/system.slice/`. On `systemctl stop`, systemd signals every PID listed in that Cgroup, terminating even forked or reparented workers.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Systemd Services & Daemons Quiz](/practice/quiz/learn-linux-11-systemd-services/).
+
+<details>
+<summary><strong>1. Which command updates systemd's in-memory unit definitions after you edit `/etc/systemd/system/api.service`?</strong></summary>
+
+`sudo systemctl daemon-reload`.
+</details>
+
+<details>
+<summary><strong>2. What does `Restart=on-failure` do when an operator runs `sudo systemctl stop api.service`?</strong></summary>
+
+It does **not** restart the service, because `systemctl stop` (and clean `exit 0`) is not a failure condition.
+</details>
+
+<details>
+<summary><strong>3. Which directive prevents `Too many open files` errors for high-concurrency backend services under systemd?</strong></summary>
+
+`LimitNOFILE=65536` (or higher) under the `[Service]` section.
+</details>
+
+<details>
+<summary><strong>4. What does `failed (Result: start-limit-hit)` mean, and how do you clear it?</strong></summary>
+
+The service crashed more times than `StartLimitBurst` within `StartLimitIntervalSec`, so systemd stopped restarting it. Clear it with `sudo systemctl reset-failed <svc>` before starting again.
+</details>
+
+<details>
+<summary><strong>5. Where do custom administrator-created systemd `.service` files belong?</strong></summary>
+
+`/etc/systemd/system/<service-name>.service`.
+</details>
+
+<details>
+<summary><strong>6. What is `NOTIFY_SOCKET` used for in `Type=notify` services?</strong></summary>
+
+It is the Unix datagram socket path where the application sends `READY=1` so systemd knows initialization is complete before marking the unit active.
+</details>
+
+---
+
+## Summary
+
+- **Cgroups eliminate orphan processes:** Every systemd unit runs in an isolated Cgroup slice so `systemctl stop` cleans up the entire process tree.
+- **Runtime state != boot persistence:** Always `enable` critical services in addition to `start`ing them, and run `daemon-reload` after unit edits.
+- **Protect against crash-loop lockouts:** Use `Restart=on-failure` with `RestartSec=5s` instead of `RestartSec=0` so transient outages do not trigger `start-limit-hit`.
+- **Harden unit files:** Drop root via `User=`, set `LimitNOFILE=65536`, and optionally use `Type=notify` for accurate readiness signaling.
 
 ---
 

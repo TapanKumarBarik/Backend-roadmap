@@ -1,11 +1,29 @@
 # Module 07: Multi-Stage Builds & Image Optimization — Distroless, BuildKit Caching, and Minimal Attack Surface
 
-> **Status:** Production Standard  
-> **Difficulty:** Intermediate to Advanced  
-> **Estimated Time:** 2–3 Hours  
-> **Prerequisites:** Module 03 (Dockerfile Deep Dive), Module 06 (Docker Compose)
+<!-- hero: hld -->
+**Track 02: Docker · Lesson 8 of 14** · Prerequisites: [Module 03 (Dockerfile Deep Dive)](../03-dockerfile-deep-dive/README.md), [Module 06 (Docker Compose)](../06-docker-compose/README.md)
 
----
+> [!sixty]
+> 1. **Never ship compilers, SDKs, or shells in production images.** Shipping `gcc`, `go`, `npm`, or `/bin/bash` inflates images past 1 GB, slows autoscaling pulls, and hands attackers post-exploitation tools.
+> 2. **Multi-stage builds separate the Workshop from the Showroom.** Compile in a heavy `AS builder` stage, then `COPY --from=builder` only the compiled binary or wheels into a minimal runtime stage.
+> 3. **Deleting files in a later `RUN` layer never shrinks an image.** OverlayFS only adds a whiteout marker; always chain install, build, and `rm -rf /var/lib/apt/lists/*` inside one `RUN` instruction.
+> 4. **Distroless and `scratch` shrink attack surfaces to near-zero.** A `distroless/static` (~2.5 MB) or `scratch` (0 MB) image has no package manager and no shell, eliminating entire classes of CVEs.
+> 5. **Use BuildKit `--mount=type=cache` for package downloads.** Cache mounts persist `~/.cache/pip`, `/go/pkg/mod`, or `~/.npm` across builds without baking a single cache byte into the final image.
+
+## Roadmap
+
+A 1.4 GB single-stage image doesn't just waste registry storage—during an autoscaling traffic spike, every new node spends minutes pulling gigabytes over the network before a single request is served. Multi-stage builds and BuildKit cache mounts cut image sizes by 90%+ while making builds faster.
+
+After this lesson you will be able to:
+
+- split a Dockerfile into builder and minimal runtime stages using `AS builder` and `COPY --from=builder`
+- explain why same-layer cleanup (`&& rm -rf ...`) shrinks images while separate-layer `RUN rm` does not
+- choose between `slim`, `alpine`, `distroless`, and `scratch` base images based on `libc` (`glibc` vs `musl`) and debugging needs
+- accelerate CI builds with BuildKit `--mount=type=cache` and `--target`
+
+> [!key] Multi-stage builds (`COPY --from=builder`) discard build toolchains completely, while BuildKit `--mount=type=cache` keeps package caches fast on the host without bloating a single layer of the shipped image.
+
+<!-- play: learn-docker-layer-lab -->
 
 > [!TIP]
 > **The Golden Rule of Container Image Optimization**  
@@ -16,6 +34,8 @@
 ## 1. Visual Mental Models
 
 ### 1.1 Workshop vs Showroom: Multi-Stage Artifact Extraction
+
+> [!model] A **multi-stage build** is a **Workshop vs. Showroom** split: the `builder` stage is the noisy workshop full of saws, welding torches, and scrap metal (`gcc`, `go`, `node_modules` devDeps). The final `FROM` stage is the clean showroom—it only receives the finished product (`COPY --from=builder`) and leaves the tools behind.
 
 A single-stage build permanently captures all intermediate dependencies into immutable filesystem layers. Multi-stage builds act as a filter, discarding the compilation toolchain and carrying only the statically linked binary forward:
 
@@ -39,6 +59,8 @@ flowchart LR
 ---
 
 ### 1.2 Layer Immutability: Same-Layer Cleanup vs Split-Layer Leakage
+
+> [!pitfall] Running `RUN apt-get install -y gcc` in one instruction and `RUN apt-get purge -y gcc` in the next instruction does **not** reduce the image size at all—the 320 MB layer is already committed and shipped over the wire, merely hidden by a whiteout marker.
 
 Docker layers are strictly additive. Deleting temporary files in subsequent instructions does not decrease previous layer sizes on the disk or wire:
 
@@ -314,6 +336,16 @@ docker stop optim-test
 
 ## 6. Operational Validation Checkpoints
 
+> [!cheatsheet] Multi-Stage Builds & Optimization — Master Cheat Sheet
+> ### Multi-Stage & Minimal Bases
+> - [ ] `FROM golang:1.23-alpine AS builder` → `CGO_ENABLED=0 go build -o /bin/api`
+> - [ ] `FROM gcr.io/distroless/static-debian12` → `COPY --from=builder /bin/api /bin/api`
+> - [ ] `docker build --target builder ...` — build/test a specific intermediate stage in CI
+> ### BuildKit Caching & Cleanup
+> - [ ] `RUN --mount=type=cache,target=/root/.cache/pip pip install ...` — fast host cache, 0B in layer
+> - [ ] Chain `apt-get update && apt-get install -y --no-install-recommends ... && rm -rf /var/lib/apt/lists/*` in one `RUN`
+> - [ ] `docker history <image>` — audit per-layer sizes to confirm zero toolchain leakage
+
 <details>
 <summary>Checkpoint 1: Why does executing `RUN rm -rf /var/lib/apt/lists/*` in a separate Dockerfile instruction fail to reduce the final image size?</summary>
 
@@ -348,4 +380,76 @@ BuildKit cache mounts (`--mount=type=cache,target=/root/.cache`) allocate a pers
 1. The layer instruction still re-executes, but the compiler or package manager points to an already-populated local cache directory.
 2. Only newly added packages are downloaded; previously cached `.whl` or `.tgz` files are served instantly from host storage.
 3. Crucially, the cache directory is **never committed to the resulting image layer**, preventing cache bloat in the shipped production artifact.
-</details>
+
+
+---
+
+## Interview questions
+
+> [!interview] "Why doesn't `RUN rm -rf /tmp/build-deps` in a separate Dockerfile instruction shrink the final image size?"
+> Image layers are immutable and append-only. Deleting a file in a later layer only writes an OverlayFS whiteout marker (`.wh.<file>`) in the new layer; the original bytes remain in the earlier layer and are still downloaded on every `docker pull`. Cleanup must happen in the same `RUN` instruction, or in a discarded `builder` stage.
+
+> [!interview] "How do you debug a Distroless or `scratch` container in production if it has no `/bin/sh` or `curl`?"
+> You don't shell into the app container itself—that's the security point. Instead, rely on structured `stdout` logs and OpenTelemetry metrics, or attach an ephemeral debug sidecar sharing the target's namespaces (e.g., `kubectl debug -it <pod> --image=busybox --target=<container>`).
+
+> [!interview] "What is the difference between `alpine` and `distroless` base images?"
+> `alpine` (~7 MB) uses `musl libc`, includes `apk` and `/bin/ash`, and can occasionally hit `musl` compatibility/DNS quirks with Python wheels or CGO. `distroless` (~2.5 MB static, ~20 MB base) uses `glibc` (when needed) and strips out both the package manager and shell completely, minimizing CVEs.
+
+## Quiz
+
+1. Which Dockerfile syntax copies a compiled binary from an earlier `AS builder` stage into the final runtime stage?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** `COPY --from=builder /bin/api /bin/api`.
+   </details>
+
+2. Why is `scratch` 0 MB and unusable for dynamically linked binaries without copying shared libraries?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** `scratch` is an empty filesystem with no `libc`, shell, or OS libraries, so it only works for statically compiled binaries (e.g., Go with `CGO_ENABLED=0` or static Rust).
+   </details>
+
+3. True or false: `RUN --mount=type=cache,target=/root/.cache/pip` stores the pip download cache inside the final image layer.
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** **False.** BuildKit cache mounts live on the host across builds and are never committed into the resulting image layer.
+   </details>
+
+4. What flag prevents `apt-get install` from pulling optional documentation and extra packages into a Debian/Ubuntu image?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** `--no-install-recommends`.
+   </details>
+
+5. Which `docker build` flag lets CI build and run only up to a specific named stage (such as `test` or `lint`)?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** `--target <stage_name>`.
+   </details>
+
+6. Which C standard library does `alpine` use instead of `glibc`?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** `musl`.
+   </details>
+
+[Take the full 16-question interactive quiz](/practice/quiz/learn-docker-07-multi-stage-builds/)
+
+## Summary
+
+- Decouple build toolchains from runtime images using **multi-stage builds** (`AS builder` + `COPY --from=builder`).
+- Chain package installs and cache cleanup (`&& rm -rf /var/lib/apt/lists/*`) in a single `RUN` layer so discarded files never enter the layer tarballs.
+- Prefer minimal bases (`slim`, `alpine`, `distroless`, `scratch`) to speed up autoscaling image pulls and slash CVE exposure.
+- Use BuildKit `--mount=type=cache` to keep dependency downloads fast across builds without bloating the shipped image.
+
+## Curriculum Navigation
+
+- [← Back to Module 06: Docker Compose Multi-Container Orchestration](../06-docker-compose/README.md)
+- [Back to Docker & Containers Overview](../README.md)
+- [Proceed to Module 08: Container Registries (Docker Hub & ACR)](../08-container-registries-dockerhub-and-acr/README.md)

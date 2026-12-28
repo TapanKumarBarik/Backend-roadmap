@@ -1,0 +1,211 @@
+{
+  "title": "Environment Variables, Shell Startup Files & tmux",
+  "topic": "linux",
+  "difficulty": "intermediate",
+  "module": "learn/01-linux/18-env-startup-files-and-tmux/README.md",
+  "description": "/proc/<PID>/environ, login vs non-interactive shell startup, systemd EnvironmentFile=, and tmux persistence & remain-on-exit.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How can you inspect the exact environment variables of an already-running process with PID `4201`?",
+      "options": [
+        { "id": "a", "text": "cat ~/.bashrc" },
+        { "id": "b", "text": "sudo tr '\\0' '\\n' < /proc/4201/environ" },
+        { "id": "c", "text": "env" },
+        { "id": "d", "text": "ps aux | grep 4201" }
+      ],
+      "answer": ["b"],
+      "explanation": "/proc/<PID>/environ exposes the null-delimited environment block passed to that process at execve() time."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why does `ssh user@host \"uv --version\"` fail with `command not found` when `uv` is in `~/.local/bin` added in `~/.bashrc`?",
+      "options": [
+        { "id": "a", "text": "ssh blocks Python binaries" },
+        { "id": "b", "text": "Non-interactive SSH skips `~/.profile` and Ubuntu's `~/.bashrc` returns early on line 6 (`case $- in *i*)`) when `i` is absent" },
+        { "id": "c", "text": "uv requires root privileges" },
+        { "id": "d", "text": "ssh deletes $PATH" }
+      ],
+      "answer": ["b"],
+      "explanation": "Non-interactive shells lack the 'i' flag in $-, so Ubuntu's ~/.bashrc exits immediately without running export PATH=..."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What happens when your laptop Wi-Fi drops during a 45-minute migration running inside a raw SSH shell (without `tmux`)?",
+      "options": [
+        { "id": "a", "text": "sshd pauses the migration until you reconnect" },
+        { "id": "b", "text": "sshd closes the PTY and sends `SIGHUP` to the foreground process group, killing the migration mid-flight" },
+        { "id": "c", "text": "systemd automatically adopts the process" },
+        { "id": "d", "text": "The migration finishes in the background" }
+      ],
+      "answer": ["b"],
+      "explanation": "PTY hangup sends SIGHUP to foreground processes; wrapping the task in tmux isolates it from SSH disconnects."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which `tmux` key sequence detaches from a session while keeping all processes running?",
+      "options": [
+        { "id": "a", "text": "Ctrl+c" },
+        { "id": "b", "text": "Ctrl+b then d" },
+        { "id": "c", "text": "Ctrl+d" },
+        { "id": "d", "text": "Ctrl+b then [" }
+      ],
+      "answer": ["b"],
+      "explanation": "Ctrl+b d detaches the client from the tmux server while leaving sessions and processes alive."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which `tmux` option prevents a pane from vanishing immediately if the command inside it crashes with an error?",
+      "options": [
+        { "id": "a", "text": "remain-on-exit on" },
+        { "id": "b", "text": "mouse on" },
+        { "id": "c", "text": "history-limit 50000" },
+        { "id": "d", "text": "detach-on-destroy off" }
+      ],
+      "answer": ["a"],
+      "explanation": "remain-on-exit on keeps dead panes open ('Pane is dead (status 1)') so you can read the crash traceback."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "A child process can modify environment variables inside its parent shell's memory.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "On fork(), a child receives a copy of the parent's exported environment; changes in the child never propagate back to the parent."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Where should production service secrets like `DATABASE_URL` or `STRIPE_KEY` be stored for a `systemd` service?",
+      "options": [
+        { "id": "a", "text": "~/.bashrc" },
+        { "id": "b", "text": "/etc/environment" },
+        { "id": "c", "text": "A restricted `chmod 600`/`640` file loaded via `EnvironmentFile=` in the `.service` unit" },
+        { "id": "d", "text": "~/.profile" }
+      ],
+      "answer": ["c"],
+      "explanation": "/etc/environment is world-readable and ~/.bashrc is skipped by systemd; EnvironmentFile= with 0600/0640 is root/service-user only."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which `tmux` key sequence enters scrollback/copy mode so you can scroll up and search backward with `?`?",
+      "options": [
+        { "id": "a", "text": "Ctrl+b then [" },
+        { "id": "b", "text": "Ctrl+b then %" },
+        { "id": "c", "text": "Ctrl+b then \"" },
+        { "id": "d", "text": "Ctrl+z" }
+      ],
+      "answer": ["a"],
+      "explanation": "Ctrl+b [ enters Copy/Scrollback Mode; press q to exit back to live output."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the difference between `MY_VAR=hello` and `export MY_VAR=hello` in Bash?",
+      "options": [
+        { "id": "a", "text": "export persists the variable across reboots" },
+        { "id": "b", "text": "Without export, MY_VAR is local to the current shell and is NOT passed to child processes (e.g., python3)" },
+        { "id": "c", "text": "export encrypts the variable" },
+        { "id": "d", "text": "There is no difference" }
+      ],
+      "answer": ["b"],
+      "explanation": "Only exported variables are copied into the environment block of forked child processes."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which command inspects what `Environment` and `EnvironmentFiles` `systemd` configured for `nginx.service`?",
+      "options": [
+        { "id": "a", "text": "systemctl show nginx.service --property=Environment,EnvironmentFiles" },
+        { "id": "b", "text": "systemctl env nginx.service" },
+        { "id": "c", "text": "printenv nginx.service" },
+        { "id": "d", "text": "tmux show nginx" }
+      ],
+      "answer": ["a"],
+      "explanation": "systemctl show --property=Environment,EnvironmentFiles reveals the exact env settings systemd loads for the unit."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "`APP_ENV=prod python3 app.py` sets `APP_ENV` only for that single `python3` invocation without polluting the current shell.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Prefixing a command with VAR=value sets it in that child command's environment only."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In `echo $-`, what does the `i` flag in `himBHs` indicate?",
+      "options": [
+        { "id": "a", "text": "Inode mode is enabled" },
+        { "id": "b", "text": "The shell is running in interactive mode" },
+        { "id": "c", "text": "Ignore errors is enabled" },
+        { "id": "d", "text": "IPv6 is enabled" }
+      ],
+      "answer": ["b"],
+      "explanation": "The 'i' flag in $- indicates an interactive shell; bash -c and cron lack 'i'."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which commands create a named `tmux` session `ops` and later re-attach to it?",
+      "options": [
+        { "id": "a", "text": "tmux new -s ops / tmux attach -t ops" },
+        { "id": "b", "text": "tmux start ops / tmux join ops" },
+        { "id": "c", "text": "tmux init ops / tmux resume ops" },
+        { "id": "d", "text": "tmux fork ops / tmux open ops" }
+      ],
+      "answer": ["a"],
+      "explanation": "tmux new -s <name> creates a named session, and tmux attach -t <name> re-attaches."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which `~/.tmux.conf` setting increases scrollback history from the small 2,000-line default to 50,000 lines?",
+      "options": [
+        { "id": "a", "text": "set -g history-limit 50000" },
+        { "id": "b", "text": "set -g buffer-size 50000" },
+        { "id": "c", "text": "set -g scrollback 50000" },
+        { "id": "d", "text": "set -g remain-on-exit 50000" }
+      ],
+      "answer": ["a"],
+      "explanation": "history-limit controls how many lines of pane output tmux retains in scrollback."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "`/proc/<PID>/environ` updates dynamically if a running process later mutates its own `os.environ` in memory? No—actually `/proc/<PID>/environ` reflects the environment at `execve()` startup time.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "/proc/<PID>/environ captures the initial environment block passed at execve() startup time."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which `tmux` keybindings split the current pane vertically (left/right) and horizontally (top/bottom)?",
+      "options": [
+        { "id": "a", "text": "Ctrl+b % (vertical) and Ctrl+b \" (horizontal)" },
+        { "id": "b", "text": "Ctrl+b d and Ctrl+b [" },
+        { "id": "c", "text": "Ctrl+b x and Ctrl+b z" },
+        { "id": "d", "text": "Ctrl+b s and Ctrl+b w" }
+      ],
+      "answer": ["a"],
+      "explanation": "Ctrl+b % splits left/right and Ctrl+b \" splits top/bottom."
+    }
+  ]
+}

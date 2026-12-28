@@ -1,0 +1,213 @@
+{
+  "title": "Pod Internals: Multi-Container Lifecycles, Probes & Resource Contracts",
+  "topic": "kubernetes",
+  "difficulty": "intermediate",
+  "module": "learn/03-kubernetes/02-pods-and-workloads/README.md",
+  "description": "Pause container networking, Startup/Liveness/Readiness probes, CPU throttling vs memory OOMKilled (Exit Code 137), and QoS classes.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the role of the `pause` container inside every Kubernetes Pod?",
+      "options": [
+        { "id": "a", "text": "It anchors the Pod's shared Linux network and IPC namespaces so app and sidecar containers can communicate over localhost" },
+        { "id": "b", "text": "It pauses all application threads during a rolling update" },
+        { "id": "c", "text": "It runs the PostgreSQL database for the Pod" },
+        { "id": "d", "text": "It replaces kube-proxy on the worker node" }
+      ],
+      "answer": ["a"],
+      "explanation": "The pause container holds the Pod's network namespace (eth0/lo) and IPC namespace, which all containers in the Pod join."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is querying PostgreSQL or Redis inside a `livenessProbe` a dangerous anti-pattern?",
+      "options": [
+        { "id": "a", "text": "A transient DB slowdown causes kubelet to kill and restart all Pods simultaneously, creating a reconnect storm and crash loop" },
+        { "id": "b", "text": "Liveness probes cannot send HTTP GET requests" },
+        { "id": "c", "text": "Kubernetes automatically deletes the database if a liveness probe fails" },
+        { "id": "d", "text": "Liveness probes only eject Pods from Services without restarting them" }
+      ],
+      "answer": ["a"],
+      "explanation": "Liveness failures trigger SIGTERM/SIGKILL restarts; coupling them to external dependencies turns DB latency into a fleet-wide restart death spiral."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What action does the kubelet take when a `readinessProbe` fails consecutively?",
+      "options": [
+        { "id": "a", "text": "Marks the Pod unready so its IP is removed from Service EndpointSlices, without restarting the container" },
+        { "id": "b", "text": "Sends SIGKILL (Exit Code 137) to restart the container" },
+        { "id": "c", "text": "Evicts the entire worker node" },
+        { "id": "d", "text": "Doubles the container's memory limit" }
+      ],
+      "answer": ["a"],
+      "explanation": "Readiness probes gate traffic routing; they never restart containers."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why should slow-starting applications use a `startupProbe` instead of setting `initialDelaySeconds: 180` on a `livenessProbe`?",
+      "options": [
+        { "id": "a", "text": "startupProbe activates fast liveness checks the instant boot succeeds, whereas initialDelaySeconds delays post-boot deadlock detection for 3 minutes" },
+        { "id": "b", "text": "initialDelaySeconds is deprecated in Kubernetes v1.30" },
+        { "id": "c", "text": "startupProbe automatically increases CPU limits during boot" },
+        { "id": "d", "text": "livenessProbe cannot run on port 8080" }
+      ],
+      "answer": ["a"],
+      "explanation": "startupProbe suspends liveness/readiness only until the app first succeeds, giving boot headroom without sacrificing steady-state MTTR."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What happens when a container exceeds its `resources.limits.memory`?",
+      "options": [
+        { "id": "a", "text": "The Linux kernel OOM killer terminates the process with SIGKILL (Exit Code 137, OOMKilled)" },
+        { "id": "b", "text": "The kernel throttles memory allocation speed without killing the process" },
+        { "id": "c", "text": "Kubernetes automatically migrates the running process to another node" },
+        { "id": "d", "text": "The readinessProbe returns 200 OK" }
+      ],
+      "answer": ["a"],
+      "explanation": "Memory is incompressible; breaching memory.max triggers SIGKILL (128 + 9 = Exit Code 137)."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "Exceeding `resources.limits.cpu` causes Kubernetes to terminate the container with `CPUKilled`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "CPU is compressible; breaching limits.cpu causes Linux CFS quota throttling, slowing the process without killing it."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which Quality of Service (QoS) class is assigned when every container in a Pod sets `requests.cpu == limits.cpu` and `requests.memory == limits.memory`?",
+      "options": [
+        { "id": "a", "text": "Guaranteed" },
+        { "id": "b", "text": "Burstable" },
+        { "id": "c", "text": "BestEffort" },
+        { "id": "d", "text": "Dedicated" }
+      ],
+      "answer": ["a"],
+      "explanation": "Equal requests and limits for both CPU and memory on all containers yields Guaranteed QoS."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why does Exit Code `137` specifically correspond to `OOMKilled`?",
+      "options": [
+        { "id": "a", "text": "Linux termination exit codes are 128 + signal number, and SIGKILL is signal 9 (128 + 9 = 137)" },
+        { "id": "b", "text": "137 is the HTTP status code for memory exhaustion" },
+        { "id": "c", "text": "It represents 137 MB of leaked RAM" },
+        { "id": "d", "text": "containerd reserves 137 for initContainer failures" }
+      ],
+      "answer": ["a"],
+      "explanation": "Uncatchable SIGKILL (signal 9) produces exit status 128 + 9 = 137."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Can an app container and a log-forwarder sidecar inside the same Pod both bind to port `8080`?",
+      "options": [
+        { "id": "a", "text": "No, because they share the pause container's network namespace and TCP/UDP port table" },
+        { "id": "b", "text": "Yes, each container gets its own unique Pod IP address" },
+        { "id": "c", "text": "Yes, if they use different initContainers" },
+        { "id": "d", "text": "Only when Guaranteed QoS is enabled" }
+      ],
+      "answer": ["a"],
+      "explanation": "All containers in a Pod share one network namespace (eth0/lo), so binding the same port causes a conflict."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which Pod field determines where `kube-scheduler` can place the Pod based on minimum guaranteed CPU and RAM?",
+      "options": [
+        { "id": "a", "text": "resources.requests" },
+        { "id": "b", "text": "resources.limits" },
+        { "id": "c", "text": "livenessProbe.periodSeconds" },
+        { "id": "d", "text": "status.containerStatuses" }
+      ],
+      "answer": ["a"],
+      "explanation": "kube-scheduler uses resources.requests to check node capacity during filtering."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "When `initContainers` are defined on a Pod, when do the main `containers` start?",
+      "options": [
+        { "id": "a", "text": "Only after every initContainer runs sequentially to completion with exit code 0" },
+        { "id": "b", "text": "In parallel with the first initContainer" },
+        { "id": "c", "text": "Before the pause container is created" },
+        { "id": "d", "text": "Only after the livenessProbe fails once" }
+      ],
+      "answer": ["a"],
+      "explanation": "Init containers execute sequentially and must all succeed before app containers start."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What HTTP status code should `/readyz` return while an application is still warming up caches or waiting for its DB pool?",
+      "options": [
+        { "id": "a", "text": "503 Service Unavailable" },
+        { "id": "b", "text": "200 OK" },
+        { "id": "c", "text": "301 Moved Permanently" },
+        { "id": "d", "text": "204 No Content" }
+      ],
+      "answer": ["a"],
+      "explanation": "Returning 503 tells the kubelet the Pod is not ready to receive Service traffic yet."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How much CPU does `250m` represent in Kubernetes resource specifications?",
+      "options": [
+        { "id": "a", "text": "0.25 vCPU (250 millicores out of 1000m = 1 vCPU)" },
+        { "id": "b", "text": "250 megabytes of L3 cache" },
+        { "id": "c", "text": "250 physical CPU cores" },
+        { "id": "d", "text": "250 milliseconds of startup delay" }
+      ],
+      "answer": ["a"],
+      "explanation": "1000m (millicores) equals 1 vCPU, so 250m is one quarter of a vCPU."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In a Pod with an app container and a sidecar sharing logs via disk, which volume type provides a shared ephemeral directory tied to the Pod lifecycle?",
+      "options": [
+        { "id": "a", "text": "emptyDir" },
+        { "id": "b", "text": "ClusterIP" },
+        { "id": "c", "text": "ConfigMap" },
+        { "id": "d", "text": "ReplicaSet" }
+      ],
+      "answer": ["a"],
+      "explanation": "An emptyDir volume is mounted into both containers so the app writes logs and the sidecar tails them."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "A shallow `/livez` endpoint should return `200 OK` as long as the application's internal HTTP server/event loop is responsive, without calling external databases.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Liveness checks only whether the local process is deadlocked; external dependency checks belong in /readyz."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which `kubectl` command lets you inspect `Last State: Terminated / Reason: OOMKilled / Exit Code: 137` on a restarted Pod?",
+      "options": [
+        { "id": "a", "text": "kubectl describe pod <name>" },
+        { "id": "b", "text": "kubectl get nodes" },
+        { "id": "c", "text": "kubectl cluster-info" },
+        { "id": "d", "text": "kubectl config current-context" }
+      ],
+      "answer": ["a"],
+      "explanation": "kubectl describe pod prints container termination reasons, exit codes, limits, requests, and events."
+    }
+  ]
+}

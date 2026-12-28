@@ -1,11 +1,29 @@
 # Module 06: Docker Compose — Multi-Container Orchestration, Health Dependencies, and Declarative Topologies
 
-> **Status:** Production Standard  
-> **Difficulty:** Intermediate  
-> **Estimated Time:** 2–3 Hours  
-> **Prerequisites:** Module 04 (Volumes & Bind Mounts), Module 05 (Docker Networking)
+<!-- hero: hld -->
+**Track 02: Docker · Lesson 7 of 14** · Prerequisites: [Module 04 (Volumes & Bind Mounts)](../04-volumes-and-bind-mounts/README.md), [Module 05 (Docker Networking)](../05-docker-networking/README.md)
 
----
+> [!sixty]
+> 1. **Compose turns multi-container topologies into declarative code.** One `compose.yaml` defines services, isolated networks, persistent volumes, healthchecks, and resource limits together.
+> 2. **Plain `depends_on: [db]` causes startup race conditions.** It only waits for PID 1 to spawn, not for PostgreSQL or Redis to finish WAL replay and accept TCP connections.
+> 3. **Gate dependencies with `condition: service_healthy`.** Pair a real protocol `healthcheck` (`pg_isready`, `redis-cli ping`) with `condition: service_healthy` so the API boots only when dependencies are truly ready.
+> 4. **Use `exec` for running containers and `run --rm` for one-off tasks.** `docker compose exec` enters an active container; `docker compose run --rm` spins up an ephemeral container for migrations or tests.
+> 5. **`down` preserves volumes; `down -v` deletes them.** Never run `docker compose down -v` against an environment whose database state you want to keep.
+
+## Roadmap
+
+Running five `docker run` commands by hand with matching `--network`, `-v`, `-e`, and `-p` flags is error-prone and impossible to reproduce across a team. Docker Compose replaces imperative scripts with a single declarative `compose.yaml`—provided you handle startup ordering and resource limits properly.
+
+After this lesson you will be able to:
+
+- design a `compose.yaml` with isolated frontend/backend networks, named volumes, and `deploy.resources.limits`
+- eliminate database startup race conditions using `healthcheck` and `depends_on.condition: service_healthy`
+- distinguish `docker compose exec` (live inspection) from `docker compose run --rm` (one-off migrations/jobs)
+- manage teardown safely with `docker compose down` vs `docker compose down -v`
+
+> [!key] Always pair `depends_on` with `condition: service_healthy` and a real protocol probe (`pg_isready`, `redis-cli ping`), because process start (`Up`) does not mean a database is accepting connections.
+
+<!-- play: learn-docker-layer-lab -->
 
 > [!TIP]
 > **The Golden Rule of Docker Compose Orchestration**  
@@ -16,6 +34,8 @@
 ## 1. Visual Mental Models
 
 ### 1.1 Declarative Compose Project Architecture
+
+> [!model] Think of `compose.yaml` as an orchestra score: `services` are the musicians, `networks` are the acoustic channels between sections, `volumes` are the sheet music stands that stay between rehearsals, and `condition: service_healthy` is the conductor waiting for the rhythm section to tune before cueing the soloists.
 
 Docker Compose maps a declarative `compose.yaml` specification into an isolated application sandbox comprising dedicated bridge networks, named persistent storage volumes, and isolated service containers:
 
@@ -40,6 +60,8 @@ flowchart LR
 ---
 
 ### 1.2 Startup Sequence: Naive `depends_on` vs `condition: service_healthy`
+
+> [!pitfall] Using plain `depends_on: [db]` without `condition: service_healthy`: Postgres starts PID 1 in 50ms while WAL replay takes 3–5 seconds, so your API container immediately hits `ECONNREFUSED` and crashes in a restart loop.
 
 Relying on bare `depends_on` triggers immediate race conditions. Adding `condition: service_healthy` synchronizes application boot with genuine database protocol readiness:
 
@@ -582,6 +604,17 @@ docker compose down -v
 
 ## 6. Operational Validation Checkpoints
 
+> [!cheatsheet] Docker Compose — Master Cheat Sheet
+> ### Lifecycle & Execution
+> - [ ] `docker compose up -d --build` — build images and start stack in background
+> - [ ] `docker compose ps` — inspect service status and `(healthy)` / `(unhealthy)` state
+> - [ ] `docker compose logs -f api` — follow logs for a specific service
+> - [ ] `docker compose exec api sh` — attach shell into an already-running service container
+> - [ ] `docker compose run --rm api alembic upgrade head` — run one-off migration in ephemeral container
+> ### Teardown & Safety
+> - [ ] `docker compose down` — stop/remove containers & networks while **preserving** named volumes
+> - [ ] `docker compose down -v` — **destructive:** also deletes all project named volumes
+
 <details>
 <summary>Checkpoint 1: Why does a web container configured with `depends_on: [db]` crash with "connection refused" despite Compose showing the db container as Up?</summary>
 
@@ -609,4 +642,76 @@ Declare a container-level `healthcheck` inside the database service definition (
 `docker compose down` terminates running processes via `SIGTERM` (falling back to `SIGKILL` after 10 seconds), unbinds published ports, removes the project containers, and deletes the custom bridge network (`<project>_default`). However, it deliberately **preserves all named volumes** declared under the top-level `volumes:` section. This guarantees that stateful storage mounts (such as `/var/lib/postgresql/data`) remain safe on the host filesystem.
 
 When the `-v` (or `--volumes`) flag is appended (`docker compose down -v`), Compose instructs the Docker daemon to explicitly deallocate and permanently delete every anonymous and declared named volume associated with the project file. The persistent block data is unlinked and deleted from `/var/lib/docker/volumes/`, resulting in complete data loss and causing the subsequent `up` command to initialize an entirely empty cluster.
-</details>
+
+
+---
+
+## Interview questions
+
+> [!interview] "Why does a web container with `depends_on: [db]` still crash with `ECONNREFUSED` on startup?"
+> Plain `depends_on` only waits for the `db` container's PID 1 process to start (`Up`), not for the database engine to finish initializing tablespaces, replaying WAL logs, and opening its TCP port. Defining a `healthcheck` (`pg_isready`) and setting `depends_on: { db: { condition: service_healthy } }` forces Compose to wait until the probe succeeds.
+
+> [!interview] "When would you use `docker compose run --rm` instead of `docker compose exec`?"
+> Use `exec` to inspect or debug an **already running** container (no new container or IP is created). Use `run --rm` to launch a **fresh ephemeral container** on the project's networks and volumes for one-off tasks like database migrations, seed scripts, or test suites, then remove it automatically when done.
+
+> [!interview] "How do you prevent an API container from reaching a database directly if you have multiple tiers in Compose?"
+> Define separate networks in `compose.yaml` (e.g., `frontend-net` and `backend-net`). Attach the reverse proxy and API to `frontend-net`, and attach only the API and database to `backend-net` (marked `internal: true` if it needs no internet egress).
+
+## Quiz
+
+1. What does plain `depends_on: [postgres]` wait for before starting the dependent service?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** Only for the `postgres` container's PID 1 process to start, not for PostgreSQL to be ready for TCP connections.
+   </details>
+
+2. Which `depends_on` condition waits until a service's `healthcheck` probe passes?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** `condition: service_healthy`.
+   </details>
+
+3. What is the difference between `docker compose down` and `docker compose down -v`?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** `down` preserves named volumes; `down -v` permanently deletes all named and anonymous volumes defined in the Compose project.
+   </details>
+
+4. True or false: `docker compose run --rm api pytest` executes inside the currently running `api` container.
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** **False.** `run` creates a brand-new ephemeral container attached to the project's networks/volumes and removes it on exit (`--rm`); `exec` runs inside an existing container.
+   </details>
+
+5. How do services in the same `compose.yaml` resolve each other over the network?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** By their **service name** defined under `services:` (e.g., `postgres`, `redis`), via Compose's default user-defined bridge network and Docker's embedded DNS (`127.0.0.11`).
+   </details>
+
+6. Which `compose.yaml` block caps a service's CPU and memory usage?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** `deploy.resources.limits` (e.g., `cpus: '1.0'`, `memory: 512M`).
+   </details>
+
+[Take the full 16-question interactive quiz](/practice/quiz/learn-docker-06-docker-compose/)
+
+## Summary
+
+- `compose.yaml` declaratively defines multi-container services, networks, volumes, healthchecks, and resource limits in a single version-controlled file.
+- Always pair `healthcheck` probes with `depends_on.condition: service_healthy` to prevent startup race conditions.
+- Use `docker compose exec` for live container debugging and `docker compose run --rm` for one-off migrations or test runs.
+- Use `docker compose down` for safe restarts that preserve named volumes, reserving `down -v` for complete clean-slate teardowns.
+
+## Curriculum Navigation
+
+- [← Back to Module 05: Docker Networking Deep Dive](../05-docker-networking/README.md)
+- [Back to Docker & Containers Overview](../README.md)
+- [Proceed to Module 07: Multi-Stage Builds & Image Optimization](../07-multi-stage-builds-and-optimization/README.md)

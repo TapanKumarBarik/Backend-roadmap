@@ -1,6 +1,30 @@
 # Module 13: SSH and Secure Remote Access
 
-> **Prerequisites:** Module 03 (File Permissions and Ownership), Module 10 (Networking Basics).  
+<!-- hero: hld -->
+**Track 01: Linux · Lesson 14 of 20** · Prerequisites: [03 · File Permissions and Ownership](../03-file-permissions-ownership/README.md), [10 · Networking Basics](../10-networking-basics/README.md)
+
+> [!sixty]
+> 1. **Private keys stay local with `0600` permissions; only `.pub` keys go on servers.** OpenSSH aborts immediately if a private key is group- or world-readable, and copying private keys onto servers destroys blast-radius isolation.
+> 2. **Default to `Ed25519` keys.** `ssh-keygen -t ed25519` produces fast, compact 256-bit keys that outperform bulky RSA and avoid legacy DSA/ECDSA pitfalls.
+> 3. **Use `~/.ssh/config` with `ProxyJump` instead of `ssh -A`.** `ProxyJump` builds an end-to-end encrypted tunnel through a bastion without exposing your `ssh-agent` socket to root on the jump host.
+> 4. **Never disable `StrictHostKeyChecking` in production.** `known_hosts` prevents MITM attacks; if a rebuilt server changes IP/key, clean the stale entry with `ssh-keygen -R <host>`.
+> 5. **Strip `/etc/ssh/ssh_host_*` from golden VM images.** Cloned host keys across autoscaled instances trigger `REMOTE HOST IDENTIFICATION HAS CHANGED` outages.
+
+## Roadmap
+
+Every cloud deployment, bastion hop, and automated provisioning pipeline relies on SSH—yet one wrong file permission, cloned host key, or `ssh -A` flag can either lock out automation or hand an attacker lateral movement.
+
+After this lecture you will be able to:
+- Trace the SSH handshake across host-key verification (`known_hosts`), Curve25519 key exchange, and public-key challenge signing (`authorized_keys`).
+- Generate `Ed25519` key pairs and enforce mandatory `~/.ssh` (`0700`) and key (`0600`) permissions.
+- Configure `~/.ssh/config` with `ProxyJump` to reach private VPC nodes safely without SSH agent forwarding.
+- Prevent golden-image host key collisions and safely recover from `REMOTE HOST IDENTIFICATION HAS CHANGED` errors.
+
+> [!key]
+> Secure SSH relies on two asymmetric trust boundaries: `known_hosts` verifies the server's identity to you, and `authorized_keys` verifies your private-key signature to the server.
+
+<!-- play: learn-chmod-lab -->
+
 > **Estimated Reading Time:** 25 minutes  
 > **Target Audience:** Backend Developers, DevOps Engineers, Cloud Infrastructure Architects.
 
@@ -53,6 +77,12 @@ sequenceDiagram
     Client-->>Server: Sign challenge with private key & return
     Server-->>Client: Verify signature -> Auth accepted (PTY)
 ```
+
+> [!model]
+> Think of SSH like **a diplomatic courier entering a secure embassy**: `known_hosts` is checking the embassy's official seal at the gate (so you know you aren't at a fake building), Diffie-Hellman sets up an encrypted radio channel, and `authorized_keys` is the embassy verifying your signed challenge with your public passport while your private stamp never leaves your hand.
+
+> [!pitfall]
+> **Using `ssh -A` (Agent Forwarding) through a shared bastion or baking `/etc/ssh/ssh_host_*` into golden AMIs.** Agent forwarding lets a compromised bastion hijack your SSH agent socket to access other servers, while cloned host keys cause fleet-wide `REMOTE HOST IDENTIFICATION HAS CHANGED` failures when IPs are reused.
 
 ---
 
@@ -401,6 +431,92 @@ If an attacker compromises the bastion host (achieving root privileges), the att
 
 **`ProxyJump` (`-J` or `ProxyJump` directive)** avoids this completely: the client workstation establishes a direct, end-to-end encrypted TLS/SSH tunnel *through* the bastion directly to the database. The bastion acts strictly as a dumb TCP packet proxy; it never sees your credentials or receives an agent socket.
 </details>
+
+---
+
+> [!cheatsheet] SSH & Secure Remote Access — Master Cheat Sheet
+> ### 1. Key Generation & Permission Hardening
+> - `ssh-keygen -t ed25519 -C "user@company.com" -f ~/.ssh/id_ed25519` — generate modern key pair
+> - `chmod 700 ~/.ssh && chmod 600 ~/.ssh/id_ed25519 ~/.ssh/authorized_keys` — enforce OpenSSH permissions
+> - `chmod 644 ~/.ssh/id_ed25519.pub` — public key permissions
+>
+> ### 2. Host Key & Bastion Operations
+> - `ssh-keygen -R <host-or-ip>` — safely remove a stale entry from `~/.ssh/known_hosts`
+> - `ssh-keyscan -t ed25519 <host> | ssh-keygen -lf -` — inspect remote host key fingerprint
+> - `ProxyJump bastion` in `~/.ssh/config` (or `ssh -J bastion target`) — safe bastion tunneling
+>
+> ### 3. Production SSH Checklist
+> - [ ] Use `Ed25519` keys; never copy private keys to remote servers
+> - [ ] Use `ProxyJump` instead of `ssh -A` (Agent Forwarding)
+> - [ ] Remove `/etc/ssh/ssh_host_*` before baking golden VM images (`ssh-keygen -A` on boot)
+> - [ ] Keep `StrictHostKeyChecking` enabled; use `ssh-keygen -R` for rebuilt hosts
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why is `ProxyJump` (`-J`) preferred over SSH Agent Forwarding (`ssh -A`) when accessing private servers through a bastion?**  
+> `ssh -A` exposes your local `ssh-agent` Unix socket inside `/tmp` on the bastion host. Anyone with root access on that bastion can use your forwarded socket to authenticate as you to other servers. `ProxyJump` tunnels an end-to-end encrypted SSH connection through the bastion as a dumb TCP forwarder, so the bastion never sees your keys or agent socket.
+
+> [!interview]
+> **A rebuilt server at `198.51.100.22` triggers `REMOTE HOST IDENTIFICATION HAS CHANGED!`. Why does OpenSSH block the connection and how do you fix it cleanly?**  
+> OpenSSH compares the server's host key against `~/.ssh/known_hosts` to detect Man-in-the-Middle attacks. Because the OS rebuild generated a new host key, the fingerprint no longer matches. Remove only the stale entry with `ssh-keygen -R 198.51.100.22` and verify the new fingerprint on reconnect.
+
+> [!interview]
+> **Why does OpenSSH refuse a private key with `Permissions 0777 are too open`?**  
+> OpenSSH enforces that private keys cannot be read by other local users on the machine. Running `chmod 600 <private_key>` restricts read/write access strictly to the owner.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question SSH & Secure Remote Access Quiz](/practice/quiz/learn-linux-13-ssh-remote-access/).
+
+<details>
+<summary><strong>1. Which asymmetric key algorithm is the recommended modern default for OpenSSH?</strong></summary>
+
+`Ed25519` (`ssh-keygen -t ed25519`), offering 256-bit security, fast performance, and compact keys.
+</details>
+
+<details>
+<summary><strong>2. What permissions must `~/.ssh` and `~/.ssh/id_ed25519` have?</strong></summary>
+
+`0700` on `~/.ssh` and `0600` on `~/.ssh/id_ed25519` (and `0600` on `~/.ssh/authorized_keys`).
+</details>
+
+<details>
+<summary><strong>3. Which file on the remote server stores public keys permitted to log in?</strong></summary>
+
+`~/.ssh/authorized_keys`.
+</details>
+
+<details>
+<summary><strong>4. What happens if you bake `/etc/ssh/ssh_host_*` into a golden cloud AMI?</strong></summary>
+
+Every VM launched from that image shares the same host identity, causing `REMOTE HOST IDENTIFICATION HAS CHANGED` failures whenever IPs are reused or DNS round-robins across nodes.
+</details>
+
+<details>
+<summary><strong>5. How do you remove a single stale host key from `~/.ssh/known_hosts`?</strong></summary>
+
+`ssh-keygen -R <hostname-or-ip>`.
+</details>
+
+<details>
+<summary><strong>6. Which `~/.ssh/config` directive routes an SSH connection through a jump box without agent forwarding?</strong></summary>
+
+`ProxyJump <bastion-host-alias>`.
+</details>
+
+---
+
+## Summary
+
+- **Protect private keys locally:** Keep `id_ed25519` at `0600` on your workstation and distribute only `.pub` keys to `authorized_keys`.
+- **Prefer `Ed25519` and `~/.ssh/config`:** Standardize on `Ed25519` keys and `ProxyJump` profiles instead of `ssh -A`.
+- **Respect `known_hosts`:** Never disable host-key verification; clean rebuilt entries with `ssh-keygen -R` and purge `/etc/ssh/ssh_host_*` from golden images.
+- **Automate safely:** In Go, Node.js, and Python SSH clients, load `known_hosts` or fixed host keys rather than ignoring host verification in production.
 
 ---
 

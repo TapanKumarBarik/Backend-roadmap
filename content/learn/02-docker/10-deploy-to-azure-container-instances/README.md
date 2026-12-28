@@ -1,11 +1,29 @@
 # Module 10: Serverless Container Deployment — Azure Container Instances (ACI), Managed Identity, and Ephemeral Batch Lifecycles
 
-> **Status:** Production Standard  
-> **Difficulty:** Intermediate  
-> **Estimated Time:** 2 Hours  
-> **Prerequisites:** Module 08 (Container Registries: ACR), Module 09 (Container Security)
+<!-- hero: hld -->
+**Track 02: Docker · Lesson 11 of 14** · Prerequisites: [Module 08 (Container Registries: ACR)](../08-container-registries-dockerhub-and-acr/README.md), [Module 09 (Container Security)](../09-security-best-practices/README.md)
 
----
+> [!sixty]
+> 1. **ACI runs serverless container groups in isolated Hyper-V microVMs.** You pay per vCPU-second and GiB-second with zero VM or Kubernetes cluster management.
+> 2. **Never use `--restart-policy Always` for batch jobs.** If a one-off script exits with code 0, `Always` restarts it in an infinite loop, burning money and duplicating work; use `Never` or `OnFailure`.
+> 3. **ACI Container Groups are immutable after creation.** Updating an image tag or environment variable requires deleting and recreating the container group.
+> 4. **Authenticate to ACR with a User-Assigned Managed Identity (`AcrPull`).** Never pass static ACR admin passwords; let Entra ID + IMDS issue short-lived OAuth tokens.
+> 5. **Mask secrets with `--secure-environment-variables` and delete test groups promptly.** Plain `--environment-variables` appear in cleartext in `az container show`, and running ACI groups bill continuously until `az container delete`.
+
+## Roadmap
+
+When you need to run a containerized API or an ephemeral batch job in the cloud without provisioning a Kubernetes cluster, Azure Container Instances (ACI) gets you from ACR image to a live public endpoint in seconds—as long as you pick the right restart policy and clean up when done.
+
+After this lesson you will be able to:
+
+- deploy a containerized service or batch job to ACI with explicit CPU, memory, and DNS settings
+- choose `--restart-policy Always`, `OnFailure`, or `Never` without triggering infinite batch loops
+- configure a User-Assigned Managed Identity (UAMI) with `AcrPull` for passwordless ACR pulls
+- stream logs with `az container logs`, mask secrets with `--secure-environment-variables`, and tear down billing with `az container delete`
+
+> [!key] Match `--restart-policy` to the workload (`Always` for web APIs, `Never`/`OnFailure` for batch jobs), pull from ACR via Managed Identity (`AcrPull`), and always run `az container delete` when finished.
+
+<!-- play: learn-docker-layer-lab -->
 
 > [!TIP]
 > **The Golden Rule of Serverless Container Orchestration (ACI)**  
@@ -16,6 +34,8 @@
 ## 1. Visual Mental Models
 
 ### 1.1 ACI Architecture & Container Group Topology
+
+> [!model] Think of an **ACI Container Group** like a single-use shipping pod dropped onto a cloud dock: all containers inside the group share one network interface and `localhost` (like a Kubernetes Pod), pull images using an attached badge (`UAMI` with `AcrPull`), and cannot be remodeled in-place—to upgrade, you replace the pod.
 
 Azure Container Instances provisions managed Linux kernel instances running in isolated Hyper-V microVMs without requiring VM infrastructure or Kubernetes cluster provisioning:
 
@@ -40,6 +60,8 @@ flowchart TD
 ---
 
 ### 1.2 Lifecycle State Transitions & Restart Policy Mechanics
+
+> [!pitfall] Leaving `--restart-policy Always` (the default) on a database migration or batch ETL container causes ACI to relaunch it forever after every `exit 0`, racking up per-second vCPU/RAM charges and re-running jobs repeatedly.
 
 Understanding the state machine of ACI is essential to prevent infinite billing loops on batch jobs:
 
@@ -386,6 +408,16 @@ az container list --resource-group learn-docker-rg --output table
 
 ## 6. Operational Validation Checkpoints
 
+> [!cheatsheet] Azure Container Instances (ACI) — Master Cheat Sheet
+> ### Deployment & Identity
+> - [ ] `az container create --resource-group <rg> --name <app> --image <acr>.azurecr.io/<repo>:<tag> --acr-identity <uami-id> --restart-policy Always --dns-name-label <label> --ports 80`
+> - [ ] `--restart-policy Never` (non-idempotent batch) or `OnFailure` (idempotent ETL)
+> - [ ] `--secure-environment-variables API_KEY=...` — hide secrets from `az container show`
+> ### Diagnostics & Billing Teardown
+> - [ ] `az container show --resource-group <rg> --name <app> --query instanceView.state`
+> - [ ] `az container logs --resource-group <rg> --name <app>` — inspect container `stdout`/`stderr`
+> - [ ] `az container delete --resource-group <rg> --name <app> --yes` — **stop billing immediately**
+
 <details>
 <summary>Checkpoint 1: Why does changing an environment variable or image tag on an existing ACI container group require a full delete-and-recreate lifecycle?</summary>
 
@@ -418,3 +450,75 @@ The ACR Admin Account generates static root credentials (`username` and two shar
 **Managed Identity Architecture:**  
 A User-Assigned Managed Identity (UAMI) binds an Azure Entra ID service principal to the container group. Using Azure RBAC, the identity is granted strictly the `AcrPull` built-in role. When pulling images, the ACI fabric requests a short-lived (1-hour) OAuth 2.0 JSON Web Token (JWT) directly from Azure IMDS. **No passwords exist, no secrets are passed in deployment commands, and credentials rotate automatically without human intervention.**
 </details>
+
+---
+
+## Interview questions
+
+> [!interview] "Why would a batch job in Azure Container Instances run over and over again even though it exited with code 0?"
+> ACI defaults to `--restart-policy Always`, which is meant for long-running web servers. Whenever a batch script finishes with `exit 0`, ACI treats it as a container that stopped and immediately restarts it. Batch jobs must set `--restart-policy Never` or `OnFailure`.
+
+> [!interview] "How do you update the image tag or environment variables of a running ACI Container Group?"
+> ACI Container Groups are immutable after provisioning—you cannot mutate their image or env vars in place. You must delete and recreate the container group (or let Terraform/Bicep orchestrate the replacement).
+
+> [!interview] "How does `--secure-environment-variables` differ from `--environment-variables` in `az container create`?"
+> Values passed via `--environment-variables` are stored and returned in plaintext by `az container show` and Azure Resource Manager APIs. `--secure-environment-variables` masks them from inspect outputs and ARM responses.
+
+## Quiz
+
+1. Which `--restart-policy` should you use for a one-off, non-idempotent database migration script in ACI?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** `Never` (or `OnFailure` only if the job is strictly idempotent).
+   </details>
+
+2. What happens when a container with `--restart-policy OnFailure` exits with code `0`?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** ACI marks the execution `Succeeded` and stops the container without restarting it.
+   </details>
+
+3. True or false: You can update an environment variable on a running ACI container group in place without recreating the group.
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** **False.** ACI container groups are immutable once created and must be deleted/recreated (or replaced via IaC) to change image tags or env vars.
+   </details>
+
+4. Which flag authenticates ACI to a private Azure Container Registry using a User-Assigned Managed Identity instead of an admin password?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** `--acr-identity <UAMI_RESOURCE_ID>`.
+   </details>
+
+5. What is the public FQDN format generated by `--dns-name-label myapp` in `eastus`?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** `myapp.eastus.azurecontainer.io`.
+   </details>
+
+6. Which command stops ACI per-second billing for a test container group?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** `az container delete --resource-group <rg> --name <name> --yes`.
+   </details>
+
+[Take the full 16-question interactive quiz](/practice/quiz/learn-docker-10-deploy-azure-aci/)
+
+## Summary
+
+- Azure Container Instances (ACI) runs serverless container groups in Hyper-V microVMs billed per vCPU-second and GiB-second.
+- Always set `--restart-policy Never` or `OnFailure` for batch jobs so `exit 0` does not trigger an infinite restart loop.
+- Use User-Assigned Managed Identities (`--acr-identity` with `AcrPull`) and `--secure-environment-variables` to keep credentials out of scripts and `az container show`.
+- Remember that ACI container groups are immutable and must be deleted with `az container delete` to stop billing.
+
+## Curriculum Navigation
+
+- [← Back to Module 09: Container Security Best Practices](../09-security-best-practices/README.md)
+- [Back to Docker & Containers Overview](../README.md)
+- [Proceed to Module 11: Production PaaS Deployment (Azure App Service)](../11-deploy-to-azure-app-service/README.md)

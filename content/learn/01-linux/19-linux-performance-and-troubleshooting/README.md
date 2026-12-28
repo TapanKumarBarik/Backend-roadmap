@@ -1,6 +1,30 @@
 # Module 19: Linux Performance & Incident Troubleshooting (`vmstat`, `iostat`, `lsof`, `strace`)
 
-> **Prerequisites:** [06 · Process Management](../06-process-management/README.md), [10 · Networking Basics](../10-networking-basics/README.md), [12 · Disk & Storage](../12-disk-storage-and-mounts/README.md)  
+<!-- hero: hld -->
+**Track 01: Linux · Lesson 20 of 20** · Prerequisites: [06 · Process Management](../06-process-management/README.md), [10 · Networking Basics](../10-networking-basics/README.md), [12 · Disk & Storage](../12-disk-storage-and-mounts/README.md)
+
+> [!sixty]
+> 1. **Linux Load Average counts both runnable (`R`) and disk/NFS-blocked (`D`) threads.** High load with 85% idle CPU means an I/O stall—confirm with `vmstat 1` (`b` and `wa`) and `iostat -xz 1`.
+> 2. **Always skip line 1 of `vmstat` and `iostat`.** Line 1 is the cumulative average since boot; lines 2+ show live per-second telemetry.
+> 3. **Monitor `available` memory (`MemAvailable`) and `si`/`so`, not `free`.** Linux uses idle RAM as reclaimable `buff/cache`; true memory pressure shows up as `si`/`so > 0`, high `/proc/pressure/memory`, or `dmesg -T | grep -i oom`.
+> 4. **Use `lsof +L1` for `df` vs `du` ghost-disk outages.** Unlinked files still held open by a daemon keep disk blocks allocated until reloaded or truncated (`truncate -s 0`).
+> 5. **Never run unfiltered `strace` on high-QPS production processes.** `ptrace` pauses the target twice per syscall (5x–20x slowdown)—filter with `-e trace=network` for 2–3 seconds or use `perf`/eBPF.
+
+## Roadmap
+
+At 03:00 AM during a SEV-1 outage, guessing wastes minutes while structured USE-method triage (Utilization, Saturation, Errors) pinpoints CPU, memory, disk, or socket bottlenecks in under 60 seconds.
+
+After this lecture you will be able to:
+- Explain why Linux Load Average spikes during Disk/NFS I/O stalls even when CPU idle is high.
+- Run a 60-second USE-method triage sequence (`uptime`, `vmstat 1 5`, `free -h`, `iostat -xz 1`, `/proc/pressure/*`, `ss -s`, `lsof +L1`).
+- Interpret kernel Pressure Stall Information (PSI) and tune `oom_score_adj` / `OOMScoreAdjust` to protect critical databases.
+- Use `lsof +L1` and filtered `strace` safely to resolve ghost-disk exhaustion and hung network dependencies.
+
+> [!key]
+> Never reboot blindly: check CPU (`r` vs `nproc`), I/O (`b`, `wa`, `r_await`/`w_await`, `aqu-sz`), memory (`MemAvailable`, `si`/`so`, PSI, `dmesg` OOM), and open FDs (`lsof +L1`, `ss -s`) in order.
+
+<!-- play: learn-chmod-lab -->
+
 > **Estimated Reading Time:** ~45 minutes  
 > **Target Audience:** Backend Engineers, SREs, and Production Support Engineers
 
@@ -38,6 +62,12 @@ Modern Linux kernels (4.20+) expose two critical mechanisms that replace guesswo
    - When `MemAvailable` hits zero and swap is exhausted, the kernel's **OOM Killer** scores every process in `/proc/<PID>/oom_score` (roughly `0`–`1000+` proportional to RAM+swap usage) and sends `SIGKILL` to the highest scorer.
    - You can bias this via **`/proc/<PID>/oom_score_adj`** (`-1000` = never kill, `0` = default, `+1000` = kill first).
    - In `systemd`, protect critical infrastructure like PostgreSQL or `sshd` with **`OOMScoreAdjust=-900`** (avoid `-1000` on apps that might leak memory, or the kernel could panic instead of recovering!).
+
+> [!model]
+> Think of **Linux performance triage** like an **ER doctor checking vitals in order**: `vmstat 1` is the pulse oximeter separating CPU (`r`) from I/O stalls (`b`/`wa`) and swap (`si`/`so`), `/proc/pressure/*` measures how long patients are actually waiting in the hallway, and `iostat`/`lsof`/`ss` isolate the exact blocked organ.
+
+> [!pitfall]
+> **Reading line 1 of `vmstat`/`iostat`, alerting on `free` instead of `available` RAM, or attaching unfiltered `strace` to hot prod PIDs.** Line 1 is a boot-time average, low `free` RAM is normal page caching, and unfiltered `strace` slows high-QPS services by 5x–20x.
 
 ---
 
@@ -248,29 +278,93 @@ An interviewer asks: *"API p99 latency just jumped from 40ms to 4,500ms. You SSH
 
 ---
 
-## 7. Checkpoint Quiz
+## 7. Cheat Sheet, Interview Questions & Quiz
 
-1. A 4-core server has Load Average `15.0`, `vmstat` shows `r=1`, `b=13`, `wa=82%`. What is happening?
-   - A) Heavy Disk/NFS I/O wait (`D`-state processes inflating load average)
-   - B) CPU is 100% busy computing math
-   - C) DNS is misconfigured
-   - D) `cron` is disabled
-2. Which command confirms whether the Linux kernel killed a worker process due to running out of RAM?
-   - A) `dmesg -T | grep -i oom`
-   - B) `df -h`
-   - C) `chmod 755`
-   - D) `tmux ls`
-3. In `/proc/pressure/memory`, what is the difference between the `some` and `full` lines?
-   - A) `some` = % of time at least one task stalled on memory; `full` = % of time *all* non-idle tasks stalled simultaneously
-   - B) `some` = swap usage; `full` = RAM usage
-   - C) `some` = user space; `full` = kernel space
-   - D) They are identical aliases
+> [!cheatsheet] Linux Performance & Incident Triage — Master Cheat Sheet
+> ### 1. 60-Second USE Triage Sequence
+> - `uptime` -> `vmstat 1 5` (skip line 1! Check `r > nproc`, `b`/`wa`, `si`/`so`)
+> - `free -h` (`available`, not `free`) & `cat /proc/pressure/{cpu,memory,io}`
+> - `dmesg -T | grep -iE "oom|killed"` — confirm kernel OOM kills
+> - `iostat -xz 1` — check `r_await`/`w_await` and `aqu-sz` (queue depth)
+> - `ss -s` & `sudo lsof +L1` — socket summary & deleted-but-open ghost files
+> - `sudo strace -f -e trace=network -p <PID>` — brief (2–3s) filtered syscall check
+>
+> ### 2. OOM Protection
+> - `OOMScoreAdjust=-900` in `systemd` for PostgreSQL/`sshd` (never `-1000` on leaky apps)
+>
+> ### 3. Incident Triage Checklist
+> - [ ] Skip line 1 of `vmstat` and `iostat` (boot-time average)
+> - [ ] Distinguish CPU saturation (`r > nproc`) from I/O stalls (`b > 2`, `wa > 20%`)
+> - [ ] Alert on `MemAvailable` and `si`/`so > 0`, not `free` RAM
+> - [ ] Run `sudo lsof +L1` before rebooting on `df` vs `du` mismatches
+
+---
+
+## Interview questions
+
+> [!interview]
+> **API p99 latency jumped to 4.5s on an 8-core server, `uptime` shows Load Average `24.0`, yet `top` shows 85% idle CPU. How do you triage in 60 seconds?**  
+> Linux Load Average includes `D`-state (uninterruptible I/O sleep) threads as well as runnable threads. Run `vmstat 1 5` (ignoring line 1): if `r` is low while `b` is high and `wa > 20%`, it is a Disk/NFS I/O bottleneck—confirm with `iostat -xz 1` (`r_await`/`w_await`, `aqu-sz`). Also check `ss -s` for socket exhaustion and `/proc/pressure/memory` + `dmesg -T | grep -i oom` for memory stalls.
+
+> [!interview]
+> **`free -h` on a 16 GB server shows `free: 300Mi`, `buff/cache: 10Gi`, `available: 10.1Gi`. Is the server about to OOM?**  
+> No. Linux uses spare RAM as reclaimable disk page cache (`buff/cache`) and releases it immediately when applications allocate memory. Always watch `available` (`MemAvailable` = 10.1 GiB) and `vmstat` `si`/`so` (swap activity) rather than `free`.
+
+> [!interview]
+> **Why is running `strace -p <PID>` dangerous on a high-QPS production API, and what is the safer alternative?**  
+> `strace` uses `ptrace` to halt the target process on every syscall entry and exit, cutting throughput by 5x–20x. If you must use `strace`, filter strictly (`strace -f -e trace=network -p <PID>`) for only 2–3 seconds, or use low-overhead `perf` / eBPF tools.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Linux Performance & Troubleshooting Quiz](/practice/quiz/learn-linux-19-perf-troubleshooting/).
 
 <details>
-<summary>Show Answers</summary>
+<summary><strong>1. Why can Linux Load Average be `15.0` on a 4-core server while CPU idle is `82%`?</strong></summary>
 
-1. **A** · 2. **A** · 3. **A**
-
+Linux Load Average counts both runnable (`R`) threads and uninterruptible sleep (`D`) threads blocked on disk or NFS I/O (`vmstat` `b` and `wa`).
 </details>
+
+<details>
+<summary><strong>2. Why must you ignore the first line of `vmstat 1 5` and `iostat -xz 1`?</strong></summary>
+
+The first output line is the cumulative average since system boot, not current per-second activity.
+</details>
+
+<details>
+<summary><strong>3. Which command confirms whether the Linux kernel OOM Killer terminated a process?</strong></summary>
+
+`dmesg -T | grep -iE "oom|killed"` (or checking `journalctl -k`).
+</details>
+
+<details>
+<summary><strong>4. In `/proc/pressure/memory`, what is the difference between `some` and `full`?</strong></summary>
+
+`some` is the percentage of time at least one task was stalled on memory; `full` is the percentage of time *all* non-idle tasks were stalled simultaneously.
+</details>
+
+<details>
+<summary><strong>5. Why is `OOMScoreAdjust=-900` preferred over `-1000` for critical databases in `systemd`?</strong></summary>
+
+`-900` strongly protects the database while still allowing the kernel to recover if it ever leaks all memory, whereas `-1000` makes it completely unkillable and can cause a kernel panic.
+</details>
+
+<details>
+<summary><strong>6. In `iostat -xz 1`, which metrics are more reliable than `%util` on modern multi-queue NVMe SSDs?</strong></summary>
+
+`r_await` / `w_await` (average I/O latency in ms) and `aqu-sz` (average queue depth).
+</details>
+
+---
+
+## Summary
+
+- **Follow the USE Method:** Check CPU (`vmstat` `r` vs `nproc`), I/O (`b`, `wa`, `iostat` `await`/`aqu-sz`), Memory (`MemAvailable`, `si`/`so`, PSI, `dmesg` OOM), and Sockets/FDs (`ss -s`, `lsof +L1`) in 60 seconds.
+- **Read telemetry accurately:** Skip line 1 of `vmstat`/`iostat`, watch `available` rather than `free`, and remember Load Average includes `D`-state I/O waits.
+- **Protect critical infrastructure:** Use `OOMScoreAdjust=-900` for PostgreSQL/`sshd`, and filter `strace` strictly if ever attached in production.
+- **Fix root causes cleanly:** Use `lsof +L1` + reload/truncate for ghost disks rather than blind reboots.
+
+---
 
 **Back to track:** [Linux Track Index](../README.md)

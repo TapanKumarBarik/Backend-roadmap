@@ -1,0 +1,213 @@
+{
+  "title": "NGINX Reverse Proxy & Load Balancing",
+  "topic": "docker",
+  "difficulty": "advanced",
+  "module": "learn/02-docker/12-nginx-reverse-proxy-and-load-balancing/README.md",
+  "description": "TLS 1.3 edge termination, least_conn vs round-robin vs ip_hash, HTTP/1.1 upstream keepalive, header sanitation, rate limiting, and sendfile.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why should you place an NGINX reverse proxy in front of containerized application servers (Python/Node/Go) instead of exposing them directly?",
+      "options": [
+        { "id": "a", "text": "Python and Node cannot bind TCP ports" },
+        { "id": "b", "text": "NGINX terminates TLS 1.3, buffers slow clients (Slowloris), rate-limits traffic, and offloads static files with sendfile" },
+        { "id": "c", "text": "NGINX compiles Python into machine code" },
+        { "id": "d", "text": "Docker requires NGINX for bridge networks" }
+      ],
+      "answer": ["b"],
+      "explanation": "Offloading TLS, request buffering, rate limiting, and static assets to NGINX frees backend workers to focus on application logic."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why does omitting `proxy_http_version 1.1;` and `proxy_set_header Connection \"\";` degrade throughput between NGINX and upstream containers?",
+      "options": [
+        { "id": "a", "text": "NGINX defaults to HTTP/1.0 for proxy_pass, closing the TCP socket after every request and causing TIME_WAIT exhaustion" },
+        { "id": "b", "text": "HTTP/1.0 does not support JSON responses" },
+        { "id": "c", "text": "Upstream containers reject HTTP/1.0 with 404" },
+        { "id": "d", "text": "It disables TLS on port 443" }
+      ],
+      "answer": ["a"],
+      "explanation": "HTTP/1.1 with an empty `Connection` header and `keepalive` in `upstream` lets NGINX reuse persistent pooled TCP sockets."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "When does `least_conn;` outperform NGINX's default `round-robin` load balancing?",
+      "options": [
+        { "id": "a", "text": "When every request takes the exact same 2ms" },
+        { "id": "b", "text": "When request durations vary widely (e.g., 1ms health checks mixed with 3s heavy queries), preventing busy nodes from queuing up" },
+        { "id": "c", "text": "When there is only 1 backend server" },
+        { "id": "d", "text": "When serving only static CSS files" }
+      ],
+      "answer": ["b"],
+      "explanation": "`least_conn` routes each new request to the upstream server with the fewest active in-flight connections."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does the `ip_hash;` directive do inside an NGINX `upstream` block?",
+      "options": [
+        { "id": "a", "text": "Encrypts client IP addresses with SHA-256" },
+        { "id": "b", "text": "Routes requests from the same client IP consistently to the same backend server (sticky sessions)" },
+        { "id": "c", "text": "Blocks IPv6 clients" },
+        { "id": "d", "text": "Randomly drops 10% of IPs" }
+      ],
+      "answer": ["b"],
+      "explanation": "`ip_hash` hashes the client's IP address so repeat requests land on the same upstream server unless that server goes down."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How does `sendfile on;` improve static file serving performance in NGINX?",
+      "options": [
+        { "id": "a", "text": "It caches files in browser localStorage" },
+        { "id": "b", "text": "It uses the Linux `sendfile()` syscall to copy bytes directly from kernel page cache to the socket buffer without user-space copies" },
+        { "id": "c", "text": "It compresses files with Brotli on the client" },
+        { "id": "d", "text": "It moves files into Redis" }
+      ],
+      "answer": ["b"],
+      "explanation": "Zero-copy `sendfile()` eliminates redundant `read()`/`write()` user-space memory copies and context switches."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why must an edge NGINX proxy set `proxy_set_header X-Real-IP $remote_addr;` rather than blindly trusting a client's `X-Forwarded-For` header?",
+      "options": [
+        { "id": "a", "text": "Clients can forge `X-Forwarded-For: 127.0.0.1` to spoof their IP and bypass rate limits or admin allowlists" },
+        { "id": "b", "text": "$remote_addr is always 127.0.0.1" },
+        { "id": "c", "text": "X-Forwarded-For is not supported in HTTP/1.1" },
+        { "id": "d", "text": "NGINX strips all headers by default" }
+      ],
+      "answer": ["a"],
+      "explanation": "`$remote_addr` comes from the actual TCP socket peer; overwriting `X-Real-IP` (and restricting `set_real_ip_from` CIDRs) prevents IP spoofing."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What breaks in a backend application if NGINX omits `proxy_set_header Host $host;`?",
+      "options": [
+        { "id": "a", "text": "TLS handshake fails" },
+        { "id": "b", "text": "The backend sees the internal upstream name (e.g., `http://backend:8000`) and may generate broken redirect URLs" },
+        { "id": "c", "text": "The backend cannot connect to Postgres" },
+        { "id": "d", "text": "NGINX crashes on startup" }
+      ],
+      "answer": ["b"],
+      "explanation": "Passing `$host` preserves the public virtual host requested by the client."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why is `proxy_set_header X-Forwarded-Proto $scheme;` important when NGINX terminates HTTPS and proxies plain HTTP to backends?",
+      "options": [
+        { "id": "a", "text": "So the backend knows the original client connected over `https` and generates secure cookies and `https://` links" },
+        { "id": "b", "text": "So NGINX upgrades the backend connection to HTTP/3" },
+        { "id": "c", "text": "To enable gzip compression" },
+        { "id": "d", "text": "To configure DNS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without `X-Forwarded-Proto`, the backend only sees plain HTTP from NGINX and may redirect clients in an infinite HTTPS->HTTP loop."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which NGINX directive defines a shared memory zone for per-IP rate limiting (e.g., `10r/s`)?",
+      "options": [
+        { "id": "a", "text": "limit_req_zone $binary_remote_addr zone=api:10m rate=10r/s;" },
+        { "id": "b", "text": "rate_limit 10/s;" },
+        { "id": "c", "text": "throttle_ip 10m;" },
+        { "id": "d", "text": "max_conn 10;" }
+      ],
+      "answer": ["a"],
+      "explanation": "`limit_req_zone` tracks client request rates in shared memory using `$binary_remote_addr`."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does `keepalive 32;` inside an NGINX `upstream` block configure?",
+      "options": [
+        { "id": "a", "text": "32-second client timeout" },
+        { "id": "b", "text": "A cache of up to 32 idle persistent TCP connections per worker to upstream backend servers" },
+        { "id": "c", "text": "32 retries on 502 Bad Gateway" },
+        { "id": "d", "text": "32 backend worker containers" }
+      ],
+      "answer": ["b"],
+      "explanation": "`keepalive 32;` keeps up to 32 idle connections open to upstream backends when paired with `proxy_http_version 1.1` and `Connection \"\"`."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "True or false: In a Docker Compose stack fronted by NGINX, backend API containers still need `-p 8000:8000` published on the public host interface.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Only NGINX needs ports 80/443 published; NGINX reaches backend containers privately over the shared Docker bridge network."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does `ssl_protocols TLSv1.2 TLSv1.3;` in NGINX enforce?",
+      "options": [
+        { "id": "a", "text": "Disables deprecated, insecure SSLv3, TLS 1.0, and TLS 1.1 protocols" },
+        { "id": "b", "text": "Forces HTTP/1.0" },
+        { "id": "c", "text": "Requires client certificates for all users" },
+        { "id": "d", "text": "Disables HTTPS on port 443" }
+      ],
+      "answer": ["a"],
+      "explanation": "Restricting `ssl_protocols` to TLS 1.2 and TLS 1.3 prevents downgrade attacks against legacy SSL/TLS versions."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What happens when `limit_req` is triggered without `limit_req_status` set?",
+      "options": [
+        { "id": "a", "text": "NGINX returns HTTP 503 Service Unavailable (or 429 if configured via `limit_req_status 429;`)" },
+        { "id": "b", "text": "NGINX returns HTTP 200 with an empty body" },
+        { "id": "c", "text": "NGINX restarts the backend container" },
+        { "id": "d", "text": "NGINX drops the Docker network" }
+      ],
+      "answer": ["a"],
+      "explanation": "NGINX's default rejection code for `limit_req` is 503, commonly overridden to `429 Too Many Requests`."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which NGINX directive validates syntax inside a container before reloading config?",
+      "options": [
+        { "id": "a", "text": "nginx -t" },
+        { "id": "b", "text": "nginx --check-all" },
+        { "id": "c", "text": "nginx -s validate" },
+        { "id": "d", "text": "docker compose lint" }
+      ],
+      "answer": ["a"],
+      "explanation": "`nginx -t` parses `/etc/nginx/nginx.conf` and included files, reporting syntax errors before reload."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "True or false: `proxy_buffering on;` helps protect slow backend workers (like Gunicorn sync workers) from being tied up by slow mobile clients.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "NGINX buffers the backend's fast response into memory/temp buffers and trickles it out to slow clients, freeing the backend worker immediately."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which `nginx.conf` option in an `upstream` server line marks a backend temporarily unavailable after consecutive failures?",
+      "options": [
+        { "id": "a", "text": "max_fails=3 fail_timeout=30s" },
+        { "id": "b", "text": "health_drop=true" },
+        { "id": "c", "text": "retry_none=1" },
+        { "id": "d", "text": "circuit_open=30" }
+      ],
+      "answer": ["a"],
+      "explanation": "Passive health checks use `max_fails` and `fail_timeout` to stop routing traffic to a failing upstream replica for the timeout window."
+    }
+  ]
+}

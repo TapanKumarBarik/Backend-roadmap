@@ -1,0 +1,213 @@
+{
+  "title": "Docker Compose & Multi-Container Orchestration",
+  "topic": "docker",
+  "difficulty": "intermediate",
+  "module": "learn/02-docker/06-docker-compose/README.md",
+  "description": "Declarative compose.yaml topologies, service_healthy dependencies, exec vs run, resource limits, and volume-safe teardown.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why does plain `depends_on: [db]` fail to prevent an API container from crashing with `ECONNREFUSED` on startup?",
+      "options": [
+        { "id": "a", "text": "depends_on only works for Redis, not PostgreSQL" },
+        { "id": "b", "text": "Plain depends_on only waits for the db container's PID 1 process to start, not for the database to finish WAL replay and listen on its port" },
+        { "id": "c", "text": "depends_on starts services in reverse order" },
+        { "id": "d", "text": "depends_on disables Docker's embedded DNS" }
+      ],
+      "answer": ["b"],
+      "explanation": "A container is marked Up as soon as PID 1 spawns, several seconds before Postgres finishes initializing and opens port 5432."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How do you make Compose wait until PostgreSQL is actually accepting queries before starting the API service?",
+      "options": [
+        { "id": "a", "text": "Add `sleep: 10` to compose.yaml" },
+        { "id": "b", "text": "Define a `healthcheck` (`pg_isready`) on db and use `condition: service_healthy` under the API's `depends_on`" },
+        { "id": "c", "text": "Use `restart: always` only" },
+        { "id": "d", "text": "Put both services on `--net=host`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Pairing a protocol-level healthcheck with `condition: service_healthy` gates dependent service startup on actual readiness."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the key difference between `docker compose exec api sh` and `docker compose run --rm api python migrate.py`?",
+      "options": [
+        { "id": "a", "text": "exec creates a new container; run enters an existing one" },
+        { "id": "b", "text": "exec enters an already-running container's namespaces; run creates a brand-new ephemeral container on the project's networks/volumes" },
+        { "id": "c", "text": "run cannot access named volumes" },
+        { "id": "d", "text": "exec rebuilds the image first" }
+      ],
+      "answer": ["b"],
+      "explanation": "Use exec for live debugging of running containers, and run --rm for one-off tasks like migrations or tests."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does `docker compose down` do to named volumes declared in `compose.yaml`?",
+      "options": [
+        { "id": "a", "text": "It deletes all named volumes immediately" },
+        { "id": "b", "text": "It preserves named volumes while stopping and removing containers and project networks" },
+        { "id": "c", "text": "It exports volumes to tarballs in /tmp" },
+        { "id": "d", "text": "It converts named volumes into bind mounts" }
+      ],
+      "answer": ["b"],
+      "explanation": "docker compose down preserves named volumes so database state survives restarts; `-v` is required to delete them."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which command permanently deletes all named and anonymous volumes associated with a Compose project during teardown?",
+      "options": [
+        { "id": "a", "text": "docker compose stop --all" },
+        { "id": "b", "text": "docker compose down -v" },
+        { "id": "c", "text": "docker compose rm -f" },
+        { "id": "d", "text": "docker compose kill" }
+      ],
+      "answer": ["b"],
+      "explanation": "Adding `-v` (`--volumes`) to `docker compose down` removes all project-scoped volumes from disk."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How do services defined in the same `compose.yaml` discover each other by hostname?",
+      "options": [
+        { "id": "a", "text": "By their service key under `services:` (e.g., `db`, `redis`) via Compose's user-defined bridge network" },
+        { "id": "b", "text": "Only via hardcoded 172.17.0.x IPs" },
+        { "id": "c", "text": "Via /etc/hosts edited manually" },
+        { "id": "d", "text": "Via localhost:5432" }
+      ],
+      "answer": ["a"],
+      "explanation": "Compose automatically creates a user-defined bridge network where every service is resolvable by its service name."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which `compose.yaml` section enforces CPU and memory limits on a service container?",
+      "options": [
+        { "id": "a", "text": "security.bounds" },
+        { "id": "b", "text": "deploy.resources.limits" },
+        { "id": "c", "text": "cgroups.max" },
+        { "id": "d", "text": "build.limits" }
+      ],
+      "answer": ["b"],
+      "explanation": "`deploy.resources.limits` (cpus, memory) sets cgroup resource ceilings on the service."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which command builds/rebuilds modified images and starts the Compose stack in detached background mode?",
+      "options": [
+        { "id": "a", "text": "docker compose up -d --build" },
+        { "id": "b", "text": "docker compose start --build" },
+        { "id": "c", "text": "docker compose run -d" },
+        { "id": "d", "text": "docker compose exec -d" }
+      ],
+      "answer": ["a"],
+      "explanation": "`docker compose up -d --build` builds any updated Dockerfiles and starts all services in detached mode."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does `docker compose ps` display that helps verify `service_healthy` readiness?",
+      "options": [
+        { "id": "a", "text": "The container's `(healthy)`, `(unhealthy)`, or `(health: starting)` status" },
+        { "id": "b", "text": "The full contents of .env" },
+        { "id": "c", "text": "The Dockerfile line count" },
+        { "id": "d", "text": "The host's BIOS version" }
+      ],
+      "answer": ["a"],
+      "explanation": "docker compose ps reports each service's state, healthcheck status, and port bindings."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "True or false: Marking a Compose network `internal: true` blocks containers on that network from reaching the public internet while still allowing service-to-service communication on that network.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "An internal network has no default route to external networks, isolating backend tiers like databases from outbound internet access."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is the purpose of `interval`, `timeout`, `retries`, and `start_period` in a Compose `healthcheck`?",
+      "options": [
+        { "id": "a", "text": "They configure container CPU throttling" },
+        { "id": "b", "text": "They control how often the probe runs, how long each check waits, how many failures mark it unhealthy, and the initial boot grace period" },
+        { "id": "c", "text": "They set TLS certificate expiration" },
+        { "id": "d", "text": "They configure log rotation" }
+      ],
+      "answer": ["b"],
+      "explanation": "start_period gives slow services time to boot before failed probes count toward the retries threshold."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why should `ports:` on an internal PostgreSQL service in `compose.yaml` either be omitted or bound to `127.0.0.1:5432:5432`?",
+      "options": [
+        { "id": "a", "text": "Because Compose forbids publishing port 5432" },
+        { "id": "b", "text": "To avoid exposing the database on 0.0.0.0 (all host interfaces) and bypassing host firewalls" },
+        { "id": "c", "text": "Because Postgres cannot listen on 5432 inside Compose" },
+        { "id": "d", "text": "To enable TLS automatically" }
+      ],
+      "answer": ["b"],
+      "explanation": "Peer services reach Postgres over the Compose bridge network without any host port; omitting ports or binding 127.0.0.1 prevents public exposure."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which `restart` policy restarts a container if it crashes, unless it was explicitly stopped by the user?",
+      "options": [
+        { "id": "a", "text": "no" },
+        { "id": "b", "text": "unless-stopped" },
+        { "id": "c", "text": "on-build" },
+        { "id": "d", "text": "never" }
+      ],
+      "answer": ["b"],
+      "explanation": "`restart: unless-stopped` restarts crashed containers and starts them on daemon boot unless manually stopped."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which command streams live logs for only the `api` and `db` services?",
+      "options": [
+        { "id": "a", "text": "docker compose logs -f api db" },
+        { "id": "b", "text": "docker compose ps -f api db" },
+        { "id": "c", "text": "docker compose tail api db" },
+        { "id": "d", "text": "docker compose watch api db" }
+      ],
+      "answer": ["a"],
+      "explanation": "Passing service names to `docker compose logs -f` filters the streamed output to those services."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "True or false: Using `build.target` in `compose.yaml` lets you build a specific stage (such as `dev` or `prod`) from a multi-stage Dockerfile.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Setting `build: { context: ., target: dev }` instructs Compose/BuildKit to stop at the named stage."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What happens if you omit the `--rm` flag when running `docker compose run api python migrate.py`?",
+      "options": [
+        { "id": "a", "text": "The migration fails to execute" },
+        { "id": "b", "text": "The ephemeral container remains in the Exited state on disk after the script finishes" },
+        { "id": "c", "text": "Compose deletes the api named volume" },
+        { "id": "d", "text": "The running api service is stopped" }
+      ],
+      "answer": ["b"],
+      "explanation": "Without `--rm`, one-off containers created by `docker compose run` stay behind as stopped containers until pruned."
+    }
+  ]
+}

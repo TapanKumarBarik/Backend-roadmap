@@ -1,6 +1,30 @@
 # Module 10: Networking Basics and Wire Diagnostics
 
-> **Prerequisites:** Module 06 (Process Management), Module 07 (I/O Redirection and Pipes).  
+<!-- hero: hld -->
+**Track 01: Linux · Lesson 11 of 20** · Prerequisites: [06 · Process Management](../06-process-management/README.md), [07 · I/O Redirection and Pipes](../07-io-redirection-and-pipes/README.md)
+
+> [!sixty]
+> 1. **Triage network failures from the bottom up.** Follow the stack in order: Link (`ip link`) -> Address (`ip addr`) -> Route (`ip route`) -> Socket (`ss -tulpn`) -> DNS (`dig`) -> Application (`curl -v`).
+> 2. **Modern `iproute2` replaces legacy `net-tools`.** `ip` and `ss` query the kernel directly via Netlink binary sockets, running orders of magnitude faster than `ifconfig` and `netstat` on busy hosts.
+> 3. **Bind `0.0.0.0`, not `127.0.0.1`, in containers.** Binding to loopback (`lo`) passes local `localhost` health checks while causing external traffic on `eth0` to fail with `TCP RST` and `502 Bad Gateway`.
+> 4. **Separate DNS failures from TCP drops.** Use `dig +short` to verify name resolution and `nc -zv` or `curl -w` to distinguish `Connection refused` (no listener) from `Connection timed out` (firewall drop).
+> 5. **Kernel routing and Netfilter govern every packet.** Even when a process is running, missing routes or `iptables`/`nftables` rules drop packets before they ever reach application logs.
+
+## Roadmap
+
+Every distributed backend outage eventually becomes a networking puzzle: a service is running, CPU is idle, yet requests time out or return `502 Bad Gateway`.
+
+After this lecture you will be able to:
+- Trace how packets move from application socket file descriptors through TCP/UDP, Netfilter, routing tables, and network interfaces.
+- Replace deprecated `ifconfig`/`netstat` habits with `ip addr`, `ip route`, `ss -tulpn`, and `dig`.
+- Distinguish loopback (`127.0.0.1`) from wildcard (`0.0.0.0`) socket bindings to prevent container black-hole outages.
+- Run bottom-up CLI diagnostics with `ip`, `ss`, `nc`, and `curl -w` to pinpoint DNS, routing, firewall, or listener failures.
+
+> [!key]
+> A listening process is only reachable when it binds the right interface (`0.0.0.0` for external traffic), has a valid route, and passes kernel Netfilter rules.
+
+<!-- play: learn-chmod-lab -->
+
 > **Estimated Reading Time:** 25 minutes  
 > **Target Audience:** Backend Developers, DevOps Engineers, Cloud Infrastructure Architects.
 
@@ -28,6 +52,12 @@ flowchart TD
     Netfilter["Layer 3: Netfilter / iptables / nftables\n(NAT, Firewalls, Port Forwarding)"] <--> Routing["IP Routing Table (ip route)"]
     Routing <--> Interfaces["Layer 2/1: Network Interfaces\n(eth0, wlan0, lo, docker0, veth) <-> Wire/Switch"]
 ```
+
+> [!model]
+> Think of the Linux network stack like an **office building's mailroom**: `eth0` is the loading dock, `ip route` is the floor directory, `Netfilter` is building security screening packages, `ss` is the list of open reception desks, and binding `127.0.0.1` is locking your desk inside a private broom closet while external couriers knock at the front door.
+
+> [!pitfall]
+> **Testing only `curl http://localhost:8080` inside a container.** Loopback health checks pass even when the server is bound exclusively to `127.0.0.1`, masking a fatal configuration bug until the load balancer sends real traffic to `eth0` and receives `Connection refused`.
 
 ---
 
@@ -344,6 +374,93 @@ What is the underlying Linux kernel architectural difference between `netstat` a
 
 `ss` (Socket Statistics) bypasses `/proc` entirely. It queries the Linux kernel's networking stack directly using **Netlink kernel sockets (`NETLINK_INET_DIAG`)**. The kernel packages socket metadata as raw binary structs directly from its internal hash tables, eliminating text serialization and returning results in milliseconds.
 </details>
+
+---
+
+> [!cheatsheet] Linux Networking & Wire Diagnostics — Master Cheat Sheet
+> ### 1. Bottom-Up Triage Commands (`iproute2`)
+> - `ip -brief addr show` — inspect interfaces and assigned IPv4/IPv6 CIDR addresses
+> - `ip route show` — inspect default gateway and routing table
+> - `ss -tulpn` — list listening TCP/UDP sockets, ports, and owning PIDs via Netlink
+> - `dig +short <host>` — verify DNS A/AAAA resolution and TTLs
+> - `curl -iv -w "DNS:%{time_namelookup} TCP:%{time_connect} Total:%{time_total}\n" <url>` — attribute wire latency
+>
+> ### 2. Socket Binding Rules
+> - **`127.0.0.1` (`lo`):** Localhost-only; unreachable from other containers or hosts.
+> - **`0.0.0.0` (`INADDR_ANY`):** All IPv4 interfaces; required for containerized and public services.
+>
+> ### 3. Production Network Checklist
+> - [ ] Bind container/cloud services to `0.0.0.0` (or `::`), never `127.0.0.1`
+> - [ ] Use `ss -tulpn` instead of `netstat` on high-connection hosts
+> - [ ] Separate DNS checks (`dig`) from TCP reachability checks (`nc -zv`)
+> - [ ] Configure explicit `DialTimeout`, `ReadTimeout`, and `WriteTimeout` on all network clients/servers
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Your microservice container passes its local `localhost:8080/healthz` probe, yet the Kubernetes Ingress returns `502 Bad Gateway` for every external request. Why?**  
+> The server is almost certainly bound to `127.0.0.1:8080` instead of `0.0.0.0:8080`. Local probes inside the container traverse the `lo` interface and succeed, while external traffic arrives on `eth0` (the pod IP) and is rejected by the kernel with `TCP RST`. Running `ss -tulpn` inside the container confirms the `127.0.0.1:8080` bind.
+
+> [!interview]
+> **Why did `ss` replace `netstat` on high-throughput Linux servers?**  
+> `netstat` reads and parses text pseudo-files like `/proc/net/tcp` line by line in userspace, which burns CPU and stalls when tens of thousands of sockets exist. `ss` communicates directly with the kernel over `NETLINK_INET_DIAG` binary sockets, reading socket hash tables in milliseconds.
+
+> [!interview]
+> **A backend job fails to reach an external payment API. How do you distinguish a DNS failure from a firewall drop?**  
+> First run `dig +short api.provider.com` to see if name resolution returns a valid IP (or `SERVFAIL`/`NXDOMAIN`). Then run `nc -zv -w 3 <IP> 443`: `Connection refused` means the host is reachable with no listener, whereas `Connection timed out` indicates packets are being silently dropped by a firewall, security group, or missing route.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Networking Basics & Wire Diagnostics Quiz](/practice/quiz/learn-linux-10-networking-basics/).
+
+<details>
+<summary><strong>1. What is the correct bottom-up order for Linux network triage?</strong></summary>
+
+Link (`ip link`) -> Address (`ip addr`) -> Route (`ip route`) -> Listening Socket (`ss -tulpn`) -> DNS (`dig`) -> Application (`curl -v`).
+</details>
+
+<details>
+<summary><strong>2. Why is `ss -tulpn` preferred over `netstat -tulnp` on modern Linux?</strong></summary>
+
+`ss` queries kernel socket hash tables directly via Netlink sockets (`NETLINK_INET_DIAG`), making it dramatically faster than `netstat`, which parses `/proc/net/*` text files in userspace.
+</details>
+
+<details>
+<summary><strong>3. What happens when a Dockerized API binds to `127.0.0.1:8080` instead of `0.0.0.0:8080`?</strong></summary>
+
+Requests from outside the container arrive on `eth0` and are rejected by the kernel with `TCP RST` (`Connection refused`), while `curl localhost:8080` inside the container still succeeds over `lo`.
+</details>
+
+<details>
+<summary><strong>4. What does `nc -zv -w 3 10.0.1.5 5432` hanging until timeout usually indicate?</strong></summary>
+
+A firewall, security group, or routing black hole is silently dropping packets (unlike `Connection refused`, which means packets reached the host and no process is listening on port 5432).
+</details>
+
+<details>
+<summary><strong>5. Which command shows the kernel's default gateway and interface routes?</strong></summary>
+
+`ip route show` (or `ip r`).
+</details>
+
+<details>
+<summary><strong>6. In `curl -w`, what does `time_namelookup` vs `time_connect` measure?</strong></summary>
+
+`time_namelookup` measures DNS resolution duration, while `time_connect` measures cumulative time from start until the TCP 3-way handshake completes.
+</details>
+
+---
+
+## Summary
+
+- **Bottom-up triage saves hours:** Check link, IP, route, socket, DNS, and HTTP in order instead of guessing at application code.
+- **`iproute2` is the modern standard:** Use `ip addr`, `ip route`, `ip neigh`, and `ss -tulpn` instead of legacy `ifconfig` and `netstat`.
+- **Bind `0.0.0.0` for reachable services:** Keep `127.0.0.1` strictly for local-only processes that must never accept traffic over `eth0`.
+- **Always bound network I/O with timeouts:** Configure explicit dial, read, and idle timeouts in Go, Node.js, and Python so hung sockets do not exhaust workers.
 
 ---
 

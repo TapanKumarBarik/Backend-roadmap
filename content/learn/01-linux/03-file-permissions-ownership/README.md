@@ -1,11 +1,32 @@
 # Module 03: File Permissions and Ownership
 
-> **Prerequisites:** Module 02 (Filesystem Navigation), terminal CLI access.  
-> **Estimated Reading Time:** 25 minutes  
-> **Target Audience:** Backend Engineers, Site Reliability Engineers, Container Security Specialists.
+<!-- hero: hld -->
+**Track 01: Linux · Lesson 4 of 20** · Prerequisites: [02 · Filesystem Navigation](../02-filesystem-navigation/README.md)
+
+> [!sixty]
+> 1. **The kernel checks DAC permissions in strict priority order.** It matches Owner UID first, then Group GID, then Others—never combining them, so if your UID owns the file with `000`, group `rwx` won't grant you access.
+> 2. **File and directory `rwx` bits mean different things.** On a directory, `x` is required to traverse (`cd` or open any child inode) and `w` on the *parent directory* governs file creation and deletion (`unlink`).
+> 3. **Never run `chmod 777` to fix permission errors.** World-writable volumes allow any compromised process or container to tamper with configs or binaries; align `chown` UID/GID instead.
+> 4. **Use least-privilege octal profiles.** Use `600` for SSH/TLS private keys and `.env` secrets, `700` for `~/.ssh`, `644` for configs/static files, `755` for executables/dirs, and `1777` (sticky bit) for `/tmp`.
+> 5. **Secrets written by backend code must enforce `0600` explicitly.** Set `0o600` (and temporary `umask(0o077)` in Python) and `stat` the inode so an insecure process `umask` never leaks credentials.
 
 > [!TIP]
 > **The Golden Rule of Linux Permissions:** Never use `chmod 777` and never add `sudo` by reflex. Permissions are isolation boundaries enforced by the kernel's Discretionary Access Control (DAC) engine. Always deconstruct permissions into **Target Entity (User / Group / Others)** and **Resource Capability (Read / Write / Execute)**. When permissions fail, adjust user or group ownership (`chown`) to match the running service identity rather than opening world-writable holes.
+
+## Roadmap
+
+Most production `EACCES: Permission denied` errors—and many container breakouts and leaked SSH/API keys—stem from guessing `chmod 777` instead of understanding how Linux evaluates UIDs, GIDs, directory `+x` bits, and `umask`.
+
+After this lecture you will be able to:
+- Trace how the Linux kernel's Discretionary Access Control (DAC) evaluates `EUID`, `EGID`, and `rwx` bits on `open()`, `unlink()`, and `execve()`.
+- Distinguish file vs. directory semantics for `r`, `w`, `x`, and the sticky bit (`1777` on `/tmp`).
+- Select the right octal permission profile (`600`, `644`, `700`, `755`, `1777`) and fix shared-volume errors with `chown` instead of `777`.
+- Write secret and config files safely with strict `0600` modes in Go, Node.js, and Python.
+
+> [!key]
+> Deleting a file requires write (`w`) and execute (`x`) on its **parent directory**, not write permission on the file itself—and entering a directory always requires `+x`.
+
+<!-- play: learn-chmod-lab -->
 
 ---
 
@@ -43,6 +64,12 @@ The kernel evaluates permissions in **strict priority order**:
 2. If the UID does not match but the process is a member of the file's Group GID, **only the group bits are checked**. Other bits are ignored.
 3. If neither matches, **only the other bits are checked**.
 4. The superuser (`root` / UID `0`) bypasses read/write DAC restrictions, though it still requires execute permissions (`+x`) on binaries.
+
+> [!model]
+> Think of DAC as a **three-tier badge reader at a data center**: first it checks if you're the asset's personal owner (`u`), if not it checks your team badge (`g`), and only if neither matches does it fall back to the visitor badge (`o`). Once a tier matches, it never falls through to a lower tier.
+
+> [!pitfall]
+> **Setting `chmod 644` on a directory or `chmod 777` on a shared Docker volume.** Without `+x` on a directory, no one can `cd` into it or access files inside; with `777` on a volume, any compromised sidecar container can overwrite configs and escalate privileges.
 
 ---
 
@@ -368,6 +395,97 @@ When the sticky bit is set on a directory, the kernel restricts file deletion an
 
 Without the sticky bit, any user on a multi-user system could arbitrarily delete or overwrite any other user's temporary files, leading to denial-of-service attacks.
 </details>
+
+---
+
+---
+
+> [!cheatsheet] File Permissions & Ownership — Master Cheat Sheet
+> ### 1. Octal Profiles & Special Bits
+> - `600` (`rw-------`) — Private SSH keys (`~/.ssh/id_ed25519`), `.env`, TLS private keys
+> - `644` (`rw-r--r--`) — Public configs (`nginx.conf`) and static web assets
+> - `700` (`rwx------`) — `~/.ssh` and private database data directories
+> - `755` (`rwxr-xr-x`) — Executables, scripts, and traversable directories
+> - `1777` (`rwxrwxrwt`) — Shared `/tmp` with Sticky Bit (only owner/root can delete)
+>
+> ### 2. Core Commands & Defaults
+> - `ls -ld <path>` — Inspect mode, owner, and group of a file or directory itself
+> - `chmod 600 <file>` / `chmod u+x <script>` — Set octal or symbolic permissions
+> - `chown -R <uid>:<gid> <dir>` — Fix service ownership instead of using `chmod 777`
+> - `umask` (`0022` default) — Masks default creation bits (`666 - 022 = 644` files, `777 - 022 = 755` dirs)
+>
+> ### 3. Security Hardening Checklist
+> - [ ] Never ship `chmod 777` in Dockerfiles, Helm charts, or startup scripts
+> - [ ] Enforce `0600` on generated secret/token files in Go, Node.js, and Python
+> - [ ] Run containers as a non-root `USER <uid>:<gid>` matching mounted volume ownership
+
+---
+
+## Interview questions
+
+> [!interview]
+> **A user sets `chmod 444 report.log` (read-only for everyone), yet another user deletes it with `rm report.log`. How is that possible?**  
+> File deletion (`unlink`) modifies the **parent directory's** entry table, not the file's data blocks. As long as the second user has write (`w`) and execute (`x`) permissions on the parent directory (and the directory lacks the sticky bit), they can delete `444` files inside it.
+
+> [!interview]
+> **Why does `chmod 644` on a directory block users from reading a `777` file inside it?**  
+> On a directory, `r` only allows listing filenames (`ls`), while `x` (execute) is the traversal bit required by the kernel to resolve child inodes. Without `+x` on the parent directory, `cat dir/file` fails with `Permission denied` regardless of the child file's permissions.
+
+> [!interview]
+> **How does the Sticky Bit (`1777`) protect `/tmp` on multi-user servers?**  
+> `/tmp` must be world-writable so any service or user can create temporary files, but the sticky bit (`t` in `rwxrwxrwt`) tells the kernel that only the file's owner, the directory's owner, or `root` can delete or rename an entry inside `/tmp`.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question File Permissions & Ownership Quiz](/practice/quiz/learn-linux-03-file-permissions/).
+
+<details>
+<summary><strong>1. A file has mode <code>-rwx---rwx</code> owned by <code>alice:devs</code>. If <code>bob</code> is in group <code>devs</code> (and is not <code>alice</code>), can Bob read the file?</strong></summary>
+
+No. DAC checks Owner (`alice`? No), then Group (`devs`? Yes -> `---`). Because Group matched, the kernel denies access and never checks Others (`rwx`).
+</details>
+
+<details>
+<summary><strong>2. Why does OpenSSH reject a private key with mode <code>0644</code>, and what command fixes it?</strong></summary>
+
+`0644` makes the private key readable by Group and Others. Fix it with `chmod 600 <keyfile>` (or `400`).
+</details>
+
+<details>
+<summary><strong>3. With default <code>umask 0022</code>, what permissions do newly created files and directories receive?</strong></summary>
+
+Files receive `644` (`666 - 022`) and directories receive `755` (`777 - 022`).
+</details>
+
+<details>
+<summary><strong>4. Which permission bit on a directory allows `cd` into it and resolving child inodes?</strong></summary>
+
+The execute bit (`x`).
+</details>
+
+<details>
+<summary><strong>5. A container running as UID `10001` gets `EACCES` on a mounted volume owned by `root`. What is the right fix?</strong></summary>
+
+Run `chown -R 10001:10001 <volume_path>` and set `chmod 750` (never `chmod 777`).
+</details>
+
+<details>
+<summary><strong>6. What does the leading `1` in `chmod 1777 /tmp` represent?</strong></summary>
+
+The Sticky Bit (`t`), which prevents users from deleting or renaming files owned by other users in a world-writable directory.
+</details>
+
+---
+
+## Summary
+
+- **Priority-ordered DAC:** The kernel checks Owner → Group → Others and stops at the first match.
+- **Directory bits govern traversal and deletion:** `+x` is required to enter a directory; `+w` on the parent directory governs `unlink`.
+- **Standardize on least-privilege modes:** Use `600`/`700` for secrets/SSH, `644`/`755` for configs/binaries, `1777` for `/tmp`, and never `777`.
+- **Fix ownership, not world permissions:** Align `chown` UID/GID for services and containers, and enforce `0600` in app code when writing secrets.
+- **Next:** Move to [04 · Users and Groups](../04-users-and-groups/README.md) to master UIDs, GIDs, `/etc/passwd`, `sudo`, and service accounts.
 
 ---
 

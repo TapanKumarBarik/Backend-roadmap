@@ -1,0 +1,213 @@
+{
+  "title": "Users and Groups",
+  "topic": "linux",
+  "difficulty": "beginner",
+  "module": "learn/01-linux/04-users-and-groups/README.md",
+  "description": "Linux kernel struct cred (RUID, EUID, SUID, EGID), UID allocation ranges, /etc/passwd vs /etc/shadow vs /etc/group, SetUID binaries, container non-root hardening, and dropping privileges.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does the Linux kernel actually use to enforce Discretionary Access Control (DAC) on a running process?",
+      "options": [
+        { "id": "a", "text": "Numeric UIDs and GIDs stored in the process's `struct cred`" },
+        { "id": "b", "text": "The human-readable username string in /etc/passwd" },
+        { "id": "c", "text": "The GECOS comment field" },
+        { "id": "d", "text": "The user's login shell path" }
+      ],
+      "answer": ["a"],
+      "explanation": "The kernel operates purely on numeric UIDs and GIDs in struct cred; usernames are only userspace labels."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which UID type in `struct cred` is evaluated by the kernel during filesystem and network syscalls?",
+      "options": [
+        { "id": "a", "text": "Effective UID (EUID)" },
+        { "id": "b", "text": "GECOS ID" },
+        { "id": "c", "text": "Parent PID" },
+        { "id": "d", "text": "Terminal PTY number" }
+      ],
+      "answer": ["a"],
+      "explanation": "EUID is the effective identity checked by the kernel for DAC permission decisions."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which UID range is reserved for system/service accounts (like `www-data`, `postgres`, `redis`) on standard Linux distributions?",
+      "options": [
+        { "id": "a", "text": "1 - 999" },
+        { "id": "b", "text": "0" },
+        { "id": "c", "text": "1000 - 59999" },
+        { "id": "d", "text": "65534" }
+      ],
+      "answer": ["a"],
+      "explanation": "UIDs 1-999 are reserved for non-interactive system/service accounts; 1000-59999 are for human users."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does the `s` in `-rwsr-xr-x 1 root root /usr/bin/passwd` represent?",
+      "options": [
+        { "id": "a", "text": "SetUID (SUID), which temporarily sets EUID to the binary owner (`root`) when executed" },
+        { "id": "b", "text": "Sticky bit, preventing deletion in /usr/bin" },
+        { "id": "c", "text": "Socket file type" },
+        { "id": "d", "text": "Read-only immutable flag" }
+      ],
+      "answer": ["a"],
+      "explanation": "SUID lets unprivileged users run /usr/bin/passwd with EUID=0 so it can safely update /etc/shadow."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which `/etc` file stores cryptographically salted password hashes and is restricted to `root` (`0600`/`0640`)?",
+      "options": [
+        { "id": "a", "text": "/etc/shadow" },
+        { "id": "b", "text": "/etc/passwd" },
+        { "id": "c", "text": "/etc/group" },
+        { "id": "d", "text": "/etc/hosts" }
+      ],
+      "answer": ["a"],
+      "explanation": "/etc/passwd is world-readable and contains 'x' in field 2, while salted hashes live in root-restricted /etc/shadow."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why is running a Docker container as `root` (UID `0`) without user namespaces dangerous when mounting `/etc` from the host?",
+      "options": [
+        { "id": "a", "text": "UID 0 inside the container is the exact same UID 0 on the host kernel, allowing writes to host `/etc/shadow`" },
+        { "id": "b", "text": "Docker automatically disables all Linux file permissions on mount" },
+        { "id": "c", "text": "Containers run their own separate hypervisor kernel" },
+        { "id": "d", "text": "UID 0 only works for network sockets, not files" }
+      ],
+      "answer": ["a"],
+      "explanation": "Containers share the host kernel; without CLONE_NEWUSER remapping, container UID 0 equals host root."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which login shell should be assigned to a dedicated service account like `paymentsvc`?",
+      "options": [
+        { "id": "a", "text": "/usr/sbin/nologin" },
+        { "id": "b", "text": "/bin/bash" },
+        { "id": "c", "text": "/usr/bin/zsh" },
+        { "id": "d", "text": "/bin/sh" }
+      ],
+      "answer": ["a"],
+      "explanation": "/usr/sbin/nologin blocks interactive shell and SSH logins while still allowing systemd/sudo to run the daemon under that UID."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which command creates a non-login system service account named `paymentsvc` without a home directory?",
+      "options": [
+        { "id": "a", "text": "sudo useradd --system --no-create-home --shell /usr/sbin/nologin paymentsvc" },
+        { "id": "b", "text": "sudo useradd -m -s /bin/bash paymentsvc" },
+        { "id": "c", "text": "sudo groupadd paymentsvc" },
+        { "id": "d", "text": "sudo chmod 777 paymentsvc" }
+      ],
+      "answer": ["a"],
+      "explanation": "--system allocates a system UID (<1000), --no-create-home skips /home, and --shell /usr/sbin/nologin disables interactive login."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "When a Python or C daemon started as `root` drops privileges to `nobody`, in what order must it drop credentials?",
+      "options": [
+        { "id": "a", "text": "os.setgroups([]) -> os.setgid(target_gid) -> os.setuid(target_uid)" },
+        { "id": "b", "text": "os.setuid(target_uid) -> os.setgid(target_gid) -> os.setgroups([])" },
+        { "id": "c", "text": "os.setgid(target_gid) -> os.setuid(0) -> os.setgroups([])" },
+        { "id": "d", "text": "Order does not matter" }
+      ],
+      "answer": ["a"],
+      "explanation": "Calling setuid() first revokes root capabilities, causing subsequent setgroups() and setgid() calls to fail with EPERM."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In `/etc/group`, what does `docker:x:999:asha,devops` mean?",
+      "options": [
+        { "id": "a", "text": "Group `docker` has GID 999 and supplementary members `asha` and `devops`" },
+        { "id": "b", "text": "User `docker` has UID 999 and shell `asha`" },
+        { "id": "c", "text": "Group `docker` expires in 999 days" },
+        { "id": "d", "text": "Only `root` can use Docker" }
+      ],
+      "answer": ["a"],
+      "explanation": "/etc/group fields are group_name:password_placeholder:GID:comma_separated_members."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which command prints your current `uid`, primary `gid`, and all supplementary groups?",
+      "options": [
+        { "id": "a", "text": "id" },
+        { "id": "b", "text": "pwd -P" },
+        { "id": "c", "text": "umask" },
+        { "id": "d", "text": "uname -a" }
+      ],
+      "answer": ["a"],
+      "explanation": "The `id` command displays uid, gid, and all supplementary group IDs and names."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which UID belongs to the `nobody` placeholder account used for minimal-privilege sandboxes?",
+      "options": [
+        { "id": "a", "text": "65534" },
+        { "id": "b", "text": "0" },
+        { "id": "c", "text": "1000" },
+        { "id": "d", "text": "100" }
+      ],
+      "answer": ["a"],
+      "explanation": "UID 65534 (nobody / nogroup) is the standard minimal unprivileged placeholder identity."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "In `/etc/passwd`, field 4 (`114:122`) represents the user's primary Group ID (GID).",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Field 3 is UID and field 4 is primary GID in colon-delimited /etc/passwd entries."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which Kubernetes pod `securityContext` setting ensures a container cannot start if its image defaults to UID 0?",
+      "options": [
+        { "id": "a", "text": "runAsNonRoot: true" },
+        { "id": "b", "text": "privileged: true" },
+        { "id": "c", "text": "hostNetwork: true" },
+        { "id": "d", "text": "readOnlyRootFilesystem: false" }
+      ],
+      "answer": ["a"],
+      "explanation": "runAsNonRoot: true instructs the kubelet to reject containers whose effective UID is 0."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which command queries the `/etc/passwd` entry for a user across local and NSS databases?",
+      "options": [
+        { "id": "a", "text": "getent passwd <username>" },
+        { "id": "b", "text": "dpkg -S <username>" },
+        { "id": "c", "text": "type -a <username>" },
+        { "id": "d", "text": "cat /etc/shadow <username>" }
+      ],
+      "answer": ["a"],
+      "explanation": "getent passwd queries the Name Service Switch (including /etc/passwd) for the specified user."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Users in the `1000–59999` UID range are interactive human user accounts on standard Ubuntu systems.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Standard interactive user accounts start at UID 1000."
+    }
+  ]
+}

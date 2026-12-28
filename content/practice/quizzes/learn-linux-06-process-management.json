@@ -1,0 +1,213 @@
+{
+  "title": "Process Management and Signal Handling",
+  "topic": "linux",
+  "difficulty": "beginner",
+  "module": "learn/01-linux/06-process-management/README.md",
+  "description": "Linux process states (R, S, D, Z, T), signals (SIGHUP, SIGINT, SIGTERM, SIGKILL, SIGSTOP), PID 1 zombie reaping and signal protection, dumb-init, and graceful HTTP shutdowns.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which signal should you send first to request a graceful application shutdown?",
+      "options": [
+        { "id": "a", "text": "SIGTERM (15)" },
+        { "id": "b", "text": "SIGKILL (9)" },
+        { "id": "c", "text": "SIGSTOP (19)" },
+        { "id": "d", "text": "SIGSEGV (11)" }
+      ],
+      "answer": ["a"],
+      "explanation": "SIGTERM (15) can be trapped by applications to drain HTTP requests, flush buffers, and close database pools cleanly."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which two signals cannot be caught, blocked, or ignored by any userspace process?",
+      "options": [
+        { "id": "a", "text": "SIGKILL (9) and SIGSTOP (19)" },
+        { "id": "b", "text": "SIGTERM (15) and SIGHUP (1)" },
+        { "id": "c", "text": "SIGINT (2) and SIGQUIT (3)" },
+        { "id": "d", "text": "SIGCHLD (17) and SIGCONT (18)" }
+      ],
+      "answer": ["a"],
+      "explanation": "SIGKILL (terminate) and SIGSTOP (pause) are enforced directly by the kernel and cannot be trapped."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why does `kill -9 <PID>` fail to terminate a process stuck in state `D`?",
+      "options": [
+        { "id": "a", "text": "State D is Uninterruptible Sleep inside a kernel hardware/disk I/O call, where the kernel refuses to deliver signals until I/O finishes" },
+        { "id": "b", "text": "State D processes run with UID 0 protection" },
+        { "id": "c", "text": "State D means the process is paused by Ctrl+Z" },
+        { "id": "d", "text": "kill -9 only sends SIGTERM" }
+      ],
+      "answer": ["a"],
+      "explanation": "The kernel blocks signal delivery during uninterruptible disk/NFS I/O to preserve driver consistency."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is a Zombie (`Z` state) process?",
+      "options": [
+        { "id": "a", "text": "A terminated process whose memory is already freed, waiting in the process table for its parent to call wait()/waitpid()" },
+        { "id": "b", "text": "A runaway process consuming 100% of system RAM" },
+        { "id": "c", "text": "A daemon waiting for an incoming TCP connection" },
+        { "id": "d", "text": "A process suspended by SIGSTOP" }
+      ],
+      "answer": ["a"],
+      "explanation": "Zombies hold zero RAM; they only retain a tiny exit-status entry until the parent reaps them."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "Running `kill -9 <zombie_pid>` immediately removes a zombie (`Z`) process from `ps aux`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "A zombie is already dead; you must either signal/fix the parent to call waitpid() or terminate the parent so PID 1 reaps it."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why does `ENTRYPOINT [\"node\", \"server.js\"]` as PID 1 in Docker ignore `docker stop`'s `SIGTERM` if no handler is registered?",
+      "options": [
+        { "id": "a", "text": "The Linux kernel suppresses default termination for PID 1 unless the process explicitly installs a signal handler" },
+        { "id": "b", "text": "Docker sends SIGHUP instead of SIGTERM" },
+        { "id": "c", "text": "Node.js disables signals inside Linux containers" },
+        { "id": "d", "text": "PID 1 runs in State D permanently" }
+      ],
+      "answer": ["a"],
+      "explanation": "PID 1 has special kernel signal protection; unhandled signals are dropped, causing docker stop to time out and send SIGKILL."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How can a Docker container running `node server.js` prevent PID 1 zombie exhaustion (`pid_max`) and handle `SIGTERM` properly?",
+      "options": [
+        { "id": "a", "text": "Use `dumb-init` / `tini` as ENTRYPOINT or pass `--init` to `docker run`" },
+        { "id": "b", "text": "Run `chmod 777 /proc/sys/kernel/pid_max`" },
+        { "id": "c", "text": "Use `SIGSTOP` on every child process" },
+        { "id": "d", "text": "Disable `waitpid()` in the kernel" }
+      ],
+      "answer": ["a"],
+      "explanation": "An init supervisor like dumb-init or tini runs as PID 1, forwards signals to the app, and reaps all orphaned zombies."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which signal is conventionally sent to Nginx, Prometheus, or PostgreSQL to reload configuration files without dropping connections?",
+      "options": [
+        { "id": "a", "text": "SIGHUP (1)" },
+        { "id": "b", "text": "SIGKILL (9)" },
+        { "id": "c", "text": "SIGSTOP (19)" },
+        { "id": "d", "text": "SIGQUIT (3)" }
+      ],
+      "answer": ["a"],
+      "explanation": "SIGHUP (Signal 1) triggers graceful configuration reload in many Unix daemons."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which keyboard shortcut sends `SIGINT` (Signal 2) to the foreground terminal process?",
+      "options": [
+        { "id": "a", "text": "Ctrl+C" },
+        { "id": "b", "text": "Ctrl+Z" },
+        { "id": "c", "text": "Ctrl+\\" },
+        { "id": "d", "text": "Ctrl+R" }
+      ],
+      "answer": ["a"],
+      "explanation": "Ctrl+C sends SIGINT (2); Ctrl+Z sends SIGTSTP; Ctrl+\\ sends SIGQUIT (3)."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which `ps` option displays the Parent PID (`PPID`) column so you can trace zombie processes back to their parent?",
+      "options": [
+        { "id": "a", "text": "ps -ef" },
+        { "id": "b", "text": "ps -z" },
+        { "id": "c", "text": "pgrep -l" },
+        { "id": "d", "text": "jobs -l" }
+      ],
+      "answer": ["a"],
+      "explanation": "ps -ef prints standard POSIX columns including UID, PID, PPID, and CMD."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which command identifies the process and PID listening on TCP port 8080?",
+      "options": [
+        { "id": "a", "text": "sudo ss -tulpn | grep :8080" },
+        { "id": "b", "text": "pstree -p 8080" },
+        { "id": "c", "text": "kill -15 8080" },
+        { "id": "d", "text": "pkill -f 8080" }
+      ],
+      "answer": ["a"],
+      "explanation": "ss -tulpn lists listening TCP/UDP sockets along with the owning process name and PID."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What process state letter appears in `ps` after you send `kill -SIGSTOP <PID>`?",
+      "options": [
+        { "id": "a", "text": "T (Stopped)" },
+        { "id": "b", "text": "D (Uninterruptible Sleep)" },
+        { "id": "c", "text": "Z (Zombie)" },
+        { "id": "d", "text": "R (Running)" }
+      ],
+      "answer": ["a"],
+      "explanation": "SIGSTOP suspends execution and marks the process state as T until SIGCONT resumes it."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which signal is sent to a parent process when one of its child processes exits?",
+      "options": [
+        { "id": "a", "text": "SIGCHLD (17)" },
+        { "id": "b", "text": "SIGHUP (1)" },
+        { "id": "c", "text": "SIGPIPE (13)" },
+        { "id": "d", "text": "SIGCONT (18)" }
+      ],
+      "answer": ["a"],
+      "explanation": "The kernel sends SIGCHLD (17) to notify the parent so it can call wait()/waitpid()."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In Go's `http.Server`, which method gracefully drains in-flight requests upon receiving `SIGTERM`?",
+      "options": [
+        { "id": "a", "text": "server.Shutdown(ctx)" },
+        { "id": "b", "text": "os.Exit(9)" },
+        { "id": "c", "text": "server.ListenAndServe()" },
+        { "id": "d", "text": "syscall.Kill(0, 9)" }
+      ],
+      "answer": ["a"],
+      "explanation": "server.Shutdown(ctx) stops accepting new connections and waits for active requests until ctx times out."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which command sends `SIGTERM` to all processes whose command line matches `celery`?",
+      "options": [
+        { "id": "a", "text": "pkill -15 -f celery" },
+        { "id": "b", "text": "pgrep -l celery" },
+        { "id": "c", "text": "pstree -p celery" },
+        { "id": "d", "text": "lsof -i :celery" }
+      ],
+      "answer": ["a"],
+      "explanation": "pkill -15 -f sends signal 15 (SIGTERM) to processes matching the full command-line pattern."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Pressing `Ctrl+\\` sends `SIGQUIT` (3), which runtimes like Go and the JVM can use to print thread stack dumps.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "SIGQUIT triggers a diagnostic core/stack dump by default."
+    }
+  ]
+}

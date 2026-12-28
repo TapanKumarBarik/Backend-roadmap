@@ -1,11 +1,29 @@
 # Module 08: Container Registries — OCI Manifests, Digest Pinning, and Enterprise Registry Distribution (Docker Hub & ACR)
 
-> **Status:** Production Standard  
-> **Difficulty:** Intermediate  
-> **Estimated Time:** 2 Hours  
-> **Prerequisites:** Module 03 (Dockerfile Deep Dive), Module 07 (Multi-Stage Builds & Optimization)
+<!-- hero: hld -->
+**Track 02: Docker · Lesson 9 of 14** · Prerequisites: [Module 03 (Dockerfile Deep Dive)](../03-dockerfile-deep-dive/README.md), [Module 07 (Multi-Stage Builds & Optimization)](../07-multi-stage-builds-and-optimization/README.md)
 
----
+> [!sixty]
+> 1. **Registries are content-addressable blob stores.** A tag (`v1.2.0`) is just a mutable pointer to an immutable OCI Manifest identified by a cryptographic `sha256` digest.
+> 2. **Never deploy `:latest` or mutable tags in production.** Mutable tags cause cluster drift across nodes and break rollbacks; always pin immutable digests (`image@sha256:...`) or unique Git SHA tags.
+> 3. **Use OCI Multi-Arch Manifest Lists (`docker buildx`).** Publishing a unified index for `linux/amd64` and `linux/arm64` prevents `exec format error` across Apple Silicon laptops and x86 cloud nodes.
+> 4. **Lock down registry tags with immutability rules.** Enable `--write-enabled false` on ACR repositories so accidental `docker push` overwrites are rejected at the registry API.
+> 5. **Authenticate cloud workloads with Managed Identities (`AcrPull`), not ACR Admin passwords.** Entra ID / IMDS issues short-lived auto-rotated tokens without storing static credentials.
+
+## Roadmap
+
+Building a great container image is only half the story—how you tag, store, and pull it determines whether your production fleet runs identical verified code or drifts into un-rollbackable chaos.
+
+After this lesson you will be able to:
+
+- trace how an OCI image tag resolves to a manifest JSON, config blob, and content-addressed layer blobs
+- explain why `:latest` causes cluster drift and pin deployments by `sha256` digest instead
+- build and push multi-architecture images (`linux/amd64`, `linux/arm64`) with `docker buildx`
+- configure Azure Container Registry (ACR) authentication, tag immutability, and `AcrPull` Managed Identities
+
+> [!key] Treat tags like `:latest` as human convenience labels—in production, pin immutable `sha256` digests, enforce registry tag immutability, and pull via Managed Identity (`AcrPull`).
+
+<!-- play: learn-docker-layer-lab -->
 
 > [!TIP]
 > **The Golden Rule of Container Registry Operations & Supply Chain Security**  
@@ -16,6 +34,8 @@
 ## 1. Visual Mental Models
 
 ### 1.1 OCI Image Manifest & Content-Addressable Blob Storage
+
+> [!model] Think of an OCI registry like a Git repository: **layer blobs** are immutable objects addressed by their SHA-256 hash, a **manifest** is a commit pointing to those blobs, and a **tag** (`:latest`, `:v1`) is a movable branch pointer. Pinning `@sha256:...` is checking out an exact commit hash that can never silently change.
 
 An OCI container registry does not store monolithic virtual machine disks. It acts as a content-addressable storage engine storing a JSON **Image Manifest**, an **Image Configuration Blob**, and deduplicated **Content Layer Blobs**:
 
@@ -83,6 +103,8 @@ myregistry.azurecr.io / payment-team / order-api : v1.4.0 @ sha256:8f2a...
 ## 3. Production War Story: The Silent Tag Overwrite Outage
 
 ### Incident Post-Mortem: Ghost Deployments and Cryptographic Drift
+
+> [!pitfall] Pushing to a mutable tag like `:release-v2` or `:latest` silently overwrites the manifest pointer in the registry. Nodes that already cached the old digest keep running v1 while newly scaled nodes pull v2—and `kubectl rollout undo` pulls the exact same broken tag!
 
 - **Incident Date:** January 2025
 - **Root Cause:** A platform engineering team configured their Kubernetes deployment manifests with `image: internal-registry.azurecr.io/checkout:release-v2`. A developer working on a hotfix branch accidentally tagged their local debug build as `release-v2` and executed `docker push`. The registry accepted the write, overwriting the manifest digest pointer from `sha256:aaa...` to `sha256:bbb...`.
@@ -306,6 +328,16 @@ docker push myregistry.azurecr.io/core/payment-api:v1.0.0
 
 ## 6. Operational Validation Checkpoints
 
+> [!cheatsheet] Container Registries (Docker Hub & ACR) — Master Cheat Sheet
+> ### Tagging, Digests & Multi-Arch
+> - [ ] `docker tag app:v1 myacr.azurecr.io/core/app:v1.0.0` — tag with full registry path
+> - [ ] `docker inspect --format='{{index .RepoDigests 0}}' <image>` — retrieve immutable `@sha256:...` digest
+> - [ ] `docker buildx build --platform linux/amd64,linux/arm64 -t <repo>:<tag> --push .` — multi-arch manifest list
+> ### ACR Security & Immutability
+> - [ ] `az acr login --name <acr>` — authenticate via Azure CLI Entra ID token
+> - [ ] `az acr repository update --name <acr> --repository <repo> --write-enabled false` — lock tag against overwrites
+> - [ ] Assign `AcrPull` RBAC role to Managed Identity instead of `--admin-enabled true`
+
 <details>
 <summary>Checkpoint 1: Why is deploying with `image: app:latest` considered a critical anti-pattern in production Kubernetes and ACI clusters?</summary>
 
@@ -336,3 +368,75 @@ Enabling `--admin-enabled true` on an ACR instance generates a root username and
 **Managed Identity Architecture:**  
 Azure Managed Identities leverage Microsoft Entra ID (formerly Azure AD) to eliminate credentials entirely. The compute instance (AKS kubelet or ACI container group) receives an ephemeral, auto-rotated OAuth 2.0 token via the local Azure Instance Metadata Service (IMDS). Role-Based Access Control (RBAC) scopes the identity strictly to `AcrPull`, ensuring read-only permissions without any credential storage in application manifests.
 </details>
+
+---
+
+## Interview questions
+
+> [!interview] "Why is deploying `:latest` (or any mutable tag) dangerous in production?"
+> `:latest` is just a movable pointer. If someone pushes a new build to `:latest`, existing nodes keep the cached old digest while newly scaled nodes pull the new digest, creating split-brain versions under one load balancer. Worse, rolling back to `:latest` re-pulls the same broken image. Pinning `image@sha256:...` guarantees deterministic deployments and rollbacks.
+
+> [!interview] "What causes `exec format error` when deploying a locally built container to a cloud VM, and how do you fix it?"
+> Building on an ARM64 laptop (e.g., Apple Silicon) produces a `linux/arm64` binary/manifest, which fails on `linux/amd64` (x86_64) cloud nodes. Fix it by building and pushing a multi-architecture OCI Manifest List with `docker buildx build --platform linux/amd64,linux/arm64 --push ...`.
+
+> [!interview] "Why should you disable ACR Admin Accounts (`--admin-enabled false`) and use Managed Identities instead?"
+> ACR Admin Accounts issue static, shared root credentials with full read/write/delete access across the entire registry. Managed Identities use Microsoft Entra ID and Azure IMDS to issue short-lived, auto-rotated OAuth tokens scoped strictly to `AcrPull` via RBAC—with zero secrets stored in code or CI variables.
+
+## Quiz
+
+1. Which part of `myacr.azurecr.io/core/api@sha256:8f2a...` is immutable and cannot be overwritten?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** The `@sha256:8f2a...` cryptographic **digest**.
+   </details>
+
+2. Which tool builds and pushes a single multi-architecture OCI Manifest List for both `linux/amd64` and `linux/arm64`?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** `docker buildx build --platform linux/amd64,linux/arm64 --push`.
+   </details>
+
+3. True or false: Docker Hub rejects overwrites to existing tags like `:v1.0.0` by default.
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** **False.** Tags are mutable by default unless you configure explicit tag immutability rules in registries that support it (such as ACR or AWS ECR).
+   </details>
+
+4. Which Azure CLI command locks an ACR repository or tag so subsequent `docker push` overwrites fail?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** `az acr repository update --name <acr> --repository <repo> --write-enabled false`.
+   </details>
+
+5. Which Azure RBAC role gives an AKS cluster or ACI group read-only pull access to ACR without admin passwords?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** `AcrPull`.
+   </details>
+
+6. What does `az acr build` do differently from `docker build && docker push`?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** `az acr build` (ACR Tasks) uploads the build context and executes the build remotely inside Azure, pushing the image directly to ACR without needing a local Docker daemon.
+   </details>
+
+[Take the full 16-question interactive quiz](/practice/quiz/learn-docker-08-container-registries/)
+
+## Summary
+
+- OCI registries store content-addressed layer blobs and config JSONs referenced by an immutable `sha256` manifest digest; tags are mutable pointers.
+- Always pin production deployments to immutable `@sha256:...` digests or unique Git SHA tags, and enable ACR tag immutability.
+- Use `docker buildx` to publish multi-architecture (`linux/amd64`, `linux/arm64`) manifest lists and avoid `exec format error`.
+- Authenticate cloud compute (ACI, AKS, App Service) to ACR using Managed Identities with the `AcrPull` RBAC role instead of static admin passwords.
+
+## Curriculum Navigation
+
+- [← Back to Module 07: Multi-Stage Builds & Image Optimization](../07-multi-stage-builds-and-optimization/README.md)
+- [Back to Docker & Containers Overview](../README.md)
+- [Proceed to Module 09: Container Security Best Practices](../09-security-best-practices/README.md)

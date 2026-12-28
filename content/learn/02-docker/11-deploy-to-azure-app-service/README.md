@@ -1,11 +1,29 @@
 # Module 11: Production PaaS Deployment — Azure App Service for Containers, Zero-Downtime Slots, and Auto-TLS Ingress
 
-> **Status:** Production Standard  
-> **Difficulty:** Intermediate  
-> **Estimated Time:** 2 Hours  
-> **Prerequisites:** Module 08 (Container Registries: ACR), Module 10 (Deploy to ACI)
+<!-- hero: hld -->
+**Track 02: Docker · Lesson 12 of 14** · Prerequisites: [Module 08 (Container Registries: ACR)](../08-container-registries-dockerhub-and-acr/README.md), [Module 10 (Deploy to ACI)](../10-deploy-to-azure-container-instances/README.md)
 
----
+> [!sixty]
+> 1. **Always set `WEBSITES_PORT` when your container does not listen on port 80.** Azure App Service's front-end proxy forwards to port 80 (or 8080) by default; omitting `WEBSITES_PORT` causes 503 Application Errors even when your app is healthy.
+> 2. **Managed Layer 7 ingress gives you automatic HTTPS.** Unlike raw Layer 4 ACI, App Service terminates TLS at `*.azurewebsites.net` automatically.
+> 3. **Disable slow `/home` SMB storage in stateless workloads.** Setting `WEBSITES_ENABLE_APP_SERVICE_STORAGE=false` runs containers on fast local SSDs instead of networked CIFS shares.
+> 4. **Use Deployment Slots for zero-downtime Blue/Green swaps.** Staging warms up and passes health probes before Azure atomically switches the production VIP with connection draining.
+> 5. **Extend `WEBSITES_CONTAINER_START_TIME_LIMIT` for slow-booting images.** The default 230-second startup limit can kill heavy apps during cold pulls unless raised (up to 600s+).
+
+## Roadmap
+
+When you want managed HTTPS, automatic TLS certificates, and zero-downtime Blue/Green releases without managing NGINX or Kubernetes ingress yourself, Azure App Service for Containers handles the Layer 7 edge—provided you wire `WEBSITES_PORT`, storage, and slot swaps correctly.
+
+After this lesson you will be able to:
+
+- configure `WEBSITES_PORT`, `WEBSITES_ENABLE_APP_SERVICE_STORAGE=false`, and `WEBSITES_CONTAINER_START_TIME_LIMIT` on a Linux Web App
+- contrast App Service's managed Layer 7 auto-TLS ingress with raw Layer 4 ACI networking
+- execute zero-downtime Blue/Green releases using Staging Deployment Slots and `az webapp deployment slot swap`
+- stream container logs with `az webapp log tail` and clean up plans/apps to stop recurring charges
+
+> [!key] Set `WEBSITES_PORT` to match your container's listening port, disable `/home` SMB storage (`WEBSITES_ENABLE_APP_SERVICE_STORAGE=false`) for stateless performance, and use Deployment Slots for zero-downtime swaps.
+
+<!-- play: learn-docker-layer-lab -->
 
 > [!TIP]
 > **The Golden Rule of Web App for Containers Routing & Ingress**  
@@ -16,6 +34,8 @@
 ## 1. Visual Mental Models
 
 ### 1.1 App Service Compute Plan vs Web App Container Routing
+
+> [!model] Think of **Azure App Service** as a managed hotel with a 24/7 concierge at the front door: the concierge handles HTTPS/TLS handshakes at `*.azurewebsites.net`, checks `WEBSITES_PORT` to know which room extension to ring, and uses a Staging suite to warm up new staff before swapping the front-desk phone line instantaneously.
 
 An **App Service Plan** represents dedicated managed compute virtual machines. One or more **Web Apps** execute container instances on that compute, receiving traffic routed via Azure's front-end reverse proxy tier:
 
@@ -78,6 +98,8 @@ sequenceDiagram
 ## 2. Configuration Taxonomy & Routing Matrix
 
 ### 2.1 Essential App Service Container Settings
+
+> [!pitfall] Deploying a FastAPI/Express container listening on port `8000` or `3000` without setting `WEBSITES_PORT`: the container boots cleanly inside the sandbox, but Azure's health probe times out on port `80` after 230 seconds and serves `503 Service Unavailable` to every user.
 
 | Setting Name | Configuration Type | Production Value | Architectural Consequence |
 | :--- | :--- | :--- | :--- |
@@ -391,6 +413,16 @@ az appservice plan delete --resource-group learn-docker-rg --name webapp-prod-pl
 
 ## 6. Operational Validation Checkpoints
 
+> [!cheatsheet] Azure App Service for Containers — Master Cheat Sheet
+> ### Mandatory App Settings
+> - [ ] `WEBSITES_PORT=8000` — tell App Service proxy which container port receives HTTP traffic
+> - [ ] `WEBSITES_ENABLE_APP_SERVICE_STORAGE=false` — disable slow `/home` SMB mount for stateless apps
+> - [ ] `WEBSITES_CONTAINER_START_TIME_LIMIT=600` — raise startup probe timeout from 230s default
+> ### Zero-Downtime Slots & Logs
+> - [ ] `az webapp deployment slot swap --slot staging --target-slot production` — atomic VIP cutover
+> - [ ] `az webapp log config --docker-container-logging filesystem` + `az webapp log tail`
+> - [ ] `az webapp delete` + `az appservice plan delete` — stop App Service Plan billing
+
 <details>
 <summary>Checkpoint 1: Why does Azure App Service for Containers provide built-in HTTPS termination at `*.azurewebsites.net`, whereas raw ACI does not?</summary>
 
@@ -419,3 +451,75 @@ During an App Service deployment slot swap:
 2. **VIP Switching:** Rather than moving code or stopping containers, Azure's internal routing fabric updates its Software Defined Network (SDN) routing tables, atomically swapping the external Virtual IP (VIP) and host header mapping between Production and Staging.
 3. **Connection Draining:** Existing in-flight TCP connections connected to the previous (old) production container are allowed to complete gracefully within a configured timeout window. Only newly initiated TLS handshakes are directed to the new container, resulting in true zero-downtime cutovers.
 </details>
+
+---
+
+## Interview questions
+
+> [!interview] "Your container works locally on port 8000 and starts in Azure App Service, yet every browser request returns `503 Service Unavailable`. What is the most common cause?"
+> `WEBSITES_PORT` is missing or mismatched. App Service's front-end proxy probes port 80 (or 8080) by default; if the container listens on 8000 without `WEBSITES_PORT=8000`, the warmup probe fails and App Service returns 503.
+
+> [!interview] "Why should you set `WEBSITES_ENABLE_APP_SERVICE_STORAGE=false` for stateless containerized microservices?"
+> By default, App Service mounts a networked Azure Files (SMB/CIFS) share to `/home`, which adds >15ms disk latency and degrades IOPS. Disabling it uses fast local ephemeral SSDs and enforces 12-factor statelessness.
+
+> [!interview] "How does an App Service Deployment Slot swap achieve zero-downtime cutovers?"
+> The new image boots and passes warmup health probes in the isolated `staging` slot first. When `slot swap` runs, Azure's SDN fabric atomically switches the external VIP mapping between `staging` and `production` while draining existing in-flight connections on the old instance.
+
+## Quiz
+
+1. Which App Service setting tells Azure's front-end proxy which port your container listens on?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** `WEBSITES_PORT` (e.g., `WEBSITES_PORT=8000`).
+   </details>
+
+2. What is the default container startup probe timeout in Azure App Service before `WEBSITES_CONTAINER_START_TIME_LIMIT` is adjusted?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** 230 seconds.
+   </details>
+
+3. True or false: Setting `WEBSITES_ENABLE_APP_SERVICE_STORAGE=false` improves disk performance for stateless containers by avoiding the networked `/home` SMB share.
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** **True.**
+   </details>
+
+4. Which OSI layer does Azure App Service's `*.azurewebsites.net` ingress operate at to provide automatic HTTPS/TLS termination?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** Layer 7 (Application Layer), unlike ACI which operates at Layer 4.
+   </details>
+
+5. Which App Service feature lets you warm up a new container version and cut over production traffic atomically with zero dropped connections?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** Deployment Slots (`az webapp deployment slot swap`).
+   </details>
+
+6. Which command streams live container stdout/stderr logs from Azure App Service?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** `az webapp log tail --resource-group <rg> --name <app>`.
+   </details>
+
+[Take the full 16-question interactive quiz](/practice/quiz/learn-docker-11-deploy-azure-app-service/)
+
+## Summary
+
+- Azure App Service for Containers provides managed Layer 7 ingress with automatic HTTPS termination at `*.azurewebsites.net`.
+- Always configure `WEBSITES_PORT` to match your container's listening port to avoid `503` warmup failures.
+- Set `WEBSITES_ENABLE_APP_SERVICE_STORAGE=false` for stateless containers to avoid slow SMB `/home` mounts.
+- Use Deployment Slots for zero-downtime Blue/Green swaps, and delete both the Web App and App Service Plan when done testing.
+
+## Curriculum Navigation
+
+- [← Back to Module 10: Serverless Container Deployment (ACI)](../10-deploy-to-azure-container-instances/README.md)
+- [Back to Docker & Containers Overview](../README.md)
+- [Proceed to Module 12: NGINX Reverse Proxy & Load Balancing](../12-nginx-reverse-proxy-and-load-balancing/README.md)

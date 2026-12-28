@@ -1,11 +1,29 @@
 # Module 01: Containers vs. VMs — Linux Kernel Primitives & Architectural Concepts
 
-> **Status:** Production Standard  
-> **Difficulty:** Intermediate  
-> **Estimated Time:** 1–2 Hours  
-> **Prerequisites:** Module 00 (Docker WSL2 Setup), Basic Linux Shell & Process Management
+<!-- hero: hld -->
+**Track 02: Docker · Lesson 2 of 14** · Prerequisites: [Module 00 (Docker WSL2 Setup)](../00-setup-docker-desktop-wsl2/README.md), Basic Linux Shell & Process Management
 
----
+> [!sixty]
+> 1. **A container is a constrained Linux process, not a mini-VM.** It runs directly on the host kernel with zero guest OS or hypervisor overhead, starting in milliseconds.
+> 2. **Namespaces control what a process can see.** `CLONE_NEWPID`, `CLONE_NEWNET`, `CLONE_NEWNS`, `CLONE_NEWIPC`, `CLONE_NEWUTS`, `CLONE_NEWUSER`, and `CLONE_NEWCGROUP` isolate process trees, networks, mounts, and hostnames.
+> 3. **cgroups v2 control what a process can use.** Memory ceilings (`memory.max`), CPU quotas, and I/O limits prevent noisy-neighbor resource exhaustion.
+> 4. **Container lifecycle equals PID 1 lifecycle.** When PID 1 exits—or is killed by the OOM killer (exit code 137)—the entire container terminates immediately.
+> 5. **PID 1 has special kernel responsibilities.** Unlike normal processes, PID 1 must reap orphaned zombie children (`waitpid`) and explicitly handle `SIGTERM` for graceful shutdowns.
+
+## Roadmap
+
+Understanding what a container actually is under the hood turns mysterious runtime failures—like exit code 137, zombie process accumulation, or 10-second shutdown hangs—into predictable Linux kernel behavior.
+
+After this lesson you will be able to:
+
+- contrast hypervisor virtual machines with kernel-level container isolation across startup time, memory overhead, and security boundaries
+- name the seven Linux namespaces (`PID`, `NET`, `MNT`, `IPC`, `UTS`, `USER`, `CGROUP`) and explain what each isolates
+- inspect cgroup v2 resource limits (`memory.max`, `cpu.max`) and explain OOM exit code 137
+- explain why PID 1 must reap zombie processes and handle `SIGTERM` (or use `--init` / `tini`)
+
+> [!key] Containers achieve isolation without hardware virtualization by combining **Linux Namespaces** (visibility boundaries) with **cgroups v2** (resource quotas) on a single shared host kernel.
+
+<!-- play: learn-docker-layer-lab -->
 
 > [!TIP]
 > **The Golden Rule of Container Virtualization**  
@@ -16,6 +34,8 @@
 ## 1. Visual Mental Models
 
 ### 1.1 Architectural Contrast: Containers vs. Hypervisor Virtual Machines
+
+> [!model] A **Virtual Machine** is a detached single-family house with its own foundation, plumbing, and electrical panel (guest kernel + virtual hardware). A **Container** is an apartment in a shared building: every tenant shares the building's plumbing and foundation (the host Linux kernel), separated by locked doors and utility meters (namespaces and cgroups).
 
 Virtual Machines emulate physical hardware to boot distinct guest operating systems, whereas containers virtualize the operating system kernel view:
 
@@ -76,6 +96,8 @@ flowchart LR
 | **CGROUP (Control Group)** | `CLONE_NEWCGROUP`| Virtualized view of `/sys/fs/cgroup` | Masks host resource controllers so container metrics only show allocated container limits. |
 
 ### 2.2 Containers vs. Virtual Machines Detailed Comparison
+
+> [!pitfall] Running a bare application binary directly as PID 1 without an init wrapper (`--init` or `tini`) if it spawns child processes: the Linux kernel does not apply default `SIGTERM` termination handlers to PID 1, and orphaned grandchildren will pile up as `<defunct>` zombies until the PID limit is exhausted.
 
 | Feature Metric | Linux Container (Docker / OCI) | Virtual Machine (Type-1 / Type-2 Hypervisor) |
 | :--- | :--- | :--- |
@@ -313,6 +335,17 @@ docker rm -f pid_demo
 
 ## 6. Operational Validation Checkpoints
 
+> [!cheatsheet] Containers vs. VMs & Kernel Primitives — Master Cheat Sheet
+> ### Kernel Isolation Primitives
+> - [ ] `CLONE_NEWPID` — isolates process IDs; container entrypoint sees itself as PID 1
+> - [ ] `CLONE_NEWNET` — isolates network stack (`eth0`, routing, `iptables`) via `veth` pairs
+> - [ ] `CLONE_NEWNS` — isolates mount points and root `/` via `pivot_root`
+> - [ ] `cgroups v2` — enforces `memory.max` and `cpu.max` in `/sys/fs/cgroup/`
+> ### Runtime & PID 1 Hygiene
+> - [ ] `docker inspect --format '{{.State.Pid}}' <name>` — view real host PID of container PID 1
+> - [ ] `docker run --init ...` — inject `tini` as PID 1 to reap zombies and forward `SIGTERM`
+> - [ ] Exit code `137` (`128 + 9`) — indicates `SIGKILL`, commonly triggered by cgroup OOM killer
+
 <details>
 <summary><strong>Checkpoint 1: Why does a Linux container start in 50 milliseconds while an equivalent Virtual Machine takes 45 seconds?</strong></summary>
 
@@ -342,6 +375,72 @@ docker rm -f pid_demo
 </details>
 
 ---
+
+---
+
+## Interview questions
+
+> [!interview] "What is the fundamental difference between a Virtual Machine and a Linux container?"
+> A VM virtualizes hardware via a hypervisor and boots a complete guest OS and kernel, taking tens of seconds and hundreds of megabytes of RAM overhead. A container is a standard Linux process running directly on the host kernel, isolated by namespaces (visibility) and cgroups (resource limits), starting in milliseconds with near-zero memory overhead.
+
+> [!interview] "Why does a container sometimes hang for 10 seconds on `docker stop` before dying?"
+> By default, the Linux kernel shields PID 1 from unhandled `SIGTERM` signals. If the container's PID 1 is a shell (`/bin/sh -c ...`) or an app that didn't register a `SIGTERM` handler, it ignores `docker stop`, forcing Docker to wait 10 seconds and send `SIGKILL` (exit 137). Running with `--init` (`tini`) or handling `SIGTERM` in exec-form PID 1 fixes this.
+
+> [!interview] "What happens when a container hits its `-m` memory limit?"
+> The Linux kernel cgroup OOM killer targets the highest-memory process inside that specific cgroup and sends `SIGKILL` (signal 9). If that process is PID 1, the entire container exits immediately with code 137 (`128 + 9`), without affecting other containers or the host.
+
+## Quiz
+
+1. Which Linux kernel primitive restricts what a container process can **see** (e.g., its own PID tree and network interfaces)?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** Linux **Namespaces** (`CLONE_NEWPID`, `CLONE_NEWNET`, `CLONE_NEWNS`, etc.).
+   </details>
+
+2. Which Linux kernel primitive restricts how much CPU and RAM a container can **use**?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** **Control Groups (`cgroups v2`)**, configured via files like `/sys/fs/cgroup/memory.max`.
+   </details>
+
+3. What does container exit code `137` mean?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** `128 + 9`: the process was terminated by `SIGKILL` (signal 9), most commonly from `docker kill` or the cgroup OOM killer.
+   </details>
+
+4. True or false: A container running `sleep 600` as PID 1 inside the container also has PID 1 on the host OS.
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** **False.** Inside the PID namespace it appears as PID 1, while on the host kernel it has a normal high PID (visible via `docker inspect --format '{{.State.Pid}}'`).
+   </details>
+
+5. What problem does `docker run --init` solve?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** It runs `tini` as PID 1, which properly reaps orphaned zombie child processes and forwards signals like `SIGTERM` to the application process.
+   </details>
+
+6. Which namespace allows a container to have its own `eth0` interface and bind port 80 without conflicting with the host's port 80?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** The **Network namespace (`CLONE_NEWNET`)**.
+   </details>
+
+[Take the full 16-question interactive quiz](/practice/quiz/learn-docker-01-containers-vs-vms/)
+
+## Summary
+
+- Containers are isolated Linux processes sharing the host kernel—never guest VMs—which is why they boot in milliseconds with minimal RAM overhead.
+- Seven Linux namespaces (`PID`, `NET`, `MNT`, `IPC`, `UTS`, `USER`, `CGROUP`) isolate process visibility, while `cgroups v2` enforce hard CPU and memory ceilings.
+- The container lifecycle is bound to PID 1: if PID 1 exits or is OOM-killed (exit code 137), the container stops immediately.
+- Use `--init` (`tini`) or proper signal handling in PID 1 to prevent zombie process leaks and 10-second `SIGTERM` shutdown timeouts.
 
 ## 7. Curriculum Navigation
 

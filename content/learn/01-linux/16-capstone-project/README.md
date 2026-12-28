@@ -1,6 +1,30 @@
 # Module 16: Capstone Project — Production Log Watchdog Daemon
 
-> **Prerequisites:** Modules 00 through 15 (WSL2, Shell Basics, Filesystem, Permissions, Identity, APT, Processes, I/O Redirection, Text Processing, Scripting, Networking, Systemd, Storage, SSH, Logging, Security).  
+<!-- hero: hld -->
+**Track 01: Linux · Lesson 17 of 20** · Prerequisites: [00 · Setup WSL2](../00-setup-wsl2/README.md) through [15 · Security Basics](../15-security-basics-sudo-firewall/README.md)
+
+> [!sixty]
+> 1. **Never supervise production daemons in `screen` or `tmux`.** Package background monitors as `systemd` units with `Restart=on-failure`, `RestartSec=5s`, and `TasksMax=50` so Cgroups bound forks and guarantee clean teardown.
+> 2. **Run as a dedicated `nologin` service account (`watchdog`), while `root` owns the script.** `root:root` (`0755`) on `/opt/watchdog/bin/watchdog.sh` prevents a compromised daemon from altering its own executable code on disk.
+> 3. **Enforce single-instance execution with `flock -n`.** Without an atomic kernel file lock on `/run/watchdog/watchdog.lock`, overlapping invocations can trigger recursive fork-bomb meltdowns that exhaust `pid_max`.
+> 4. **Use `tail -F` (capital F), never `tail -f`.** `tail -F` tracks by filename and reopens rotated logs after `logrotate`, whereas `tail -f` stays stuck on the old renamed inode.
+> 5. **Sandbox the unit at the kernel level.** Combine `ProtectSystem=strict`, `ProtectHome=true`, `PrivateTmp=true`, `NoNewPrivileges=true`, and explicit `ReadWritePaths=` to restrict blast radius.
+
+## Roadmap
+
+Everything from permissions, users, `flock`, `grep`/`awk`, `journald`, and `systemd` sandboxing comes together when you build a real, fault-tolerant Linux daemon from scratch.
+
+After this lecture you will be able to:
+- Architect a least-privilege production daemon using a dedicated `/usr/sbin/nologin` service user and root-owned immutable scripts.
+- Prevent duplicate-instance race conditions and fork bombs using `flock -n` and `TasksMax=50`.
+- Harden `systemd` units with kernel mount/privilege sandboxes (`ProtectSystem=strict`, `ProtectHome=true`, `PrivateTmp=true`, `NoNewPrivileges=true`).
+- Deploy, verify, and clean up a live log-monitoring watchdog daemon in Bash, Go, Node.js, or Python.
+
+> [!key]
+> A production daemon is only as safe as its privilege and supervision model: immutable root-owned code, unprivileged runtime user, `flock` single-instance lock, and kernel-enforced `systemd` sandboxing.
+
+<!-- play: learn-chmod-lab -->
+
 > **Estimated Reading Time:** 35 minutes  
 > **Target Audience:** Backend Engineers, Site Reliability Engineers, DevOps Practitioners.
 
@@ -32,6 +56,12 @@ flowchart TD
     Counter --> AlertLog["/var/log/watchdog/alerts.log (0640)"]
     Counter --> Journal["systemd-cat / journald (<3> alerts)"]
 ```
+
+> [!model]
+> Think of a **hardened `systemd` watchdog** like a **sealed cleanroom lab**: the technician (`watchdog` user) enters with no personal keys (`nologin`), works only inside the designated glass tray (`ReadWritePaths=`), cannot rewrite the lab manual (`root:root` `0755` script), and is gated by an airlock (`flock -n`) so two shifts never collide on the same bench.
+
+> [!pitfall]
+> **Using `tail -f` or letting the service user own the executable script.** Lowercase `tail -f` silently stops reading after `logrotate` renames the log file, and `chown watchdog:watchdog watchdog.sh` lets an attacker with code execution as `watchdog` overwrite the script for persistence.
 
 ---
 
@@ -479,6 +509,93 @@ If the unprivileged `watchdog` user owned the executable script, any vulnerabili
 
 While `watchdog.sh` executes as `watchdog`, maintaining ownership by `root` guarantees **code immutability**: the unprivileged daemon process cannot alter its own source code on disk, preventing attackers from persisting malware or modifying monitoring logic.
 </details>
+
+---
+
+> [!cheatsheet] Production Log Watchdog — Master Cheat Sheet
+> ### 1. Least-Privilege File Layout
+> - `sudo useradd --system --no-create-home --shell /usr/sbin/nologin watchdog`
+> - `/opt/watchdog/bin/watchdog.sh` — `root:root`, `0755` (immutable to `watchdog`)
+> - `/var/log/watchdog/` & `/run/watchdog/` — `watchdog:watchdog`, `0750`
+>
+> ### 2. Defensive Script & Sandbox Invariants
+> - `set -euo pipefail` + `IFS=$'\n\t'` + `trap cleanup EXIT INT TERM`
+> - `exec 200>"/run/watchdog/watchdog.lock" && flock -n 200 || exit 0`
+> - `tail -n 0 -F "$INPUT_LOG"` (capital `-F` survives `logrotate`)
+> - `ProtectSystem=strict`, `ProtectHome=true`, `PrivateTmp=true`, `NoNewPrivileges=true`, `TasksMax=50`, `ReadWritePaths=/var/log/watchdog /run/watchdog`
+>
+> ### 3. Capstone Deployment Checklist
+> - [ ] Script owned by `root:root` (`0755`), runtime dirs owned by `watchdog`
+> - [ ] Single-instance lock enforced with `flock -n`
+> - [ ] `systemd` unit sandboxed and bounded with `TasksMax=50`
+> - [ ] Log tailing uses `tail -F` so log rotation never drops events
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why did `tail -f /var/log/nginx/access.log` stop emitting events at midnight after `logrotate` ran?**  
+> Lowercase `tail -f` follows the open inode/file descriptor, so when `logrotate` renames `access.log` to `access.log.1`, `tail -f` keeps watching the old renamed file. Capital `tail -F` tracks by filename and automatically reopens the newly created `access.log`.
+
+> [!interview]
+> **How does `ProtectSystem=strict` in a `systemd` unit stop a compromised daemon from modifying `/etc/issue`?**  
+> Systemd runs the unit in a dedicated Linux mount namespace (`CLONE_NEWNS`) with `/`, `/usr`, `/etc`, and `/boot` mounted read-only (`MS_RDONLY`). Any write call fails in the VFS with `EROFS: Read-only file system`, except on paths explicitly listed in `ReadWritePaths=`.
+
+> [!interview]
+> **Why should `/opt/watchdog/bin/watchdog.sh` be owned by `root:root` (`0755`) even though `User=watchdog` executes it?**  
+> Separating code ownership (`root`) from execution identity (`watchdog`) guarantees code immutability: even if the `watchdog` process is exploited, it lacks write permission to modify its own script on disk.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Capstone Log Watchdog Quiz](/practice/quiz/learn-linux-16-capstone-project/).
+
+<details>
+<summary><strong>1. Why should a service account like `watchdog` be created with `--shell /usr/sbin/nologin`?</strong></summary>
+
+To prevent interactive login shells for the service account while still allowing `systemd` to execute the unit under that UID.
+</details>
+
+<details>
+<summary><strong>2. What does `flock -n 200` do in `watchdog.sh`?</strong></summary>
+
+It attempts a non-blocking exclusive kernel file lock on file descriptor 200; if another instance already holds the lock, it exits immediately instead of spawning duplicate daemons.
+</details>
+
+<details>
+<summary><strong>3. Which `systemd` directive prevents a runaway script from spawning thousands of child processes and exhausting `pid_max`?</strong></summary>
+
+`TasksMax=50` (caps total processes/threads inside the service's Cgroup).
+</details>
+
+<details>
+<summary><strong>4. Why must `ReadWritePaths=/var/log/watchdog /run/watchdog` be paired with `ProtectSystem=strict`?</strong></summary>
+
+`ProtectSystem=strict` mounts the entire filesystem hierarchy read-only, so `ReadWritePaths=` explicitly carves out only the directories the daemon must write to.
+</details>
+
+<details>
+<summary><strong>5. What is the difference between `tail -f` and `tail -F` during log rotation?</strong></summary>
+
+`tail -f` follows the original inode and stalls after rotation; `tail -F` follows the filename and reopens the new file automatically.
+</details>
+
+<details>
+<summary><strong>6. What does `NoNewPrivileges=true` block at the kernel level?</strong></summary>
+
+It prevents the service and its children from gaining elevated privileges via `setuid`/`setgid` binaries or filesystem capabilities.
+</details>
+
+---
+
+## Summary
+
+- **Unprivileged execution + immutable code:** Run as a `--system` `nologin` user (`watchdog`) while keeping scripts owned by `root:root` (`0755`).
+- **Prevent overlap and fork bombs:** Combine `flock -n` with `systemd` `TasksMax=50` and `Restart=on-failure`.
+- **Kernel sandboxing is free defense-in-depth:** Use `ProtectSystem=strict`, `ProtectHome=true`, `PrivateTmp=true`, `NoNewPrivileges=true`, and `ReadWritePaths=`.
+- **Survive log rotation:** Always use `tail -F` when streaming rotating log files.
 
 ---
 

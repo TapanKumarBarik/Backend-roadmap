@@ -1,6 +1,30 @@
 # Module 17: Cron, `systemd` Timers & `flock` Scheduling
 
-> **Prerequisites:** [11 · `systemd` Services](../11-systemd-services/README.md), [14 · Logging & `journald`](../14-logging-and-journald/README.md)  
+<!-- hero: hld -->
+**Track 01: Linux · Lesson 18 of 20** · Prerequisites: [11 · `systemd` Services](../11-systemd-services/README.md), [14 · Logging & `journald`](../14-logging-and-journald/README.md)
+
+> [!sixty]
+> 1. **Always wrap scheduled jobs in `flock -n` (or `flock -E 0 -n`).** Without a non-blocking lock file, a slow run overlaps with the next tick and can stampede your database.
+> 2. **Prefer `systemd` `.timer` + `.service` over bare `crontab`.** Timers run inside Cgroups with `MemoryMax=`, `TimeoutStartSec=`, automatic `journald` logging, and `OnFailure=` hooks.
+> 3. **Use `Persistent=true` and `RandomizedDelaySec=` on wall-clock timers.** `Persistent=true` catches up on missed runs after downtime, while `RandomizedDelaySec=` prevents midnight thundering herds across a fleet.
+> 4. **Choose `OnUnitInactiveSec=` for cooldowns after completion.** Unlike `OnCalendar=`, monotonic `OnUnitInactiveSec=` waits until the previous run *finishes* before starting the cooldown timer.
+> 5. **Validate `cron` paths and `%` escaping.** `crond` runs `/bin/sh` with a minimal `PATH=/usr/bin:/bin` and treats unescaped `%` as a newline—always use full paths, `>> log 2>&1`, and `\%`.
+
+## Roadmap
+
+Scheduled background jobs are silent until the night a slow query overlaps itself five times or a midnight fleet stampede takes down your primary database.
+
+After this lecture you will be able to:
+- Compare legacy `cron` against `systemd` `.timer` + `.service` units across environment, logging, Cgroup bounds, and catch-up behavior.
+- Choose between wall-clock (`OnCalendar=`) and monotonic (`OnBootSec=`, `OnUnitActiveSec=`, `OnUnitInactiveSec=`) timer schedules.
+- Prevent overlapping job stampedes using `flock -n` and `flock -E 0 -n`.
+- Preview schedules with `systemd-analyze calendar` and debug armed timers with `systemctl list-timers --all`.
+
+> [!key]
+> Reliable scheduling separates *when* a job fires (`.timer` with jitter and persistence) from *how* it runs (`.service` with Cgroup limits and `flock` overlap protection).
+
+<!-- play: learn-chmod-lab -->
+
 > **Estimated Reading Time:** ~40 minutes  
 > **Target Audience:** Backend Engineers, Site Reliability Engineers, DevOps & Platform Developers
 
@@ -60,6 +84,12 @@ flowchart TD
 3. **Ephemeral One-Off Scheduling (`systemd-run`):**
    - Need to run a heavy backfill at `03:00` once without writing permanent unit files?
    - `sudo systemd-run --on-calendar="03:00" --unit=backfill-once /opt/scripts/backfill.sh` creates a transient `.timer` + `.service` in memory, logs to `journald`, and cleans up automatically.
+
+> [!model]
+> Think of **`systemd` `.timer` + `flock`** like a **railway dispatch tower with a single-track tunnel**: `OnCalendar=` is the timetable, `RandomizedDelaySec=` staggers departures by a few minutes so trains don't all hit the station at `:00`, `Persistent=true` dispatches missed trains after a power outage, and `flock -n` is the red signal at the tunnel entrance ensuring a slow train never collides with the next one.
+
+> [!pitfall]
+> **Enabling `backup.service` instead of `backup.timer`, or using `OnCalendar=daily` without `RandomizedDelaySec=`.** Enabling the `.service` runs the job once at boot instead of on schedule, and `OnCalendar=daily` without jitter makes every server in your fleet hit shared APIs at `00:00:00` UTC simultaneously.
 
 ---
 
@@ -277,29 +307,92 @@ An interviewer asks: *"We have 40 legacy `cron` jobs running across 12 applicati
 
 ---
 
-## 7. Checkpoint Quiz
+## 7. Cheat Sheet, Interview Questions & Quiz
 
-1. What does `Persistent=true` do in a `systemd` `.timer` file?
-   - A) Runs missed executions immediately after the system boots back up
-   - B) Keeps the script in memory forever
-   - C) Disables `journald` logging
-   - D) Replaces `flock`
-2. Why does `RandomizedDelaySec=5m` matter when scheduling timers across a cluster?
-   - A) It spreads timer wakeups across a 5-minute window to avoid a thundering-herd spike on shared APIs/databases
-   - B) It slows down CPU clock speed
-   - C) It skips every 5th run
-   - D) It disables `OnCalendar`
-3. Which directive schedules a timer relative to when the previous run **finished** rather than wall-clock time?
-   - A) `OnUnitInactiveSec=`
-   - B) `OnCalendar=`
-   - C) `AccuracySec=`
-   - D) `Persistent=`
+> [!cheatsheet] Cron, `systemd` Timers & `flock` — Master Cheat Sheet
+> ### 1. Overlap Protection (`flock`)
+> - `flock -n /run/lock/job.lock /usr/local/bin/job.sh` — exit `1` immediately if lock is held
+> - `flock -E 0 -n /run/lock/job.lock ...` — exit `0` on skip so monitoring doesn't false-page
+>
+> ### 2. `systemd` Timer Commands & Directives
+> - `systemd-analyze calendar --iterations=3 "Mon..Fri 02:30:00"` — preview next trigger times
+> - `systemctl list-timers --all` — verify `NEXT` and `LAST` run timestamps
+> - `sudo systemctl enable --now backup.timer` — arm the `.timer` (not the `.service`!)
+> - `Persistent=true` (catch up missed runs) | `RandomizedDelaySec=5m` (fleet jitter) | `OnUnitInactiveSec=10m` (cooldown after finish)
+>
+> ### 3. Scheduling Operations Checklist
+> - [ ] Wrap every recurring script in `flock -n` to prevent overlap stampedes
+> - [ ] Use absolute paths and escape `%` as `\%` in legacy `crontab` entries
+> - [ ] Enable the `.timer` unit, never the `Type=oneshot` `.service` unit
+> - [ ] Add `RandomizedDelaySec=` to `OnCalendar=` timers across multi-node fleets
+
+---
+
+## Interview questions
+
+> [!interview]
+> **A `*/15 * * * *` cron job normally takes 4 minutes, but after table growth it takes 22 minutes and takes down PostgreSQL at 03:00 AM. Why, and how do you fix it?**  
+> `crond` has no built-in overlap protection, so every 15 minutes it spawns another concurrent copy until 5+ heavy queries saturate connections and disk IOPS. Fix it by wrapping the command in `flock -n /run/lock/job.lock`, migrating to a `systemd` `.timer` + `.service` with `TimeoutStartSec=` and `MemoryMax=`, and attaching `OnFailure=` alerting.
+
+> [!interview]
+> **When should you use `OnUnitInactiveSec=10m` instead of `OnCalendar=*:0/10`?**  
+> `OnCalendar=*:0/10` fires on fixed wall-clock 10-minute marks regardless of whether the previous run took 1 minute or 15 minutes (and is affected by NTP/DST). `OnUnitInactiveSec=10m` is a monotonic timer that starts counting 10 minutes *after* the service exits, guaranteeing a strict cooldown between runs.
+
+> [!interview]
+> **Why does a Python script work interactively in your terminal yet fail silently in `crontab`?**  
+> `crond` runs `/bin/sh` with a minimal environment (`PATH=/usr/bin:/bin`, no `~/.bashrc` or virtualenv), sets `PWD=$HOME` instead of the script directory, discards `stderr` unless `>> log 2>&1` is added, and treats unescaped `%` characters (like `date +%F`) as newlines.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Cron & Systemd Timers Quiz](/practice/quiz/learn-linux-17-cron-systemd-timers/).
 
 <details>
-<summary>Show Answers</summary>
+<summary><strong>1. What does `Persistent=true` do in a `systemd` `.timer` unit?</strong></summary>
 
-1. **A** · 2. **A** · 3. **A**
-
+If the host was powered off when a scheduled trigger elapsed, `systemd` runs the missed execution immediately on the next boot.
 </details>
+
+<details>
+<summary><strong>2. Why is `RandomizedDelaySec=5m` important on `OnCalendar=daily` timers?</strong></summary>
+
+It spreads timer wakeups across a 5-minute window so all servers in a fleet do not hit shared databases or APIs at `00:00:00` UTC simultaneously.
+</details>
+
+<details>
+<summary><strong>3. Which directive schedules the next run 10 minutes after the previous execution *finished*?</strong></summary>
+
+`OnUnitInactiveSec=10m`.
+</details>
+
+<details>
+<summary><strong>4. What does `flock -E 0 -n /run/lock/job.lock` do when the lock is already held?</strong></summary>
+
+It skips execution without blocking (`-n`) and exits with code `0` (`-E 0`) so monitoring does not treat an intentional skip as a failure.
+</details>
+
+<details>
+<summary><strong>5. Which command previews the next 3 trigger timestamps of an `OnCalendar=` expression?</strong></summary>
+
+`systemd-analyze calendar --iterations=3 "<expr>"`.
+</details>
+
+<details>
+<summary><strong>6. In a `crontab` entry, why must `date +%F` be written as `date +\%F`?</strong></summary>
+
+`cron` interprets unescaped `%` characters as newlines (sending everything after `%` to the command's stdin).
+</details>
+
+---
+
+## Summary
+
+- **Never run unguarded `cron` loops:** Always protect recurring jobs with `flock -n` and `>> /var/log/... 2>&1`.
+- **Prefer `systemd` timers in production:** Gain Cgroup memory/CPU bounds, `journald` capture, `Persistent=true` catch-up, and `RandomizedDelaySec=` jitter.
+- **Pick the right clock:** Use `OnCalendar=` for wall-clock schedules and `OnUnitInactiveSec=` for post-completion cooldowns.
+- **Verify before deploying:** Test expressions with `systemd-analyze calendar` and confirm armed timers with `systemctl list-timers --all`.
+
+---
 
 **Next:** [18 · Environment Variables, Shell Startup Files & `tmux`](../18-env-startup-files-and-tmux/README.md)

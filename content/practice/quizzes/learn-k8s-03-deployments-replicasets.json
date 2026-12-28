@@ -1,0 +1,213 @@
+{
+  "title": "Deployments & ReplicaSets: Rolling Updates and Rollbacks",
+  "topic": "kubernetes",
+  "difficulty": "intermediate",
+  "module": "learn/03-kubernetes/03-deployments-and-replicasets/README.md",
+  "description": "Deployment-ReplicaSet-Pod ownership, RollingUpdate vs Recreate, maxSurge/maxUnavailable math, minReadySeconds, and rollbacks.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the three-tier ownership hierarchy for a Kubernetes Deployment?",
+      "options": [
+        { "id": "a", "text": "Deployment -> ReplicaSet -> Pods" },
+        { "id": "b", "text": "Pod -> Deployment -> Service" },
+        { "id": "c", "text": "ReplicaSet -> DaemonSet -> Pods" },
+        { "id": "d", "text": "Node -> Deployment -> Container" }
+      ],
+      "answer": ["a"],
+      "explanation": "A Deployment manages revisioned ReplicaSets, and each ReplicaSet manages its Pods via ownerReferences."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What happens when you change `spec.template.spec.containers[0].image` on an existing Deployment?",
+      "options": [
+        { "id": "a", "text": "The Deployment creates a new hashed ReplicaSet and progressively shifts traffic from the old ReplicaSet to the new one" },
+        { "id": "b", "text": "Kubernetes mutates containers in-place inside running Pods without creating a ReplicaSet" },
+        { "id": "c", "text": "The existing ReplicaSet is deleted before any new Pods are created" },
+        { "id": "d", "text": "The Deployment is converted into a StatefulSet" }
+      ],
+      "answer": ["a"],
+      "explanation": "Changing spec.template changes the Pod template hash, prompting the Deployment to create a new ReplicaSet."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "For a Deployment with `replicas: 4`, `maxSurge: 1`, and `maxUnavailable: 0`, what are the maximum total Pods and minimum available Pods during a RollingUpdate?",
+      "options": [
+        { "id": "a", "text": "Maximum 5 Pods total, minimum 4 Pods available" },
+        { "id": "b", "text": "Maximum 4 Pods total, minimum 3 Pods available" },
+        { "id": "c", "text": "Maximum 8 Pods total, minimum 0 Pods available" },
+        { "id": "d", "text": "Maximum 5 Pods total, minimum 1 Pod available" }
+      ],
+      "answer": ["a"],
+      "explanation": "Max total = 4 + 1 = 5; min available = 4 - 0 = 4."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What happens if you submit a Deployment manifest with both `maxSurge: 0` and `maxUnavailable: 0`?",
+      "options": [
+        { "id": "a", "text": "kube-apiserver rejects the manifest because it is mathematically impossible to start a rolling update" },
+        { "id": "b", "text": "Kubernetes defaults to Recreate strategy" },
+        { "id": "c", "text": "Pods update in-place with zero restarts" },
+        { "id": "d", "text": "The Deployment scales to 0 replicas" }
+      ],
+      "answer": ["a"],
+      "explanation": "With both at 0, the controller can neither create a new Pod nor terminate an old one; at least one must be > 0."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In the Cold-Start Traffic Slaughter war story, why did a `RollingUpdate` with `maxUnavailable: 0` still cause a 100% outage?",
+      "options": [
+        { "id": "a", "text": "The Pods had no readinessProbe, so kubelet marked v2 Pods Ready immediately at PID creation and killed healthy v1 Pods while v2 JVMs were still booting" },
+        { "id": "b", "text": "maxSurge was set to 100%" },
+        { "id": "c", "text": "etcd crashed during the rollout" },
+        { "id": "d", "text": "kubectl rollout undo was disabled" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without a readinessProbe, Pods become Ready as soon as the process starts, long before the framework finishes initializing."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How does `minReadySeconds: 15` improve rollout safety?",
+      "options": [
+        { "id": "a", "text": "It requires each new Pod to remain continuously Ready for 15 seconds before the controller treats it as available and terminates older Pods" },
+        { "id": "b", "text": "It delays container startup by 15 seconds" },
+        { "id": "c", "text": "It deletes old ReplicaSets after 15 seconds" },
+        { "id": "d", "text": "It forces kube-scheduler to wait 15 seconds between nodes" }
+      ],
+      "answer": ["a"],
+      "explanation": "minReadySeconds catches apps that pass their first readiness check but crash seconds later under initial load."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "When should you choose `strategy.type: Recreate` instead of `RollingUpdate`?",
+      "options": [
+        { "id": "a", "text": "When old and new versions cannot run concurrently (e.g., exclusive write locks or breaking non-backward-compatible migrations)" },
+        { "id": "b", "text": "Whenever you want zero downtime for a public REST API" },
+        { "id": "c", "text": "Whenever you have plenty of spare CPU and memory" },
+        { "id": "d", "text": "To enable instant canary traffic splitting" }
+      ],
+      "answer": ["a"],
+      "explanation": "Recreate terminates all old Pods before starting new ones, preventing multi-version concurrency at the cost of brief downtime."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "Scaling `spec.replicas` from 3 to 6 on a Deployment creates a brand-new ReplicaSet.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Scaling replicas does not alter spec.template, so the Deployment simply resizes the currently active ReplicaSet."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "If a Deployment rollout stalls because the new image tag does not exist (`ImagePullBackOff`) and `maxUnavailable: 0` is set, what happens to existing traffic?",
+      "options": [
+        { "id": "a", "text": "Existing v1 Pods remain 100% healthy and keep serving traffic while the v2 rollout waits" },
+        { "id": "b", "text": "Kubernetes kills all v1 Pods after 10 seconds" },
+        { "id": "c", "text": "kube-proxy routes 50% of traffic to the ImagePullBackOff Pods" },
+        { "id": "d", "text": "The Deployment deletes itself" }
+      ],
+      "answer": ["a"],
+      "explanation": "With maxUnavailable: 0, the controller will not scale down healthy v1 Pods until v2 Pods pass readiness."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which command immediately reverts a Deployment to its previous ReplicaSet revision?",
+      "options": [
+        { "id": "a", "text": "kubectl rollout undo deployment/<name>" },
+        { "id": "b", "text": "kubectl delete rs --all" },
+        { "id": "c", "text": "kubectl rollout status deployment/<name>" },
+        { "id": "d", "text": "kubectl scale deployment/<name> --replicas=0" }
+      ],
+      "answer": ["a"],
+      "explanation": "kubectl rollout undo restores the Pod template from the prior preserved ReplicaSet."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What happens during a `RollingUpdate` if `maxSurge: 1` is set on a cluster that has zero spare CPU/Memory headroom?",
+      "options": [
+        { "id": "a", "text": "The surging new Pod stays Pending and the rollout freezes if maxUnavailable is 0" },
+        { "id": "b", "text": "Kubernetes overcommits memory without limits" },
+        { "id": "c", "text": "The old Pods are force-killed regardless of maxUnavailable" },
+        { "id": "d", "text": "Kind automatically provisions a cloud VM" }
+      ],
+      "answer": ["a"],
+      "explanation": "On capacity-constrained clusters, use maxSurge: 0 and maxUnavailable: 1 if temporary capacity reduction is acceptable."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why do database schema migrations need an Expand/Contract pattern when using `RollingUpdate`?",
+      "options": [
+        { "id": "a", "text": "Because old (v1) and new (v2) Pods run simultaneously and query the same database during the rollout" },
+        { "id": "b", "text": "Because RollingUpdate drops all database tables before starting v2" },
+        { "id": "c", "text": "Because ReplicaSets cannot connect to PostgreSQL" },
+        { "id": "d", "text": "Because etcd stores all SQL rows" }
+      ],
+      "answer": ["a"],
+      "explanation": "Multi-version concurrency during a rolling update requires schemas to remain compatible with both v1 and v2."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which Deployment status condition/command blocks CI pipelines until all `updatedReplicas`, `readyReplicas`, and `availableReplicas` match `spec.replicas`?",
+      "options": [
+        { "id": "a", "text": "kubectl rollout status deployment/<name>" },
+        { "id": "b", "text": "kubectl rollout history deployment/<name>" },
+        { "id": "c", "text": "kubectl get events" },
+        { "id": "d", "text": "kubectl describe rs" }
+      ],
+      "answer": ["a"],
+      "explanation": "kubectl rollout status watches the Deployment until rollout convergence or timeout."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Setting `kubectl.kubernetes.io/restartedAt` in `spec.template.metadata.annotations` forces a new rollout even when the container image tag has not changed.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Mutating an annotation in spec.template changes the template hash, triggering a rolling restart."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How does Kubernetes know which ReplicaSets belong to a given Deployment for `rollout history` and `rollout undo`?",
+      "options": [
+        { "id": "a", "text": "Through metadata.ownerReferences and the deployment.kubernetes.io/revision annotation on each ReplicaSet" },
+        { "id": "b", "text": "By scanning /var/log/pods on every worker node" },
+        { "id": "c", "text": "Through CoreDNS SRV records" },
+        { "id": "d", "text": "By querying Docker Hub image manifests" }
+      ],
+      "answer": ["a"],
+      "explanation": "ReplicaSets carry ownerReferences pointing to the Deployment and a revision annotation."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What resource protects a Deployment's minimum available replicas during voluntary node drains or cluster upgrades?",
+      "options": [
+        { "id": "a", "text": "PodDisruptionBudget (PDB)" },
+        { "id": "b", "text": "initContainer" },
+        { "id": "c", "text": "ConfigMap" },
+        { "id": "d", "text": "emptyDir" }
+      ],
+      "answer": ["a"],
+      "explanation": "A PodDisruptionBudget enforces minAvailable or maxUnavailable during voluntary disruptions like kubectl drain."
+    }
+  ]
+}

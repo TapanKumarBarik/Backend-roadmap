@@ -1,0 +1,211 @@
+{
+  "title": "Set Up WSL2 and Ubuntu",
+  "topic": "linux",
+  "difficulty": "beginner",
+  "module": "learn/01-linux/00-setup-wsl2/README.md",
+  "description": "WSL2 Hyper-V micro-VM architecture, native ext4 vs Plan 9 (9P) bridge performance, PowerShell vs Bash contexts, .wslconfig resource limits, and localhost port bridging.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How does WSL2 differ fundamentally from WSL1 in how Linux binaries execute?",
+      "options": [
+        { "id": "a", "text": "WSL2 runs a real Linux kernel inside a lightweight Hyper-V micro-VM" },
+        { "id": "b", "text": "WSL2 translates Linux syscalls into Windows NT kernel calls" },
+        { "id": "c", "text": "WSL2 requires VirtualBox Guest Additions for terminal I/O" },
+        { "id": "d", "text": "WSL2 compiles ELF64 binaries into Windows PE executables" }
+      ],
+      "answer": ["a"],
+      "explanation": "WSL2 runs a Microsoft-built Linux kernel inside a managed Hyper-V micro-VM, providing full native syscall compatibility."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Where should you store Git repositories and build artifacts when developing in WSL2?",
+      "options": [
+        { "id": "a", "text": "Inside the native Linux ext4 filesystem such as ~/projects/" },
+        { "id": "b", "text": "Inside C:\\Users\\<name>\\workspace accessed via /mnt/c/" },
+        { "id": "c", "text": "Inside a FAT32 USB drive mounted under /mnt/d/" },
+        { "id": "d", "text": "Inside /proc/version" }
+      ],
+      "answer": ["a"],
+      "explanation": "Keeping code on native ext4 avoids the 10x-50x Plan 9 (9P) bridge latency and preserves native Linux inotify events."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What happens when a Node.js or Go file watcher monitors a repository stored under /mnt/c/ in WSL2?",
+      "options": [
+        { "id": "a", "text": "NTFS changes fail to emit Linux inotify events across the 9P bridge, forcing CPU-heavy polling" },
+        { "id": "b", "text": "inotify events are accelerated 10x by the Hyper-V balloon driver" },
+        { "id": "c", "text": "WSL2 automatically copies the repository into ext4.vhdx" },
+        { "id": "d", "text": "The Windows kernel disables NTFS caching permanently" }
+      ],
+      "answer": ["a"],
+      "explanation": "The 9P protocol bridge does not forward NTFS file modification signals as Linux inotify events."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which protocol does WSL2 use when Linux accesses Windows files at /mnt/c/?",
+      "options": [
+        { "id": "a", "text": "Plan 9 (9P) network filesystem protocol" },
+        { "id": "b", "text": "iSCSI block storage" },
+        { "id": "c", "text": "NFSv4 over TCP port 2049" },
+        { "id": "d", "text": "gRPC over Unix domain sockets" }
+      ],
+      "answer": ["a"],
+      "explanation": "Accessing /mnt/c/ traverses a Hyper-V socket using the Plan 9 (9P) filesystem protocol."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which command in Windows PowerShell verifies that your Ubuntu distro is running on WSL version 2?",
+      "options": [
+        { "id": "a", "text": "wsl --list --verbose" },
+        { "id": "b", "text": "uname -a" },
+        { "id": "c", "text": "cat /etc/os-release" },
+        { "id": "d", "text": "sudo apt update" }
+      ],
+      "answer": ["a"],
+      "explanation": "wsl --list --verbose (or wsl -l -v) is a Windows PowerShell command that displays each distro's state and WSL version."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which single Windows PowerShell command terminates the WSL2 micro-VM and releases Vmmem RAM back to Windows?",
+      "options": [
+        { "id": "a", "text": "wsl --shutdown" },
+        { "id": "b", "text": "exit" },
+        { "id": "c", "text": "kill -9 1" },
+        { "id": "d", "text": "wsl --status" }
+      ],
+      "answer": ["a"],
+      "explanation": "wsl --shutdown cleanly stops the Hyper-V micro-VM, flushes disk buffers, and reclaims Vmmem memory."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "Closing all Ubuntu terminal windows immediately shuts down the WSL2 micro-VM and frees all Vmmem memory.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "The WSL2 micro-VM and background processes can remain active until idle timeout or an explicit wsl --shutdown."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Where do you configure global memory, CPU, and swap limits for WSL2 on Windows?",
+      "options": [
+        { "id": "a", "text": "%USERPROFILE%\\.wslconfig" },
+        { "id": "b", "text": "/etc/wsl-limits.json inside Ubuntu" },
+        { "id": "c", "text": "/mnt/c/Windows/System32/wsl.ini" },
+        { "id": "d", "text": "~/.bashrc" }
+      ],
+      "answer": ["a"],
+      "explanation": "The [wsl2] section in %USERPROFILE%\\.wslconfig controls VM-wide memory, processors, swap, and localhostForwarding."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "By default, approximately how much host RAM can WSL2's dynamic balloon driver allocate?",
+      "options": [
+        { "id": "a", "text": "Up to 50% of total Windows host RAM" },
+        { "id": "b", "text": "A fixed 512 MB" },
+        { "id": "c", "text": "100% of host RAM before Windows boots" },
+        { "id": "d", "text": "Exactly 2 GB regardless of host size" }
+      ],
+      "answer": ["a"],
+      "explanation": "WSL2 defaults to a dynamic cap of roughly 50% of host RAM unless overridden in .wslconfig."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which file inside Ubuntu can an application inspect to detect whether it is running on a Microsoft WSL2 kernel?",
+      "options": [
+        { "id": "a", "text": "/proc/version" },
+        { "id": "b", "text": "/etc/hosts" },
+        { "id": "c", "text": "/var/log/wsl.log" },
+        { "id": "d", "text": "~/.profile" }
+      ],
+      "answer": ["a"],
+      "explanation": "/proc/version contains the kernel release string, including 'microsoft-standard-WSL2' on WSL2."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In which file format does WSL2 store the Ubuntu root filesystem on Windows?",
+      "options": [
+        { "id": "a", "text": "An expanding virtual hard disk file (ext4.vhdx)" },
+        { "id": "b", "text": "Raw NTFS folders under C:\\Program Files\\Ubuntu" },
+        { "id": "c", "text": "A compressed .tar.gz archive unpacked on every boot" },
+        { "id": "d", "text": "A Windows Registry hive" }
+      ],
+      "answer": ["a"],
+      "explanation": "WSL2 stores each distribution's ext4 filesystem inside an expanding ext4.vhdx virtual disk."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "You start a server on 127.0.0.1:3000 inside WSL2. Your Windows browser reaches http://localhost:3000, but your phone on the same Wi-Fi cannot reach http://<WINDOWS_IP>:3000. Why?",
+      "options": [
+        { "id": "a", "text": "WSL2 mirrors localhost to Windows, but external LAN traffic cannot reach 127.0.0.1 inside WSL2's NAT subnet without 0.0.0.0 binding and portproxy rules" },
+        { "id": "b", "text": "WSL2 blocks all TCP ports below 8000" },
+        { "id": "c", "text": "Wi-Fi routers drop HTTP traffic to port 3000" },
+        { "id": "d", "text": "WSL2 only supports IPv6 for external connections" }
+      ],
+      "answer": ["a"],
+      "explanation": "Localhost forwarding only bridges loopback between Windows and WSL2; LAN access requires binding 0.0.0.0 and forwarding via netsh interface portproxy."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "System calls such as epoll, fork, and native Docker containerd daemons are supported in WSL2.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Because WSL2 runs a real Linux kernel, native syscalls and Linux Docker engines work directly."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which command inside Ubuntu Bash prints the Linux kernel release and CPU architecture?",
+      "options": [
+        { "id": "a", "text": "uname -a" },
+        { "id": "b", "text": "wsl --status" },
+        { "id": "c", "text": "whoami" },
+        { "id": "d", "text": "pwd" }
+      ],
+      "answer": ["a"],
+      "explanation": "uname -a outputs kernel name, hostname, kernel release, build timestamp, and machine architecture."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What does a working directory starting with /mnt/ inside WSL2 indicate to a diagnostic script?",
+      "options": [
+        { "id": "a", "text": "The code is accessing a Windows NTFS drive across the slow 9P bridge" },
+        { "id": "b", "text": "The code is running in RAM-only tmpfs" },
+        { "id": "c", "text": "The code is running inside a Docker container on ext4" },
+        { "id": "d", "text": "The Linux kernel is running in WSL1 mode" }
+      ],
+      "answer": ["a"],
+      "explanation": "Windows drives like C: are mounted under /mnt/c/ over the 9P bridge."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "You should run `wsl --shutdown` inside Ubuntu Bash to reboot the WSL2 virtual machine.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "wsl --shutdown is a Windows host command run from PowerShell or Command Prompt, not inside Ubuntu Bash."
+    }
+  ]
+}

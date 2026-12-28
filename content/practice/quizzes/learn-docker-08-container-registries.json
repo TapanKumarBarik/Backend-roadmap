@@ -1,0 +1,213 @@
+{
+  "title": "Container Registries: Docker Hub & ACR",
+  "topic": "docker",
+  "difficulty": "intermediate",
+  "module": "learn/02-docker/08-container-registries-dockerhub-and-acr/README.md",
+  "description": "OCI manifests, content-addressable blobs, immutable sha256 digest pinning, multi-arch buildx manifest lists, and ACR Managed Identities.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why is deploying `image: app:latest` or any mutable tag dangerous in production clusters?",
+      "options": [
+        { "id": "a", "text": ":latest images are uncompressed and slower to pull" },
+        { "id": "b", "text": "A mutable tag can be silently overwritten by a later push, causing node drift and making rollbacks non-deterministic" },
+        { "id": "c", "text": ":latest disables TLS in Docker Hub" },
+        { "id": "d", "text": "Kubernetes refuses to run :latest tags" }
+      ],
+      "answer": ["b"],
+      "explanation": "If a mutable tag is overwritten, older nodes keep the cached old digest while new nodes pull the new digest, and `rollout undo` re-pulls the same broken tag."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How do you reference an image in production so that it is cryptographically guaranteed never to change?",
+      "options": [
+        { "id": "a", "text": "myacr.azurecr.io/api:stable" },
+        { "id": "b", "text": "myacr.azurecr.io/api@sha256:8f2a10eb..." },
+        { "id": "c", "text": "myacr.azurecr.io/api:prod" },
+        { "id": "d", "text": "myacr.azurecr.io/api:v1" }
+      ],
+      "answer": ["b"],
+      "explanation": "Pinning by the immutable SHA-256 manifest digest (`@sha256:...`) guarantees every node pulls the exact same config and layer blobs."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In a fully qualified image reference like `myacr.azurecr.io/payment-team/order-api:v1.4.0`, which registry is assumed if the host prefix is omitted?",
+      "options": [
+        { "id": "a", "text": "ghcr.io" },
+        { "id": "b", "text": "docker.io (Docker Hub)" },
+        { "id": "c", "text": "gcr.io" },
+        { "id": "d", "text": "localhost:5000" }
+      ],
+      "answer": ["b"],
+      "explanation": "When no registry hostname is specified, Docker defaults to Docker Hub (`docker.io`)."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What are the three core components stored in an OCI container registry for an image?",
+      "options": [
+        { "id": "a", "text": "ISO disk, BIOS, and swap file" },
+        { "id": "b", "text": "Image Manifest JSON, Image Config Blob, and deduplicated Content Layer Blobs" },
+        { "id": "c", "text": "Dockerfile, .dockerignore, and compose.yaml" },
+        { "id": "d", "text": "VHDX disk and NTFS journal" }
+      ],
+      "answer": ["b"],
+      "explanation": "OCI registries are content-addressable stores holding the Manifest JSON (pointing to the Config blob and ordered Layer blobs)."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What error occurs if you build an image on an Apple Silicon (ARM64) laptop without multi-arch flags and deploy it to an Intel/AMD (x86_64) cloud VM?",
+      "options": [
+        { "id": "a", "text": "OOMKilled (Exit 137)" },
+        { "id": "b", "text": "exec format error" },
+        { "id": "c", "text": "ECONNREFUSED" },
+        { "id": "d", "text": "ImagePullBackOff: unauthorized" }
+      ],
+      "answer": ["b"],
+      "explanation": "The x86_64 Linux kernel cannot execute ARM64 ELF binaries, failing immediately with `exec format error`."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which command builds and pushes a multi-architecture OCI Manifest List for both `linux/amd64` and `linux/arm64`?",
+      "options": [
+        { "id": "a", "text": "docker build --all-arch ." },
+        { "id": "b", "text": "docker buildx build --platform linux/amd64,linux/arm64 -t <repo>:<tag> --push ." },
+        { "id": "c", "text": "docker manifest create --auto" },
+        { "id": "d", "text": "docker push --multi-arch" }
+      ],
+      "answer": ["b"],
+      "explanation": "`docker buildx build --platform ... --push` compiles each target architecture and publishes a unified OCI Manifest Index."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which command retrieves the immutable `RepoDigests` (`@sha256:...`) of a local image?",
+      "options": [
+        { "id": "a", "text": "docker inspect --format='{{index .RepoDigests 0}}' <image>" },
+        { "id": "b", "text": "docker ps --digest" },
+        { "id": "c", "text": "docker history --sha" },
+        { "id": "d", "text": "docker tag --digest" }
+      ],
+      "answer": ["a"],
+      "explanation": "`docker inspect` exposes `.RepoDigests` once an image has been pulled from or pushed to a registry."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which Azure CLI command authenticates your local Docker CLI to an Azure Container Registry using your Entra ID session?",
+      "options": [
+        { "id": "a", "text": "docker login azure" },
+        { "id": "b", "text": "az acr login --name <registry>" },
+        { "id": "c", "text": "az login --docker" },
+        { "id": "d", "text": "acr auth connect" }
+      ],
+      "answer": ["b"],
+      "explanation": "`az acr login --name <registry>` exchanges your Azure CLI Entra ID token for an ACR refresh token and configures Docker's credential helper."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How do you enforce tag immutability on an ACR repository so an existing tag cannot be overwritten by a later `docker push`?",
+      "options": [
+        { "id": "a", "text": "az acr repository update --name <acr> --repository <repo> --write-enabled false" },
+        { "id": "b", "text": "docker tag --immutable" },
+        { "id": "c", "text": "Set READONLY=1 in Dockerfile" },
+        { "id": "d", "text": "Use Docker Hub free tier" }
+      ],
+      "answer": ["a"],
+      "explanation": "Setting `--write-enabled false` locks the repository or tag so ACR rejects overwrites with `manifest invalid: tag is read-only`."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why should production AKS or ACI clusters pull from ACR using a Managed Identity (`AcrPull`) instead of `--admin-enabled true`?",
+      "options": [
+        { "id": "a", "text": "Admin accounts cannot pull Alpine images" },
+        { "id": "b", "text": "Admin accounts use static root passwords with full read/write/delete rights, whereas Managed Identities issue short-lived auto-rotated OAuth tokens scoped strictly to AcrPull" },
+        { "id": "c", "text": "Managed Identities bypass TLS" },
+        { "id": "d", "text": "Admin accounts are limited to 1 pull per hour" }
+      ],
+      "answer": ["b"],
+      "explanation": "Managed Identities eliminate static registry passwords and enforce least-privilege read-only `AcrPull` via Azure RBAC."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "True or false: Two different images sharing the same base OS layer only store that base layer blob once in an OCI registry.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Because OCI registries are content-addressable by SHA-256 digest, identical layer blobs are deduplicated automatically."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does `az acr build --registry <acr> --image api:v1 .` do?",
+      "options": [
+        { "id": "a", "text": "Builds the image locally and deletes it" },
+        { "id": "b", "text": "Uploads the build context to Azure and builds/pushes the image remotely via ACR Tasks without needing a local Docker daemon" },
+        { "id": "c", "text": "Downloads all images from ACR to local disk" },
+        { "id": "d", "text": "Runs unit tests inside ACI" }
+      ],
+      "answer": ["b"],
+      "explanation": "`az acr build` offloads the `docker build` and push to Azure's cloud build runners."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does `docker tag api:v1 myacr.azurecr.io/core/api:v1` actually do locally?",
+      "options": [
+        { "id": "a", "text": "Rebuilds the image from scratch" },
+        { "id": "b", "text": "Creates a new registry/repository alias pointing to the exact same local image ID without duplicating layers" },
+        { "id": "c", "text": "Uploads the image immediately to ACR" },
+        { "id": "d", "text": "Deletes the original api:v1 tag" }
+      ],
+      "answer": ["b"],
+      "explanation": "`docker tag` simply adds a new pointer/alias to an existing local image; `docker push` is still needed to upload it."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which vulnerability scanning service is natively integrated with Azure Container Registry?",
+      "options": [
+        { "id": "a", "text": "Microsoft Defender for Cloud" },
+        { "id": "b", "text": "Amazon Inspector" },
+        { "id": "c", "text": "Windows Defender Firewall" },
+        { "id": "d", "text": "UFW" }
+      ],
+      "answer": ["a"],
+      "explanation": "Microsoft Defender for Containers / Defender for Cloud scans ACR images for OS and language package CVEs."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "True or false: An OCI Multi-Arch Manifest List allows `docker pull myapp:v1` to automatically fetch the `arm64` image on Apple Silicon and the `amd64` image on x86_64 Linux.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "The client inspects the Manifest Index and pulls only the manifest and layers matching its host OS/architecture."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which ACR feature replicates container images across multiple Azure regions for low-latency local pulls and regional resiliency?",
+      "options": [
+        { "id": "a", "text": "Geo-Replication (Premium SKU)" },
+        { "id": "b", "text": "docker compose scale" },
+        { "id": "c", "text": "OverlayFS lowerdir" },
+        { "id": "d", "text": "WSL Integration" }
+      ],
+      "answer": ["a"],
+      "explanation": "ACR Premium supports native multi-master geo-replication across Azure regions."
+    }
+  ]
+}

@@ -1,0 +1,211 @@
+{
+  "title": "Cron, systemd Timers & flock Scheduling",
+  "topic": "linux",
+  "difficulty": "intermediate",
+  "module": "learn/01-linux/17-cron-and-systemd-timers/README.md",
+  "description": "cron environment pitfalls, systemd .timer vs .service, OnCalendar vs monotonic timers, RandomizedDelaySec, Persistent=true, and flock.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does `Persistent=true` do in a `systemd` `.timer` unit?",
+      "options": [
+        { "id": "a", "text": "Keeps the script resident in RAM forever" },
+        { "id": "b", "text": "Runs missed executions immediately when the system boots back up after downtime" },
+        { "id": "c", "text": "Disables journald logging" },
+        { "id": "d", "text": "Replaces flock" }
+      ],
+      "answer": ["b"],
+      "explanation": "Persistent=true records the last trigger timestamp on disk and catches up immediately on boot if a scheduled run was missed."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why should `OnCalendar=daily` timers across a server fleet include `RandomizedDelaySec=5m`?",
+      "options": [
+        { "id": "a", "text": "It slows down CPU frequency" },
+        { "id": "b", "text": "It spreads timer wakeups across a 5-minute window so all hosts don't stampede shared databases at 00:00:00 UTC" },
+        { "id": "c", "text": "It skips every 5th run" },
+        { "id": "d", "text": "It disables Persistent=true" }
+      ],
+      "answer": ["b"],
+      "explanation": "RandomizedDelaySec adds per-host jitter to prevent thundering-herd load spikes at midnight."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which `systemd` timer directive schedules the next run 10 minutes after the previous execution *finished*?",
+      "options": [
+        { "id": "a", "text": "OnCalendar=*:0/10" },
+        { "id": "b", "text": "OnUnitActiveSec=10m" },
+        { "id": "c", "text": "OnUnitInactiveSec=10m" },
+        { "id": "d", "text": "OnBootSec=10m" }
+      ],
+      "answer": ["c"],
+      "explanation": "OnUnitInactiveSec= measures from when the service exited, guaranteeing a full cooldown even if the job duration varies."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does `flock -E 0 -n /run/lock/backup.lock /usr/local/bin/backup.sh` do if the lock is already held?",
+      "options": [
+        { "id": "a", "text": "Waits indefinitely until the lock frees" },
+        { "id": "b", "text": "Skips the overlapping run immediately (-n) and exits with code 0 (-E 0) so monitoring doesn't false-page" },
+        { "id": "c", "text": "Kills the previous backup process" },
+        { "id": "d", "text": "Deletes /run/lock/backup.lock" }
+      ],
+      "answer": ["b"],
+      "explanation": "-n is non-blocking and -E 0 sets the exit status to 0 when the lock cannot be acquired."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which command previews the next 3 trigger timestamps of `Mon..Fri 02:30:00` before deploying a `.timer`?",
+      "options": [
+        { "id": "a", "text": "systemd-analyze calendar --iterations=3 \"Mon..Fri 02:30:00\"" },
+        { "id": "b", "text": "systemctl list-timers --preview" },
+        { "id": "c", "text": "crontab -t" },
+        { "id": "d", "text": "journalctl --calendar" }
+      ],
+      "answer": ["a"],
+      "explanation": "systemd-analyze calendar normalizes and computes upcoming elapse timestamps for OnCalendar= expressions."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "To schedule a `systemd` timer, you should run `systemctl enable --now backup.service` rather than `backup.timer`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Enabling the .service runs it once at boot; you must enable and start the .timer unit (systemctl enable --now backup.timer)."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In `systemctl list-timers --all`, `backup.timer` shows `n/a` in `NEXT`, `LEFT`, `LAST`, and `PASSED`. What does that mean?",
+      "options": [
+        { "id": "a", "text": "The timer ran 100 times successfully" },
+        { "id": "b", "text": "The unit file exists, but the timer has not been enabled/started yet" },
+        { "id": "c", "text": "crond overrode systemd" },
+        { "id": "d", "text": "flock is holding the timer" }
+      ],
+      "answer": ["b"],
+      "explanation": "n/a across all columns indicates the timer unit is inactive/not armed."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why does a `crontab` line like `0 2 * * * echo $(date +%F)` fail unexpectedly?",
+      "options": [
+        { "id": "a", "text": "cron does not support echo" },
+        { "id": "b", "text": "cron treats unescaped `%` as a newline; `%` must be escaped as `\\%`" },
+        { "id": "c", "text": "cron only runs on Sundays" },
+        { "id": "d", "text": "date is not in /usr/bin" }
+      ],
+      "answer": ["b"],
+      "explanation": "Vixie cron interprets % as a newline delimiter and feeds subsequent text to stdin unless escaped as \\%."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why do scripts that work in an interactive Bash shell often fail with `command not found` in `crontab`?",
+      "options": [
+        { "id": "a", "text": "crond runs `/bin/sh` with a minimal `PATH=/usr/bin:/bin` and does not load `~/.bashrc`" },
+        { "id": "b", "text": "crond disables Python" },
+        { "id": "c", "text": "crond runs as UID 65534" },
+        { "id": "d", "text": "crond blocks stdout" }
+      ],
+      "answer": ["a"],
+      "explanation": "Always use absolute paths (e.g., /opt/venv/bin/python3) in cron jobs."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which `systemd` command schedules a one-off backfill job at `03:00` without creating permanent `.timer`/`.service` files?",
+      "options": [
+        { "id": "a", "text": "sudo systemd-run --on-calendar=\"03:00\" --unit=backfill-once /opt/scripts/backfill.sh" },
+        { "id": "b", "text": "sudo systemctl once 03:00 /opt/scripts/backfill.sh" },
+        { "id": "c", "text": "sudo crontab --once 03:00" },
+        { "id": "d", "text": "sudo flock --at 03:00" }
+      ],
+      "answer": ["a"],
+      "explanation": "systemd-run creates transient in-memory timer and service units that log to journald and clean up automatically."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "Monotonic timers (`OnBootSec=`, `OnUnitActiveSec=`, `OnUnitInactiveSec=`) are driven by kernel uptime and are immune to NTP clock jumps and DST.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Monotonic timers use the kernel's monotonic clock rather than wall-clock calendar time."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does `30 2 * * 1-5` mean in a standard 5-field `crontab` expression?",
+      "options": [
+        { "id": "a", "text": "Every 30 minutes past 2 PM on weekends" },
+        { "id": "b", "text": "At 02:30 AM, Monday through Friday" },
+        { "id": "c", "text": "Every 2 hours on the 30th of the month" },
+        { "id": "d", "text": "At 02:30 AM on the 1st and 5th of each month" }
+      ],
+      "answer": ["b"],
+      "explanation": "Fields are minute (30), hour (2), day-of-month (*), month (*), day-of-week (1-5 = Mon-Fri)."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which `systemd` `[Unit]` directive triggers an alerting unit automatically if a scheduled `.service` fails?",
+      "options": [
+        { "id": "a", "text": "OnFailure=alert-slack@%n.service" },
+        { "id": "b", "text": "Persistent=true" },
+        { "id": "c", "text": "AccuracySec=1s" },
+        { "id": "d", "text": "WantedBy=timers.target" }
+      ],
+      "answer": ["a"],
+      "explanation": "OnFailure= activates another unit (passing %n unit name) whenever the service enters a failed state."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which `[Install]` target is standard for `.timer` units?",
+      "options": [
+        { "id": "a", "text": "WantedBy=timers.target" },
+        { "id": "b", "text": "WantedBy=graphical.target" },
+        { "id": "c", "text": "WantedBy=network.target" },
+        { "id": "d", "text": "WantedBy=cron.target" }
+      ],
+      "answer": ["a"],
+      "explanation": "Timer units belong under timers.target so they arm during boot."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "`Type=oneshot` is the standard `[Service]` type for finite batch/backup jobs triggered by a `systemd` `.timer`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Type=oneshot tells systemd the job runs to completion and exits, rather than staying alive as a daemon."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In the war story, why did `sync_warehouse.py` cause a 42-minute SEV-1 database outage?",
+      "options": [
+        { "id": "a", "text": "crond had a syntax error" },
+        { "id": "b", "text": "When query duration grew from 4m to 22m on a 15m cron, overlapping copies piled up without `flock` and exhausted DB connections and IOPS" },
+        { "id": "c", "text": "RandomizedDelaySec was set to 5m" },
+        { "id": "d", "text": "Persistent=true ran the job twice" }
+      ],
+      "answer": ["b"],
+      "explanation": "Without flock or systemd single-instance state, cron spawned concurrent duplicates every 15 minutes until the DB collapsed."
+    }
+  ]
+}

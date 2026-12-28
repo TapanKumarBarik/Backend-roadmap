@@ -1,0 +1,213 @@
+{
+  "title": "Kubernetes Observability: Centralized Logging & Prometheus Metrics",
+  "topic": "kubernetes",
+  "difficulty": "intermediate",
+  "module": "learn/03-kubernetes/10-observability-logging-and-metrics/README.md",
+  "description": "DaemonSet log shipping (Fluent Bit/Vector), unbuffered stdout JSON, kubelet log rotation, Prometheus Counter/Gauge/Histogram, and ServiceMonitors.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why should Kubernetes applications write structured JSON logs to `stdout` and `stderr` instead of local container disk files?",
+      "options": [
+        { "id": "a", "text": "Pods are ephemeral and local disk logs vanish on deletion; DaemonSet collectors tail stdout/stderr and ship them off-node" },
+        { "id": "b", "text": "Kubernetes forbids opening files in /var/log inside containers" },
+        { "id": "c", "text": "etcd automatically indexes stdout" },
+        { "id": "d", "text": "stdout logs do not consume any node disk" }
+      ],
+      "answer": ["a"],
+      "explanation": "CRI writes stdout/stderr to node /var/log/pods, where Fluent Bit/Vector/Promtail enrich and ship them to Loki/OpenSearch."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the Silent OOMCrash war story, why was `kubectl logs -p <pod>` empty after the Python batch job was `OOMKilled`?",
+      "options": [
+        { "id": "a", "text": "Python buffered stdout in memory, so uncatchable SIGKILL wiped the buffer before it flushed to disk" },
+        { "id": "b", "text": "kubectl logs -p only works on Go binaries" },
+        { "id": "c", "text": "Prometheus deleted the logs" },
+        { "id": "d", "text": "Exit Code 137 disables stderr" }
+      ],
+      "answer": ["a"],
+      "explanation": "Setting PYTHONUNBUFFERED=1 forces immediate stdout flushing so fatal tracebacks survive OOMKill."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which kubelet settings prevent CrashLooping Pods from filling `/var/log/pods` and triggering node `DiskPressure` evictions?",
+      "options": [
+        { "id": "a", "text": "containerLogMaxSize and containerLogMaxFiles" },
+        { "id": "b", "text": "maxSurge and maxUnavailable" },
+        { "id": "c", "text": "volumeBindingMode and reclaimPolicy" },
+        { "id": "d", "text": "ndots and search" }
+      ],
+      "answer": ["a"],
+      "explanation": "containerLogMaxSize (e.g., 10Mi) and containerLogMaxFiles (e.g., 5) enforce kubelet log rotation."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How long are Kubernetes `Events` retained in `etcd` by default?",
+      "options": [
+        { "id": "a", "text": "1 hour" },
+        { "id": "b", "text": "30 days" },
+        { "id": "c", "text": "Forever until manually deleted" },
+        { "id": "d", "text": "5 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "Kubernetes Events have a 1-hour TTL by default, so long-term retention requires shipping them externally."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which Prometheus metric type should you use for monotonically increasing totals like `http_requests_total`?",
+      "options": [
+        { "id": "a", "text": "Counter" },
+        { "id": "b", "text": "Gauge" },
+        { "id": "c", "text": "Histogram" },
+        { "id": "d", "text": "Summary-only" }
+      ],
+      "answer": ["a"],
+      "explanation": "Counters only increment (and reset to 0 on Pod restart), ideal for request/error totals."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which Prometheus metric type buckets observations so PromQL can compute `p95` and `p99` request latencies?",
+      "options": [
+        { "id": "a", "text": "Histogram" },
+        { "id": "b", "text": "Counter" },
+        { "id": "c", "text": "Gauge" },
+        { "id": "d", "text": "Label" }
+      ],
+      "answer": ["a"],
+      "explanation": "Histograms expose _bucket series (e.g., le=\"0.1\") for quantile calculations across Pods."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which Prometheus metric type fluctuates both up and down (such as heap memory used or active queue depth)?",
+      "options": [
+        { "id": "a", "text": "Gauge" },
+        { "id": "b", "text": "Counter" },
+        { "id": "c", "text": "Histogram" },
+        { "id": "d", "text": "Event" }
+      ],
+      "answer": ["a"],
+      "explanation": "Gauges represent point-in-time values that can increase or decrease."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "A Prometheus `ServiceMonitor` fails to scrape your Service because `endpoints[].port` was set to `8080`. What does `ServiceMonitor` expect instead?",
+      "options": [
+        { "id": "a", "text": "The string name of the Service port (e.g., `metrics`), matching Service.spec.ports[].name" },
+        { "id": "b", "text": "The Pod's containerID" },
+        { "id": "c", "text": "The nodePort number 31080" },
+        { "id": "d", "text": "The ClusterIP address" }
+      ],
+      "answer": ["a"],
+      "explanation": "ServiceMonitor.spec.endpoints[].port references the named port on the Service, not a numeric port."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which `kubectl` command tails logs across all Pods matching `app=telemetry-demo` while prefixing each line with its Pod name?",
+      "options": [
+        { "id": "a", "text": "kubectl logs -l app=telemetry-demo --prefix -f" },
+        { "id": "b", "text": "kubectl get events --prefix" },
+        { "id": "c", "text": "kubectl describe pods -l app=telemetry-demo" },
+        { "id": "d", "text": "kubectl top pods --logs" }
+      ],
+      "answer": ["a"],
+      "explanation": "-l selects all matching Pods and --prefix attributes each log line to its source Pod/container."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which flag retrieves logs from the previous terminated container instance of a restarted Pod?",
+      "options": [
+        { "id": "a", "text": "--previous (or -p)" },
+        { "id": "b", "text": "--tail=0" },
+        { "id": "c", "text": "--all-containers" },
+        { "id": "d", "text": "--watch" }
+      ],
+      "answer": ["a"],
+      "explanation": "kubectl logs <pod> --previous fetches logs from the last terminated container run."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "When you run `kubectl logs <pod>`, the API server proxies the request directly to the worker node's `kubelet` on port `10250`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "kubectl logs streams from the node kubelet via kube-apiserver, which is why overloaded nodes can hit context deadline exceeded."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How does a DaemonSet log collector like Fluent Bit add `namespace` and `pod_labels` to raw JSON log lines?",
+      "options": [
+        { "id": "a", "text": "It parses the pod/namespace from /var/log/pods filenames and enriches entries with metadata from kube-apiserver" },
+        { "id": "b", "text": "It modifies the application's source code at runtime" },
+        { "id": "c", "text": "It reads labels from CoreDNS PTR records" },
+        { "id": "d", "text": "It injects labels into etcd directly" }
+      ],
+      "answer": ["a"],
+      "explanation": "Fluent Bit's kubernetes filter matches log file paths to cached Pod metadata from the API server."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which command prints cluster Events sorted chronologically by their most recent occurrence?",
+      "options": [
+        { "id": "a", "text": "kubectl get events --sort-by=.lastTimestamp" },
+        { "id": "b", "text": "kubectl get pods --sort-by=.age" },
+        { "id": "c", "text": "kubectl top nodes --events" },
+        { "id": "d", "text": "kubectl logs --events" }
+      ],
+      "answer": ["a"],
+      "explanation": "--sort-by=.lastTimestamp orders Events chronologically for incident timelines."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What communication model does Prometheus use by default to collect metrics from Pods, `node-exporter`, and `cAdvisor`?",
+      "options": [
+        { "id": "a", "text": "Pull model (Prometheus scrapes HTTP /metrics endpoints)" },
+        { "id": "b", "text": "Push model over UDP syslog" },
+        { "id": "c", "text": "Shared NFS file polling" },
+        { "id": "d", "text": "SSH tailing of /proc" }
+      ],
+      "answer": ["a"],
+      "explanation": "Prometheus discovers targets via ServiceMonitors/ServiceDiscovery and pulls /metrics over HTTP."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which standard fields should structured JSON application logs include for distributed debugging across microservices?",
+      "options": [
+        { "id": "a", "text": "timestamp (ISO8601), level, message, service, and trace_id/span_id" },
+        { "id": "b", "text": "Raw multi-line ASCII art banners only" },
+        { "id": "c", "text": "Base64-encoded etcd snapshots" },
+        { "id": "d", "text": "Plaintext Kubernetes Secret values" }
+      ],
+      "answer": ["a"],
+      "explanation": "Consistent single-line JSON with timestamp, level, service, and trace_id enables fast filtering in Loki/OpenSearch."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "If a worker node enters `DiskPressure`, the kubelet can evict healthy Pods from that node.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "DiskPressure triggers kubelet node-pressure eviction to reclaim rootfs/imagefs disk space."
+    }
+  ]
+}

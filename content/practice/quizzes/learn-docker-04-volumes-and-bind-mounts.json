@@ -1,0 +1,211 @@
+{
+  "title": "Volumes, Bind Mounts, and Storage Persistence",
+  "topic": "docker",
+  "difficulty": "intermediate",
+  "module": "learn/02-docker/04-volumes-and-bind-mounts/README.md",
+  "description": "Named volumes vs bind mounts vs tmpfs, explicit --mount syntax, UID/GID permission mismatches, and volume pruning behavior.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which storage mechanism is recommended for production databases like PostgreSQL or MySQL inside Docker?",
+      "options": [
+        { "id": "a", "text": "The container's ephemeral upperdir layer" },
+        { "id": "b", "text": "A Named Volume managed by Docker on native Linux ext4" },
+        { "id": "c", "text": "A tmpfs mount" },
+        { "id": "d", "text": "A Windows /mnt/c bind mount" }
+      ],
+      "answer": ["b"],
+      "explanation": "Named volumes live on native ext4 under /var/lib/docker/volumes/, supporting reliable fsync() and avoiding CoW or 9P translation penalties."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Where does a `tmpfs` mount store its data?",
+      "options": [
+        { "id": "a", "text": "In /var/lib/docker/volumes/" },
+        { "id": "b", "text": "Strictly in volatile host RAM / page cache, never touching physical disk" },
+        { "id": "c", "text": "In the image's lowerdir" },
+        { "id": "d", "text": "In Azure Blob Storage" }
+      ],
+      "answer": ["b"],
+      "explanation": "tmpfs mounts reside in memory only and vanish immediately when the container stops, making them ideal for ephemeral secrets and high-speed scratch buffers."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why is `--mount type=bind,source=...,target=...,readonly` preferred over `-v` in production scripts?",
+      "options": [
+        { "id": "a", "text": "--mount is faster at runtime" },
+        { "id": "b", "text": "--mount is explicit and fails fast if the host source path does not exist, whereas -v silently creates an empty directory" },
+        { "id": "c", "text": "-v cannot mount volumes read-only" },
+        { "id": "d", "text": "--mount automatically encrypts files" }
+      ],
+      "answer": ["b"],
+      "explanation": "A typo in `-v /host/cfg.json:/cfg.json` silently creates an empty directory on the host; `--mount` validates that the source path exists."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A non-root container (`-u 10001:10001`) fails to write to a newly created Named Volume with `EACCES: Permission denied`. Why?",
+      "options": [
+        { "id": "a", "text": "Named volumes are always read-only" },
+        { "id": "b", "text": "New named volumes are owned by root (UID 0) with 0755 permissions, so UID 10001 lacks write permission" },
+        { "id": "c", "text": "Docker requires rootless mode for all volumes" },
+        { "id": "d", "text": "tmpfs is blocking the mount" }
+      ],
+      "answer": ["b"],
+      "explanation": "POSIX permissions evaluate integer UIDs across the shared host kernel; pre-chowning the volume (`chown -R 10001:10001 /data`) resolves the mismatch."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "True or false: Running `docker volume prune` deletes a named volume that is attached to a stopped (`Exited`) container.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "docker volume prune only removes dangling volumes with zero references from any container (running or stopped)."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which flag makes a bind mount read-only inside the container using `-v` syntax?",
+      "options": [
+        { "id": "a", "text": "-v /src:/dst:ro" },
+        { "id": "b", "text": "-v /src:/dst:rw" },
+        { "id": "c", "text": "-v /src:/dst:lock" },
+        { "id": "d", "text": "-v /src:/dst:immutable" }
+      ],
+      "answer": ["a"],
+      "explanation": "Appending `:ro` to `-v` (or `,readonly` to `--mount`) prevents the container process from modifying host files."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which command lists only unattached ('dangling') Docker volumes?",
+      "options": [
+        { "id": "a", "text": "docker volume ls -f dangling=true" },
+        { "id": "b", "text": "docker volume unused" },
+        { "id": "c", "text": "docker volume inspect --all" },
+        { "id": "d", "text": "docker system df -v --only-empty" }
+      ],
+      "answer": ["a"],
+      "explanation": "Filtering with `-f dangling=true` shows volumes not currently referenced by any container."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What happens if you run `docker volume rm my_vol` while a stopped container still references `my_vol`?",
+      "options": [
+        { "id": "a", "text": "Docker deletes both the volume and the stopped container" },
+        { "id": "b", "text": "Docker refuses to delete the volume until the referencing container is removed" },
+        { "id": "c", "text": "Docker converts the volume into a bind mount" },
+        { "id": "d", "text": "Docker clears the data inside my_vol but keeps the name" }
+      ],
+      "answer": ["b"],
+      "explanation": "Docker protects against accidental data loss by refusing to remove a volume still referenced by any container (running or stopped)."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Where on the Linux host (or inside the WSL2 VM) do Docker Named Volumes physically reside?",
+      "options": [
+        { "id": "a", "text": "/etc/docker/volumes/" },
+        { "id": "b", "text": "/var/lib/docker/volumes/<name>/_data" },
+        { "id": "c", "text": "/tmp/docker-vols/" },
+        { "id": "d", "text": "~/.docker/storage/" }
+      ],
+      "answer": ["b"],
+      "explanation": "Named volumes are stored under /var/lib/docker/volumes/<volume_name>/_data, visible via `docker volume inspect`."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "When is a Bind Mount the right choice over a Named Volume?",
+      "options": [
+        { "id": "a", "text": "For storing PostgreSQL WAL files in production" },
+        { "id": "b", "text": "For local development hot-reloading of source code or injecting a host config file like nginx.conf" },
+        { "id": "c", "text": "For storing ephemeral decryption keys in RAM" },
+        { "id": "d", "text": "When you want Docker to manage backups automatically" }
+      ],
+      "answer": ["b"],
+      "explanation": "Bind mounts expose an explicit host path into the container, ideal for local source editing or read-only config injection."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "True or false: Data stored in a Named Volume survives `docker rm` of the container that created it.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Named volumes have an independent lifecycle from containers and persist until explicitly removed with `docker volume rm` or `docker compose down -v`."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What happens to a Named Volume when an empty volume is mounted over a container directory that already contains files in the image?",
+      "options": [
+        { "id": "a", "text": "The container directory is always wiped empty" },
+        { "id": "b", "text": "Docker copies the image's existing files at that path into the new empty Named Volume on first mount" },
+        { "id": "c", "text": "Docker raises a mount conflict error" },
+        { "id": "d", "text": "Only subdirectories are copied" }
+      ],
+      "answer": ["b"],
+      "explanation": "Unlike bind mounts (which mask the target directory), Docker populates a brand-new empty Named Volume with the image's contents at that mountpoint."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which command displays the JSON metadata and physical `Mountpoint` of a named volume?",
+      "options": [
+        { "id": "a", "text": "docker volume inspect <name>" },
+        { "id": "b", "text": "docker volume info <name>" },
+        { "id": "c", "text": "docker ps -v <name>" },
+        { "id": "d", "text": "docker volume cat <name>" }
+      ],
+      "answer": ["a"],
+      "explanation": "docker volume inspect prints Driver, Mountpoint, Labels, and Options in JSON."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is the risk of using a bind mount across WSL2's 9P bridge (`/mnt/c/...`) for a database container?",
+      "options": [
+        { "id": "a", "text": "It disables TCP networking" },
+        { "id": "b", "text": "Severe I/O latency and unreliable fsync()/file-locking semantics that can corrupt database WAL files" },
+        { "id": "c", "text": "It forces the container to run as root" },
+        { "id": "d", "text": "It converts ext4 to NTFS" }
+      ],
+      "answer": ["b"],
+      "explanation": "Translation bridges like 9P do not guarantee atomic POSIX locks and fsync durability needed by ACID databases."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How do you limit the maximum RAM size of a `tmpfs` mount?",
+      "options": [
+        { "id": "a", "text": "--mount type=tmpfs,destination=/tmp,tmpfs-size=64m" },
+        { "id": "b", "text": "--tmpfs-limit 64m" },
+        { "id": "c", "text": "-v tmpfs:/tmp:64m" },
+        { "id": "d", "text": "tmpfs mounts cannot be bounded" }
+      ],
+      "answer": ["a"],
+      "explanation": "Specifying `tmpfs-size` in `--mount type=tmpfs,...` caps how much host RAM the tmpfs mount can consume."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or false: Linux file permissions inside a container volume are checked against the username string (e.g. `appuser`) rather than the numeric UID.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "The Linux kernel VFS checks numeric UID and GID integers, not usernames."
+    }
+  ]
+}

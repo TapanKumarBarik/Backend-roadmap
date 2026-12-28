@@ -1,15 +1,33 @@
 # Module 02: Pod Internals — Multi-Container Lifecycles, Probes, Resource Contracts, and Failure States
 
-> **Status:** Production Standard  
-> **Difficulty:** Intermediate  
-> **Estimated Time:** 2 Hours  
-> **Prerequisites:** Module 01 (Kubernetes Architecture & Reconciliation)
+<!-- hero: hld -->
+**Track 03: Kubernetes · Lesson 3 of 13** · Prerequisites: Kubernetes Architecture & Reconciliation (`learn/03-kubernetes/01-kubernetes-architecture-and-concepts`)
 
----
+> [!sixty]
+> 1. **A Pod is a shared Linux namespace, not a single container.** The `pause` container anchors the Pod's network (`eth0`, `lo`) and IPC namespaces so app and sidecar containers talk over `localhost`.
+> 2. **Never couple a Liveness Probe to downstream dependencies.** Checking PostgreSQL or Redis inside `/livez` turns a temporary DB slowdown into a cluster-wide `SIGKILL` restart storm.
+> 3. **Use Startup, Liveness, and Readiness for distinct questions.** Startup gates slow boots; Liveness restarts deadlocked processes; Readiness ejects unready Pods from Service EndpointSlices without killing them.
+> 4. **CPU is compressible; Memory is incompressible.** Exceeding `limits.cpu` throttles the process via CFS quotas, whereas exceeding `limits.memory` triggers an immediate kernel `OOMKilled` (Exit Code 137).
+> 5. **Matching `requests` and `limits` grants `Guaranteed` QoS.** Explicit resource contracts prevent noisy-neighbor eviction and keep critical workloads safe under node memory pressure.
 
 > [!TIP]
 > **The Golden Rule of Kubernetes Probes & Resource Guarantees**  
 > Never configure a **Liveness Probe** to query downstream dependencies such as databases, caches, or external third-party APIs. A liveness probe answers only one question: *Is this internal process permanently deadlocked or frozen?* If a downstream database degrades, a dependency-coupled liveness probe will fail, triggering the local kubelet to violently kill and restart the container, converting a temporary database latency spike into a **catastrophic, cascading restart death spiral**. Always separate shallow **Liveness Probes (`/livez`)** from dependency-aware **Readiness Probes (`/readyz`)**, guard slow-starting apps with **Startup Probes**, and declare explicit **`requests` and `limits`** to prevent node-wide Out-Of-Memory (OOM) evictions.
+
+## Roadmap
+
+Misconfigured probes and missing resource limits are behind most early Kubernetes production incidents—from `CrashLoopBackOff` restart spirals to silent `OOMKilled` (Exit Code 137) terminations.
+
+After this lecture you will be able to:
+- Explain how the `pause` container enables multi-container Pods to share `localhost` networking and `emptyDir` volumes.
+- Design decoupled Startup, Liveness (`/livez`), and Readiness (`/readyz`) probes in Go, TypeScript, and Python.
+- Predict how Kubernetes enforces CPU limits (CFS throttling) versus Memory limits (`OOMKilled` Exit Code 137) and assigns QoS classes.
+- Diagnose `Pending`, `Init:0/1`, `CrashLoopBackOff`, and `OOMKilled` states using `kubectl describe` and `kubectl get --watch`.
+
+> [!key]
+> Liveness probes restart deadlocked containers (`SIGKILL`), while Readiness probes only remove Pods from Service traffic—never put database checks in `/livez`.
+
+<!-- play: learn-k8s-rollout-lab -->
 
 ---
 
@@ -59,6 +77,12 @@ flowchart TD
     Poll -->|"503 / Timeout"| Eject["Ejected from Endpoints (No Restart)"]
     Eject -->|"Keep Polling"| Poll
 ```
+
+> [!model]
+> Think of a Pod's three probes like **hospital triage**: the **Startup Probe** waits for the patient to wake up from anesthesia, the **Liveness Probe** checks for a heartbeat (restart if flatlined), and the **Readiness Probe** asks if they are ready to take visitors (temporarily close the door without pulling the plug).
+
+> [!pitfall]
+> **Using `initialDelaySeconds: 120` on a Liveness Probe instead of a Startup Probe.** If a container deadlocks 10 seconds after booting, Kubernetes waits a full 2 minutes before noticing; a `startupProbe` gives slow apps boot headroom while letting steady-state liveness checks run every few seconds.
 
 ---
 
@@ -437,3 +461,89 @@ When the primary application and sidecar containers are launched:
 
 **Port Collision Rule:** Because they share the exact same TCP/UDP port table, two containers inside the same Pod cannot bind to the same port (e.g., both cannot bind to `:8080`). They communicate with each other over `localhost` with zero serialization network overhead.
 </details>
+
+---
+
+> [!cheatsheet] Pod Internals & Probes — Master Cheat Sheet
+> ### 1. Health Probe Contracts
+> - **`startupProbe`:** Protects slow-starting apps; suspends liveness/readiness until first success.
+> - **`livenessProbe` (`/livez`):** Shallow in-memory check only; failure sends `SIGTERM` → `SIGKILL`.
+> - **`readinessProbe` (`/readyz`):** Dependency-aware check; failure ejects Pod IP from Service EndpointSlices.
+>
+> ### 2. Resource Requests, Limits & Exit Codes
+> - **CPU:** Compressible (1000m = 1 vCPU); breaching `limits.cpu` causes CFS throttling, never termination.
+> - **Memory:** Incompressible; breaching `limits.memory` triggers `OOMKilled` (`128 + 9 = 137`).
+> - **QoS Classes:** `Guaranteed` (`requests == limits` on all containers) > `Burstable` > `BestEffort`.
+>
+> ### 3. Production Pod Checklist
+> - [ ] `/livez` has zero external DB/cache calls
+> - [ ] `/readyz` verifies DB/cache readiness and returns `503` while warming up
+> - [ ] `startupProbe` configured for slow-booting runtimes instead of huge `initialDelaySeconds`
+> - [ ] Every container declares `requests` and `limits` for CPU and memory
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why should a Liveness Probe never check downstream database connectivity?**  
+> If the database experiences a brief latency spike or failover, every Pod's liveness probe fails simultaneously. The kubelet then kills and restarts all Pods at once, triggering a thundering-herd reconnection storm on reboot that keeps the database down and locks the cluster in a `CrashLoopBackOff` death spiral. Database checks belong in the Readiness Probe so traffic pauses without restarting healthy processes.
+
+> [!interview]
+> **What happens when a container exceeds its CPU limit versus its Memory limit?**  
+> CPU is compressible: exceeding `limits.cpu` causes the Linux Completely Fair Scheduler (CFS) to throttle the container until the next quota period, increasing tail latency without killing the process. Memory is incompressible: exceeding `limits.memory` causes the Linux OOM killer to terminate the process with `SIGKILL` (Exit Code `137`, `OOMKilled`).
+
+> [!interview]
+> **How do containers inside the same Pod communicate over `localhost`, and what constraint does that introduce?**  
+> The `kubelet` first starts a `pause` container that owns the Pod's Linux network namespace (`eth0` and `lo`), and all app/sidecar containers join that namespace. Because they share one network stack and port table, they can communicate over `localhost`, but no two containers in the same Pod can bind to the same TCP/UDP port.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Pod Internals Quiz](/practice/quiz/learn-k8s-02-pods-and-workloads/).
+
+<details>
+<summary><strong>1. Which probe removes a Pod's IP from Service endpoints without restarting the container?</strong></summary>
+
+The **Readiness Probe** (`readinessProbe`).
+</details>
+
+<details>
+<summary><strong>2. What does Exit Code <code>137</code> (<code>OOMKilled</code>) indicate?</strong></summary>
+
+The container exceeded its cgroup memory limit and was killed by the Linux OOM killer via `SIGKILL` (`128 + 9 = 137`).
+</details>
+
+<details>
+<summary><strong>3. Why is a <code>startupProbe</code> better than setting <code>initialDelaySeconds: 180</code> on a <code>livenessProbe</code>?</strong></summary>
+
+`startupProbe` stops blocking the instant the app succeeds (even if boot takes 15s), activating fast steady-state liveness checks immediately, whereas `initialDelaySeconds: 180` delays post-boot deadlock detection for 3 minutes.
+</details>
+
+<details>
+<summary><strong>4. Which Kubernetes QoS class is assigned when every container sets <code>requests.cpu == limits.cpu</code> and <code>requests.memory == limits.memory</code>?</strong></summary>
+
+`Guaranteed` QoS (highest protection against node-pressure eviction).
+</details>
+
+<details>
+<summary><strong>5. Can two containers in the same Pod both listen on port <code>8080</code>?</strong></summary>
+
+No. All containers in a Pod share the `pause` container's network namespace and port table, so binding the same port causes an address-already-in-use conflict.
+</details>
+
+<details>
+<summary><strong>6. True or False: When a Pod exceeds <code>limits.cpu</code>, Kubernetes terminates it with <code>CPUKilled</code>.</strong></summary>
+
+False. CPU is compressible; the Linux CFS scheduler throttles the container's CPU slices rather than killing it.
+</details>
+
+---
+
+## Summary
+
+- **The `pause` container** anchors a Pod's shared network and IPC namespaces, enabling `localhost` sidecar communication.
+- **Three-tier probing** separates boot gating (`startupProbe`), deadlock recovery (`livenessProbe`), and traffic gating (`readinessProbe`).
+- **Resource contracts** govern scheduling (`requests`), throttling (`limits.cpu`), and OOM termination (`limits.memory` → Exit Code 137).
+- **Decoupled `/livez` and `/readyz` endpoints** prevent transient dependency slowdowns from triggering cluster-wide restart loops.

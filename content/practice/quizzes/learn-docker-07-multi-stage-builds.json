@@ -1,0 +1,213 @@
+{
+  "title": "Multi-Stage Builds & Image Optimization",
+  "topic": "docker",
+  "difficulty": "intermediate",
+  "module": "learn/02-docker/07-multi-stage-builds-and-optimization/README.md",
+  "description": "Multi-stage builds (AS builder / COPY --from), same-layer cleanup vs whiteouts, Distroless and scratch bases, and BuildKit cache mounts.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the primary goal of a Docker multi-stage build?",
+      "options": [
+        { "id": "a", "text": "To run multiple containers inside a single Dockerfile" },
+        { "id": "b", "text": "To compile/build in a heavy toolchain stage and copy only the runtime artifacts into a minimal final image" },
+        { "id": "c", "text": "To bypass .dockerignore" },
+        { "id": "d", "text": "To install systemd inside Alpine" }
+      ],
+      "answer": ["b"],
+      "explanation": "Multi-stage builds discard compilers, SDKs, and build caches from the final image, slashing image size and CVE surface."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which instruction copies a compiled binary from a stage named `builder` into the final stage?",
+      "options": [
+        { "id": "a", "text": "ADD --stage=builder /bin/api /bin/api" },
+        { "id": "b", "text": "COPY --from=builder /bin/api /bin/api" },
+        { "id": "c", "text": "FROM builder COPY /bin/api" },
+        { "id": "d", "text": "IMPORT builder:/bin/api" }
+      ],
+      "answer": ["b"],
+      "explanation": "`COPY --from=<stage_name>` extracts only the specified files from an earlier stage."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why does running `RUN apt-get install -y gcc` in Layer 1 and `RUN apt-get purge -y gcc` in Layer 2 fail to reduce the final image size?",
+      "options": [
+        { "id": "a", "text": "apt-get purge cannot uninstall gcc" },
+        { "id": "b", "text": "Image layers are immutable; Layer 2 only writes an OverlayFS whiteout marker while Layer 1 still ships the gcc bytes" },
+        { "id": "c", "text": "Docker re-installs gcc on container start" },
+        { "id": "d", "text": "BuildKit ignores purge commands" }
+      ],
+      "answer": ["b"],
+      "explanation": "Deleting files in a subsequent layer hides them in the merged view via whiteout markers without removing them from earlier layer tarballs."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How do you prevent temporary `apt` indexes or build dependencies from bloating a layer?",
+      "options": [
+        { "id": "a", "text": "Chain install, build, and `rm -rf /var/lib/apt/lists/*` in a single `RUN` instruction with `&&`" },
+        { "id": "b", "text": "Put `rm -rf` in a separate `RUN` instruction at the end of the Dockerfile" },
+        { "id": "c", "text": "Add `/var/lib/apt` to `.dockerignore`" },
+        { "id": "d", "text": "Use `ENV CLEAN=true`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cleaning up before the single `RUN` instruction finishes ensures those temporary bytes are never committed to the layer."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What distinguishes a Google `distroless` base image from `alpine` or `debian-slim`?",
+      "options": [
+        { "id": "a", "text": "Distroless includes bash and apt for easy debugging" },
+        { "id": "b", "text": "Distroless omits shells (/bin/sh) and package managers entirely, leaving only the app runtime and minimal CA/libc files" },
+        { "id": "c", "text": "Distroless is 500 MB larger" },
+        { "id": "d", "text": "Distroless only runs on Windows" }
+      ],
+      "answer": ["b"],
+      "explanation": "Removing shells and package managers eliminates common post-exploitation tools and slashes CVE counts."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "When is `FROM scratch` (0 MB) a valid final base image?",
+      "options": [
+        { "id": "a", "text": "For Python Flask apps" },
+        { "id": "b", "text": "For statically compiled binaries (e.g., Go with `CGO_ENABLED=0` or static Rust) with any needed CA certs copied in" },
+        { "id": "c", "text": "For Node.js apps using express" },
+        { "id": "d", "text": "Whenever you need bash inside the container" }
+      ],
+      "answer": ["b"],
+      "explanation": "`scratch` contains zero OS libraries or shells, so only self-contained static binaries can execute on it."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which C standard library does `alpine` use, which can occasionally cause compatibility issues with pre-built Python manylinux wheels?",
+      "options": [
+        { "id": "a", "text": "glibc" },
+        { "id": "b", "text": "musl" },
+        { "id": "c", "text": "bionic" },
+        { "id": "d", "text": "msvcrt" }
+      ],
+      "answer": ["b"],
+      "explanation": "Alpine uses musl libc (~7 MB), whereas Debian/Ubuntu/slim use glibc."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How does BuildKit's `RUN --mount=type=cache,target=/root/.cache/pip` improve CI/CD builds?",
+      "options": [
+        { "id": "a", "text": "It bakes the pip cache into the final image so offline pulls work" },
+        { "id": "b", "text": "It keeps a persistent host-side download cache across builds without committing any cache bytes into the image layer" },
+        { "id": "c", "text": "It disables TLS verification for PyPI" },
+        { "id": "d", "text": "It replaces requirements.txt" }
+      ],
+      "answer": ["b"],
+      "explanation": "Even when requirements.txt changes and invalidates the layer, pip reuses already-downloaded wheels from the host cache mount with 0 bytes added to the image."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How do SRE teams debug a running Distroless container in Kubernetes when `docker exec -it <id> sh` fails with `executable file not found`?",
+      "options": [
+        { "id": "a", "text": "They install bash into the running container via apt" },
+        { "id": "b", "text": "They rely on stdout telemetry/metrics or attach an ephemeral debug container (`kubectl debug --target=...`) sharing its namespaces" },
+        { "id": "c", "text": "They switch production back to ubuntu:latest" },
+        { "id": "d", "text": "They SSH into the container" }
+      ],
+      "answer": ["b"],
+      "explanation": "Ephemeral debug containers share the target container's PID and NET namespaces without polluting the production image."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which `apt-get install` flag prevents installing optional documentation, man pages, and extra recommended packages?",
+      "options": [
+        { "id": "a", "text": "--minimal-only" },
+        { "id": "b", "text": "--no-install-recommends" },
+        { "id": "c", "text": "--slim" },
+        { "id": "d", "text": "--no-cache" }
+      ],
+      "answer": ["b"],
+      "explanation": "`--no-install-recommends` keeps Debian/Ubuntu layers lean by skipping non-essential recommended packages."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which `docker build` flag lets you build only up to a specific named stage (e.g., `test` or `builder`)?",
+      "options": [
+        { "id": "a", "text": "--stage" },
+        { "id": "b", "text": "--target" },
+        { "id": "c", "text": "--only" },
+        { "id": "d", "text": "--stop-at" }
+      ],
+      "answer": ["b"],
+      "explanation": "`docker build --target <stage>` stops execution at that named stage, useful for running CI test stages or dev targets."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "True or false: A 1.4 GB image only wastes disk space and has no effect on Kubernetes or cloud autoscaling startup times.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Every fresh node scaling up must pull and decompress the image over the network; 1.4 GB vs 40 MB can add minutes to pod readiness."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which command lets you audit the exact size of every layer in your built image to verify no compiler leaked into production?",
+      "options": [
+        { "id": "a", "text": "docker history <image>" },
+        { "id": "b", "text": "docker ps -s" },
+        { "id": "c", "text": "docker version" },
+        { "id": "d", "text": "docker logs <image>" }
+      ],
+      "answer": ["a"],
+      "explanation": "docker history lists each layer's instruction and byte size."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In a Go multi-stage build targeting `scratch` or `distroless/static`, what environment variable produces a fully static binary without `glibc` dependencies?",
+      "options": [
+        { "id": "a", "text": "CGO_ENABLED=0" },
+        { "id": "b", "text": "GO_STATIC=false" },
+        { "id": "c", "text": "MUSL=1" },
+        { "id": "d", "text": "GO_STRIP=none" }
+      ],
+      "answer": ["a"],
+      "explanation": "Setting `CGO_ENABLED=0` disables Cgo dynamic linking so the Go compiler emits a self-contained static ELF binary."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "True or false: `COPY --from=nginx:1.27-alpine /etc/nginx/mime.types /etc/nginx/mime.types` can copy files directly from an external image without declaring a `FROM ... AS ...` stage.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "`COPY --from=` accepts either an earlier named stage or an external OCI image reference."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why does `pip install --no-cache-dir` help when you are not using a BuildKit `--mount=type=cache`?",
+      "options": [
+        { "id": "a", "text": "It skips dependency resolution" },
+        { "id": "b", "text": "It prevents pip from writing downloaded wheels into `/root/.cache/pip` inside the image layer" },
+        { "id": "c", "text": "It compiles C extensions faster" },
+        { "id": "d", "text": "It installs Python 3.12 automatically" }
+      ],
+      "answer": ["b"],
+      "explanation": "Disabling pip's on-disk cache avoids committing hundreds of megabytes of cached `.whl` files into the layer."
+    }
+  ]
+}

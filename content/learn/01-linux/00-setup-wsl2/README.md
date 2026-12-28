@@ -1,11 +1,32 @@
 # Module 00: Set Up WSL2 and Ubuntu
 
-> **Prerequisites:** Windows 10 (Build 19041+) or Windows 11 with hardware virtualization (VT-x/AMD-V) enabled in BIOS/UEFI.  
-> **Estimated Reading Time:** 25 minutes  
-> **Target Audience:** Backend Engineers, Cloud/Platform Developers, DevOps Engineers transitioning to modern Linux environments.
+<!-- hero: hld -->
+**Track 01: Linux · Lesson 1 of 20** · Prerequisites: Windows 10 (Build 19041+) or Windows 11 with hardware virtualization (VT-x/AMD-V) enabled in BIOS/UEFI
+
+> [!sixty]
+> 1. **WSL2 runs a real Linux kernel in a Hyper-V micro-VM.** Unlike WSL1's syscall translation layer, WSL2 executes native ELF64 binaries and supports `epoll`, `fork`, `io_uring`, and native Docker engines.
+> 2. **Keep source code on native Linux `ext4` (`~/projects/`), never `/mnt/c/`.** Crossing the Plan 9 (9P) bridge to Windows NTFS adds 10x–50x I/O latency and breaks Linux kernel `inotify` file watchers.
+> 3. **PowerShell manages the VM; Bash manages the OS.** Use `wsl --status`, `wsl --list --verbose`, and `wsl --shutdown` in Windows PowerShell, and `apt`, `uname -a`, and `pwd` inside Ubuntu Bash.
+> 4. **Cap dynamic RAM and CPU in `%USERPROFILE%\.wslconfig`.** WSL2's balloon driver defaults to up to 50% of host RAM; explicit limits prevent `Vmmem` from starving Windows.
+> 5. **Mirrored `localhost` works for local dev, not LAN exposure.** WSL2 forwards `localhost` between Windows and Ubuntu, but binding to `127.0.0.1` still blocks external LAN devices without `0.0.0.0` and port-proxy rules.
 
 > [!TIP]
 > **The Golden Rule of WSL2 Engineering:** Always maintain your development code, repositories, and build artifacts inside the native Linux ext4 virtual disk filesystem (`/home/$USER/` or `~/projects/`), **never** inside the Windows NTFS mount (`/mnt/c/`). Crossing the Plan 9 (9P) network filesystem bridge introduces a 10x–50x I/O latency penalty and prevents Linux kernel `inotify` events from propagating to your file watchers.
+
+## Roadmap
+
+Setting up WSL2 wrong—especially cloning repositories under `/mnt/c/` or mixing up PowerShell and Bash contexts—silently cripples build times, breaks hot-reloading, and causes mysterious Docker and networking failures.
+
+After this lecture you will be able to:
+- Explain how WSL2's Hyper-V micro-VM, `ext4.vhdx` virtual disk, and Plan 9 (9P) bridge differ from WSL1 and traditional VMs.
+- Separate Windows host lifecycle commands (`wsl --list --verbose`, `wsl --shutdown`) from Ubuntu guest commands (`uname -a`, `whoami`, `pwd`).
+- Diagnose and eliminate 9P cross-filesystem I/O thrashing and missing `inotify` events by keeping workspaces on native `ext4`.
+- Configure `.wslconfig` resource caps and verify bidirectional `localhost` networking between Ubuntu and Windows.
+
+> [!key]
+> Treat WSL2 as a real remote Linux host running on an internal Hyper-V switch: store all code on its native `ext4` disk (`~/projects/`) and cross into `/mnt/c/` only for occasional file handoffs.
+
+<!-- play: learn-chmod-lab -->
 
 ---
 
@@ -37,6 +58,12 @@ flowchart TD
 1. **True Linux Kernel:** Unlike WSL1 (which translated Linux system calls into Windows NT kernel calls), WSL2 runs real Linux ELF64 binaries against a real Linux kernel. System calls such as `epoll`, `clone`, `fork`, and `ptrace` run natively.
 2. **Virtual Hard Disk (.vhdx):** The Ubuntu filesystem is stored as an expanding virtual hard disk file (`ext4.vhdx`) in Windows at `%LOCALAPPDATA%\Packages\...\LocalState\ext4.vhdx`.
 3. **The 9P Filesystem Bridge:** When you access `/mnt/c/`, the Linux kernel communicates across a Hyper-V socket using the Plan 9 network filesystem protocol. This boundary turns simple local disk reads into cross-boundary remote file operations.
+
+> [!model]
+> Think of WSL2 as a **dedicated Linux workstation connected to your Windows laptop over an internal virtual Ethernet cable**: `~/projects/` is its local NVMe SSD, while `/mnt/c/` is a network-mounted Windows share over the 9P protocol.
+
+> [!pitfall]
+> **Cloning repositories into `C:\Users\...\workspace` and opening them via `/mnt/c/` inside WSL2.** Build tools scanning `node_modules` or vendor trees must send tens of thousands of metadata calls across the 9P bridge and lose `inotify` events, turning 15-second builds into 20+ minute polling storms.
 
 ---
 
@@ -429,6 +456,96 @@ However, external LAN requests hitting `<WINDOWS_IP>` arrive on the physical net
 netsh interface portproxy add v4tov4 listenport=3000 listenaddress=0.0.0.0 connectport=3000 connectaddress=<WSL_IP>
 ```
 </details>
+
+---
+
+---
+
+> [!cheatsheet] WSL2 & Ubuntu Setup — Master Cheat Sheet
+> ### 1. Windows Host Lifecycle (PowerShell)
+> - `wsl --status` — Inspect default distribution and WSL kernel version
+> - `wsl --list --verbose` (`wsl -l -v`) — Verify distros are running on Version `2`
+> - `wsl --shutdown` — Cleanly stop the Hyper-V micro-VM and release `Vmmem` RAM
+> - `wsl --update` — Update the Microsoft-maintained WSL2 Linux kernel
+>
+> ### 2. Ubuntu Guest Verification (Bash)
+> - `uname -a` — Confirm Microsoft WSL2 Linux kernel and architecture (`x86_64` / `aarch64`)
+> - `cat /etc/os-release` — Verify Ubuntu release version
+> - `pwd` — Confirm you are on native `ext4` (`/home/<user>/...`), not `/mnt/c/...`
+>
+> ### 3. Production Hygiene Checklist
+> - [ ] Clone all repositories inside `~/projects/` on native `ext4`
+> - [ ] Cap RAM and CPU in `%USERPROFILE%\.wslconfig` (`memory=8GB`, `processors=4`)
+> - [ ] Verify `wsl -l -v` reports `VERSION 2` before running Docker or Linux services
+> - [ ] Bind servers to `0.0.0.0` (not `127.0.0.1`) when forwarding traffic from outside localhost
+
+---
+
+## Interview questions
+
+> [!interview]
+> **What is the architectural difference between WSL1 and WSL2, and why does it matter for backend tools like Docker?**  
+> WSL1 is a syscall translation layer (`LXCore`) that maps Linux system calls onto the Windows NT kernel, which breaks kernel-dependent features like Docker namespaces, `eBPF`, and `io_uring`. WSL2 runs a real Microsoft-built Linux kernel inside a lightweight Hyper-V micro-VM backed by an `ext4.vhdx` virtual disk, providing full Linux syscall compatibility.
+
+> [!interview]
+> **A developer complains that `npm run dev` in WSL2 takes 25 minutes and hot reload never fires. What is the root cause and fix?**  
+> Their repository is stored on Windows NTFS and accessed through `/mnt/c/`, which routes every file `stat` call over the Plan 9 (9P) hypervisor network bridge and does not propagate Linux `inotify` events. Moving the repository to native `ext4` (`~/projects/`) restores native disk speed and instant `inotify` file-watcher events.
+
+> [!interview]
+> **Why does `Vmmem` sometimes hold gigabytes of RAM after closing all Ubuntu terminals, and how do you reclaim it?**  
+> WSL2 uses a dynamic memory balloon driver inside a persistent Hyper-V micro-VM that stays running in the background after terminal windows close. Running `wsl --shutdown` in Windows PowerShell terminates the micro-VM and releases all allocated RAM back to Windows, while configuring `memory=` in `%USERPROFILE%\.wslconfig` caps maximum consumption.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question WSL2 & Ubuntu Setup Quiz](/practice/quiz/learn-linux-00-setup-wsl2/).
+
+<details>
+<summary><strong>1. Why should backend repositories never live under <code>/mnt/c/</code> when developing in WSL2?</strong></summary>
+
+`/mnt/c/` crosses the Plan 9 (9P) network filesystem bridge to Windows NTFS, adding 10x–50x I/O latency and preventing Linux `inotify` events from reaching file watchers.
+</details>
+
+<details>
+<summary><strong>2. Which command verifies that your Ubuntu distribution is running on WSL2 rather than WSL1?</strong></summary>
+
+Run `wsl --list --verbose` (or `wsl -l -v`) in Windows PowerShell and check that the `VERSION` column shows `2`.
+</details>
+
+<details>
+<summary><strong>3. Where is the Ubuntu Linux filesystem physically stored on your Windows host?</strong></summary>
+
+Inside an expanding virtual hard disk file (`ext4.vhdx`) under `%LOCALAPPDATA%\Packages\...\LocalState\ext4.vhdx`.
+</details>
+
+<details>
+<summary><strong>4. Which Windows command cleanly shuts down the WSL2 micro-VM and frees `Vmmem` memory?</strong></summary>
+
+`wsl --shutdown` executed from Windows PowerShell.
+</details>
+
+<details>
+<summary><strong>5. How do you cap WSL2's maximum RAM and CPU usage on Windows?</strong></summary>
+
+Create or edit `%USERPROFILE%\.wslconfig` on Windows with a `[wsl2]` section setting `memory=` and `processors=`, then restart WSL2 with `wsl --shutdown`.
+</details>
+
+<details>
+<summary><strong>6. Why can a Windows browser reach `http://localhost:8000` in WSL2 while another device on your Wi-Fi cannot?</strong></summary>
+
+WSL2 mirrors `localhost` between the Windows host and the micro-VM, but external LAN traffic arrives on the physical adapter and cannot reach a service bound to `127.0.0.1` inside WSL2's NAT subnet without binding `0.0.0.0` and configuring port forwarding.
+</details>
+
+---
+
+## Summary
+
+- **Real Linux kernel in a micro-VM:** WSL2 executes native Linux syscalls on an `ext4.vhdx` virtual disk, unlike WSL1's NT translation layer.
+- **Keep code on native `ext4` (`~/projects/`):** Avoid `/mnt/c/` to prevent Plan 9 (9P) I/O bottlenecks and broken `inotify` watchers.
+- **Separate host and guest shells:** Use PowerShell (`wsl -l -v`, `wsl --shutdown`) to manage the VM and Ubuntu Bash (`uname -a`, `pwd`) for Linux work.
+- **Control resources and networking:** Set `memory`/`processors` in `.wslconfig` and remember `localhost` mirroring does not expose `127.0.0.1` to the LAN.
+- **Next:** Move to [01 · Shell Basics and Unix Philosophy](../01-shell-basics-and-philosophy/README.md) to learn how Bash parses, expands, and executes commands.
 
 ---
 

@@ -1,0 +1,215 @@
+{
+  "title": "Helm: The Kubernetes Package Manager, Templating & Releases",
+  "topic": "kubernetes",
+  "difficulty": "intermediate",
+  "module": "learn/03-kubernetes/07-helm-package-manager/README.md",
+  "description": "Helm 3 Tiller-free architecture, release Secrets, Sprig functions, nindent, checksum/config rollouts, and pending-upgrade recovery.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How did Helm 3 improve security compared to Helm 2?",
+      "options": [
+        { "id": "a", "text": "It eliminated the in-cluster Tiller server and executes client-side using the caller's kubeconfig RBAC permissions" },
+        { "id": "b", "text": "It moved all templates into etcd" },
+        { "id": "c", "text": "It disabled Kubernetes RBAC" },
+        { "id": "d", "text": "It replaced YAML with XML" }
+      ],
+      "answer": ["a"],
+      "explanation": "Helm 3 removed Tiller (which required cluster-admin) and uses standard kubeconfig RBAC."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Where does Helm 3 store release revision metadata by default?",
+      "options": [
+        { "id": "a", "text": "As Secrets (type helm.sh/release.v1) inside the release's target namespace" },
+        { "id": "b", "text": "In a local SQLite file on the developer's laptop" },
+        { "id": "c", "text": "In a Tiller Pod in kube-system" },
+        { "id": "d", "text": "In CoreDNS TXT records" }
+      ],
+      "answer": ["a"],
+      "explanation": "Helm 3 stores versioned release state in sh.helm.release.v1.<name>.vN Secrets."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why do production Helm charts add `checksum/config: {{ include (print $.Template.BasePath \"/configmap.yaml\") . | sha256sum }}` to Deployment Pod annotations?",
+      "options": [
+        { "id": "a", "text": "So changes to ConfigMap values mutate spec.template and automatically trigger a rolling Pod restart" },
+        { "id": "b", "text": "To encrypt ConfigMap values with SHA-256" },
+        { "id": "c", "text": "To compress Helm templates before upload" },
+        { "id": "d", "text": "To bypass kube-apiserver validation" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without changing spec.template, Kubernetes Deployments do not roll Pods when a ConfigMap changes."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why should you pipe `toYaml` into `nindent 10` rather than using `{{ toYaml .Values.extraEnv }}` alone?",
+      "options": [
+        { "id": "a", "text": "toYaml outputs lines starting at column 0; nindent prepends a newline and indents every line cleanly to preserve valid YAML" },
+        { "id": "b", "text": "nindent converts YAML to JSON" },
+        { "id": "c", "text": "toYaml ignores lists unless piped to nindent" },
+        { "id": "d", "text": "nindent Base64-encodes the block" }
+      ],
+      "answer": ["a"],
+      "explanation": "nindent ensures multi-line YAML blocks align with the parent indentation level."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What causes `Error: UPGRADE FAILED: another operation (install/upgrade/rollback) is in progress`?",
+      "options": [
+        { "id": "a", "text": "A previous Helm job was killed mid-deploy, leaving a release Secret stuck in pending-upgrade status" },
+        { "id": "b", "text": "Too many ConfigMaps exist in kube-system" },
+        { "id": "c", "text": "Tiller crashed inside the cluster" },
+        { "id": "d", "text": "The chart version was bumped" }
+      ],
+      "answer": ["a"],
+      "explanation": "An interrupted Helm command leaves the in-flight sh.helm.release.v1 Secret in pending-upgrade, locking further operations."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How do you safely recover when a release is locked in `pending-upgrade` after an aborted CI job?",
+      "options": [
+        { "id": "a", "text": "Verify no deploy is running, delete the orphaned pending-upgrade Secret, and run `helm rollback <release> <last-good-rev>`" },
+        { "id": "b", "text": "Delete the entire namespace" },
+        { "id": "c", "text": "Restart etcd" },
+        { "id": "d", "text": "Run helm lint --force" }
+      ],
+      "answer": ["a"],
+      "explanation": "Clearing the orphaned pending-upgrade Secret unlocks the release so you can roll back or re-upgrade."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which Helm command is idempotent for CI/CD—installing the release if missing or upgrading it if already present?",
+      "options": [
+        { "id": "a", "text": "helm upgrade --install <release> <chart>" },
+        { "id": "b", "text": "helm install --only-new <release> <chart>" },
+        { "id": "c", "text": "helm template <release> <chart>" },
+        { "id": "d", "text": "helm create <release>" }
+      ],
+      "answer": ["a"],
+      "explanation": "helm upgrade --install handles both initial installation and subsequent upgrades cleanly."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which built-in Helm object provides `.Release.Name`, `.Release.Namespace`, and `.Release.Revision`?",
+      "options": [
+        { "id": "a", "text": ".Release" },
+        { "id": "b", "text": ".Values" },
+        { "id": "c", "text": ".Chart" },
+        { "id": "d", "text": ".Capabilities" }
+      ],
+      "answer": ["a"],
+      "explanation": ".Release exposes metadata about the active Helm release."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which Sprig function fails template rendering immediately if a mandatory value is missing?",
+      "options": [
+        { "id": "a", "text": "required" },
+        { "id": "b", "text": "default" },
+        { "id": "c", "text": "quote" },
+        { "id": "d", "text": "trunc" }
+      ],
+      "answer": ["a"],
+      "explanation": "required throws an explicit error message during rendering if the value is nil or empty."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How do you render a Helm chart's Kubernetes manifests locally for inspection without contacting a cluster?",
+      "options": [
+        { "id": "a", "text": "helm template <release> <chart>" },
+        { "id": "b", "text": "helm history <release>" },
+        { "id": "c", "text": "helm rollback <release> 1" },
+        { "id": "d", "text": "helm get values <release>" }
+      ],
+      "answer": ["a"],
+      "explanation": "helm template renders all templates locally to stdout without touching kube-apiserver."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why did installing two preview branches (`pr-101` and `pr-102`) in the same namespace fail with `Service \"web-service\" already exists`?",
+      "options": [
+        { "id": "a", "text": "The chart hardcoded `metadata.name: web-service` instead of using a `_helpers.tpl` fullname macro with `.Release.Name`" },
+        { "id": "b", "text": "Kubernetes namespaces only allow one Service total" },
+        { "id": "c", "text": "Helm does not support multiple releases per cluster" },
+        { "id": "d", "text": "ClusterIP ran out of IP addresses" }
+      ],
+      "answer": ["a"],
+      "explanation": "Prefixing resource names with .Release.Name via _helpers.tpl prevents collisions in shared namespaces."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which built-in Helm object lets a template check whether a CRD API like `monitoring.coreos.com/v1` exists in the target cluster?",
+      "options": [
+        { "id": "a", "text": ".Capabilities.APIVersions.Has" },
+        { "id": "b", "text": ".Values.capabilities" },
+        { "id": "c", "text": ".Files.Get" },
+        { "id": "d", "text": ".Chart.AppVersion" }
+      ],
+      "answer": ["a"],
+      "explanation": ".Capabilities.APIVersions.Has inspects supported API versions on the cluster."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Running `helm rollback web-app 1` creates a new revision (e.g., Revision 3) whose state matches Revision 1.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Helm rollbacks are append-only: rolling back to Revision 1 records a new revision with Revision 1's manifests."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does passing `--wait` to `helm upgrade --install` do?",
+      "options": [
+        { "id": "a", "text": "Blocks until all Pods, Deployments, and Services reach Ready state or --timeout expires" },
+        { "id": "b", "text": "Pauses for 5 minutes before sending manifests" },
+        { "id": "c", "text": "Waits for manual keyboard confirmation" },
+        { "id": "d", "text": "Skips readiness probes" }
+      ],
+      "answer": ["a"],
+      "explanation": "--wait ensures CI pipelines do not report success before workloads actually become Ready."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which command checks a Helm chart directory for template syntax and structural best-practice errors?",
+      "options": [
+        { "id": "a", "text": "helm lint ./demo-chart" },
+        { "id": "b", "text": "helm get all ./demo-chart" },
+        { "id": "c", "text": "helm repo update" },
+        { "id": "d", "text": "kubectl describe chart" }
+      ],
+      "answer": ["a"],
+      "explanation": "helm lint validates Chart.yaml, values, and Go templates before deployment."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which Sprig function wraps a rendered numeric value in double quotes so YAML does not misinterpret it?",
+      "options": [
+        { "id": "a", "text": "quote" },
+        { "id": "b", "text": "b64enc" },
+        { "id": "c", "text": "sha256sum" },
+        { "id": "d", "text": "trimSuffix" }
+      ],
+      "answer": ["a"],
+      "explanation": "Piping values like ports or env strings through `| quote` ensures Kubernetes receives valid string types."
+    }
+  ]
+}

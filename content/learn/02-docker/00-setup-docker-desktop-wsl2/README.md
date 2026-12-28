@@ -1,11 +1,29 @@
 # Module 00: Setup — Docker Desktop on Windows 11 with WSL2
 
-> **Status:** Production Standard  
-> **Difficulty:** Foundational DevOps  
-> **Estimated Time:** 1–2 Hours  
-> **Prerequisites:** Windows 11 / 10 with virtualization enabled, basic shell navigation
+<!-- hero: hld -->
+**Track 02: Docker · Lesson 1 of 14** · Prerequisites: Windows 11 / 10 with virtualization enabled, basic shell navigation
 
----
+> [!sixty]
+> 1. **Docker Desktop on Windows runs a real Linux kernel inside a WSL2 utility VM.** Both `docker.exe` in PowerShell and `docker` in WSL2 Ubuntu route to the same centralized `dockerd` daemon inside `docker-desktop`.
+> 2. **Never cross the 9P bridge for active workloads.** Mounting `/mnt/c/...` into a container incurs a 10x–50x I/O latency penalty on small-file operations like `npm install` or database WAL writes.
+> 3. **Keep source code and volumes on native ext4.** Store repositories inside `/home/<user>/...` in WSL2 so container bind mounts run at near-native VFS speed (~0.2ms).
+> 4. **Cap WSL2 memory in `.wslconfig`.** Without an explicit `memory=` ceiling in `%USERPROFILE%\.wslconfig`, the Linux page cache can consume up to 50% of host RAM and starve Windows.
+> 5. **WSL Integration is opt-in per distro.** If `docker` fails to connect to `/var/run/docker.sock` in Ubuntu, enable the distro toggle in Docker Desktop Settings → Resources → WSL Integration.
+
+## Roadmap
+
+Before you build images or orchestrate containers, your local engine has to be fast, predictable, and wired into the right filesystem. On Windows 11, a single misconfigured bind-mount path or uncapped VM memory limit can turn a 40-second build into a 45-minute stall.
+
+After this lesson you will be able to:
+
+- explain how Docker Desktop multiplexes PowerShell and WSL2 CLI clients to a single `dockerd` daemon
+- distinguish native ext4 VHDX storage from the Windows NTFS 9P translation bridge
+- configure `%USERPROFILE%\.wslconfig` to bound WSL2 memory, CPU, and swap usage
+- verify end-to-end daemon health, storage driver (`overlay2`), and disk usage from the CLI
+
+> [!key] Docker on Windows 11 is not native Windows containers by default—it is a single shared Linux `dockerd` daemon running inside the `docker-desktop` WSL2 VM, which makes native ext4 (`/home/<user>/`) mandatory for fast I/O.
+
+<!-- play: learn-docker-layer-lab -->
 
 > [!TIP]
 > **The Golden Rule of WSL2 Docker Architecture**  
@@ -41,6 +59,8 @@ flowchart LR
 ```
 
 ### 1.2 The Filesystem Performance Boundary (ext4 vs NTFS 9P)
+
+> [!model] Think of `/mnt/c/` as a toll bridge across two different cities (NTFS and ext4): every `stat()`, `open()`, and `fsync()` has to clear customs over the 9P network protocol. Keeping your code in `/home/<user>/` puts your workshop on the same side of the river as the Linux kernel.
 
 Crossing the host OS translation bridge creates extreme I/O degradation during container mounts:
 
@@ -97,6 +117,8 @@ guiApplications=false
 
 ### The Incident
 A software engineering team migrated their developer workflow to Docker on Windows 11. 
+
+> [!pitfall] Never bind-mount `/mnt/c/...` (Windows NTFS) for `node_modules`, `target/`, or database data directories. Every small-file metadata syscall crosses the 9P bridge, turning seconds into tens of minutes and breaking Linux `inotify` file watchers.
 
 A newly hired developer cloned a frontend monolithic repository containing 18,000 files into their standard Windows directory:
 `C:\Users\sarah\source\ecommerce-web`
@@ -325,6 +347,18 @@ docker system df
 
 ## 6. Operational Validation Checkpoints
 
+> [!cheatsheet] Docker Desktop + WSL2 — Master Cheat Sheet
+> ### WSL2 & Daemon Diagnostics
+> - [ ] `wsl --list --verbose` — confirm distro runs on **VERSION 2**
+> - [ ] `wsl --status` — verify default version is 2 and virtualization is active
+> - [ ] `docker version` — confirm both `Client` and `Server: Engine` respond
+> - [ ] `docker info` — check `Storage Driver: overlay2` and `.wslconfig` CPU/RAM limits
+> ### Filesystem & Resource Hygiene
+> - [ ] Clone all active repos under `/home/<user>/projects/` (native ext4), never `/mnt/c/`
+> - [ ] Create `%USERPROFILE%\.wslconfig` with `memory=8GB`, `processors=4`, `swap=4GB`
+> - [ ] Run `wsl --shutdown` in PowerShell after editing `.wslconfig` to apply limits
+> - [ ] Reclaim unused images/cache periodically with `docker system df` and `docker system prune`
+
 <details>
 <summary><strong>Checkpoint 1: Why does running Docker containers from Windows PowerShell share the exact same state as running them from WSL2 Ubuntu?</strong></summary>
 
@@ -356,6 +390,72 @@ docker system df
 </details>
 
 ---
+
+---
+
+## Interview questions
+
+> [!interview] "Why does Docker Desktop on Windows require WSL2 or a Linux VM?"
+> Linux containers rely on Linux kernel primitives—specifically namespaces (`CLONE_NEWPID`, `CLONE_NEWNET`, `CLONE_NEWNS`) and cgroups—which do not exist in the Windows NT kernel. Docker Desktop runs a lightweight `docker-desktop` WSL2 utility VM hosting a real Linux kernel and `dockerd`, and exposes it to both PowerShell (via named pipe) and WSL2 distros (via Unix socket).
+
+> [!interview] "A teammate's `npm install` inside a Docker container takes 40 minutes on Windows 11 while yours takes 40 seconds. What is the first thing you check?"
+> Where the project directory lives. If they cloned the repository to `C:\Users\...` and bind-mounted `/mnt/c/...:/app`, every file creation and `stat()` call crosses the WSL2 9P filesystem bridge. Moving the repo into the WSL2 distro's native ext4 filesystem (`/home/<user>/...`) eliminates the 9P overhead.
+
+> [!interview] "How do you prevent WSL2 and Docker Desktop from consuming all host RAM on a developer workstation?"
+> Create `%USERPROFILE%\.wslconfig` with explicit `[wsl2]` ceilings such as `memory=8GB`, `processors=4`, and `swap=4GB`, then run `wsl --shutdown` so the utility VM restarts with those hard cgroup/hypervisor bounds.
+
+## Quiz
+
+1. Which IPC mechanism does the WSL2 Ubuntu `docker` CLI use to talk to `dockerd`?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** The Unix domain socket `/var/run/docker.sock`, bind-mounted into the distro when WSL Integration is enabled. (Windows PowerShell `docker.exe` uses the Windows Named Pipe `//./pipe/docker_engine`.)
+   </details>
+
+2. Why is storing source code in `/home/<user>/app` dramatically faster than `/mnt/c/Users/<user>/app` for Docker bind mounts?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** `/home/<user>/app` lives on the native Linux `ext4` virtual disk (`ext4.vhdx`) inside WSL2, whereas `/mnt/c/...` crosses the 9P network filesystem translation bridge to Windows NTFS, adding 10x–50x latency per file operation.
+   </details>
+
+3. What command applies changes made to `%USERPROFILE%\.wslconfig`?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** `wsl --shutdown` in Windows PowerShell (followed by restarting Docker Desktop / WSL2).
+   </details>
+
+4. What does `Storage Driver: overlay2` in `docker info` indicate?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** The Docker engine is using the standard Linux OverlayFS union filesystem to stack read-only image layers (`lowerdir`) beneath each container's writable layer (`upperdir`).
+   </details>
+
+5. If `docker ps` works in PowerShell but returns `Cannot connect to the Docker daemon at unix:///var/run/docker.sock` in Ubuntu, what is the fix?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** Enable WSL Integration for the Ubuntu distro under Docker Desktop Settings → Resources → WSL Integration, then click Apply & Restart.
+   </details>
+
+6. Why do containers started from PowerShell appear in `docker ps` inside WSL2 Ubuntu?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** Both CLIs are thin frontends that communicate with the exact same centralized `dockerd` daemon running inside the `docker-desktop` utility VM.
+   </details>
+
+[Take the full 16-question interactive quiz](/practice/quiz/learn-docker-00-setup-docker-wsl2/)
+
+## Summary
+
+- Docker Desktop on Windows 11 runs a single centralized Linux `dockerd` daemon inside the `docker-desktop` WSL2 utility VM, shared by both PowerShell and WSL2 Ubuntu CLIs.
+- Always store repositories and bind-mounted code on native Linux `ext4` (`/home/<user>/...`) rather than `/mnt/c/...` to avoid the 9P translation bottleneck.
+- Bound WSL2 memory and CPU consumption via `%USERPROFILE%\.wslconfig` and apply changes with `wsl --shutdown`.
+- Use `docker version`, `docker info`, and `docker system df` to verify engine connectivity, `overlay2` storage, and disk usage.
 
 ## 7. Curriculum Navigation
 

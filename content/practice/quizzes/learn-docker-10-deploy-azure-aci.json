@@ -1,0 +1,213 @@
+{
+  "title": "Deploying to Azure Container Instances (ACI)",
+  "topic": "docker",
+  "difficulty": "intermediate",
+  "module": "learn/02-docker/10-deploy-to-azure-container-instances/README.md",
+  "description": "ACI container groups, Hyper-V microVM isolation, restart policies (Always/OnFailure/Never), UAMI AcrPull auth, and billing teardown.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What happens if you deploy a one-off batch script to Azure Container Instances (ACI) with the default `--restart-policy Always`?",
+      "options": [
+        { "id": "a", "text": "ACI deletes the container automatically after exit 0" },
+        { "id": "b", "text": "ACI restarts the container in an infinite loop after every `exit 0`, incurring continuous billing and duplicate runs" },
+        { "id": "c", "text": "ACI refuses to start the container" },
+        { "id": "d", "text": "ACI converts the job into an Azure Function" }
+      ],
+      "answer": ["b"],
+      "explanation": "`Always` is meant for long-running web servers; any exit (including `exit 0`) triggers an immediate restart."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which `--restart-policy` should you use for a non-idempotent batch job that must execute at most once?",
+      "options": [
+        { "id": "a", "text": "Always" },
+        { "id": "b", "text": "Never" },
+        { "id": "c", "text": "UnlessStopped" },
+        { "id": "d", "text": "Periodic" }
+      ],
+      "answer": ["b"],
+      "explanation": "`Never` runs the container exactly once and leaves it in Succeeded or Failed without retrying."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "When is `--restart-policy OnFailure` the right choice in ACI?",
+      "options": [
+        { "id": "a", "text": "For an HTTP API that must stay up 24/7" },
+        { "id": "b", "text": "For an idempotent ETL/queue job that should stop on `exit 0` but retry if it crashes with a non-zero exit code" },
+        { "id": "c", "text": "For static websites" },
+        { "id": "d", "text": "When you want to disable health probes" }
+      ],
+      "answer": ["b"],
+      "explanation": "`OnFailure` halts cleanly on `exit 0` and only retries when the process terminates with a non-zero exit code."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "True or false: You can update the image tag or environment variables of an existing ACI Container Group in place without recreating it.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "ACI Container Groups are immutable after provisioning; updating image tags or env vars requires deleting and recreating the group."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How should ACI authenticate to a private Azure Container Registry (ACR) in production without static passwords?",
+      "options": [
+        { "id": "a", "text": "Enable `--admin-enabled true` on ACR and pass the password in CLI" },
+        { "id": "b", "text": "Attach a User-Assigned Managed Identity (`--acr-identity`) granted the `AcrPull` RBAC role" },
+        { "id": "c", "text": "Make the ACR repository public" },
+        { "id": "d", "text": "Store ~/.docker/config.json inside the image" }
+      ],
+      "answer": ["b"],
+      "explanation": "UAMI + `AcrPull` uses Microsoft Entra ID and IMDS to issue short-lived, auto-rotated tokens with zero stored passwords."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why should secrets be passed via `--secure-environment-variables` rather than `--environment-variables` in `az container create`?",
+      "options": [
+        { "id": "a", "text": "`--environment-variables` values are returned in cleartext in `az container show` and ARM metadata" },
+        { "id": "b", "text": "`--environment-variables` only supports integers" },
+        { "id": "c", "text": "`--secure-environment-variables` doubles CPU speed" },
+        { "id": "d", "text": "`--environment-variables` is limited to 10 characters" }
+      ],
+      "answer": ["a"],
+      "explanation": "`--secure-environment-variables` encrypts and masks secret values from `az container show` JSON outputs."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What public FQDN does `--dns-name-label order-api --location eastus` generate in ACI?",
+      "options": [
+        { "id": "a", "text": "order-api.azurewebsites.net" },
+        { "id": "b", "text": "order-api.eastus.azurecontainer.io" },
+        { "id": "c", "text": "order-api.azurecr.io" },
+        { "id": "d", "text": "eastus.order-api.cloudapp.net" }
+      ],
+      "answer": ["b"],
+      "explanation": "ACI public DNS names follow the format `<dns-name-label>.<region>.azurecontainer.io`."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which command streams the `stdout` and `stderr` logs of a running or completed ACI container?",
+      "options": [
+        { "id": "a", "text": "az container logs --resource-group <rg> --name <name>" },
+        { "id": "b", "text": "docker logs <aci-name>" },
+        { "id": "c", "text": "az acr logs --name <name>" },
+        { "id": "d", "text": "az container ps --logs" }
+      ],
+      "answer": ["a"],
+      "explanation": "`az container logs` fetches container console output directly from the Azure control plane."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which command immediately stops ACI per-second billing for a container group?",
+      "options": [
+        { "id": "a", "text": "az container stop" },
+        { "id": "b", "text": "az container delete --resource-group <rg> --name <name> --yes" },
+        { "id": "c", "text": "az container pause" },
+        { "id": "d", "text": "docker rm <name>" }
+      ],
+      "answer": ["b"],
+      "explanation": "Deleting the container group releases its allocated Hyper-V microVM and stops billing."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How do multiple containers inside the same ACI Container Group (e.g., an app container and a log sidecar) communicate?",
+      "options": [
+        { "id": "a", "text": "Over the public internet" },
+        { "id": "b", "text": "Over `localhost` (they share a single network namespace and IP, similar to a Kubernetes Pod)" },
+        { "id": "c", "text": "Only via Azure Blob Storage" },
+        { "id": "d", "text": "They cannot communicate" }
+      ],
+      "answer": ["b"],
+      "explanation": "All containers in an ACI Container Group share the same lifecycle, network namespace (`localhost`), and optional EmptyDir/Azure File volumes."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which storage option persists files across ACI container group deletions and recreations?",
+      "options": [
+        { "id": "a", "text": "EmptyDir" },
+        { "id": "b", "text": "Azure File Share (`--azure-file-volume-...`)" },
+        { "id": "c", "text": "The container's OverlayFS upperdir" },
+        { "id": "d", "text": "tmpfs" }
+      ],
+      "answer": ["b"],
+      "explanation": "Azure File volumes mount an external SMB share that outlives the ephemeral ACI container group."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What virtualization boundary isolates each ACI Container Group from other Azure tenants?",
+      "options": [
+        { "id": "a", "text": "Shared host Linux kernel only" },
+        { "id": "b", "text": "Dedicated Hyper-V microVMs per container group" },
+        { "id": "c", "text": "Docker Desktop WSL2" },
+        { "id": "d", "text": "chroot" }
+      ],
+      "answer": ["b"],
+      "explanation": "ACI runs each container group inside an isolated Hyper-V microVM for multi-tenant hardware isolation."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What happens if an ACI container allocated `--memory 1.5` GiB attempts to allocate 2.0 GiB of RAM?",
+      "options": [
+        { "id": "a", "text": "ACI automatically scales memory to 4 GiB" },
+        { "id": "b", "text": "The cgroup memory limit enforces an OOMKill (exit code 137)" },
+        { "id": "c", "text": "It swaps to Azure Blob Storage" },
+        { "id": "d", "text": "It borrows RAM from neighboring tenants" }
+      ],
+      "answer": ["b"],
+      "explanation": "CPU and memory limits in ACI are strictly enforced; exceeding `--memory` triggers an OOMKill."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "True or false: ACI requires you to provision and patch underlying Azure Virtual Machines or an AKS cluster before deploying a container.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "ACI is serverless container compute—Azure manages the underlying Hyper-V hosts and OS patching."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which command inspects the current provisioning state, IP address, and FQDN of an ACI container group?",
+      "options": [
+        { "id": "a", "text": "az container show --resource-group <rg> --name <name>" },
+        { "id": "b", "text": "az container inspect" },
+        { "id": "c", "text": "docker info --azure" },
+        { "id": "d", "text": "az acr show" }
+      ],
+      "answer": ["a"],
+      "explanation": "`az container show` returns the full container group JSON including `ipAddress.fqdn` and `instanceView.state`."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "How are ACI container groups billed?",
+      "options": [
+        { "id": "a", "text": "Flat monthly fee per image in ACR" },
+        { "id": "b", "text": "Per-second billing based on allocated vCPU and GiB memory while the container group is running" },
+        { "id": "c", "text": "Only per HTTP request" },
+        { "id": "d", "text": "Per line of stdout logged" }
+      ],
+      "answer": ["b"],
+      "explanation": "ACI bills linearly per vCPU-second and GiB-second from container pull/start until termination or deletion."
+    }
+  ]
+}

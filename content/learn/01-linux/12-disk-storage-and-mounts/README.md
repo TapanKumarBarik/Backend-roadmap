@@ -1,6 +1,30 @@
 # Module 12: Disk Storage, Mounts, and Filesystems
 
-> **Prerequisites:** Module 02 (Filesystem Navigation), Module 06 (Process Management).  
+<!-- hero: hld -->
+**Track 01: Linux · Lesson 13 of 20** · Prerequisites: [02 · Filesystem Navigation](../02-filesystem-navigation/README.md), [06 · Process Management](../06-process-management/README.md)
+
+> [!sixty]
+> 1. **Unlinking a file (`rm`) does not free disk blocks while a process holds it open.** The kernel only reclaims blocks when the inode link count reaches `0` *and* all open file descriptors close—use `lsof +L1` to find hidden space.
+> 2. **Truncate active logs instead of deleting them.** Running `: > /var/log/app.log` or `truncate -s 0` zeroes the file in place without breaking the daemon's open file descriptor.
+> 3. **Inode exhaustion looks identical to disk-full errors.** `df -h` can show 70 GB free while `No space left on device` crashes apps if `df -i` hits `100%` from millions of tiny files.
+> 4. **Hard links share an inode; symlinks store a path string.** Hard links survive deleting the original name but cannot cross filesystems or target directories; symlinks span mounts but dangle if the target moves.
+> 5. **Inspect block devices and UUIDs with `lsblk -f`.** Always verify filesystem types (`ext4`, `xfs`) and UUIDs before mounting volumes or editing `/etc/fstab`.
+
+## Roadmap
+
+Few production alerts are as confusing as `df -h` showing a 100% full disk while `du -sh` insists the files only add up to 12 GB—or `No space left on device` when 70% of the disk is free.
+
+After this lecture you will be able to:
+- Trace how Linux separates block devices, partitions, filesystems (`ext4`/`xfs`), inodes, directory entries, and VFS mount points.
+- Compare hard links (`ln`) and symbolic links (`ln -s`) at the inode level and explain why hard links cannot cross filesystems.
+- Diagnose `df` vs `du` discrepancies with `lsof +L1` and inode exhaustion with `df -i`.
+- Recover disk space safely using in-place truncation (`truncate -s 0`) and daemon log reopening.
+
+> [!key]
+> A file's data lives in its inode and data blocks, not its directory name—so both open file descriptors and inode table limits govern real disk availability.
+
+<!-- play: learn-chmod-lab -->
+
 > **Estimated Reading Time:** 25 minutes  
 > **Target Audience:** Backend Engineers, Site Reliability Engineers, DevOps & Storage Architects.
 
@@ -37,6 +61,12 @@ Every file on an ext4 or XFS filesystem consists of:
 1. **The Inode (Index Node):** Stores file metadata (size, owner, permissions, timestamps, and pointers to disk blocks). It does **not** store the file name or file data.
 2. **Directory Entry:** A special directory table entry that maps a human-readable file name (e.g. `access.log`) to an inode number (e.g. `inode 140291`).
 3. **Data Blocks:** The actual storage sectors (typically 4 KB blocks) containing file contents.
+
+> [!model]
+> Think of an **inode** as a warehouse pallet's serial-numbered inventory card and **directory entries** as sticky notes on the office wall pointing to that card: removing a sticky note (`rm`) doesn't throw away the pallet if a forklift driver (an open file descriptor) still has a work order on it.
+
+> [!pitfall]
+> **Running `rm` on an active multi-gigabyte log file during a disk-full incident.** Deleting the path hides it from `ls` and `du`, but the running daemon keeps writing to the unlinked inode until the volume hits 100% and crashes databases.
 
 ---
 
@@ -398,6 +428,93 @@ Inode numbers are **unique only within a single filesystem instance**. Filesyste
 
 **The Fix:** Use a **Symbolic Link** (`ln -s`), which stores a path string and resolves across different mount points seamlessly.
 </details>
+
+---
+
+> [!cheatsheet] Disk Storage, Mounts & Filesystems — Master Cheat Sheet
+> ### 1. Storage & Inode Diagnostic Commands
+> - `df -h` — human-readable block usage from filesystem superblocks
+> - `df -i` — inode usage (`IUse%`); catches millions-of-tiny-files exhaustion
+> - `du -sh <dir>` — recursive size of visible files (excludes deleted-but-open files)
+> - `lsblk -f` — list block devices, partitions, filesystem types, UUIDs, and mount points
+> - `sudo lsof +L1` — list unlinked (`(deleted)`) files still held open by running PIDs
+>
+> ### 2. Safe Log Space Recovery
+> - `truncate -s 0 /var/log/nginx/access.log` (or `: > file`) — zero file in place without breaking FDs
+> - `sudo nginx -s reopen` — signal daemon to reopen rotated log files
+>
+> ### 3. Storage Operations Checklist
+> - [ ] Check both `df -h` (blocks) and `df -i` (inodes) on disk-full alerts
+> - [ ] Run `sudo lsof +L1` whenever `df` and `du` disagree
+> - [ ] Never `rm` an actively written log file without truncating or reloading the daemon
+> - [ ] Use `ln -s` (symlinks) when linking across mount points or targeting directories
+
+---
+
+## Interview questions
+
+> [!interview]
+> **`df -h` shows `/var` is 100% full, but `du -sh /var` only totals 12 GB out of 100 GB. What happened and how do you fix it without rebooting?**  
+> A running process still holds an open file descriptor to a large file that was deleted (`rm`). `du` only walks visible directory entries, whereas `df` reads the superblock's allocated block count. Run `sudo lsof +L1` to find the PID and FD, then either reload/restart that daemon or truncate the FD via `/proc/<PID>/fd/<FD>` (or `truncate -s 0` before deleting).
+
+> [!interview]
+> **An application fails with `No space left on device`, yet `df -h` reports 70 GB free. What is your next command?**  
+> Run `df -i`. The filesystem has exhausted its inode table (`IUse% = 100%`), usually because an application leaked millions of tiny session, temp, or spool files. Purging those small files frees inodes immediately.
+
+> [!interview]
+> **Why does `ln /mnt/nvme/data.bin ~/data.bin` fail with `Invalid cross-device link`?**  
+> A hard link maps a filename directly to a numeric inode, and inode numbers are only unique within a single filesystem. Crossing from `/mnt/nvme` to `/` requires a symbolic link (`ln -s`), which stores a target path string instead of an inode number.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Disk Storage, Mounts & Filesystems Quiz](/practice/quiz/learn-linux-12-disk-storage-mounts/).
+
+<details>
+<summary><strong>1. Why doesn't `rm /var/log/nginx/access.log` immediately free disk space if Nginx is still running?</strong></summary>
+
+Nginx still holds an open file descriptor to that inode; the kernel only frees data blocks when the link count is `0` and all open FDs are closed.
+</details>
+
+<details>
+<summary><strong>2. Which command reveals deleted files still held open by running processes?</strong></summary>
+
+`sudo lsof +L1` (or `lsof | grep deleted`).
+</details>
+
+<details>
+<summary><strong>3. What does `df -i` measure that `df -h` does not?</strong></summary>
+
+Filesystem inode capacity (`IUse%`), which can hit 100% from millions of tiny files even when gigabytes of data blocks remain free.
+</details>
+
+<details>
+<summary><strong>4. If you delete `base.txt` after creating a hard link `ln base.txt hard.txt`, is the data lost?</strong></summary>
+
+No. The inode's link count decrements from `2` to `1`, and `hard.txt` still points to the intact inode and data blocks.
+</details>
+
+<details>
+<summary><strong>5. How do you zero out an active 50 GB log file without breaking the daemon's open file descriptor?</strong></summary>
+
+`truncate -s 0 <file>` (or `: > <file>`).
+</details>
+
+<details>
+<summary><strong>6. Which command lists block devices, partitions, filesystem types, and UUIDs?</strong></summary>
+
+`lsblk -f`.
+</details>
+
+---
+
+## Summary
+
+- **Inodes own data, not filenames:** Deleting a filename only removes a directory pointer; open file descriptors keep blocks allocated until closed.
+- **Always check both `df -h` and `df -i`:** Space exhaustion can come from either data blocks or inode exhaustion.
+- **Use `lsof +L1` for phantom disk usage:** It pinpoints the exact PID holding deleted-but-open files.
+- **Know hard links vs symlinks:** Hard links share an inode on one filesystem; symlinks store a path string that works across mounts and directories.
 
 ---
 

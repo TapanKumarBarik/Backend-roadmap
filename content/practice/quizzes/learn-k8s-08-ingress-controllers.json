@@ -1,0 +1,213 @@
+{
+  "title": "Ingress Controllers & Gateway API: L7 Routing & TLS Termination",
+  "topic": "kubernetes",
+  "difficulty": "intermediate",
+  "module": "learn/03-kubernetes/08-ingress-controllers/README.md",
+  "description": "Ingress vs Ingress Controller, Gateway API (GatewayClass/Gateway/HTTPRoute), pathTypes, regex rewrite-target, TLS loops, and X-Forwarded-* headers.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why does creating an `Ingress` resource alone do nothing if no Ingress Controller is running in the cluster?",
+      "options": [
+        { "id": "a", "text": "An Ingress is declarative routing metadata; an active controller (e.g., ingress-nginx, Traefik, Envoy) must watch it and configure the L7 proxy" },
+        { "id": "b", "text": "Ingress manifests only work on bare-metal nodes" },
+        { "id": "c", "text": "kube-proxy blocks port 80 unless LoadBalancer is used" },
+        { "id": "d", "text": "CoreDNS deletes Ingress objects without TLS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Ingress objects are inert specifications until an Ingress Controller reconciles them into proxy rules."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How does the Kubernetes Gateway API (`GatewayClass` -> `Gateway` -> `HTTPRoute`) improve upon the traditional `Ingress` API?",
+      "options": [
+        { "id": "a", "text": "It separates platform/NetOps infrastructure ownership from app team routing rules and avoids vendor-specific annotation sprawl" },
+        { "id": "b", "text": "It eliminates Services and Pods completely" },
+        { "id": "c", "text": "It runs inside etcd instead of worker nodes" },
+        { "id": "d", "text": "It only supports UDP traffic" }
+      ],
+      "answer": ["a"],
+      "explanation": "Gateway API is role-oriented: infra owns GatewayClass/Gateway, while app teams own HTTPRoute."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Given `path: /api` with `pathType: Prefix`, which incoming path does NOT match?",
+      "options": [
+        { "id": "a", "text": "/apidoc" },
+        { "id": "b", "text": "/api" },
+        { "id": "c", "text": "/api/" },
+        { "id": "d", "text": "/api/v1" }
+      ],
+      "answer": ["a"],
+      "explanation": "Prefix matching is segment-delimited on `/`, so /api matches /api, /api/, and /api/v1, but not /apidoc."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "With `pathType: Exact` and `path: /api`, which request matches?",
+      "options": [
+        { "id": "a", "text": "/api only" },
+        { "id": "b", "text": "/api and /api/" },
+        { "id": "c", "text": "/api/v1" },
+        { "id": "d", "text": "/apidoc" }
+      ],
+      "answer": ["a"],
+      "explanation": "Exact requires a strict character-for-character match."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In the Regex Rewrite Black Hole war story, why did requests to `/telehealth/v1/patients/9021` return `404 Not Found`?",
+      "options": [
+        { "id": "a", "text": "Setting `rewrite-target: /` rewrote every matching URL to `/` instead of using capture groups like `rewrite-target: /$2`" },
+        { "id": "b", "text": "The TLS Secret had expired" },
+        { "id": "c", "text": "proxy-body-size was set to 50m" },
+        { "id": "d", "text": "CoreDNS returned NXDOMAIN" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without use-regex and capture group /$2 on `/telehealth(/|$)(.*)`, rewrite-target: / stripped the entire path."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What HTTP status code does `ingress-nginx` return when a client uploads a 25 MB file and `proxy-body-size` is left at its default?",
+      "options": [
+        { "id": "a", "text": "413 Request Entity Too Large" },
+        { "id": "b", "text": "503 Service Temporarily Unavailable" },
+        { "id": "c", "text": "308 Permanent Redirect" },
+        { "id": "d", "text": "401 Unauthorized" }
+      ],
+      "answer": ["a"],
+      "explanation": "ingress-nginx defaults proxy-body-size to 1m; larger payloads are rejected with 413."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why can enabling `ssl-redirect: \"true\"` on `ingress-nginx` behind a TLS-terminating Cloud Load Balancer cause `ERR_TOO_MANY_REDIRECTS` (HTTP 308)?",
+      "options": [
+        { "id": "a", "text": "The Cloud LB forwards plain HTTP to NGINX, so NGINX keeps redirecting to https:// unless configured to trust X-Forwarded-Proto or disable ssl-redirect" },
+        { "id": "b", "text": "The backend Pod is missing a livenessProbe" },
+        { "id": "c", "text": "The IngressClass is missing" },
+        { "id": "d", "text": "CoreDNS caches 308 responses" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because TLS already terminated at the Cloud LB, NGINX sees HTTP on port 80 and redirects endlessly."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "An Ingress points to a Service whose `ClusterIP` exposes `port: 80` (`targetPort: 8080`), yet the Ingress returns `503 Service Temporarily Unavailable` while Pods are `1/1 Ready`. What is the likely bug?",
+      "options": [
+        { "id": "a", "text": "The Ingress backend.service.port.number was set to 8080 instead of the Service's port 80" },
+        { "id": "b", "text": "The Pod's containerPort is missing" },
+        { "id": "c", "text": "The Pod has too much memory" },
+        { "id": "d", "text": "proxy-read-timeout is 180s" }
+      ],
+      "answer": ["a"],
+      "explanation": "Ingress must target the Service's exposed port (spec.ports[].port), not the container's targetPort."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which HTTP headers injected by an Ingress proxy let backend applications determine the original client IP and protocol?",
+      "options": [
+        { "id": "a", "text": "X-Forwarded-For and X-Forwarded-Proto" },
+        { "id": "b", "text": "Content-Length and ETag" },
+        { "id": "c", "text": "Cache-Control and Vary" },
+        { "id": "d", "text": "Authorization and Cookie" }
+      ],
+      "answer": ["a"],
+      "explanation": "Reverse proxies terminate TCP/TLS and forward client IP and scheme via X-Forwarded-For and X-Forwarded-Proto."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How can you test host-based Ingress routing against `localhost` or an external IP before updating public DNS records?",
+      "options": [
+        { "id": "a", "text": "Pass a Host header with curl: `curl -H \"Host: api.local.test\" http://localhost/`" },
+        { "id": "b", "text": "Edit CoreDNS in kube-system to point to google.com" },
+        { "id": "c", "text": "Change the Service type to ExternalName" },
+        { "id": "d", "text": "Delete the IngressClass" }
+      ],
+      "answer": ["a"],
+      "explanation": "Ingress matches on the HTTP Host header, so curl -H \"Host: ...\" tests routing without DNS changes."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which annotation increases the timeout for long-running AI or batch requests through `ingress-nginx`?",
+      "options": [
+        { "id": "a", "text": "nginx.ingress.kubernetes.io/proxy-read-timeout" },
+        { "id": "b", "text": "nginx.ingress.kubernetes.io/proxy-body-size" },
+        { "id": "c", "text": "nginx.ingress.kubernetes.io/use-regex" },
+        { "id": "d", "text": "nginx.ingress.kubernetes.io/limit-rps" }
+      ],
+      "answer": ["a"],
+      "explanation": "proxy-read-timeout controls how long NGINX waits for a response from the upstream backend."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Using an Ingress Controller lets you route traffic to dozens of internal `ClusterIP` Services over a single external IP and centralized TLS termination.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Consolidating L7 routing behind one Ingress avoids provisioning a separate Cloud LoadBalancer per microservice."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What happens in `ingress-nginx` when a request arrives with an unrecognized `Host` header that matches no Ingress rule?",
+      "options": [
+        { "id": "a", "text": "The Ingress Controller's default backend returns HTTP 404 Not Found" },
+        { "id": "b", "text": "It broadcasts the request to all Services in the cluster" },
+        { "id": "c", "text": "It restarts the Ingress Controller Pod" },
+        { "id": "d", "text": "It forwards to kube-apiserver" }
+      ],
+      "answer": ["a"],
+      "explanation": "Unmatched hosts/paths fall through to the default backend, which returns 404 Not Found."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which tool is commonly used with Ingress to automatically provision and renew Let's Encrypt TLS Secrets?",
+      "options": [
+        { "id": "a", "text": "cert-manager" },
+        { "id": "b", "text": "metrics-server" },
+        { "id": "c", "text": "kube-scheduler" },
+        { "id": "d", "text": "Fluent Bit" }
+      ],
+      "answer": ["a"],
+      "explanation": "cert-manager automates ACME certificate issuance and updates kubernetes.io/tls Secrets."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which `kubectl` command verifies that an Ingress controller class (such as `nginx`) is registered in the cluster?",
+      "options": [
+        { "id": "a", "text": "kubectl get ingressclass" },
+        { "id": "b", "text": "kubectl get storageclass" },
+        { "id": "c", "text": "kubectl get endpoints" },
+        { "id": "d", "text": "kubectl top nodes" }
+      ],
+      "answer": ["a"],
+      "explanation": "kubectl get ingressclass lists registered IngressClasses and their controller identifiers."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "In Gateway API, `HTTPRoute` resources are typically authored by application teams and attach to a `Gateway` managed by infrastructure/NetOps teams.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Role separation between GatewayClass/Gateway (infra) and HTTPRoute (app) is a core design goal of Gateway API."
+    }
+  ]
+}

@@ -1,0 +1,211 @@
+{
+  "title": "Networking Basics and Wire Diagnostics",
+  "topic": "linux",
+  "difficulty": "intermediate",
+  "module": "learn/01-linux/10-networking-basics/README.md",
+  "description": "Bottom-up Linux network triage, iproute2 (ip, ss), loopback vs 0.0.0.0 socket binding, DNS diagnostics, and wire timing.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the recommended bottom-up order for triaging a failing Linux network connection?",
+      "options": [
+        { "id": "a", "text": "Application (curl) -> DNS (dig) -> Route (ip route) -> Link (ip link)" },
+        { "id": "b", "text": "Link (ip link) -> Address (ip addr) -> Route (ip route) -> Socket (ss) -> DNS (dig) -> Application (curl)" },
+        { "id": "c", "text": "DNS (dig) -> Application (curl) -> Socket (ss) -> Address (ip addr)" },
+        { "id": "d", "text": "Socket (ss) -> Link (ip link) -> DNS (dig) -> Route (ip route)" }
+      ],
+      "answer": ["b"],
+      "explanation": "Bottom-up triage verifies Layer 1/2 link state, Layer 3 IP and routing, Layer 4 listening sockets, DNS resolution, and finally Layer 7 HTTP behavior."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why does `ss -tulpn` run dramatically faster than `netstat -tulnp` on a host with 100,000 active sockets?",
+      "options": [
+        { "id": "a", "text": "ss skips DNS resolution by default even without -n" },
+        { "id": "b", "text": "ss queries the kernel directly via NETLINK_INET_DIAG binary sockets instead of parsing /proc/net/tcp text files" },
+        { "id": "c", "text": "ss only inspects IPv4 sockets" },
+        { "id": "d", "text": "netstat is a Python script while ss is compiled" }
+      ],
+      "answer": ["b"],
+      "explanation": "netstat reads and parses large /proc/net/* text pseudo-files in userspace, whereas ss uses Netlink kernel sockets to read kernel hash tables directly."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "A containerized Go API binds to `127.0.0.1:8080`. Local `curl http://localhost:8080/healthz` passes, but Kubernetes Ingress traffic returns 502 Bad Gateway. Why?",
+      "options": [
+        { "id": "a", "text": "127.0.0.1 only accepts packets on the loopback interface (lo), so packets arriving on eth0 are rejected with TCP RST" },
+        { "id": "b", "text": "Go's net/http does not support Kubernetes Ingress" },
+        { "id": "c", "text": "Port 8080 is reserved for root processes only" },
+        { "id": "d", "text": "Loopback interfaces drop HTTP/1.1 Keep-Alive headers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Traffic from outside the container arrives on eth0 (the pod IP). Binding to 127.0.0.1 isolates the socket to lo, causing the kernel to drop eth0 connections."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which `iproute2` command replaces the deprecated `route -n` utility?",
+      "options": [
+        { "id": "a", "text": "ip addr show" },
+        { "id": "b", "text": "ip neigh show" },
+        { "id": "c", "text": "ip route show" },
+        { "id": "d", "text": "ss -rn" }
+      ],
+      "answer": ["c"],
+      "explanation": "ip route show (or ip r) displays the kernel routing table and default gateway."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "Binding a server to `0.0.0.0` (`INADDR_ANY`) allows it to accept IPv4 connections arriving on both `lo` and `eth0`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "0.0.0.0 binds to all IPv4 interfaces on the host or network namespace, which is required for containerized and external-facing services."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does `nc -zv -w 3 10.0.2.15 5432` returning `Connection refused` immediately tell you?",
+      "options": [
+        { "id": "a", "text": "DNS failed to resolve the hostname" },
+        { "id": "b", "text": "A firewall silently dropped the SYN packet" },
+        { "id": "c", "text": "The host is reachable over the network, but no process is listening on port 5432" },
+        { "id": "d", "text": "TLS certificate verification failed" }
+      ],
+      "answer": ["c"],
+      "explanation": "An immediate Connection refused (TCP RST) proves packets reached the target kernel, but no socket is bound to that port/interface."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "If `nc -zv -w 3 10.0.2.15 5432` hangs for 3 seconds and reports `Connection timed out`, what is the most likely cause?",
+      "options": [
+        { "id": "a", "text": "A firewall, security group, or missing route is silently dropping packets" },
+        { "id": "b", "text": "PostgreSQL is running but authentication failed" },
+        { "id": "c", "text": "The local loopback interface is down" },
+        { "id": "d", "text": "The DNS TTL expired" }
+      ],
+      "answer": ["a"],
+      "explanation": "Timeouts occur when SYN packets are silently dropped by Netfilter/firewalls/security groups or routed into a black hole with no RST returned."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which `ss` flags display listening TCP and UDP sockets with numeric ports and owning process names/PIDs?",
+      "options": [
+        { "id": "a", "text": "ss -an" },
+        { "id": "b", "text": "ss -tulpn" },
+        { "id": "c", "text": "ss -s" },
+        { "id": "d", "text": "ss -route" }
+      ],
+      "answer": ["b"],
+      "explanation": "-t (TCP), -u (UDP), -l (listening), -p (processes), and -n (numeric ports/IPs)."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which tool queries DNS records, CNAME chains, and TTL values directly without relying on legacy nslookup formatting?",
+      "options": [
+        { "id": "a", "text": "arp" },
+        { "id": "b", "text": "dig" },
+        { "id": "c", "text": "ip link" },
+        { "id": "d", "text": "ethtool" }
+      ],
+      "answer": ["b"],
+      "explanation": "dig (Domain Information Groper) queries DNS servers and reports records, TTLs, and query times cleanly."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which `iproute2` subcommand displays the ARP / neighbor table mapping IP addresses to MAC addresses on the local segment?",
+      "options": [
+        { "id": "a", "text": "ip neigh show" },
+        { "id": "b", "text": "ip addr show" },
+        { "id": "c", "text": "ip rule show" },
+        { "id": "d", "text": "ip link show" }
+      ],
+      "answer": ["a"],
+      "explanation": "ip neigh show replaces arp -n to display Layer 2 neighbor MAC-to-IP mappings."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "In `curl -w`, `time_connect` measures the time from request start until the TCP 3-way handshake completes.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "time_namelookup is DNS completion, time_connect is TCP handshake completion, and time_total is the full request duration."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which Layer 3 Linux kernel subsystem handles NAT, port forwarding, and packet filtering rules?",
+      "options": [
+        { "id": "a", "text": "VFS (Virtual File System)" },
+        { "id": "b", "text": "Netfilter (iptables / nftables)" },
+        { "id": "c", "text": "journald" },
+        { "id": "d", "text": "Cgroups v2" }
+      ],
+      "answer": ["b"],
+      "explanation": "Netfilter hooks into the Linux kernel network stack to implement firewalling, NAT, and packet mangling via iptables or nftables."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In `ip -brief addr show`, what does `lo UNKNOWN 127.0.0.1/8` represent?",
+      "options": [
+        { "id": "a", "text": "A broken Ethernet cable" },
+        { "id": "b", "text": "The virtual loopback interface used for intra-host communication" },
+        { "id": "c", "text": "The default internet gateway" },
+        { "id": "d", "text": "A Docker bridge network" }
+      ],
+      "answer": ["b"],
+      "explanation": "lo is the software loopback interface (127.0.0.1/8, ::1/128); UNKNOWN is its normal carrier state."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "The legacy `ifconfig` command is still required on modern Linux because `ip addr` cannot display CIDR subnet masks.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "ip addr natively displays CIDR prefixes (e.g., /20), secondary IPs, and interface flags, making ifconfig obsolete."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why should backend HTTP servers always configure explicit `ReadTimeout`, `WriteTimeout`, and `IdleTimeout`?",
+      "options": [
+        { "id": "a", "text": "To disable TCP Keep-Alive" },
+        { "id": "b", "text": "To prevent slow or stalled clients from holding socket file descriptors and goroutines/threads open indefinitely" },
+        { "id": "c", "text": "To bypass DNS caching" },
+        { "id": "d", "text": "To allow binding to privileged ports below 1024 without root" }
+      ],
+      "answer": ["b"],
+      "explanation": "Without explicit socket timeouts, slowloris or half-open clients can exhaust file descriptors and worker capacity."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "You run `ss -tulpn | grep :6379` inside a container and see `127.0.0.1:6379`. What config change is needed so sibling containers can connect?",
+      "options": [
+        { "id": "a", "text": "Change the port to 80" },
+        { "id": "b", "text": "Configure the service to bind to 0.0.0.0:6379" },
+        { "id": "c", "text": "Restart the host DNS resolver" },
+        { "id": "d", "text": "Run netstat -an instead" }
+      ],
+      "answer": ["b"],
+      "explanation": "Binding to 0.0.0.0 allows the service to accept connections arriving on the container's eth0 interface from sibling containers."
+    }
+  ]
+}

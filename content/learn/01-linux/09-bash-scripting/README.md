@@ -1,11 +1,32 @@
 # Module 09: Bash Scripting and Automation
 
-> **Prerequisites:** Module 07 (I/O Redirection and Pipes), Module 08 (Text Processing).  
-> **Estimated Reading Time:** 25 minutes  
-> **Target Audience:** DevOps Engineers, Backend Automation Authors, Platform Engineers.
+<!-- hero: hld -->
+**Track 01: Linux · Lesson 10 of 20** · Prerequisites: [07 · I/O Redirection and Pipes](../07-io-redirection-and-pipes/README.md), [08 · Text Processing](../08-text-processing-grep-sed-awk/README.md)
+
+> [!sixty]
+> 1. **Start every script with `set -euo pipefail` and `IFS=$'\n\t'`.** `-e` stops on non-zero exits, `-u` catches unset variables, `-o pipefail` catches upstream pipe failures, and `IFS` prevents space word-splitting.
+> 2. **Double-quote every variable expansion (`"$VAR"`) and array (`"$@"`).** Unquoted `$TARGET_PATH` splits `"tenant alpha"` into two arguments, turning `rm -rf` into a multi-tenant data-wipe disaster.
+> 3. **Use `trap cleanup EXIT INT TERM` with `mktemp -d`.** Under Bash, `EXIT` (signal `0`) is guaranteed to run on normal exit, `set -e` failure, or signal interruption—unlike trapping only `INT TERM`.
+> 4. **Prefer `[[ ... ]]` over `[ ... ]` and `"$@"` over `"$*"`.** `[[ ... ]]` prevents word-splitting/glob bugs and supports `=~` regexes; `"$@"` preserves individual quoted arguments while `"$*"` flattens them into one string.
+> 5. **Know the `set -e` condition exception.** Commands inside `if cmd; then`, `while cmd;`, or `cmd1 || cmd2` do not trigger `errexit` when they return non-zero, because the shell is testing their truthiness.
 
 > [!TIP]
 > **The Golden Rule of Defensive Bash Scripting:** Always begin mission-critical scripts with the defensive preamble: `set -euo pipefail` and `IFS=$'\n\t'`. Enforce double quotes around **every single variable expansion** (`"$VAR"`) to neutralize word-splitting and wildcard globbing attacks, and bind a cleanup function to the `EXIT` pseudo-signal (`trap cleanup EXIT`) to guarantee that temporary locks, sockets, and files are purged regardless of how the script terminates.
+
+## Roadmap
+
+One unquoted `$TARGET_PATH` with a space, one `if grep ...` misunderstanding, or one stale `/tmp/deploy.lock` left behind after a crash can turn a routine cron script into a SEV-1 outage.
+
+After this lecture you will be able to:
+- Harden scripts with `set -euo pipefail`, `IFS=$'\n\t'`, `${1:?msg}` parameter guards, and `shellcheck` validation.
+- Distinguish `"$@"` vs. `"$*"`, `[[ ... ]]` vs. `[ ... ]`, and understand when `set -e` intentionally skips `if`/`while`/`||` conditions.
+- Guarantee scratch-directory and lock-file cleanup on every exit path using `mktemp -d` and `trap cleanup EXIT INT TERM`.
+- Execute and supervise shell scripts safely with timeouts and signal propagation from Go, Node.js, and Python.
+
+> [!key]
+> Quote every `"$VAR"` and `"$@"`, guard inputs with `${VAR:?}`, and register `trap cleanup EXIT` so no failure mode leaves leaked locks or half-deleted directories.
+
+<!-- play: learn-chmod-lab -->
 
 ---
 
@@ -28,6 +49,12 @@ flowchart TD
     Task3 --> Cleanup["4. cleanup(): rm -rf '$SCRATCH_DIR'\nexit 0 (Success) / exit 1 (Failure)"]
     Task1 -.->|Error| Cleanup
 ```
+
+> [!model]
+> Think of `set -euo pipefail` + `trap cleanup EXIT` as an **airplane's flight-control interlock and automatic fire suppression**: `set -euo` aborts the takeoff the instant any sensor reads invalid, and `trap EXIT` deploys the cleanup checklist no matter whether the flight lands normally or aborts mid-runway.
+
+> [!pitfall]
+> **Leaving `$TARGET_PATH` unquoted or trapping only `INT TERM` without `EXIT`.** An unquoted path containing a space splits into two arguments under `rm -rf`, and trapping only `INT TERM` leaves lock files behind whenever `set -e` or a syntax error aborts the script.
 
 ---
 
@@ -381,6 +408,96 @@ trap "rm -f /tmp/deploy.lock" EXIT
 ```
 In Bash, `EXIT` (signal 0) is guaranteed to execute whenever the shell process exits for **any reason whatsoever**—including normal completion, `set -e` failures, syntax errors, or received signals.
 </details>
+
+---
+
+---
+
+> [!cheatsheet] Bash Scripting & Automation — Master Cheat Sheet
+> ### 1. Defensive Preamble & Traps
+> - `#!/usr/bin/env bash` + `set -euo pipefail` + `IFS=$'\n\t'`
+> - `TMP_DIR=$(mktemp -d)` + `trap 'rm -rf "$TMP_DIR"' EXIT INT TERM`
+> - `ARG="${1:?FATAL: missing argument}"` — Fail immediately on missing/empty parameter
+>
+> ### 2. Parameters & Modern Tests (`[[ ... ]]`)
+> - `"$@"` — All positional args as separate quoted strings (never `"$*"` for loops)
+> - `$#` / `$?` / `$$` — Arg count / last exit code / current script PID
+> - `[[ -f "$FILE" ]]` / `[[ -d "$DIR" ]]` — Regular file / directory exists
+> - `[[ -z "$S" ]]` / `[[ -n "$S" ]]` — Empty string / non-empty string
+> - `[[ "$V" =~ ^v[0-9]+ ]]` — Extended regex match (right side unquoted)
+>
+> ### 3. Production Automation Checklist
+> - [ ] Run `shellcheck` in CI on every `.sh` file
+> - [ ] Quote every variable expansion (`"$VAR"`) and validate paths before `rm -rf`
+> - [ ] Trap `EXIT` (not only `INT TERM`) so locks and temp dirs always clean up
+
+---
+
+## Interview questions
+
+> [!interview]
+> **What is the difference between `"$@"` and `"$*"` when iterating over script arguments?**  
+> `"$@"` expands to each positional parameter as its own separate quoted word (`"$1" "$2"`), preserving spaces inside filenames like `"report 1.pdf"`. `"$*"` joins all positional parameters into a single string separated by the first character of `$IFS`, causing a `for` loop to iterate only once.
+
+> [!interview]
+> **Why doesn't `set -e` abort a script when `grep "err" app.log` returns exit code `1` inside `if grep "err" app.log; then`?**  
+> By POSIX `errexit` rules, `set -e` is intentionally suppressed for commands whose exit status is being tested—inside `if`, `while`, `until` conditions, or on the left side of `&&` / `||` lists—so conditional branching works as expected.
+
+> [!interview]
+> **Why should a cleanup handler trap `EXIT` in addition to `INT` and `TERM`?**  
+> `INT` and `TERM` only fire on external signals (`Ctrl+C` or `kill -15`). Normal completion, `exit 1`, syntax errors, or `set -e` aborts do not send `INT`/`TERM`, whereas the `EXIT` pseudo-signal (signal `0`) is guaranteed to run on *every* exit path.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Bash Scripting & Automation Quiz](/practice/quiz/learn-linux-09-bash-scripting/).
+
+<details>
+<summary><strong>1. What does each letter in `set -euo pipefail` enforce?</strong></summary>
+
+`-e` exits on non-zero status, `-u` treats unset variables as errors, and `-o pipefail` propagates any failing stage's exit code through a pipeline.
+</details>
+
+<details>
+<summary><strong>2. Why is `[[ ... ]]` preferred over `[ ... ]` in Bash scripts?</strong></summary>
+
+`[[ ... ]]` is a shell keyword that avoids word splitting and pathname globbing on variables, and supports `==` pattern matching and `=~` regexes.
+</details>
+
+<details>
+<summary><strong>3. What happens if `TARGET_PATH="/var/backups/tenant alpha/2024"` is passed unquoted to `rm -rf $TARGET_PATH`?</strong></summary>
+
+Bash splits on whitespace, passing `/var/backups/tenant` and `alpha/2024` as two separate arguments and wiping `/var/backups/tenant`.
+</details>
+
+<details>
+<summary><strong>4. Which parameter syntax aborts a script with a custom error message if `$1` is missing or empty?</strong></summary>
+
+`BACKUP_DIR="${1:?FATAL: You must provide a backup directory argument}"`
+</details>
+
+<details>
+<summary><strong>5. Which pseudo-signal guarantees `cleanup()` runs even when `set -e` aborts the script?</strong></summary>
+
+`EXIT` (`trap cleanup EXIT`).
+</details>
+
+<details>
+<summary><strong>6. Which static analysis tool catches unquoted variables and unsafe Bash expansions in CI?</strong></summary>
+
+`shellcheck`
+</details>
+
+---
+
+## Summary
+
+- **Defensive preamble:** Always start Bash scripts with `set -euo pipefail` and `IFS=$'\n\t'`.
+- **Quote everything:** Use `"$VAR"` and `"$@"` to prevent word-splitting data loss, and verify with `shellcheck`.
+- **Modern tests & guards:** Prefer `[[ ... ]]` and `${1:?msg}` over legacy `[ ... ]` and silent empty defaults.
+- **Guaranteed teardown:** Create scratch spaces with `mktemp -d` and clean them via `trap cleanup EXIT INT TERM`.
+- **Next:** Move to [10 · Networking Basics](../10-networking-basics/README.md) to master IP/ports, `ss`, `curl`, `dig`, and WSL2 networking diagnostics.
 
 ---
 

@@ -1,0 +1,211 @@
+{
+  "title": "Security Basics — Sudo, Firewalls, and Hardening",
+  "topic": "linux",
+  "difficulty": "intermediate",
+  "module": "learn/01-linux/15-security-basics-sudo-firewall/README.md",
+  "description": "Defense-in-depth, visudo syntax validation, /etc/sudoers.d/ drop-ins, UFW default-deny rules, and non-root runtime assertions.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why must you always use `sudo visudo` instead of `sudo nano /etc/sudoers`?",
+      "options": [
+        { "id": "a", "text": "visudo compresses /etc/sudoers" },
+        { "id": "b", "text": "visudo locks the file and syntax-checks edits before saving; a syntax error in /etc/sudoers locks all admins out of sudo" },
+        { "id": "c", "text": "nano cannot save files owned by root" },
+        { "id": "d", "text": "visudo automatically opens firewall ports" }
+      ],
+      "answer": ["b"],
+      "explanation": "If /etc/sudoers contains a syntax error, sudo refuses to run as a security failsafe, locking out all administrative access."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "You run `sudo ufw default deny incoming && sudo ufw enable` over SSH without running `ufw allow 22/tcp` first. What happens?",
+      "options": [
+        { "id": "a", "text": "UFW automatically detects and exempts your active SSH session" },
+        { "id": "b", "text": "Netfilter immediately drops port 22 packets, severing your SSH session and locking out future SSH logins" },
+        { "id": "c", "text": "UFW prompts for confirmation and stays disabled" },
+        { "id": "d", "text": "Only UDP traffic is blocked" }
+      ],
+      "answer": ["b"],
+      "explanation": "Always run `sudo ufw allow 22/tcp` (or your custom SSH port) BEFORE running `sudo ufw enable`."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which command validates the syntax of `/etc/sudoers` and all `/etc/sudoers.d/` drop-in files?",
+      "options": [
+        { "id": "a", "text": "sudo visudo -c" },
+        { "id": "b", "text": "sudo -l --check" },
+        { "id": "c", "text": "sudo ufw status" },
+        { "id": "d", "text": "sudo systemctl daemon-reload" }
+      ],
+      "answer": ["a"],
+      "explanation": "visudo -c (check mode) parses /etc/sudoers and /etc/sudoers.d/* and reports 'parsed OK' or exact error lines."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why is `ci-runner ALL=(ALL) NOPASSWD: ALL` a critical security vulnerability?",
+      "options": [
+        { "id": "a", "text": "It slows down SSH logins" },
+        { "id": "b", "text": "Any compromised build script can run `sudo bash` without a password and gain unrestricted root access" },
+        { "id": "c", "text": "NOPASSWD disables UFW" },
+        { "id": "d", "text": "It only works for UID 0" }
+      ],
+      "answer": ["b"],
+      "explanation": "Scope NOPASSWD strictly to exact, immutable binary paths rather than ALL."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What permissions and naming constraint apply to drop-in files under `/etc/sudoers.d/`?",
+      "options": [
+        { "id": "a", "text": "Mode 0777 and must end in .conf" },
+        { "id": "b", "text": "Mode 0440 and must NOT contain a dot (.) or end in ~" },
+        { "id": "c", "text": "Mode 0644 and owned by the service user" },
+        { "id": "d", "text": "Mode 0700 and end in .sh" }
+      ],
+      "answer": ["b"],
+      "explanation": "sudo ignores files in /etc/sudoers.d/ that contain dots (like .conf) or end in ~, and requires mode 0440."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "Running `sudo -l` lists all `sudo` commands permitted for your current user.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "sudo -l audits the exact commands and target users your account is allowed to run."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which UFW command restricts PostgreSQL (`5432/tcp`) access strictly to the private VPC subnet `10.0.0.0/16`?",
+      "options": [
+        { "id": "a", "text": "sudo ufw allow 5432/tcp" },
+        { "id": "b", "text": "sudo ufw allow from 10.0.0.0/16 to any port 5432 proto tcp" },
+        { "id": "c", "text": "sudo ufw deny 10.0.0.0/16" },
+        { "id": "d", "text": "sudo ufw default allow incoming" }
+      ],
+      "answer": ["b"],
+      "explanation": "UFW's `allow from <CIDR> to any port <port> proto tcp` limits database access to trusted internal subnets."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do you inspect UFW rules with numeric IDs and delete rule #3?",
+      "options": [
+        { "id": "a", "text": "sudo ufw status numbered && sudo ufw delete 3" },
+        { "id": "b", "text": "sudo ufw list && sudo ufw rm 3" },
+        { "id": "c", "text": "sudo iptables -D 3" },
+        { "id": "d", "text": "sudo ufw purge 3" }
+      ],
+      "answer": ["a"],
+      "explanation": "ufw status numbered prints rule indices, and ufw delete <num> removes the rule cleanly."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In `asha ALL=(root) NOPASSWD: /usr/bin/systemctl restart nginx`, what does `(root)` specify?",
+      "options": [
+        { "id": "a", "text": "The target hostname" },
+        { "id": "b", "text": "The user identity (`Run As` user) that `asha` is permitted to execute the command as" },
+        { "id": "c", "text": "The directory containing nginx" },
+        { "id": "d", "text": "The group that owns /etc/sudoers" }
+      ],
+      "answer": ["b"],
+      "explanation": "The field in parentheses specifies which target user(s) the command may be run as."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How does Ansible's `validate: '/usr/sbin/visudo -cf %s'` protect a fleet of 400 servers when deploying `/etc/sudoers.d/app`?",
+      "options": [
+        { "id": "a", "text": "It restarts sshd after deployment" },
+        { "id": "b", "text": "It validates the rendered temp file first and aborts before overwriting the destination if syntax is invalid" },
+        { "id": "c", "text": "It disables sudo on all 400 servers" },
+        { "id": "d", "text": "It encrypts the file with Ed25519" }
+      ],
+      "answer": ["b"],
+      "explanation": "Ansible's validate runs visudo -cf on the staged temp file, preventing broken sudoers files from ever being written."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "UFW is a userspace frontend that configures the Linux kernel's `netfilter` / `iptables` packet filtering.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "UFW (Uncomplicated Firewall) manages kernel Netfilter rules with a simple CLI."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why should backend services check `os.Geteuid() == 0` (Go) or `os.geteuid() == 0` (Python) at startup and exit if true?",
+      "options": [
+        { "id": "a", "text": "To verify they have root access" },
+        { "id": "b", "text": "To enforce least privilege and refuse to run as root (UID 0), limiting blast radius if compromised" },
+        { "id": "c", "text": "To bypass UFW firewall rules" },
+        { "id": "d", "text": "To enable systemd Cgroups" }
+      ],
+      "answer": ["b"],
+      "explanation": "Asserting EUID != 0 guarantees a service cannot accidentally be launched with full superuser privileges."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does `sudo ufw default allow outgoing` do?",
+      "options": [
+        { "id": "a", "text": "Allows all external internet hosts to connect into port 80" },
+        { "id": "b", "text": "Permits outbound connections initiated from the host (package updates, DNS, external APIs)" },
+        { "id": "c", "text": "Disables Netfilter" },
+        { "id": "d", "text": "Grants NOPASSWD sudo to all users" }
+      ],
+      "answer": ["b"],
+      "explanation": "Default allow outgoing permits host-initiated egress while default deny incoming blocks unsolicited ingress."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "In `/etc/sudoers.d/`, you should always specify relative command names like `systemctl` instead of absolute paths like `/usr/bin/systemctl`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Sudoers requires absolute command paths (e.g., /usr/bin/systemctl) to prevent PATH hijacking."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which `visudo` command safely edits a dedicated drop-in file `/etc/sudoers.d/log-scraper`?",
+      "options": [
+        { "id": "a", "text": "sudo visudo -f /etc/sudoers.d/log-scraper" },
+        { "id": "b", "text": "sudo nano /etc/sudoers.d/log-scraper" },
+        { "id": "c", "text": "sudo chmod 777 /etc/sudoers.d/log-scraper" },
+        { "id": "d", "text": "sudo ufw allow log-scraper" }
+      ],
+      "answer": ["a"],
+      "explanation": "visudo -f edits and syntax-validates a specific drop-in file before committing it."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "If a typo in `/etc/sudoers` locks out `sudo` on a cloud VM with root password login disabled, how is it typically recovered?",
+      "options": [
+        { "id": "a", "text": "Run sudo visudo -c again" },
+        { "id": "b", "text": "Stop the VM, attach its OS disk to a rescue VM, fix `/etc/sudoers`, and reattach" },
+        { "id": "c", "text": "Restart sshd" },
+        { "id": "d", "text": "Run ufw disable" }
+      ],
+      "answer": ["b"],
+      "explanation": "Without root password login or active root shell, you must mount the disk on a rescue instance to repair /etc/sudoers."
+    }
+  ]
+}

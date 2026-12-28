@@ -1,13 +1,32 @@
 # 06 - Storage: PersistentVolumes, PVCs, and StorageClasses
 
-> **Prerequisites**: [02 - Pods & Workloads](../02-pods-and-workloads/README.md), [03 - Deployments & ReplicaSets](../03-deployments-and-replicasets/README.md).  
-> **Target Audience**: Infrastructure Architects, Database Administrators, and Senior Backend Engineers designing durable storage, stateful services, and disaster recovery on Kubernetes.  
-> **Estimated Deep-Dive Time**: 40 minutes.
+<!-- hero: hld -->
+**Track 03: Kubernetes · Lesson 7 of 13** · Prerequisites: [02 - Pods & Workloads](../02-pods-and-workloads/README.md), [03 - Deployments & ReplicaSets](../03-deployments-and-replicasets/README.md)
 
----
+> [!sixty]
+> 1. **PVCs request storage; StorageClasses + CSI drivers provision it dynamically.** Apps declare abstract size and access mode in a `PersistentVolumeClaim`, decoupling code from EBS, PD, or Azure Disk specifics.
+> 2. **Always use `volumeBindingMode: WaitForFirstConsumer` in multi-AZ clusters.** `Immediate` binding can provision a disk in `us-east-1a` before `kube-scheduler` places the Pod in `us-east-1b`, causing an unrecoverable mount deadlock.
+> 3. **Know your access modes (`RWO` vs `RWX`).** Cloud block volumes (EBS, PD) are `ReadWriteOnce` (one node at a time); multi-node sharing requires network file storage (`ReadWriteMany` via EFS/NFS/Filestore).
+> 4. **Use `StatefulSet`—never `Deployment`—for `RWO` databases.** A `Deployment` rolling update starts the new Pod before stopping the old one, triggering `Multi-Attach error for volume`.
+> 5. **`reclaimPolicy: Retain` protects production data from accidental PVC deletion.** Deleting a `Retain` PVC moves the PV to `Released` with data intact; removing `spec.claimRef` lets a new PVC rebind to it.
 
 > [!TIP]
 > **The Golden Rule of Kubernetes Storage**: **Decouple storage requirements from storage mechanics.** Applications must only declare abstract storage requests via `PersistentVolumeClaims` (PVCs); infrastructure engines fulfill them dynamically via `StorageClasses` and Container Storage Interface (CSI) drivers. In multi-availability-zone clusters, **always set `volumeBindingMode: WaitForFirstConsumer`** to prevent catastrophic cross-AZ volume scheduling deadlocks.
+
+## Roadmap
+
+Stateful workloads like PostgreSQL, Kafka, and Redis need disk durability that survives Pod restarts and node replacements—without falling into cross-AZ scheduling deadlocks or `Multi-Attach` lockouts.
+
+After this lecture you will be able to:
+- Trace dynamic provisioning from `PersistentVolumeClaim` creation through `StorageClass`, CSI `CreateVolume`, node attachment, and Pod mount.
+- Configure `reclaimPolicy` (`Retain` vs `Delete`), `volumeBindingMode` (`WaitForFirstConsumer` vs `Immediate`), and `allowVolumeExpansion`.
+- Choose between `RWO`/`RWOP` block storage and `RWX` file storage, and pair `RWO` workloads with `StatefulSet`.
+- Implement atomic disk writes (`temp file + fsync + rename`) and recover `Released` PVs after accidental PVC deletion.
+
+> [!key]
+> `WaitForFirstConsumer` delays cloud disk creation until `kube-scheduler` picks the Pod's node and availability zone, eliminating cross-AZ mount deadlocks.
+
+<!-- play: learn-k8s-rollout-lab -->
 
 ---
 
@@ -48,6 +67,12 @@ sequenceDiagram
     Kubelet->>Pod: Bind mount into /var/lib/data
     Note over Pod: Ready for persistent DB writes
 ```
+
+> [!model]
+> Think of **PVCs, StorageClasses, and PVs** like **ordering a custom-sized shipping container at a port**: the **PVC** is your cargo order (`10Gi`, `RWO`), the **StorageClass** is the automated crane (`WaitForFirstConsumer` waits to see which dock your ship lands at), and the **PV** is the physical container assigned to your ship.
+
+> [!pitfall]
+> **Running a single-replica `RWO` database inside a `Deployment` with `RollingUpdate`.** Because `RollingUpdate` launches the new Pod before terminating the old Pod, the cloud block volume cannot attach to two nodes simultaneously and freezes in `Multi-Attach error`.
 
 ---
 
@@ -601,6 +626,92 @@ kubectl get pv
    ```
 3. Re-create the PVC with the exact same name, capacity, and access mode. It will instantly re-bind to the existing PV with all data intact.
 </details>
+
+---
+
+> [!cheatsheet] Kubernetes Storage (PV, PVC, StorageClass) — Master Cheat Sheet
+> ### 1. Core Storage Primitives & Policies
+> - **`StorageClass`:** Dynamic CSI template; set `volumeBindingMode: WaitForFirstConsumer` for multi-AZ safety.
+> - **`reclaimPolicy`:** `Retain` (preserves disk as `Released` on PVC delete) vs `Delete` (destroys underlying disk).
+> - **Access Modes:** `RWO` (1 node RW), `RWOP` (1 Pod RW), `RWX` (multi-node RW via EFS/NFS/Filestore), `ROX` (multi-node RO).
+>
+> ### 2. Troubleshooting & Recovery Commands
+> - `kubectl get sc,pv,pvc`: Inspect default StorageClass and binding status.
+> - `kubectl get volumeattachments`: Identify which node currently holds an `RWO` block lock.
+> - `kubectl patch pv <pv> --type json -p '[{"op":"remove","path":"/spec/claimRef"}]'`: Reclaim a `Released` `Retain` PV.
+>
+> ### 3. Production Storage Checklist
+> - [ ] `WaitForFirstConsumer` enabled on all zone-bound cloud block `StorageClass`es
+> - [ ] `reclaimPolicy: Retain` and `allowVolumeExpansion: true` set on production database `StorageClass`es
+> - [ ] `RWO` stateful workloads deployed as `StatefulSet` (or `Recreate` if single-Pod `Deployment`)
+> - [ ] File writers flush with `fsync()` and atomically swap via `rename()`
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why does `volumeBindingMode: Immediate` cause Pod scheduling failures in multi-AZ clusters, and how does `WaitForFirstConsumer` solve it?**  
+> With `Immediate`, the CSI driver provisions a zonal block volume (like AWS EBS) as soon as the PVC is created—potentially in `us-east-1a` while `kube-scheduler` later places the Pod on a node with spare CPU in `us-east-1b`. `WaitForFirstConsumer` delays volume provisioning until the Pod is scheduled, ensuring the disk is created in the exact AZ of the chosen node.
+
+> [!interview]
+> **You deploy a PostgreSQL `Deployment` backed by an `RWO` PVC and trigger a rollout. The new Pod hangs in `ContainerCreating` with `Multi-Attach error for volume`. Why?**  
+> `Deployment` defaults to `RollingUpdate`, which creates the replacement Pod before terminating the old Pod. Because `ReadWriteOnce` block storage can only attach to one node at a time, the cloud hypervisor blocks the second attachment. Stateful `RWO` workloads should use a `StatefulSet` (or `strategy.type: Recreate`).
+
+> [!interview]
+> **Someone accidentally deleted a production PVC whose PV has `reclaimPolicy: Retain`. The PV is now `Released` and a recreated PVC stays `Pending`. How do you recover?**  
+> A `Released` PV still holds `spec.claimRef` pointing to the deleted PVC's UID, blocking new claims. Patch the PV to remove `/spec/claimRef` so its status returns to `Available`, then recreate the PVC with matching storage size and access mode to rebind with all data intact.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Storage (PV, PVC & StorageClass) Quiz](/practice/quiz/learn-k8s-06-storage-pv-pvc/).
+
+<details>
+<summary><strong>1. Why is a PVC stuck in <code>Pending</code> right after creation often completely normal when <code>WaitForFirstConsumer</code> is set?</strong></summary>
+
+Because Kubernetes intentionally waits until a Pod referencing the PVC is scheduled onto a node before provisioning the PV in that node's availability zone.
+</details>
+
+<details>
+<summary><strong>2. Which access mode allows multiple Pods across different worker nodes to mount and write to the same volume simultaneously?</strong></summary>
+
+`ReadWriteMany` (`RWX`), backed by shared network file systems like EFS, Azure Files, Filestore, or CephFS.
+</details>
+
+<details>
+<summary><strong>3. What happens to the underlying cloud disk when you delete a PVC bound to a PV with <code>reclaimPolicy: Retain</code>?</strong></summary>
+
+The PV moves to `Released` and the underlying cloud disk and data remain untouched rather than being deleted.
+</details>
+
+<details>
+<summary><strong>4. Which workload controller should manage stateful databases using <code>RWO</code> storage and <code>volumeClaimTemplates</code>?</strong></summary>
+
+`StatefulSet`.
+</details>
+
+<details>
+<summary><strong>5. Why should application code issue <code>fsync()</code> and an atomic <code>rename()</code> when writing critical files to a PVC?</strong></summary>
+
+To ensure dirty kernel buffers are flushed to the underlying cloud disk and readers never observe half-written files if the Pod is evicted mid-write.
+</details>
+
+<details>
+<summary><strong>6. True or False: AWS EBS CSI volumes natively support <code>ReadWriteMany</code> (RWX) across multiple EC2 worker nodes.</strong></summary>
+
+False. EBS is block storage supporting `RWO` and `RWOP`; `RWX` on AWS requires EFS CSI.
+</details>
+
+---
+
+## Summary
+
+- **PVCs, StorageClasses, and CSI drivers** abstract cloud block and file storage behind declarative claims.
+- **`WaitForFirstConsumer`** aligns zonal disk provisioning with `kube-scheduler` placement to prevent cross-AZ deadlocks.
+- **`StatefulSet` + `reclaimPolicy: Retain`** protect `RWO` databases against `Multi-Attach` conflicts and accidental PVC deletion.
+- **Resilient disk I/O** pairs `fsync()` with atomic `rename()` so Pod evictions never corrupt persisted files.
 
 ---
 

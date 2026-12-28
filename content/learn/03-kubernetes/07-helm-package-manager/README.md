@@ -1,13 +1,32 @@
 # 07 - Helm: The Kubernetes Package Manager
 
-> **Prerequisites**: [03 - Deployments & ReplicaSets](../03-deployments-and-replicasets/README.md), [04 - Services & Networking](../04-services-and-networking/README.md), [05 - ConfigMaps & Secrets](../05-configmaps-and-secrets/README.md).  
-> **Target Audience**: DevOps Engineers, Platform Architects, and Site Reliability Engineers standardizing multi-environment manifest templating, release lifecycles, and rollback automation.  
-> **Estimated Deep-Dive Time**: 40 minutes.
+<!-- hero: hld -->
+**Track 03: Kubernetes · Lesson 8 of 13** · Prerequisites: [03 - Deployments & ReplicaSets](../03-deployments-and-replicasets/README.md), [04 - Services & Networking](../04-services-and-networking/README.md), [05 - ConfigMaps & Secrets](../05-configmaps-and-secrets/README.md)
 
----
+> [!sixty]
+> 1. **Helm 3 is client-side and Tiller-free.** It renders Go/Sprig templates locally using your `kubeconfig` RBAC permissions and stores release revisions as `helm.sh/release.v1` Secrets in the target namespace.
+> 2. **ConfigMap edits do not restart Deployments automatically.** Add `checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}` to Pod annotations so value changes trigger a rolling update.
+> 3. **Use `toYaml | nindent` and `required` for safe templates.** `nindent` prepends a newline and indents every YAML line cleanly, while `required` fails fast when mandatory values are missing.
+> 4. **Aborted CI jobs can leave releases locked in `pending-upgrade`.** Clear the stuck `sh.helm.release.v1.<name>.vN` Secret after verifying the failure, then run `helm rollback`.
+> 5. **Never hardcode resource names in templates.** Derive names with `_helpers.tpl` (`{{ include "chart.fullname" . }}`) so multiple releases can coexist in the same namespace.
 
 > [!TIP]
 > **The Golden Rule of Helm**: **Never deploy bare manifests without automated configuration rollouts.** In standard Kubernetes, updating a ConfigMap or Secret does not trigger a Deployment rollout. In production Helm charts, always annotate your Pod template with `checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}` so changes to values automatically trigger rolling Pod updates. Treat Helm releases as atomic, versioned transaction units.
+
+## Roadmap
+
+Managing dozens of environment-specific Kubernetes YAML files by hand leads to copy-paste drift; Helm packages, parameterizes, and versions entire microservice stacks as atomic releases.
+
+After this lecture you will be able to:
+- Explain Helm 3's Tiller-free architecture, 3-way strategic merge patch, and `sh.helm.release.v1` Secret storage.
+- Author reusable templates using `.Values`, `.Release`, `.Chart`, `_helpers.tpl`, `nindent`, `required`, and `sha256sum` checksums.
+- Automate idempotent `helm upgrade --install --wait` and `helm rollback` workflows via CLI or Go/TypeScript/Python SDKs.
+- Unblock `pending-upgrade` release locks, `toYaml` indentation bugs, and multi-release name collisions.
+
+> [!key]
+> Treat every Helm release as a versioned transaction: embed `checksum/config` annotations for automatic rollouts and use `helm upgrade --install --wait` for idempotent deploys.
+
+<!-- play: learn-k8s-rollout-lab -->
 
 ---
 
@@ -41,6 +60,12 @@ flowchart TD
     Inputs["Chart.yaml, values.yaml, templates/<br/>+ -f overrides & --set flags"] --> Render["Helm 3 Engine (Sprig + 3-Way Merge)"]
     Render --> Output["Rendered Manifests:<br/>Deployment, Service, ConfigMap"]
 ```
+
+> [!model]
+> Think of **Helm** like **a package manager and database migration tool combined for Kubernetes YAML**: `Chart.yaml` and `templates/` are the parameterized blueprint, `values.yaml` is your environment config, and each `sh.helm.release.v1` Secret is a numbered transaction snapshot you can `rollback` to at any time.
+
+> [!pitfall]
+> **Updating ConfigMaps in a Helm chart without a `checksum/config` Pod annotation.** `helm upgrade` succeeds and patches the ConfigMap, but the Deployment's `spec.template` looks unchanged—leaving running Pods serving with stale credentials or old flags.
 
 ---
 
@@ -630,6 +655,92 @@ The template manifest hardcoded `metadata.name: web-service` instead of incorpor
      name: {{ include "app.fullname" . }}
    ```
 </details>
+
+---
+
+> [!cheatsheet] Helm Package Manager — Master Cheat Sheet
+> ### 1. Core Template Directives & Sprig Functions
+> - **Objects:** `.Values`, `.Release.Name` / `.Namespace` / `.Revision`, `.Chart`, `.Capabilities`.
+> - **`{{- toYaml .Values.x | nindent 10 }}`:** Safely embeds multi-line YAML blocks with exact indentation.
+> - **`checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}`:** Triggers rolling restarts on config changes.
+>
+> ### 2. Essential Release Commands
+> - `helm lint <chart>` & `helm template <rel> <chart>`: Validate and render manifests locally.
+> - `helm upgrade --install <rel> <chart> -n <ns> --create-namespace --wait`: Idempotent deploy.
+> - `helm history <rel>` & `helm rollback <rel> <rev>`: Inspect revisions and revert atomically.
+>
+> ### 3. Production Helm Checklist
+> - [ ] `checksum/config` annotation included on Pod templates referencing ConfigMaps/Secrets
+> - [ ] Resource names generated via `_helpers.tpl` (`fullname`) to avoid namespace collisions
+> - [ ] Mandatory values guarded with `required` in templates
+> - [ ] `--wait --timeout` enabled in CI/CD so failed rollouts are caught immediately
+
+---
+
+## Interview questions
+
+> [!interview]
+> **What major architectural and security change did Helm 3 introduce compared to Helm 2?**  
+> Helm 3 removed the in-cluster `Tiller` server pod—which previously required cluster-admin privileges—and moved all rendering and API calls client-side under the user's `kubeconfig` RBAC permissions, storing release history as `helm.sh/release.v1` Secrets in the release namespace.
+
+> [!interview]
+> **Why does changing a value in `values.yaml` that only modifies a `ConfigMap` fail to restart Deployment Pods, and how do you fix it in Helm?**  
+> Kubernetes Deployments only trigger a rolling update when `spec.template` changes. Adding an annotation like `checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}` under `spec.template.metadata.annotations` changes the Pod template hash whenever the ConfigMap changes, forcing a zero-downtime rollout.
+
+> [!interview]
+> **A CI job timed out mid-deploy and now `helm upgrade` fails with `another operation (install/upgrade/rollback) is in progress`. How do you recover safely?**  
+> Helm left the latest `sh.helm.release.v1.<release>.vN` Secret in `pending-upgrade` status. Inspect the release Secrets in that namespace, delete the orphaned `pending-upgrade` Secret after confirming no active deploy is running, and execute `helm rollback <release> <last-good-rev>`.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Helm Package Manager Quiz](/practice/quiz/learn-k8s-07-helm-package-manager/).
+
+<details>
+<summary><strong>1. Where does Helm 3 store release revision history by default?</strong></summary>
+
+As `helm.sh/release.v1` Kubernetes Secrets in the target release's namespace.
+</details>
+
+<details>
+<summary><strong>2. What does <code>checksum/config</code> inside a Deployment's Pod template annotations accomplish?</strong></summary>
+
+It hashes the rendered ConfigMap so any change to config values mutates `spec.template` and triggers a rolling Pod update.
+</details>
+
+<details>
+<summary><strong>3. Why should you pipe <code>toYaml</code> into <code>nindent</code> instead of calling <code>toYaml</code> alone?</strong></summary>
+
+`toYaml` emits multi-line YAML starting at column 0; `nindent N` prepends a newline and indents every line by N spaces so the generated YAML stays valid.
+</details>
+
+<details>
+<summary><strong>4. Which command installs a release if it does not exist or upgrades it if it already exists?</strong></summary>
+
+`helm upgrade --install <release> <chart>`.
+</details>
+
+<details>
+<summary><strong>5. How do you fail a <code>helm template</code> or <code>helm install</code> early if a mandatory value like a database password is omitted?</strong></summary>
+
+Wrap the lookup in the `required` Sprig function (e.g., `required "A valid password is required!" .Values.database.password`).
+</details>
+
+<details>
+<summary><strong>6. True or False: Hardcoding <code>metadata.name: web-service</code> in a chart template is safe when two preview branches deploy into the same namespace.</strong></summary>
+
+False. Object names must be unique per namespace; use a `_helpers.tpl` macro incorporating `.Release.Name`.
+</details>
+
+---
+
+## Summary
+
+- **Helm 3's client-side engine** uses `kubeconfig` RBAC, 3-way strategic merge patches, and namespace-scoped release Secrets.
+- **Template hygiene** relies on `_helpers.tpl` naming, `toYaml | nindent`, `required` guards, and `sha256sum` config checksums.
+- **Atomic lifecycle commands** (`helm lint`, `helm template`, `helm upgrade --install --wait`, `helm rollback`) standardize CI/CD delivery.
+- **Lock recovery** clears orphaned `pending-upgrade` Secrets before rolling back to the last `deployed` revision.
 
 ---
 

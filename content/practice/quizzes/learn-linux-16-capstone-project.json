@@ -1,0 +1,211 @@
+{
+  "title": "Capstone Project — Production Log Watchdog Daemon",
+  "topic": "linux",
+  "difficulty": "advanced",
+  "module": "learn/01-linux/16-capstone-project/README.md",
+  "description": "Synthesizing systemd supervision, nologin service accounts, flock locking, tail -F, and kernel sandboxing into a production watchdog.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why should `/opt/watchdog/bin/watchdog.sh` be owned by `root:root` (`0755`) even though `User=watchdog` runs it?",
+      "options": [
+        { "id": "a", "text": "Only root-owned scripts can read /var/log" },
+        { "id": "b", "text": "Code immutability: if the watchdog process is compromised, the unprivileged user cannot modify its own script on disk" },
+        { "id": "c", "text": "systemd refuses to start scripts not owned by root" },
+        { "id": "d", "text": "flock only works on root-owned files" }
+      ],
+      "answer": ["b"],
+      "explanation": "Separating code ownership (root) from runtime identity (watchdog) prevents an exploited daemon from tampering with its own source code."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is `tail -F` (capital F) mandatory instead of `tail -f` when streaming a log file managed by `logrotate`?",
+      "options": [
+        { "id": "a", "text": "tail -F compresses output" },
+        { "id": "b", "text": "tail -f follows the old inode after rotation, whereas tail -F tracks the filename and reopens the new log file" },
+        { "id": "c", "text": "tail -f only reads the first 10 lines" },
+        { "id": "d", "text": "tail -F bypasses file permissions" }
+      ],
+      "answer": ["b"],
+      "explanation": "logrotate renames the active file; tail -f stays attached to the rotated inode, while tail -F reopens the new file by name."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does `ProtectSystem=strict` do in a `systemd` service unit?",
+      "options": [
+        { "id": "a", "text": "Enables UFW firewall rules" },
+        { "id": "b", "text": "Mounts the entire filesystem hierarchy read-only for the service, except paths listed in `ReadWritePaths=`" },
+        { "id": "c", "text": "Encrypts /var/log/watchdog" },
+        { "id": "d", "text": "Disables network sockets" }
+      ],
+      "answer": ["b"],
+      "explanation": "ProtectSystem=strict mounts /, /usr, /etc, and /boot read-only in a mount namespace; writes fail with EROFS outside ReadWritePaths=."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does `exec 200>\"$LOCKFILE\" && flock -n 200 || exit 0` guarantee?",
+      "options": [
+        { "id": "a", "text": "It rotates the log every 200 lines" },
+        { "id": "b", "text": "Only one instance of the watchdog can run at a time; a second invocation exits immediately" },
+        { "id": "c", "text": "It opens port 200" },
+        { "id": "d", "text": "It grants root privileges to PID 200" }
+      ],
+      "answer": ["b"],
+      "explanation": "flock -n acquires an exclusive non-blocking kernel lock on FD 200, preventing duplicate overlapping instances."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which `systemd` directive caps total processes/threads inside the watchdog's Cgroup to prevent fork bombs?",
+      "options": [
+        { "id": "a", "text": "LimitNOFILE=50" },
+        { "id": "b", "text": "TasksMax=50" },
+        { "id": "c", "text": "RestartSec=50" },
+        { "id": "d", "text": "PrivateTmp=true" }
+      ],
+      "answer": ["b"],
+      "explanation": "TasksMax=50 strictly limits the number of tasks (processes/threads) the Cgroup can spawn."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "Running a production log monitor inside a detached `tmux` or `screen` session is recommended over a `systemd` unit.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Detached tmux/screen sessions do not survive reboots, lack automatic crash restarts, and have no Cgroup sandboxing."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why is the `watchdog` service account provisioned with `--shell /usr/sbin/nologin` and `--no-create-home`?",
+      "options": [
+        { "id": "a", "text": "To speed up DNS resolution" },
+        { "id": "b", "text": "To block interactive shell logins while allowing systemd to run the daemon under an unprivileged UID" },
+        { "id": "c", "text": "To allow passwordless SSH access" },
+        { "id": "d", "text": "To bypass NoNewPrivileges=true" }
+      ],
+      "answer": ["b"],
+      "explanation": "System service accounts should never allow interactive logins or need home directories."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What does `NoNewPrivileges=true` prevent in a `systemd` `[Service]` block?",
+      "options": [
+        { "id": "a", "text": "Reading /var/log/syslog" },
+        { "id": "b", "text": "The service or its children from gaining new privileges via SUID/SGID binaries or file capabilities" },
+        { "id": "c", "text": "Writing to stdout" },
+        { "id": "d", "text": "Using flock" }
+      ],
+      "answer": ["b"],
+      "explanation": "NoNewPrivileges=true sets the kernel PR_SET_NO_NEW_PRIVS bit, blocking privilege escalation through setuid executables."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does `PrivateTmp=true` provide to a `systemd` service?",
+      "options": [
+        { "id": "a", "text": "An isolated, private `/tmp` and `/var/tmp` mount namespace inaccessible to other services" },
+        { "id": "b", "text": "Automatic deletion of /var/log" },
+        { "id": "c", "text": "Encrypted swap memory" },
+        { "id": "d", "text": "Read-only /home" }
+      ],
+      "answer": ["a"],
+      "explanation": "PrivateTmp=true isolates temporary files from other processes, preventing /tmp race conditions and symlink attacks."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does `ProtectHome=true` do?",
+      "options": [
+        { "id": "a", "text": "Makes /home, /root, and /run/user inaccessible/empty to the service" },
+        { "id": "b", "text": "Creates a home directory for the service user" },
+        { "id": "c", "text": "Backs up /home to /opt" },
+        { "id": "d", "text": "Sets HOME=/etc" }
+      ],
+      "answer": ["a"],
+      "explanation": "ProtectHome=true hides user home directories from the service's mount namespace."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "When `ProtectSystem=strict` is enabled, you must list writable directories in `ReadWritePaths=` (such as `/var/log/watchdog /run/watchdog`).",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Without ReadWritePaths=, the daemon cannot write its lockfile or alert log because the whole filesystem is mounted read-only."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In the capstone Bash script, what does `trap cleanup EXIT INT TERM` guarantee?",
+      "options": [
+        { "id": "a", "text": "The script ignores SIGTERM" },
+        { "id": "b", "text": "The `cleanup` function runs on normal exit, Ctrl+C (SIGINT), or `systemctl stop` (SIGTERM)" },
+        { "id": "c", "text": "The script restarts itself on error" },
+        { "id": "d", "text": "It disables set -e" }
+      ],
+      "answer": ["b"],
+      "explanation": "Binding cleanup to EXIT, INT, and TERM ensures teardown/logging runs regardless of how the script exits."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why does the Go/Node/Python `LogWatchdog` implementation reset `errorTimestamps` after firing an alert for N errors in W seconds?",
+      "options": [
+        { "id": "a", "text": "To save 1 GB of RAM" },
+        { "id": "b", "text": "To avoid alert flapping (firing a duplicate alert on every single subsequent error line)" },
+        { "id": "c", "text": "To close stdout" },
+        { "id": "d", "text": "To release flock" }
+      ],
+      "answer": ["b"],
+      "explanation": "Resetting the sliding window after an alert prevents noisy alert storms on every additional error."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which permissions are set on `/var/log/watchdog/alerts.log` (`watchdog:adm`) so operations teams can read alerts without modifying them?",
+      "options": [
+        { "id": "a", "text": "0777" },
+        { "id": "b", "text": "0640 (`rw-r-----`)" },
+        { "id": "c", "text": "0600" },
+        { "id": "d", "text": "0444" }
+      ],
+      "answer": ["b"],
+      "explanation": "0640 grants read/write to the watchdog owner, read-only to the adm ops group, and zero access to others."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "In the war story, an unclocked cron script without `flock` or `TasksMax` recursively spawned 15,000 subshells and exhausted `pid_max`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Missing flock, missing systemd supervision, and missing TasksMax allowed recursive subshells to exhaust kernel PIDs."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which command enables `log-watchdog.service` at boot AND starts it immediately?",
+      "options": [
+        { "id": "a", "text": "sudo systemctl enable --now log-watchdog.service" },
+        { "id": "b", "text": "sudo systemctl daemon-reload log-watchdog.service" },
+        { "id": "c", "text": "sudo systemctl mask log-watchdog.service" },
+        { "id": "d", "text": "sudo systemctl reload log-watchdog.service" }
+      ],
+      "answer": ["a"],
+      "explanation": "enable --now both creates the boot symlink and starts the unit immediately."
+    }
+  ]
+}

@@ -1,0 +1,211 @@
+{
+  "title": "SSH and Secure Remote Access",
+  "topic": "linux",
+  "difficulty": "intermediate",
+  "module": "learn/01-linux/13-ssh-remote-access/README.md",
+  "description": "SSH asymmetric handshake, Ed25519 keys, ~/.ssh/config ProxyJump vs ssh -A, known_hosts, and golden image host-key hygiene.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which SSH key algorithm is the recommended modern standard for speed, compact size, and cryptographic strength?",
+      "options": [
+        { "id": "a", "text": "DSA (1024-bit)" },
+        { "id": "b", "text": "Ed25519" },
+        { "id": "c", "text": "RSA (1024-bit)" },
+        { "id": "d", "text": "ECDSA (256-bit)" }
+      ],
+      "answer": ["b"],
+      "explanation": "Ed25519 uses the Edwards25519 curve, providing state-of-the-art security with fast operations and short 68-char keys."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why does OpenSSH refuse a private key with `Permissions 0777 are too open`?",
+      "options": [
+        { "id": "a", "text": "0777 keys are too slow to parse" },
+        { "id": "b", "text": "Private keys must not be readable by other local users; OpenSSH aborts to prevent key theft" },
+        { "id": "c", "text": "0777 marks the key as a public key" },
+        { "id": "d", "text": "Only root can use chmod 777" }
+      ],
+      "answer": ["b"],
+      "explanation": "OpenSSH requires private keys to have 0600 permissions (owner read/write only) so no other local user can read them."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why should you use `ProxyJump` (`ssh -J`) instead of SSH Agent Forwarding (`ssh -A`) when hopping through a bastion?",
+      "options": [
+        { "id": "a", "text": "ProxyJump compresses traffic 10x better" },
+        { "id": "b", "text": "ssh -A exposes your ssh-agent socket on the bastion, letting a compromised bastion impersonate you to other servers; ProxyJump tunnels end-to-end" },
+        { "id": "c", "text": "ProxyJump works without TCP" },
+        { "id": "d", "text": "ssh -A only supports DSA keys" }
+      ],
+      "answer": ["b"],
+      "explanation": "With ProxyJump, the bastion only forwards encrypted TCP packets and never receives an agent socket or credentials."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A rebuilt server reuses IP `198.51.100.22` and triggers `WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!`. How do you remove only that stale entry?",
+      "options": [
+        { "id": "a", "text": "rm -rf ~/.ssh/known_hosts" },
+        { "id": "b", "text": "ssh-keygen -R 198.51.100.22" },
+        { "id": "c", "text": "chmod 600 ~/.ssh/known_hosts" },
+        { "id": "d", "text": "ssh-copy-id 198.51.100.22" }
+      ],
+      "answer": ["b"],
+      "explanation": "ssh-keygen -R removes all matching entries for that host/IP from ~/.ssh/known_hosts while keeping all other hosts intact."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What caused fleet-wide `REMOTE HOST IDENTIFICATION HAS CHANGED` failures when autoscaling VMs from a golden AMI?",
+      "options": [
+        { "id": "a", "text": "The golden AMI was baked without deleting `/etc/ssh/ssh_host_*`, so all VMs shared identical host keys" },
+        { "id": "b", "text": "Ed25519 keys expire every 24 hours" },
+        { "id": "c", "text": "Port 22 was blocked by DNS" },
+        { "id": "d", "text": "authorized_keys had 0600 permissions" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each VM must generate unique host keys on first boot (ssh-keygen -A); baking /etc/ssh/ssh_host_* into an AMI clones one identity across all nodes."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "You should copy your private key (`id_ed25519`) onto remote servers so you can SSH from server to server.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Never copy private keys to remote servers. Keep private keys on your local machine and install only the .pub key in remote authorized_keys."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which file on the remote server lists public keys authorized to authenticate for a user?",
+      "options": [
+        { "id": "a", "text": "~/.ssh/known_hosts" },
+        { "id": "b", "text": "~/.ssh/authorized_keys" },
+        { "id": "c", "text": "~/.ssh/config" },
+        { "id": "d", "text": "/etc/ssh/ssh_host_ed25519_key" }
+      ],
+      "answer": ["b"],
+      "explanation": "sshd checks ~/.ssh/authorized_keys for matching public keys during public-key authentication."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What permissions should the `~/.ssh` directory itself have?",
+      "options": [
+        { "id": "a", "text": "0777" },
+        { "id": "b", "text": "0755" },
+        { "id": "c", "text": "0700" },
+        { "id": "d", "text": "0644" }
+      ],
+      "answer": ["c"],
+      "explanation": "0700 (rwx------) ensures only the owner can access or modify files inside ~/.ssh."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the purpose of `~/.ssh/known_hosts`?",
+      "options": [
+        { "id": "a", "text": "It stores your private key passphrase" },
+        { "id": "b", "text": "It caches verified server host key fingerprints to protect against Man-in-the-Middle (MITM) attacks" },
+        { "id": "c", "text": "It lists users allowed to sudo" },
+        { "id": "d", "text": "It stores systemd unit files" }
+      ],
+      "answer": ["b"],
+      "explanation": "known_hosts lets your SSH client verify that a remote server presents the same host key it presented on first connection."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which command generates a new Ed25519 key pair at `~/.ssh/id_ed25519`?",
+      "options": [
+        { "id": "a", "text": "ssh-keygen -t ed25519 -f ~/.ssh/id_ed25519" },
+        { "id": "b", "text": "ssh-add -t ed25519" },
+        { "id": "c", "text": "ssh-keyscan -g ed25519" },
+        { "id": "d", "text": "sshd -t ed25519" }
+      ],
+      "answer": ["a"],
+      "explanation": "ssh-keygen -t ed25519 -f <path> generates the private and .pub key files."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "Setting `IdentitiesOnly yes` in `~/.ssh/config` prevents SSH from offering every unrelated key in `ssh-agent` before the configured `IdentityFile`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "IdentitiesOnly yes tells SSH to use only the explicitly configured IdentityFile, avoiding 'Too many authentication failures' when many keys are loaded."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which command queries a remote host's Ed25519 public host key fingerprint without opening an interactive shell?",
+      "options": [
+        { "id": "a", "text": "ssh-keyscan -t ed25519 github.com | ssh-keygen -lf -" },
+        { "id": "b", "text": "ssh -R github.com" },
+        { "id": "c", "text": "dig +short github.com" },
+        { "id": "d", "text": "ss -tulpn github.com" }
+      ],
+      "answer": ["a"],
+      "explanation": "ssh-keyscan fetches the public host key, and ssh-keygen -lf - computes its fingerprint."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "During golden image baking (e.g., with Packer), how should you prepare `/etc/ssh/ssh_host_*`?",
+      "options": [
+        { "id": "a", "text": "chmod 777 /etc/ssh/ssh_host_*" },
+        { "id": "b", "text": "Delete `/etc/ssh/ssh_host_*` and regenerate unique keys on first boot with `ssh-keygen -A`" },
+        { "id": "c", "text": "Copy your personal id_ed25519 into /etc/ssh/" },
+        { "id": "d", "text": "Disable sshd permanently" }
+      ],
+      "answer": ["b"],
+      "explanation": "Removing host keys before imaging and running ssh-keygen -A via cloud-init ensures every VM has a unique cryptographic identity."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Setting `StrictHostKeyChecking=no` in production automation scripts is a safe best practice.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Disabling StrictHostKeyChecking silently accepts any host key, leaving automation vulnerable to MITM impersonation."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which `~/.ssh/config` options send keepalive probes so idle SSH sessions do not silently drop behind NAT firewalls?",
+      "options": [
+        { "id": "a", "text": "ServerAliveInterval and ServerAliveCountMax" },
+        { "id": "b", "text": "ProxyJump and Port" },
+        { "id": "c", "text": "User and HostName" },
+        { "id": "d", "text": "KnownHostsFile and AddKeysToAgent" }
+      ],
+      "answer": ["a"],
+      "explanation": "ServerAliveInterval 60 and ServerAliveCountMax 3 send encrypted keepalive messages every 60s."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "How does an SSH server verify that a client actually possesses the private key corresponding to a public key in `authorized_keys`?",
+      "options": [
+        { "id": "a", "text": "The client uploads its private key over TLS" },
+        { "id": "b", "text": "The server sends a random challenge, and the client signs it with its private key" },
+        { "id": "c", "text": "The server reads the client's ~/.ssh/id_ed25519 file directly" },
+        { "id": "d", "text": "The client sends its Linux user password" }
+      ],
+      "answer": ["b"],
+      "explanation": "Asymmetric challenge-response proves possession of the private key without ever transmitting the private key over the network."
+    }
+  ]
+}

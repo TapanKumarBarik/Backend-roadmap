@@ -1,6 +1,30 @@
 # Module 14: Logging and Journald
 
-> **Prerequisites:** Module 06 (Process Management), Module 11 (Systemd Services).  
+<!-- hero: hld -->
+**Track 01: Linux · Lesson 15 of 20** · Prerequisites: [06 · Process Management](../06-process-management/README.md), [11 · Systemd Services](../11-systemd-services/README.md)
+
+> [!sixty]
+> 1. **Write logs to `stdout`/`stderr`, not custom rotating files.** `systemd-journald` automatically captures, timestamps, and indexes unit output with `_PID`, `_UID`, and `PRIORITY` metadata.
+> 2. **Query with `journalctl` filters instead of `grep`ping gigabytes.** Filter by unit (`-u`), severity (`-p err`), time window (`--since`), or previous boot (`-b -1`) in milliseconds.
+> 3. **Persist `/var/log/journal` across reboots.** Default `Storage=volatile` writes to `/run/log/journal/` (`tmpfs` RAM), erasing crash-time logs on reboot unless `/var/log/journal/` exists.
+> 4. **Always cap journal disk and rate limits.** Set `SystemMaxUse=2G`, `SystemKeepFree=10G`, and `RateLimitBurst=5000` in `/etc/systemd/journald.conf` so log floods never trigger an OOM node crash.
+> 5. **Export structured JSON with `-o json` or tag priorities with `<N>`.** Prefixing `stdout` lines with `<3>`/`<6>` lets `journald` index severity without parsing JSON.
+
+## Roadmap
+
+When a production node crashes and reboots, finding the root cause in seconds—without losing pre-reboot logs or letting a noisy retry loop fill RAM—depends on how `systemd-journald` is configured and queried.
+
+After this lecture you will be able to:
+- Trace how `systemd-journald` ingests kernel (`/dev/kmsg`), syslog (`/dev/log`), and unit `stdout`/`stderr` streams into indexed binary journals.
+- Query incidents rapidly using `journalctl -u`, `-p` (RFC 5424 levels 0–7), `--since`/`--until`, `-b -1`, and `-o json`.
+- Configure persistent storage (`Storage=persistent`), disk caps (`SystemMaxUse`), and rate-limiting in `/etc/systemd/journald.conf`.
+- Emit priority-tagged logs (`<0>`–`<7>`) from Go, Node.js, and Python services and reclaim journal space safely with `--vacuum-size`.
+
+> [!key]
+> `systemd-journald` turns `stdout`/`stderr` into an indexed, tamper-evident telemetry stream—provided you enable persistent storage and bound its disk and rate limits.
+
+<!-- play: learn-chmod-lab -->
+
 > **Estimated Reading Time:** 25 minutes  
 > **Target Audience:** Backend Developers, Site Reliability Engineers, Production Support Engineers.
 
@@ -38,6 +62,12 @@ Unlike traditional syslog text files (`/var/log/syslog`), journald stores logs i
 * **High-Speed Searching:** Queries by service (`-u`), process ID (`_PID`), or timestamp range do not require scanning entire multi-gigabyte files with `grep`.
 * **Tamper-Evident Security:** Includes Forward Secure Sealing (FSS) to prevent attackers from altering historical log records after a system compromise.
 * **Rich Metadata:** Every line automatically records the process UID, GID, SELinux context, systemd unit, and kernel timestamp.
+
+> [!model]
+> Think of `systemd-journald` like an **airport flight-data recorder (black box)**: every instrument (`stdout`, `stderr`, `/dev/kmsg`, `/dev/log`) feeds into one indexed, tamper-evident recorder—and if you leave it in volatile RAM mode without a size cap, a malfunctioning engine spamming 25,000 alerts/second will overflow the cockpit memory before anyone can read it.
+
+> [!pitfall]
+> **Leaving `Storage=volatile` with no `RateLimitBurst` on production VMs.** Logs live in `/run` (`tmpfs` RAM), meaning a retry-loop log flood exhausts RAM and triggers the OOM killer—and after the node reboots, `journalctl -b -1` finds zero pre-crash logs.
 
 ---
 
@@ -334,6 +364,94 @@ journalctl -u ssh.service -p warning -o json --since "10 minutes ago"
 ```
 Each entry is emitted as a complete JSON object containing fields such as `MESSAGE`, `PRIORITY`, `_PID`, `_UID`, `_SYSTEMD_UNIT`, and `__REALTIME_TIMESTAMP`, allowing direct piping into `jq` or custom parsers.
 </details>
+
+---
+
+> [!cheatsheet] Logging & Journald — Master Cheat Sheet
+> ### 1. Essential `journalctl` Queries
+> - `journalctl -u <unit> -f` — tail live logs for a specific service
+> - `journalctl -u <unit> -p err --since "15 min ago"` — errors (priority `<= 3`) in a recent window
+> - `journalctl -b -1` — inspect logs from the previous boot (requires persistent journal)
+> - `journalctl -u <unit> -o json-pretty` — structured JSON output for scripting/`jq`
+> - `journalctl --disk-usage` / `sudo journalctl --vacuum-size=500M` — inspect and reclaim space
+>
+> ### 2. `/etc/systemd/journald.conf` Production Baseline
+> - `Storage=persistent` (or create `/var/log/journal`)
+> - `SystemMaxUse=2G` and `SystemKeepFree=10G`
+> - `RateLimitIntervalSec=30s` and `RateLimitBurst=5000`
+>
+> ### 3. Logging Operations Checklist
+> - [ ] Emit application logs to `stdout`/`stderr` (never unrotated local files)
+> - [ ] Enable persistent `/var/log/journal` so `journalctl -b -1` works after crashes
+> - [ ] Cap journal disk usage (`SystemMaxUse`) and rate limits (`RateLimitBurst`)
+> - [ ] Use RFC 5424 priority prefixes (`<3>` err, `<6>` info) or structured JSON
+
+---
+
+## Interview questions
+
+> [!interview]
+> **After a server panics and reboots, `journalctl -b -1` reports `no persistent journal was found`. Why did that happen and how do you fix it?**  
+> Journald was running in volatile mode (`/run/log/journal/` on `tmpfs` RAM), so all logs were wiped on reboot. Fix it by creating `/var/log/journal` (`sudo mkdir -p /var/log/journal && sudo systemd-tmpfiles --create --prefix /var/log/journal`) or setting `Storage=persistent` in `/etc/systemd/journald.conf` and restarting `systemd-journald`.
+
+> [!interview]
+> **How can an application logging to `stdout` cause an entire Linux node to lock up and OOM?**  
+> If `journald` is configured with `Storage=volatile` (writing to `/run` `tmpfs` RAM) and rate limiting is disabled, an infinite retry loop emitting tens of thousands of stack traces per second fills `/run` in minutes, starving sockets and IPC pipes until the kernel OOM killer terminates system daemons.
+
+> [!interview]
+> **Why does `journalctl` show `Suppressed 42100 messages from app.service` during a load test, and how do you override it for one service?**  
+> Journald's default rate limiter (`RateLimitBurst=10000` per `RateLimitIntervalSec=30s`) drops excess lines to protect disk and CPU. You can tune `/etc/systemd/journald.conf` globally or set `LogRateLimitIntervalSec=0` inside that specific unit's `[Service]` section.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Logging & Journald Quiz](/practice/quiz/learn-linux-14-logging-and-journald/).
+
+<details>
+<summary><strong>1. Where does `systemd-journald` store logs when `Storage=volatile` is active?</strong></summary>
+
+In `/run/log/journal/` on a RAM-backed `tmpfs` filesystem, which is wiped on reboot.
+</details>
+
+<details>
+<summary><strong>2. Which command shows only error-level (`err` and higher severity) logs for `api.service` from the last 15 minutes?</strong></summary>
+
+`journalctl -u api.service -p err --since "15 minutes ago"`.
+</details>
+
+<details>
+<summary><strong>3. What does `journalctl -b -1` display?</strong></summary>
+
+Logs from the immediately preceding boot (useful for post-crash/kernel-panic forensics when persistent storage is enabled).
+</details>
+
+<details>
+<summary><strong>4. Which RFC 5424 numeric priority level corresponds to `err` (Error) vs `info` (Informational)?</strong></summary>
+
+`3` is `err` and `6` is `info` (`0` is `emerg`, `7` is `debug`).
+</details>
+
+<details>
+<summary><strong>5. How do you reclaim disk space used by old archived journal files down to 500 MB?</strong></summary>
+
+`sudo journalctl --vacuum-size=500M`.
+</details>
+
+<details>
+<summary><strong>6. Which `journalctl` flag outputs structured JSON objects suitable for `jq`?</strong></summary>
+
+`-o json` (or `-o json-pretty`).
+</details>
+
+---
+
+## Summary
+
+- **Binary indexed logs beat `grep`:** `journald` indexes `stdout`/`stderr`, syslog, and kernel messages by unit, PID, UID, timestamp, and priority.
+- **Enable persistent storage:** Ensure `/var/log/journal` exists so `journalctl -b -1` survives crashes and reboots.
+- **Bound disk and burst rates:** Configure `SystemMaxUse`, `SystemKeepFree`, and `RateLimitBurst` to prevent log storms from exhausting RAM or disk.
+- **Use native severity tags:** Prefix `stdout`/`stderr` with `<N>` or emit structured logs so `journalctl -p` filters cleanly.
 
 ---
 

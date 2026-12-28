@@ -1,0 +1,213 @@
+{
+  "title": "Dockerfile Deep Dive & BuildKit Caching",
+  "topic": "docker",
+  "difficulty": "intermediate",
+  "module": "learn/02-docker/03-dockerfile-deep-dive/README.md",
+  "description": "BuildKit layer cache ordering, COPY vs ADD, ENV vs ARG, JSON Exec Form vs Shell Form PID 1 signals, .dockerignore, and BuildKit secret mounts.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In what order should Dockerfile instructions be arranged to maximize BuildKit layer cache hits?",
+      "options": [
+        { "id": "a", "text": "From most-frequently changed (source code) to least-frequently changed (base image)" },
+        { "id": "b", "text": "From least-frequently changed (base OS, dependency manifests) to most-frequently changed (application source code)" },
+        { "id": "c", "text": "Alphabetical order by instruction name" },
+        { "id": "d", "text": "Order does not affect layer caching" }
+      ],
+      "answer": ["b"],
+      "explanation": "A cache miss on any instruction invalidates every instruction below it. Putting stable base layers and dependency installs before COPY . . preserves cache across code edits."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why should `COPY package.json ./` and `RUN npm ci` appear before `COPY . .`?",
+      "options": [
+        { "id": "a", "text": "npm ci deletes all application source files if run after COPY . ." },
+        { "id": "b", "text": "So edits to application source files do not invalidate the cached npm dependency installation layer" },
+        { "id": "c", "text": "Docker forbids running npm after COPY . ." },
+        { "id": "d", "text": "To reduce the number of EXPOSE ports" }
+      ],
+      "answer": ["b"],
+      "explanation": "As long as package.json and package-lock.json are unchanged, BuildKit reuses the cached npm ci layer even when source files change."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the critical runtime difference between `CMD [\"node\", \"server.js\"]` (Exec Form) and `CMD node server.js` (Shell Form)?",
+      "options": [
+        { "id": "a", "text": "Shell Form runs faster" },
+        { "id": "b", "text": "Exec Form runs node directly as PID 1 so it receives SIGTERM; Shell Form wraps it in /bin/sh -c which swallows SIGTERM" },
+        { "id": "c", "text": "Exec Form cannot read environment variables" },
+        { "id": "d", "text": "Shell Form automatically enables HEALTHCHECK" }
+      ],
+      "answer": ["b"],
+      "explanation": "Shell Form launches /bin/sh as PID 1, and /bin/sh does not forward SIGTERM to child processes, causing 10-second SIGKILL timeouts on docker stop."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which instruction persistently changes the working directory for subsequent Dockerfile instructions and runtime?",
+      "options": [
+        { "id": "a", "text": "RUN cd /app" },
+        { "id": "b", "text": "WORKDIR /app" },
+        { "id": "c", "text": "ENV PWD=/app" },
+        { "id": "d", "text": "CD /app" }
+      ],
+      "answer": ["b"],
+      "explanation": "RUN cd /app only affects that single temporary container subshell. WORKDIR /app persists across all following layers and at container startup."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why is `COPY` generally preferred over `ADD` for copying local project files into an image?",
+      "options": [
+        { "id": "a", "text": "ADD is deprecated and removed from BuildKit" },
+        { "id": "b", "text": "COPY only copies local files transparently, whereas ADD also auto-extracts .tar archives and fetches remote URLs" },
+        { "id": "c", "text": "ADD cannot copy directories" },
+        { "id": "d", "text": "COPY compresses files with gzip automatically" }
+      ],
+      "answer": ["b"],
+      "explanation": "COPY has predictable, single-purpose behavior; ADD's implicit tar extraction and URL fetching can introduce security or caching surprises."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which file prevents `docker build .` from archiving and uploading `.git`, `node_modules`, and `.env` to the Docker daemon?",
+      "options": [
+        { "id": "a", "text": ".gitignore" },
+        { "id": "b", "text": ".dockerignore" },
+        { "id": "c", "text": "Dockerfile.ignore" },
+        { "id": "d", "text": "compose.yaml" }
+      ],
+      "answer": ["b"],
+      "explanation": "The Docker CLI filters the build context using .dockerignore before sending it to the daemon."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "True or false: `EXPOSE 8000` in a Dockerfile automatically publishes port 8000 on the host machine's network interface.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "EXPOSE only records port metadata in the image; you must pass `-p 8000:8000` (or `-P`) at runtime to publish it on the host."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the difference between `ARG` and `ENV` in a Dockerfile?",
+      "options": [
+        { "id": "a", "text": "ARG is available only during `docker build`; ENV persists as an environment variable at container runtime" },
+        { "id": "b", "text": "ENV is only for Linux and ARG is only for Windows" },
+        { "id": "c", "text": "ARG values are encrypted in image history" },
+        { "id": "d", "text": "They are identical aliases" }
+      ],
+      "answer": ["a"],
+      "explanation": "ARG defines build-time variables (--build-arg) that are not set in the running container environment, whereas ENV persists into runtime."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why is passing a private token via `docker build --build-arg NPM_TOKEN=...` a security risk?",
+      "options": [
+        { "id": "a", "text": "BuildKit refuses to compile with --build-arg" },
+        { "id": "b", "text": "ARG values are recorded in image history and metadata, visible via `docker history --no-trunc`" },
+        { "id": "c", "text": "ARG automatically prints secrets to stdout on container start" },
+        { "id": "d", "text": "ARG disables TLS on the registry" }
+      ],
+      "answer": ["b"],
+      "explanation": "Anyone who can pull the image can inspect its layer history and read --build-arg values."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is the secure BuildKit mechanism for using an `.npmrc` or API token during `RUN` without baking it into any image layer?",
+      "options": [
+        { "id": "a", "text": "ENV NPM_TOKEN=..." },
+        { "id": "b", "text": "RUN --mount=type=secret,id=npmrc,target=/root/.npmrc npm install" },
+        { "id": "c", "text": "COPY .npmrc /tmp/ && rm /tmp/.npmrc in the next RUN" },
+        { "id": "d", "text": "ARG NPM_TOKEN" }
+      ],
+      "answer": ["b"],
+      "explanation": "BuildKit secret mounts expose the secret in memory only for that single RUN instruction and never commit it to any layer."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why does `COPY .env /app/.env` followed by `RUN rm /app/.env` in the next instruction still leak the secret?",
+      "options": [
+        { "id": "a", "text": "rm does not work inside Dockerfiles" },
+        { "id": "b", "text": "Because the earlier COPY layer is immutable and still contains .env; the RUN rm layer only adds a whiteout mask on top" },
+        { "id": "c", "text": "Docker restores deleted files on docker start" },
+        { "id": "d", "text": "BuildKit ignores rm commands" }
+      ],
+      "answer": ["b"],
+      "explanation": "Image layers are append-only; deleting a file in a later layer only hides it in the merged view while the blob remains in the previous layer."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why should `apt-get update` and `apt-get install -y ...` always be chained in the same `RUN` instruction?",
+      "options": [
+        { "id": "a", "text": "apt-get refuses to run in separate layers" },
+        { "id": "b", "text": "A standalone `RUN apt-get update` gets cached with stale package indexes, causing later `apt-get install` additions to fail with 404s" },
+        { "id": "c", "text": "It doubles the image size if combined" },
+        { "id": "d", "text": "It automatically enables rootless mode" }
+      ],
+      "answer": ["b"],
+      "explanation": "Combining update, install, and `rm -rf /var/lib/apt/lists/*` in one RUN prevents stale index cache bugs and keeps the layer slim."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "When both `ENTRYPOINT [\"python\"]` and `CMD [\"app.py\"]` are defined, what happens when you run `docker run myimage cli.py`?",
+      "options": [
+        { "id": "a", "text": "It executes `cli.py` without `python`" },
+        { "id": "b", "text": "It executes `python cli.py` because trailing arguments override CMD and are appended to ENTRYPOINT" },
+        { "id": "c", "text": "It executes `python app.py cli.py`" },
+        { "id": "d", "text": "Docker raises a syntax error" }
+      ],
+      "answer": ["b"],
+      "explanation": "Trailing arguments to docker run replace CMD while keeping ENTRYPOINT as the fixed executable."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which Dockerfile instruction configures the Docker daemon to periodically probe whether the application inside the container is healthy?",
+      "options": [
+        { "id": "a", "text": "EXPOSE" },
+        { "id": "b", "text": "HEALTHCHECK" },
+        { "id": "c", "text": "LIVENESS" },
+        { "id": "d", "text": "PROBE" }
+      ],
+      "answer": ["b"],
+      "explanation": "HEALTHCHECK runs a command inside the container on an interval and updates container status to healthy or unhealthy."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "True or false: `EXPOSE` and `ENV` instructions create new filesystem layers with large file diffs.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "EXPOSE, ENV, CMD, and ENTRYPOINT only update image metadata without creating filesystem tar diffs."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which instruction sets the default user UID/GID for subsequent `RUN`, `CMD`, and `ENTRYPOINT` instructions?",
+      "options": [
+        { "id": "a", "text": "OWNER" },
+        { "id": "b", "text": "USER" },
+        { "id": "c", "text": "UID" },
+        { "id": "d", "text": "CHOWN" }
+      ],
+      "answer": ["b"],
+      "explanation": "The USER instruction switches the active user/UID for following build steps and container runtime execution."
+    }
+  ]
+}

@@ -1,15 +1,33 @@
 # Module 01: Kubernetes Architecture — Control Plane Mechanics, Etcd Consensus, and the Declarative Reconciliation Loop
 
-> **Status:** Production Standard  
-> **Difficulty:** Intermediate  
-> **Estimated Time:** 2 Hours  
-> **Prerequisites:** Module 00 (Local Cluster Setup: Kind & Minikube)
+<!-- hero: hld -->
+**Track 03: Kubernetes · Lesson 2 of 13** · Prerequisites: Local Cluster Setup: Kind & Minikube (`learn/03-kubernetes/00-setup-local-cluster-kind-minikube`)
 
----
+> [!sixty]
+> 1. **Kubernetes is a declarative state machine, not an imperative runner.** You write Desired State to `etcd` via `kube-apiserver`, and autonomous controllers continuously reconcile Observed State toward it.
+> 2. **Every component talks only to `kube-apiserver`.** The scheduler, controller-manager, and every node's `kubelet` watch the API server—never `etcd` directly.
+> 3. **Etcd requires strict Raft quorum ($\lfloor N/2 \rfloor + 1$) and low-latency disk fsync.** Network partitions or slow disks cause leader election churn and freeze all cluster writes.
+> 4. **Control plane failure freezes changes, not running workloads.** Existing Pods keep serving traffic via local `containerd` and `kube-proxy` `iptables`/IPVS rules, though autoscaling and rescheduling halt.
+> 5. **Static Pods bootstrap the control plane itself.** Local `kubelet` daemons launch `kube-apiserver`, `etcd`, `kube-scheduler`, and `kube-controller-manager` from `/etc/kubernetes/manifests` before the API exists.
 
 > [!TIP]
 > **The Golden Rule of Kubernetes Declarative Reconciliation**  
 > Never treat Kubernetes as an imperative execution engine. You never tell a node to "start a container"; you declare the **Desired State** of your system in etcd via the `kube-apiserver`, and autonomous, decoupled **Control Loops (Reconciliation Controllers)** continuously observe reality and execute mutating actions to converge **Observed State** toward Desired State. If an unexpected gap emerges (a crashed process, an evicting node, or a killed container), the cluster self-heals without external intervention.
+
+## Roadmap
+
+Understanding what each control-plane and worker-node binary actually owns is the difference between guessing during an outage and pinpointing whether `etcd`, `kube-scheduler`, or `kubelet` is stalled.
+
+After this lecture you will be able to:
+- Map the responsibilities and failure modes of `kube-apiserver`, `etcd`, `kube-scheduler`, `kube-controller-manager`, `kubelet`, and `kube-proxy`.
+- Trace the asynchronous lifecycle of `kubectl apply` from API admission and Raft commit to Pod binding and `containerd` execution.
+- Calculate etcd Raft quorum requirements and explain why disk `fsync` latency destabilizes a cluster.
+- Distinguish Control Plane outages (frozen mutations) from Data Plane outages (broken traffic).
+
+> [!key]
+> `kube-apiserver` is the single hub of the control plane: if `etcd` loses quorum or `kube-apiserver` goes down, no new state can be written, yet already-scheduled Pods keep running on worker nodes.
+
+<!-- play: learn-k8s-rollout-lab -->
 
 ---
 
@@ -83,6 +101,12 @@ sequenceDiagram
     Kubelet->>Kubelet: containerd starts Pod
     Kubelet->>API: Update Status = Running
 ```
+
+> [!model]
+> Think of the Kubernetes Control Plane like **an air traffic control tower and a flight logbook**: `etcd` is the durable flight logbook, `kube-apiserver` is the only radio frequency everyone uses to read and update the logbook, `kube-scheduler` assigns runways (`nodeName`), `kube-controller-manager` watches for missing planes, and each worker node's `kubelet` is the ground crew executing orders on its assigned tarmac.
+
+> [!pitfall]
+> **Co-locating `etcd` on shared, low-IOPS disks with noisy application logs.** Etcd's Raft consensus relies on sub-10 ms WAL `fsync` latency; disk I/O contention causes missed heartbeats, leader-election storms, and cluster-wide write outages.
 
 ---
 
@@ -399,3 +423,90 @@ The cluster becomes completely **static and frozen**:
 - No self-healing across nodes (if a worker node dies, its pods cannot be rescheduled).
 - Zero deployment rollouts or configuration updates can execute until control plane consensus is restored.
 </details>
+
+---
+
+> [!cheatsheet] Kubernetes Architecture — Master Cheat Sheet
+> ### 1. Control Plane vs Worker Node Roles
+> - **`kube-apiserver` (:6443):** Stateless AuthN/AuthZ/Admission gateway; sole component talking to `etcd`.
+> - **`etcd` (:2379/:2380):** Raft key-value store; requires $\lfloor N/2 \rfloor + 1$ quorum and fast NVMe `fsync`.
+> - **`kube-scheduler`:** Watches unbound Pods (`nodeName == ""`), filters/scores nodes, and binds `nodeName`.
+> - **`kube-controller-manager`:** Runs reconciliation loops (ReplicaSet, Node, EndpointSlice, Namespace).
+> - **`kubelet` & `kube-proxy`:** Worker agents that run CRI containers and program `iptables`/IPVS Service routes.
+>
+> ### 2. Health & Static Pod Diagnostics
+> - `/livez` = process alive; `/readyz` = dependencies (e.g., `etcd` quorum) ready for traffic.
+> - Control-plane components run as **Static Pods** from `/etc/kubernetes/manifests`.
+>
+> ### 3. Architecture Audit Checklist
+> - [ ] `etcd` WAL resides on dedicated high-IOPS SSD/NVMe storage (`fsync` < 10 ms)
+> - [ ] Odd number of `etcd` voting members (3 or 5) spread across failure domains
+> - [ ] `kubectl get pods -n kube-system` shows all control-plane Static Pods `Running`
+> - [ ] Custom controllers use Informers/Watch streams rather than tight polling loops
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Walk me through what happens under the hood when you run `kubectl apply -f deployment.yaml`.**  
+> `kubectl` authenticates via mTLS to `kube-apiserver`, which runs AuthN, RBAC AuthZ, and admission webhooks before persisting the Deployment spec to `etcd`. `kube-controller-manager` (via its watch stream) creates a ReplicaSet, which creates Pods with `spec.nodeName` empty. `kube-scheduler` watches for unbound Pods, filters and scores nodes, and writes `spec.nodeName`. Finally, the target node's `kubelet` sees the assigned Pod, calls `containerd` via CRI to start the containers, and reports `Running` status back to the API server.
+
+> [!interview]
+> **If `etcd` loses quorum or all control-plane nodes go down, what happens to live customer traffic?**  
+> Existing Pods continue serving traffic uninterrupted because application containers run under `containerd` and Service VIP routing is already programmed in worker-node `iptables`/IPVS rules by `kube-proxy`. However, the cluster is frozen: no new Pods can be scheduled, HPA cannot scale, and dead Pods on failed nodes will not be replaced until quorum returns.
+
+> [!interview]
+> **Why do we run 3 or 5 `etcd` members instead of 2 or 4, and what is the most common cause of `etcd` instability?**  
+> Raft requires a strict majority $\lfloor N/2 \rfloor + 1$: a 2-node cluster has quorum 2 (worse availability than 1 node), and 4 nodes have quorum 3 (same fault tolerance of 1 failure as 3 nodes). The most common production cause of `etcd` instability is high disk `fsync` latency from noisy-neighbor I/O, which breaks Raft's 100 ms heartbeat window and triggers continuous leader elections.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Kubernetes Architecture Quiz](/practice/quiz/learn-k8s-01-architecture-concepts/).
+
+<details>
+<summary><strong>1. Which control-plane component is the only one that communicates directly with <code>etcd</code>?</strong></summary>
+
+`kube-apiserver`. Every other component (`kube-scheduler`, `kube-controller-manager`, `kubelet`, `kubectl`) reads and writes state exclusively through the API server.
+</details>
+
+<details>
+<summary><strong>2. A newly created Pod is stuck in <code>Pending</code> with no node assigned. Which component is most likely unhealthy or blocked?</strong></summary>
+
+`kube-scheduler` (or no worker node satisfies the Pod's resource requests, taints, or affinity rules).
+</details>
+
+<details>
+<summary><strong>3. What is the minimum number of healthy voting members required for quorum in a 5-node <code>etcd</code> cluster?</strong></summary>
+
+3 members ($\lfloor 5/2 \rfloor + 1 = 3$).
+</details>
+
+<details>
+<summary><strong>4. How do control-plane components like <code>kube-apiserver</code> and <code>etcd</code> start before the API server is running?</strong></summary>
+
+They run as **Static Pods** managed directly by the control-plane node's `kubelet` reading manifests from `/etc/kubernetes/manifests`.
+</details>
+
+<details>
+<summary><strong>5. What is the difference between <code>/livez</code> and <code>/readyz</code> on Kubernetes control-plane binaries?</strong></summary>
+
+`/livez` checks whether the process itself is alive (failure triggers a restart); `/readyz` checks whether dependencies like `etcd` are connected (failure removes the instance from load-balancer rotation).
+</details>
+
+<details>
+<summary><strong>6. True or False: When <code>kube-controller-manager</code> crashes, <code>kube-proxy</code> immediately drops all Service ClusterIP routes on worker nodes.</strong></summary>
+
+False. `kube-proxy` maintains `iptables`/IPVS rules locally on worker nodes; existing Service routes keep forwarding traffic to currently running Pods.
+</details>
+
+---
+
+## Summary
+
+- **Declarative control loops** continuously reconcile Observed State toward Desired State stored in `etcd` via `kube-apiserver`.
+- **Clean separation of duties:** `kube-scheduler` binds `nodeName`, `kube-controller-manager` reconciles controllers, `kubelet` drives `containerd` via CRI, and `kube-proxy` programs `iptables`/IPVS.
+- **Etcd quorum ($\lfloor N/2 \rfloor + 1$)** depends on low-latency disk `fsync` and network stability; losing quorum freezes cluster mutations.
+- **Control Plane vs Data Plane isolation** ensures live Pod traffic keeps flowing during control-plane maintenance or outages.

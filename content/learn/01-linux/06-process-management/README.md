@@ -1,11 +1,32 @@
 # Module 06: Process Management and Signal Handling
 
-> **Prerequisites:** Module 04 (Users and Groups), Linux terminal shell.  
-> **Estimated Reading Time:** 25 minutes  
-> **Target Audience:** Backend Engineers, Site Reliability Engineers, DevOps & Container Developers.
+<!-- hero: hld -->
+**Track 01: Linux · Lesson 7 of 20** · Prerequisites: [04 · Users and Groups](../04-users-and-groups/README.md)
+
+> [!sixty]
+> 1. **Always start termination with `SIGTERM` (15), never `SIGKILL` (9).** `SIGTERM` lets servers drain in-flight HTTP requests and flush buffers; `SIGKILL` cannot be caught and leaves dirty state behind.
+> 2. **Processes in `D` state (Uninterruptible Sleep) ignore `kill -9`.** They are blocked in kernel disk/NFS I/O; only hardware completion, mount recovery, or a reboot clears them.
+> 3. **Zombies (`Z` state) consume zero RAM and cannot be killed.** They are already dead, waiting for their parent's `wait()`/`waitpid()`—reap them by signaling or killing the parent process.
+> 4. **Linux PID 1 has special signal and zombie-reaping rules.** Running `node` or `python` directly as container PID 1 ignores `SIGTERM` (unless explicitly trapped) and leaks zombies until `pid_max` is exhausted.
+> 5. **Use `dumb-init` / `docker run --init` and explicit `SIGTERM` handlers.** Trap `SIGTERM`/`SIGINT` in Go, Node.js, and Python to drain connections within Kubernetes's termination grace period.
 
 > [!TIP]
 > **The Golden Rule of Process Management:** Never start with `kill -9` (`SIGKILL`). Always escalate deliberately: start with `SIGTERM` (Signal 15) to allow processes to complete in-flight HTTP requests, commit database transactions, flush disk buffers, and close socket listeners. Only if the process fails to terminate after a bounded grace period (typically 10s–30s) should you escalate to `SIGKILL` (Signal 9).
+
+## Roadmap
+
+Every Kubernetes pod rollout, hung deployment, and `fork: retry: Resource temporarily unavailable` outage is governed by Linux process states, PID 1 semantics, and signal delivery.
+
+After this lecture you will be able to:
+- Distinguish Linux process states (`R`, `S`, `D`, `Z`, `T`) and explain why `D` and `Z` processes resist `kill -9`.
+- Use `SIGHUP` (1), `SIGINT` (2), `SIGQUIT` (3), `SIGKILL` (9), `SIGTERM` (15), `SIGSTOP` (19), and `SIGCONT` (18) appropriately.
+- Triage running processes, parent-child trees, and listening ports with `ps aux`, `ps -ef`, `pgrep`, `pstree -p`, `ss -tulpn`, and `lsof -i`.
+- Prevent PID 1 zombie leaks with `dumb-init`/`tini` and implement graceful `SIGTERM` shutdowns in Go, Node.js, and Python.
+
+> [!key]
+> Escalate signals from `SIGTERM` (15) to `SIGKILL` (9) only after a bounded grace period—and never run an un-wrapped app binary as container PID 1.
+
+<!-- play: learn-chmod-lab -->
 
 ---
 
@@ -41,6 +62,12 @@ stateDiagram-v2
 * **`D` (Uninterruptible Sleep):** The process is blocked awaiting a direct hardware driver or synchronous disk I/O response. **Processes in D state cannot be terminated by `SIGKILL`** until the hardware/kernel call completes.
 * **`Z` (Zombie / Defunct):** The process has finished executing and released its memory, but its entry remains in the kernel's process table because its parent process has not yet read its exit status via the `wait()` or `waitpid()` system call.
 * **`T` (Stopped):** Suspended by a job control signal (`Ctrl+Z` or `SIGSTOP`).
+
+> [!model]
+> Think of the process table as an **airport gate manifest**: `R`/`S` are active flights, `D` is a plane locked on the runway waiting for air-traffic control (cannot be recalled mid-roll), and `Z` is a landed plane whose passengers already left—only the paper manifest row remains until the parent airline (`waitpid()`) signs it off.
+
+> [!pitfall]
+> **Running `ENTRYPOINT ["node", "server.js"]` directly as PID 1 in Docker.** Without `dumb-init` or `docker run --init`, the kernel drops unhandled `SIGTERM` signals on PID 1 (causing 10-second `SIGKILL` timeouts on every deploy) and child processes leak as zombies until `pid_max` is exhausted.
 
 ---
 
@@ -368,6 +395,98 @@ When `docker stop` sends `SIGTERM`, the application ignores it. After the 10-sec
 
 **The Fix:** Explicitly register a `SIGTERM` handler in application code or run inside an init supervisor like `dumb-init` or `docker run --init`.
 </details>
+
+---
+
+---
+
+> [!cheatsheet] Process Management & Signals — Master Cheat Sheet
+> ### 1. Essential Signals
+> - `SIGHUP` (`1`) — Reload daemon configuration without dropping connections
+> - `SIGINT` (`2`) — Interactive terminal interrupt (`Ctrl+C`)
+> - `SIGQUIT` (`3`) — Core/thread stack dump (`Ctrl+\`)
+> - `SIGKILL` (`9`) — Uncatchable kernel termination (last resort after grace timeout)
+> - `SIGTERM` (`15`) — Standard graceful shutdown (`systemctl stop`, `docker stop`, Kubernetes)
+> - `SIGSTOP` (`19`) / `SIGCONT` (`18`) — Uncatchable pause and resume
+>
+> ### 2. Process & Port Diagnostics
+> - `ps aux` / `ps -ef` — Snapshot processes (`STAT` column shows `R`, `S`, `D`, `Z`, `T`; `-ef` shows `PPID`)
+> - `pgrep -l <name>` / `pkill -15 -f <pat>` — Find PIDs or send `SIGTERM` by pattern
+> - `pstree -p` — Visualize parent-child ancestry from PID 1
+> - `ss -tulpn` / `lsof -i :<port>` — Identify which PID owns a listening socket
+>
+> ### 3. Container & Shutdown Checklist
+> - [ ] Wrap container entrypoints with `dumb-init` (`--init`) so PID 1 reaps zombies and forwards signals
+> - [ ] Trap `SIGTERM` and `SIGINT` in app code and drain HTTP servers with a bounded timeout
+> - [ ] Escalate `kill -15` → wait grace period → `kill -9` only if hung
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why does `kill -9` fail to terminate a process in `D` state, and what about a `Z` (zombie) process?**  
+> A `D`-state process is blocked inside a kernel hardware/disk/NFS I/O syscall; the kernel refuses to deliver any signal (including `SIGKILL`) until that I/O completes or times out. A `Z`-state zombie is already dead and holds zero RAM—it only waits for its parent to call `waitpid()`, so you must signal or kill the parent process instead.
+
+> [!interview]
+> **Why does `docker stop` sometimes wait 10 seconds and then abruptly `SIGKILL` a Node.js or Python container?**  
+> In Linux, the kernel does not apply default termination actions for `SIGTERM` to PID 1 unless the process explicitly registers a signal handler. If your app runs directly as PID 1 without trapping `SIGTERM` (or without `dumb-init`/`--init`), `SIGTERM` is silently dropped until Docker's grace period expires and sends `SIGKILL`.
+
+> [!interview]
+> **A container spawns worker subprocesses and eventually crashes the host node with `fork: retry: Resource temporarily unavailable`. What happened?**  
+> The container's PID 1 process did not reap terminated child processes via `wait()`/`waitpid()`, leaving them as zombies (`Z`) in the kernel process table until all available PIDs (`/proc/sys/kernel/pid_max`, e.g., 32,768) were exhausted. Wrapping the entrypoint with `tini` or `dumb-init` solves this.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Process Management & Signals Quiz](/practice/quiz/learn-linux-06-process-management/).
+
+<details>
+<summary><strong>1. Which signal should you send first to request a graceful shutdown, and which signal cannot be caught or ignored?</strong></summary>
+
+Send `SIGTERM` (15) first for graceful shutdown; `SIGKILL` (9) and `SIGSTOP` (19) cannot be caught or blocked by userspace.
+</details>
+
+<details>
+<summary><strong>2. What does process state `D` indicate in `ps aux`?</strong></summary>
+
+Uninterruptible Sleep—usually blocked on synchronous disk or NFS I/O inside the kernel, immune even to `SIGKILL` until the I/O returns.
+</details>
+
+<details>
+<summary><strong>3. How much RAM does a zombie (`Z`) process consume, and how do you clear it?</strong></summary>
+
+Zero RAM (only a tiny kernel process-table slot). Clear it by having the parent call `waitpid()` (e.g., via `SIGCHLD`) or terminating the parent so PID 1 reaps it.
+</details>
+
+<details>
+<summary><strong>4. Which command shows which PID is currently listening on TCP port `8080`?</strong></summary>
+
+`sudo ss -tulpn | grep :8080` (or `lsof -i :8080`).
+</details>
+
+<details>
+<summary><strong>5. Which signal tells Nginx or Prometheus to reload configuration files without dropping active connections?</strong></summary>
+
+`SIGHUP` (Signal 1).
+</details>
+
+<details>
+<summary><strong>6. Why do production Dockerfiles wrap `CMD` with `dumb-init` or `docker run --init`?</strong></summary>
+
+So a proper init supervisor runs as PID 1, forwards `SIGTERM` to the app, and reaps orphaned zombie child processes.
+</details>
+
+---
+
+## Summary
+
+- **Process states matter:** `R` (running), `S` (interruptible sleep), `D` (uninterruptible kernel I/O—unkillable), `Z` (zombie—already dead), `T` (stopped).
+- **Escalate signals deliberately:** Use `SIGHUP` (1) for reloads, `SIGTERM` (15) for graceful shutdown, and `SIGKILL` (9) only after a timeout.
+- **Protect PID 1:** Run containers with `--init` or `dumb-init` and trap `SIGTERM` in Go, Node.js, and Python to drain in-flight requests.
+- **Triage fast:** Use `ps aux`, `ps -ef`, `pgrep`, `pstree -p`, and `ss -tulpn` to trace ancestry and port ownership.
+- **Next:** Move to [07 · I/O Redirection and Pipes](../07-io-redirection-and-pipes/README.md) to master `stdin`/`stdout`/`stderr`, `dup2()`, `2>&1` ordering, and `SIGPIPE`.
 
 ---
 

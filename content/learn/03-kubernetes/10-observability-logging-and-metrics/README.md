@@ -1,13 +1,32 @@
 # 10 - Observability: Centralized Logging & Metrics
 
-> **Prerequisites**: [02 - Pods & Workloads](../02-pods-and-workloads/README.md), [03 - Deployments & ReplicaSets](../03-deployments-and-replicasets/README.md), [09 - Scaling: HPA & VPA](../09-scaling-hpa-and-vpa/README.md).  
-> **Target Audience**: SREs, Platform Engineers, and Distributed Systems Architects designing production observability, Prometheus scraping pipelines, and centralized log telemetry.  
-> **Estimated Deep-Dive Time**: 40 minutes.
+<!-- hero: hld -->
+**Track 03: Kubernetes · Lesson 11 of 13** · Prerequisites: [02 - Pods & Workloads](../02-pods-and-workloads/README.md), [03 - Deployments & ReplicaSets](../03-deployments-and-replicasets/README.md), [09 - Scaling: HPA & VPA](../09-scaling-hpa-and-vpa/README.md)
 
----
+> [!sixty]
+> 1. **Pod disk logs vanish when a Pod is deleted.** Always emit unbuffered, single-line structured JSON to `stdout`/`stderr` so a DaemonSet collector (Fluent Bit, Vector, Promtail) ships logs off-node in seconds.
+> 2. **Unbuffered `stdout` prevents lost crash tracebacks.** Runtimes like Python buffer `stdout` by default; setting `PYTHONUNBUFFERED=1` ensures fatal errors flush before `OOMKilled` (`SIGKILL`).
+> 3. **Enforce kubelet log rotation to prevent `DiskPressure`.** Configure `containerLogMaxSize` and `containerLogMaxFiles` so `CrashLoopBackOff` Pods cannot fill `/var/log/pods` and evict healthy workloads.
+> 4. **Prometheus scrapes `/metrics` via a pull model.** Use Counters (totals), Gauges (current depth), and Histograms (latency buckets for `p95`/`p99`) wired through `ServiceMonitor` CRDs.
+> 5. **Kubernetes Events expire after 1 hour.** Ship Events and metrics to durable TSDBs/log stores rather than relying on `kubectl get events` or `kubectl logs -p` for post-mortems.
 
 > [!TIP]
 > **The Golden Rule of Kubernetes Observability**: **Pods are disposable, so container disk logs die with them.** Applications must never write logs to local container files or rely solely on `kubectl logs`. Always emit structured JSON to `stdout` and `stderr`. A DaemonSet log collector (Fluent Bit, Vector, or Promtail) must capture, enrich, and ship those streams off-node to an external search index before Pod termination.
+
+## Roadmap
+
+When a Pod crashes at 03:00 AM and gets replaced before anyone wakes up, `kubectl logs` is already gone—only centralized logs, Prometheus time-series metrics, and cluster Events preserve the evidence.
+
+After this lecture you will be able to:
+- Trace the DaemonSet log pipeline from unbuffered `stdout`/`stderr` through `/var/log/pods` metadata enrichment to Loki/OpenSearch.
+- Contrast Prometheus pull-model scraping (`Counter`, `Gauge`, `Histogram`) with Kubernetes Events and distributed tracing.
+- Emit structured JSON logs in Go (`zap`), TypeScript (`pino`), and Python (`structlog` with `PYTHONUNBUFFERED=1`).
+- Diagnose `kubectl logs` `context deadline exceeded`, node `DiskPressure`, and `ServiceMonitor` port-name mismatches.
+
+> [!key]
+> Emit unbuffered JSON to `stdout`/`stderr`, enforce kubelet log rotation, and ship telemetry off-node with DaemonSet collectors and Prometheus `ServiceMonitor`s.
+
+<!-- play: learn-k8s-rollout-lab -->
 
 ---
 
@@ -67,6 +86,12 @@ flowchart TD
     Grafana["Grafana Dashboards"] -->|"PromQL"| Prom["Prometheus TSDB"]
     Prom -->|"Fires Alerts"| AM["Alertmanager (Slack / PagerDuty)"]
 ```
+
+> [!model]
+> Think of **Kubernetes observability** like **an aircraft's black box + flight telemetry**: `stdout` JSON logs are the cockpit voice transcript streamed off-plane in real time by Fluent Bit, Prometheus `/metrics` are the engine gauges sampled every few seconds, and `kubectl get events` is the control-tower dispatch log (retained for only 1 hour).
+
+> [!pitfall]
+> **Referencing a numeric port in a Prometheus `ServiceMonitor` instead of the Service's port `name`.** Setting `endpoints[].port: 8080` instead of `port: metrics` silently breaks scraping and leaves targets `DOWN` or missing.
 
 ---
 
@@ -445,6 +470,92 @@ spec:
 ```
 And verify that the ServiceMonitor selector matches the Service labels.
 </details>
+
+---
+
+> [!cheatsheet] Observability (Logging & Metrics) — Master Cheat Sheet
+> ### 1. Telemetry Signals & Prometheus Primitives
+> - **Logs (`stdout`/`stderr`):** Ephemeral on node; ship via Fluent Bit/Vector/Promtail DaemonSet.
+> - **Metrics:** `Counter` (monotonic), `Gauge` (fluctuates), `Histogram` (latency buckets for `p95`/`p99`).
+> - **Events:** Stored in `etcd` with a **1-hour TTL** (`kubectl get events -A --sort-by=.lastTimestamp`).
+>
+> ### 2. Essential Debugging Commands
+> - `kubectl logs -l app=<name> --prefix -f`: Tail logs across all replicas with Pod attribution.
+> - `kubectl logs <pod> --previous`: Read pre-crash logs of a restarted container.
+> - `kubectl top pods -A --sort-by=memory`: Spot memory leaks before `OOMKilled`.
+>
+> ### 3. Production Observability Checklist
+> - [ ] Single-line structured JSON emitted to `stdout`/`stderr` with `trace_id` and `level`
+> - [ ] `PYTHONUNBUFFERED=1` (or synchronous stdout flush) enabled so crash tracebacks are never lost
+> - [ ] Kubelet `containerLogMaxSize` & `containerLogMaxFiles` configured to prevent `DiskPressure`
+> - [ ] `ServiceMonitor.spec.endpoints[].port` references the Service port **name** (e.g., `metrics`)
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why did `kubectl logs -p <pod>` return empty output after a Python batch Pod was `OOMKilled` in production?**  
+> Two reasons: Python buffers `stdout` in memory by default, so an uncatchable `SIGKILL` (`OOMKilled`) wipes the buffer before flushing to disk; additionally, if the Pod is deleted/rescheduled by a controller, node-local container logs are purged unless a DaemonSet collector ships them off-node continuously.
+
+> [!interview]
+> **How does a runaway `CrashLoopBackOff` Pod cause unrelated healthy Pods on the same worker node to be evicted?**  
+> Without kubelet log rotation (`containerLogMaxSize` / `containerLogMaxFiles`), repeated crash tracebacks fill `/var/log/pods` on the node's root disk. Once disk usage crosses the eviction threshold, the kubelet marks the node `DiskPressure` and evicts Pods across the node.
+
+> [!interview]
+> **When exposing Prometheus metrics on a Kubernetes Service, what is the difference between a Counter, a Gauge, and a Histogram?**  
+> A **Counter** only increases (e.g., `http_requests_total`), a **Gauge** goes up and down (e.g., `in_flight_requests` or heap bytes), and a **Histogram** buckets observations (e.g., request durations) so PromQL `histogram_quantile` can compute `p95`/`p99` latencies across Pods.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Observability (Logging & Metrics) Quiz](/practice/quiz/learn-k8s-10-observability-logging-metrics/).
+
+<details>
+<summary><strong>1. How long are Kubernetes <code>Events</code> retained in <code>etcd</code> by default?</strong></summary>
+
+1 hour (TTL), after which they are purged cluster-wide.
+</details>
+
+<details>
+<summary><strong>2. Which environment variable forces Python to flush <code>stdout</code> immediately so crash logs are not lost on <code>SIGKILL</code>?</strong></summary>
+
+`PYTHONUNBUFFERED=1`.
+</details>
+
+<details>
+<summary><strong>3. Which Prometheus metric type should you use to compute <code>p95</code> and <code>p99</code> HTTP latency across Pods?</strong></summary>
+
+**Histogram** (`http_request_duration_seconds_bucket`).
+</details>
+
+<details>
+<summary><strong>4. Why must <code>ServiceMonitor.spec.endpoints[].port</code> specify a string like <code>metrics</code> instead of <code>8080</code>?</strong></summary>
+
+`ServiceMonitor` matches against the Service's named port (`spec.ports[].name`), not the raw integer port number.
+</details>
+
+<details>
+<summary><strong>5. Which <code>kubectl</code> flag reads logs from the container instance that crashed just before the current restart?</strong></summary>
+
+`--previous` (e.g., `kubectl logs <pod> --previous`).
+</details>
+
+<details>
+<summary><strong>6. True or False: <code>kubectl logs</code> reads logs from a central cluster log database inside <code>etcd</code>.</strong></summary>
+
+False. `kube-apiserver` proxies `kubectl logs` directly to the worker node's kubelet on port `10250`.
+</details>
+
+---
+
+## Summary
+
+- **Centralized DaemonSet logging** (Fluent Bit / Vector / Promtail) ships unbuffered `stdout`/`stderr` JSON logs off-node before Pod deletion.
+- **Kubelet log rotation** (`containerLogMaxSize`, `containerLogMaxFiles`) prevents `CrashLoopBackOff` logs from triggering node `DiskPressure`.
+- **Prometheus pull-model scraping** uses `ServiceMonitor` CRDs and `Counter`/`Gauge`/`Histogram` primitives for dashboards, SLOs, and alerting.
+- **Multi-signal debugging** pairs `kubectl logs --previous`, `kubectl get events --sort-by=.lastTimestamp`, and distributed `trace_id`s.
 
 ---
 

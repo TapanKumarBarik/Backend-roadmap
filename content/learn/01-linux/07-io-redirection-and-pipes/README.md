@@ -1,11 +1,32 @@
 # Module 07: I/O Redirection and Pipes
 
-> **Prerequisites:** Module 01 (Shell Basics and Unix Philosophy), Module 06 (Process Management).  
-> **Estimated Reading Time:** 25 minutes  
-> **Target Audience:** Backend Developers, DevOps Engineers, Infrastructure Automation Authors.
+<!-- hero: hld -->
+**Track 01: Linux · Lesson 8 of 20** · Prerequisites: [01 · Shell Basics and Unix Philosophy](../01-shell-basics-and-philosophy/README.md), [06 · Process Management](../06-process-management/README.md)
+
+> [!sixty]
+> 1. **Every process starts with three standard file descriptors:** `0` (`stdin`), `1` (`stdout`), and `2` (`stderr`), which the shell rewires with `dup2()` before `execve()`.
+> 2. **Redirections are evaluated strictly left to right.** Always write `cmd > app.log 2>&1` (or `&> app.log`); writing `2>&1 > app.log` duplicates `stderr` to the terminal before redirecting `stdout`.
+> 3. **Anonymous pipes (`|`) use a 64 KB kernel ring buffer.** Producer and consumer run concurrently; if the consumer exits early, the producer's next write triggers `SIGPIPE` (exit code `141` = `128 + 13`).
+> 4. **Pipelines spawn subshells, so variable mutations inside `cmd | while read` vanish.** Use input redirection (`while read ...; done < file.log`) to keep loop variables in the main shell.
+> 5. **Guard pipelines with `set -euo pipefail` and non-zero size checks.** Otherwise an upstream `pg_dump` or `gpg` failure can silently upload a 0-byte backup to S3.
 
 > [!TIP]
 > **The Golden Rule of Linux I/O:** Every Linux process starts with three standard file descriptors: `0` (stdin), `1` (stdout), and `2` (stderr). The shell evaluates redirections **strictly from left to right**. To capture both normal logs and error traces into a file, always write `> output.log 2>&1` (or `&> output.log`). If you write `2>&1 > output.log`, stderr is duplicated to the terminal *before* stdout is redirected, resulting in uncaptured error logs!
+
+## Roadmap
+
+Silent 0-byte backups, missing error logs in cron jobs, and counters that mysteriously reset to `0` after a `while read` loop all come from misunderstanding file descriptor order, `SIGPIPE`, and pipeline subshells.
+
+After this lecture you will be able to:
+- Trace how `dup2()` and the 64 KB kernel anonymous pipe ring buffer connect `stdin` (`0`), `stdout` (`1`), and `stderr` (`2`) across concurrent processes.
+- Explain why `> file.log 2>&1` captures both streams while `2>&1 > file.log` leaks `stderr` to the terminal.
+- Use `tee`, `/dev/null`, and process substitution (`<(cmd)`) without temporary-file clutter, and fix subshell variable loss with `< file`.
+- Build streaming, backpressure-safe process pipelines without `shell=True` in Go (`io.Pipe`), Node.js (`stream.pipeline`), and Python (`subprocess.Popen`).
+
+> [!key]
+> Redirect `stdout` first, then duplicate `stderr` onto it (`> out.log 2>&1`), and always enable `set -euo pipefail` so upstream `SIGPIPE` or crashes never look like success.
+
+<!-- play: learn-chmod-lab -->
 
 ---
 
@@ -39,6 +60,12 @@ When you run `cmd1 | cmd2`:
 2. Both commands execute **concurrently** in separate child subshell processes.
 3. If `cmd1` generates data faster than `cmd2` consumes it, `cmd1` blocks on `write()` when the 64 KB buffer fills.
 4. If `cmd2` exits early (e.g. `head -n 5`), any subsequent write by `cmd1` triggers a kernel `SIGPIPE` signal (exit code `141`), terminating the producer cleanly.
+
+> [!model]
+> Think of a Unix pipeline as a **64 KB hydraulic hose between two workers**: the shell uses `dup2()` to snap the producer's `FD 1` nozzle onto the hose and the consumer's `FD 0` intake onto the other end. If the consumer drops the hose early, backpressure triggers `SIGPIPE` (`141`) on the producer.
+
+> [!pitfall]
+> **Writing `cmd 2>&1 > out.log` or piping into `while read` to accumulate a counter.** Reversing `2>&1` leaves `stderr` pointing at the terminal, and `cat file | while read` runs the loop in a subshell whose variable updates disappear on exit.
 
 ---
 
@@ -379,6 +406,95 @@ check_db.sh > /dev/null
 ```
 By redirecting only file descriptor 1 (`stdout`) to the bit-bucket sink `/dev/null`, standard output is discarded. File descriptor 2 (`stderr`) remains connected to the default standard error stream (the terminal or cron daemon mailer), ensuring alerts trigger only when real errors occur.
 </details>
+
+---
+
+---
+
+> [!cheatsheet] I/O Redirection & Pipes — Master Cheat Sheet
+> ### 1. File Descriptors & Redirection Order
+> - `0` = `stdin` (`<`) | `1` = `stdout` (`>`, `>>`) | `2` = `stderr` (`2>`)
+> - `cmd > out.log 2>&1` or `cmd &> out.log` — Capture both `stdout` and `stderr`
+> - `cmd > /dev/null` — Discard `stdout` while keeping `stderr` visible for alerts
+>
+> ### 2. Pipes, Splitting & Process Substitution
+> - `cmd1 | cmd2` / `cmd1 |& cmd2` — Pipe `stdout` (or `stdout`+`stderr`) via 64 KB kernel buffer
+> - `cmd | tee -a file.log` — Write to `stdout` and append to file simultaneously
+> - `diff -u <(cmd1) <(cmd2)` — Compare command outputs via `/dev/fd/*` without temp files
+> - `while read -r line; do ...; done < file.log` — Avoid pipeline subshell variable loss
+>
+> ### 3. Production Pipeline Safety Checklist
+> - [ ] Enable `set -euo pipefail` in all backup and streaming scripts
+> - [ ] Verify output artifact size (`stat -c%s`) after piped backup jobs
+> - [ ] Treat exit code `141` (`128 + 13`) as `SIGPIPE` from early reader termination
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why does `cmd > file.log 2>&1` capture both `stdout` and `stderr`, whereas `cmd 2>&1 > file.log` does not?**  
+> Bash evaluates redirections strictly left to right. In `> file.log 2>&1`, `FD 1` is pointed to `file.log` first, and then `FD 2` is duplicated to `FD 1`'s target (`file.log`). In `2>&1 > file.log`, `FD 2` is duplicated to `FD 1`'s *original* target (the terminal) before `FD 1` is redirected to `file.log`.
+
+> [!interview]
+> **Why does `TOTAL=0; cat app.log | while read -r line; do ((TOTAL++)); done; echo $TOTAL` print `0`?**  
+> Each stage of a pipeline (`|`) runs in its own forked child subshell. The `while` loop increments `TOTAL` inside the child subshell's memory, which is discarded when the loop finishes. Redirecting the file directly (`done < app.log`) keeps the loop in the current shell.
+
+> [!interview]
+> **What does exit code `141` mean in a pipeline like `curl -s url | grep -q ok`, and why did it happen?**  
+> Exit code `141` is `128 + 13` (`SIGPIPE`). Once `grep -q` finds a match, it exits immediately and closes its read end of the pipe; when `curl` tries to write the next chunk into the closed pipe, the kernel terminates `curl` with `SIGPIPE`.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question I/O Redirection & Pipes Quiz](/practice/quiz/learn-linux-07-io-redirection-pipes/).
+
+<details>
+<summary><strong>1. What are the numeric file descriptors for `stdin`, `stdout`, and `stderr`?</strong></summary>
+
+`0` (`stdin`), `1` (`stdout`), and `2` (`stderr`).
+</details>
+
+<details>
+<summary><strong>2. What is the difference between `cmd > out.log` and `cmd >> out.log`?</strong></summary>
+
+`>` truncates and overwrites `out.log` (`O_TRUNC`), whereas `>>` appends to the end of `out.log` (`O_APPEND`).
+</details>
+
+<details>
+<summary><strong>3. Which redirection sends `stdout` to `/dev/null` while still letting `stderr` reach cron mail/logs?</strong></summary>
+
+`cmd > /dev/null`
+</details>
+
+<details>
+<summary><strong>4. What kernel mechanism backs `cmd1 | cmd2`, and what is its typical buffer size?</strong></summary>
+
+An anonymous in-memory circular ring buffer (64 KB) wired via `pipe()` and `dup2()`.
+</details>
+
+<details>
+<summary><strong>5. How does `diff <(cmd1) <(cmd2)` avoid creating temporary files on disk?</strong></summary>
+
+Process substitution (`<(...)`) exposes each command's output as a `/dev/fd/<n>` anonymous pipe file descriptor.
+</details>
+
+<details>
+<summary><strong>6. What does `tee -a app.log` do in a pipeline?</strong></summary>
+
+It reads `stdin` and writes simultaneously to `stdout` and appends (`-a`) to `app.log`.
+</details>
+
+---
+
+## Summary
+
+- **Standard streams & `dup2()`:** Processes read FD `0` (`stdin`) and write FD `1` (`stdout`) and FD `2` (`stderr`); redirections evaluate left to right (`> file 2>&1`).
+- **64 KB kernel pipes:** `cmd1 | cmd2` runs both commands concurrently and triggers `SIGPIPE` (`141`) if the reader exits early.
+- **Avoid subshell traps:** Use `while read ...; done < file` instead of `cat file | while read` when mutating shell variables.
+- **Harden piped jobs:** Always pair `set -euo pipefail` with artifact size checks so silent `SIGPIPE` aborts never look like valid backups.
+- **Next:** Move to [08 · Text Processing: grep, sed, and awk](../08-text-processing-grep-sed-awk/README.md) to master regex filtering, stream editing, and log aggregation.
 
 ---
 

@@ -1,13 +1,32 @@
 # 04 - Kubernetes Services & Networking
 
-> **Prerequisites**: [02 - Pods & Workloads](../02-pods-and-workloads/README.md), [03 - Deployments & ReplicaSets](../03-deployments-and-replicasets/README.md).  
-> **Target Audience**: SREs, Platform Engineers, and Backend Systems Architects configuring service discovery, packet routing, and internal network meshes.  
-> **Estimated Deep-Dive Time**: 40 minutes.
+<!-- hero: hld -->
+**Track 03: Kubernetes · Lesson 5 of 13** · Prerequisites: [02 - Pods & Workloads](../02-pods-and-workloads/README.md), [03 - Deployments & ReplicaSets](../03-deployments-and-replicasets/README.md)
 
----
+> [!sixty]
+> 1. **Pod IPs are ephemeral; Services are stable contracts.** A Service gives a volatile set of Pods a durable virtual IP (`ClusterIP`) and CoreDNS name backed by `EndpointSlices`.
+> 2. **Only `Ready: True` Pods receive Service traffic.** Failing a `readinessProbe` removes a Pod's IP from `EndpointSlices`, preventing `kube-proxy` from routing requests to unready containers.
+> 3. **Port disambiguation prevents black-hole routing.** `port` is the Service VIP port, `targetPort` is the container's listening port, and `nodePort` (`30000–32767`) opens on every cluster node.
+> 4. **CoreDNS `ndots:5` adds lookup latency for external domains.** Names with fewer than 5 dots walk the cluster search list (`svc.cluster.local`) before querying external DNS unless terminated with a trailing dot or tuned via `dnsConfig`.
+> 5. **At high RPS, `kube-proxy` IPVS outperforms `iptables`.** Sequential `iptables` chains degrade at scale and can saturate `nf_conntrack`, whereas IPVS uses $O(1)$ kernel hash tables.
 
 > [!TIP]
 > **The Golden Rule of Kubernetes Networking**: **Pods are ephemeral, IP addresses are volatile, but Services are immutable contracts.** Never communicate directly with Pod IPs in production. A Service provides a durable virtual IP (VIP) and CoreDNS name backed by dynamic, kernel-level packet rewriting (`kube-proxy` via iptables or IPVS) and continuously synced `EndpointSlices`. Only Pods reporting `Ready: True` across active readiness probes receive traffic.
+
+## Roadmap
+
+Every microservice call inside Kubernetes relies on CoreDNS, `EndpointSlices`, and `kube-proxy`—and a single mismatched label selector or `ndots:5` tax can silently drop or slow down production traffic.
+
+After this lecture you will be able to:
+- Trace packet flow from a client Pod through CoreDNS, `EndpointSlices`, and `kube-proxy` DNAT to a backend Pod.
+- Choose accurately between `ClusterIP`, `NodePort`, `LoadBalancer`, `ExternalName`, and `Headless` (`clusterIP: None`) Services.
+- Disambiguate `port`, `targetPort`, `nodePort`, and `containerPort` in Service and Pod manifests.
+- Diagnose zero-endpoint outages, `ndots:5` DNS latency, and `nf_conntrack` saturation.
+
+> [!key]
+> A Service routes traffic solely by matching `spec.selector` against `Ready` Pod labels in the same namespace—if `kubectl get endpoints <svc>` shows `<none>`, traffic hits a TCP reset wall.
+
+<!-- play: learn-k8s-rollout-lab -->
 
 ---
 
@@ -71,6 +90,12 @@ flowchart TD
     KP -->|"Load Balance"| ReadyPods["Ready Pods: A (.4:8080), B (.5:8080)"]
     KP -.->|"Excluded"| NotReady["NotReady Pod: C (.6:8080)"]
 ```
+
+> [!model]
+> Think of a Kubernetes Service like **a company's main switchboard number**: employees (Pods) join, leave, or move desks (IPs) every hour, but callers only ever dial `order-svc` (CoreDNS) or its virtual extension (`ClusterIP`), while `EndpointSlices` and `kube-proxy` keep the live routing table updated to `Ready` extensions only.
+
+> [!pitfall]
+> **Long-lived HTTP/gRPC connection pooling to a `ClusterIP` VIP.** Because `kube-proxy` performs DNAT per new TCP connection, a client that holds one persistent TCP socket open forever will pin 100% of its requests to the original backend Pod even after the Deployment scales from 2 to 20 Pods.
 
 ---
 
@@ -666,6 +691,91 @@ kubectl run test-ns --rm -it --image=busybox:1.28 -- nslookup postgres-service.d
    ```
 2. Verify that no `NetworkPolicy` in `data-tier` blocks ingress packets originating from the `default` namespace.
 </details>
+
+---
+
+> [!cheatsheet] Kubernetes Services & Networking — Master Cheat Sheet
+> ### 1. Service Types & DNS Format
+> - **`ClusterIP`:** Internal virtual IP; FQDN = `<svc>.<ns>.svc.cluster.local`.
+> - **`NodePort`:** Exposes `30000–32767` on every node; **`LoadBalancer`:** provisions cloud NLB/ALB.
+> - **`Headless` (`clusterIP: None`):** Returns Pod A-records directly (StatefulSets, gRPC client LB).
+>
+> ### 2. Port & Diagnostics Mapping
+> - **`port`** (Service VIP) → **`targetPort`** (Container listening port); **`nodePort`** (Node host port).
+> - `kubectl get ep <svc>` / `kubectl get endpointslices`: First check for `503` or `Connection refused`.
+>
+> ### 3. Production Networking Checklist
+> - [ ] `Service.spec.selector` matches `Deployment.spec.template.metadata.labels`
+> - [ ] Every backend Pod exposes a working `readinessProbe`
+> - [ ] HTTP/gRPC clients bound `MaxIdleConnsPerHost` / `IdleConnTimeout` to rebalance across scaled Pods
+> - [ ] External API calls mitigate `ndots:5` (trailing dot or `dnsConfig`) and high-RPS clusters evaluate IPVS
+
+---
+
+## Interview questions
+
+> [!interview]
+> **How does a `ClusterIP` Service route traffic to Pods under the hood if `ClusterIP` is a virtual IP not bound to any physical network interface?**  
+> `kube-proxy` watches `EndpointSlices` via `kube-apiserver` and programs Linux kernel netfilter (`iptables` or `IPVS`) rules on every node. When a Pod sends a packet to the `ClusterIP`, the kernel intercepts it with DNAT and rewrites the destination IP:port to a healthy `Ready` Pod's IP:`targetPort`, using `conntrack` to reverse-NAT the response.
+
+> [!interview]
+> **A Deployment's Pods are all `Running` (`0/1` or `1/1`), yet requests to the Service return `Connection refused` and `kubectl get endpoints` shows `<none>`. What are the two most common causes?**  
+> Either (1) the Service's `spec.selector` labels do not match the Pod template labels (a "ghost deployment" selector mismatch), or (2) all Pods are failing their `readinessProbe` (`0/1 Ready`), causing the EndpointSlice controller to exclude their IPs.
+
+> [!interview]
+> **Why does CoreDNS's default `ndots:5` setting slow down external API calls like `api.stripe.com`, and how do you fix it?**  
+> Because `api.stripe.com` has only 2 dots (< 5), `glibc` appends every cluster search domain (`default.svc.cluster.local`, `svc.cluster.local`, `cluster.local`, etc.) and issues sequential `NXDOMAIN` lookups before trying the root domain. You can eliminate those extra queries by appending a trailing dot (`api.stripe.com.`) or setting `dnsConfig.options` with `ndots: "2"`.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Services & Networking Quiz](/practice/quiz/learn-k8s-04-services-and-networking/).
+
+<details>
+<summary><strong>1. Which Service field specifies the port the application process actually listens on inside the container?</strong></summary>
+
+`targetPort` (whereas `port` is exposed on the Service's `ClusterIP` VIP).
+</details>
+
+<details>
+<summary><strong>2. What does `kubectl get endpoints &lt;svc&gt;` output when a Service selector matches zero <code>Ready</code> Pods?</strong></summary>
+
+`<none>`.
+</details>
+
+<details>
+<summary><strong>3. How does a Pod in the <code>default</code> namespace reach a Service named <code>postgres-service</code> in the <code>data-tier</code> namespace?</strong></summary>
+
+By including the namespace qualifier: `postgres-service.data-tier` or `postgres-service.data-tier.svc.cluster.local`.
+</details>
+
+<details>
+<summary><strong>4. Which Service type sets <code>clusterIP: None</code> so DNS returns individual Pod IPs directly?</strong></summary>
+
+A **Headless Service** (used with StatefulSets and client-side load balancing).
+</details>
+
+<details>
+<summary><strong>5. Why does switching <code>kube-proxy</code> from <code>iptables</code> to <code>IPVS</code> help at 5,000+ RPS?</strong></summary>
+
+IPVS uses $O(1)$ kernel hash tables instead of $O(n)$ sequential `iptables` chains, reducing CPU overhead and packet latency.
+</details>
+
+<details>
+<summary><strong>6. True or False: Declaring <code>containerPort: 8080</code> in a Pod spec automatically opens a firewall rule and creates a Service.</strong></summary>
+
+False. `containerPort` is purely informational metadata; you must still create a `Service` to expose the Pod.
+</details>
+
+---
+
+## Summary
+
+- **Services decouple callers from ephemeral Pod IPs** using a stable `ClusterIP` VIP, CoreDNS name, `EndpointSlices`, and `kube-proxy` DNAT.
+- **Readiness gates traffic:** only `Ready: True` Pods matching `spec.selector` are registered in `EndpointSlices`.
+- **CoreDNS search paths** resolve `<svc>.<ns>.svc.cluster.local`, while `ndots:5` can add external lookup overhead if untuned.
+- **Production resilience** requires matching selectors, bounded client connection pooling, and IPVS/`nf_conntrack` tuning at high RPS.
 
 ---
 

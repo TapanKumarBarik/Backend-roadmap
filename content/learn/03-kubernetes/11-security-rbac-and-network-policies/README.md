@@ -1,13 +1,32 @@
 # 11 - Security: RBAC & NetworkPolicies
 
-> **Prerequisites**: [01 - Kubernetes Architecture](../01-kubernetes-architecture-and-concepts/README.md), [04 - Services & Networking](../04-services-and-networking/README.md), [05 - ConfigMaps & Secrets](../05-configmaps-and-secrets/README.md).  
-> **Target Audience**: Platform Security Architects, DevSecOps Engineers, and Senior SREs enforcing least-privilege API authorization, workload identities, and zero-trust packet microsegmentation.  
-> **Estimated Deep-Dive Time**: 40 minutes.
+<!-- hero: hld -->
+**Track 03: Kubernetes · Lesson 12 of 13** · Prerequisites: [01 - Kubernetes Architecture](../01-kubernetes-architecture-and-concepts/README.md), [04 - Services & Networking](../04-services-and-networking/README.md), [05 - ConfigMaps & Secrets](../05-configmaps-and-secrets/README.md)
 
----
+> [!sixty]
+> 1. **Kubernetes security has two independent planes: RBAC and NetworkPolicies.** RBAC restricts *who can call `kube-apiserver`*, while NetworkPolicies restrict *which Pods can send packets to other Pods*.
+> 2. **Disable `automountServiceAccountToken` on Pods that do not call the K8s API.** By default, every Pod mounts a ServiceAccount JWT at `/var/run/secrets/kubernetes.io/serviceaccount/token`—an SSRF goldmine if over-privileged.
+> 3. **`Role` is namespaced; `ClusterRole` is cluster-wide.** Never bind `default` ServiceAccounts to `cluster-admin`; grant only the minimal `verbs` (`get`, `list`, `watch`) on exact `resources`.
+> 4. **Default-Deny Egress NetworkPolicies break DNS unless CoreDNS is whitelisted.** Always allow UDP/TCP port `53` to `kube-dns` in `kube-system` when restricting egress.
+> 5. **NetworkPolicies require a policy-enforcing CNI.** Basic CNIs like Flannel ignore NetworkPolicy manifests; enforce them with Calico or Cilium.
 
 > [!TIP]
 > **The Golden Rule of Kubernetes Security**: **Default to deny across both control plane and data plane.** For the control plane, always set `automountServiceAccountToken: false` on Pods unless they explicitly interact with the Kubernetes API, and bind strictly scoped `Roles` (never `cluster-admin`). For the data plane, deploy a **Default-Deny Ingress & Egress NetworkPolicy** to every namespace, explicitly whitelisting CoreDNS (UDP 53) and verified microservice dependencies.
+
+## Roadmap
+
+An SSRF bug in one web Pod or a flat Pod network overlay can turn a single application vulnerability into a full cluster takeover unless both RBAC and NetworkPolicies enforce least privilege.
+
+After this lecture you will be able to:
+- Design least-privilege `ServiceAccount`, `Role`/`ClusterRole`, and `RoleBinding`/`ClusterRoleBinding` policies and verify them with `kubectl auth can-i`.
+- Explain how an SSRF vulnerability combined with default `automountServiceAccountToken` and `cluster-admin` leads to cluster takeover.
+- Author Default-Deny Ingress/Egress `NetworkPolicy` manifests with explicit CoreDNS (`53`) and `namespaceSelector`/`podSelector` allowlists.
+- Build in-cluster API clients in Go, TypeScript, and Python that handle `403 Forbidden` RBAC errors cleanly.
+
+> [!key]
+> Default to deny on both planes: set `automountServiceAccountToken: false` with scoped `Role`s on the control plane, and enforce Default-Deny `NetworkPolicy` (with CoreDNS port `53` allowed) on a policy-capable CNI.
+
+<!-- play: learn-k8s-rollout-lab -->
 
 ---
 
@@ -49,6 +68,12 @@ flowchart TD
     Web -->|"DNS :53"| DNS["CoreDNS (kube-system)"]
     API -->|"DNS :53"| DNS
 ```
+
+> [!model]
+> Think of **RBAC and NetworkPolicies** like **building badge permissions and physical fire doors**: **RBAC** controls which API server commands your ServiceAccount badge can run (`get`, `list`, `delete`), while **NetworkPolicies** lock the hallway fire doors between Pods so a compromised frontend Pod can never even open a TCP socket to PostgreSQL.
+
+> [!pitfall]
+> **Writing `NetworkPolicy` manifests on a cluster using a CNI without policy enforcement (like default Flannel or kindnet).** `kube-apiserver` accepts the YAML with zero errors, giving a false sense of security while all Pod-to-Pod traffic remains wide open.
 
 ---
 
@@ -532,6 +557,92 @@ The application is attempting to list Pods across all namespaces (`/api/v1/pods`
 1. If cluster-wide visibility is truly required, replace the `Role` and `RoleBinding` with a `ClusterRole` and `ClusterRoleBinding`.
 2. If the application only needs to see Pods in its own namespace, update the application client code to call `listNamespacedPod(namespace="default")` rather than the cluster-wide endpoint.
 </details>
+
+---
+
+> [!cheatsheet] Security (RBAC & NetworkPolicies) — Master Cheat Sheet
+> ### 1. RBAC Primitives & Least Privilege
+> - **`Role` + `RoleBinding`:** Namespace-scoped permissions; **`ClusterRole` + `ClusterRoleBinding`:** Cluster-wide.
+> - **`automountServiceAccountToken: false`:** Mandatory on Pods/ServiceAccounts that do not call `kube-apiserver`.
+> - **`kubectl auth can-i <verb> <resource> --as=system:serviceaccount:<ns>:<sa>`:** Dry-run RBAC test.
+>
+> ### 2. NetworkPolicy Zero-Trust Rules
+> - **`podSelector: {}` + `policyTypes: [Ingress, Egress]`:** Default-deny all traffic in a namespace.
+> - **Always whitelist CoreDNS:** Allow UDP/TCP port `53` to `k8s-app: kube-dns` when `Egress` is restricted.
+> - **Requires policy CNI:** Calico, Cilium, or Weave Net (Flannel alone does not enforce NetworkPolicies).
+>
+> ### 3. Production Security Checklist
+> - [ ] Zero `cluster-admin` bindings on `default` or application ServiceAccounts
+> - [ ] `automountServiceAccountToken: false` set on all non-operator workloads
+> - [ ] Default-deny Ingress & Egress `NetworkPolicy` applied per namespace
+> - [ ] `kubectl auth can-i` verified in CI/CD before deploying controllers
+
+---
+
+## Interview questions
+
+> [!interview]
+> **How can an SSRF vulnerability in a web Pod turn into a full Kubernetes cluster compromise, and how do you prevent it?**  
+> If `automountServiceAccountToken` is left enabled (default `true`), an attacker exploiting SSRF (`file:///var/run/secrets/kubernetes.io/serviceaccount/token`) can steal the Pod's ServiceAccount JWT. If that ServiceAccount has broad RBAC (`cluster-admin`), the attacker can dump all cluster Secrets. Prevent this by setting `automountServiceAccountToken: false`, scoping RBAC to minimal `Role`s, and enforcing egress `NetworkPolicy` rules.
+
+> [!interview]
+> **You apply a Default-Deny Egress `NetworkPolicy` to a namespace and every microservice immediately fails with DNS timeouts. Why?**  
+> Pod DNS lookups travel over the Pod network to CoreDNS on UDP/TCP port `53` in `kube-system`. A Default-Deny Egress policy blocks outbound traffic to port `53` unless you add an explicit egress rule allowing `kube-dns` on port `53`.
+
+> [!interview]
+> **Why does a `NetworkPolicy` sometimes have no effect even though `kubectl apply` succeeded and `kubectl get netpol` lists it?**  
+> NetworkPolicies are enforced by the cluster's CNI plugin (such as Calico or Cilium), not by `kube-apiserver`. If the cluster runs a basic CNI that lacks policy enforcement (e.g., Flannel or default kindnet), the API stores the object but programs zero firewall/eBPF rules.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Security (RBAC & NetworkPolicies) Quiz](/practice/quiz/learn-k8s-11-security-rbac-netpol/).
+
+<details>
+<summary><strong>1. Which Pod/ServiceAccount field prevents Kubernetes from mounting a ServiceAccount JWT into <code>/var/run/secrets/kubernetes.io/serviceaccount/</code>?</strong></summary>
+
+`automountServiceAccountToken: false`.
+</details>
+
+<details>
+<summary><strong>2. What is the difference between a <code>Role</code> and a <code>ClusterRole</code>?</strong></summary>
+
+A `Role` grants permissions within a single namespace, whereas a `ClusterRole` covers cluster-wide or non-namespaced resources (like `Nodes` or `PersistentVolumes`) and can be bound across all namespaces.
+</details>
+
+<details>
+<summary><strong>3. Which command lets you test whether ServiceAccount <code>reader-sa</code> can delete Pods without spawning a Pod?</strong></summary>
+
+`kubectl auth can-i delete pods --as=system:serviceaccount:default:reader-sa`.
+</details>
+
+<details>
+<summary><strong>4. In a <code>NetworkPolicy</code>, what does <code>podSelector: {}</code> select?</strong></summary>
+
+Every Pod in that policy's namespace.
+</details>
+
+<details>
+<summary><strong>5. Why must an Egress-restricting <code>NetworkPolicy</code> explicitly allow UDP/TCP port <code>53</code> to <code>kube-dns</code>?</strong></summary>
+
+Otherwise all CoreDNS Service name lookups from Pods in that namespace are blocked and fail with DNS timeouts.
+</details>
+
+<details>
+<summary><strong>6. True or False: Kubernetes RBAC permissions are additive—there are no explicit "Deny" rules in RBAC.</strong></summary>
+
+True. RBAC defaults to deny everything and only grants actions explicitly allowed by a `RoleBinding` or `ClusterRoleBinding`.
+</details>
+
+---
+
+## Summary
+
+- **Control plane least privilege** combines `automountServiceAccountToken: false` with minimal namespace-scoped `Role`s and `RoleBinding`s.
+- **Data plane microsegmentation** uses Default-Deny `NetworkPolicy` (`podSelector: {}`) plus explicit Ingress/Egress allowlists.
+- **Egress policies must allow CoreDNS (`:53`)** and require a policy-enforcing CNI such as Calico or Cilium.
+- **Programmatic API clients** use `InClusterConfig` for automatic token rotation and handle `403 Forbidden` gracefully.
 
 ---
 

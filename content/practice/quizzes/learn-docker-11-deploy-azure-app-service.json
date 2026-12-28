@@ -1,0 +1,213 @@
+{
+  "title": "Deploying Containers to Azure App Service",
+  "topic": "docker",
+  "difficulty": "intermediate",
+  "module": "learn/02-docker/11-deploy-to-azure-app-service/README.md",
+  "description": "WEBSITES_PORT routing, App Service Plan compute, WEBSITES_ENABLE_APP_SERVICE_STORAGE=false, zero-downtime deployment slots, and auto-TLS ingress.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What happens when you deploy a container listening on port 8000 to Azure App Service without setting `WEBSITES_PORT=8000`?",
+      "options": [
+        { "id": "a", "text": "App Service automatically scans all 65,535 ports and finds 8000" },
+        { "id": "b", "text": "The container runs, but the App Service proxy probes port 80/8080, times out, and returns HTTP 503 Service Unavailable" },
+        { "id": "c", "text": "App Service rewrites the Dockerfile EXPOSE line" },
+        { "id": "d", "text": "Traffic routes over UDP instead of TCP" }
+      ],
+      "answer": ["b"],
+      "explanation": "App Service's front-end proxy routes to port 80 (or 8080) by default; `WEBSITES_PORT` is mandatory when your app listens on another port."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why does Azure App Service provide automatic HTTPS at `*.azurewebsites.net` out of the box, unlike raw ACI?",
+      "options": [
+        { "id": "a", "text": "App Service operates at Layer 7 behind Microsoft's managed reverse proxy tier with wildcard TLS termination" },
+        { "id": "b", "text": "ACI blocks TCP port 443" },
+        { "id": "c", "text": "App Service disables encryption internally" },
+        { "id": "d", "text": "App Service requires you to run certbot inside every container" }
+      ],
+      "answer": ["a"],
+      "explanation": "App Service terminates TLS at Microsoft's managed Layer 7 front end and forwards HTTP internally to `WEBSITES_PORT`, whereas ACI is Layer 4."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the performance benefit of setting `WEBSITES_ENABLE_APP_SERVICE_STORAGE=false` for stateless containers?",
+      "options": [
+        { "id": "a", "text": "It doubles the container's RAM" },
+        { "id": "b", "text": "It disables the slow networked `/home` SMB/CIFS share so the container runs on fast local ephemeral SSDs" },
+        { "id": "c", "text": "It enables free Azure SQL Database" },
+        { "id": "d", "text": "It disables container logging" }
+      ],
+      "answer": ["b"],
+      "explanation": "Mounted Azure Files `/home` SMB shares incur >15ms I/O latency; stateless 12-factor containers should disable it and use local SSDs."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How does a Deployment Slot swap in Azure App Service achieve zero-downtime releases?",
+      "options": [
+        { "id": "a", "text": "It stops production, pulls the new image, and starts it again" },
+        { "id": "b", "text": "It warms up the new container in the staging slot, verifies health probes, then atomically switches the SDN VIP mapping while draining in-flight connections" },
+        { "id": "c", "text": "It copies files over FTP into the running container" },
+        { "id": "d", "text": "It reboots the App Service Plan VM" }
+      ],
+      "answer": ["b"],
+      "explanation": "Slot swaps warm up the target container before atomically flipping the Virtual IP routing pointer."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is the default container startup timeout in Azure App Service before `WEBSITES_CONTAINER_START_TIME_LIMIT` is increased?",
+      "options": [
+        { "id": "a", "text": "30 seconds" },
+        { "id": "b", "text": "230 seconds" },
+        { "id": "c", "text": "600 seconds" },
+        { "id": "d", "text": "3600 seconds" }
+      ],
+      "answer": ["b"],
+      "explanation": "By default App Service waits 230 seconds for the container to respond to its warmup probe; heavy images can raise this via `WEBSITES_CONTAINER_START_TIME_LIMIT`."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does enabling `DOCKER_ENABLE_CI=true` on a containerized Web App do?",
+      "options": [
+        { "id": "a", "text": "Runs pytest inside Azure" },
+        { "id": "b", "text": "Activates automated deployment webhooks when a new image is pushed to the configured ACR tag" },
+        { "id": "c", "text": "Builds Dockerfiles inside App Service" },
+        { "id": "d", "text": "Disables HTTPS" }
+      ],
+      "answer": ["b"],
+      "explanation": "Enabling continuous deployment triggers an App Service pull/restart webhook whenever ACR receives a new push."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which command streams live container stdout/stderr logs from an Azure App Service Web App?",
+      "options": [
+        { "id": "a", "text": "az webapp log tail --resource-group <rg> --name <app>" },
+        { "id": "b", "text": "az container logs --name <app>" },
+        { "id": "c", "text": "docker logs <app>.azurewebsites.net" },
+        { "id": "d", "text": "az acr tail --name <app>" }
+      ],
+      "answer": ["a"],
+      "explanation": "`az webapp log tail` streams live filesystem container logs from the running App Service instance."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which command enables container logging to the App Service filesystem so `log tail` captures stdout?",
+      "options": [
+        { "id": "a", "text": "az webapp log config --docker-container-logging filesystem" },
+        { "id": "b", "text": "az webapp enable-logs" },
+        { "id": "c", "text": "docker log --azure" },
+        { "id": "d", "text": "az appservice plan update --logs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Configuring `--docker-container-logging filesystem` turns on container stdout/stderr capture."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the relationship between an **App Service Plan** and a **Web App**?",
+      "options": [
+        { "id": "a", "text": "A Web App defines the VM tier; an App Service Plan is the container image" },
+        { "id": "b", "text": "An App Service Plan represents the underlying managed compute VMs and pricing tier; one or more Web Apps run on that plan" },
+        { "id": "c", "text": "They are unrelated Azure resources" },
+        { "id": "d", "text": "An App Service Plan is only for Windows containers" }
+      ],
+      "answer": ["b"],
+      "explanation": "You pay for the App Service Plan's compute capacity (e.g., B1, P1v3) and host Web Apps on it."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "True or false: Deleting a Web App with `az webapp delete` automatically deletes its underlying App Service Plan and stops all billing.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Billing is tied to the App Service Plan; you must also run `az appservice plan delete` (or `az group delete`) to stop charges."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which `az webapp config appsettings set` setting points App Service to your private Azure Container Registry?",
+      "options": [
+        { "id": "a", "text": "DOCKER_REGISTRY_SERVER_URL=https://<acr>.azurecr.io" },
+        { "id": "b", "text": "ACR_ENDPOINT=<acr>" },
+        { "id": "c", "text": "WEBSITES_REGISTRY=<acr>" },
+        { "id": "d", "text": "CONTAINER_HOST=<acr>" }
+      ],
+      "answer": ["a"],
+      "explanation": "`DOCKER_REGISTRY_SERVER_URL` specifies the registry base URL used by Kudu/App Service to pull private images."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which command restarts an Azure App Service Web App after updating container settings?",
+      "options": [
+        { "id": "a", "text": "az webapp restart --resource-group <rg> --name <app>" },
+        { "id": "b", "text": "az webapp reboot" },
+        { "id": "c", "text": "docker restart <app>" },
+        { "id": "d", "text": "az container restart" }
+      ],
+      "answer": ["a"],
+      "explanation": "`az webapp restart` restarts the container host for that Web App."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "During an App Service deployment slot swap, what happens to existing in-flight HTTP/TCP connections on the old production container?",
+      "options": [
+        { "id": "a", "text": "They are immediately reset with TCP RST" },
+        { "id": "b", "text": "They are allowed to drain gracefully while new requests route to the swapped-in container" },
+        { "id": "c", "text": "They are replayed from scratch" },
+        { "id": "d", "text": "They are redirected to ACI" }
+      ],
+      "answer": ["b"],
+      "explanation": "Connection draining lets active requests finish before the old container is retired."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "True or false: Azure App Service for Containers requires you to configure NGINX inside your container just to serve HTTPS on `*.azurewebsites.net`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "App Service's front-end proxy handles TLS termination and forwards plain HTTP internally to `WEBSITES_PORT`."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What CLI command performs an atomic cutover from the `staging` slot to `production`?",
+      "options": [
+        { "id": "a", "text": "az webapp deployment slot swap --resource-group <rg> --name <app> --slot staging --target-slot production" },
+        { "id": "b", "text": "az webapp promote --from staging" },
+        { "id": "c", "text": "az webapp merge --slot staging" },
+        { "id": "d", "text": "docker tag staging production" }
+      ],
+      "answer": ["a"],
+      "explanation": "`az webapp deployment slot swap` swaps the VIP mappings between `staging` and `production`."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What happens if an App Service container fails to respond on `WEBSITES_PORT` within `WEBSITES_CONTAINER_START_TIME_LIMIT`?",
+      "options": [
+        { "id": "a", "text": "App Service keeps it running and serves traffic anyway" },
+        { "id": "b", "text": "App Service aborts startup, marks the site unhealthy, and returns 503 Application Error" },
+        { "id": "c", "text": "App Service switches to port 22" },
+        { "id": "d", "text": "App Service deletes the ACR image" }
+      ],
+      "answer": ["b"],
+      "explanation": "If the container does not pass its port probe within the start time limit, App Service terminates the attempt and returns HTTP 503."
+    }
+  ]
+}

@@ -292,5 +292,8 @@ export const PIECES = {
   'nn-rnn-gate-lab': () => import('./widgets/nnRnnGateLab.js'),
   'nn-vae-elbo-lab': () => import('./widgets/nnVaeElboLab.js'),
   'nn-gnn-vit-lab': () => import('./widgets/nnGnnVitLab.js'),
-  'nn-quant-amp-lab': () => import('./widgets/nnQuantAmpLab.js')
+  'nn-quant-amp-lab': () => import('./widgets/nnQuantAmpLab.js'),
+  'learn-chmod-lab': () => import('./widgets/learnChmodLab.js'),
+  'learn-docker-layer-lab': () => import('./widgets/learnDockerLayerLab.js'),
+  'learn-k8s-rollout-lab': () => import('./widgets/learnK8sRolloutLab.js')
 };

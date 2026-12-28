@@ -1,0 +1,211 @@
+{
+  "title": "Systemd Services and Daemons",
+  "topic": "linux",
+  "difficulty": "intermediate",
+  "module": "learn/01-linux/11-systemd-services/README.md",
+  "description": "systemd PID 1, Cgroup process supervision, unit file anatomy, systemctl lifecycle, crash-loop rate limits, and Type=notify.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How does `systemd` guarantee that stopping a service also terminates child worker processes it spawned?",
+      "options": [
+        { "id": "a", "text": "By scanning /etc/init.d PID files" },
+        { "id": "b", "text": "By isolating every service inside a Linux Control Group (Cgroup) and signaling all PIDs in that Cgroup" },
+        { "id": "c", "text": "By rebooting the kernel" },
+        { "id": "d", "text": "By running every service as PID 1" }
+      ],
+      "answer": ["b"],
+      "explanation": "Every process spawned by ExecStart inherits the service's Cgroup slice, so systemctl stop terminates the entire process tree cleanly."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "A service shows `Loaded: ... disabled` and `Active: active (running)`. What happens after a server reboot?",
+      "options": [
+        { "id": "a", "text": "It starts automatically because it was active before reboot" },
+        { "id": "b", "text": "It will NOT start automatically on boot because it is not enabled" },
+        { "id": "c", "text": "systemd deletes the unit file" },
+        { "id": "d", "text": "It starts only if a user logs in via SSH" }
+      ],
+      "answer": ["b"],
+      "explanation": "active (running) is runtime state in RAM; enabled creates the boot-time symlink in /etc/systemd/system/*.wants/."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "You edit `/etc/systemd/system/api.service` and run `sudo systemctl restart api.service`, but the old flags are still used. What step did you miss?",
+      "options": [
+        { "id": "a", "text": "sudo systemctl enable api.service" },
+        { "id": "b", "text": "sudo systemctl daemon-reload" },
+        { "id": "c", "text": "sudo systemctl reset-failed api.service" },
+        { "id": "d", "text": "sudo systemctl mask api.service" }
+      ],
+      "answer": ["b"],
+      "explanation": "systemd caches unit definitions in memory; daemon-reload instructs it to re-parse unit files from disk."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why can `Restart=always` with `RestartSec=0` cause a permanent outage after a brief 45-second database blip?",
+      "options": [
+        { "id": "a", "text": "RestartSec=0 disables Cgroups" },
+        { "id": "b", "text": "5 rapid crashes in 10 seconds trip systemd's StartLimitBurst rate limiter, locking the unit in `failed (start-limit-hit)`" },
+        { "id": "c", "text": "systemd deletes /etc/systemd/system/ units after 5 crashes" },
+        { "id": "d", "text": "Restart=always only works with Type=forking" }
+      ],
+      "answer": ["b"],
+      "explanation": "With zero backoff, 5 crashes occur in milliseconds, hitting the default StartLimitBurst=5 in StartLimitIntervalSec=10s and halting further restarts."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which command clears a `failed (Result: start-limit-hit)` state so a unit can be started again?",
+      "options": [
+        { "id": "a", "text": "sudo systemctl reload <svc>" },
+        { "id": "b", "text": "sudo systemctl reset-failed <svc>" },
+        { "id": "c", "text": "sudo systemctl disable <svc>" },
+        { "id": "d", "text": "sudo systemctl cat <svc>" }
+      ],
+      "answer": ["b"],
+      "explanation": "systemctl reset-failed clears the failed status and burst rate-limit counters."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "With `Restart=on-failure`, systemd will automatically restart the service if an operator runs `sudo systemctl stop <svc>`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Restart=on-failure only restarts on non-zero exit codes, uncaught signals, or timeouts—not clean stops via systemctl stop or exit 0."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Where should custom administrator-authored `.service` unit files be placed?",
+      "options": [
+        { "id": "a", "text": "/etc/systemd/system/" },
+        { "id": "b", "text": "/proc/systemd/units/" },
+        { "id": "c", "text": "/var/log/systemd/" },
+        { "id": "d", "text": "/bin/systemd/" }
+      ],
+      "answer": ["a"],
+      "explanation": "/etc/systemd/system/ is the standard directory for local administrator unit files and overrides."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which `[Service]` directive prevents `Too many open files` errors under high network concurrency?",
+      "options": [
+        { "id": "a", "text": "TimeoutStopSec=30s" },
+        { "id": "b", "text": "LimitNOFILE=65536" },
+        { "id": "c", "text": "RestartSec=5s" },
+        { "id": "d", "text": "Type=simple" }
+      ],
+      "answer": ["b"],
+      "explanation": "LimitNOFILE sets the maximum number of open file descriptors (sockets and files) for the service."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does `After=network.target postgresql.service` in `[Unit]` control?",
+      "options": [
+        { "id": "a", "text": "It automatically installs PostgreSQL" },
+        { "id": "b", "text": "Ordering: this unit waits to start until network.target and postgresql.service have started" },
+        { "id": "c", "text": "It shares environment variables with PostgreSQL" },
+        { "id": "d", "text": "It binds the service to port 5432" }
+      ],
+      "answer": ["b"],
+      "explanation": "After= defines startup ordering dependencies between units."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does `systemctl reload <svc>` typically do when `ExecReload=/bin/kill -HUP $MAINPID` is configured?",
+      "options": [
+        { "id": "a", "text": "Kills the process with SIGKILL and boots a new one" },
+        { "id": "b", "text": "Sends SIGHUP so the service reloads configuration without dropping active connections" },
+        { "id": "c", "text": "Runs daemon-reload" },
+        { "id": "d", "text": "Reboots the host" }
+      ],
+      "answer": ["b"],
+      "explanation": "reload triggers ExecReload (commonly SIGHUP) for zero-downtime config reloads."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "Setting `User=appuser` in `[Service]` drops root privileges before executing the service binary.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Running services as an unprivileged User= and Group= limits blast radius if the application is compromised."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In a `Type=notify` systemd unit, how does the application signal that it is ready to serve traffic?",
+      "options": [
+        { "id": "a", "text": "By writing to /var/run/ready.pid" },
+        { "id": "b", "text": "By sending `READY=1` over the Unix datagram socket at `$NOTIFY_SOCKET`" },
+        { "id": "c", "text": "By exiting with code 0" },
+        { "id": "d", "text": "By printing READY to stdout" }
+      ],
+      "answer": ["b"],
+      "explanation": "systemd passes the socket path in NOTIFY_SOCKET; the service sends READY=1 via sd_notify / unixgram socket."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which `[Install]` target is standard for non-graphical backend server services?",
+      "options": [
+        { "id": "a", "text": "WantedBy=graphical.target" },
+        { "id": "b", "text": "WantedBy=multi-user.target" },
+        { "id": "c", "text": "WantedBy=rescue.target" },
+        { "id": "d", "text": "WantedBy=halt.target" }
+      ],
+      "answer": ["b"],
+      "explanation": "multi-user.target is the standard multi-user networking boot target for Linux servers."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which command verifies that `systemd` is running as PID 1 on the host?",
+      "options": [
+        { "id": "a", "text": "ps -p 1 -o comm=" },
+        { "id": "b", "text": "systemctl enable pid1" },
+        { "id": "c", "text": "ls /etc/init.d" },
+        { "id": "d", "text": "uname -r" }
+      ],
+      "answer": ["a"],
+      "explanation": "ps -p 1 -o comm= prints the command name of PID 1, which is 'systemd' on systemd-managed hosts."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "`systemctl enable <svc>` immediately starts the service in memory right away.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "enable only configures boot symlinks; you must also run start (or use enable --now) to launch it immediately."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What happens when `systemctl stop` sends `SIGTERM` and a hung service ignores it past `TimeoutStopSec`?",
+      "options": [
+        { "id": "a", "text": "systemd leaves the process running forever" },
+        { "id": "b", "text": "systemd escalates to SIGKILL to forcibly terminate all processes in the Cgroup" },
+        { "id": "c", "text": "systemd runs systemctl reload" },
+        { "id": "d", "text": "systemd disables the unit" }
+      ],
+      "answer": ["b"],
+      "explanation": "After TimeoutStopSec expires, systemd sends SIGKILL to every remaining process in the unit's Cgroup."
+    }
+  ]
+}

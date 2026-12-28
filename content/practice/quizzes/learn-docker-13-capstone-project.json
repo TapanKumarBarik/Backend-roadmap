@@ -1,0 +1,213 @@
+{
+  "title": "Docker Capstone: End-to-End Production Architecture",
+  "topic": "docker",
+  "difficulty": "advanced",
+  "module": "learn/02-docker/13-capstone-project/README.md",
+  "description": "End-to-end multi-stage non-root builds, internal network segmentation, health-gated Compose, ACR immutability, App Service deployment, and teardown.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why does the capstone `compose.yaml` split services across `frontend-net` and `backend-net` (`internal: true`)?",
+      "options": [
+        { "id": "a", "text": "To double network bandwidth" },
+        { "id": "b", "text": "So a compromised edge proxy (NGINX) on `frontend-net` has no Layer 3 route to PostgreSQL or Redis on `backend-net`" },
+        { "id": "c", "text": "Because Redis cannot share a network with NGINX" },
+        { "id": "d", "text": "To disable Docker's embedded DNS" }
+      ],
+      "answer": ["b"],
+      "explanation": "Segmenting `frontend-net` and `internal: true` `backend-net` enforces zero-trust network isolation for databases and caches."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What are the four pillars of a production-ready container architecture in the capstone?",
+      "options": [
+        { "id": "a", "text": "Root user, :latest tag, flat bridge, and manual FTP deploy" },
+        { "id": "b", "text": "Minimal immutable packaging, declarative health-gated orchestration, supply chain security (ACR/digests), and resilient TLS ingress" },
+        { "id": "c", "text": "Single-stage builds, bind mounts on /mnt/c, and --privileged" },
+        { "id": "d", "text": "Only Dockerfile and docker run" }
+      ],
+      "answer": ["b"],
+      "explanation": "Production readiness combines multi-stage non-root packaging, health-gated Compose + volumes, immutable ACR delivery, and TLS ingress."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In a Go multi-stage capstone Dockerfile, what do `CGO_ENABLED=0` and `-ldflags=\"-s -w\"` accomplish?",
+      "options": [
+        { "id": "a", "text": "They enable debug symbols and dynamic glibc linking" },
+        { "id": "b", "text": "They produce a 100% static ELF binary stripped of symbol tables and DWARF debug info for `scratch` or `distroless`" },
+        { "id": "c", "text": "They run unit tests during `docker run`" },
+        { "id": "d", "text": "They expose port 8080" }
+      ],
+      "answer": ["b"],
+      "explanation": "`CGO_ENABLED=0` removes C library dependencies and `-s -w` strips debug/symbol tables, shrinking the binary by 30%-50%."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which verification command proves your capstone container does not run as `root`?",
+      "options": [
+        { "id": "a", "text": "docker run --rm myapp:v1 whoami" },
+        { "id": "b", "text": "docker images myapp:v1" },
+        { "id": "c", "text": "docker network ls" },
+        { "id": "d", "text": "docker system df" }
+      ],
+      "answer": ["a"],
+      "explanation": "Running `whoami` (or `id`) inside the image confirms it executes as `appuser` / `UID 10001` rather than `root`."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "True or false: Running `docker compose down` followed by `docker compose up -d` preserves data stored in `postgres_data` and `redis_data` named volumes.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "`docker compose down` removes containers and networks while preserving named volumes; only `down -v` deletes volumes."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Before the capstone API starts in `compose.yaml`, what must both PostgreSQL and Redis report?",
+      "options": [
+        { "id": "a", "text": "(paused)" },
+        { "id": "b", "text": "(healthy) via `pg_isready` and `redis-cli ping` healthchecks" },
+        { "id": "c", "text": "Exit code 0" },
+        { "id": "d", "text": "Public IP addresses" }
+      ],
+      "answer": ["b"],
+      "explanation": "`condition: service_healthy` holds API startup until both datastores pass their protocol-level health probes."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which App Service setting must be set to `8080` if the capstone API listens on port `8080`?",
+      "options": [
+        { "id": "a", "text": "EXPOSE_PORT=8080" },
+        { "id": "b", "text": "WEBSITES_PORT=8080" },
+        { "id": "c", "text": "NGINX_PORT=8080" },
+        { "id": "d", "text": "ACI_PORT=8080" }
+      ],
+      "answer": ["b"],
+      "explanation": "`WEBSITES_PORT=8080` directs App Service's front-end proxy to forward traffic to container port 8080 instead of port 80."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which setting disables the slow networked `/home` SMB mount in Azure App Service for the stateless capstone API?",
+      "options": [
+        { "id": "a", "text": "WEBSITES_ENABLE_APP_SERVICE_STORAGE=false" },
+        { "id": "b", "text": "DOCKER_ENABLE_CI=false" },
+        { "id": "c", "text": "DISABLE_VOLUMES=true" },
+        { "id": "d", "text": "STORAGE_MODE=tmpfs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Setting `WEBSITES_ENABLE_APP_SERVICE_STORAGE=false` runs the container on fast local SSD storage."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which Azure CLI command lists tags pushed to your capstone ACR repository to verify delivery?",
+      "options": [
+        { "id": "a", "text": "az acr repository show-tags --name <acr> --repository <repo>" },
+        { "id": "b", "text": "docker ps --acr" },
+        { "id": "c", "text": "az webapp list-tags" },
+        { "id": "d", "text": "az container tags" }
+      ],
+      "answer": ["a"],
+      "explanation": "`az acr repository show-tags` lists all pushed image tags in the specified ACR repository."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How do you prevent accidental overwrites of a released capstone tag in ACR?",
+      "options": [
+        { "id": "a", "text": "az acr repository update --name <acr> --repository <repo> --write-enabled false" },
+        { "id": "b", "text": "Use `:latest`" },
+        { "id": "c", "text": "Set `--read-only` on `docker build`" },
+        { "id": "d", "text": "Add the tag to `.dockerignore`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Disabling writes on the repository/tag enforces ACR immutability so subsequent pushes cannot overwrite it."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why does the capstone verify `curl -i https://<app>.azurewebsites.net/health` returning `200 OK`?",
+      "options": [
+        { "id": "a", "text": "It proves end-to-end TLS termination, `WEBSITES_PORT` routing, ACR image pull, and live API readiness" },
+        { "id": "b", "text": "It deletes the resource group" },
+        { "id": "c", "text": "It compiles the Go binary remotely" },
+        { "id": "d", "text": "It prunes local Docker volumes" }
+      ],
+      "answer": ["a"],
+      "explanation": "A `200 OK` over HTTPS confirms the entire cloud ingress, container startup, and dependency health path is working."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which command tears down all Azure resources created in the capstone to guarantee zero ongoing cloud charges?",
+      "options": [
+        { "id": "a", "text": "docker compose down -v" },
+        { "id": "b", "text": "az group delete --name learn-docker-rg --yes --no-wait" },
+        { "id": "c", "text": "az webapp stop" },
+        { "id": "d", "text": "az acr logout" }
+      ],
+      "answer": ["b"],
+      "explanation": "Deleting the entire resource group removes the Web App, App Service Plan, ACR, and any ACI/identities in one operation."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does `az group show --name learn-docker-rg` return once teardown is complete?",
+      "options": [
+        { "id": "a", "text": "State: Stopped" },
+        { "id": "b", "text": "ResourceGroupNotFound" },
+        { "id": "c", "text": "HTTP 200 OK" },
+        { "id": "d", "text": "Billing: $0.00" }
+      ],
+      "answer": ["b"],
+      "explanation": "Confirming `ResourceGroupNotFound` ensures no billable Azure resources remain."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "True or false: In the capstone's Redis configuration, setting an explicit `maxmemory` and `maxmemory-policy allkeys-lru` prevents Redis from causing an OOMKill on the host.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Capping Redis memory with `allkeys-lru` evicts old keys cleanly instead of hitting the cgroup `memory.max` OOM killer."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why should the capstone API use JSON Exec Form (`CMD [\"/bin/api\"]`) in its final stage?",
+      "options": [
+        { "id": "a", "text": "So the API runs directly as PID 1 and receives `SIGTERM` for graceful shutdown and connection draining" },
+        { "id": "b", "text": "So `/bin/sh` wraps the process" },
+        { "id": "c", "text": "So `docker build` skips `.dockerignore`" },
+        { "id": "d", "text": "Because `scratch` requires `/bin/sh`" }
+      ],
+      "answer": ["a"],
+      "explanation": "JSON Exec Form runs the binary directly as PID 1 (and works on `scratch`/`distroless` where `/bin/sh` doesn't exist)."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the target image size ceiling for a multi-stage Node/Python capstone image vs. a static Go capstone image?",
+      "options": [
+        { "id": "a", "text": "<= 1.5 GB for both" },
+        { "id": "b", "text": "<= 80 MB for Node/Python and <= 25 MB for Go" },
+        { "id": "c", "text": "<= 500 MB for Go and <= 2 GB for Python" },
+        { "id": "d", "text": "Image size does not matter in the capstone" }
+      ],
+      "answer": ["b"],
+      "explanation": "Multi-stage slim/alpine/distroless builds keep Node/Python images under ~80 MB and static Go images under ~25 MB."
+    }
+  ]
+}

@@ -1,0 +1,213 @@
+{
+  "title": "Bash Scripting and Automation",
+  "topic": "linux",
+  "difficulty": "intermediate",
+  "module": "learn/01-linux/09-bash-scripting/README.md",
+  "description": "Defensive Bash preamble (set -euo pipefail, IFS), variable quoting vs word splitting, $@ vs $*, [[ ... ]] conditionals, set -e condition rules, mktemp, and trap cleanup EXIT.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does `set -u` (`nounset`) prevent in a Bash script?",
+      "options": [
+        { "id": "a", "text": "Unset variables silently expanding to empty strings before commands like `rm -rf`" },
+        { "id": "b", "text": "Scripts from running as root" },
+        { "id": "c", "text": "Pipes from returning non-zero exit codes" },
+        { "id": "d", "text": "Subshells from reading environment variables" }
+      ],
+      "answer": ["a"],
+      "explanation": "set -u treats any reference to an unset variable as an immediate error instead of expanding to ''."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does `set -x` (`xtrace`) do during script execution?",
+      "options": [
+        { "id": "a", "text": "Prints each command and its expanded arguments to stderr before executing it" },
+        { "id": "b", "text": "Makes the script file executable (`chmod +x`)" },
+        { "id": "c", "text": "Exits immediately on the first error" },
+        { "id": "d", "text": "Disables wildcard expansion" }
+      ],
+      "answer": ["a"],
+      "explanation": "set -x traces expanded commands to stderr, which is invaluable when debugging CI/CD scripts."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why did `TARGET_PATH=\"/var/backups/tenant alpha/2024\"; rm -rf $TARGET_PATH` delete `/var/backups/tenant`?",
+      "options": [
+        { "id": "a", "text": "Because `$TARGET_PATH` was unquoted, Bash split it on the space into two arguments: `/var/backups/tenant` and `alpha/2024`" },
+        { "id": "b", "text": "Because `rm -rf` always strips everything after a space" },
+        { "id": "c", "text": "Because Bash expands spaces to `*` wildcards" },
+        { "id": "d", "text": "Because `TARGET_PATH` was local to a function" }
+      ],
+      "answer": ["a"],
+      "explanation": "Unquoted expansions undergo word splitting on $IFS; quoting `\"$TARGET_PATH\"` keeps it as one argument."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A script is called with `./process.sh \"report 1.pdf\" \"summary 2.pdf\"`. Which variable loops over the two filenames intact?",
+      "options": [
+        { "id": "a", "text": "\"$@\"" },
+        { "id": "b", "text": "\"$*\"" },
+        { "id": "c", "text": "$#" },
+        { "id": "d", "text": "$0" }
+      ],
+      "answer": ["a"],
+      "explanation": "\"$@\" expands to separate quoted strings (\"$1\" \"$2\"), whereas \"$*\" joins them into one string."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In `set -e`, why does `if grep \"database_error\" /var/log/app.log; then ... fi` NOT abort the script when `grep` returns exit code `1`?",
+      "options": [
+        { "id": "a", "text": "Under POSIX `errexit`, `set -e` does not trigger for commands evaluated as part of an `if`, `while`, `until`, `&&`, or `||` condition" },
+        { "id": "b", "text": "grep always returns exit code 0" },
+        { "id": "c", "text": "set -e only applies to functions" },
+        { "id": "d", "text": "if statements run in a separate container" }
+      ],
+      "answer": ["a"],
+      "explanation": "Commands whose exit status is being tested by a conditional construct are exempt from set -e."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "A script sets `trap \"rm -f /tmp/deploy.lock\" INT TERM`, then crashes on a syntax/command error. Why is `/tmp/deploy.lock` left behind?",
+      "options": [
+        { "id": "a", "text": "Syntax errors and `set -e` exits do not send `INT` or `TERM`; you must trap the `EXIT` pseudo-signal" },
+        { "id": "b", "text": "rm -f cannot delete .lock files inside a trap" },
+        { "id": "c", "text": "INT and TERM only work in Python" },
+        { "id": "d", "text": "/tmp is read-only during traps" }
+      ],
+      "answer": ["a"],
+      "explanation": "Trapping `EXIT` (signal 0) guarantees cleanup runs on normal exit, `set -e` failure, and errors."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What does `BACKUP_DIR=\"${1:?FATAL: missing backup dir}\"` do if the caller passes no argument?",
+      "options": [
+        { "id": "a", "text": "Prints the error message to stderr and aborts immediately" },
+        { "id": "b", "text": "Defaults BACKUP_DIR to the current directory" },
+        { "id": "c", "text": "Prompts the user to type a path" },
+        { "id": "d", "text": "Sets BACKUP_DIR to `/tmp`" }
+      ],
+      "answer": ["a"],
+      "explanation": "The `:?` parameter expansion fails with the provided message whenever `$1` is unset or empty."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which conditional expression in `[[ ... ]]` checks whether `$AUTH_TOKEN` is empty (zero length)?",
+      "options": [
+        { "id": "a", "text": "[[ -z \"$AUTH_TOKEN\" ]]" },
+        { "id": "b", "text": "[[ -n \"$AUTH_TOKEN\" ]]" },
+        { "id": "c", "text": "[[ -f \"$AUTH_TOKEN\" ]]" },
+        { "id": "d", "text": "[[ -d \"$AUTH_TOKEN\" ]]" }
+      ],
+      "answer": ["a"],
+      "explanation": "-z tests for zero-length strings; -n tests for non-empty strings."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which `[[ ... ]]` expression checks whether `/var/log/nginx` exists and is a directory?",
+      "options": [
+        { "id": "a", "text": "[[ -d \"/var/log/nginx\" ]]" },
+        { "id": "b", "text": "[[ -f \"/var/log/nginx\" ]]" },
+        { "id": "c", "text": "[[ -z \"/var/log/nginx\" ]]" },
+        { "id": "d", "text": "[[ -n \"/var/log/nginx\" ]]" }
+      ],
+      "answer": ["a"],
+      "explanation": "-d tests for directory existence; -f tests for regular file existence."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does `$#` represent inside a Bash script?",
+      "options": [
+        { "id": "a", "text": "The total number of positional arguments passed to the script" },
+        { "id": "b", "text": "The exit code of the last command" },
+        { "id": "c", "text": "The PID of the current script" },
+        { "id": "d", "text": "The script's filename" }
+      ],
+      "answer": ["a"],
+      "explanation": "$# is argument count, $? is last exit status, $$ is script PID, and $0 is script name/path."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does `$$` represent inside a Bash script?",
+      "options": [
+        { "id": "a", "text": "The Process ID (PID) of the current shell script instance" },
+        { "id": "b", "text": "The last argument passed to the script" },
+        { "id": "c", "text": "The parent user's UID" },
+        { "id": "d", "text": "The exit code of the previous pipeline" }
+      ],
+      "answer": ["a"],
+      "explanation": "$$ expands to the current shell's PID."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which tool should be run in CI/CD to statically detect unquoted variables and unsafe Bash patterns?",
+      "options": [
+        { "id": "a", "text": "shellcheck" },
+        { "id": "b", "text": "dpkg-query" },
+        { "id": "c", "text": "apt-cache" },
+        { "id": "d", "text": "pstree" }
+      ],
+      "answer": ["a"],
+      "explanation": "shellcheck is the standard static analyzer for Bash and POSIX shell scripts."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why does `IFS=$'\\n\\t'` appear in the defensive Bash preamble alongside `set -euo pipefail`?",
+      "options": [
+        { "id": "a", "text": "Removing space from IFS prevents accidental word splitting on spaces in filenames or command outputs" },
+        { "id": "b", "text": "It enables root privileges for the script" },
+        { "id": "c", "text": "It converts CRLF line endings to LF" },
+        { "id": "d", "text": "It disables all loops" }
+      ],
+      "answer": ["a"],
+      "explanation": "Default IFS includes space, tab, and newline; restricting it to newline and tab reduces space-splitting bugs."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "`mktemp -d \"/tmp/backup_scratch.XXXXXX\"` creates a uniquely named temporary directory atomically to avoid race conditions.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "mktemp creates a random, collision-free file or directory with restricted permissions atomically."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which operator inside `[[ ... ]]` performs extended regular expression matching in Bash?",
+      "options": [
+        { "id": "a", "text": "=~" },
+        { "id": "b", "text": "-eq" },
+        { "id": "c", "text": "===" },
+        { "id": "d", "text": "->" }
+      ],
+      "answer": ["a"],
+      "explanation": "In Bash [[ \"$VERSION\" =~ ^v[0-9]+ ]], =~ matches against an extended regular expression."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "In `[[ \"$N\" -gt 5 ]]`, `-gt` performs numeric comparison rather than lexicographical string comparison.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "-eq, -ne, -lt, -le, -gt, and -ge are numeric comparison operators."
+    }
+  ]
+}
