@@ -33,6 +33,8 @@ flowchart TD
 
 The guards are two groups. Before the call: has this exact call already been made too many times? After the call: did the step add anything new, how many errors in a row, how many tokens and seconds are used, how many steps are done? Each guard returns a named stop reason; the loop never falls out of the bottom with nothing to say.
 
+<!-- play: genai-agent-guards -->
+
 ### Seven names for how a run ends
 
 ```mermaid
