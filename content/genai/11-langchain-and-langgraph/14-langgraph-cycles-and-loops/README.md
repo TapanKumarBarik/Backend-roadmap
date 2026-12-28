@@ -1,835 +1,900 @@
 # LangGraph: Cycles and Loops
 
-> **Prerequisites:** [Why LangGraph: The Limits of Chains](../11-why-langgraph-the-limits-of-chains/README.md), [LangGraph: State and Nodes](../12-langgraph-state-and-nodes/README.md), and [LangGraph: Edges and Conditional Routing](../13-langgraph-edges-and-conditional-routing/README.md).  
-> **Estimated Reading Time:** 40 minutes  
-> **Target Audience:** AI Backend Engineers, Agent Reliability Engineers, Autonomous Systems Architects
+> **Difficulty**: Intermediate | **Estimated Time**: 75m | **Hands-On**: Mandatory
+>
+> **Prerequisites:** [Why LangGraph: The Limits of Chains](../11-why-langgraph-the-limits-of-chains/README.md), [LangGraph: State and Nodes](../12-langgraph-state-and-nodes/README.md) and [LangGraph: Edges and Conditional Routing](../13-langgraph-edges-and-conditional-routing/README.md).
 
 > [!TIP]
-> **The Golden Rule of Bounded Cyclic Graphs:** Every cycle in LangGraph must enforce a **three-layer termination defense**: (1) an explicit **in-state hop counter** (`step_count < max_steps`) paired with `RemainingSteps` so the agent synthesizes a graceful partial answer *before* hitting the ceiling, (2) **semantic oscillation and stagnation detection** (halting identical repeating tool calls or plateauing critic scores immediately), and (3) a workload-calibrated **`recursion_limit`** (`config={"recursion_limit": R}`) wrapped in a `try/except GraphRecursionError` checkpoint fallback—never crank `recursion_limit` up to `200` to mask a broken loop.
+> **The Golden Rule of a Cycle:**
+> **A cycle is a loop that you did not write an exit for until you wrote one.** The recursion limit of the framework is a ceiling, not a guard: on the installed version it is 10,007 steps, far past the point where a model call stops fitting in the context window. Give every cycle three things of your own: a counter in the state that stops it at the number of rounds you expect, a detector for a loop that goes nowhere (the same call again, the same result again, a score that stops rising), and a `recursion_limit` calculated from the loop's shape. Make every exit carry a name and, where it can, a partial answer.
 
 ---
 
-## Why This Matters
+After this lesson you can build the two loops that most LangGraph agents are made of (a model-and-tools loop and a write-and-critique loop), say exactly what the recursion limit counts and compute the smallest value that lets a run finish, make a run end with a partial answer before the limit instead of an exception, read what survives after `GraphRecursionError`, and measure what a loop costs in tokens when every hop re-sends the whole history. Every program was run on **Python 3.12.14, langgraph 1.3.6, langchain-core 1.9.7, langchain 1.7.1, tiktoken 0.14.0, on 2026-12-28**. There is no hosted model and no key: the "model" in every loop is LangChain's `GenericFakeChatModel` replaying scripted messages (some with `tool_calls`), a real framework object with scripted answers, and the tools are small local Python functions. Timings are from this machine, one run each.
 
-Cyclic feedback loops are the exact superpower that separates true agents from static pipelines: an agent calls a SQL tool, reads `"column created_date does not exist"`, inspects the schema, and repairs its query (`ReAct`, Yao et al., `arXiv:2210.03629`); or a generator drafts code, receives failing `pytest` tracebacks from a critic node, and iterates until tests pass (`Reflexion`, Shinn et al., `arXiv:2303.11366`).
+## 1. The question this lesson answers
 
-Without strict loop engineering, however, cycles turn minor tool glitches into **quadratic-cost infinite loops**: an LLM stubbornly calls `run_sql("SELECT * FROM invoices_v1")` `25` times in a row until LangGraph throws `GraphRecursionError`, crashing your FastAPI endpoint with `500 Internal Server Error` and returning zero useful output after burning `\$0.85` per user request. Worse yet, raising `recursion_limit=200` to "silence the error" turns a weekend schema glitch into a **\$68,000** token spiral. Mastering **Pregel superstep barrier safety, `R_min` calibration, `RemainingSteps`, oscillation hashing, and graceful `GraphRecursionError` degradation** lets you ship autonomous cycles with hard reliability guarantees.
+What stops a graph that points back at itself?
+
+A chain cannot loop; a graph can, and that is why you use one: the useful agent patterns are all loops (call the model, run what it asked for, call the model again; write, judge, rewrite). The same feature makes the worst failure of an agent: a loop whose model keeps asking for one more tool call. The framework has a backstop, and Section 4 shows what it is worth. The question the lesson answers is how to make the exit part of the design: what to count, what to detect, what to return when the exit fires, and what the loop costs while it runs.
 
 ---
 
-## 1. Bounded Cyclic Topologies, Pregel Safety & The 3-Layer Termination Guard
+## 2. Visual Mental Models: The Loop, the Count, the Exits
 
-### Architectural Mental Model: ReAct Loops, Critique-Revise Cycles & 3-Layer Defense
-
-**Step 1a: ReAct Tool Loop**
+### A model-and-tools loop with its exits
 
 ```mermaid
 flowchart TD
-    Agent["START -> Agent (RemainingSteps)"] -->|"hop < max_hops"| Guard{"tool_calls?"}
-    Guard -->|"Yes"| Tools["ToolNode (Error Feedback)"]
-    Tools -->|"Barrier Commit"| Agent
+    S["START"] --> A["agent: calls the model"]
+    A --> G{"Guards: hops, repeats, progress, steps left"}
+    G -- "model asked for a tool" --> T["tools: run the call"]
+    T --> A
+    G -- "answer, or a guard fired" --> E["END with a named stop"]
 ```
 
-**Step 1b: Reflection Critique-Revise Cycle**
+The loop is the pair of edges `agent -> tools` and `tools -> agent`. The decision is the conditional edge after `agent`. The guards of this lesson sit in the `agent` node (they need the state and can write a partial answer) and the decision routes to `END` when any of them fires. The picture is the same for every agent built on a graph; the code inside the guards is what differs.
+
+### What the recursion limit counts
 
 ```mermaid
 flowchart TD
-    Critic["Critic Node (Stagnation Check)"] -->|"delta >= eps"| Revise["Revise Node"]
-    Revise -->|"Barrier Commit"| Critic
+    R1["Super-step 1: agent"] --> R2["Super-step 2: tools"]
+    R2 --> R3["Super-step 3: agent"]
+    R3 --> R4["...one node run per super-step"]
+    R4 --> R5["Run ends, but the limit must be one larger than the runs"]
 ```
 
-**Step 2: 3-Layer Termination & Graceful Fallback**
+In this loop only one node runs per super-step, so a super-step is a node run. The limit caps super-steps. Program 2 measures the exact rule: a run that needs $r$ node runs needs `recursion_limit` of at least $r + 1$. For an agent that makes $k$ tool calls and then answers, $r = 2k + 1$ (the agent runs $k+1$ times, the tools node $k$ times), so the limit must be at least $2k + 2$.
+
+### A write-and-critique loop with three exits
 
 ```mermaid
 flowchart TD
-    Guard{"Exit or Continue?"} -->|"RemainingSteps <= 2<br/>or Oscillation"| Fallback["Graceful Fallback<br/>Synthesis"]
-    Guard -->|"No tool_calls (Solved)"| Done(("END"))
-    Critic["Critic Node"] -->|"score >= target<br/>or Stagnation"| Done
-    Fallback --> Done
+    W["writer: revise the draft"] --> C["critic: score the draft"]
+    C --> D{"Score high enough? Plateau? Too many rounds?"}
+    D -- "keep going" --> W
+    D -- "any exit" --> X["accepted, plateau or max_rounds"]
 ```
 
-### How Pregel Superstep Barriers Prevent Cyclic Race Conditions
-
-Even when a graph loops back onto itself (`agent -> tools -> agent`), Pregel **never executes a loop body concurrently with its own previous iteration**:
-
-- Iteration `1` of `agent` runs in superstep $s$, commits its `AIMessage(tool_calls=[...])` delta at the barrier, and schedules `tools`.
-- `tools` runs in superstep $s + 1$, executes requested tools (in parallel if multiple tool calls exist), commits `ToolMessage` deltas at the barrier, and re-schedules `agent`.
-- Iteration `2` of `agent` runs in superstep $s + 2$ reading the **committed post-tool snapshot** from $s + 1$.
-
-Because `recursion_limit` (default `25`) counts **supersteps**, *not* user-facing loop iterations, a single ReAct hop (`agent -> tools`) consumes **`2` supersteps**, and a 3-node reflection cycle consumes **`3` supersteps** per pass!
-
-### Exact Formula for `recursion_limit` Calibration ($R_{\min}$)
-
-For a cyclic workflow containing $P$ initial setup nodes, a cycle of $K$ nodes per iteration bounded to at most $M_{\max}$ iterations, and $Q$ exit/finalization nodes (plus `1` superstep margin):
-
-$$R_{\min} = P + (K \cdot M_{\max}) + Q + 1$$
-
-- **2-Node ReAct Loop (`agent <-> tools`, $P=0, K=2, Q=1$):** Allowing up to $M_{\max} = 5$ tool calls requires `R_min = 0 + (2 * 5) + 1 + 1 = 12` supersteps (`config={"recursion_limit": 12}`).
-- **Generate-Critique-Revise Loop (`generate -> critique -> revise -> critique`, $P=1, K=2, Q=1$):** Allowing up to $M_{\max} = 4$ revision rounds requires `R_min = 1 + (2 * 4) + 1 + 1 = 11` supersteps.
-
-### The 3-Layer Termination Defense
-
-1. **Layer 1 — In-State Hop Counter + `RemainingSteps` Managed Channel:**
-   - Track explicit `step_count` (or `revision_count`) in state and check `step_count < max_steps` inside conditional routing.
-   - Even stronger: declare `remaining_steps: RemainingSteps` (`from langgraph.managed import RemainingSteps`) in your Python `State` schema. LangGraph automatically injects `recursion_limit - current_superstep` on every node call. Checking `if state["remaining_steps"] <= 2:` inside the agent node lets it **skip further tool calls and synthesize a clean best-effort response** *before* `GraphRecursionError` ever raises!
-2. **Layer 2 — Semantic Oscillation & Stagnation Detection:**
-   - **ReAct Action-Hash Loop Breaker:** Compute a canonical SHA-256 signature of `(tool_name, json.dumps(args, sort_keys=True))`. If the agent proposes an identical failing tool call already seen in `seen_action_hashes`, force-route immediately to `graceful_fallback` with an explanation rather than wasting `20` more hops!
-   - **Reflection Stagnation Early-Stop:** Track `prev_score` and `curr_score` in `Generate -> Critique -> Revise`. If $q_t - q_{t-1} < \epsilon$ (e.g., `+0.02 < 0.03`), stop revising early—burning extra LLM calls on plateaued drafts only risks degradation and wasted latency.
-3. **Layer 3 — Hard `recursion_limit` + `try/except GraphRecursionError` Checkpoint Recovery:**
-   - Always pass an explicit workload-appropriate `config={"recursion_limit": R}` (e.g., `12–24`) rather than blindly relying on `25` or raising to `200`.
-   - Wrap `.invoke()` / `.ainvoke()` at the service boundary in `try ... except GraphRecursionError:`. When triggered, read the **last valid checkpoint** (`app.get_state(config).values`) and return a structured `200`/`206` degraded payload (`"status": "budget_exhausted"`, partial findings) instead of a `500` HTTP error.
-
-### Tool Execution Error Feedback (`ToolNode` Rule)
-
-Never let deterministic tool validation errors (`SyntaxError`, `404 Not Found`, missing column) raise uncaught exceptions inside a tool function—doing so crashes the superstep before the agent can self-correct. Catch tool errors and return `ToolMessage(content="ERROR: column 'created_date' missing; valid columns: [created_at, user_id]", status="error", tool_call_id=...)` so the LLM repairs its next call cleanly (bounded by Layer 2 if it repeats the exact broken call!).
-
-### Quantitative Mechanics: Why Cycle Spend Scales Quadratically $O(H^2)$
-
-Because conversational/tool history appends $\Delta c$ tokens every cycle hop starting from base prompt $S_0$, input token consumption across $H$ hops grows **quadratically**, not linearly:
-
-$$C_{\text{cycle}}(H) = p_{\text{in}} \cdot \sum_{h=0}^{H-1} (S_0 + h \cdot \Delta c) + p_{\text{out}} \cdot H \cdot O_{\text{hop}}$$
-
-At $S_0 = 2,000$ tokens, $\Delta c = 900$ tokens/hop, $O_{\text{hop}} = 220$ output tokens (`\$2.50/1M` input, `\$10.00/1M` output):
-- `H = 4` hops (bounded): `13,400` input tokens -> **\$0.0423/run**
-- `H = 25` hops (unprotected default loop): `320,000` input tokens -> **\$0.8550/run** (`20.2x` cost!)
-- `H = 200` hops ("bumped `recursion_limit=402`"): `18,310,000` input tokens -> **\$46.22/run** (`1,092x` cost!)
+A critique loop has no tool call to count, so it needs a different set of exits: a score that is good enough, a score that has stopped rising, and a ceiling on the number of rounds. Program 6 runs all three.
 
 ---
 
-## 2. Systematic Comparison Matrix: Loop Termination Strategies
+## 3. Worked Example: One Loop, Three Numbers
 
-| Guard Mechanism | Catches Infinite Loops? | Catches Early Action Oscillation? | Preserves Partial User Answer? | Worst-Case Cost (`H` Hops) | Production Readiness |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **Unbounded `while True` / High `recursion_limit=200`** | No / Far too late | No | No (crash / timeout) | **\$46.22+** ($O(H^2)$) | **Never ship** |
-| **Default `recursion_limit=25` Only** | Yes (hard abort at 25 supersteps) | No (wastes all `25` supersteps) | **No** (throws unhandled `GraphRecursionError`) | `\$0.40–\$0.85` | Prototype only |
-| **In-State `max_hops` Counter Only** | Yes | No (still wastes up to `max_hops`) | Yes (routes to fallback node) | Bounded $O(M_{\max}^2)$ | Basic baseline |
-| **3-Layer Defense (`max_hops` + `RemainingSteps` + Hash Oscillation + `GraphRecursionError` Catch)** | **Yes (deterministic)** | **Yes (halts at hop `2`)** | **Yes (synthesizes best-effort + checkpoint fallback)** | Minimal (`\$0.02–\$0.05`) | **Production Standard** |
+> [!NOTE]
+> **A constructed scenario, not a real incident.** The tool calls, the 113-token observation and the budget of 20,000 tokens are chosen to make the arithmetic visible. The code of Section 4 reproduces every number; the token counts come from the `o200k_base` encoding of the `tiktoken` package, applied to the messages as plain text (an estimate of what a provider would count, not its bill).
 
----
+An agent may make up to 3 tool calls and then must answer. Its graph has two nodes, `agent` and `tools`. **Number 1, the limit.** The agent runs 4 times and the tools node 3 times: 7 node runs, so `recursion_limit` must be at least 8. At 7 the run raises `GraphRecursionError` on its last step, at 8 it finishes (Lab step 1 runs both). **Number 2, the cost.** Each model call receives the whole history. If the first prompt is $S$ tokens and each hop adds $d$ tokens (the model's tool call and the tool's observation), the $n$ model calls of a run send
 
-## 3. Production War Story Post-Mortem: The \$68,000 `recursion_limit=200` Retry Spiral
+$$\sum_{i=0}^{n-1} (S + i\,d) \;=\; nS + d\,\frac{n(n-1)}{2}$$
 
-| Field | Incident Details |
-| :--- | :--- |
-| **Severity** | **SEV-1** (Runaway LLM Token Billing Spike + Postgres Read-Replica Connection Exhaustion) |
-| **Detection / Resolution Time** | Detected Monday morning via cloud billing anomaly alert / Mitigated in 30 minutes (limit reverted + emergency cycle breaker deployed) |
-| **Impact** | `1,400` weekend queries spun `~198` supersteps each; `~277,000` failed SQL tool calls; **\$68,000** unexpected weekend LLM spend; Postgres replica saturated at `100%` connections |
-
-### What Happened
-
-An internal analytics copilot used a LangGraph ReAct loop (`agent <-> tools`). During staging testing, complex multi-join questions occasionally hit LangGraph's default `GraphRecursionError` (`recursion_limit=25`). Rather than checking superstep math or adding a graceful exit node, an engineer patched `config={"recursion_limit": 200}` straight into production.
-
-Friday evening, an upstream ETL team renamed `invoices_v1` to `invoices_v2`. When weekend users queried billing dashboards:
-
-1. The agent called `run_sql("SELECT * FROM invoices_v1")`.
-2. The SQL tool caught the Postgres exception and returned `"ERROR: relation invoices_v1 does not exist"`—without listing available tables or enforcing an oscillation breaker.
-3. Because the prompt emphasized *"Keep trying SQL queries until you retrieve invoice totals"*, the LLM repeatedly invoked the **exact same `SELECT * FROM invoices_v1` call** `99` times in a row (`198` supersteps per query) across `1,400` queries before hitting `recursion_limit=200` and crashing with `500 Internal Server Error`. Every hop appended another `~900`-token `AIMessage + ToolMessage` pair, pushing total input consumption past **`25 billion` tokens** (`\$68,000`)!
-
-**Step 1: 99 Identical Failing SQL Retries (198 Supersteps)**
-
-```mermaid
-sequenceDiagram
-    autonumber
-    participant Graph as ReAct Graph (limit=200)
-    participant LLM as Reasoning Model
-    participant PG as Postgres Replica
-
-    loop 99 Identical Retries (198 Supersteps)
-        Graph->>LLM: Growing history (S0 + h*900 tok)
-        LLM-->>Graph: tool_call run_sql(invoices_v1)
-        Graph->>PG: SELECT * FROM invoices_v1
-        PG-->>Graph: ERROR relation invoices_v1 missing
-    end
-```
-
-**Step 2: Budget Exhaustion & HTTP 500 Crash**
-
-```mermaid
-sequenceDiagram
-    autonumber
-    actor User as Analytics User
-    participant Graph as ReAct Graph (limit=200)
-
-    User->>Graph: Show Q3 invoice totals
-    Note over Graph: No oscillation hash check & RemainingSteps ignored
-    Graph--xUser: Raises GraphRecursionError -> HTTP 500 ($46/req)
-```
-
-### Root Cause Analysis
-
-- Treating `GraphRecursionError` as an annoyance and bumping `recursion_limit` to `200` amplified quadratic $O(H^2)$ token cost by over `50x`.
-- The graph lacked **canonical tool-call oscillation detection**, allowing identical failing calls to loop unchecked.
-- No `RemainingSteps` check or `try/except GraphRecursionError` handler existed to degrade gracefully and recover partial results.
-
-### The Fix & Architectural Hardening
-
-- **Calibrated `recursion_limit=14` (`R_min` for `max_hops=5`) + `RemainingSteps` Check:** Agent checks `remaining_steps <= 2` or `step_count >= 5` and synthesizes a clean `"Could not verify table schema; partial context..."` answer cleanly.
-- **Canonical Action-Hash Oscillation Guard:** Any repeat of `(tool_name, sorted_args)` immediately trips the circuit breaker into graceful fallback (`2` supersteps wasted max instead of `198`).
-- **Actionable Structured Tool Errors + API Boundary Fallback:** `run_sql` includes schema hints (`valid tables: [invoices_v2, ...]`) on `UndefinedTable`, and FastAPI wraps `ainvoke()` in `except GraphRecursionError` recovering the latest checkpoint state (`HTTP 200` partial status).
+tokens in total. With the measured $S = 7$ and $d = 113.1$, a run of 20 hops (21 model calls) sends 23,898 tokens by the formula; the run of Program 7 counted 23,877. **Number 3, the budget.** A token budget of 20,000 buys at most 18 hops (Lab step 3: 19,456 tokens at 18 hops, 21,610 at 19). The limit of 8 and the budget of 20,000 protect against different things: the first is about the number of steps, the second about what they cost, and a loop whose observations are large hits the budget long before the limit.
 
 ---
 
-## 4. Multi-Language Production Implementation: 3-Layer Bounded ReAct & Reflection Cycles
+## 4. Runnable Python Example: The Backstop, the Count, the Guards
 
-Below is a production-hardened **3-Layer Bounded ReAct Cycle** featuring **hop caps**, **`RemainingSteps` soft-landing**, **canonical SHA-256 tool-call oscillation breaking**, and **`GraphRecursionError` checkpoint recovery** across **Go**, **TypeScript** (`@langchain/langgraph`), **Python** (`langgraph`), and **C#**.
+Programs 1 to 8 need `langgraph`, `langchain-core` and (Program 7) `tiktoken`: `uv pip install langchain langchain-core langgraph tiktoken`. They are plain code blocks, not Run-button blocks.
 
-````carousel
-
-```go
-package cycles
-
-import (
-	"context"
-	"crypto/sha256"
-	"encoding/hex"
-	"encoding/json"
-	"errors"
-	"fmt"
-)
-
-var ErrGraphRecursionLimit = errors.New("GRAPH_RECURSION_LIMIT")
-
-type ToolCall struct {
-	ID   string
-	Name string
-	Args map[string]any
-}
-
-type CyclicState struct {
-	Query           string
-	Findings        []string
-	SeenActionHashes map[string]bool
-	HopCount        int
-	MaxHops         int
-	PendingCalls    []ToolCall
-	FinalAnswer     string
-	Status          string // "solved" | "oscillation_stopped" | "graceful_partial"
-}
-
-// CanonicalSignature hashes tool name + deterministic JSON args to catch exact repeats.
-func CanonicalSignature(call ToolCall) string {
-	b, _ := json.Marshal(call.Args) // Go encoding/json sorts map keys deterministically
-	sum := sha256.Sum256([]byte(call.Name + ":" + string(b)))
-	return hex.EncodeToString(sum[:6])
-}
-
-// RunBoundedReAct enforces Layer 1 (HopCount + RemainingSteps), Layer 2 (Oscillation Hash),
-// and Layer 3 (RecursionLimit catch returning partial checkpointed findings).
-func RunBoundedReAct(
-	ctx context.Context,
-	state CyclicState,
-	recursionLimit int,
-	decideNext func(context.Context, CyclicState, int) ([]ToolCall, string, error),
-	execTool func(context.Context, ToolCall) string,
-) (CyclicState, error) {
-	if state.SeenActionHashes == nil {
-		state.SeenActionHashes = make(map[string]bool)
-	}
-	lastCheckpoint := state
-
-	for superstep := 1; superstep <= recursionLimit; superstep++ {
-		remainingSteps := recursionLimit - superstep
-		// Layer 1: Soft-landing BEFORE hitting GraphRecursionError
-		if remainingSteps <= 2 || state.HopCount >= state.MaxHops {
-			state.Status = "graceful_partial"
-			state.FinalAnswer = fmt.Sprintf("Budget reached (%d hops). Findings: %v", state.HopCount, state.Findings)
-			return state, nil
-		}
-
-		calls, directAnswer, err := decideNext(ctx, state, remainingSteps)
-		if err != nil {
-			return lastCheckpoint, err
-		}
-		if len(calls) == 0 {
-			state.Status = "solved"
-			state.FinalAnswer = directAnswer
-			return state, nil
-		}
-
-		// Layer 2: Halt immediately on identical repeating tool invocation
-		for _, c := range calls {
-			sig := CanonicalSignature(c)
-			if state.SeenActionHashes[sig] {
-				state.Status = "oscillation_stopped"
-				state.FinalAnswer = fmt.Sprintf("Halted repeated call %s (%s). Findings: %v", c.Name, sig, state.Findings)
-				return state, nil
-			}
-			state.SeenActionHashes[sig] = true
-		}
-
-		// Superstep +1: Execute tools and feed structured findings/errors back into state
-		superstep++
-		if superstep > recursionLimit {
-			break
-		}
-		for _, c := range calls {
-			state.Findings = append(state.Findings, execTool(ctx, c))
-		}
-		state.HopCount++
-		lastCheckpoint = state
-	}
-
-	// Layer 3: Graceful checkpoint fallback instead of crashing caller with 500
-	lastCheckpoint.Status = "graceful_partial"
-	lastCheckpoint.FinalAnswer = fmt.Sprintf("Recovered from %v. Findings: %v", ErrGraphRecursionLimit, lastCheckpoint.Findings)
-	return lastCheckpoint, nil
-}
-```
-
-<!-- slide -->
-
-```typescript
-import { createHash } from "node:crypto";
-import { AIMessage, BaseMessage, ToolMessage } from "@langchain/core/messages";
-import { Annotation, END, GraphRecursionError, MemorySaver, START, StateGraph } from "@langchain/langgraph";
-
-const CyclicAgentState = Annotation.Root({
-  messages: Annotation<BaseMessage[]>({ reducer: (a, b) => [...a, ...b], default: () => [] }),
-  hopCount: Annotation<number>({ reducer: (a, b) => a + b, default: () => 0 }),
-  seenSignatures: Annotation<string[]>({
-    reducer: (a, b) => Array.from(new Set([...a, ...b])),
-    default: () => [],
-  }),
-  oscillationDetected: Annotation<boolean>({ reducer: (_a, b) => b, default: () => false }),
-  finalStatus: Annotation<string>({ reducer: (_a, b) => b, default: () => "running" }),
-});
-
-type AgentState = typeof CyclicAgentState.State;
-
-function canonicalToolSig(name: string, args: Record<string, unknown>): string {
-  const sorted = Object.keys(args).sort().reduce<Record<string, unknown>>((acc, k) => {
-    acc[k] = args[k];
-    return acc;
-  }, {});
-  return createHash("sha256").update(`${name}:${JSON.stringify(sorted)}`).digest("hex").slice(0, 12);
-}
-
-async function agentNode(state: AgentState): Promise<Partial<AgentState>> {
-  // Layer 1: Enforce explicit hop ceiling inside node before triggering another tool cycle
-  if (state.hopCount >= 5) {
-    return {
-      finalStatus: "graceful_partial_hop_cap",
-      messages: [new AIMessage("Max tool hops reached; returning verified partial findings.")],
-    };
-  }
-  const plannedCall = { id: `tc-${state.hopCount}`, name: "run_sql", args: { sql: "SELECT 1" } };
-  const sig = canonicalToolSig(plannedCall.name, plannedCall.args);
-
-  // Layer 2: Break exact action oscillation cleanly
-  if (state.seenSignatures.includes(sig)) {
-    return {
-      oscillationDetected: true,
-      finalStatus: "oscillation_stopped",
-      messages: [new AIMessage(`Aborted duplicate tool loop (${sig}); returning partial answer.`)],
-    };
-  }
-
-  return {
-    seenSignatures: [sig],
-    messages: [new AIMessage({ content: "", tool_calls: [plannedCall] })],
-  };
-}
-
-async function toolsNode(state: AgentState): Promise<Partial<AgentState>> {
-  const last = state.messages[state.messages.length - 1] as AIMessage;
-  const results = (last.tool_calls ?? []).map(
-    (tc) => new ToolMessage({ tool_call_id: tc.id ?? "unknown", content: "ERROR: hint try invoices_v2" }),
-  );
-  return { messages: results, hopCount: 1 };
-}
-
-function routeCycle(state: AgentState): "tools" | typeof END {
-  if (state.oscillationDetected || state.hopCount >= 5) return END;
-  const last = state.messages[state.messages.length - 1];
-  if (last instanceof AIMessage && (last.tool_calls?.length ?? 0) > 0) {
-    return "tools";
-  }
-  return END;
-}
-
-export async function invokeWithGracefulFallback(threadId: string) {
-  const checkpointer = new MemorySaver();
-  const app = new StateGraph(CyclicAgentState)
-    .addNode("agent", agentNode)
-    .addNode("tools", toolsNode)
-    .addEdge(START, "agent")
-    .addConditionalEdges("agent", routeCycle, { tools: "tools", [END]: END })
-    .addEdge("tools", "agent")
-    .compile({ checkpointer });
-
-  const config = { configurable: { thread_id: threadId }, recursionLimit: 12 };
-  try {
-    return await app.invoke({ messages: [] }, config);
-  } catch (err) {
-    if (err instanceof GraphRecursionError) {
-      // Layer 3: Recover latest committed checkpoint rather than crashing the HTTP API
-      const snap = await app.getState(config);
-      return { ...snap.values, finalStatus: "recovered_from_recursion_limit" };
-    }
-    throw err;
-  }
-}
-```
-
-<!-- slide -->
+### Program 1: a loop with no exit, and the default limit
 
 ```python
-"""
-bounded_cycles.py
-Production ReAct cycle combining RemainingSteps soft landing, canonical SHA-256
-oscillation detection, structured ToolMessage error feedback, and GraphRecursionError fallback.
-"""
-from __future__ import annotations
-
-import hashlib
-import json
-import operator
-from typing import Annotated, Literal, TypedDict
-
-from langchain_core.messages import AIMessage, AnyMessage, ToolMessage
-from langgraph.checkpoint.memory import MemorySaver
+# Program 1: a loop with no exit, run with the default recursion limit of the installed version.
+import importlib.metadata as md, platform, time
+from typing import TypedDict
+from langgraph.graph import StateGraph, START
 from langgraph.errors import GraphRecursionError
-from langgraph.graph import END, START, StateGraph
-from langgraph.graph.message import add_messages
 from langgraph.managed import RemainingSteps
 
+print("python", platform.python_version(), "| langgraph", md.version("langgraph"), "| langchain-core", md.version("langchain-core"))
 
-def merge_sigs(left: list[str], right: list[str]) -> list[str]:
-    return sorted(set(left) | set(right))
+class State(TypedDict):
+    n: int
+    remaining_steps: RemainingSteps          # filled in by the framework: how many super-steps are left
 
+seen = []                                   # (node, remaining_steps) for every node run
+def agent(state):
+    seen.append(("agent", state["remaining_steps"])); return {"n": state["n"] + 1}
+def tools(state):
+    seen.append(("tools", state["remaining_steps"])); return {}
 
-class BoundedAgentState(TypedDict):
-    messages: Annotated[list[AnyMessage], add_messages]
-    hop_count: Annotated[int, operator.add]
-    seen_action_sigs: Annotated[list[str], merge_sigs]
-    remaining_steps: RemainingSteps  # Auto-tracks (recursion_limit - current_superstep)
-    halt_reason: str | None
+b = StateGraph(State)
+b.add_node("agent", agent); b.add_node("tools", tools)
+b.add_edge(START, "agent"); b.add_edge("agent", "tools"); b.add_edge("tools", "agent")   # a cycle with no exit
+graph = b.compile()
 
+t = time.perf_counter()
+try:
+    graph.invoke({"n": 0})
+except GraphRecursionError as e:
+    print(type(e).__name__ + ":", str(e).splitlines()[0])
+print(f"{len(seen)} node runs in {time.perf_counter() - t:.1f} s; first runs {seen[:3]}; last runs {seen[-2:]}")
 
-def canonical_action_sig(tool_name: str, args: dict) -> str:
-    payload = json.dumps({"tool": tool_name, "args": args}, sort_keys=True)
-    return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:12]
-
-
-def agent_node(state: BoundedAgentState) -> dict:
-    # Layer 1: Graceful synthesis BEFORE framework raises GraphRecursionError
-    if state["remaining_steps"] <= 2 or state.get("hop_count", 0) >= 5:
-        return {
-            "halt_reason": "step_budget_soft_landing",
-            "messages": [AIMessage(content="Reached step budget; synthesizing best-effort answer from gathered tool results.")],
-        }
-
-    # Simulated planned tool call (replace with model.bind_tools(...).invoke(state["messages"]))
-    tool_call = {"id": f"call_{state.get('hop_count', 0)}", "name": "query_sql", "args": {"table": "invoices_v1"}}
-    sig = canonical_action_sig(tool_call["name"], tool_call["args"])
-
-    # Layer 2: Oscillation guard breaks identical repeating calls immediately
-    if sig in state.get("seen_action_sigs", []):
-        return {
-            "halt_reason": f"oscillation_detected:{sig}",
-            "messages": [AIMessage(content="Detected repeated failing tool action; halting cycle safely.")],
-        }
-
-    return {
-        "seen_action_sigs": [sig],
-        "messages": [AIMessage(content="", tool_calls=[tool_call])],
-    }
-
-
-def safe_tools_node(state: BoundedAgentState) -> dict:
-    last = state["messages"][-1]
-    tool_msgs = []
-    for tc in getattr(last, "tool_calls", []):
-        # Never raise unhandled exceptions; return actionable structured error ToolMessage
-        tool_msgs.append(
-            ToolMessage(
-                tool_call_id=tc["id"],
-                content=f"ERROR: table '{tc['args'].get('table')}' missing. Hint: query 'invoices_v2'.",
-                status="error",
-            )
-        )
-    return {"messages": tool_msgs, "hop_count": 1}
-
-
-def route_after_agent(state: BoundedAgentState) -> Literal["tools", "__end__"]:
-    if state.get("halt_reason"):
-        return END
-    last = state["messages"][-1]
-    if isinstance(last, AIMessage) and getattr(last, "tool_calls", None):
-        return "tools"
-    return END
-
-
-def build_bounded_agent():
-    builder = StateGraph(BoundedAgentState)
-    builder.add_node("agent", agent_node)
-    builder.add_node("tools", safe_tools_node)
-    builder.add_edge(START, "agent")
-    builder.add_conditional_edges("agent", route_after_agent, {"tools": "tools", END: END})
-    builder.add_edge("tools", "agent")
-    return builder.compile(checkpointer=MemorySaver())
-
-
-def invoke_with_graceful_degradation(query_msg: AnyMessage, thread_id: str) -> dict:
-    app = build_bounded_agent()
-    # Calibrated via R_min = P(0) + K(2) * M_max(5) + Q(1) + 1 = 12
-    config = {"configurable": {"thread_id": thread_id}, "recursion_limit": 12}
+print("\nthe same cycle with explicit limits:")
+print(f"{'recursion_limit':>16} {'node runs':>10}  first remaining_steps")
+for limit in (1, 2, 5, 10, 25):
+    seen.clear()
     try:
-        result = app.invoke({"messages": [query_msg], "hop_count": 0, "seen_action_sigs": [], "halt_reason": None}, config)
-        return {"status": "ok", "halt_reason": result.get("halt_reason"), "answer": result["messages"][-1].content}
+        graph.invoke({"n": 0}, {"recursion_limit": limit})
     except GraphRecursionError:
-        # Layer 3: Fetch last valid checkpoint instead of returning 500 Internal Server Error
-        snapshot = app.get_state(config)
-        return {
-            "status": "degraded_recursion_limit",
-            "hops_completed": snapshot.values.get("hop_count", 0),
-            "answer": "Task exceeded execution budget; returning latest verified state.",
-        }
+        pass
+    print(f"{limit:>16} {len(seen):>10}  {seen[0][1]}")
 ```
 
-<!-- slide -->
-
-```csharp
-using System;
-using System.Collections.Generic;
-using System.Collections.Immutable;
-using System.Security.Cryptography;
-using System.Text;
-using System.Text.Json;
-using System.Threading;
-using System.Threading.Tasks;
-
-namespace GenAI.LangGraphCycles;
-
-public sealed class GraphRecursionException : Exception
-{
-    public GraphRecursionException(int limit)
-        : base($"Graph recursion limit of {limit} supersteps exceeded without reaching END.") { }
-}
-
-public sealed record ToolInvocation(string CallId, string ToolName, IReadOnlyDictionary<string, string> Args);
-
-public sealed record BoundedCycleState(
-    int HopCount,
-    int MaxHops,
-    ImmutableHashSet<string> SeenActionHashes,
-    ImmutableList<string> Findings,
-    string Status,
-    string FinalResponse);
-
-public static class BoundedCycleExecutor
-{
-    public static string ComputeCanonicalHash(ToolInvocation call)
-    {
-        var ordered = new SortedDictionary<string, string>(call.Args, StringComparer.Ordinal);
-        var json = JsonSerializer.Serialize(new { tool = call.ToolName, args = ordered });
-        var bytes = SHA256.HashData(Encoding.UTF8.GetBytes(json));
-        return Convert.ToHexString(bytes)[..12].ToLowerInvariant();
-    }
-
-    public static async Task<BoundedCycleState> RunReActWithThreeGuardsAsync(
-        BoundedCycleState initial,
-        int recursionLimit,
-        Func<BoundedCycleState, int, CancellationToken, Task<(ToolInvocation? NextTool, string? Answer)>> agentStep,
-        Func<ToolInvocation, CancellationToken, Task<string>> safeToolExec,
-        CancellationToken ct = default)
-    {
-        var state = initial;
-        var lastCommittedCheckpoint = state;
-
-        try
-        {
-            for (int superstep = 1; superstep <= recursionLimit; superstep++)
-            {
-                int remainingSteps = recursionLimit - superstep;
-                // Layer 1: RemainingSteps + HopCount soft exit
-                if (remainingSteps <= 2 || state.HopCount >= state.MaxHops)
-                {
-                    return state with
-                    {
-                        Status = "graceful_partial",
-                        FinalResponse = $"Step cap reached ({state.HopCount} hops). Findings: {string.Join("; ", state.Findings)}"
-                    };
-                }
-
-                var (nextTool, directAnswer) = await agentStep(state, remainingSteps, ct);
-                if (nextTool is null)
-                {
-                    return state with { Status = "solved", FinalResponse = directAnswer ?? string.Empty };
-                }
-
-                // Layer 2: Canonical action hash prevents repeating identical failing calls
-                var sig = ComputeCanonicalHash(nextTool);
-                if (state.SeenActionHashes.Contains(sig))
-                {
-                    return state with
-                    {
-                        Status = "oscillation_stopped",
-                        FinalResponse = $"Aborted duplicate call {nextTool.ToolName} ({sig}). Findings: {string.Join("; ", state.Findings)}"
-                    };
-                }
-
-                superstep++;
-                if (superstep > recursionLimit) throw new GraphRecursionException(recursionLimit);
-
-                var observation = await safeToolExec(nextTool, ct);
-                state = state with
-                {
-                    HopCount = state.HopCount + 1,
-                    SeenActionHashes = state.SeenActionHashes.Add(sig),
-                    Findings = state.Findings.Add(observation)
-                };
-                lastCommittedCheckpoint = state;
-            }
-
-            throw new GraphRecursionException(recursionLimit);
-        }
-        catch (GraphRecursionException)
-        {
-            // Layer 3: Graceful degradation from latest committed superstep checkpoint
-            return lastCommittedCheckpoint with
-            {
-                Status = "degraded_recursion_limit",
-                FinalResponse = $"Recovered cleanly after limit ({lastCommittedCheckpoint.Findings.Count} verified findings)."
-            };
-        }
-    }
-}
-```
-
-````
-
----
-
-## 5. Practical Hands-On Verification CLI Workflows
-
-Run these deterministic Python 3.13 verification scripts offline—zero third-party packages or API keys required.
-
-### Workflow 1: Quadratic $O(H^2)$ Cycle Spend Blowup & Exact `R_min` Calibration
-
-Compute cumulative input/output tokens, USD spend, and minimum `recursion_limit` ($R_{\min}$) for both a 2-node ReAct loop and a 3-node reflection cycle across `H = 4, 8, 25, 100, 200` hops:
-
-```bash
-python -c '
-def cycle_cost(hops, s0=2000, delta_c=900, out_tok=220, in_price_per_m=2.50, out_price_per_m=10.00):
-    total_in = sum(s0 + h * delta_c for h in range(hops))
-    total_out = hops * out_tok
-    usd = (total_in / 1_000_000) * in_price_per_m + (total_out / 1_000_000) * out_price_per_m
-    return total_in, total_out, usd
-
-for hops in [4, 8, 25, 100, 200]:
-    tin, tout, usd = cycle_cost(hops)
-    # 2-node ReAct loop (agent + tools) needs P=0 + 2*hops + 1 exit + 1 margin
-    r_min_react = 2 * hops + 2
-    # 3-node Planner-Draft-Critique loop needs P=0 + 3*hops + 1 exit + 1 margin
-    r_min_reflect = 3 * hops + 2
-    print(f"hops={hops:3d} | in_tok={tin:10,d} | out_tok={tout:6,d} | cost=${usd:7.4f} | R_min(ReAct)={r_min_react:3d} | R_min(Reflect)={r_min_reflect:3d}")
-'
-```
-
-**Expected Output:**
+**Output:**
 
 ```text
-hops=  4 | in_tok=    13,400 | out_tok=   880 | cost=$ 0.0423 | R_min(ReAct)= 10 | R_min(Reflect)= 14
-hops=  8 | in_tok=    41,200 | out_tok= 1,760 | cost=$ 0.1206 | R_min(ReAct)= 18 | R_min(Reflect)= 26
-hops= 25 | in_tok=   320,000 | out_tok= 5,500 | cost=$ 0.8550 | R_min(ReAct)= 52 | R_min(Reflect)= 77
-hops=100 | in_tok= 4,655,000 | out_tok=22,000 | cost=$11.8575 | R_min(ReAct)=202 | R_min(Reflect)=302
-hops=200 | in_tok=18,310,000 | out_tok=44,000 | cost=$46.2150 | R_min(ReAct)=402 | R_min(Reflect)=602
+python 3.12.14 | langgraph 1.3.6 | langchain-core 1.9.7
+GraphRecursionError: Recursion limit of 10007 reached without hitting a stop condition. You can increase the limit by setting the `recursion_limit` config key.
+10007 node runs in 1.8 s; first runs [('agent', 10006), ('tools', 10005), ('agent', 10004)]; last runs [('tools', 1), ('agent', 0)]
+
+the same cycle with explicit limits:
+ recursion_limit  node runs  first remaining_steps
+               1          1  0
+               2          2  1
+               5          5  4
+              10         10  9
+              25         25  24
 ```
 
-### Workflow 2: 3-Layer Cycle Guard Simulation (Converge vs. Oscillate vs. Soft Landing)
+The graph is two nodes in a cycle with no edge to `END`. With no limit passed, the run did not stop at 25 steps, or at 1,000: it ran **10,007 node runs** before `GraphRecursionError`. The Graph API page of the LangGraph docs (opened 2026-12-28) says the same: the default has been 10,007 super-steps since version 1.1.4, and 10,000 between 1.0.6 and 1.1.3. The older version of this lesson stated the default as 25; on the installed version that is wrong. The run took under two seconds because the nodes do nothing; replace the nodes with model calls and the same 10,007 runs are 10,007 requests. The `remaining_steps` column is a value the framework fills in for a state key typed `RemainingSteps`: on the first node run it is `limit - 1`, and it reaches 0 on the last run the limit allows (the table shows the first value for each limit: 0, 1, 4, 9, 24). The error text names the config key to change, `recursion_limit`.
 
-Verify how canonical SHA-256 oscillation detection halts repeating tool loops at superstep `3` and `RemainingSteps <= 2` triggers a graceful partial synthesis before `GraphRecursionError` ever fires:
+### Program 2: the smallest limit for a model-and-tools loop
 
-```bash
-python -c '
-import hashlib, json
+```python
+# Program 2: how large must recursion_limit be? A real agent/tools loop (ToolNode, tools_condition, a real @tool) driven by a
+# scripted chat model that makes k tool calls and then answers. For each k, find the smallest limit that lets the run finish.
+from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
+from langchain_core.messages import AIMessage, HumanMessage
+from langchain_core.tools import tool
+from langgraph.graph import StateGraph, START, MessagesState
+from langgraph.prebuilt import ToolNode, tools_condition
+from langgraph.errors import GraphRecursionError
 
-class GraphRecursionError(RuntimeError):
-    pass
+@tool
+def add_one(x: int) -> int:
+    """Return x plus one."""
+    return x + 1
 
-def action_signature(tool_name, args):
-    canon = json.dumps({"tool": tool_name, "args": args}, sort_keys=True)
-    return hashlib.sha256(canon.encode()).hexdigest()[:12]
+def scripted(k):                                             # the scripted stand-in for the model: k tool calls, then an answer
+    for i in range(k):
+        yield AIMessage(content="", tool_calls=[{"name": "add_one", "args": {"x": i}, "id": f"call_{i}"}])
+    yield AIMessage(content="done")
 
-def run_bounded_react(scenario, recursion_limit=12, max_hops=5):
-    seen_sigs = set()
-    hop = 0
-    superstep = 0
-    findings = []
+def build(k):
+    model = GenericFakeChatModel(messages=scripted(k))
+    b = StateGraph(MessagesState)
+    b.add_node("agent", lambda s: {"messages": [model.invoke(s["messages"])]})
+    b.add_node("tools", ToolNode([add_one]))
+    b.add_edge(START, "agent"); b.add_conditional_edges("agent", tools_condition); b.add_edge("tools", "agent")
+    return b.compile()
 
+def min_limit(k):
+    for limit in range(1, 100):
+        try:
+            out = build(k).invoke({"messages": [HumanMessage("go")]}, {"recursion_limit": limit})
+            return limit, out
+        except GraphRecursionError:
+            pass
+
+print(f"{'tool calls k':>12} {'node runs':>10} {'smallest limit':>15} {'2k + 2':>7}")
+for k in (0, 1, 2, 3, 5, 8):
+    limit, out = min_limit(k)
+    runs = len(out["messages"]) - 1                            # every message but the question came from one node run
+    print(f"{k:>12} {runs:>10} {limit:>15} {2 * k + 2:>7}")
+```
+
+**Output:**
+
+```text
+tool calls k  node runs  smallest limit  2k + 2
+           0          1               2       2
+           1          3               4       4
+           2          5               6       6
+           3          7               8       8
+           5         11              12      12
+           8         17              18      18
+```
+
+This is the real prebuilt machinery: `ToolNode` runs a `@tool` function, `tools_condition` routes to the tools node when the last message has tool calls and to the end otherwise, and `GenericFakeChatModel` replays $k$ tool calls and then an answer. For $k = 0, 1, 2, 3, 5, 8$ the smallest limit that finished was $2k + 2$, which is the number of node runs ($2k + 1$) plus one. I checked the "plus one" separately on plain chains of 1 to 4 nodes (the smallest limits were 2, 3, 4, 5 for 1, 2, 3, 4 nodes), so it is a property of how the framework counts, not of this loop. In practice: choose the largest number of tool calls $M$ you will allow, and set `recursion_limit` to $2M + 2$; and remember that the same number covers any extra node in the loop (a node that runs on each hop adds to $r$).
+
+### Program 3: a soft landing with `RemainingSteps`
+
+```python
+# Program 3: a soft landing. The scripted model never stops asking for tools. The agent node reads remaining_steps and,
+# when only a few super-steps are left, writes its own final answer instead of calling the model again.
+from typing import Annotated
+from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
+from langchain_core.messages import AIMessage, HumanMessage
+from langchain_core.tools import tool
+from langgraph.graph import StateGraph, START, MessagesState
+from langgraph.managed import RemainingSteps
+from langgraph.prebuilt import ToolNode, tools_condition
+from langgraph.errors import GraphRecursionError
+
+@tool
+def lookup(topic: str) -> str:
+    """Look a topic up in a tiny local table."""
+    return {"alpha": "alpha: 3 items", "beta": "beta: 5 items"}.get(topic, f"{topic}: no entry")
+
+def endless():                                               # the scripted model: a new tool call every time, never an answer
+    i = 0
     while True:
-        superstep += 1
-        remaining_steps = recursion_limit - superstep
-        if remaining_steps < 0:
-            raise GraphRecursionError(f"Recursion limit of {recursion_limit} reached without hitting stop condition")
+        yield AIMessage(content="", tool_calls=[{"name": "lookup", "args": {"topic": ["alpha", "beta", "gamma"][i % 3]}, "id": f"c{i}"}]); i += 1
 
-        # Layer 1 & 3: RemainingSteps soft exit BEFORE framework raises GraphRecursionError
-        if remaining_steps <= 2 or hop >= max_hops:
-            return f"GRACEFUL_PARTIAL(superstep={superstep}, hops={hop}, findings={len(findings)})"
+class State(MessagesState):
+    remaining_steps: RemainingSteps
 
-        if scenario == "converges":
-            if hop == 0:
-                call = ("run_sql", {"sql": "SELECT count(*) FROM invoices_v1"})
-            elif hop == 1:
-                call = ("run_sql", {"sql": "SELECT count(*) FROM invoices_v2"})
-            else:
-                return f"SOLVED(superstep={superstep}, hops={hop}, answer=1420)"
-        elif scenario == "oscillates":
-            call = ("run_sql", {"sql": "SELECT * FROM invoices_v1"})
-        else:
-            call = ("search_kb", {"page": hop + 1})
+def build(soft, threshold=2):
+    model = GenericFakeChatModel(messages=endless())
+    def agent(state):
+        if soft and state["remaining_steps"] <= threshold:   # land before the limit, not on it
+            found = [m.content for m in state["messages"] if m.type == "tool"]
+            return {"messages": [AIMessage(content=f"Stopped early with {len(found)} lookups done: {found[:2]} ...")]}
+        return {"messages": [model.invoke(state["messages"])]}
+    b = StateGraph(State)
+    b.add_node("agent", agent); b.add_node("tools", ToolNode([lookup]))
+    b.add_edge(START, "agent"); b.add_conditional_edges("agent", tools_condition); b.add_edge("tools", "agent")
+    return b.compile()
 
-        sig = action_signature(call[0], call[1])
-        # Layer 2: Oscillation detection halts identical retry immediately
-        if sig in seen_sigs:
-            return f"OSCILLATION_STOP(superstep={superstep}, hops={hop}, dup_sig={sig})"
-        seen_sigs.add(sig)
+for soft in (False, True):
+    try:
+        out = build(soft).invoke({"messages": [HumanMessage("find everything")]}, {"recursion_limit": 12})
+        print(f"soft landing={soft}: finished with {len(out['messages'])} messages; last: {out['messages'][-1].content}")
+    except GraphRecursionError as e:
+        print(f"soft landing={soft}: GraphRecursionError, no answer ({str(e).splitlines()[0][:50]}...)")
 
-        superstep += 1
-        if recursion_limit - superstep < 0:
-            raise GraphRecursionError(f"Recursion limit of {recursion_limit} reached inside tools")
-        hop += 1
-        findings.append(f"{call[0]}@{hop}")
-
-for name in ["converges", "oscillates", "slow_drift"]:
-    print(f"{name:<11} -> {run_bounded_react(name, recursion_limit=12, max_hops=5)}")
-'
+print("\nhow late can the node answer? the threshold is the remaining_steps value at which it answers instead of calling the model")
+for threshold in (0, 1, 2, 3):
+    try:
+        out = build(True, threshold).invoke({"messages": [HumanMessage("find everything")]}, {"recursion_limit": 12})
+        print(f"  threshold {threshold}: answered, {len(out['messages'])} messages")
+    except GraphRecursionError:
+        print(f"  threshold {threshold}: GraphRecursionError")
 ```
 
-**Expected Output:**
+**Output:**
 
 ```text
-converges   -> SOLVED(superstep=5, hops=2, answer=1420)
-oscillates  -> OSCILLATION_STOP(superstep=3, hops=1, dup_sig=b82c03e49db6)
-slow_drift  -> GRACEFUL_PARTIAL(superstep=11, hops=5, findings=5)
+soft landing=False: GraphRecursionError, no answer (Recursion limit of 12 reached without hitting a st...)
+soft landing=True: finished with 12 messages; last: Stopped early with 5 lookups done: ['alpha: 3 items', 'beta: 5 items'] ...
+
+how late can the node answer? the threshold is the remaining_steps value at which it answers instead of calling the model
+  threshold 0: GraphRecursionError
+  threshold 1: answered, 12 messages
+  threshold 2: answered, 12 messages
+  threshold 3: answered, 10 messages
 ```
 
-### Workflow 3: Generate-Critique-Revise Convergence & Stagnation Early-Stop
+The scripted model asks for a tool in every reply and never answers. Without a soft landing the run raises `GraphRecursionError` and the caller gets nothing, although the run had already done six lookups. With the agent node reading `remaining_steps` and answering from the tool messages it has, the same run **finished** with 12 messages and a final message that lists what was found. The second table asks how late the node can do this: it is a race with the counter. At a threshold of 0 (answer only when no steps remain) the run still failed, because the node's own run is the last the limit allows and `END` needs one more step; thresholds 1, 2 and 3 all worked. So a node that writes the final answer must run with `remaining_steps` of at least 1. A threshold of 2 or 3 leaves a margin, at the cost of one or two unused steps. `RemainingSteps` is a Python-only managed value; the control-flow page of the docs (opened 2026-12-28) describes it as the proactive way to route to a completion node before the error, in contrast to catching the error outside the graph.
 
-Verify how a reflection loop exits cleanly on target quality (`score >= 0.90`), stops early on critic score plateau (`delta < 0.03`), and caps at `max_revisions = 4`:
+### Program 4: catching `GraphRecursionError` where the request enters
 
-```bash
-python -c '
-def run_reflection_loop(scores, target_score=0.90, max_revisions=4, min_delta=0.03):
-    prev_score = None
-    for rev in range(len(scores)):
-        score = scores[rev]
-        # 1 Generate + 1 Critique initially (2 supersteps), then +2 per Revise->Critique hop
-        supersteps = 2 + 2 * rev
-        if score >= target_score:
-            return f"ACCEPTED at rev={rev} (score={score:.2f}, supersteps={supersteps})"
-        if prev_score is not None and (score - prev_score) < min_delta:
-            return f"STAGNATION_STOP at rev={rev} (delta={score - prev_score:+.2f} < {min_delta:.2f}, supersteps={supersteps})"
-        if rev >= max_revisions:
-            return f"MAX_REVISIONS_BEST at rev={rev} (score={score:.2f}, supersteps={supersteps})"
-        prev_score = score
-    return "DONE"
+```python
+# Program 4: catching GraphRecursionError at the edge of a service, and what is still readable afterwards.
+# The graph is compiled with an in-memory checkpointer (Lesson 15 explains it); without one there is nothing to read.
+from langgraph.checkpoint.memory import InMemorySaver
+from typing import Annotated, TypedDict
+import operator
+from langgraph.graph import StateGraph, START
+from langgraph.errors import GraphRecursionError
 
-cases = [
-    ("Clean convergence", [0.62, 0.79, 0.92, 0.95]),
-    ("Critic plateau",    [0.70, 0.72, 0.73, 0.74]),
-    ("Max revision cap",  [0.50, 0.61, 0.72, 0.80, 0.86]),
-]
-for label, trace in cases:
-    print(f"{label:<18} | scores={trace} -> {run_reflection_loop(trace)}")
-'
+class State(TypedDict):
+    findings: Annotated[list, operator.add]
+
+def search(state):  return {"findings": [f"fact {len(state['findings']) + 1}"]}
+def check(state):   return {}
+b = StateGraph(State)
+b.add_node("search", search); b.add_node("check", check)
+b.add_edge(START, "search"); b.add_edge("search", "check"); b.add_edge("check", "search")      # never ends
+graph = b.compile(checkpointer=InMemorySaver())
+
+def handle(request_id):
+    config = {"configurable": {"thread_id": request_id}, "recursion_limit": 8}
+    try:
+        return {"status": "ok", "findings": graph.invoke({"findings": []}, config)["findings"]}
+    except GraphRecursionError:
+        snap = graph.get_state(config)                      # the last saved state of this thread
+        return {"status": "budget_exhausted", "findings": snap.values["findings"], "next": snap.next}
+
+print(handle("req-1"))
 ```
 
-**Expected Output:**
+**Output:**
 
 ```text
-Clean convergence  | scores=[0.62, 0.79, 0.92, 0.95] -> ACCEPTED at rev=2 (score=0.92, supersteps=6)
-Critic plateau     | scores=[0.7, 0.72, 0.73, 0.74] -> STAGNATION_STOP at rev=1 (delta=+0.02 < 0.03, supersteps=4)
-Max revision cap   | scores=[0.5, 0.61, 0.72, 0.8, 0.86] -> MAX_REVISIONS_BEST at rev=4 (score=0.86, supersteps=10)
+{'status': 'budget_exhausted', 'findings': ['fact 1', 'fact 2', 'fact 3', 'fact 4'], 'next': ('search',)}
 ```
 
-### Hands-On Exercises
+When the proactive route is not enough, catch the error where the graph is called. What you can read afterwards depends on a checkpointer (Lesson 15): this graph is compiled with `InMemorySaver`, and `get_state(config)` returns the last saved state of the thread, here four findings and the node that would have run next. Without a checkpointer the exception is all there is. The status string in the returned dictionary is the name of the exit, in the same spirit as the stop reasons of the next programs. A web endpoint can return this as a partial result instead of a server error.
 
-1. **Test 2-Cycle Ping-Pong Oscillation:** Extend Workflow 2's oscillation detector from exact single-call repeats (`A -> A`) to detect `A -> B -> A -> B` two-step ping-pong oscillation across a sliding window of the last `4` action signatures.
-2. **Test `RemainingSteps` Trigger Independently of `max_hops`:** Run Workflow 2 with `max_hops=20` and `recursion_limit=10`, confirming `remaining_steps <= 2` intercepts execution cleanly at `superstep=9` (`GRACEFUL_PARTIAL`) instead of letting `GraphRecursionError` fire!
-3. **Optional Live LangGraph Cycle Probe (Requires `langgraph`):** Execute the Python slide (`bounded_cycles.py`) and inspect how `RemainingSteps` decrements by `2` every `agent -> tools -> agent` cycle before `halt_reason` halts cleanly.
+### Program 5: three guards that end the run with a name
 
-### Independent Challenge
+```python
+# Program 5: three guards inside the graph (hop cap, repeated call, no progress), each ending the run with a NAME and a partial
+# answer. The model is a scripted stand-in (GenericFakeChatModel replaying tool calls); the graph, ToolNode-style loop and
+# state are the real framework. The tools are local: a keyword search over four constructed documents, and an exhausted pager.
+import json, re
+from typing import Annotated, TypedDict
+from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+from langgraph.graph import StateGraph, START, END, MessagesState
 
-A coding-assistant graph runs `plan (1 node) -> write_patch -> run_tests -> reflect_on_error -> write_patch` up to `max_revisions = 4`, then exits through `open_pr (1 node)` to `END`. Currently, engineers left `recursion_limit` at LangGraph's default `25`, and two bugs emerged in staging: (a) whenever `run_tests` fails `4` times on an external flaky container timeout, the loop runs all `4` revisions uselessly before failing, and (b) adding a pre-step `"fetch_repo"` and post-step `"notify_slack"` caused `GraphRecursionError` right before `"open_pr"` on `4`-revision runs. Calculate the exact new `R_min` and design the oscillation/infrastructure guard that prevents flaky timeouts from wasting `4` full LLM revision cycles.
+DOCS = {"d1": "The Brindle API allows 600 requests per minute on the Pro plan.", "d2": "Error ERR_4092 means the rate limit was exceeded.",
+        "d3": "Refunds are paid within 7 business days.", "d4": "Request logs are kept for 90 days."}
+def search(query):
+    q = {w for w in re.findall(r"[a-z0-9_]+", query.lower()) if len(w) > 3}
+    hits = [f"{k}: {v}" for k, v in DOCS.items() if q & set(re.findall(r"[a-z0-9_]+", v.lower()))]
+    return "\n".join(hits[:2]) or "no results"
+def page(n): return f"page {n}: no more results"
+TOOLS = {"search": lambda a: search(a["query"]), "page": lambda a: page(a["n"])}
 
-<details><summary>Architectural Discussion</summary>
+class State(MessagesState):
+    hops: int
+    seen: list          # canonical form of every call made
+    shapes: list        # every observation with its digits blanked
+    stop: str
 
-1. **Exact `R_min` Calculation:** Initially, `plan (1)` + `write_patch` + `run_tests` = `3` supersteps before the first loop edge, plus `4` cycles of `reflect_on_error -> write_patch -> run_tests` ($K = 3$ nodes/cycle $\times 4 = 12$), plus `open_pr (1)` = `16` supersteps. Adding `"fetch_repo"`, `"notify_slack"`, and a `2`-node security scan pushed setup/teardown up—even more critically, if a graph uses `plan -> [write, lint]` or `M_max = 6`, $P + K \cdot M_{\max} + Q + 1$ exceeds `25` easily (`2 + 3*7 + 2 + 1 = 26 > 25`)! Always compute $R_{\min} = P + (K \cdot M_{\max}) + Q + 1$ explicitly (here $P=2$ (`fetch_repo`, `plan`), initial `write+tests` = `2`, $K=3$, $M_{\max}=4$, $Q=2$ (`open_pr`, `notify_slack`), plus `1` margin -> `2 + 2 + 12 + 2 + 1 = 19` minimum, or `28` if `M_max=7`).
-2. **Preventing Flaky Infrastructure Loops:** Separate **transient infrastructure failures** (`TimeoutError`, `503 Service Unavailable`) from **semantic code failures** (`AssertionError`). Retry transient test-runner failures locally with bounded backoff inside `run_tests`, and if the container remains unreachable, emit `error_type="infra_unavailable"` routing straight to an abort/human node (`END`) rather than wasting `4` LLM `reflect_on_error -> write_patch` cycles rewriting valid code!
+MAX_HOPS, REPEAT_LIMIT, STALL_LIMIT = 6, 2, 3
 
+def build(script):
+    model = GenericFakeChatModel(messages=iter(script))
+    def agent(state):
+        reply = model.invoke(state["messages"])
+        if not reply.tool_calls:
+            return {"messages": [reply], "stop": "final_answer"}
+        call = reply.tool_calls[0]
+        key = json.dumps([call["name"], call["args"]], sort_keys=True)
+        found = [m.content for m in state["messages"] if m.type == "tool"]
+        partial = lambda why: AIMessage(content=f"Stopped ({why}). Found so far: {found[:2]}")
+        if state["seen"].count(key) >= REPEAT_LIMIT:
+            return {"messages": [partial("repeated_call")], "stop": "repeated_call"}
+        if state["hops"] >= MAX_HOPS:
+            return {"messages": [partial("max_hops")], "stop": "max_hops"}
+        if len(state["shapes"]) >= STALL_LIMIT and len(set(state["shapes"][-STALL_LIMIT:])) == 1:
+            return {"messages": [partial("no_progress")], "stop": "no_progress"}
+        return {"messages": [reply], "seen": state["seen"] + [key], "hops": state["hops"] + 1}
+    def tools(state):
+        call = state["messages"][-1].tool_calls[0]
+        obs = TOOLS[call["name"]](call["args"])
+        return {"messages": [ToolMessage(content=obs, tool_call_id=call["id"])], "shapes": state["shapes"] + [re.sub(r"\d+", "#", obs)]}
+    b = StateGraph(State)
+    b.add_node("agent", agent); b.add_node("tools", tools)
+    b.add_edge(START, "agent")
+    b.add_conditional_edges("agent", lambda s: END if s["stop"] or not getattr(s["messages"][-1], "tool_calls", None) else "tools", ["tools", END])
+    b.add_edge("tools", "agent")
+    return b.compile()
+
+def call(i, name, **args): return AIMessage(content="", tool_calls=[{"name": name, "args": args, "id": f"c{i}"}])
+SCRIPTS = {
+    "finishes":           [call(0, "search", query="requests per minute"), call(1, "search", query="ERR_4092 error"), AIMessage(content="Pro allows 600 per minute; ERR_4092 is the limit.")],
+    "same call again":    [call(i, "search", query="refunds paid") for i in range(6)],
+    "new args, same shape": [call(i, "page", n=i + 1) for i in range(8)],
+    "never finishes":     [call(i, "search", query=q) for i, q in enumerate(["requests", "refunds", "error", "logs", "plan", "days", "pro", "limit", "paid"])],
+}
+print(f"{'scenario':<22}{'stop reason':<16}{'hops':>5}{'messages':>9}  last message")
+for name, script in SCRIPTS.items():
+    out = build(script).invoke({"messages": [HumanMessage("Answer the support question.")], "hops": 0, "seen": [], "shapes": [], "stop": ""}, {"recursion_limit": 40})
+    print(f"{name:<22}{out['stop']:<16}{out['hops']:>5}{len(out['messages']):>9}  {out['messages'][-1].content[:78]}")
+```
+
+**Output:**
+
+```text
+scenario              stop reason      hops messages  last message
+finishes              final_answer        2        6  Pro allows 600 per minute; ERR_4092 is the limit.
+same call again       repeated_call       2        6  Stopped (repeated_call). Found so far: ['d3: Refunds are paid within 7 busines
+new args, same shape  no_progress         3        8  Stopped (no_progress). Found so far: ['page 1: no more results', 'page 2: no m
+never finishes        max_hops            6       14  Stopped (max_hops). Found so far: ['d1: The Brindle API allows 600 requests pe
+```
+
+The guards live in the `agent` node, because that is where the state and the new call are both visible. **Repeated call**: the canonical form of each call (the name and the arguments as JSON with sorted keys) is kept in the state, and the third identical call is refused (`REPEAT_LIMIT = 2`). **No progress**: each observation is stored with its digits blanked, and three identical shapes in a row end the run; the page-by-page scenario changes its arguments every time, so the repeat guard never fires, but every result reads "page #: no more results". **Hop cap**: the agent with a new query every time and a document found each time stops at 6 hops. Each stop returns a message that says why and what was found, and the `stop` key of the state carries the name. The model is scripted, so these are the guards' behaviours, not the behaviours of any real model. They are the same ideas as the guards of the from-scratch loop in the AI Agents track, rebuilt as graph nodes.
+
+### Program 6: a write-and-critique cycle with three exits
+
+```python
+# Program 6: a critique-revise cycle (writer -> critic -> writer ...) with three exits: accepted, plateau, max_rounds.
+# The writer and the critic are plain scripted functions (the critic scores a draft by how many of four required points it
+# mentions), so the cycle is deterministic. The graph, state and routing are the real framework.
+from typing import TypedDict
+from langgraph.graph import StateGraph, START, END
+
+POINTS = ["rate limit", "retry", "backoff", "idempotency"]
+class State(TypedDict):
+    draft: str
+    scores: list
+    round: int
+    stop: str
+
+def make(writer_script):
+    def writer(state):
+        add = writer_script[min(state["round"], len(writer_script) - 1)]
+        return {"draft": (state["draft"] + " " + add).strip(), "round": state["round"] + 1}
+    def critic(state):
+        score = sum(p in state["draft"].lower() for p in POINTS) / len(POINTS)
+        return {"scores": state["scores"] + [score]}
+    def route(state):
+        s = state["scores"]
+        if s[-1] >= 0.75: return "accepted"
+        if state["round"] >= 5: return "max_rounds"
+        if len(s) >= 3 and s[-1] - s[-3] < 0.05: return "plateau"       # no gain over the last two rounds
+        return "writer"
+    b = StateGraph(State)
+    b.add_node("writer", writer); b.add_node("critic", critic)
+    b.add_node("accepted", lambda s: {"stop": "accepted"}); b.add_node("plateau", lambda s: {"stop": "plateau"}); b.add_node("max_rounds", lambda s: {"stop": "max_rounds"})
+    b.add_edge(START, "writer"); b.add_edge("writer", "critic")
+    b.add_conditional_edges("critic", route, ["writer", "accepted", "plateau", "max_rounds"])
+    for n in ("accepted", "plateau", "max_rounds"): b.add_edge(n, END)
+    return b.compile()
+
+CASES = {
+    "improves each round":  ["Mention the rate limit.", "Retry on 429.", "Use backoff between tries.", "Send an idempotency key."],
+    "stops improving":      ["Mention the rate limit.", "Mention the rate limit again.", "Say it once more: rate limit."],
+    "improves too slowly":  ["rate limit.", "x.", "retry.", "y.", "z.", "backoff."],
+}
+print(f"{'case':<22}{'stop':<12}{'rounds':>7}  scores per round")
+for name, script in CASES.items():
+    out = make(script).invoke({"draft": "", "scores": [], "round": 0, "stop": ""}, {"recursion_limit": 40})
+    print(f"{name:<22}{out['stop']:<12}{out['round']:>7}  {out['scores']}")
+```
+
+**Output:**
+
+```text
+case                  stop         rounds  scores per round
+improves each round   accepted          3  [0.25, 0.5, 0.75]
+stops improving       plateau           3  [0.25, 0.25, 0.25]
+improves too slowly   max_rounds        5  [0.25, 0.25, 0.5, 0.5, 0.5]
+```
+
+The critic scores a draft by how many of four required points it mentions, so the score is a number you can compute by hand. Case 1: each revision adds a point, and the third round reaches 0.75 and is accepted. Case 2: the writer keeps repeating the first point, the score stays at 0.25 for three rounds, and the plateau exit fires (no gain over the last two rounds). Case 3: the draft improves, but slowly, and the ceiling of 5 rounds ends it with a score of 0.5. In a real loop the critic is a model and its scores are noisy, so a plateau rule needs a margin; here it is exactly zero because the critic is deterministic. All three exits are nodes that write the name into the state and go to `END`, so the caller can tell them apart.
+
+### Program 7: what a loop costs in tokens
+
+```python
+# Program 7: what a cycle costs. Every hop sends the whole message history again. This loop runs H tool calls with a scripted
+# model and counts the tokens of the messages handed to the model on every call, with tiktoken's o200k_base encoding.
+import json
+import tiktoken
+from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+from langchain_core.tools import tool
+from langgraph.graph import StateGraph, START, MessagesState
+from langgraph.prebuilt import ToolNode, tools_condition
+
+enc = tiktoken.get_encoding("o200k_base")
+def tokens(messages):                                            # role + content + tool calls, as plain text (an estimate of what is sent)
+    return sum(len(enc.encode(f"{m.type}: {m.content} {json.dumps(getattr(m, 'tool_calls', []))}")) for m in messages)
+
+@tool
+def fetch(i: int) -> str:
+    """Return a paragraph of fixed length for item i."""
+    return f"Item {i}: " + "the quick brown fox jumps over the lazy dog " * 8
+
+class State(MessagesState):
+    sent: int
+
+def run(H):
+    script = [AIMessage(content="", tool_calls=[{"name": "fetch", "args": {"i": i}, "id": f"c{i}"}]) for i in range(H)] + [AIMessage(content="done")]
+    model = GenericFakeChatModel(messages=iter(script))
+    def agent(state):
+        return {"messages": [model.invoke(state["messages"])], "sent": state.get("sent", 0) + tokens(state["messages"])}
+    b = StateGraph(State)
+    b.add_node("agent", agent); b.add_node("tools", ToolNode([fetch]))
+    b.add_edge(START, "agent"); b.add_conditional_edges("agent", tools_condition); b.add_edge("tools", "agent")
+    out = b.compile().invoke({"messages": [HumanMessage("Fetch every item.")], "sent": 0}, {"recursion_limit": 2 * H + 5})
+    return out, tokens(out["messages"])
+
+print(f"{'hops H':>7} {'tokens sent in total':>21} {'tokens in the final history':>28} {'sent / history':>15}")
+rows = {}
+for H in (1, 5, 10, 20, 40):
+    out, final = run(H)
+    rows[H] = (out["sent"], final)
+    print(f"{H:>7} {out['sent']:>21} {final:>28} {out['sent'] / final:>15.1f}")
+S = tokens([HumanMessage("Fetch every item.")])
+d = (rows[40][1] - S) / 40
+print(f"\nmeasured: question S = {S} tokens, each hop adds d = {d:.1f} tokens")
+print("formula n*S + d*n*(n-1)/2 with n = H + 1 model calls:")
+for H in (5, 10, 20, 40):
+    n = H + 1
+    print(f"  H = {H:>2}: {n * S + d * n * (n - 1) / 2:>9.0f}   (measured {rows[H][0]})")
+
+n = 10_007 // 2                                                  # model calls if the default limit of 10,007 node runs were used up (half are agent runs)
+print(f"\nextrapolation, not a run: {n} model calls at d = {d:.1f} would send about {n * S + d * n * (n - 1) / 2:,.0f} tokens in total,")
+print(f"and the history of the last call alone would be about {S + d * n:,.0f} tokens")
+```
+
+**Output:**
+
+```text
+ hops H  tokens sent in total  tokens in the final history  sent / history
+      1                   127                          124             1.0
+      5                  1737                          576             3.0
+     10                  6292                         1141             5.5
+     20                 23877                         2271            10.5
+     40                 92947                         4531            20.5
+
+measured: question S = 7 tokens, each hop adds d = 113.1 tokens
+formula n*S + d*n*(n-1)/2 with n = H + 1 model calls:
+  H =  5:      1738   (measured 1737)
+  H = 10:      6298   (measured 6292)
+  H = 20:     23898   (measured 23877)
+  H = 40:     93029   (measured 92947)
+
+extrapolation, not a run: 5003 model calls at d = 113.1 would send about 1,415,199,110 tokens in total,
+and the history of the last call alone would be about 565,846 tokens
+```
+
+The agent node counts the tokens of the messages it hands to the model, on every call. The total grows with the square of the number of hops while the history grows linearly: at 40 hops the loop sent 92,947 tokens although its final history is 4,531 tokens, a factor of 20.5. The fit of $nS + d\,n(n-1)/2$ with the measured $S = 7$ and $d = 113.1$ is within 0.1 percent. The last two lines are an **extrapolation, not a run**: if the default limit were used up, about 5,000 model calls would send about 1.4 billion tokens in total, and the final call alone would carry a history of about 566,000 tokens. A history that long does not fit the context window of any model I would name here, so a real loop ends with a context-length error long before the framework's ceiling. The ceiling is not a guard.
+
+### Program 8: reading the step counter, and a mistake with the config
+
+```python
+# Program 8: reading the step counter from a node, and a common mistake: recursion_limit placed under "configurable".
+from typing import TypedDict
+from langgraph.graph import StateGraph, START
+from langgraph.errors import GraphRecursionError
+
+class State(TypedDict):
+    n: int
+
+steps = []
+def spin(state, config):                                           # a node may take the run config as its second argument
+    steps.append(config["metadata"]["langgraph_step"])
+    return {"n": state["n"] + 1}
+
+b = StateGraph(State)
+b.add_node("spin", spin)
+b.add_edge(START, "spin"); b.add_edge("spin", "spin")             # a one-node cycle
+g = b.compile()
+
+for label, config in (("top level key", {"recursion_limit": 6}), ("under configurable", {"configurable": {"recursion_limit": 6}})):
+    steps.clear()
+    try:
+        g.invoke({"n": 0}, config)
+    except GraphRecursionError as e:
+        print(f"{label:<20} -> {str(e).split(' reached')[0]}; node runs: {len(steps)}; langgraph_step seen: {steps[:6]}{' ...' if len(steps) > 6 else ''}")
+```
+
+**Output:**
+
+```text
+top level key        -> Recursion limit of 6; node runs: 6; langgraph_step seen: [1, 2, 3, 4, 5, 6]
+under configurable   -> Recursion limit of 10007; node runs: 10007; langgraph_step seen: [1, 2, 3, 4, 5, 6] ...
+```
+
+A node can take the run config as a second argument, and `config["metadata"]["langgraph_step"]` is the number of the current super-step (the docs' control-flow page shows the same key). The second line is a mistake that is easy to make: the Graph API page says `recursion_limit` is a top-level config key, "not under `configurable`", and the run confirms it: placed under `configurable` the limit was ignored and the loop ran the default 10,007 node runs.
+
+---
+
+## 5. Practical CLI Workflows: Watching a Loop From the Outside
+
+These ran in the same environment on 2026-12-28.
+
+**The installed versions** (the default limit differs between versions, so print them first):
+
+```text
+langchain                   1.7.1
+langchain-core              1.9.7
+langgraph                   1.3.6
+langgraph-checkpoint        4.4.2
+langgraph-prebuilt          1.2.0
+tiktoken                    0.14.0
+```
+
+**Change the default for a whole process with an environment variable.** The Graph API page names `LANGGRAPH_DEFAULT_RECURSION_LIMIT`. This is a useful safety net in a test run or a worker: a runaway graph fails in a few steps instead of in thousands. It does not replace a limit calculated from the loop, because the right value is a property of each graph:
+
+```text
+$ LANGGRAPH_DEFAULT_RECURSION_LIMIT=6 python cli1.py
+LANGGRAPH_DEFAULT_RECURSION_LIMIT = 6
+Recursion limit of 6 reached without hitting a stop condition. You can increase the limit by setting the `recursion_limit` config key.
+$ python cli1.py
+LANGGRAPH_DEFAULT_RECURSION_LIMIT = None
+Recursion limit of 10007 reached without hitting a stop condition. You can increase the limit by setting the `recursion_limit` config key.
+```
+
+**Watch the steps climb.** `stream_mode="debug"` emits an event per task and per task result with the super-step number; the exception arrives after the last result. When a production loop hits the limit, this is how you reproduce it with a small limit and read the sequence of node names:
+
+```python
+# watch a loop climb and fall: stream_mode="debug" gives the super-step of every node run; the error arrives after the last one
+from typing import TypedDict
+from langgraph.graph import StateGraph, START
+from langgraph.errors import GraphRecursionError
+class State(TypedDict):
+    n: int
+b = StateGraph(State)
+b.add_node("agent", lambda s: {"n": s["n"] + 1}); b.add_node("tools", lambda s: {"n": s["n"] + 1})
+b.add_edge(START, "agent"); b.add_edge("agent", "tools"); b.add_edge("tools", "agent")
+g = b.compile()
+try:
+    for ev in g.stream({"n": 0}, {"recursion_limit": 5}, stream_mode="debug"):
+        if ev["type"] == "task_result":
+            print(f"step {ev['step']}: {ev['payload']['name']:<6} wrote {ev['payload']['result']}")
+except GraphRecursionError as e:
+    print("raised after the last step:", type(e).__name__)
+```
+
+**Output:**
+
+```text
+step 1: agent  wrote {'n': 1}
+step 2: tools  wrote {'n': 2}
+step 3: agent  wrote {'n': 3}
+step 4: tools  wrote {'n': 4}
+step 5: agent  wrote {'n': 5}
+raised after the last step: GraphRecursionError
+```
+
+**Draw the loop.** `get_graph().draw_mermaid()` gives the structure of the guarded loop of Program 5. The cycle is the pair `agent --> tools` and `tools --> agent`; the dotted edges out of `agent` are the conditional exits:
+
+```python
+# the guarded loop of Program 5 as a picture: the cycle is the pair of edges agent -> tools and tools -> agent
+import io, contextlib
+with contextlib.redirect_stdout(io.StringIO()):
+    import p5_guards as p
+print(p.build(p.SCRIPTS["finishes"]).get_graph().draw_mermaid(with_styles=False))
+```
+
+**Output:**
+
+```text
+graph TD;
+	__start__ --> agent;
+	agent -.-> __end__;
+	agent -.-> tools;
+	tools --> agent;
+```
+
+---
+
+## 6. Going Deeper: Reactive Versus Proactive, and What to Count
+
+**Two ways to meet the limit.** The control-flow page of the docs (opened 2026-12-28) separates a *reactive* approach, catching `GraphRecursionError` outside the graph and stopping, from a *proactive* one, where a node reads `RemainingSteps` and routes to a completion node. Programs 3 and 4 are one each. The proactive one keeps the run inside the graph (so its steps appear in the stream and its answer is a normal state), the reactive one is the last resort at the service boundary. Use both: the soft landing for the normal "ran out of steps" case, and the `except` for the case where a node failed to notice.
+
+**Counting hops is not the same as counting steps.** The limit counts super-steps; your guard may count hops (model calls). In Program 5 the hop cap of 6 corresponds to 13 super-steps (7 agent runs and 6 tool runs). A guard in the state is easier to reason about, and it travels with the thread: with a checkpointer (Lesson 15) a resumed run keeps its hop count, while a limit passed in the config applies to each `invoke`. I did not test how the limit behaves across a resumed run; check it before relying on either.
+
+**Loops with several nodes per hop.** If a hop is `plan -> act -> observe`, each hop costs 3 super-steps and the formula becomes $r = 3k + \ldots$; the rule to carry over is "the limit is one more than the node runs", not the particular $2k + 2$. When two nodes run in the same super-step (Lesson 13), they count once.
+
+**What a plateau rule needs.** Program 6's plateau rule compares the last score with the one two rounds before. With a noisy model as critic you would also compare a window and require a margin, and you would log every score: a loop that "plateaus" at 0.5 on half of your inputs is telling you about the critic or the writer, not about the guard.
+
+**Small models in the loop.** I did not run a real local model in these loops: the lesson is about the graph's control flow, which does not depend on who writes the tool calls, and the scripted model makes every number reproducible. The effect of a real small model (the repeated calls, the narrated tool calls) is measured in the AI Agents track, Lesson 07, for a loop built from scratch.
+
+**What I did not verify.** How `recursion_limit` interacts with subgraphs (whether a subgraph's steps count against the parent's limit), and the `langgraph_step` value inside a subgraph. Both are questions for the docs and a small experiment before you rely on a budget across graph boundaries.
+
+---
+
+## 7. Hands-On Lab: Set the Limit, Land Softly, Spend a Budget
+
+**Goal:** compute and check a limit for a known loop, see a guard that is too strict, pick a hop count from a token budget, and read what survives the error. Save Programs 2, 4, 5 and 7 as `p2_minr.py`, `p4_boundary.py`, `p5_guards.py` and `p7_tokens.py` in one folder; each script below imports from them.
+
+### Step 1: the limit for three tool calls
+
+```python
+# Lab step 1: set the limit for a known budget. Save Program 2 as p2_minr.py. A budget of 3 tool calls: is 2*3+2 = 8 enough, and is 7?
+import io, contextlib
+with contextlib.redirect_stdout(io.StringIO()):
+    import p2_minr as p
+from langchain_core.messages import HumanMessage
+from langgraph.errors import GraphRecursionError
+for limit in (7, 8):
+    try:
+        out = p.build(3).invoke({"messages": [HumanMessage("go")]}, {"recursion_limit": limit})
+        print(f"recursion_limit={limit}: finished, last message {out['messages'][-1].content!r}")
+    except GraphRecursionError:
+        print(f"recursion_limit={limit}: GraphRecursionError")
+```
+
+**Output:**
+
+```text
+recursion_limit=7: GraphRecursionError
+recursion_limit=8: finished, last message 'done'
+```
+
+Seven node runs need a limit of 8: at 7 the run fails on its last step. This is the smallest-limit rule applied to a number you chose.
+
+### Step 2: a guard can be wrong
+
+```python
+# Lab step 2: a guard can be wrong. Save Program 5 as p5_guards.py. Three searches find nothing, the fourth finds the answer.
+import io, contextlib
+with contextlib.redirect_stdout(io.StringIO()):
+    import p5_guards as p
+from langchain_core.messages import AIMessage, HumanMessage
+script = [p.call(0, "search", query="zzz one"), p.call(1, "search", query="zzz two"), p.call(2, "search", query="zzz three"),
+          p.call(3, "search", query="refunds paid"), AIMessage(content="Refunds are paid within 7 business days.")]
+print(f"{'STALL_LIMIT':>12} {'stop reason':<14} last message")
+for limit in (3, 4, 5):
+    p.STALL_LIMIT = limit
+    out = p.build(list(script)).invoke({"messages": [HumanMessage("When are refunds paid?")], "hops": 0, "seen": [], "shapes": [], "stop": ""}, {"recursion_limit": 40})
+    print(f"{limit:>12} {out['stop']:<14} {out['messages'][-1].content[:60]}")
+```
+
+**Output:**
+
+```text
+ STALL_LIMIT stop reason    last message
+           3 no_progress    Stopped (no_progress). Found so far: ['no results', 'no resu
+           4 final_answer   Refunds are paid within 7 business days.
+           5 final_answer   Refunds are paid within 7 business days.
+```
+
+The documents are searched four times; the first three queries find nothing and the fourth finds the answer. With `STALL_LIMIT = 3` the no-progress guard stopped the run one step before it would have succeeded; with 4 or 5 the run finished. This is the cost of a detector: a limit that is too tight kills a run that was one step from the answer. Choose the limit from the number of empty steps your *successful* runs contain, not from the runs that failed.
+
+### Step 3: a token budget
+
+```python
+# Lab step 3: a token budget. Save Program 7 as p7_tokens.py. What is the largest number of hops H whose total tokens sent stay under 20,000?
+import io, contextlib
+with contextlib.redirect_stdout(io.StringIO()):
+    import p7_tokens as p
+best = 0
+for H in range(1, 30):
+    out, final = p.run(H)
+    if out["sent"] <= 20000: best = H
+    else: break
+print("largest H under 20,000 tokens sent:", best)
+print("H =", best, "->", p.run(best)[0]["sent"], "tokens;  H =", best + 1, "->", p.run(best + 1)[0]["sent"], "tokens")
+```
+
+**Output:**
+
+```text
+largest H under 20,000 tokens sent: 18
+H = 18 -> 19456 tokens;  H = 19 -> 21610 tokens
+```
+
+The largest number of hops under 20,000 tokens sent is 18. A hop cap in the state set to the value this calculation gives, with a measured $d$ for your own tools, protects the budget; the recursion limit cannot, because 18 hops is 38 super-steps and the limit would not fire until 10,007.
+
+### Step 4: what survives the error
+
+```python
+# Lab step 4: the service boundary. Save Program 4 as p4_boundary.py (it prints one line on import; that is fine).
+import io, contextlib
+with contextlib.redirect_stdout(io.StringIO()):
+    import p4_boundary as p
+from langgraph.errors import GraphRecursionError
+for limit in (3, 8, 15):
+    config = {"configurable": {"thread_id": f"t{limit}"}, "recursion_limit": limit}
+    try:
+        p.graph.invoke({"findings": []}, config)
+    except GraphRecursionError:
+        snap = p.graph.get_state(config)
+        print(f"limit {limit:>2}: {len(snap.values['findings'])} findings kept, next node to run: {snap.next}")
+```
+
+**Output:**
+
+```text
+limit  3: 2 findings kept, next node to run: ('check',)
+limit  8: 4 findings kept, next node to run: ('search',)
+limit 15: 8 findings kept, next node to run: ('check',)
+```
+
+With a limit of 3 two findings were kept and the next node to run was `check`; with 8, four findings and `search` next; with 15, eight findings. The state at the moment of the error is the last committed super-step: the framework keeps what finished, and `next` says what would have run. This is what a partial result at the service boundary is made of.
+
+### Change one thing and predict
+
+The limit is 10 and the agent-and-tools loop is that of Program 2. **How many tool calls can the model make and still produce its answer?** Predict before opening the answer.
+
+<details>
+<summary>Answer</summary>
+
+Four. The smallest limit for $k$ tool calls is $2k + 2$, so 10 allows $k = 4$ and not $k = 5$:
+
+```python
+# Change-one-thing: the limit is 10 and the agent/tools loop is the one of Program 2 (save it as p2_minr.py). How many tool calls can the model make and still answer?
+import io, contextlib
+with contextlib.redirect_stdout(io.StringIO()):
+    import p2_minr as p
+from langchain_core.messages import HumanMessage
+from langgraph.errors import GraphRecursionError
+for k in (3, 4, 5):
+    try:
+        p.build(k).invoke({"messages": [HumanMessage("go")]}, {"recursion_limit": 10}); print(f"k={k}: answered")
+    except GraphRecursionError:
+        print(f"k={k}: GraphRecursionError")
+```
+
+**Output:**
+
+```text
+k=3: answered
+k=4: answered
+k=5: GraphRecursionError
+```
+</details>
+
+### Stretch
+
+Make the plateau rule of Program 6 tolerant of noise: stop only when the best score of the last three rounds is no better than the best score before them. Then write two scripted score sequences, one that your rule must stop and one that it must let finish. No solution is given.
+
+### What you should have noticed
+
+- On langgraph 1.3.6 the default limit is 10,007, not 25, and the limit counts super-steps: a run needing $r$ node runs needs a limit of $r + 1$.
+- A node that writes the final answer must run with `remaining_steps` of at least 1, or the run still fails.
+- The guards of Program 5 and the exits of Program 6 each end the run with a name and a partial result; the bare exception ends it with nothing.
+- A detector that is too strict ends successful runs (Step 2), and one that is too loose lets a loop run on.
+- Total tokens sent grow with the square of the hops (20 times the history at 40 hops), so a budget in tokens, not the limit, is what keeps a loop affordable.
+
+---
+
+## 8. Operational Validation Checkpoints
+
+Three situations a practitioner meets, with the check to run. None is an incident report.
+
+<details>
+<summary><b>Checkpoint 1: The logs show GraphRecursionError for some requests.</b></summary>
+
+**Situation.** A few requests end with `Recursion limit of N reached without hitting a stop condition`.
+
+**Question.** Is it a runaway loop or a legitimate long run, and what do you check?
+
+**Answer.** Reproduce one with `stream_mode="debug"` and read the node names by step. A runaway shows the same pair of nodes repeating with the same call arguments (the canonical-form check of Program 5 would have caught it); a legitimate run shows different arguments and growing results. Compare $N$ with $2M + 2$ for the number of tool calls $M$ you meant to allow: if $N$ is 10,007 you never set a limit. A pass is a limit that matches the design and a stop reason in the state; a fail is a bare exception or a limit that someone raised until the error went away.
+</details>
+
+<details>
+<summary><b>Checkpoint 2: Runs that hit the cap return an apology with no content.</b></summary>
+
+**Situation.** The loop ends by the hop cap or the limit, and the user sees a fixed message although the run had found most of what was asked.
+
+**Question.** What is missing, and how do you test the fix?
+
+**Answer.** A route that writes an answer from the state before the end (Program 3) and a handler for the exception that reads the saved state (Program 4). Test with a scripted model that never stops, as in Program 3: the run must return a message that lists what was found, the stop reason must be in the state, and the message must say it is partial. Also run it with a limit one step too small, as in the threshold table: if the final-answer node runs with `remaining_steps` of 0, the run still fails.
+</details>
+
+<details>
+<summary><b>Checkpoint 3: The cost per request grows faster than the number of steps.</b></summary>
+
+**Situation.** Requests with twice as many hops cost four times as much.
+
+**Question.** How do you confirm the cause and what do you change?
+
+**Answer.** Count the tokens handed to the model on each call (the counter of Program 7) and compare the total with $nS + d\,n(n-1)/2$ using your measured $S$ and $d$; if the fit is close, the cost is the re-sent history. The fix is on $d$ (shorten what each hop adds: cap observations, summarise old tool results) or on the number of hops (a cap in the state from the budget, Lab step 3). A pass is a measured total within a few percent of the formula and a hop cap computed from it.
 </details>
 
 ---
 
-## 6. Common Mistakes & Troubleshooting
+## Key takeaways
 
-- **Confusing "loop iterations" with Pregel "supersteps" when sizing `recursion_limit`:** A `3`-node reflection loop running `8` revisions consumes `25+` supersteps and crashes at default `recursion_limit=25`. Always size via $R_{\min} = P + (K \cdot M_{\max}) + Q + 1$.
-- **Bumping `recursion_limit` to `100–500` instead of diagnosing why the cycle didn't converge:** Raising the ceiling amplifies quadratic $O(H^2)$ token bills into thousands of dollars when an agent gets stuck repeating broken tool calls.
-- **Letting tool exceptions crash out of `tools_node` instead of returning `ToolMessage`:** An uncaught `ValueError` or SQL error kills the entire graph mid-run instead of giving the LLM a chance to inspect the traceback and repair its arguments on the next hop.
-- **Handling `max_hops` only by raising `GraphRecursionError`:** Letting `GraphRecursionError` bubble directly into FastAPI causes `500` errors and discards gathered research. Pair `RemainingSteps` soft-exit inside the agent node with a `try/except GraphRecursionError` checkpoint recovery handler at the API boundary.
-- **Ignoring `A -> B -> A -> B` oscillation loops in multi-tool agents:** Checking only `last_call == current_call` catches single-tool repeats (`A -> A`), while a rolling `seen_action_sigs` set over canonical `(tool_name, sorted_args)` catches both immediate repeats and alternating multi-tool oscillation.
+- **What stops a LangGraph cycle?** Only what you add, and then the recursion limit: on langgraph 1.3.6 the default limit is 10,007 super-steps (the older lesson said 25, which is wrong for this version), a ceiling far beyond any context window.
+- **What does the recursion limit count?** Super-steps, which are node runs in a one-node-per-step loop, and the smallest limit that lets a run finish is the node runs plus one: $2k + 2$ for $k$ tool calls in an agent-and-tools loop.
+- **How does a run end with an answer instead of an exception?** A node reads `remaining_steps` (a `RemainingSteps` key in the state) and writes the final answer from what it has; it must run with a value of at least 1.
+- **What is left after `GraphRecursionError`?** With a checkpointer, `get_state(config)` gives the last committed state and `next` names the node that would have run; without one, nothing.
+- **Which guards belong in the state?** A hop count, the canonical form of each call (repeats), the shape of each observation with digits blanked (no progress), each ending the run with a named stop reason and a partial message.
+- **What stops a write-and-critique loop?** Three exits: a good-enough score, a plateau in the scores, and a maximum number of rounds, each a node that writes its name into the state.
+- **What does a loop cost?** About $nS + d\,n(n-1)/2$ tokens for $n$ model calls: at 40 hops the measured total was 92,947 tokens for a final history of 4,531, so a token budget gives a hop cap and the limit does not.
+- **Where does `recursion_limit` go?** In the top level of the config, not under `configurable`; placed there it was ignored and the run used the default.
 
----
+## Glossary: terms in one line
 
-## 7. Operational Validation Checkpoints & Checkpoint Quiz
-
-### Operational Validation Checkpoints
-
-<details><summary><strong>Checkpoint 1: Sizing recursion_limit correctly for a multi-node reflection cycle</strong></summary>
-
-A graph starts with `ingest` (`1` node), enters a `3`-node loop (`draft -> critique -> revise`) allowed up to `M_max = 6` cycles, and finishes through `format_output -> publish` (`2` nodes). Using the default `recursion_limit=25`, runs needing `6` cycles crash on `publish`. Show the exact $R_{\min}$ arithmetic explaining why `25` failed and what minimum limit fixes it.
-
-**Validation:** Setup nodes $P = 1$ (`ingest`) + initial `draft -> critique` (`2` supersteps) + $6$ full cycles (`revise -> draft -> critique`, $K = 3$, $3 \times 6 = 18$) + exit nodes $Q = 2$ (`format_output`, `publish`) + $1$ margin gives $1 + 2 + 18 + 2 + 1 = 24$ (or `26–28` if `draft -> critique -> revise` runs `6` complete cycles *after* initial entry). With `M_max = 7` or any extra verification edge, superstep `25` fires right before `publish`. Setting `config={"recursion_limit": R_min}` calibrated strictly from $P + K \cdot M_{\max} + Q + 1$ with a `RemainingSteps <= 2` check prevents mid-teardown crashes.
-
-</details>
-
-<details><summary><strong>Checkpoint 2: Stopping an identical failing SQL tool loop at hop 2 instead of hop 25</strong></summary>
-
-An analytics ReAct agent encounters an unindexed view error and keeps calling `execute_sql({"query": "SELECT * FROM legacy_orders"})` identically until `GraphRecursionError` kills the request. Explain how canonical action-hash oscillation detection intercepts this on the second attempt and why argument sorting matters.
-
-**Validation:** Before executing `tools`, hash `(tool_name, json.dumps(args, sort_keys=True))` and check membership in `seen_action_sigs` (persisted via a set-union reducer in state). Attempt `#1` records the hash (`b82c...`) and returns the SQL error `ToolMessage`. When the LLM proposes the identical `execute_sql` call on Attempt `#2`, its hash matches `seen_action_sigs`, tripping the circuit breaker immediately into graceful fallback (`2` supersteps total instead of `50`). `sort_keys=True` ensures `{"a": 1, "b": 2}` and `{"b": 2, "a": 1}` hash identically.
-
-</details>
-
-<details><summary><strong>Checkpoint 3: Recovering gracefully when GraphRecursionError still triggers</strong></summary>
-
-Even with an in-state `max_hops` check, a coding bug in a conditional router skips the hop increment on one branch, causing `GraphRecursionError` in production. How do you ensure the HTTP gateway returns a helpful `200`/`206` partial response rather than a `500` stack trace?
-
-**Validation:** Attach a checkpointer to the compiled `StateGraph`, wrap `.invoke()` / `.ainvoke()` at the service boundary in `try ... except GraphRecursionError:`, and inside the handler call `snapshot = app.get_state(config)`. Because Pregel committed every prior superstep atomically to the checkpointer before the runaway superstep failed, `snapshot.values` contains all verified partial findings and messages, allowing the API to return a clean degraded payload (`status="partial_budget_reached"`).
-
-</details>
-
-### Checkpoint Quiz
-
-1. Why does LangGraph's `recursion_limit` count **supersteps** rather than high-level "loop iterations"?
-2. Why does total token spend across an unbounded agent loop scale **quadratically ($O(H^2)$)** rather than linearly ($O(H)$)?
-3. How does `RemainingSteps` (`langgraph.managed.RemainingSteps`) improve user experience compared to catching `GraphRecursionError` alone?
-4. What two criteria should halt a `Generate -> Critique -> Revise` reflection loop early before `max_revisions` is reached?
-5. Why should tool nodes return structured `ToolMessage(status="error")` strings instead of raising uncaught Python exceptions when an LLM passes bad tool arguments?
-
-<details><summary>Answers</summary>
-
-1. LangGraph executes inside a **Pregel BSP runtime** where every node activation in a graph path (`agent`, `tools`, `critic`, `revise`) advances one discrete superstep barrier; a single ReAct hop (`agent -> tools`) consumes `2` supersteps, and a `3`-node loop consumes `3` supersteps per iteration.
-2. Each hop appends new `AIMessage` + `ToolMessage` context ($\Delta c$ tokens) onto the conversation history, forcing every subsequent LLM call $h$ to re-process the entire growing prefix $S_0 + h \cdot \Delta c$, yielding $\sum_{h=0}^{H-1}(S_0 + h\Delta c) = O(H^2)$ total input tokens.
-3. `RemainingSteps` is visible *inside* the agent node prior to failure (`remaining_steps <= 2`), allowing the LLM itself to synthesize a coherent natural-language summary of partial findings and transition cleanly to `END` rather than stopping abruptly at an arbitrary midpoint.
-4. (1) **Target quality met** (`quality_score >= target_score`), and (2) **score stagnation / plateau** ($\Delta q = q_t - q_{t-1} < \epsilon$), where further revisions yield negligible improvement.
-5. Returning a structured `ToolMessage` feeds the exact validation error back into the next superstep's `agent` snapshot so the LLM can inspect the message and repair its arguments on the next cycle instead of crashing the entire graph execution.
-
-</details>
+- **cycle**: a path in the graph that returns to a node it has already run, such as `agent -> tools -> agent`.
+- **super-step**: one round of the graph in which the due nodes run and their updates are merged.
+- **recursion limit**: the config key that caps the super-steps of one run; exceeding it raises `GraphRecursionError`.
+- **RemainingSteps**: a managed value, Python only, filled with the number of super-steps left before the limit.
+- **soft landing**: ending a run with a final answer before the limit, by reading the remaining steps.
+- **stop reason**: the name of the exit a run took, such as `repeated_call`, `no_progress`, `max_hops` or `plateau`.
+- **canonical form**: a fixed spelling of a call (name and sorted-key JSON arguments) so equal calls compare equal.
+- **plateau**: scores that have stopped improving over the last rounds, used as an exit of a critique loop.
+- **hop**: one round of model call plus tool run in an agent loop.
+- **token budget**: the largest total number of tokens a run may send, which with a measured per-hop cost gives a hop cap.
 
 ---
 
 ## Further Reading & Sources
 
-- [LangGraph Low-Level Concepts: Recursion Limit & Managed Values](https://langchain-ai.github.io/langgraph/concepts/low_level/) — official specification for superstep counting, `recursion_limit`, and `RemainingSteps`.
-- [LangGraph How-To: Force Break / Handle GraphRecursionError](https://langchain-ai.github.io/langgraph/how-tos/recursion-limit/) — official patterns for setting `recursion_limit`, using `RemainingSteps`, and graceful fallback.
-- [ReAct: Synergizing Reasoning and Acting in Language Models (Yao et al., 2022)](https://arxiv.org/abs/2210.03629) — foundational paper behind the `Thought -> Action -> Observation` cyclic agent loop.
-- [Reflexion: Language Agents with Verbal Reinforcement Learning (Shinn et al., 2023)](https://arxiv.org/abs/2303.11366) — self-reflection and iterative critique-revise cyclic architectures.
-- [LangGraph: Edges and Conditional Routing](../13-langgraph-edges-and-conditional-routing/README.md) — `add_conditional_edges`, `Command`, and `Send` routing mechanics driving cycles.
-- [Checkpointing and Persistence](../15-checkpointing-and-persistence/README.md) — durable thread storage powering crash recovery and time-travel inspection.
+All of these were opened for this lesson on 2026-12-28.
+
+- [Graph API overview (LangGraph docs)](https://docs.langchain.com/oss/python/langgraph/graph-api) - the recursion limit section: the default of 10,007 since 1.1.4, `GraphRecursionError`, `LANGGRAPH_DEFAULT_RECURSION_LIMIT`, and `recursion_limit` as a top-level key.
+- [Control flow with the graph API (LangGraph docs)](https://docs.langchain.com/oss/python/langgraph/graph-api-control-flow) - imposing a recursion limit, reading `langgraph_step` from the run metadata, `RemainingSteps` and the reactive versus proactive handling.
+- [GRAPH_RECURSION_LIMIT (LangGraph error reference)](https://docs.langchain.com/oss/python/langgraph/errors/GRAPH_RECURSION_LIMIT) - the cause (often an infinite loop) and the two fixes (check the cycle, or raise the limit when the graph is legitimately long).
+- [tiktoken (OpenAI, on GitHub)](https://github.com/openai/tiktoken) - the tokenizer package behind Program 7; the `o200k_base` encoding was loaded from the installed package.
+- Related lessons: [LangGraph: Edges and Conditional Routing](../13-langgraph-edges-and-conditional-routing/README.md), [Checkpointing and Persistence](../15-checkpointing-and-persistence/README.md) and, for the from-scratch version of these guards, [The Agent Loop: Termination and Limits](../../10-ai-agents/07-the-agent-loop-termination-and-limits/README.md).
+
+---
 
 ## Next
 
-[Checkpointing and Persistence](../15-checkpointing-and-persistence/README.md)
+Continue to **[15-checkpointing-and-persistence](../15-checkpointing-and-persistence/README.md)**: how a graph saves the state of every super-step, so that a run can be resumed, inspected and rewound.
