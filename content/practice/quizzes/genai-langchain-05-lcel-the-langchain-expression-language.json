@@ -1,0 +1,533 @@
+{
+  "title": "LangChain 05: LCEL pipelines",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/11-langchain-and-langgraph/05-lcel-the-langchain-expression-language/README.md",
+  "description": "What the pipe operator builds and coerces, where a stream stops, blocking calls inside async def, max_concurrency and RunnableParallel, retry and fallback order and call counts, astream_events filters, nested calls in the trace tree, mypy types and traceback depth.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What did adding a plain function after a chain with the pipe operator do to the chain's steps list?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It replaced the parser step with the function in the same position"
+        },
+        {
+          "id": "b",
+          "text": "It wrapped the whole chain in a second sequence as a single step"
+        },
+        {
+          "id": "c",
+          "text": "It added one more RunnableLambda step to the same flat list"
+        },
+        {
+          "id": "d",
+          "text": "It raised a TypeError because functions cannot follow a parser"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Program 1 showed four steps in one flat list: prompt, model, parser and a RunnableLambda."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "A dict placed in front of a RunnableLambda with the pipe operator became which class?",
+      "options": [
+        {
+          "id": "a",
+          "text": "RunnableParallel, with one branch per dict key"
+        },
+        {
+          "id": "b",
+          "text": "RunnableBranch, with one condition for each dict key that it finds"
+        },
+        {
+          "id": "c",
+          "text": "RunnablePassthrough, with the dict as its constant output value"
+        },
+        {
+          "id": "d",
+          "text": "RunnableSequence, with one step per dict value, in order"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Each value became a branch that received the whole input, and the result was a dict with the same keys."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What happened when two bare lambda functions were joined with the pipe operator?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They were coerced into a two-step chain of lambda steps"
+        },
+        {
+          "id": "b",
+          "text": "Python raised a TypeError, since neither side was a Runnable"
+        },
+        {
+          "id": "c",
+          "text": "The second lambda replaced the first one with no error"
+        },
+        {
+          "id": "d",
+          "text": "LangChain printed a warning and ran only the first lambda"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Coercion happens only when one operand is already a Runnable. Two plain functions use Python's own operator, which they lack."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What did RunnablePassthrough.assign return for the input with keys question and tenant?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only the new keys that the assign call computed"
+        },
+        {
+          "id": "b",
+          "text": "The input dict with the new keys, so tenant survived"
+        },
+        {
+          "id": "c",
+          "text": "The new keys with the input nested under a key named input"
+        },
+        {
+          "id": "d",
+          "text": "A tuple holding the input and the dict of new keys"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The output had question and tenant plus upper and n. A pick call after it kept only the named keys."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In the streaming program, a RunnableLambda placed after the parser changed the first chunk time from about 66 ms to about which value?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The same value, because the lambda passes each chunk along"
+        },
+        {
+          "id": "b",
+          "text": "About half of the total time, near 250 ms"
+        },
+        {
+          "id": "c",
+          "text": "About 506 ms, when the whole reply had arrived"
+        },
+        {
+          "id": "d",
+          "text": "Never, because the stream raised an exception first"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The lambda collected the whole input and ran once, so there was one chunk at about the total time."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which step kept the stream flowing when it replaced the RunnableLambda in the streaming program?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A RunnableGenerator built on a function over an iterator"
+        },
+        {
+          "id": "b",
+          "text": "A RunnableLambda whose function is a generator function"
+        },
+        {
+          "id": "c",
+          "text": "A RunnablePassthrough with the same function in assign"
+        },
+        {
+          "id": "d",
+          "text": "A RunnableBranch that has only a default route"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The generator step read chunks as they came. The lambda with a generator function still waited for its whole input first."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What did streaming a RunnableParallel yield?",
+      "options": [
+        {
+          "id": "a",
+          "text": "One complete dict at the end of the slowest branch"
+        },
+        {
+          "id": "b",
+          "text": "One joined string with the output of all the branches"
+        },
+        {
+          "id": "c",
+          "text": "Only the chunks of the first branch in the dict"
+        },
+        {
+          "id": "d",
+          "text": "Dicts with one key each, as each branch produced output"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The first chunks were dicts such as b done and a w0, one key at a time."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Ten concurrent ainvoke calls of 0.1 s each took about 1.0 s for which kind of step?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A plain def that blocks, run on the thread pool"
+        },
+        {
+          "id": "b",
+          "text": "An async def that calls time.sleep, run on the event loop"
+        },
+        {
+          "id": "c",
+          "text": "An async def that awaits asyncio.sleep for the same time"
+        },
+        {
+          "id": "d",
+          "text": "A def wrapped in a RunnableGenerator step"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The blocking async def serialised the calls on the loop and froze it for about 1 s. The other two took about 0.1 to 0.15 s."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which pool ran the plain def when the chain was called with ainvoke, in the installed version?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A pool of 40 threads that AnyIO owns"
+        },
+        {
+          "id": "b",
+          "text": "A pool of 4 threads that LangChain creates per chain"
+        },
+        {
+          "id": "c",
+          "text": "No pool at all, since the function ran on the loop thread"
+        },
+        {
+          "id": "d",
+          "text": "The default thread pool executor of asyncio"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The thread names started with asyncio and the pool had min(32, cpu_count + 4) workers, 20 on that machine."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "With 20 workers in the pool, about how long should 100 concurrent 0.1 s blocking plain functions take?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.5 s, in five waves of 0.1 s"
+        },
+        {
+          "id": "b",
+          "text": "10 s, one call after another in a row"
+        },
+        {
+          "id": "c",
+          "text": "0.1 s, all calls in one single wave"
+        },
+        {
+          "id": "d",
+          "text": "2 s, in twenty waves of 0.1 s"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "ceil(100 / 20) = 5 waves, and the run measured 0.54 s."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What did max_concurrency=2 do to the sync invoke of a RunnableParallel with four 0.2 s branches?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It had no effect on the four branches"
+        },
+        {
+          "id": "b",
+          "text": "It raised an error because the cap was below the branch count"
+        },
+        {
+          "id": "c",
+          "text": "It ran two waves of two branches, about 0.4 s, peak 2"
+        },
+        {
+          "id": "d",
+          "text": "It dropped two of the four branches from the result"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The wall time matched ceil(4/2) * 0.2 and the peak counter read 2."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What did the same max_concurrency=2 do to the ainvoke of that RunnableParallel?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It ran two waves of two branches, about 0.4 s"
+        },
+        {
+          "id": "b",
+          "text": "The peak stayed at 4 and the call took about 0.2 s"
+        },
+        {
+          "id": "c",
+          "text": "It queued every branch behind a semaphore of two"
+        },
+        {
+          "id": "d",
+          "text": "It raised an error because async calls ignore config keys"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The async path starts every branch as a task and gathers them with no limiter."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does with_retry do with wait_exponential_jitter set to False in the installed version?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It retries after a fixed wait of one second"
+        },
+        {
+          "id": "b",
+          "text": "It retries after exponential waits without randomness"
+        },
+        {
+          "id": "c",
+          "text": "It retries at once, with no wait between attempts"
+        },
+        {
+          "id": "d",
+          "text": "It does not retry at all, and raises the first error"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Two retries waited 0.00 s: the wait strategy is only built when the flag is true."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which exceptions does with_retry retry when you give it no retry_if_exception_type?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only errors whose class name contains Timeout"
+        },
+        {
+          "id": "b",
+          "text": "Only subclasses of ConnectionError and its relatives"
+        },
+        {
+          "id": "c",
+          "text": "No exception until you list at least one type"
+        },
+        {
+          "id": "d",
+          "text": "Every subclass of Exception, which is the default"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The default is (Exception,), so a deterministic error was retried until the attempts ran out."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "With the primary retried three times inside with_fallbacks and everything failing, what were the call counts of primary and backup?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Primary 3 and backup 1, so the backup ran once"
+        },
+        {
+          "id": "b",
+          "text": "Primary 1 and backup 3"
+        },
+        {
+          "id": "c",
+          "text": "Primary 3 and backup 3"
+        },
+        {
+          "id": "d",
+          "text": "Primary 1 and backup 1"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The retry sat inside the fallback wrapper. With the retry outside, the pair repeated and both counts were 3."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "A primary stream failed after it had sent two chunks, and a fallback stream was configured. What happened?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The fallback replayed the whole answer from the start"
+        },
+        {
+          "id": "b",
+          "text": "The caller got the error after it had received two chunks"
+        },
+        {
+          "id": "c",
+          "text": "The two chunks were taken back and the fallback answered"
+        },
+        {
+          "id": "d",
+          "text": "The call ended as an empty stream with no error shown"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A fallback only helps before the first chunk. The caller had already received one and two."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "Why did include_tags plus include_types=chat_model let the router's tokens through in astream_events?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The router's tags were copied from the writer by with_config"
+        },
+        {
+          "id": "b",
+          "text": "Tags are ignored whenever a type filter is also present"
+        },
+        {
+          "id": "c",
+          "text": "Include filters are OR-ed, and the router is a chat model"
+        },
+        {
+          "id": "d",
+          "text": "The v2 events do not carry any tags at all"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "An event is kept if it matches any include filter. Using include_tags alone, or exclude_tags with the type, kept only the answer."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "An inner Runnable was called from a thread pool that the lambda's own code started, with no config passed. What happened to its run in the trace tree?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It was missing from the trace tree and its tags"
+        },
+        {
+          "id": "b",
+          "text": "It appeared under the outer run, as in the other cases"
+        },
+        {
+          "id": "c",
+          "text": "It showed up as a top-level run"
+        },
+        {
+          "id": "d",
+          "text": "It raised an error about callbacks"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "With the config passed on explicitly, the run appeared under the outer one."
+    },
+    {
+      "id": "q19",
+      "type": "truefalse",
+      "text": "True or false: with mypy 2.5.0 a pipe chain of a prompt, a model and a parser is typed as Any in and Any out.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "It was typed as RunnableSerializable with dict in and str out. The types were lost after an unannotated lambda and after a coerced dict."
+    },
+    {
+      "id": "q20",
+      "type": "truefalse",
+      "text": "True or false: a failing step inside a flat sequence of six lambdas produced a much deeper traceback than a sequence of three.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Both had 8 frames in the sync run. The library adds a roughly constant layer, which is larger in async calls."
+    }
+  ]
+}
