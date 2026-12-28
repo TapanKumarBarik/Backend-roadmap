@@ -1,0 +1,543 @@
+{
+  "title": "LangChain 09: Retrievers and Stores",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/11-langchain-and-langgraph/09-retrievers-and-vector-store-integration/README.md",
+  "description": "The retriever contract, real embeddings behind an in-memory store and FAISS, dense against BM25 and fused retrieval on labelled questions, filters inside the search, history-aware rewriting with a real small model, a custom retriever, and a retriever as an agent tool.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In the retriever lesson, what is the contract that every LangChain retriever follows?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A list of vectors goes in and a ranked list of scores comes out"
+        },
+        {
+          "id": "b",
+          "text": "A string goes in and a list of Document objects comes out"
+        },
+        {
+          "id": "c",
+          "text": "A Document goes in and a score between zero and one comes out"
+        },
+        {
+          "id": "d",
+          "text": "A chat message list goes in and a single answer string comes out"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The integrations page says retrievers accept a string query and return a list of Document objects. That is why a vector store, BM25, an ensemble and your own class are interchangeable."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "On langchain 1.7.1, what happens with the import from langchain.retrievers import EnsembleRetriever?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It works and prints a deprecation warning that the class has moved to a new package"
+        },
+        {
+          "id": "b",
+          "text": "It works only when the langchain-community package is installed as well"
+        },
+        {
+          "id": "c",
+          "text": "It raises ImportError only the first time and works after the cache is built"
+        },
+        {
+          "id": "d",
+          "text": "It raises ModuleNotFoundError, since the class now lives in langchain_classic"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The import check printed FAILS with ModuleNotFoundError for langchain.retrievers and ok for langchain_classic.retrievers."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What happened when the lesson asked InMemoryVectorStore for a retriever with search_type similarity_score_threshold?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It raised NotImplementedError when the retriever was invoked"
+        },
+        {
+          "id": "b",
+          "text": "It returned only the documents whose score was above the threshold"
+        },
+        {
+          "id": "c",
+          "text": "It returned the top k documents and ignored the threshold completely"
+        },
+        {
+          "id": "d",
+          "text": "It converted the search to MMR and returned diverse documents instead"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The retriever class lists three search types, but the in-memory store does not implement the threshold one, so the lesson applied the floor itself on scored results."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In Program 1, which two documents did the invoice question score highest, and with what cosines?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Orion audit 0.555 and Vega audit 0.493, the two audit log sentences in the corpus"
+        },
+        {
+          "id": "b",
+          "text": "Orion invoices 0.555 and Vega invoices 0.493, then a gap down to 0.28"
+        },
+        {
+          "id": "c",
+          "text": "Vega invoices 0.555 and Orion invoices 0.493, then a gap down to 0.284"
+        },
+        {
+          "id": "d",
+          "text": "Vega invoices 0.284 and Orion invoices 0.282, with no real gap at all"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The two invoice sentences scored 0.555 and 0.493 and the next document 0.284, a gap of about 0.2 that a floor can use."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What did MMR with lambda_mult 0.3 do to the three results of the invoice question in Program 1?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It returned exactly the same three documents as plain top three"
+        },
+        {
+          "id": "b",
+          "text": "It returned the same documents in the reverse order of their scores"
+        },
+        {
+          "id": "c",
+          "text": "It returned only the single best document and padded the rest with blanks"
+        },
+        {
+          "id": "d",
+          "text": "It dropped the second relevant document for more different ones"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Plain top three was Vega invoices, Orion invoices, Orion audit. MMR with 0.3 gave Vega invoices, Orion audit, Orion mobile, trading relevance for diversity."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "On the 16 paraphrase questions of Program 2, which retriever had the best recall at rank 1?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The equal-weight EnsembleRetriever, at 0.50"
+        },
+        {
+          "id": "b",
+          "text": "The dense vector retriever alone, at 0.88"
+        },
+        {
+          "id": "c",
+          "text": "The BM25 retriever with normalised text, at 0.31"
+        },
+        {
+          "id": "d",
+          "text": "All three were tied at roughly the same value"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Dense alone had recall@1 of 0.88, the fusion 0.50 and BM25 0.25 (0.31 normalised). Hybrid search did not help on this corpus."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How does EnsembleRetriever on this install combine two ranked lists?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It averages the raw cosine and BM25 scores after min-max scaling both lists"
+        },
+        {
+          "id": "b",
+          "text": "It keeps the top result of each list and drops everything below rank one"
+        },
+        {
+          "id": "c",
+          "text": "It adds weight divided by rank plus 60 for every list that holds the document"
+        },
+        {
+          "id": "d",
+          "text": "It sorts the union of all the documents by the length of their page content text"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The source of the installed class has weight / (rank + c) with c = 60 summed over the lists, so only rank positions matter, not scores."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In Program 2b, the fused scores of the top four documents were 0.01613, 0.01601, 0.01576 and 0.01575. What does that show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "With a constant of 60 the rank hardly changes the score, so the order is nearly a tie"
+        },
+        {
+          "id": "b",
+          "text": "The fusion was very sure of its first place against all of the other documents"
+        },
+        {
+          "id": "c",
+          "text": "The vector list was ignored and only the keyword list decided the order"
+        },
+        {
+          "id": "d",
+          "text": "The scores were cosines and should be compared to the floor of 0.45"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Four documents sit within about 2.4 percent of each other, because 0.5/61 and 0.5/63 are almost equal. Membership in a list counts more than position."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What did the lab show when the ensemble weights for keyword and vector were changed to 0.1 and 0.9?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Recall at rank 1 rose above the 0.88 of the vector retriever alone"
+        },
+        {
+          "id": "b",
+          "text": "Recall at rank 1 rose to 0.69 but stayed below the 0.88 of vector alone"
+        },
+        {
+          "id": "c",
+          "text": "Recall at rank 1 stayed at 0.50 since the weights are not used by the class"
+        },
+        {
+          "id": "d",
+          "text": "Recall at rank 1 fell to 0.38, the same as the opposite weights gave"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Weights of 0.1 and 0.9 gave 0.69, weights of 0.9 and 0.1 gave 0.38, and the vector retriever alone gave 0.88."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In Program 3 with two products and k equal to 1, how did the post-filter do compared with the pre-filter?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Both found the right document in all 16 questions of the set"
+        },
+        {
+          "id": "b",
+          "text": "The post-filter found 16 of 16 while the pre-filter found only 8"
+        },
+        {
+          "id": "c",
+          "text": "The post-filter found 4 of 16 and returned wrong products for the rest"
+        },
+        {
+          "id": "d",
+          "text": "The post-filter found 8 of 16 and returned nothing for the other 8"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The other product's sentence often ranked first and was then removed, leaving an empty list. The pre-filter found 16 of 16."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "With seven tenants of near-identical documents, how did the post-filter do at k equal to 4 in Program 3?",
+      "options": [
+        {
+          "id": "a",
+          "text": "9 of 16, with the pre-filter still at 16 of 16"
+        },
+        {
+          "id": "b",
+          "text": "16 of 16, the same as the pre-filter, because k is large enough"
+        },
+        {
+          "id": "c",
+          "text": "4 of 16, the same as it had done at k equal to 1"
+        },
+        {
+          "id": "d",
+          "text": "15 of 16, which only the larger k of 8 could reach"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The post-filter found 9 of 16 at k = 4 and 15 of 16 at k = 8, while the pre-filter found 16 of 16 at every k."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why does a FAISS index built from unit vectors report 0.89 for a pair whose cosine in the in-memory store was 0.555?",
+      "options": [
+        {
+          "id": "a",
+          "text": "FAISS rescales every cosine by the number of vectors in the index"
+        },
+        {
+          "id": "b",
+          "text": "FAISS adds a penalty to documents that are stored on the disk file"
+        },
+        {
+          "id": "c",
+          "text": "FAISS reports L2 distance, and 2 minus 2 times 0.555 is about 0.89"
+        },
+        {
+          "id": "d",
+          "text": "FAISS reports the cosine of the second best document instead of the first"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The IndexFlatL2 index gives squared L2 distance, which is 2 - 2 * cosine for unit vectors, and lower is better."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What did FAISS.load_local do when called without allow_dangerous_deserialization?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It loaded the index and printed a warning about the pickle file it had read"
+        },
+        {
+          "id": "b",
+          "text": "It loaded only the vectors and left the documents out of the store"
+        },
+        {
+          "id": "c",
+          "text": "It silently set the flag itself because the folder was local to the disk"
+        },
+        {
+          "id": "d",
+          "text": "It raised ValueError explaining that loading unpickles a possibly malicious file"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Loading reads a pickle, which can run code, so the call refuses until you pass the flag to say you trust the file."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In Program 5, the scripted rewriter was called once in two invoke calls. Why was it not called for the empty history?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The retriever cached the first rewrite of the question and reused it for later calls"
+        },
+        {
+          "id": "b",
+          "text": "The helper passes the input straight to the retriever when there is no chat history"
+        },
+        {
+          "id": "c",
+          "text": "The prompt template was empty and so the model had nothing to rewrite"
+        },
+        {
+          "id": "d",
+          "text": "The stand-in function raised an error that the helper silently swallowed"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The counter stayed at 1: with an empty chat_history create_history_aware_retriever skips the rewrite, as its reference page says."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What did the real Qwen 1.5B model do when asked to rewrite the follow-up What about the mobile app?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It returned the standalone question How does Vega handle the mobile app"
+        },
+        {
+          "id": "b",
+          "text": "It refused to answer and returned an empty string to the retriever"
+        },
+        {
+          "id": "c",
+          "text": "It answered the question instead, so retrieval went to single sign-on"
+        },
+        {
+          "id": "d",
+          "text": "It repeated the follow-up unchanged and the retrieval stayed the same"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "It wrote 'The mobile app also supports Single Sign-On (SSO) using OpenID Connect.', and the retrieval returned the sign-on sentences, not the mobile ones."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What does a custom retriever need to define when it subclasses BaseRetriever, as in Program 5?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The method _get_relevant_documents, which returns a list of Document objects"
+        },
+        {
+          "id": "b",
+          "text": "Both an embed_query method and an embed_documents method for the vectors of text"
+        },
+        {
+          "id": "c",
+          "text": "A compile method and a state schema that describe the nodes in the graph"
+        },
+        {
+          "id": "d",
+          "text": "A save_local method so that the retriever can be loaded again later on"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "One method is enough. invoke and batch came from the Runnable base class with no extra code."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "In Program 6, what did the 1.5B model do with the question How long does Orion keep paid invoices?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It called the search tool with the query Orion invoice payment duration"
+        },
+        {
+          "id": "b",
+          "text": "It did not call the tool and said the information might not be available"
+        },
+        {
+          "id": "c",
+          "text": "It called the search tool twice, once for each one of the two products"
+        },
+        {
+          "id": "d",
+          "text": "It called the search tool and then repeated the same call three times"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The 1.5B model answered without searching. The 0.5B model made the call with 'Orion invoice payment duration'."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "What was the shape of the tool made by create_retriever_tool in Program 6?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Two arguments named query and k, and a list of scored dictionaries as the result"
+        },
+        {
+          "id": "b",
+          "text": "No arguments at all, since the agent passes its whole history along"
+        },
+        {
+          "id": "c",
+          "text": "One argument named product, and the answer as a single sentence"
+        },
+        {
+          "id": "d",
+          "text": "One string argument named query, and the documents joined into one text"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The schema had a single string argument called query, and the direct output was the retrieved sentences separated by a blank line, with no source identifier."
+    },
+    {
+      "id": "q19",
+      "type": "truefalse",
+      "text": "In the lab's score floor sweep, a floor of 0.2 returned nothing for all four off-topic questions and still found 15 of the 16 right documents.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "The off-topic top scores were 0.026 to 0.093, and the answered count stayed at 15 of 16 for floors from 0.0 to 0.4, dropping to 13 at 0.5."
+    },
+    {
+      "id": "q20",
+      "type": "multiple",
+      "text": "Which statements about the lesson's measurements are correct? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Raising k from 1 to 8 raised the average unrelated documents per context from 0.12 to 7.00"
+        },
+        {
+          "id": "b",
+          "text": "Hybrid fusion with equal weights beat the vector retriever on both question sets"
+        },
+        {
+          "id": "c",
+          "text": "Both small Qwen models skipped the search tool for the greeting question"
+        },
+        {
+          "id": "d",
+          "text": "The pre-filter found the right document in 16 of 16 questions at every k tested"
+        }
+      ],
+      "answer": [
+        "a",
+        "c",
+        "d"
+      ],
+      "explanation": "Fusion was worse than dense alone on both sets (0.50 and 0.62 against 0.88 and 0.94 at rank 1). The other three statements match the lab, Program 6 and Program 3."
+    }
+  ]
+}
