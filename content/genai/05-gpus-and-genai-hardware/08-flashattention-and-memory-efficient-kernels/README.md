@@ -3,19 +3,52 @@
 > **Difficulty**: Advanced | **Estimated Time**: 55m | **Hands-On**: Mandatory
 
 > [!TIP]
-> **The Golden Rule of FlashAttention**
-> **Attention is limited by how much data moves between the GPU's big slow memory and its small fast memory, not by arithmetic.** The standard implementation writes the N x N score matrix to slow memory and reads it back several times. FlashAttention computes exactly the same numbers in small tiles that stay in fast memory, using an *online softmax* that needs no second look at the data, so the N x N matrix is never stored. The answer does not change. The extra memory drops from quadratic to linear in the sequence length, and the traffic to slow memory drops by a constant factor that depends on the size of the fast memory.
+> **Where did the square go?**
+> FlashAttention computes the same dense attention function up to floating-point rounding. It works on small tiles so the GPU can use scores and probabilities without writing the full matrices to high-bandwidth memory (HBM). The benefit depends on the shape, hardware and workload.
+
+---
+
+## Video workshop
+
+**Checkout is slow. Which past incident should you investigate first?** The video gives four records one feature each. The database has 2, the queue 5, payments 8 and deployment 4. Their attention weights are proportional to 1, 2, 4 and 1. A colleague processes the records in pairs and gets 5.6. You get 6. Which calculation should ship?
+
+If softmax is new, start with [scaled dot-product attention](../../02-transformer-architecture/06-scaled-dot-product-attention/README.md). The four scores here already include scaling. The later Python programs use separate inputs.
+
+| Pause at | Try it in the workshop above | Check your reasoning |
+| --- | --- | --- |
+| 09:38 | In **Full row**, raise the deployment score to 4. | Deployment now gets more weight than payments. Its feature pulls the result down toward 4. |
+| 11:29 | In **Local trap**, give the first pair three tickets. | The gap closes. Each group contributes in proportion to its total unnormalized weight. |
+| 17:04 | In **Online merge**, disable rescaling with width 2. Then try width 4. | A single tile hides the bug. The second tile raises the maximum when width is 2. |
+| 20:55 | Step through **Tile order** with the causal mask. | One tile is entirely in the future. Each diagonal tile still has one forbidden pair. |
+| 29:02 | Compare payments and the database in **Gradients**. | One score pulls the answer up and the other pulls it down. Compare the signs with the values relative to 6. |
+| 31:12 | Switch **The race** between work, traffic and time. | Check the three measurements in [Figure 2](https://arxiv.org/pdf/2205.14135#page=6) before predicting the winner. |
+
+<details>
+<summary>Why do two correct averages give 5.6?</summary>
+
+The first pair gives (2 + 10) / 3 = 4. The second gives (32 + 4) / 5 = 7.2. Averaging those outputs equally gives 5.6. Restore their masses and the answer becomes (3 × 4 + 5 × 7.2) / 8 = 6. For a stable implementation, first express both masses relative to the same maximum.
+
+</details>
+
+<details>
+<summary>Interview challenge · A faster kernel barely changed our API latency. Why?</summary>
+
+Try **Latency** with 40 ms of attention and 60 ms of other work. A fivefold kernel speedup reduces attention to 8 ms. The full request still takes 68 ms, a 1.47× speedup. Measure queueing, prefill and decoding separately. In **Decode**, switch to one query to see why the bottleneck can change.
+
+</details>
+
+Download the **Python code** above and run `python flashattention.py` with Python 3.9 or newer. It needs only the standard library. The **offline labs** include the illustrated guide, all 14 exercises, the transcript and captions. The video streams separately.
 
 ---
 
 ## 1. The question this lesson answers
 
-Attention is two matrix multiplies and a softmax. Yet at long sequence lengths it is the part of a Transformer that runs out of GPU memory first, and it is slow even before it does. This module answers: **why is the arithmetic not the problem, what exactly does FlashAttention change, and how can you check on your own machine that it did?**
+Attention is two matrix multiplies and a softmax. Yet at long sequence lengths it is the part of a Transformer that runs out of GPU memory first, and it is slow even before it does. This module answers: **when does memory traffic dominate, what exactly does FlashAttention change, and how can you check on your own machine that it did?**
 
 After this module you will be able to:
 
 - Compute the size of the attention score matrix for a given model and context length from its `config.json`, and say when it will not fit.
-- Explain, with the arithmetic-intensity number, why the three steps of standard attention are memory-bound on a GPU.
+- Explain, with the arithmetic-intensity number, when a step can be limited by memory bandwidth on a given GPU.
 - Derive the online softmax update by hand and say why dropping its rescale term gives a wrong answer.
 - Walk through the FlashAttention forward algorithm (tiles of K and V in the outer loop, tiles of Q in the inner loop), and count its reads and writes against the standard algorithm's.
 - State what FlashAttention does *not* change (the result, the matmul FLOPs, the quadratic compute) and what it changes (extra memory, traffic to slow memory).
@@ -939,5 +972,7 @@ All of these were opened on 2026-12-24 for this lesson.
 - [PyTorch: `torch.nn.functional.scaled_dot_product_attention` (version 2.16)](https://docs.pytorch.org/docs/2.16/generated/torch.nn.functional.scaled_dot_product_attention.html): the implementations behind the function, automatic selection, and the `sdpa_kernel()` override used in the CLI programs.
 
 ## Next
+
+Continue the video series with [PagedAttention](../../14-inference-and-serving-vllm/07-pagedattention/README.md). How do you store a growing KV cache when different requests finish at different times?
 
 [Module 09: Data Parallelism](../09-data-parallelism/README.md)

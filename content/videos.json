@@ -12525,6 +12525,38 @@
         "33:34 When the model changes",
         "35:26 Find the card yourself"
       ]
+    },
+    {
+      "id": "lE8iNjBL3Tw",
+      "title": "FlashAttention Paper Explained | Why More Math Can Make Attention Faster",
+      "playlist": "full-courses",
+      "number": 8,
+      "published": "2026-12-27T03:43:16Z",
+      "seconds": 2384,
+      "module": "genai/05-gpus-and-genai-hardware/08-flashattention-and-memory-efficient-kernels",
+      "summary": "Follow four checkout incidents through a tiled attention calculation. Fix the 5.6 shortcut, trace a backward pass and explain why moving fewer bytes can beat doing fewer operations.",
+      "chapters": [
+        "0:00 The faster algorithm does more math",
+        "1:54 What attention has to deliver",
+        "3:50 Where the square comes from",
+        "5:42 How big is one attention matrix?",
+        "7:40 The two levels of GPU memory",
+        "9:38 A reference answer you can check",
+        "11:29 The trap in local softmax",
+        "13:15 Why softmax subtracts a maximum",
+        "15:16 What fits on a sticky note",
+        "17:04 Merge two notes without losing the answer",
+        "18:59 Read the update like a program",
+        "20:55 Walk through Algorithm 1",
+        "22:54 What happens to the mask?",
+        "24:55 What the complexity theorem actually says",
+        "26:58 Why training can afford to recompute",
+        "29:02 A backward pass you can do by hand",
+        "31:12 Read Figure 2 like an engineer",
+        "33:22 Why FlashAttention 2 looks different",
+        "35:27 Will it speed up my application?",
+        "37:36 Can you defend the result?"
+      ]
     }
   ]
 }
