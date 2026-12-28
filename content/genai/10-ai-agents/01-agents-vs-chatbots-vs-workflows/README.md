@@ -280,6 +280,8 @@ break-even coverage = 0.853: below it the agent is cheaper per request, above it
 
 The formula is cost per request = cost of the machine attempt + (share not resolved by the machine) x (cost of a person). For the workflow, the share resolved is the coverage times its success rate; for the agent it is its success rate on anything. With these made-up inputs, the workflow is cheaper when it covers 90% or more of requests, the two are equal at a coverage of 0.853, and the agent is cheaper below that. The last four lines show the break-even coverage as a function of what it costs a person to take over: the dearer the person, the higher the coverage the workflow needs to stay ahead (0.691 at 0.50, 0.872 at 20.00). Do not carry any figure from this table to a real decision. What carries over is the structure: the choice depends on the coverage of the graph, the reliability of each design and the cost of failure, and each of the three is measured on your own traffic.
 
+<!-- play: genai-agent-cost -->
+
 ### Program 4: the choice as a function
 
 ```python
