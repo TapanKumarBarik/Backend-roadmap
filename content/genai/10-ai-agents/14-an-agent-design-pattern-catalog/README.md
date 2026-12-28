@@ -79,7 +79,7 @@ Parallel sections, voting and orchestrator-workers share this shape, and the dif
 
 **The counts.** Program 1 counts each shape with a real tokenizer (tiktoken, `cl100k_base`, a stand-in; other models count differently). The single call is the cheapest at 1 call, 27 input and 30 output tokens, 1.40 virtual seconds. The chain costs 3.16 s, more than twice as long, because its calls are sequential. Parallel sections cost 2.22 s even though they make 4 calls, because three of them overlap, and they use 108 input tokens, four times the single call, because every branch re-reads the ticket. The orchestrator spends the most output tokens (138) because each worker writes. These are different prices for different jobs, not a ranking.
 
-**Where it goes wrong, and the fix.** The first failure is choosing a pattern by its name instead of its cost: a team that reaches for an agent loop on a task that a three-step chain solves pays for a context that grows every turn (Section 4, Program 2: 3.14 calls and 2,675 input tokens per ticket against 3.00 and 2,100 for the chain, on the constructed traffic). The second is assuming voting gives independent errors. Program 1's simulation shows a majority of nine voters lifting accuracy from 0.805 to 0.993, but it assumed a fresh independent 20% coin flip for each vote. Section 5 measures a real model that is wrong in the same direction every time, and voting did almost nothing. The fix for both is the same habit: measure the pattern on your own cases before it is the default.
+**Where it goes wrong, and the fix.** The first failure is choosing a pattern by its name instead of its cost: a team that reaches for an agent loop on a task that a three-step chain solves pays for a context that grows every turn (Section 4, Program 2: 3.14 calls and 2,675 input tokens per ticket against 3.00 and 2,100 for the chain, on the constructed traffic). The second is assuming voting gives independent errors. Program 1's simulation shows a majority of nine voters lifting accuracy from 0.805 to 0.994, but it assumed a fresh independent 20% coin flip for each vote. Section 5 measures a real model that is wrong in the same direction every time, and voting did almost nothing. The fix for both is the same habit: measure the pattern on your own cases before it is the default.
 
 ---
 
@@ -154,7 +154,7 @@ print("\nvoting with independent 20% errors, 5000 tickets (a simulation, not a m
 for n in (1, 3, 5, 9):
     right = 0
     for t in truth:
-        votes = [noisy(t) for _ in range(n)]; right += max(set(votes), key=votes.count) == t
+        votes = [noisy(t) for _ in range(n)]; right += max(votes, key=votes.count) == t   # a tie goes to the vote cast first, so the run is the same every time
     print(f"  {n} vote(s): {right / len(truth):.3f} accuracy, {n} call(s) per ticket")
 ```
 
@@ -172,16 +172,16 @@ agent loop (4 turns)       4        111         16               3.52
 
 voting with independent 20% errors, 5000 tickets (a simulation, not a model)
   1 vote(s): 0.805 accuracy, 1 call(s) per ticket
-  3 vote(s): 0.914 accuracy, 3 call(s) per ticket
-  5 vote(s): 0.960 accuracy, 5 call(s) per ticket
-  9 vote(s): 0.993 accuracy, 9 call(s) per ticket
+  3 vote(s): 0.917 accuracy, 3 call(s) per ticket
+  5 vote(s): 0.959 accuracy, 5 call(s) per ticket
+  9 vote(s): 0.994 accuracy, 9 call(s) per ticket
 ```
 
 The first table is the argument of Section 3 in numbers. The single call has the fewest calls and the shortest time. The chain's 3 calls add up to 3.16 s because they cannot overlap, while parallel sections make more calls (4) yet finish in 2.22 s because the three checks run together. The evaluator-optimizer's input tokens are the largest (192) because each retry re-sends the growing draft. The agent loop's 4 turns look cheap here only because every turn is a short scripted rule; Program 2 shows what a growing context does to a real loop.
 
 <!-- play: genai-agent-patterns -->
 
-The second table is a simulation, and it deserves a careful reading. With an independent 20% error per vote, 3 votes give 0.915, 5 give 0.962 and 9 give 0.993, a little above the binomial formula, which the lab computes. The assumption that carries the result is **independence**. Real samples from one model on one input are not independent, and Section 5 measures what happens then.
+The second table is a simulation, and it deserves a careful reading. With an independent 20% error per vote, 3 votes give 0.917, 5 give 0.959 and 9 give 0.994, a little above the binomial formula, which the lab computes. The assumption that carries the result is **independence**. Real samples from one model on one input are not independent, and Section 5 measures what happens then.
 
 ### Program 2: the expected cost of three designs, and how errors compound
 
@@ -358,7 +358,7 @@ other                    2             0             4             0
 greedy answers overall: {'billing': 12, 'invalid': 1, 'other': 5}
 ```
 
-The model never said "tech": 0 of 6 tech messages were routed correctly, and 5 of them were sent to billing. Overall it answered "billing" 12 times out of 18. That is a systematic bias, not noise, and it explains the voting result. The votes for the tech messages were mostly "other" and "billing" (look at the `votes=` lists above), so sampling five times did not recover "tech"; it just repeated the same wrong preference with some variation. The simulation of Program 1 predicted that five votes raise 0.805 to 0.962 under independent errors. The real model went from 9 of 18 to 10 of 18, and only 7 of the 18 vote sets were unanimous. Voting reduces random error, not a consistent mistake.
+The model never said "tech": 0 of 6 tech messages were routed correctly, and 5 of them were sent to billing. Overall it answered "billing" 12 times out of 18. That is a systematic bias, not noise, and it explains the voting result. The votes for the tech messages were mostly "other" and "billing" (look at the `votes=` lists above), so sampling five times did not recover "tech"; it just repeated the same wrong preference with some variation. The simulation of Program 1 predicted that five votes raise 0.805 to 0.959 under independent errors. The real model went from 9 of 18 to 10 of 18, and only 7 of the 18 vote sets were unanimous. Voting reduces random error, not a consistent mistake.
 
 The cost side is real too. A greedy call took 1.00 s on average on this machine, so a router that uses this model adds about a second per ticket before any handler runs, and five votes multiply the calls by five. With the router wrong half the time, the routed design of Program 2 would have sent most tech tickets down the cheap single-call path. The saving of Program 2 vanishes if the router is no better than the pipeline it replaces; Lesson 01 measured the same thing with a different task.
 
@@ -406,14 +406,14 @@ The chain stops after 1 call instead of 3: the gate converts an input it cannot 
 
 ### Step 2: check the voting formula
 
-For n = 3 voters with independent error p = 0.20 a majority is wrong when two or three voters are wrong, so the error is 3 × p² × (1 − p) + p³. Compute it by hand, then compare with the simulated `0.915` of Program 1.
+For n = 3 voters with independent error p = 0.20 a majority is wrong when two or three voters are wrong, so the error is 3 × p² × (1 − p) + p³. Compute it by hand, then compare with the simulated `0.917` of Program 1.
 
 ```text
 formula error 0.104 accuracy 0.896
 5 voters: error 0.0579 accuracy 0.9421
 ```
 
-The formula gives 0.896 for three voters, below the simulated 0.915. The simulation is not the binomial: with three labels the wrong votes can disagree with each other, so a wrong majority is less likely than the formula, which treats every wrong vote as the same wrong answer. That makes the formula a worst case for this setup.
+The formula gives 0.896 for three voters, below the simulated 0.917. The simulation is not the binomial: with three labels the wrong votes can disagree with each other, so a wrong majority is less likely than the formula, which treats every wrong vote as the same wrong answer. That makes the formula a worst case for this setup.
 
 ### Step 3: shift the traffic
 
@@ -502,7 +502,7 @@ Three situations a practitioner meets, with the check to run. None is an inciden
 - **What decides how much a pattern costs?** Who chooses the next step: in a workflow, code does and the cost is known in advance, in an agent the model does and cost is a distribution.
 - **Which pattern first?** The single call, then a fixed chain with gates, climbing only when a measured failure demands it; the same ticket cost 1 call and 1.40 virtual seconds as a single call and 3 calls and 3.16 s as a chain.
 - **Why is parallel faster but not cheaper?** Latency is the slowest branch, but tokens are the sum: parallel sections made 4 calls and took 2.22 s, the same as the 2-call router, at 108 input tokens against 27 for the single call.
-- **When does voting work?** Only when errors are independent: a simulation lifted 0.805 to 0.962 with five votes, while a real 0.5B router went from 9 to 10 of 18 because it never said "tech".
+- **When does voting work?** Only when errors are independent: a simulation lifted 0.805 to 0.959 with five votes, while a real 0.5B router went from 9 to 10 of 18 because it never said "tech".
 - **How does error compound in a pipeline?** As r to the power n: at r = 0.95, ten steps succeed 59.9% of the time and twenty 35.8%.
 - **What do the five workflows and the agent each fit?** Chaining fits fixed steps, routing fits distinct classes, parallelization fits independent or repeated work, orchestrator-workers fits unpredictable subtasks, evaluator-optimizer fits a trusted check, and an agent fits a path that depends on what each step finds.
 - **What is a router?** A classifier: measure it with a confusion table on labelled cases, since a model that answers "billing" 12 times out of 18 looks plausible until you read the columns.
