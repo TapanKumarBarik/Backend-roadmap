@@ -1,0 +1,541 @@
+{
+  "title": "LangChain 00: Why frameworks exist",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/11-langchain-and-langgraph/00-why-frameworks-exist/README.md",
+  "description": "What a framework adds to a model call, the costs measured on langchain 1.7.1, retry layers that multiply (3, 9 and 27 requests counted against a stand-in), hop and import cost, the langchain-classic move, and a golden hash for prompts.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "A service calls a model through ChatOpenAI with default settings and the provider answers 429 every time. How many HTTP requests does one invoke send?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1"
+        },
+        {
+          "id": "b",
+          "text": "2"
+        },
+        {
+          "id": "c",
+          "text": "3"
+        },
+        {
+          "id": "d",
+          "text": "9"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The model wrapper hands retries to the OpenAI SDK, whose default is 2 retries, so 1 try plus 2 retries is 3 requests. Program 1 counted 3 at the stand-in."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In Program 1, adding with_retry with stop_after_attempt=3 on top of a default ChatOpenAI gave how many requests for one failed call?",
+      "options": [
+        {
+          "id": "a",
+          "text": "4, because the framework adds one retry to the SDK's three attempts"
+        },
+        {
+          "id": "b",
+          "text": "6, because three framework attempts plus three SDK requests add up"
+        },
+        {
+          "id": "c",
+          "text": "3, because the framework retry replaces the retries of the SDK"
+        },
+        {
+          "id": "d",
+          "text": "9, because 3 attempts times 3 SDK requests multiply"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Layers multiply. Each of the 3 framework attempts is a model call that makes 3 requests, so 9. Adding the numbers is the common error."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does the ChatOpenAI field max_retries hold when you do not set it, and what does that mean?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It holds 0, so the framework never retries"
+        },
+        {
+          "id": "b",
+          "text": "It holds 3, copied from the default of with_retry"
+        },
+        {
+          "id": "c",
+          "text": "It holds None, so the SDK default of 2 retries applies"
+        },
+        {
+          "id": "d",
+          "text": "It holds 5, chosen by the framework to ride out rate limits"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The field is None by default. The value is passed on to the SDK, whose own default is 2 retries."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A worker redelivers a failed job 3 times, the model wrapper keeps the SDK default, and with_retry has 3 attempts. What is the worst case for one job in the measured run?",
+      "options": [
+        {
+          "id": "a",
+          "text": "27 requests"
+        },
+        {
+          "id": "b",
+          "text": "9 requests"
+        },
+        {
+          "id": "c",
+          "text": "12 requests"
+        },
+        {
+          "id": "d",
+          "text": "6 requests"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "3 deliveries times 3 attempts times 3 SDK requests is 27, which the run counted."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which setting makes exactly one layer own the retries in the lesson's fix?",
+      "options": [
+        {
+          "id": "a",
+          "text": "max_retries=10 on the model and no retrying layer above it, so the SDK absorbs every failure"
+        },
+        {
+          "id": "b",
+          "text": "Wrapping the model in with_retry twice so that failures are retried by two independent policies"
+        },
+        {
+          "id": "c",
+          "text": "max_retries=0 on the model and one retrying layer above it"
+        },
+        {
+          "id": "d",
+          "text": "Setting the stand-in server to answer 200 so that no layer ever has to retry"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The rule is one owner: set every other layer to zero retries. Program 1 shows 3 requests for the one-owner rows."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why did the one-owner row that used with_retry take 3.87 seconds against a stand-in that answers instantly?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The SDK slept for the 5 ms server hint three times in a row before it gave up"
+        },
+        {
+          "id": "b",
+          "text": "The stand-in server was slow to start and the first request waited for it to bind"
+        },
+        {
+          "id": "c",
+          "text": "The parser spent the time on validation of the error body that came back from the server"
+        },
+        {
+          "id": "d",
+          "text": "with_retry has its own backoff with jitter and does not use the server hint"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "with_retry documents wait_exponential_jitter=True. Two waits of seconds in front of a 5 ms server hint show that it does not use the header."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which exception type came out of ChatOpenAI when the provider answered 429?",
+      "options": [
+        {
+          "id": "a",
+          "text": "openai.RateLimitError itself, unchanged by the framework"
+        },
+        {
+          "id": "b",
+          "text": "OpenAIRateLimitError, a name from langchain-openai"
+        },
+        {
+          "id": "c",
+          "text": "a plain RuntimeError that carries only the message text"
+        },
+        {
+          "id": "d",
+          "text": "requests.HTTPError from the HTTP layer"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The program printed OpenAIRateLimitError. Code that catches the SDK's own class has to be checked against the type the framework raises."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which of these is something the framework gives you on a successful call that the raw SDK result does not?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A lower price per token than the provider charges for the SDK call"
+        },
+        {
+          "id": "b",
+          "text": "A guarantee that the answer of the model is correct and complete"
+        },
+        {
+          "id": "c",
+          "text": "A faster network connection to the provider than the SDK has"
+        },
+        {
+          "id": "d",
+          "text": "An AIMessage whose usage_metadata has one shape for every provider"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "usage_metadata has input_tokens, output_tokens and total_tokens under the same names for every provider. The framework changes none of price, speed or correctness."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How does the lesson merge the streamed pieces of an answer into one message?",
+      "options": [
+        {
+          "id": "a",
+          "text": "By adding the AIMessageChunk objects with +"
+        },
+        {
+          "id": "b",
+          "text": "By joining the text of the pieces with a regular expression"
+        },
+        {
+          "id": "c",
+          "text": "By calling invoke again with the same prompt after the stream ends"
+        },
+        {
+          "id": "d",
+          "text": "By reading the final usage field of the last chunk the provider sends"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "AIMessageChunk defines addition, and the sum of the chunks was an AIMessageChunk with the full content."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In Program 3, how did the run tree for prompt, model and parser get built?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Each step had to be given a trace id by hand, and the ids were printed"
+        },
+        {
+          "id": "b",
+          "text": "The stand-in server reported the steps back in its response headers"
+        },
+        {
+          "id": "c",
+          "text": "A callback handler passed once at the top collected the nested runs"
+        },
+        {
+          "id": "d",
+          "text": "The SDK wrote a log file that LangChain parsed after the call"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "RunCollectorCallbackHandler was passed once in the config, and the framework propagated it to the child steps."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "About what did one RunnableLambda hop cost on this machine, in the two runs of Program 5?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 0.1 to 0.15 milliseconds"
+        },
+        {
+          "id": "b",
+          "text": "About 5 to 10 milliseconds, enough to matter next to a model call"
+        },
+        {
+          "id": "c",
+          "text": "About 1 microsecond, the same as a plain function call"
+        },
+        {
+          "id": "d",
+          "text": "About 400 milliseconds, the cost of a model call"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "98 and 143 microseconds per hop. The 400 ms figure in the program is the made-up cost of a model call used for scale."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which statement about import cost is supported by the lesson's measurement?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Importing langchain alone takes more than a second on this laptop"
+        },
+        {
+          "id": "b",
+          "text": "langgraph.graph imports faster than an empty interpreter starts"
+        },
+        {
+          "id": "c",
+          "text": "The import cost is about the same for every package that was tested"
+        },
+        {
+          "id": "d",
+          "text": "Importing the openai SDK alone already took about a second"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "import openai took 1020 ms on this laptop. import langchain alone took 46 ms, and the cost came with create_agent (1365 ms)."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What happens on langchain 1.7.1 when you run import langchain.chains?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It works and prints a warning about the move"
+        },
+        {
+          "id": "b",
+          "text": "It imports the same chains from langgraph"
+        },
+        {
+          "id": "c",
+          "text": "It fails with ModuleNotFoundError"
+        },
+        {
+          "id": "d",
+          "text": "It downloads the missing package on the fly"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The legacy chains moved to the langchain-classic package. Importing from langchain.chains fails with No module named langchain.chains."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "According to the dependency tree in the lesson, what does langchain 1.x depend on besides langchain-core?",
+      "options": [
+        {
+          "id": "a",
+          "text": "langchain-classic, which holds the legacy chains"
+        },
+        {
+          "id": "b",
+          "text": "langgraph"
+        },
+        {
+          "id": "c",
+          "text": "llama-index, for the retrieval classes"
+        },
+        {
+          "id": "d",
+          "text": "openai, because it is the default provider"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "langchain 1.7.1 requires langgraph and langchain-core. It does not require langchain-classic or the openai package."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why does the lesson show a golden hash test for a prompt you own?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It makes the prompt shorter before it is sent to the model"
+        },
+        {
+          "id": "b",
+          "text": "It encrypts the prompt so that the provider cannot read it"
+        },
+        {
+          "id": "c",
+          "text": "It lets the provider cache the prompt for free on every call"
+        },
+        {
+          "id": "d",
+          "text": "It fails when the rendered prompt changes without a decision to change it"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The hash is recorded at review time. A one-word change gave a different digest and a failed comparison."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What does the lesson say about the prompt text of the old RetrievalQA chain?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is stored on the provider's servers and downloaded on use"
+        },
+        {
+          "id": "b",
+          "text": "It lives inside the library, and Program 4 printed its first line"
+        },
+        {
+          "id": "c",
+          "text": "It is empty unless you pass a prompt of your own to the chain"
+        },
+        {
+          "id": "d",
+          "text": "It is generated by the model on each call from the question"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "RetrievalQA carries a built-in prompt that begins Use the following pieces of context. You cannot review it unless you read the library."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "Which question belongs in the lesson's decision path to choose LangGraph?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Does the workload loop, keep saved state or wait for a person?"
+        },
+        {
+          "id": "b",
+          "text": "Does the team prefer the newest library of the family?"
+        },
+        {
+          "id": "c",
+          "text": "Is the system prompt longer than one hundred words?"
+        },
+        {
+          "id": "d",
+          "text": "Is there more than one developer on the project?"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Loops, saved state and pauses are the properties of the LangGraph runtime. The other questions are not about the workload."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "Which description of LangGraph matches the documentation page opened for the lesson?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A prompt library that supplies fixed templates for common agent designs"
+        },
+        {
+          "id": "b",
+          "text": "A provider SDK with HTTP retries and timeouts built in for chat calls"
+        },
+        {
+          "id": "c",
+          "text": "A hosted tracing product with a dashboard for every model call"
+        },
+        {
+          "id": "d",
+          "text": "A low-level orchestration framework and runtime for long-running, stateful agents"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "That is the sentence of the overview page. The page also says LangGraph does not abstract prompts or force a fixed agent architecture."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "When every line of an agent must be audited, which approach does the lesson say can win?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Any framework chain, because chains hide the prompt from reviewers"
+        },
+        {
+          "id": "b",
+          "text": "A hand-built loop that the team can read from top to bottom"
+        },
+        {
+          "id": "c",
+          "text": "Asking the model to audit its own behaviour"
+        },
+        {
+          "id": "d",
+          "text": "Removing the system prompt to keep the code short"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A hand-built loop wins when every line must be audited, when the features go unused, or when a second dependency costs more than the hundred lines."
+    },
+    {
+      "id": "q20",
+      "type": "truefalse",
+      "text": "True or false: the worst wall times printed by the standard-library amplification program were measured on this machine.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "They assume every attempt hits a made-up 10 second timeout and one shared backoff curve. Only the request counts were measured, in Program 1."
+    }
+  ]
+}
