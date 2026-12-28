@@ -179,6 +179,8 @@ voting with independent 20% errors, 5000 tickets (a simulation, not a model)
 
 The first table is the argument of Section 3 in numbers. The single call has the fewest calls and the shortest time. The chain's 3 calls add up to 3.16 s because they cannot overlap, while parallel sections make more calls (4) yet finish in 2.22 s because the three checks run together. The evaluator-optimizer's input tokens are the largest (192) because each retry re-sends the growing draft. The agent loop's 4 turns look cheap here only because every turn is a short scripted rule; Program 2 shows what a growing context does to a real loop.
 
+<!-- play: genai-agent-patterns -->
+
 The second table is a simulation, and it deserves a careful reading. With an independent 20% error per vote, 3 votes give 0.915, 5 give 0.962 and 9 give 0.993, a little above the binomial formula, which the lab computes. The assumption that carries the result is **independence**. Real samples from one model on one input are not independent, and Section 5 measures what happens then.
 
 ### Program 2: the expected cost of three designs, and how errors compound
