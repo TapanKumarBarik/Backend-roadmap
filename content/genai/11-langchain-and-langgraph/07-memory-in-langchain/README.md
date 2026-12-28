@@ -1,900 +1,777 @@
 # Memory in LangChain
 
-> **Prerequisites:** [Models and Messages](../02-models-and-messages/README.md), [LCEL: The LangChain Expression Language](../05-lcel-the-langchain-expression-language/README.md), and [Track 10, Module 10: Memory — Short-Term and Scratchpad](../../10-ai-agents/10-memory-short-term-and-scratchpad/README.md).  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** AI Backend Engineers, Stateful API Architects, LLM Platform Developers
+> **Prerequisites:** [Models and Messages](../02-models-and-messages/README.md), [LCEL: The LangChain Expression Language](../05-lcel-the-langchain-expression-language/README.md), and [Memory: Short-Term and Scratchpad](../../10-ai-agents/10-memory-short-term-and-scratchpad/README.md).
+> **Difficulty**: Intermediate | **Estimated Time**: 75m | **Hands-On**: Mandatory
 
 > [!TIP]
-> **The Golden Rule of Memory in LangChain:** Never store mutable conversation state inside in-process Python objects (`ConversationBufferMemory`, `ConversationSummaryMemory`, or module-level dictionaries). Wrap stateless LCEL pipelines in `RunnableWithMessageHistory` backed by an external `BaseChatMessageHistory` store (Redis or PostgreSQL) keyed by composite `(tenant_id, user_id, session_id)` `configurable_fields`, trim history strictly on **atomic turn boundaries** (`trim_messages`) so `AIMessage(tool_calls)` and `ToolMessage(tool_call_id)` pairs are never severed—and migrate directly to **LangGraph checkpointers** (`PostgresSaver` / `AsyncPostgresSaver`) whenever an agent or multi-step workflow owns the state lifecycle.
+> **The Golden Rule of Memory in LangChain:**
+> **A model remembers nothing, so "memory" is the list of messages you send it, and the only design question is who stores that list, under which key, and how much of it you send back.** In the current release the answer is: a LangGraph **checkpointer** stores the list per `thread_id` (short-term memory), a LangGraph **store** keeps facts across threads (long-term memory), and a small function, a middleware, decides what to trim or summarise before each model call. The old memory classes (`ConversationBufferMemory` and relatives) and even `RunnableWithMessageHistory` now print deprecation warnings that point there.
 
 ---
 
-## Why This Matters
+After this lesson you can say what happened to LangChain's memory classes and read the framework's own deprecation messages, keep a conversation across calls and across a process restart with a checkpointer, keep two tenants' conversations apart, measure what each memory strategy sends to the model over twenty turns (keep everything, keep the last few messages, summarise), see exactly which fact a trimmer forgets, avoid the orphaned tool message that a careless cut creates, and store facts across threads with real embeddings. The code runs on **langchain 1.7.1, langchain-core 1.9.7, langchain-classic 1.1.0, langgraph 1.3.6, langgraph-checkpoint-sqlite 3.2.0, Python 3.12.14, on 2026-12-28**. There is no key and no hosted model: where a model is needed it is either a scripted stand-in (said each time; the framework around it is real) or a small local Qwen2.5 model (said each time).
 
-In quick tutorial notebooks, adding conversational memory looks trivial: instantiate `ConversationBufferMemory()`, attach it to a chain, and pass two sequential questions. On a single developer laptop running one process, the assistant remembers your name and feels magical.
+## 1. The question this lesson answers
 
-The moment that code ships behind FastAPI, Express, or Go microservices with horizontal auto-scaling, four production failures trigger almost immediately:
+A chat model is stateless: every request must carry everything the model should know. "Memory" in an application is therefore three decisions made around the model: **where the message list is stored** (in a variable, a file, a database), **which key finds it again** (a session id, a user id, a thread id), and **how much of it is sent** on the next call (all of it, the last few messages, a summary plus the last few). The question is: **in the current LangChain, which objects make these three decisions for you, what do they cost in tokens, and what do they quietly forget or leak when they are set wrong?**
 
-1. **Process-Local State Loss & Split-Brain:** Request `1` hits Worker Pod A (storing `"My SKU is ENT-2026"` in Pod A's RAM); Request `2` load-balances to Worker Pod B, which has an empty `ConversationBufferMemory` and asks the customer to repeat themselves.
-2. **Cross-Tenant Session Collisions:** Keying external memory solely by a client-supplied `session_id` (like `"default"` or `"chat-101"`) without composite tenant/user scoping lets User B read User A's tax identifiers or billing history.
-3. **Quadratic Token & Cost Blowups:** Appending every turn verbatim without bounded trimming or rolling summarization inflates input prompt tokens quadratically ($O(T^2)$ across $T$ turns), turning cheap 3-turn chats into multi-dollar 40-turn context bombs.
-4. **Orphaned `tool_call_id` HTTP `400` Crashes:** Slicing the last `k` messages (`history[-6:]`) mid-turn separates an `AIMessage(tool_calls=[...])` from its paired `ToolMessage(tool_call_id=...)`—causing OpenAI and Anthropic APIs to reject every subsequent request in that session with `400 Bad Request`.
+The answer changed. Most tutorials and a lot of model-generated code teach `ConversationBufferMemory`, `ConversationSummaryMemory` and `ConversationChain`, or the `RunnableWithMessageHistory` wrapper that replaced them in 2024. On the versions installed for this lesson, all of these print a `LangChainDeprecationWarning` that names the replacement, and the replacement is not another chain wrapper: it is the persistence layer of LangGraph, reached through `langchain.agents.create_agent(..., checkpointer=...)`. Program 1 prints the warnings so that you read the framework's own words and not a summary of them. The rest of the lesson teaches the current way by running it: Program 2 keeps a conversation across turns, threads and a process restart; Program 3 measures what three strategies send; Program 4 shows what a trimmer forgets and how a cut can break a tool exchange; Program 5 stores long-term facts with real embeddings; Program 6 puts a real small model behind the same agent.
 
 ---
 
-## 1. Legacy v0.1 State Coupling vs. Stateless LCEL & LangGraph Persistence
+## 2. Visual Mental Models
 
-LangChain v0.1 memory classes (`ConversationBufferMemory`, `ConversationBufferWindowMemory`, `ConversationSummaryMemory`, `ConversationSummaryBufferMemory`—now deprecated and isolated inside `langchain-classic`) coupled **prompt formatting**, **mutable Python state**, and **single magic input keys** (`"history"` / `"input"`) inside one non-thread-safe object. They could not cleanly persist per-request tenant metadata, crashed under concurrent async HTTP requests, and broke LCEL streaming.
-
-Modern LangChain separates **stateless execution** from **external state hydration** using `RunnableWithMessageHistory` + `BaseChatMessageHistory` (for linear chat LCEL chains) and **LangGraph persistence checkpointers** (`thread_id`) for multi-step stateful graphs.
-
-**Step 1: Hydrate & Trim History Before Execution**
-
-**Step 1a: Load Prior Turns from External Store**
+### Where the message list lives now
 
 ```mermaid
 flowchart TD
-    Req["HTTP Request (tenant_id, session_id)"] --> Wrap["RunnableWithMessageHistory"]
-    Wrap -->|"ConfigurableFieldSpec"| Store["External Store (Redis / Postgres)"]
+    A["Your call: invoke with a new message and a thread_id"] --> B["Checkpointer loads the saved messages for that thread"]
+    B --> C["Middleware: trim or summarise the list"]
+    C --> D["Chat model sees the list and answers"]
+    D --> E["Checkpointer saves the longer list under the same thread_id"]
 ```
 
-**Step 1b: Atomic Trim & Stateless Chain Execution**
+Everything that matters sits in two places. The **thread_id** is the key: the same id gives the same conversation, a different id gives a fresh one, and a mistake in how you build it is a data-leak bug (Program 2 shows one). The **middleware** step is where you decide how much of the stored list the model receives. Note that the checkpointer stores whatever the graph state holds *after* the middleware ran, so a trimmer that removes messages from the state removes them from storage too, a point that the lab measures.
+
+### Short-term and long-term memory are different stores
 
 ```mermaid
 flowchart TD
-    Store["External Store"] -->|"Prior Turns"| Trim["trim_messages (System + Tool Pairs)"]
-    Trim -->|"MessagesPlaceholder"| Chain["Stateless LCEL Chain"]
+    T["Thread A: its messages, saved by the checkpointer"] --> X["Gone when you use another thread_id"]
+    S["Store: facts under a namespace like user_17 and facts"] --> Y["Visible from every thread of that user"]
+    T --> Z["Short-term memory: one conversation"]
+    S --> W["Long-term memory: what we know about the user"]
 ```
 
-**Step 2: Atomic Turn Commit & LangGraph Upgrade Path**
+The LangGraph persistence page, opened for this lesson on 2026-12-28, draws the same line: a checkpointer saves snapshots of one thread's graph state, a store saves application-defined data outside the graph state and can be read from any thread, and most applications use both. The two have different failure modes. Short-term memory fails by growing (cost) or by being cut (forgetting). Long-term memory fails by retrieving the wrong fact or by storing one that should never have been stored.
+
+### What each strategy sends
 
 ```mermaid
-flowchart LR
-    Chain["Stateless Chain"] --> Resp["Stream Response"]
-    Chain -->|"AI"| Persist["Append"] --> Store["Store"]
-    Chain -.->|"Cycles"| LG["LangGraph"]
+flowchart TD
+    K["Keep everything: size grows by the same amount every turn"] --> Q["Total over n turns grows with n squared"]
+    L["Keep the last k messages: size stops growing at k"] --> F["Forgets everything older, including facts"]
+    M["Summarise old messages: size drops after each summary"] --> R["Adds extra model calls and can drop details"]
 ```
 
-### How `RunnableWithMessageHistory` Works Mechanically
+Section 4 puts numbers on all three. The shapes to remember are the quadratic total (the history is re-sent at every call, so the total is the sum of a growing sequence), the flat line of a window, and the saw tooth of a summary.
 
-1. **Zero In-Memory State in the Chain:** Your core chain (`prompt | model`) stays completely stateless (`Runnable[dict, AIMessage]`), accepting `{"input": ..., "history": list[BaseMessage]}` via `MessagesPlaceholder(variable_name="history")`.
-2. **Composite Session Factory:** You supply a factory `get_session_history(tenant_id: str, session_id: str) -> BaseChatMessageHistory` declared via `history_factory_config=[ConfigurableFieldSpec(id="tenant_id", ...), ConfigurableFieldSpec(id="session_id", ...)]`. Never rely solely on a raw `session_id` string.
-3. **Request Hydration & Atomic Commit:** On `.ainvoke()` or `.astream()`, `RunnableWithMessageHistory` loads existing messages from Redis/PostgreSQL *before* the chain runs, binds them into `history_messages_key`, executes the chain, and appends the new `(HumanMessage, AIMessage)` delta back to the external store once generation completes.
+---
 
-### Quantitative Mechanics: Token Growth, Budget Sizing, and Trimming Safety
+## 3. Worked Example: A Name, Eight Filler Turns and a Window of Six
 
-- **Unbounded Quadratic Token & Cost Growth:** Given a system prompt of $S_{\text{sys}}$ tokens, average per-turn user tokens $\bar{u}$, and average assistant response tokens $\bar{a}$, turn $t \in \{1, \dots, T\}$ sends $S_{\text{sys}} + (t-1)(\bar{u}+\bar{a}) + \bar{u}$ input tokens. Total cumulative input tokens across a $T$-turn session equal:
+> [!NOTE]
+> **A constructed conversation, not a real incident.** The name Priya, the catalogue and the filler turns are made up. The token counts are real, measured with the `cl100k_base` encoding of `tiktoken` as a ruler.
 
-$$C_{\text{total}}(T) = \sum_{t=1}^{T} \Big[ S_{\text{sys}} + \bar{u} + (t - 1)(\bar{u} + \bar{a}) \Big] = T(S_{\text{sys}} + \bar{u}) + \frac{T(T - 1)}{2}(\bar{u} + \bar{a})$$
+**The conversation.** Turn 1: "My name is Priya." Turns 2 to 8: seven filler messages ("Filler turn 2." and so on). Turn 9: "What is my name?" Each turn adds two messages (the user's and the assistant's), so before turn 9 the stored list holds 16 messages, and the new question makes 17.
 
-At $S_{\text{sys}} = 800$, $\bar{u} = 80$, and $\bar{a} = 270$ (`350` tokens/turn), a `40`-turn conversation processes **`308,200` cumulative input tokens** (`3.2x` more than a `4`-turn + rolling summary setup at `95,400` tokens).
+**Keep everything.** The model receives all 17 messages, finds "My name is Priya." and answers correctly. The size of the prompt at turn 9 is 77 tokens, and every turn before it sent less.
 
-- **Bounded Sliding Window + Rolling Summary Budget:** If your model context allocation for chat memory is $B_{\max}$, reserve space for the system prompt ($S_{\text{sys}}$), rolling summary ($S_{\text{sum}}$), current user query ($U_{\text{cur}}$), and output reserve ($O_{\max}$):
+**Keep the last six messages.** A trimmer that keeps the last six leaves turns 6 to 8 and the question, so the first message is gone. The model answers "I do not know your name." The prompt at turn 9 is 26 tokens: a third of the size, and the one fact that mattered is missing. Nothing raised an error. This is the characteristic failure of a window, and the lab finds the exact boundary: any window below 17 forgets the name, and 17 keeps it.
 
-$$B_{\text{recent\_turns}} = B_{\max} - S_{\text{sys}} - S_{\text{sum}} - U_{\text{cur}} - O_{\max}$$
+**Pin the first message.** A trimmer that always keeps the first message plus the last five fixes this test at a cost of 29 tokens at turn 9. It is a patch for this conversation, not a solution: it works because the name happened to be in the first message. A summary, or a store of facts, is the structural answer, and each has its own costs.
 
-Trigger asynchronous compaction whenever stored history exceeds $B_{\text{recent\_turns}}$: fold the oldest evicted turn groups into an updated `S_sum <= 300` token state digest while preserving the most recent turns verbatim.
+**The cost side of the same story.** If every turn adds the same number of tokens `d` after a first prompt of `a` tokens, the prompt at turn `k` is `a + d(k-1)` and the total sent over `n` turns is `n*a + d*n(n-1)/2`. In Program 3, `a` is 18 and `d` is 35 tokens, so twenty turns send 360 + 35 x 190 = 7,010 tokens in total for 700 tokens of new text: ten times as much. Doubling the length of the conversation roughly quadruples the bill, which is the reason memory is a design problem and not a feature toggle.
 
-- **The Atomic Turn-Group Invariant:** Provider tool-calling APIs enforce strict structural pairing: every `ToolMessage(tool_call_id=x)` *must* immediately follow (modulo sibling tool results) an `AIMessage` declaring `x` in `tool_calls`. Define each atomic turn group $G_i$ starting at a `HumanMessage` and spanning all trailing `AIMessage` / `ToolMessage` hops until the next `HumanMessage`. In LangChain, always configure `trim_messages`:
+**Where it goes wrong, and the fix.** The mistake is to judge a memory strategy only by its size or only by its answers. The window above is the cheapest and fails the one test that matters; the full history passes and costs the most. A useful test set for any memory setup has questions whose answers sit at known distances back in the conversation (1 turn, 5 turns, 20 turns), and you report both the token cost and which of them are answered. The fix for the leak side is an explicit key: a thread id built from tenant, user and session, not a bare counter.
+
+---
+
+## 4. Runnable Python Example: The Old Way, the New Way, Four Measurements
+
+The programs are plain code blocks that need `langchain`, `langgraph` and `langgraph-checkpoint-sqlite` (Program 5 also needs `sentence-transformers`, Program 6 `transformers` and `torch`). In Programs 1 to 5 the model is a **scripted stand-in**: a small `BaseChatModel` subclass whose reply is a function of the messages it receives. That is what makes memory testable: the stand-in can only say "Your name is Priya." if the name reached it in the messages, so the answer is evidence about the memory layer and says nothing about any model's skill.
+
+### Program 1: the old classes and what the framework says about them
 
 ```python
-trim_messages(
-    messages,
-    max_tokens=4000,
-    strategy="last",
-    token_counter=model,
-    include_system=True,
-    allow_partial=False,
-    start_on="human",
-)
+# Program 1: the old memory classes (langchain-classic) next to the current way. The model is a scripted stand-in whose answer depends on the
+# messages it actually receives, so we can see whether memory worked. The framework around it is real.
+import re, warnings, importlib.metadata as md, platform
+from typing import Any
+from langchain_core.language_models.chat_models import BaseChatModel
+from langchain_core.messages import AIMessage, HumanMessage, BaseMessage
+from langchain_core.outputs import ChatGeneration, ChatResult
+from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
+from langchain_core.output_parsers import StrOutputParser
+from langchain_core.chat_history import InMemoryChatMessageHistory
+from langchain_core.runnables.history import RunnableWithMessageHistory
+
+for p in ["langchain", "langchain-core", "langchain-classic", "langgraph", "langgraph-checkpoint-sqlite"]: print(f"{p:<28}{md.version(p)}")
+print("python", platform.python_version())
+
+class Echo(BaseChatModel):
+    """Answers 'What is my name?' from the history it is given; records how many messages each call received."""
+    seen: list = []
+    last: list = []
+    @property
+    def _llm_type(self): return "echo"
+    def _generate(self, messages: list[BaseMessage], stop=None, run_manager=None, **kw):
+        self.seen.append(len(messages)); self.last = [(m.type, m.content) for m in messages]
+        said = [m.content for m in messages if isinstance(m, HumanMessage)]
+        name = next((m.group(1) for t in said if (m := re.search(r"name is (\w+)", t))), None)
+        q = said[-1].lower() if said else ""
+        reply = (f"Your name is {name}." if name else "I do not know your name.") if "what is my name" in q else "Noted."
+        return ChatResult(generations=[ChatGeneration(message=AIMessage(content=reply))])
+
+# 1. the old way, in langchain-classic: ConversationChain + ConversationBufferMemory
+from langchain_classic.chains import ConversationChain
+from langchain_classic.memory import ConversationBufferMemory
+with warnings.catch_warnings(record=True) as w:
+    warnings.simplefilter("always")
+    old_model = Echo()
+    old = ConversationChain(llm=old_model, memory=ConversationBufferMemory())
+for x in w: print("warning:", type(x.message).__name__, "|", str(x.message))
+print("old turn 1:", old.invoke({"input": "My name is Priya."})["response"])
+print("old turn 2:", old.invoke({"input": "What is my name?"})["response"])
+print("old memory variables:", list(old.memory.load_memory_variables({})))
+print("old: what the model received on turn 2:", old_model.last)
+
+# 2. the 2024 replacement: a stateless chain plus RunnableWithMessageHistory, history keyed by session id
+store: dict[str, InMemoryChatMessageHistory] = {}
+def get_history(session_id: str) -> InMemoryChatMessageHistory: return store.setdefault(session_id, InMemoryChatMessageHistory())
+model = Echo(); model.seen = []
+chain = ChatPromptTemplate.from_messages([("system", "You are a helpful assistant."), MessagesPlaceholder("history"), ("human", "{input}")]) | model | StrOutputParser()
+with warnings.catch_warnings(record=True) as w2:
+    warnings.simplefilter("always")
+    with_memory = RunnableWithMessageHistory(chain, get_history, input_messages_key="input", history_messages_key="history")
+for x in w2: print("warning:", type(x.message).__name__, "|", str(x.message))
+cfg = lambda s: {"configurable": {"session_id": s}}
+print("A turn 1:", with_memory.invoke({"input": "My name is Priya."}, cfg("A")))
+print("A turn 2:", with_memory.invoke({"input": "What is my name?"}, cfg("A")))
+print("B turn 1:", with_memory.invoke({"input": "What is my name?"}, cfg("B")))
+print("messages the model received per call:", model.seen)
+print("stored for A:", [(m.type, m.content) for m in store["A"].messages])
 ```
 
-Setting `include_system=True`, `allow_partial=False`, and `start_on="human"` guarantees trimming drops whole oldest conversations cleanly without leaving an orphaned `ToolMessage` or `AIMessage` at position `1`.
+**Output (a scripted stand-in for the model; the classes, the history store and the warnings are the framework's own):**
 
----
-
-## 2. Systematic Comparison Matrix: LangChain Memory Patterns
-
-| Architecture Pattern | Storage & Process Affinity | Multi-Tenant Isolation | Tool-Call Pairing Safety | Streaming & Async Support | Production Verdict |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **`ConversationBufferMemory` (`langchain-classic`)** | In-process Python list (lost on pod restart / worker switch) | None by default; breaks under multi-user APIs | Unsafe (`k` window slices arbitrarily) | Poor; breaks modern LCEL `astream` | **Deprecated — Do Not Use** |
-| **`ConversationSummaryMemory` (`langchain-classic`)** | In-process string + blocking sync LLM summarization per turn | None by default | Drops tool structure into flat prose | Blocks TTFB on every evicted turn | **Deprecated — Migrate Away** |
-| **`RunnableWithMessageHistory` + Redis/Postgres** | External `BaseChatMessageHistory` (Redis TTL / Postgres table) | Strong if keyed via composite `(tenant_id, user_id, session_id)` `ConfigurableFieldSpec` | Safe **only** when paired with `trim_messages(start_on="human", include_system=True)` | Native `.ainvoke()`, `.astream()`, `.astream_events()` | **Recommended for Linear Chat LCEL Chains** |
-| **Async Rolling Summary + `trim_messages`** | External `PostgresChatMessageHistory` + separate summary column | Strong composite primary key `(tenant_id, session_id)` | Safe: compacts whole oldest `G_i` turn groups offline | Zero TTFB penalty if compaction runs post-response | **Recommended for Long (`20+` Turn) Chat Apps** |
-| **LangGraph Checkpointer (`PostgresSaver`)** | Versioned state snapshots + message reducers (`add_messages`) | Native `thread_id` + namespace scoping (`user_id`, `tenant_id`) | Built-in graph superstep atomicity + `RemoveMessage` IDs | Native token + node streaming + time-travel replay | **Recommended for Agents & Multi-Step Apps** |
-
----
-
-## 3. Production War Story Post-Mortem: The \$62,000 Cross-Tenant PII Leak & Tool-Call 400 Storm
-
-| Field | Incident Details |
-| :--- | :--- |
-| **Severity** | **SEV-1** (Cross-Tenant Financial PII Exposure + Total Chat Outage on Tool-Using Sessions) |
-| **Detection / Resolution Time** | Detected 90 minutes post-deploy via customer support escalation & `400` error rate alert / Mitigated in 2 hours via emergency hotfix & Redis key purge |
-| **Impact** | `19` enterprise users received snippets of another tenant's invoice context; `~1,400` active tool-calling sessions entered permanent HTTP `400` failure loops; **\$62,000** SLA credits & incident response cost |
-
-### What Happened
-
-A SaaS accounting startup migrated a single-user prototype into production behind `4` FastAPI workers using `RunnableWithMessageHistory` and `RedisChatMessageHistory`. The frontend generated sequential conversation IDs (`"chat-1042"`) stored in browser `localStorage`, and backend engineers passed `config={"configurable": {"session_id": req.session_id}}` straight into `get_session_history(session_id)`. To control OpenAI token bills, they also added a 1-line trimmer inside the chain: `lambda msgs: msgs[:1] + msgs[-6:]` (keeping the system prompt plus the last `6` list elements).
-
-Two catastrophic failures collided on launch day:
-
-1. **Cross-Tenant Collision:** Tenant A and Tenant B both opened new chats and received sequential ID `"chat-1042"`. Both read and wrote to the identical Redis key `message_store:chat-1042`, exposing Tenant A's tax ID and overdue ledger amounts inside Tenant B's answers.
-2. **Orphaned `tool_call_id` 400 Loop:** Whenever an assistant invoked two lookup tools in one turn (`HumanMessage`, `AIMessage(tool_calls=[c1, c2])`, `ToolMessage(c1)`, `ToolMessage(c2)`, `AIMessage`), subsequent turns pushed the list length so `msgs[-6:]` started right on `ToolMessage(c2)`, cutting off `AIMessage(tool_calls=[c1, c2])`. OpenAI rejected the payload with `400: messages with role 'tool' must be a response to a preceeding message with 'tool_calls'`, permanently locking that session until cleared.
-
-**Step 1: Cross-Tenant Redis Key Collision**
-
-```mermaid
-sequenceDiagram
-    autonumber
-    actor TenantA as Tenant A (chat-1042)
-    participant API as FastAPI + History Wrapper
-    participant Redis as RedisChatMessageHistory
-
-    TenantA->>API: Ask tax balance (session_id=chat-1042)
-    API->>Redis: LRANGE message_store:chat-1042
-    API->>API: Execute lookup_tax tool and reply
-    API->>Redis: RPUSH Tenant A Human + AI + Tool turns
+```text
+langchain                   1.7.1
+langchain-core              1.9.7
+langchain-classic           1.1.0
+langgraph                   1.3.6
+langgraph-checkpoint-sqlite 3.2.0
+python 3.12.14
+warning: LangChainDeprecationWarning | The class `ConversationBufferMemory` was deprecated in LangChain 0.3.1 and will be removed in 2.0.0. Use `langchain.agents.create_agent` instead. For agents that need to remember prior interactions, use `create_agent` with checkpointing or the `Store` API. See https://docs.langchain.com/oss/python/langchain/short-term-memory and https://docs.langchain.com/oss/python/langchain/long-term-memory
+warning: LangChainDeprecationWarning | The class `InMemoryChatMessageHistory` was deprecated in LangChain 1.6.4 and will be removed in 2.0.0 See the short-term memory documentation for recommended alternatives: https://docs.langchain.com/oss/python/langchain/short-term-memory
+warning: LangChainDeprecationWarning | The class `ConversationChain` was deprecated in LangChain 0.2.7 and will be removed in 2.0.0. Use `langchain.agents.create_agent` instead. Build a conversational agent with `langchain.agents.create_agent` and persist message history via a LangGraph checkpointer.
+old turn 1: Noted.
+old turn 2: Your name is Priya.
+old memory variables: ['history']
+old: what the model received on turn 2: [('human', 'The following is a friendly conversation between a human and an AI. The AI is talkative and provides lots of specific details from its context. If the AI does not know the answer to a question, it truthfully says it does not know.\n\nCurrent conversation:\nHuman: My name is Priya.\nAI: Noted.\nHuman: What is my name?\nAI:')]
+warning: LangChainDeprecationWarning | RunnableWithMessageHistory is deprecated. Use LangGraph's built-in persistence instead.
+A turn 1: Noted.
+A turn 2: Your name is Priya.
+B turn 1: I do not know your name.
+messages the model received per call: [2, 4, 2]
+stored for A: [('human', 'My name is Priya.'), ('ai', 'Noted.'), ('human', 'What is my name?'), ('ai', 'Your name is Priya.')]
 ```
 
-**Step 2: Tenant B Leaks Data & Hits Orphan Tool 400**
+Read the three blocks in order. **The warnings** are the framework's official position, printed at run time on these versions. `ConversationBufferMemory` was deprecated in 0.3.1, `ConversationChain` in 0.2.7, `InMemoryChatMessageHistory` (the history store that `RunnableWithMessageHistory` used in every 2024 tutorial) in 1.6.4, and `RunnableWithMessageHistory` itself carries the line "Use LangGraph's built-in persistence instead". Each message names the replacement: `create_agent` with a checkpointer, or the `Store` API. All of it is scheduled for removal in 2.0.0, so the code still runs today and is the wrong thing to start a new project with.
 
-```mermaid
-sequenceDiagram
-    autonumber
-    actor TenantB as Tenant B (chat-1042)
-    participant API as FastAPI + Redis
-    participant LLM as ChatModel API
+**The old chain's mechanism** is visible in the "what the model received" line. The legacy `ConversationChain` did not send message objects: it rendered the whole history into one **text** block with `Human:` and `AI:` prefixes and sent that as a single human message, preceded by a fixed paragraph about "a friendly conversation". That is why the model received **one** message on turn 2, and why the history was a string, not a list of typed messages. It worked here only because the stand-in reads text. A single string has no place for the structure of a tool-call message and its result, which is a limit of that design.
 
-    TenantB->>API: Ask billing status (session_id=chat-1042)
-    Note over API: Redis returns Tenant A turns (PII Leak!)
-    Note over API: Slice msgs[-6:] orphans ToolMessage(c2)
-    API->>LLM: Send [System, ToolMessage(c2), AI, Human]
-    LLM-->>API: HTTP 400 orphaned tool_call_id=c2
-    API-->>TenantB: 500 Error (Session bricked)
-```
+**The 2024 replacement** kept message objects: the model received 2 messages on turn 1 (the system prompt and the question), 4 on turn 2 (system, question, answer, question) and 2 on session B's first turn, where it correctly did not know the name because session B has its own history. The history lives in a dict keyed by `session_id`, which the lesson wrote by hand: in-process storage that disappears on restart and is not shared between worker processes. That limitation is the thing the checkpointer fixes.
 
-### Root Cause Analysis
-
-- `get_session_history` accepted an untrusted client-supplied string without binding the server-verified JWT `tenant_id` and `user_id` into the storage partition key.
-- List slicing (`msgs[-6:]`) operated on individual messages rather than atomic turn groups, breaking provider protocol invariants around `tool_calls` and `tool_call_id`.
-
-### The Fix & Architectural Hardening
-
-- **Server-Verified Composite Partitioning:** Replaced single `session_id` lookup with `ConfigurableFieldSpec` enforcing `(tenant_id, user_id, session_id)` derived strictly from verified JWT auth claims—never trusting client-declared tenant fields—plus UUIDv4 session tokens and Redis TTL expiration (`7 days`).
-- **Atomic Turn-Group Trimmer:** Replaced `msgs[-6:]` with `trim_messages(..., strategy="last", include_system=True, allow_partial=False, start_on="human")` plus a pre-flight validator asserting every `ToolMessage` has a matching preceding `AIMessage.tool_calls` entry.
-- **Tool-Step State Migration:** Moved multi-tool accounting workflows onto LangGraph `PostgresSaver` checkpointers so state transitions and message pruning run transactionally per `thread_id`.
-
----
-
-## 4. Multi-Language Production Implementation: Multi-Tenant Memory Store & Atomic Turn Trimmer
-
-Below is a production-hardened **Stateless Memory Hydrator with Composite Tenant Isolation and Atomic Turn-Group Trimming** across **Go**, **TypeScript**, **Python**, and **C#**. Every implementation enforces composite `(tenant_id, session_id)` key isolation, preserves the system message, trims strictly on `human` turn boundaries so `tool_calls`/`tool_call_id` pairs are never severed, and validates provider wire invariants before calling the LLM.
-
-````carousel
-
-```go
-package chatmemory
-
-import (
-	"errors"
-	"fmt"
-	"sync"
-)
-
-type Role string
-
-const (
-	RoleSystem    Role = "system"
-	RoleHuman     Role = "human"
-	RoleAssistant Role = "assistant"
-	RoleTool      Role = "tool"
-)
-
-type Message struct {
-	Role       Role
-	Content    string
-	Tokens     int
-	ToolCalls  []string // populated on assistant messages invoking tools
-	ToolCallID string   // populated on tool responses
-}
-
-type SessionKey struct {
-	TenantID  string
-	UserID    string
-	SessionID string
-}
-
-func (k SessionKey) StorageKey() (string, error) {
-	if k.TenantID == "" || k.UserID == "" || k.SessionID == "" {
-		return "", errors.New("tenant_id, user_id, and session_id are mandatory")
-	}
-	return fmt.Sprintf("tenant:%s:user:%s:sess:%s", k.TenantID, k.UserID, k.SessionID), nil
-}
-
-// ScopedHistoryStore simulates a Redis/Postgres backend isolated by composite key.
-type ScopedHistoryStore struct {
-	mu      sync.RWMutex
-	buckets map[string][]Message
-}
-
-func NewScopedHistoryStore() *ScopedHistoryStore {
-	return &ScopedHistoryStore{buckets: make(map[string][]Message)}
-}
-
-func (s *ScopedHistoryStore) AppendTurn(key SessionKey, turn ...Message) error {
-	sk, err := key.StorageKey()
-	if err != nil {
-		return err
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.buckets[sk] = append(s.buckets[sk], turn...)
-	return nil
-}
-
-func (s *ScopedHistoryStore) LoadTrimmed(key SessionKey, sysMsg Message, maxTokens int) ([]Message, error) {
-	sk, err := key.StorageKey()
-	if err != nil {
-		return nil, err
-	}
-	s.mu.RLock()
-	raw := append([]Message(nil), s.buckets[sk]...)
-	s.mu.RUnlock()
-
-	trimmed := TrimAtomicTurns(sysMsg, raw, maxTokens)
-	if err := ValidateToolPairing(trimmed); err != nil {
-		return nil, fmt.Errorf("post-trim validation failed: %w", err)
-	}
-	return trimmed, nil
-}
-
-// TrimAtomicTurns groups messages starting at each human message so tool pairs stay intact.
-func TrimAtomicTurns(sysMsg Message, history []Message, maxTokens int) []Message {
-	var groups [][]Message
-	var cur []Message
-	for _, m := range history {
-		if m.Role == RoleHuman && len(cur) > 0 {
-			groups = append(groups, cur)
-			cur = []Message{m}
-		} else {
-			cur = append(cur, m)
-		}
-	}
-	if len(cur) > 0 {
-		groups = append(groups, cur)
-	}
-
-	budget := maxTokens - sysMsg.Tokens
-	var kept [][]Message
-	for i := len(groups) - 1; i >= 0; i-- {
-		gTokens := 0
-		for _, m := range groups[i] {
-			gTokens += m.Tokens
-		}
-		if gTokens > budget {
-			break
-		}
-		kept = append(kept, groups[i])
-		budget -= gTokens
-	}
-
-	out := []Message{sysMsg}
-	for i := len(kept) - 1; i >= 0; i-- {
-		out = append(out, kept[i]...)
-	}
-	return out
-}
-
-func ValidateToolPairing(msgs []Message) error {
-	open := make(map[string]bool)
-	for i, m := range msgs {
-		if m.Role == RoleAssistant {
-			for _, id := range m.ToolCalls {
-				open[id] = true
-			}
-		} else if m.Role == RoleTool {
-			if !open[m.ToolCallID] {
-				return fmt.Errorf("orphaned tool_call_id=%s at index %d", m.ToolCallID, i)
-			}
-			delete(open, m.ToolCallID)
-		}
-	}
-	if len(open) > 0 {
-		return fmt.Errorf("unclosed tool_calls remaining: %d", len(open))
-	}
-	return nil
-}
-```
-
-<!-- slide -->
-
-```typescript
-export type MessageRole = "system" | "human" | "assistant" | "tool";
-
-export interface ChatMessage {
-  readonly role: MessageRole;
-  readonly content: string;
-  readonly tokens: number;
-  readonly toolCalls?: readonly string[];
-  readonly toolCallId?: string;
-}
-
-export interface TenantSessionScope {
-  readonly tenantId: string;
-  readonly userId: string;
-  readonly sessionId: string;
-}
-
-function buildCompositeKey(scope: TenantSessionScope): string {
-  if (!scope.tenantId || !scope.userId || !scope.sessionId) {
-    throw new Error("tenantId, userId, and sessionId must all be non-empty");
-  }
-  return `tenant:${scope.tenantId}:user:${scope.userId}:sess:${scope.sessionId}`;
-}
-
-export function trimAtomicTurns(
-  systemMessage: ChatMessage,
-  history: readonly ChatMessage[],
-  maxTokens: number,
-): ChatMessage[] {
-  const turnGroups: ChatMessage[][] = [];
-  let current: ChatMessage[] = [];
-
-  for (const msg of history) {
-    if (msg.role === "human" && current.length > 0) {
-      turnGroups.push(current);
-      current = [msg];
-    } else {
-      current.push(msg);
-    }
-  }
-  if (current.length > 0) {
-    turnGroups.push(current);
-  }
-
-  let remainingBudget = maxTokens - systemMessage.tokens;
-  const keptGroups: ChatMessage[][] = [];
-
-  for (let i = turnGroups.length - 1; i >= 0; i -= 1) {
-    const group = turnGroups[i];
-    const groupCost = group.reduce((sum, m) => sum + m.tokens, 0);
-    if (groupCost > remainingBudget) {
-      break;
-    }
-    keptGroups.push(group);
-    remainingBudget -= groupCost;
-  }
-
-  return [systemMessage, ...keptGroups.reverse().flat()];
-}
-
-export function assertValidToolCallSequence(messages: readonly ChatMessage[]): void {
-  const pendingCalls = new Set<string>();
-  messages.forEach((msg, index) => {
-    if (msg.role === "assistant" && msg.toolCalls) {
-      msg.toolCalls.forEach((id) => pendingCalls.add(id));
-    } else if (msg.role === "tool") {
-      if (!msg.toolCallId || !pendingCalls.has(msg.toolCallId)) {
-        throw new Error(`HTTP 400 prevention: orphaned tool_call_id=${msg.toolCallId} at idx=${index}`);
-      }
-      pendingCalls.delete(msg.toolCallId);
-    }
-  });
-  if (pendingCalls.size > 0) {
-    throw new Error(`HTTP 400 prevention: unclosed tool_calls=${Array.from(pendingCalls).join(",")}`);
-  }
-}
-
-export class ScopedChatMemoryStore {
-  private readonly store = new Map<string, ChatMessage[]>();
-
-  appendMessages(scope: TenantSessionScope, messages: readonly ChatMessage[]): void {
-    const key = buildCompositeKey(scope);
-    const existing = this.store.get(key) ?? [];
-    this.store.set(key, [...existing, ...messages]);
-  }
-
-  prepareModelPayload(
-    scope: TenantSessionScope,
-    systemMessage: ChatMessage,
-    maxTokens: number,
-  ): ChatMessage[] {
-    const key = buildCompositeKey(scope);
-    const history = this.store.get(key) ?? [];
-    const trimmed = trimAtomicTurns(systemMessage, history, maxTokens);
-    assertValidToolCallSequence(trimmed);
-    return trimmed;
-  }
-}
-```
-
-<!-- slide -->
+### Program 2: the current way, across threads, restarts and tenants
 
 ```python
-"""
-scoped_memory_hydrator.py
-Stateless composite-key history store + atomic turn-group trimming safe for tool calls.
-Maps directly to LangChain's RunnableWithMessageHistory + ConfigurableFieldSpec + trim_messages.
-"""
-from dataclasses import dataclass
-from typing import Protocol, Sequence
+# Program 2: the current way. create_agent + a checkpointer; the thread_id is the conversation. Scripted stand-in model, real framework.
+import re, sqlite3, os, tempfile
+from langchain.agents import create_agent
+from langchain_core.language_models.chat_models import BaseChatModel
+from langchain_core.messages import AIMessage, HumanMessage, BaseMessage
+from langchain_core.outputs import ChatGeneration, ChatResult
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.checkpoint.sqlite import SqliteSaver
 
+class Echo(BaseChatModel):
+    seen: list = []
+    @property
+    def _llm_type(self): return "echo"
+    def _generate(self, messages: list[BaseMessage], stop=None, run_manager=None, **kw):
+        self.seen.append(len(messages))
+        said = [m.content for m in messages if isinstance(m, HumanMessage)]
+        name = next((m.group(1) for t in said if (m := re.search(r"name is (\w+)", t))), None)
+        reply = (f"Your name is {name}." if name else "I do not know your name.") if "what is my name" in said[-1].lower() else "Noted."
+        return ChatResult(generations=[ChatGeneration(message=AIMessage(content=reply))])
 
-@dataclass(frozen=True)
-class Message:
-    role: str  # "system" | "human" | "assistant" | "tool"
-    content: str
-    tokens: int
-    tool_calls: tuple[str, ...] = ()
-    tool_call_id: str | None = None
+def ask(agent, text, thread):
+    out = agent.invoke({"messages": [{"role": "user", "content": text}]}, {"configurable": {"thread_id": thread}})
+    return out["messages"][-1].content, len(out["messages"])
 
+# 1. in-memory checkpointer: same thread remembers, another thread does not
+m = Echo(); m.seen = []
+agent = create_agent(m, tools=[], checkpointer=InMemorySaver())
+print("t1 turn 1:", ask(agent, "My name is Priya.", "t1"))
+print("t1 turn 2:", ask(agent, "What is my name?", "t1"))
+print("t2 turn 1:", ask(agent, "What is my name?", "t2"))
+print("messages the model received per call:", m.seen)
+state = agent.get_state({"configurable": {"thread_id": "t1"}})
+print("saved state keys:", list(state.values), "| messages:", [(x.type, x.content) for x in state.values["messages"]])
 
-class ChatHistoryBackend(Protocol):
-    def get_messages(self, partition_key: str) -> list[Message]: ...
-    def append_messages(self, partition_key: str, msgs: Sequence[Message]) -> None: ...
+# 2. a SQLite checkpointer survives a 'restart': a new agent object, the same file
+path = os.path.join(tempfile.mkdtemp(), "memory.sqlite")
+with SqliteSaver.from_conn_string(path) as saver:
+    a1 = create_agent(Echo(), tools=[], checkpointer=saver)
+    print("run 1 :", ask(a1, "My name is Priya.", "u1"))
+with SqliteSaver.from_conn_string(path) as saver:        # new connection, new agent
+    a2 = create_agent(Echo(), tools=[], checkpointer=saver)
+    print("run 2 :", ask(a2, "What is my name?", "u1"))
+con = sqlite3.connect(path)
+print("tables:", [r[0] for r in con.execute("select name from sqlite_master where type='table'")])
+print("checkpoints for thread u1:", con.execute("select count(*) from checkpoints where thread_id='u1'").fetchone()[0], "| file size:", os.path.getsize(path), "bytes")
 
-
-class InMemoryRedisStub:
-    """Stand-in for RedisChatMessageHistory / PostgresChatMessageHistory."""
-    def __init__(self) -> None:
-        self._buckets: dict[str, list[Message]] = {}
-
-    def get_messages(self, partition_key: str) -> list[Message]:
-        return list(self._buckets.get(partition_key, ()))
-
-    def append_messages(self, partition_key: str, msgs: Sequence[Message]) -> None:
-        self._buckets.setdefault(partition_key, []).extend(msgs)
-
-
-def make_partition_key(tenant_id: str, user_id: str, session_id: str) -> str:
-    if not (tenant_id and user_id and session_id):
-        raise ValueError("tenant_id, user_id, and session_id are required to prevent cross-tenant leaks")
-    return f"t:{tenant_id}:u:{user_id}:s:{session_id}"
-
-
-def trim_atomic_turn_groups(
-    system_msg: Message,
-    history: Sequence[Message],
-    max_tokens: int,
-) -> list[Message]:
-    """Equivalent to trim_messages(..., strategy='last', include_system=True, start_on='human', allow_partial=False)."""
-    groups: list[list[Message]] = []
-    current: list[Message] = []
-    for msg in history:
-        if msg.role == "human" and current:
-            groups.append(current)
-            current = [msg]
-        else:
-            current.append(msg)
-    if current:
-        groups.append(current)
-
-    budget = max_tokens - system_msg.tokens
-    kept_groups: list[list[Message]] = []
-    for group in reversed(groups):
-        cost = sum(m.tokens for m in group)
-        if cost > budget:
-            break
-        kept_groups.append(group)
-        budget -= cost
-
-    return [system_msg, *[m for g in reversed(kept_groups) for m in g]]
-
-
-def validate_tool_invariants(messages: Sequence[Message]) -> None:
-    open_calls: set[str] = set()
-    for idx, msg in enumerate(messages):
-        if msg.role == "assistant" and msg.tool_calls:
-            open_calls.update(msg.tool_calls)
-        elif msg.role == "tool":
-            if msg.tool_call_id not in open_calls:
-                raise ValueError(f"Orphaned tool_call_id={msg.tool_call_id} at idx={idx}")
-            open_calls.remove(msg.tool_call_id)
-    if open_calls:
-        raise ValueError(f"Unclosed tool_calls remaining: {sorted(open_calls)}")
-
-
-# In real LangChain services, bind get_session_history via ConfigurableFieldSpec:
-#   ConfigurableFieldSpec(id="tenant_id", annotation=str, ...)
-#   ConfigurableFieldSpec(id="user_id", annotation=str, ...)
-#   ConfigurableFieldSpec(id="session_id", annotation=str, ...)
-def build_safe_prompt_messages(
-    backend: ChatHistoryBackend,
-    tenant_id: str,
-    user_id: str,
-    session_id: str,
-    system_msg: Message,
-    max_tokens: int,
-) -> list[Message]:
-    key = make_partition_key(tenant_id, user_id, session_id)
-    raw = backend.get_messages(key)
-    trimmed = trim_atomic_turn_groups(system_msg, raw, max_tokens)
-    validate_tool_invariants(trimmed)
-    return trimmed
+# 3. the thread_id is the only key: two tenants that both use "1" share one conversation; a composite id keeps them apart
+shared = create_agent(Echo(), tools=[], checkpointer=InMemorySaver())
+ask(shared, "My name is Priya.", "1")                                       # tenant acme, thread "1"
+print("tenant globex, thread '1'            :", ask(shared, "What is my name?", "1"))
+key = lambda tenant, user, session: f"{tenant}:{user}:{session}"
+ask(shared, "My name is Priya.", key("acme", "u7", "1"))
+print("tenant globex, thread 'globex:u9:1'  :", ask(shared, "What is my name?", key("globex", "u9", "1")))
 ```
 
-<!-- slide -->
+**Output (a scripted stand-in for the model; the agent, the checkpointers and the SQLite file are real):**
 
-```csharp
-using System;
-using System.Collections.Concurrent;
-using System.Collections.Generic;
-using System.Linq;
-
-namespace GenAI.LangChainMemory;
-
-public enum MessageRole { System, Human, Assistant, Tool }
-
-public sealed record ChatMessage(
-    MessageRole Role,
-    string Content,
-    int Tokens,
-    IReadOnlyList<string>? ToolCalls = null,
-    string? ToolCallId = null);
-
-public sealed record SessionScope(string TenantId, string UserId, string SessionId)
-{
-    public string ToPartitionKey()
-    {
-        if (string.IsNullOrWhiteSpace(TenantId) ||
-            string.IsNullOrWhiteSpace(UserId) ||
-            string.IsNullOrWhiteSpace(SessionId))
-        {
-            throw new ArgumentException("TenantId, UserId, and SessionId are mandatory.");
-        }
-        return $"tenant:{TenantId}:user:{UserId}:sess:{SessionId}";
-    }
-}
-
-public sealed class ScopedMemoryHydrator
-{
-    private readonly ConcurrentDictionary<string, List<ChatMessage>> _store = new();
-
-    public void AppendTurn(SessionScope scope, params ChatMessage[] messages)
-    {
-        string key = scope.ToPartitionKey();
-        var list = _store.GetOrAdd(key, _ => new List<ChatMessage>());
-        lock (list)
-        {
-            list.AddRange(messages);
-        }
-    }
-
-    public IReadOnlyList<ChatMessage> PrepareTrimmedPrompt(
-        SessionScope scope,
-        ChatMessage systemMessage,
-        int maxTokens)
-    {
-        string key = scope.ToPartitionKey();
-        List<ChatMessage> snapshot;
-        if (_store.TryGetValue(key, out var list))
-        {
-            lock (list) { snapshot = list.ToList(); }
-        }
-        else
-        {
-            snapshot = new List<ChatMessage>();
-        }
-
-        var trimmed = TrimAtomicTurnGroups(systemMessage, snapshot, maxTokens);
-        ValidateToolCallPairing(trimmed);
-        return trimmed;
-    }
-
-    public static IReadOnlyList<ChatMessage> TrimAtomicTurnGroups(
-        ChatMessage systemMessage,
-        IReadOnlyList<ChatMessage> history,
-        int maxTokens)
-    {
-        var groups = new List<List<ChatMessage>>();
-        var current = new List<ChatMessage>();
-
-        foreach (var msg in history)
-        {
-            if (msg.Role == MessageRole.Human && current.Count > 0)
-            {
-                groups.Add(current);
-                current = new List<ChatMessage> { msg };
-            }
-            else
-            {
-                current.Add(msg);
-            }
-        }
-        if (current.Count > 0) groups.Add(current);
-
-        int remaining = maxTokens - systemMessage.Tokens;
-        var kept = new List<List<ChatMessage>>();
-        for (int i = groups.Count - 1; i >= 0; i--)
-        {
-            int groupCost = groups[i].Sum(m => m.Tokens);
-            if (groupCost > remaining) break;
-            kept.Add(groups[i]);
-            remaining -= groupCost;
-        }
-
-        kept.Reverse();
-        var result = new List<ChatMessage>(1 + kept.Sum(g => g.Count)) { systemMessage };
-        foreach (var g in kept) result.AddRange(g);
-        return result;
-    }
-
-    public static void ValidateToolCallPairing(IReadOnlyList<ChatMessage> messages)
-    {
-        var openCalls = new HashSet<string>(StringComparer.Ordinal);
-        for (int i = 0; i < messages.Count; i++)
-        {
-            var m = messages[i];
-            if (m.Role == MessageRole.Assistant && m.ToolCalls is not null)
-            {
-                foreach (var id in m.ToolCalls) openCalls.Add(id);
-            }
-            else if (m.Role == MessageRole.Tool)
-            {
-                if (m.ToolCallId is null || !openCalls.Remove(m.ToolCallId))
-                    throw new InvalidOperationException($"Orphaned tool_call_id={m.ToolCallId} at idx={i}");
-            }
-        }
-        if (openCalls.Count > 0)
-            throw new InvalidOperationException($"Unclosed tool_calls remaining: {string.Join(",", openCalls)}");
-    }
-}
+```text
+t1 turn 1: ('Noted.', 2)
+t1 turn 2: ('Your name is Priya.', 4)
+t2 turn 1: ('I do not know your name.', 2)
+messages the model received per call: [1, 3, 1]
+saved state keys: ['messages'] | messages: [('human', 'My name is Priya.'), ('ai', 'Noted.'), ('human', 'What is my name?'), ('ai', 'Your name is Priya.')]
+run 1 : ('Noted.', 2)
+run 2 : ('Your name is Priya.', 4)
+tables: ['checkpoints', 'writes']
+checkpoints for thread u1: 6 | file size: 28672 bytes
+tenant globex, thread '1'            : ('Your name is Priya.', 4)
+tenant globex, thread 'globex:u9:1'  : ('I do not know your name.', 2)
 ```
 
-````
+Part 1 is the whole API. `create_agent(model, tools=[], checkpointer=InMemorySaver())` returns a compiled graph, and the only memory-specific thing you pass at call time is `{"configurable": {"thread_id": ...}}`. The second turn of thread `t1` returned 4 messages (the whole thread) and the stand-in knew the name; thread `t2` started at 2 messages and did not. The model received 1, 3 and 1 messages: no system message was added because none was configured, and on turn 2 the model got the first question, the first answer and the second question, which are exactly what the checkpointer loaded plus the new input. The saved state has one key, `messages`; you can add keys by extending the state class, which the next lessons use.
 
----
+Part 2 is the reason to prefer a checkpointer to a dict. The first block created an agent on a SQLite file, asked one question, and left the `with` block, which closes the connection. The second block built a **new** agent on a **new** connection to the same file, and the stand-in still knew the name. The file holds two tables, `checkpoints` and `writes`, and six checkpoint rows for thread `u1` after two calls, 28,672 bytes in all. Six rows for two calls is the subject of Step 2 of Section 5: a checkpoint is saved at every step of the graph, not once per call. SQLite is the development choice. The LangGraph persistence page names `PostgresSaver` for production, and the database is a deployment decision outside this lesson.
 
-## 5. Practical Hands-On Verification CLI Workflows
+Part 3 is the leak. Two tenants that both used the thread id `"1"` shared one conversation: the second tenant asked for "my name" and received the first tenant's answer. This used a bare id because tutorials do; the second query used a composite `tenant:user:session` id and got no answer, which is the correct behaviour. A checkpointer does not know what a tenant is, so the only isolation it provides is the one your key provides. In a real service the id should also be derived from the authenticated user on the server, never accepted from the client, or any client can read any thread by guessing a string.
 
-Run these deterministic Python 3.13 verification scripts offline—no third-party packages or API keys required.
+### Program 3: what three strategies send over twenty turns
 
-### Workflow 1: Reproduce the Orphaned `tool_call_id` HTTP 400 Bug vs. Atomic Turn Trimming
+```python
+# Program 3: what each memory strategy sends to the model over 20 turns. Scripted stand-in model; it records the tokens (tiktoken cl100k_base, a ruler) it is sent.
+import tiktoken
+from typing import Any
+from langchain.agents import create_agent, AgentState
+from langchain.agents.middleware import before_model, SummarizationMiddleware
+from langchain_core.language_models.chat_models import BaseChatModel
+from langchain_core.messages import AIMessage, BaseMessage, RemoveMessage
+from langchain_core.outputs import ChatGeneration, ChatResult
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.graph.message import REMOVE_ALL_MESSAGES
+from langgraph.runtime import Runtime
 
-Compare naive reversed message slicing against atomic `start_on="human"` turn-group trimming across a multi-turn tool-calling history under a strict `280`-token budget:
+enc = tiktoken.get_encoding("cl100k_base")
+class Meter(BaseChatModel):
+    """Replies with a fixed-length sentence and records the size of every prompt it receives."""
+    sent: list = []
+    @property
+    def _llm_type(self): return "meter"
+    def _generate(self, messages: list[BaseMessage], stop=None, run_manager=None, **kw):
+        n = sum(len(enc.encode(str(m.content))) for m in messages)
+        self.sent.append(n)
+        return ChatResult(generations=[ChatGeneration(message=AIMessage(content="Item noted. The constructed catalogue entry has been recorded for this turn of the chat."))])
 
-```bash
-python -c '
+class Summariser(BaseChatModel):
+    """A scripted summariser: ignores its input and returns a fixed summary (a real one would be a model call)."""
+    calls: list = []
+    @property
+    def _llm_type(self): return "summariser"
+    def _generate(self, messages, stop=None, run_manager=None, **kw):
+        self.calls.append(sum(len(enc.encode(str(m.content))) for m in messages))
+        return ChatResult(generations=[ChatGeneration(message=AIMessage(content="SUMMARY: the user asked about items 1 to n of the constructed catalogue and got short answers."))])
+
+@before_model
+def keep_last_six(state: AgentState, runtime: Runtime):
+    msgs = state["messages"]
+    if len(msgs) <= 6: return None
+    return {"messages": [RemoveMessage(id=REMOVE_ALL_MESSAGES), *msgs[-6:]]}
+
+def run(label, **kw):
+    m = Meter(); m.sent = []
+    agent = create_agent(m, tools=[], checkpointer=InMemorySaver(), **kw)
+    cfg = {"configurable": {"thread_id": label}}
+    for k in range(1, 21): agent.invoke({"messages": [{"role": "user", "content": f"Turn {k}: please record catalogue item number {k}, which is a constructed example."}]}, cfg)
+    final = agent.get_state(cfg).values["messages"]
+    print(f"{label:<22} sent per call at turns 1,5,10,15,20: {[m.sent[i-1] for i in (1,5,10,15,20)]}  total={sum(m.sent):>5}  messages kept={len(final)}")
+    return final
+
+run("keep everything")
+run("keep last 6 messages", middleware=[keep_last_six])
+summ = Summariser(); summ.calls = []
+final = run("summarise at 12 msgs", middleware=[SummarizationMiddleware(model=summ, trigger=("messages", 12), keep=("messages", 4))])
+print("summariser calls:", len(summ.calls), "| prompt tokens it received:", summ.calls)
+print("first kept message:", final[0].type, "|", str(final[0].content)[:140])
+```
+
+**Output (scripted stand-ins; token counts with tiktoken cl100k_base as a ruler; the middleware, the checkpointer and the message handling are the framework's):**
+
+```text
+keep everything        sent per call at turns 1,5,10,15,20: [18, 158, 333, 508, 683]  total= 7010  messages kept=40
+keep last 6 messages   sent per call at turns 1,5,10,15,20: [18, 105, 105, 105, 105]  total= 1944  messages kept=7
+summarise at 12 msgs   sent per call at turns 1,5,10,15,20: [18, 158, 206, 101, 136]  total= 2712  messages kept=8
+summariser calls: 4 | prompt tokens it received: [715, 728, 728, 728]
+first kept message: human | Here is a summary of the conversation to date:
+
+SUMMARY: the user asked about items 1 to n of the constructed catalogue and got short answers.
+```
+
+**Keep everything** is the straight line: 18 tokens at turn 1 and then 35 more per turn (158, 333, 508, 683), 7,010 in total, and all 40 messages are still in storage. **Keep the last six** is the flat line: after turn 3 the prompt is 105 tokens at every turn, the total is 1,944 (28 percent of the first) and storage holds 7 messages after the last call (the six kept plus the newest answer). The `keep_last_six` function is the pattern from the LangChain short-term-memory page: a `@before_model` hook returns a state update, and `RemoveMessage(id=REMOVE_ALL_MESSAGES)` followed by the messages to keep replaces the stored list. It is deliberately naive: it can cut between a tool call and its result, which Program 4 shows.
+
+**Summarise** is the saw tooth, from `SummarizationMiddleware` in `langchain.agents.middleware`. With a trigger of 12 messages and 4 kept, the size climbed to 206 tokens at turn 10, fell to 101 at turn 15 and was 136 at turn 20, and the total was 2,712, 39 percent of keeping everything. The middleware called the summariser four times, and each call received 715 to 728 tokens: summarising is itself a model call over the old messages, so its cost is part of the bill, and a real summariser's answer is not fixed text. The first message in storage afterwards is a human message that begins "Here is a summary of the conversation to date:", so the summary replaced the old messages in the checkpoint: the original wording is gone, which matters when a user later asks "what exactly did I say".
+
+All three are valid. The choice is whether you can afford to lose the old turns exactly (window), approximately (summary) or not at all (everything), set against what each costs in tokens and calls.
+
+### Program 4: what a trimmer forgets, and the orphaned tool message
+
+```python
+# Program 4: what trimming forgets, and the orphaned tool message. Real langchain-core trim_messages; scripted stand-in model for the first half.
+import re
+from langchain.agents import create_agent, AgentState
+from langchain.agents.middleware import before_model
+from langchain_core.language_models.chat_models import BaseChatModel
+from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage, BaseMessage, RemoveMessage, trim_messages
+from langchain_core.outputs import ChatGeneration, ChatResult
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.graph.message import REMOVE_ALL_MESSAGES
+from langgraph.runtime import Runtime
+
+class Echo(BaseChatModel):
+    @property
+    def _llm_type(self): return "echo"
+    def _generate(self, messages: list[BaseMessage], stop=None, run_manager=None, **kw):
+        said = [m.content for m in messages if isinstance(m, HumanMessage)]
+        name = next((m.group(1) for t in said if (m := re.search(r"name is (\w+)", t))), None)
+        reply = (f"Your name is {name}." if name else "I do not know your name.") if "what is my name" in said[-1].lower() else "Noted."
+        return ChatResult(generations=[ChatGeneration(message=AIMessage(content=reply))])
+
+@before_model
+def keep_last_six(state: AgentState, runtime: Runtime):
+    msgs = state["messages"]
+    return None if len(msgs) <= 6 else {"messages": [RemoveMessage(id=REMOVE_ALL_MESSAGES), *msgs[-6:]]}
+
+def conversation(**kw):
+    agent = create_agent(Echo(), tools=[], checkpointer=InMemorySaver(), **kw); cfg = {"configurable": {"thread_id": "x"}}
+    turns = ["My name is Priya."] + [f"Filler turn {k}." for k in range(2, 9)] + ["What is my name?"]
+    for t in turns: out = agent.invoke({"messages": [{"role": "user", "content": t}]}, cfg)
+    return out["messages"][-1].content
+print("keep everything      :", conversation())
+print("keep last 6 messages :", conversation(middleware=[keep_last_six]))
+
+# the orphaned tool message: cut a history between a tool call and its result
+def valid(msgs):
+    issued = set()
+    for m in msgs:
+        if isinstance(m, AIMessage): issued |= {c["id"] for c in m.tool_calls}
+        if isinstance(m, ToolMessage) and m.tool_call_id not in issued: return f"INVALID: tool message {m.tool_call_id!r} has no matching call before it"
+    return "valid"
+history = [SystemMessage("Be brief."), HumanMessage("Weather in Oslo?"),
+           AIMessage("", tool_calls=[{"name": "weather", "args": {"city": "Oslo"}, "id": "call_1"}]), ToolMessage("4 C, rain", tool_call_id="call_1"),
+           AIMessage("Oslo: 4 C and rain."), HumanMessage("And in Rome?")]
+show = lambda ms: [m.type for m in ms]
+print("history             :", show(history), valid(history))
+naive = history[-4:]
+print("naive last 4        :", show(naive), valid(naive))
+keep = trim_messages(history, strategy="last", max_tokens=4, token_counter=len, include_system=True)
+print("trim last 4         :", show(keep), valid(keep))
+ok = trim_messages(history, strategy="last", max_tokens=4, token_counter=len, include_system=True, start_on="human")
+print("trim, start_on human:", show(ok), valid(ok))
+```
+
+**Output (a scripted stand-in for the model in the first two lines; the rest is `trim_messages` from langchain-core):**
+
+```text
+keep everything      : Your name is Priya.
+keep last 6 messages : I do not know your name.
+history             : ['system', 'human', 'ai', 'tool', 'ai', 'human'] valid
+naive last 4        : ['ai', 'tool', 'ai', 'human'] valid
+trim last 4         : ['system', 'tool', 'ai', 'human'] INVALID: tool message 'call_1' has no matching call before it
+trim, start_on human: ['system', 'human'] valid
+```
+
+The first two lines are Section 3 as code. The remaining lines are a different bug. The history has a tool exchange: an AI message that asks for the `weather` tool (id `call_1`), then a `tool` message carrying the result for `call_1`. `valid` checks the rule that chat APIs enforce in some form, that a tool message must follow an AI message that issued its call id. A plain slice of the last four messages happened to start at the AI message, so it was fine here, but slices land anywhere. `trim_messages(..., max_tokens=4, token_counter=len, include_system=True)`, which keeps the system message and counts messages (not tokens, because `token_counter=len`), produced `system, tool, ai, human`: the AI message with the call was dropped and its result kept, an orphan that most providers reject with an error. The reference page for `trim_messages`, opened for this lesson, says `start_on` ignores messages before the first occurrence of the given type, applies after trimming to `max_tokens`, and does not affect a system message at index 0 when `include_system=True`. With `start_on="human"` the result is `system, human`: valid, and it dropped the entire weather exchange to get there. That trade is the honest cost of cutting a history, you lose an exchange to keep the structure legal. The orphan rule is provider-specific in its wording and I did not test it against a hosted API here (no keys), so treat the check as the shape of the rule, and confirm it against your provider's error.
+
+### Program 5: long-term memory across threads, with real embeddings
+
+```python
+# Program 5: long-term memory, across threads: a LangGraph store with real embeddings (sentence-transformers all-MiniLM-L6-v2), read by a tool through ToolRuntime.
+# The model is a scripted stand-in that calls the tool once and then repeats its result; the store, the embeddings, the agent and the tool runtime are real.
+import time, numpy as np
 from dataclasses import dataclass
+from sentence_transformers import SentenceTransformer
+from langchain.agents import create_agent
+from langchain.tools import tool, ToolRuntime
+from langchain_core.language_models.chat_models import BaseChatModel
+from langchain_core.messages import AIMessage, ToolMessage
+from langchain_core.outputs import ChatGeneration, ChatResult
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.store.memory import InMemoryStore
+
+emb = SentenceTransformer("sentence-transformers/all-MiniLM-L6-v2", device="cpu")
+def embed(texts): return emb.encode(list(texts), normalize_embeddings=True).tolist()
+store = InMemoryStore(index={"embed": embed, "dims": 384})
+ns = ("user_17", "facts")
+facts = ["The user prefers answers in short bullet points.", "The user's dog is called Biscuit and is 4 years old.", "The user works in Rotterdam as a data engineer.",
+         "The user is allergic to peanuts.", "The user's favourite programming language is Python.", "The user is learning Dutch and practises on Sundays."]
+t0 = time.time()
+for i, f in enumerate(facts): store.put(ns, f"fact-{i}", {"text": f})
+print(f"stored {len(facts)} facts, embedded with all-MiniLM-L6-v2 (384 dims) in {time.time()-t0:.2f}s on this machine's CPU")
+for q in ["what pet does the user have", "dietary restrictions", "which city does the user live in"]:
+    hits = store.search(ns, query=q, limit=2)
+    print(f"{q!r:<36}", [(h.value["text"][:38], round(h.score, 2)) for h in hits])
+print("another user's namespace:", store.search(("user_99", "facts"), query="pet", limit=2))
 
 @dataclass
-class Msg:
-    role: str
-    content: str
-    tokens: int
-    tool_calls: tuple[str, ...] = ()
-    tool_call_id: str | None = None
+class Ctx: user_id: str
+@tool
+def recall(query: str, runtime: ToolRuntime[Ctx]) -> str:
+    """Search what we remember about this user."""
+    hits = runtime.store.search((runtime.context.user_id, "facts"), query=query, limit=1)
+    return hits[0].value["text"] if hits else "nothing stored"
 
-def validate_provider_messages(msgs: list[Msg]) -> tuple[bool, str]:
-    open_calls: set[str] = set()
-    for idx, m in enumerate(msgs):
-        if m.role == "assistant" and m.tool_calls:
-            open_calls.update(m.tool_calls)
-        elif m.role == "tool":
-            if m.tool_call_id not in open_calls:
-                return False, f"HTTP 400 Bad Request at idx={idx}: orphaned tool_call_id={m.tool_call_id}"
-            open_calls.remove(m.tool_call_id)
-    if open_calls:
-        return False, f"HTTP 400 Bad Request: unclosed tool_calls={sorted(open_calls)}"
-    return True, "HTTP 200 OK"
+class Scripted(BaseChatModel):
+    @property
+    def _llm_type(self): return "scripted"
+    def bind_tools(self, tools, **kw): return self
+    def _generate(self, messages, stop=None, run_manager=None, **kw):
+        last = messages[-1]
+        if isinstance(last, ToolMessage): msg = AIMessage(content=f"From memory: {last.content}")
+        else: msg = AIMessage(content="", tool_calls=[{"name": "recall", "args": {"query": last.content}, "id": "call_1"}])
+        return ChatResult(generations=[ChatGeneration(message=msg)])
 
-def naive_slice_trim(msgs: list[Msg], max_tokens: int) -> list[Msg]:
-    sys_msg = [m for m in msgs if m.role == "system"]
-    rest = [m for m in msgs if m.role != "system"]
-    kept, total = [], sum(m.tokens for m in sys_msg)
-    for m in reversed(rest):
-        if total + m.tokens > max_tokens:
-            break
-        kept.append(m)
-        total += m.tokens
-    return sys_msg + list(reversed(kept))
-
-def atomic_turn_trim(msgs: list[Msg], max_tokens: int) -> list[Msg]:
-    sys_msg = [m for m in msgs if m.role == "system"]
-    rest = [m for m in msgs if m.role != "system"]
-    groups: list[list[Msg]] = []
-    cur: list[Msg] = []
-    for m in rest:
-        if m.role == "human" and cur:
-            groups.append(cur)
-            cur = [m]
-        else:
-            cur.append(m)
-    if cur:
-        groups.append(cur)
-
-    kept_groups: list[list[Msg]] = []
-    total = sum(m.tokens for m in sys_msg)
-    for g in reversed(groups):
-        g_tokens = sum(m.tokens for m in g)
-        if total + g_tokens > max_tokens:
-            break
-        kept_groups.append(g)
-        total += g_tokens
-    flat = [m for g in reversed(kept_groups) for m in g]
-    return sys_msg + flat
-
-history = [
-    Msg("system", "You are a billing assistant.", 30),
-    Msg("human", "Check INV-101.", 20),
-    Msg("assistant", "", 35, tool_calls=("call_101",)),
-    Msg("tool", "{status: paid, amount: 420}", 45, tool_call_id="call_101"),
-    Msg("assistant", "INV-101 is paid ($420).", 30),
-    Msg("human", "Check INV-202.", 20),
-    Msg("assistant", "", 35, tool_calls=("call_202",)),
-    Msg("tool", "{status: overdue, amount: 890}", 50, tool_call_id="call_202"),
-    Msg("assistant", "INV-202 is overdue ($890).", 30),
-    Msg("human", "Send a payment reminder for INV-202.", 25),
-]
-
-for name, fn in [("Naive reversed slice (budget=280)", naive_slice_trim), ("Atomic turn-group trim (budget=280)", atomic_turn_trim)]:
-    trimmed = fn(history, max_tokens=280)
-    ok, status = validate_provider_messages(trimmed)
-    roles = [m.role for m in trimmed]
-    toks = sum(m.tokens for m in trimmed)
-    print(f"{name} -> {status} | tokens={toks} | roles={roles}")
-'
+agent = create_agent(Scripted(), tools=[recall], store=store, context_schema=Ctx, checkpointer=InMemorySaver())
+for thread, user, text in [("thread-A", "user_17", "what pet does the user have"), ("thread-B", "user_17", "any food allergy"), ("thread-C", "user_99", "what pet does the user have")]:
+    out = agent.invoke({"messages": [{"role": "user", "content": text}]}, {"configurable": {"thread_id": thread}}, context=Ctx(user_id=user))
+    print(f"{thread} as {user}: {out['messages'][-1].content}")
 ```
 
-**Expected Output:**
+**Output (real embeddings and a real store; the model is a scripted stand-in that calls the tool once):**
 
 ```text
-Naive reversed slice (budget=280) -> HTTP 400 Bad Request at idx=1: orphaned tool_call_id=call_101 | tokens=265 | roles=['system', 'tool', 'assistant', 'human', 'assistant', 'tool', 'assistant', 'human']
-Atomic turn-group trim (budget=280) -> HTTP 200 OK | tokens=190 | roles=['system', 'human', 'assistant', 'tool', 'assistant', 'human']
+stored 6 facts, embedded with all-MiniLM-L6-v2 (384 dims) in 0.30s on this machine's CPU
+'what pet does the user have'        [("The user's dog is called Biscuit and i", 0.39), ('The user is allergic to peanuts.', 0.22)]
+'dietary restrictions'               [('The user is allergic to peanuts.', 0.22), ("The user's dog is called Biscuit and i", 0.1)]
+'which city does the user live in'   [('The user works in Rotterdam as a data ', 0.32), ('The user is allergic to peanuts.', 0.15)]
+another user's namespace: []
+thread-A as user_17: From memory: The user's dog is called Biscuit and is 4 years old.
+thread-B as user_17: From memory: The user is allergic to peanuts.
+thread-C as user_99: From memory: nothing stored
 ```
 
-Observe how naive slicing kept `tool(call_101)` without its preceding `assistant(tool_calls=("call_101",))`, guaranteeing an immediate provider `HTTP 400` error, while atomic turn-group trimming cleanly evicted the entire `INV-101` turn and preserved `INV-202` intact.
+This is the long-term half, built as the LangChain long-term-memory page describes: an `InMemoryStore` with an index (`embed` and `dims`) so that `search(namespace, query=...)` ranks by embedding similarity, and a tool that reaches the store through a `ToolRuntime` parameter, which the model never sees in the tool's schema. The facts are constructed. The numbers are real: six short facts embedded with all-MiniLM-L6-v2 (384 dimensions) in 0.30 seconds on this machine's CPU.
 
-### Workflow 2: Quantify Quadratic Token & Cost Amplification Across 40 Turns
+Read the scores with care. The three searches each found the right fact first (the dog for "pet", the allergy for "dietary restrictions", Rotterdam for "city") with scores of 0.39, 0.22 and 0.32. Those are cosine similarities of a small embedding model between a short question and a short statement, and they are low in absolute terms: the right fact for "dietary restrictions" scored 0.22 and the wrong runner-up for "which city..." scored 0.15. The margin is what carries the answer, and a search that always returns the best hit will also return a wrong one when the right fact is absent. For that reason a real tool should apply a threshold below which it says "nothing stored" (Step 4 of the lab measures one). The last two lines show the isolation the namespace gives: thread B, a new thread of the same user, found a fact stored without it ever being in its messages, and `user_99`, whose namespace is empty, got "nothing stored" from the same code. The namespace is the access boundary, so it is built from the authenticated user id on the server.
 
-Measure cumulative input tokens and spend across a `40`-turn conversation (`S_sys=800`, `user=80`, `assistant=270` tokens, `\$2.50 / 1M` input tokens):
+### Program 6: a real small model behind the same agent
 
-```bash
-python -c '
-def simulate_memory_cost(turns=40, sys_tok=800, user_tok=80, ai_tok=270, price_per_1m=2.50):
-    strategies = [
-        ("Unbounded Buffer", None, 0),
-        ("Sliding Window (W=8 turns)", 8, 0),
-        ("Rolling Summary + W=4 turns", 4, 220),
-    ]
-    for label, w, sum_tok in strategies:
-        cum_in = 0
-        for t in range(1, turns + 1):
-            hist_turns = (t - 1) if w is None else min(t - 1, w)
-            active_sum = sum_tok if (w is not None and sum_tok > 0 and t - 1 > w) else 0
-            cum_in += sys_tok + active_sum + hist_turns * (user_tok + ai_tok) + user_tok
-        cost = (cum_in / 1_000_000) * price_per_1m
-        print(f"{label:<28} | turns={turns} | cum_input_tokens={cum_in:>7,} | est_input_cost=${cost:.4f}")
+```python
+# Program 6: a real local model (Qwen2.5 Instruct) behind create_agent with a checkpointer: same thread vs a new thread.
+# usage: python p6.py MODEL
+import sys, time, torch
+from transformers import AutoTokenizer, AutoModelForCausalLM
+from langchain.agents import create_agent
+from langchain_core.language_models.chat_models import BaseChatModel
+from langchain_core.messages import AIMessage
+from langchain_core.outputs import ChatGeneration, ChatResult
+from langgraph.checkpoint.memory import InMemorySaver
 
-simulate_memory_cost()
-'
+NAME = sys.argv[1]
+tok = AutoTokenizer.from_pretrained(NAME); lm = AutoModelForCausalLM.from_pretrained(NAME, dtype=torch.float32).eval()
+ROLE = {"system": "system", "human": "user", "ai": "assistant"}
+sent = []
+class Local(BaseChatModel):
+    @property
+    def _llm_type(self): return "local-qwen"
+    def _generate(self, messages, stop=None, run_manager=None, **kw):
+        ids = tok.apply_chat_template([{"role": ROLE[m.type], "content": m.content} for m in messages], add_generation_prompt=True, return_tensors="pt", return_dict=True)
+        with torch.no_grad(): out = lm.generate(**ids, max_new_tokens=40, do_sample=False)
+        sent.append((len(messages), ids["input_ids"].shape[1]))
+        return ChatResult(generations=[ChatGeneration(message=AIMessage(content=tok.decode(out[0, ids["input_ids"].shape[1]:], skip_special_tokens=True).strip()))])
+
+agent = create_agent(Local(), tools=[], checkpointer=InMemorySaver())
+def ask(text, thread):
+    t0 = time.time(); out = agent.invoke({"messages": [{"role": "user", "content": text}]}, {"configurable": {"thread_id": thread}})
+    print(f"[{thread}] {text!r} -> {out['messages'][-1].content!r}  ({time.time()-t0:.1f}s)")
+ask("Hi, my name is Priya and I live in Rotterdam.", "A")
+ask("What is my name and where do I live?", "A")
+ask("What is my name and where do I live?", "B")
+print("(messages sent, prompt tokens) per call:", sent)
 ```
 
-**Expected Output:**
+**Output 1: `Qwen/Qwen2.5-0.5B-Instruct`, float32, this machine's CPU, greedy decoding, at most 40 new tokens, `transformers` 5.27.1, `torch` 2.16.0, 2026-12-28:**
 
 ```text
-Unbounded Buffer             | turns=40 | cum_input_tokens=308,200 | est_input_cost=$0.7705
-Sliding Window (W=8 turns)   | turns=40 | cum_input_tokens=134,600 | est_input_cost=$0.3365
-Rolling Summary + W=4 turns  | turns=40 | cum_input_tokens= 95,400 | est_input_cost=$0.2385
+[A] 'Hi, my name is Priya and I live in Rotterdam.' -> "Hello Priya! It's nice to meet you. As an AI language model, I don't have personal experiences or physical locations like humans do. However, I can help answer questions about your city"  (4.4s)
+[A] 'What is my name and where do I live?' -> 'Your name is Priya, and you live in Rotterdam. Rotterdam is a city located in the Netherlands, which is known for its beautiful architecture, vibrant culture, and rich history. If you have any'  (5.9s)
+[B] 'What is my name and where do I live?' -> 'I am Qwen, an artificial intelligence language model created by Alibaba Cloud. My name is Qwen, and I was designed to assist with various tasks such as answering questions, generating text, and providing'  (5.0s)
+(messages sent, prompt tokens) per call: [(1, 42), (3, 102), (1, 39)]
 ```
 
-### Workflow 3: Verify Composite Tenant Partitioning vs. Single-Key Session Collisions
-
-Demonstrate how `ConfigurableFieldSpec`-style composite keys `(tenant_id, session_id)` eliminate cross-tenant memory leaks when two customers reuse identical `session_id` values:
-
-```bash
-python -c '
-naive_store: dict[str, list[str]] = {}
-scoped_store: dict[tuple[str, str], list[str]] = {}
-
-def append_naive(session_id: str, msg: str):
-    naive_store.setdefault(session_id, []).append(msg)
-
-def append_scoped(tenant_id: str, session_id: str, msg: str):
-    scoped_store.setdefault((tenant_id, session_id), []).append(msg)
-
-append_naive("chat-101", "TENANT_A secret: tax_id=99-1234567")
-append_naive("chat-101", "TENANT_B query: show my profile")
-append_scoped("tenant_a", "chat-101", "TENANT_A secret: tax_id=99-1234567")
-append_scoped("tenant_b", "chat-101", "TENANT_B query: show my profile")
-
-print("Naive single-key (tenant_b reads chat-101):", naive_store["chat-101"])
-print("Composite key (tenant_b reads (tenant_b, chat-101)):", scoped_store[("tenant_b", "chat-101")])
-'
-```
-
-**Expected Output:**
+**Output 2: the same program with `Qwen/Qwen2.5-1.5B-Instruct`:**
 
 ```text
-Naive single-key (tenant_b reads chat-101): ['TENANT_A secret: tax_id=99-1234567', 'TENANT_B query: show my profile']
-Composite key (tenant_b reads (tenant_b, chat-101)): ['TENANT_B query: show my profile']
+[A] 'Hi, my name is Priya and I live in Rotterdam.' -> "Hello Priya! It's nice to meet you. Rotterdam is indeed an exciting city with many attractions. Is there anything specific you'd like to know or discuss? Whether it's about the local culture"  (12.2s)
+[A] 'What is my name and where do I live?' -> 'Your name is Priya and you live in Rotterdam.'  (6.0s)
+[B] 'What is my name and where do I live?' -> "I'm sorry, but as an AI language model, I don't have access to your personal information or location data. My purpose is to assist you with general knowledge and provide helpful responses based on the"  (12.9s)
+(messages sent, prompt tokens) per call: [(1, 42), (3, 102), (1, 39)]
 ```
 
-### Hands-On Exercises
+The same agent code, with a real model in the slot, behaves as the stand-in did, which is the point of having tested the memory layer with a stand-in first. On thread A both models answered from the history: the model received 3 messages and 102 prompt tokens (against 42 on the first call: the 60 extra tokens are the first question and answer carried forward), and it gave the name and the city. On thread B, with 1 message and 39 tokens, neither model had the information, and what they did instead is the human-visible side of "no memory": the 0.5B model announced that it is Qwen and its name is Qwen, and the 1.5B model said it has no access to personal information. The first call is 42 tokens for a 13-token sentence because the Qwen chat template adds a default system message ("You are Qwen, created by Alibaba Cloud. You are a helpful assistant.") when none is given; I printed the rendered template to check this. One run each, greedy, so these show behaviour and not rates; the cut-off answers are the 40-token cap.
 
-1. **Extend Workflow 1 for Single Oversized Turn Protection:** What happens if the *newest* single turn in Workflow 1 (`human + tool + assistant`) exceeds `max_tokens` (`190 > 150`)? Modify `atomic_turn_trim` to log a warning and preserve at minimum `[system_msg, newest_human_msg]` rather than returning an empty history that erases the user's question.
-2. **Rolling Summary Compaction Simulator:** Extend Workflow 2 to compute net cost including summarization overhead (`\$0.15 / 1M` tokens using a small fast model running asynchronously every `4` turns) and verify the break-even turn count $T^*$ where Rolling Summary beats Sliding Window.
-3. **(Optional — Requires `langchain-core` & Redis/Postgres)** Wrap `prompt | model` in `RunnableWithMessageHistory` with `history_factory_config=[ConfigurableFieldSpec(id="tenant_id", ...), ConfigurableFieldSpec(id="session_id", ...)]` and assert that passing `config={"configurable": {"tenant_id": "acme", "session_id": "s1"}}` isolates writes from `"globex"`.
+---
 
-### Independent Challenge
+## 5. Practical CLI Workflows: Reading What Memory Actually Holds
 
-A healthcare triage chatbot uses `RunnableWithMessageHistory` backed by PostgreSQL (`session_id` derived from a random UUIDv4). During a `30`-turn patient intake flow, users frequently ask follow-up questions while an upstream lookup tool returns `1,200`-token lab panels. To cap costs, an engineer adds `trim_messages(..., max_tokens=2500, strategy="last", include_system=True)` *without* setting `start_on="human"` or `allow_partial=False`. Patients suddenly complain that mid-conversation requests crash with `HTTP 500`, and when the team inspects logs, they also notice PostgreSQL rows growing indefinitely without TTL pruning or PHI redaction. Diagnose every defect and specify the complete production architecture.
+When a conversation "forgets" or "mixes up users", the model is rarely the cause; the stored state is. These are the commands to look at it, with the output of the run on this machine.
 
-<details><summary>Architectural Discussion</summary>
+### Step 1: which memory classes does this install warn about
 
-Three distinct defects occur: (1) **Broken Tool-Call Boundaries:** Without `start_on="human"` and `allow_partial=False`, `trim_messages` cuts right between an `AIMessage(tool_calls)` and the `1,200`-token lab-panel `ToolMessage`, triggering `HTTP 400 Bad Request` errors from the LLM provider that surface as `500`s to patients; fix by setting `start_on="human", allow_partial=False` and keeping lab-panel artifacts out of raw conversation memory (`content_and_artifact` in [Tools and Toolkits](../08-tools-and-toolkits/README.md)). (2) **Multi-Turn Intake Context Loss:** Trimming verbatim `1,200`-token tool payloads pushes earlier patient symptoms out of memory within `2` turns; fix by summarizing/extracting structured patient intake state (`allergies`, `medications`) into a slim rolling JSON state object or LangGraph `PostgresSaver` state schema. (3) **Compliance & Retention Gap:** Unbounded PostgreSQL chat logs leak PHI indefinitely; partition primary keys by `(tenant_id, patient_user_id, session_id)`, run PII scrubbing before persistence, and enforce retention TTL sweeps.
+```text
+$ python -W error -c "from langchain_classic.memory import ConversationBufferMemory; ConversationBufferMemory()"
+...pydantic\main.py:280: LangChainDeprecationWarning: The class `InMemoryChatMessageHistory` was deprecated in LangChain 1.6.4 and will be removed in 2.0.0 See the short-term memory documentation for recommended alternatives: https://docs.langchain.com/oss/python/langchain/short-term-memory
+  validated_self = self.__pydantic_validator__.validate_python(data, self_instance=self)
+```
 
+Turning warnings into errors with `-W error` stops at the first deprecated class that gets constructed, which is the quickest way to find every deprecated memory use in a codebase: run your test suite with it and read the first failure. Note which class it named: not `ConversationBufferMemory`, the one in the command, but `InMemoryChatMessageHistory`, which the memory class builds inside its constructor. The warning for the class you wrote comes after the one for the class it uses, so after you fix the first, run again and expect the next. Program 1 printed all of them with `warnings.catch_warnings` instead of stopping at the first.
+
+### Step 2: the checkpoints behind a thread
+
+```python
+# lab2.py: read the checkpoints behind a thread.
+from langchain.agents import create_agent
+from langchain_core.language_models.fake_chat_models import FakeListChatModel
+from langgraph.checkpoint.memory import InMemorySaver
+agent = create_agent(FakeListChatModel(responses=["Noted.", "Still noted."]), tools=[], checkpointer=InMemorySaver())
+cfg = {"configurable": {"thread_id": "demo"}}
+for t in ["first message", "second message"]: agent.invoke({"messages": [{"role": "user", "content": t}]}, cfg)
+for s in agent.get_state_history(cfg):
+    print("step", s.metadata["step"], "| source", s.metadata["source"], "| messages", len(s.values.get("messages", [])), "| next", s.next)
+```
+
+```text
+step 4 | source loop | messages 4 | next ()
+step 3 | source loop | messages 3 | next ('model',)
+step 2 | source input | messages 2 | next ('__start__',)
+step 1 | source loop | messages 2 | next ()
+step 0 | source loop | messages 1 | next ('model',)
+step -1 | source input | messages 0 | next ('__start__',)
+```
+
+`get_state_history` lists the checkpoints of the thread, newest first. Two calls produced six checkpoints: for each call, one when the input is written, one after the user message is in the state (the model is next), and one after the model answered. This is why the SQLite file of Program 2 held six rows. The `FakeListChatModel` here is a real class of `langchain-core` that returns the strings you give it in turn. Each checkpoint is a full snapshot you can load with `get_state`, which is how you ask "what exactly did the model see at this point".
+
+### Step 3: the file on disk
+
+```text
+$ python -c "import sqlite3,sys; c=sqlite3.connect(sys.argv[1]); print([r[0] for r in c.execute(\"select name from sqlite_master where type='table'\")]); print(c.execute('select count(*) from checkpoints').fetchone())" memory.sqlite
+['checkpoints', 'writes']
+(6,)
+```
+
+This was run on the file that Program 2 wrote (run again with a fixed file name). The checkpoint store is an ordinary SQLite file with two tables, so the usual tools apply: `sqlite3 memory.sqlite ".schema"`, a row count per `thread_id`, the file size. A checkpoint table with no cleanup policy grows with every turn of every thread. Program 2 measured one thread: 6 rows and 28,672 bytes after two short calls. Measure growth with your own message sizes before you decide how long to keep threads.
+
+### Step 4: what does the deprecation say to do
+
+The two documentation pages the warnings point to (short-term memory and long-term memory, both opened on 2026-12-28) give the current recipe: add a checkpointer and a `thread_id` for short-term memory; use `@before_model` or `@after_model` with `RemoveMessage` to trim or delete; use `SummarizationMiddleware` for summaries; use a store with a namespace and `ToolRuntime` for long-term memory. The short-term page also warns that after deleting messages the remaining history must stay valid for your provider, which is the orphan problem of Program 4.
+
+---
+
+## 6. Going Deeper
+
+**Memory is a prompt-construction problem.** Every strategy in this lesson is a function from the stored list to the list sent. In Program 3 that function was a few lines of Python in a middleware, and the framework's job was to run it before each model call and to store the result. This framing keeps you honest about the costs: tokens (what is sent), calls (summaries), storage (what the checkpointer keeps), and information (what each strategy forgets). It also explains the old classes: `ConversationBufferWindowMemory` was the window, `ConversationSummaryMemory` the summary, `VectorStoreRetrieverMemory` the long-term store, each as a class with hidden state. They are all still importable from `langchain-classic`, where the reference page's banner says the package will be maintained for security vulnerabilities until December 2026.
+
+**Stored state is not the same as sent state.** A window implemented with `RemoveMessage` rewrites storage, so the old messages are gone for good, and a user who says "scroll up" has nothing to scroll to. The alternative is to leave storage alone and trim only what goes to the model, with `trim_messages` inside a function that builds the prompt (or a model-call hook that edits the request without editing state). That keeps the full transcript for audit and for building a summary later, at the price of storage that grows without bound. Decide which copy is the record: if the stored list is the legal or support record, do not trim it in place.
+
+**What `trim_messages` can and cannot count.** `token_counter=len` counts messages, a function counts what you tell it, and a model object counts with that model's tokenizer when it has one. The reference page also offers `'approximate'` for fast estimates. For a budget that must hold against a provider's limit, count with the provider's tokenizer or leave a margin: a count made with a different tokenizer, like the `cl100k_base` ruler of this lesson, is a good estimate for relative comparisons and not an exact fit for another model.
+
+**Summaries lose and distort.** The summarising call is a model call, and the previous lesson's real-model runs showed what a merge step does to numbers and names. A summary should be tested the way Section 3 tests a window: ask for a fact from before the summary and see if it survives. A common remedy is to keep a few structured fields (the user's name, the open task, the constraints) in the state or the store and to give the summariser only the free-form remainder, so facts that must not drift are not left to paraphrase.
+
+**Retrieval makes long-term memory fallible in a new way.** Program 5's search always returns the nearest facts, whether or not one is relevant. A fact that was never stored is invisible; a fact that was stored but phrased differently from the query may score lower than an irrelevant one. Test long-term memory with queries whose answers you know to be absent, set a score threshold from those tests, and treat what comes back as input to a model that may use it wrongly. What the store holds about a person is also personal data: storing less, with a deletion path, is part of the design.
+
+**Concurrency and ordering.** A checkpointer saves a thread's state at each step, and two simultaneous calls on the same thread can interleave. Serialise calls per thread (a per-thread lock or a queue) unless your deployment documentation says otherwise; I did not test concurrent writes here, so this is a design caution and not a measured result.
+
+**Why `RunnableWithMessageHistory` was replaced.** It bolted a history store onto a stateless chain by reading the history before and writing it after, keyed by whatever the config provided. A checkpointer stores the whole graph state, so it also holds what is not a chat message: tool results in flight, a pending approval, extra fields. Lessons 15 and 16 build on exactly that.
+
+---
+
+## 7. Hands-On Lab: Find the Boundary and Read the Checkpoints
+
+**Goal.** Measure what a trimmer forgets, find the window size at which the fact survives, and pay for a fix. Every output below was produced by running the lab code (a scripted stand-in model with a tiktoken ruler; the agent, the middleware and the checkpointer are real).
+
+### Step 1: sweep the window size
+
+Use the conversation of Section 3 (the name at turn 1, seven filler turns, the question at turn 9) with a trimmer that keeps the last `n` messages, for several `n`.
+
+```python
+# Lab: how many messages must a trimmer keep before the name survives, and what does pinning the first message cost?
+import re, tiktoken
+from langchain.agents import create_agent, AgentState
+from langchain.agents.middleware import before_model
+from langchain_core.language_models.chat_models import BaseChatModel
+from langchain_core.messages import AIMessage, HumanMessage, BaseMessage, RemoveMessage
+from langchain_core.outputs import ChatGeneration, ChatResult
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.graph.message import REMOVE_ALL_MESSAGES
+enc = tiktoken.get_encoding("cl100k_base")
+
+class Echo(BaseChatModel):
+    sent: list = []
+    @property
+    def _llm_type(self): return "echo"
+    def _generate(self, messages: list[BaseMessage], stop=None, run_manager=None, **kw):
+        self.sent.append(sum(len(enc.encode(str(m.content))) for m in messages))
+        said = [m.content for m in messages if isinstance(m, HumanMessage)]
+        name = next((m.group(1) for t in said if (m := re.search(r"name is (\w+)", t))), None)
+        reply = (f"Your name is {name}." if name else "I do not know your name.") if "what is my name" in said[-1].lower() else "Noted."
+        return ChatResult(generations=[ChatGeneration(message=AIMessage(content=reply))])
+
+def trimmer(n, pin):
+    @before_model
+    def trim(state: AgentState, runtime):
+        msgs = state["messages"]
+        if len(msgs) <= n: return None
+        tail = msgs[-(n - 1):] if pin else msgs[-n:]
+        return {"messages": [RemoveMessage(id=REMOVE_ALL_MESSAGES), *([msgs[0]] if pin else []), *tail]}
+    return trim
+
+def run(n, pin):
+    m = Echo(); m.sent = []
+    agent = create_agent(m, tools=[], checkpointer=InMemorySaver(), middleware=[trimmer(n, pin)] if n else [])
+    cfg = {"configurable": {"thread_id": "x"}}
+    for t in ["My name is Priya."] + [f"Filler turn {k}." for k in range(2, 9)] + ["What is my name?"]:
+        out = agent.invoke({"messages": [{"role": "user", "content": t}]}, cfg)
+    return out["messages"][-1].content, m.sent[-1]
+for n, pin in [(0, False), (6, False), (10, False), (16, False), (17, False), (6, True)]:
+    ans, tok = run(n, pin)
+    print(f"keep={n or 'all':<4} pin_first={str(pin):<5} -> {ans!r:<28} tokens sent on the last call: {tok}")
+```
+
+```text
+keep=all  pin_first=False -> 'Your name is Priya.'        tokens sent on the last call: 77
+keep=6    pin_first=False -> 'I do not know your name.'   tokens sent on the last call: 26
+keep=10   pin_first=False -> 'I do not know your name.'   tokens sent on the last call: 44
+keep=16   pin_first=False -> 'I do not know your name.'   tokens sent on the last call: 71
+keep=17   pin_first=False -> 'Your name is Priya.'        tokens sent on the last call: 77
+keep=6    pin_first=True  -> 'Your name is Priya.'        tokens sent on the last call: 29
+```
+
+**Reading.** Keeping 16 messages forgets the name even though it costs 71 of the 77 tokens, because the very first message is the one cut. Keeping 17 keeps it, and then the window is the same as keeping everything. The boundary is the whole conversation length, so for a fact stated once at the start, a window saves nothing until it is large enough to be useless. Pinning the first message with a window of six passes at 29 tokens.
+
+### Step 2: break the pin
+
+Ask the question about a fact stated at turn 2 and not turn 1 (change the first message to "Hello." and the second to "My name is Priya."), with `n=6, pin=True`. Predict the answer, then run it and write down what happened.
+
+### Step 3: read the checkpoints
+
+Run the `lab2.py` of Section 5 (Step 2) and compare the counts of checkpoints with the counts of messages. Then change the thread id for the second call and print the history of each thread.
+
+### Step 4: choose a threshold
+
+In Program 5 add a query about something that was not stored ("what is the user's shoe size") and print the top two scores. Write down the highest score a wrong answer got, and choose a threshold between it and the lowest score of a right answer in the earlier queries (0.22).
+
+### Change one thing and predict
+
+In Program 3, change the trimmer's window from 6 to 12 messages (edit `msgs[-6:]` and the length test). **Predict** the size of the prompt at turn 20 and the number of messages kept at the end.
+
+<details>
+<summary>Answer</summary>
+
+Each turn adds 35 tokens (two messages), and a window of six messages held 105 tokens, which is the flat value Program 3 printed (three turns of 35). Twelve messages are six turns, so the flat value is 6 x 35 = **210 tokens**, and the number of messages kept at the end is 12 plus the newest answer, **13**. I ran it: the sizes at turns 1, 5, 10, 15 and 20 were [18, 158, 210, 210, 210], the total was 3,573 tokens against 1,944 for the window of six and 7,010 for everything, and 13 messages were kept. The cost of a window is proportional to its size once it is full, while the cost of keeping everything grows with the square of the conversation length.
+</details>
+
+### Stretch
+
+Write a middleware that keeps the system message, the first human message and the last six messages, and never starts the kept tail on a tool message (use the `start_on` idea of Program 4). Test it on a thread that contains tool calls, and count the messages it keeps. No solution is given.
+
+### What you should have noticed
+
+A window forgets silently and by position, not by importance. The cost of memory is the re-sent history, so it grows faster than the conversation. A thread id is the only boundary between conversations. Summaries and long-term stores each add a failure that the window does not have (a wrong paraphrase, a wrong retrieval). And a good memory test asks about a fact at several distances back and prints the token cost beside the answer.
+
+---
+
+## 8. Operational Validation Checkpoints
+
+Three situations a practitioner meets, with the check to run. None is an incident report.
+
+<details>
+<summary><b>Checkpoint 1: The assistant forgets the user's name after a long conversation.</b></summary>
+
+**Situation.** Users report that the assistant forgets what they said at the start of a long chat. The model is unchanged and the first twenty messages are fine.
+
+**Question.** What do you check first, and how do you confirm?
+
+**Answer.** Read the stored state for one affected thread (`agent.get_state(config)`) and check whether the early message is still there. If a trimming middleware is in the agent, the message was removed from storage (Program 4: "keep last 6 messages" gave "I do not know your name."). Confirm by replaying a scripted conversation of the same length with the window raised past the length (the lab found the boundary at 17 messages for a 9-turn conversation). Then choose a fix on purpose: pin the facts that must survive, summarise, or store them in a long-term store; do not just raise the window, since the cost grows with it.
+</details>
+
+<details>
+<summary><b>Checkpoint 2: Two users see each other's conversation.</b></summary>
+
+**Situation.** A support tool shows a customer a reference to another customer's order. Threads are identified by a counter that each worker process increments.
+
+**Question.** What is wrong, and what is the check?
+
+**Answer.** The thread id is not unique across processes, or not tied to the user. Program 2 part 3 reproduced the failure in one process: two tenants with thread id "1" shared one history. Build the id from tenant, user and session on the server, from the authenticated identity and never from client input, and add a test that runs two identities with the same session number against one checkpointer and asserts that neither sees the other's messages. Also check the long-term store's namespaces the same way (Program 5's `user_99` returned nothing).
+</details>
+
+<details>
+<summary><b>Checkpoint 3: After trimming, the provider rejects the request.</b></summary>
+
+**Situation.** After adding a message trimmer, some conversations that use tools fail with an error from the model provider about a tool result without a matching tool call.
+
+**Question.** What is the cause and what is the fix?
+
+**Answer.** The trimmer cut between an AI message that issued a tool call and the tool message that answers it, leaving an orphaned tool message (Program 4: `system, tool, ai, human`). Add the validity check from Program 4 as a test over real histories, trim with `start_on="human"` (or drop the tool exchange as a unit), and keep the tool call and its result together when you delete messages. The exact error text and rule come from your provider, which this lesson could not call, so reproduce the failure against the provider in a test environment and keep that test.
 </details>
 
 ---
 
-## 6. Common Mistakes & Troubleshooting
+## Key takeaways
 
-- **Instantiating `ConversationBufferMemory` as a module global or chain field:** All concurrent requests across users share the identical Python list in RAM, causing immediate cross-user data leaks and silent state loss across multi-worker pods.
-- **Slicing history with `messages[-N:]` instead of atomic turn-group trimming:** Arbitrary message counts cut between `AIMessage(tool_calls)` and `ToolMessage(tool_call_id)` or start prompts with an orphaned `AIMessage`, causing instant `400 Bad Request` rejections.
-- **Accepting `tenant_id` or `user_id` inside the LLM JSON body or raw request payload:** Always inject verified auth claims server-side into `config["configurable"]` from validated JWT/session middleware so neither prompt injection nor parameter tampering can switch partitions.
-- **Running synchronous `ConversationSummaryMemory` inline before responding:** Blocking the main turn to summarize old messages adds `600–1,500 ms` to Time-to-First-Token (`TTFT`). Run rolling compaction asynchronously after streaming the assistant turn back to the client.
-- **Using `RunnableWithMessageHistory` when workflows branch, loop, or invoke sub-agents:** `RunnableWithMessageHistory` tracks only a single linear list of `BaseMessage` turns. Move to LangGraph checkpointers (`PostgresSaver`) as soon as state requires structured fields, branching, or crash-resumable checkpoints.
+- **What happened to LangChain's old memory classes?** On langchain 1.7.1 `ConversationBufferMemory`, `ConversationChain`, `InMemoryChatMessageHistory` and `RunnableWithMessageHistory` all print `LangChainDeprecationWarning` and point to `create_agent` with a checkpointer or the `Store` API; the classes live in `langchain-classic` and are scheduled for removal in 2.0.0.
+- **What is short-term memory now?** The messages of one thread saved by a checkpointer such as `InMemorySaver` or `SqliteSaver` and found again by `thread_id`; a new agent object on the same SQLite file still knew the name.
+- **What is the only isolation between conversations?** The thread id: two tenants that both used `"1"` shared one conversation, and a composite `tenant:user:session` id built on the server fixed it.
+- **What does keeping everything cost?** A prompt that grows by the same amount each turn and a total that grows with the square of the turns: 7,010 tokens over twenty turns for 700 tokens of new text.
+- **What does a window forget?** Whatever is older than it, with no error: a window of 16 messages forgot a name from the first of 17, and only a window of 17 kept it.
+- **What does a summary add?** A flatter cost (2,712 tokens against 7,010) paid for with extra model calls (four summaries of about 720 tokens each) and with paraphrase, since the stored original is replaced.
+- **How do you cut a history safely?** Never between a tool call and its result: `trim_messages` with `start_on="human"` produced a valid history where the plain trim left an orphaned tool message.
+- **What is long-term memory?** A store read from any thread through a namespace such as the user id, searched with embeddings; the right fact scored 0.22 to 0.39 in this run, so use a threshold and an explicit "nothing stored".
 
----
+## Glossary: terms in one line
 
-## 7. Operational Validation Checkpoints & Checkpoint Quiz
-
-### Operational Validation Checkpoints
-
-<details><summary><strong>Checkpoint 1: Diagnosing why a 12-turn chat suddenly throws HTTP 400 on Turn 13</strong></summary>
-
-A customer support bot works smoothly for `12` turns—including invoking `lookup_order` on Turn `10`—but on Turn `13` every request permanently fails with `400: messages with role 'tool' must be a response to a preceding message with 'tool_calls'`. Identify the exact defect and fix.
-
-**Validation:** On Turn `13`, total token count exceeded the trimmer's budget, causing a naive `trim_messages(..., strategy="last")` call *without* `start_on="human"` (or raw `msgs[-N:]` slicing) to evict Turn `10`'s `AIMessage(tool_calls=[...])` while keeping its trailing `ToolMessage` inside the prompt window. Fix by configuring `trim_messages(..., include_system=True, allow_partial=False, start_on="human")` so Turn `10` is retained or evicted as one atomic `[Human, AI(tool_calls), Tool, AI]` group.
-
-</details>
-
-<details><summary><strong>Checkpoint 2: Preventing multi-worker split-brain and cross-tenant history leaks</strong></summary>
-
-A backend deployed on `6` Kubernetes pods stores chat history using `RunnableWithMessageHistory` backed by an in-memory Python `dict` (`store = {}`) keyed by `session_id` from a query param `?session_id=1`. Identify both production hazards and the exact LangChain fix.
-
-**Validation:** (1) **Split-Brain Loss:** An in-process Python `dict` lives inside each pod's local memory, so subsequent requests routed by the ingress load balancer to a different pod lose prior history; replace with an external persistent `BaseChatMessageHistory` (`RedisChatMessageHistory` or `PostgresChatMessageHistory`). (2) **Cross-Tenant IDOR:** Keying solely by client-supplied `session_id=1` merges conversations from every customer using `"1"`; add `history_factory_config=[ConfigurableFieldSpec(id="tenant_id", ...), ConfigurableFieldSpec(id="session_id", ...)]` populated exclusively from server-verified JWT claims.
-
-</details>
-
-<details><summary><strong>Checkpoint 3: Calculating token savings from bounded rolling summary vs. unbounded history</strong></summary>
-
-An assistant has `S_sys = 1,000` system tokens and averages `400` total tokens per turn (`user=100`, `ai=300`) across `30`-turn sessions. Compare cumulative input tokens for unbounded buffer vs. a `4`-turn verbatim window plus a `250`-token rolling summary.
-
-**Validation:** Unbounded buffer sends $30(1000 + 100) + \frac{30 \times 29}{2}(400) = 33,000 + 174,000 = \mathbf{207,000}$ input tokens per session. The `4`-turn window + `250`-token rolling summary sends turns `1–5` without a summary (`1,100 + 1,500 + 1,900 + 2,300 + 2,700 = 9,500` tokens) and turns `6–30` (`25` turns) at `1,000 + 250 + 4(400) + 100 = 2,950` tokens/turn (`73,750` tokens), totaling **`83,250` input tokens**—a `~60%` input token and cost reduction.
-
-</details>
-
-### Checkpoint Quiz
-
-1. Why were `ConversationBufferMemory` and `ConversationSummaryMemory` deprecated in modern LangChain?
-2. What configuration parameters inside `RunnableWithMessageHistory` prevent cross-tenant session leaks?
-3. Why does naive `messages[-6:]` slicing trigger `HTTP 400 Bad Request` errors in tool-using conversations?
-4. What is the mathematical asymptotic scaling ($O(\cdot)$) of cumulative input tokens over $T$ turns in an unbounded chat buffer?
-5. When should a team migrate from `RunnableWithMessageHistory` to a LangGraph checkpointer (`PostgresSaver`)?
-
-<details><summary>Answers</summary>
-
-1. They bundled mutable state inside non-thread-safe Python objects with magic single keys, breaking horizontal scaling across pods, per-tenant request isolation, and async LCEL streaming.
-2. `history_factory_config` declaring `ConfigurableFieldSpec` entries for composite server-verified fields like `(tenant_id, user_id, session_id)`, backed by a partitioned external `BaseChatMessageHistory` store.
-3. Arbitrary tail slicing can cut right between an `AIMessage(tool_calls=[id])` and its paired `ToolMessage(tool_call_id=id)`, violating provider message sequencing invariants.
-4. Quadratic growth: $O(T^2)$, because every turn re-sends the accumulated prefix of all $t - 1$ earlier turns.
-5. As soon as workflows move beyond linear Q&A chat into cyclic loops, agentic tool branching, structured custom state schemas, crash-resumable durability, or human-in-the-loop pause/resume checkpoints.
-
-</details>
+- **checkpointer**: the LangGraph component that saves a snapshot of a thread's state after each step, such as `InMemorySaver` or `SqliteSaver`.
+- **thread_id**: the string key in the run config that selects which thread's checkpoints to load and extend.
+- **checkpoint**: one saved snapshot of a thread's state; two calls of one thread made six in this lesson.
+- **store**: LangGraph's key-value store for data shared across threads, organised by namespace and key.
+- **namespace**: a tuple such as `("user_17", "facts")` that groups items in a store and acts as the access boundary.
+- **middleware**: a hook around the model call in `create_agent`, such as `before_model`, where trimming and summarising happen.
+- **RemoveMessage**: a state update that deletes a message by id, or all of them with `REMOVE_ALL_MESSAGES`, so a trimmed list replaces the stored one.
+- **trim_messages**: a langchain-core function that keeps the first or last messages within a budget, with `start_on` and `include_system` controls.
+- **orphaned tool message**: a tool result whose matching tool call was cut from the history, which providers reject.
+- **summarisation middleware**: the built-in middleware that replaces old messages with a model-written summary once a trigger is reached.
 
 ---
 
 ## Further Reading & Sources
 
-- [LangChain Python Docs: How to Add Message History (Memory)](https://python.langchain.com/docs/how_to/message_history/) — official guide to `RunnableWithMessageHistory`, `ConfigurableFieldSpec`, and external backends.
-- [LangChain Python Docs: How to Trim Messages](https://python.langchain.com/docs/how_to/trim_messages/) — preserving system messages and atomic `human`/tool turn boundaries with `trim_messages`.
-- [LangChain Python Docs: Chat History Concepts](https://python.langchain.com/docs/concepts/chat_history/) — architectural overview of stateless chains vs. external persistence.
-- [LangGraph Docs: Persistence & Checkpointers](https://langchain-ai.github.io/langgraph/concepts/persistence/) — migrating chat memory to durable `thread_id` graph checkpoints.
-- [Tools and Toolkits](../08-tools-and-toolkits/README.md) — keeping heavy tool outputs out of chat memory via `content_and_artifact`.
+All of these were opened for this lesson on 2026-12-28.
+
+- [Short-term memory (LangChain docs)](https://docs.langchain.com/oss/python/langchain/short-term-memory) - checkpointer and `thread_id`, trimming and deleting with `@before_model` and `RemoveMessage`, `SummarizationMiddleware`, custom state.
+- [Long-term memory (LangChain docs)](https://docs.langchain.com/oss/python/langchain/long-term-memory) - stores, namespaces, `put`, `get` and `search`, vector search with an index, `ToolRuntime` and `runtime.store`.
+- [Persistence (LangGraph docs)](https://docs.langchain.com/oss/python/langgraph/persistence) - threads, checkpoints, the difference between a checkpointer and a store, and the checkpointer packages (`InMemorySaver`, `SqliteSaver`, `PostgresSaver`).
+- [trim_messages (LangChain reference)](https://reference.langchain.com/python/langchain-core/messages/utils/trim_messages) - `strategy`, `max_tokens`, `token_counter`, `start_on`, `end_on`, `include_system`, `allow_partial`.
+- [langchain-classic memory (LangChain reference)](https://reference.langchain.com/python/langchain_classic/memory/) - the memory classes that remain in the legacy package and its maintenance banner.
+- [LangChain v1 migration guide](https://docs.langchain.com/oss/python/migrate/langchain-v1) - what moved to `langchain-classic` and `create_agent` in place of `create_react_agent`.
+- [Qwen/Qwen2.5-0.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct), [Qwen/Qwen2.5-1.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct) and [sentence-transformers/all-MiniLM-L6-v2](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2) - the models of Programs 5 and 6.
+- Related lessons: [Chains](../06-chains/README.md), [Checkpointing and Persistence](../15-checkpointing-and-persistence/README.md) and [Memory: Long-Term and Vector-Backed](../../10-ai-agents/11-memory-long-term-and-vector-backed/README.md).
+
+---
 
 ## Next
 
-[Tools and Toolkits](../08-tools-and-toolkits/README.md)
+Continue to **[Tools and Toolkits](../08-tools-and-toolkits/README.md)** to give the model things to do as well as things to remember: how a tool is defined, described to the model and run.
