@@ -1,0 +1,543 @@
+{
+  "title": "LangChain 08: Tools and Toolkits",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/11-langchain-and-langgraph/08-tools-and-toolkits/README.md",
+  "description": "How a tool becomes a schema, what the tool node does with bad calls and with exceptions, hiding user ids with ToolRuntime, content and artifact results, a real small model choosing tools, and what the ready-made SQL toolkit allows.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does a chat model receive about a LangChain tool?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The full source code of the decorated function body"
+        },
+        {
+          "id": "b",
+          "text": "The tool's name, description and JSON argument schema only"
+        },
+        {
+          "id": "c",
+          "text": "The name, the description and the return value type only"
+        },
+        {
+          "id": "d",
+          "text": "The name plus every default value the function holds inside"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "convert_to_openai_tool printed exactly a function name, a description and a parameters schema. The body is never sent."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In Program 1, what did add.invoke with a tool-call dict (name, args, id, type) return?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The plain integer 5, because the call id is simply ignored by the tool"
+        },
+        {
+          "id": "b",
+          "text": "A ValidationError, because the dict has more keys than the tool takes"
+        },
+        {
+          "id": "c",
+          "text": "A list holding the answer and the call id side by side in a tuple"
+        },
+        {
+          "id": "d",
+          "text": "A ToolMessage with content 5 and tool_call_id call_9"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Passing a tool call returns a ToolMessage that carries the id, which ties the result to the call that asked for it."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What did calling add directly with the string 'two' for a produce?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A ValidationError naming the field a"
+        },
+        {
+          "id": "b",
+          "text": "The integer 5 after silent type conversion"
+        },
+        {
+          "id": "c",
+          "text": "A ToolMessage with an error status"
+        },
+        {
+          "id": "d",
+          "text": "A KeyError for the missing argument b"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Direct invocation raised ValidationError (1 validation error for add). Inside an agent the tool node turns the same kind of failure into a message."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In Program 2, why did a call for order B200 made by user u1 return no such order for this user?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The model refused the call before the tool was ever run by the node"
+        },
+        {
+          "id": "b",
+          "text": "The schema carried a pattern that rejected the order id B200 outright"
+        },
+        {
+          "id": "c",
+          "text": "The function searched only the orders of the context's user"
+        },
+        {
+          "id": "d",
+          "text": "The tool node deleted the order from the dictionary of orders at once"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The function reads runtime.context.user_id and searches that user's orders, so another user's order cannot be found."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In case 3 the model wrote an extra argument user_id with the value u2 for the ToolRuntime tool. What happened?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The tool ran as user u2 and returned the pending gears of that user"
+        },
+        {
+          "id": "b",
+          "text": "The tool node raised a validation error because of the extra key given"
+        },
+        {
+          "id": "c",
+          "text": "The model was blocked from making any further calls in that whole run"
+        },
+        {
+          "id": "d",
+          "text": "The extra argument had no effect: the same refusal came back"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The result was 'no such order for this user', with status success. The user came from the run context, not from the model's arguments."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What happened in case 4, where user_id was marked with InjectedToolArg and the agent ran it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The value u2 from the model was accepted and used"
+        },
+        {
+          "id": "b",
+          "text": "An error message said user_id: Field required"
+        },
+        {
+          "id": "c",
+          "text": "The framework filled user_id from the run context"
+        },
+        {
+          "id": "d",
+          "text": "The tool ran with user_id set to None"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The model's value was discarded and nothing supplied the real one, so validation failed. The documented route that worked was ToolRuntime."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which status and message did a call to an unknown tool named shell get?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A success status with an empty string as the content of the message"
+        },
+        {
+          "id": "b",
+          "text": "No message at all, because calls to unknown tools are skipped silently"
+        },
+        {
+          "id": "c",
+          "text": "An error status that says shell is not a valid tool and lists the real ones"
+        },
+        {
+          "id": "d",
+          "text": "An exception that ended the run with a KeyError raised from the node"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The tool node returned: Error: shell is not a valid tool, try one of [divide]. The list of real tools is a hint the model can use."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In Program 2 case 5 the function divided by zero. What was the result?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The run ended: ZeroDivisionError came out of the agent"
+        },
+        {
+          "id": "b",
+          "text": "An error ToolMessage that the model could read and then repair itself"
+        },
+        {
+          "id": "c",
+          "text": "The tool node retried the call three times and then gave up on it"
+        },
+        {
+          "id": "d",
+          "text": "A success message with the string inf as the content of the result"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The default handler returns a message only for a tool invocation error and re-raises every other exception."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which statement matches the source of _default_handle_tool_errors printed in the lesson?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It converts every exception into a message that goes back to the model"
+        },
+        {
+          "id": "b",
+          "text": "A ToolInvocationError becomes a message, anything else is raised"
+        },
+        {
+          "id": "c",
+          "text": "It logs the exception and returns an empty string to the tool node"
+        },
+        {
+          "id": "d",
+          "text": "It retries the tool once for any exception type that the tool raises"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The function body is: if the error is a ToolInvocationError return its message, otherwise raise it."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How did the @wrap_tool_call middleware change the division by zero run in Program 3?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It stopped the model from making a second call after the first error"
+        },
+        {
+          "id": "b",
+          "text": "It made the tool return infinity instead of raising the exception"
+        },
+        {
+          "id": "c",
+          "text": "It deleted the failing call from the message history of the thread"
+        },
+        {
+          "id": "d",
+          "text": "It returned an error ToolMessage, then the run reached the valid call"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The first call became a ToolMessage with status error, the stand-in then asked for b equal to 4, and the run finished with 0.25."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What happened when the lesson tried @tool with handle_tool_error=True?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A TypeError about an unexpected keyword"
+        },
+        {
+          "id": "b",
+          "text": "It worked and turned every exception into a message for the model"
+        },
+        {
+          "id": "c",
+          "text": "It worked only for tools that return a string and nothing else at all"
+        },
+        {
+          "id": "d",
+          "text": "It was ignored without any error and the exception was raised later"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The decorator did not accept the keyword, so the lesson used StructuredTool.from_function with handle_tool_error=True, which worked with a ToolException."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In Program 4, how many prompt tokens did the second model call see with the inline result and with the artifact?",
+      "options": [
+        {
+          "id": "a",
+          "text": "3,618 inline and 18 with the artifact"
+        },
+        {
+          "id": "b",
+          "text": "29 inline and 3,629 with the artifact"
+        },
+        {
+          "id": "c",
+          "text": "3,629 inline and 29 with the artifact"
+        },
+        {
+          "id": "d",
+          "text": "113 inline and 11 with the artifact"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The inline tool message held 3,618 tokens and the second call saw 3,629. The artifact version sent an 18-token summary and the second call saw 29."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Where do the 113 rows of the artifact tool end up?",
+      "options": [
+        {
+          "id": "a",
+          "text": "In the next model prompt, compressed into a summary line"
+        },
+        {
+          "id": "b",
+          "text": "In a file that the tool writes into the working folder"
+        },
+        {
+          "id": "c",
+          "text": "In the checkpointer only, and nowhere on the message"
+        },
+        {
+          "id": "d",
+          "text": "On the ToolMessage as its artifact, outside the prompt"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The content is the short summary and the rows are attached to the same ToolMessage as its artifact, so code can read them and the model is not charged for them."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In the lab sweep, how did the second model call size change for the artifact tool when the result grew from 26 to 200 rows?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It grew from 11 to 836 tokens"
+        },
+        {
+          "id": "b",
+          "text": "It stayed at 11 tokens"
+        },
+        {
+          "id": "c",
+          "text": "It grew from 11 to 6,404 tokens"
+        },
+        {
+          "id": "d",
+          "text": "It dropped from 836 to 11 tokens"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The artifact version returned the same one-line summary shape whatever the size, while the inline version grew from 836 to 6,404 tokens."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What did the 0.5B Qwen model do for the question about the capital of France in Program 5?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It answered Paris with no tool call, in the same way as the 1.5B model"
+        },
+        {
+          "id": "b",
+          "text": "It called word_count on the text of the question that it was given"
+        },
+        {
+          "id": "c",
+          "text": "It called the calculator with an invalid expression, and the plain agent raised"
+        },
+        {
+          "id": "d",
+          "text": "It refused to answer because no tool in the list matched the question"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The calculator rejected the expression and the plain run ended with ValueError. In the guarded run the same failing call was made three times."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What did the guarded agent show about the 0.5B model's repeated failing calculator call?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nothing in the tool node stops a repeat of the call"
+        },
+        {
+          "id": "b",
+          "text": "The middleware stopped the repeat after one attempt had been made"
+        },
+        {
+          "id": "c",
+          "text": "The model fixed the expression on its second attempt at the call"
+        },
+        {
+          "id": "d",
+          "text": "The tool node cached the error and then skipped the repeated call"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The model made the same invalid call three times in a row, so a call limit or repeat detector must come from the loop, not from the tool node."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "What did the SQLDatabaseToolkit's sql_db_query tool do with a DELETE statement?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It refused, because the toolkit is read-only by design"
+        },
+        {
+          "id": "b",
+          "text": "It ran it: the row count fell from 3 to 2"
+        },
+        {
+          "id": "c",
+          "text": "It asked for confirmation and then ran it"
+        },
+        {
+          "id": "d",
+          "text": "It rewrote it into a SELECT of the same rows"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The tool executes whatever SQL it is given. The delete returned an empty string and a later count showed two rows."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "How did the lesson's own toolkit make the same DELETE fail?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The prompt asked the model to promise that it would never write data"
+        },
+        {
+          "id": "b",
+          "text": "A scan of the statement for the word delete ran before the statement"
+        },
+        {
+          "id": "c",
+          "text": "The call was wrapped in a transaction that the toolkit always rolled back"
+        },
+        {
+          "id": "d",
+          "text": "The SQLite file was opened with mode=ro, so the database refused the write"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The connection URI used mode=ro and the write raised: attempt to write a readonly database. The restriction lives where the model cannot argue with it."
+    },
+    {
+      "id": "q19",
+      "type": "truefalse",
+      "text": "A tool node on langgraph 1.3.6 returns every exception raised inside a tool function to the model as an error message by default.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Only a tool invocation error becomes a message by default. Other exceptions, such as ZeroDivisionError, are re-raised and end the run unless a middleware or a handle_tool_error setting catches them."
+    },
+    {
+      "id": "q20",
+      "type": "multiple",
+      "text": "Which statements about tool schema cost are supported by Program 7? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "The four SQL toolkit tools total 442 tokens"
+        },
+        {
+          "id": "b",
+          "text": "The schema tokens are sent on every model call of a run"
+        },
+        {
+          "id": "c",
+          "text": "The sql_db_schema tool alone costs more than all four together"
+        },
+        {
+          "id": "d",
+          "text": "The list-tables tool was the cheapest at 76 tokens"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "d"
+      ],
+      "explanation": "Costs were 140, 134, 76 and 92 tokens, so one tool cannot exceed the total of 442. The lesson says the schemas travel with every call, and sql_db_list_tables at 76 was the smallest."
+    }
+  ]
+}
